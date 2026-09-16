@@ -1,21 +1,22 @@
-// context.ts — the only file that knows Tend. Declares the context: Run (a person's press: one worker spawned with the brief, the ledger's window and the settings — no clock, nothing starts on its own), Discard on a proposed edit, and `report`, the worker's last word. The runs are kept in one durable file.
+// context.ts — the only file that knows Tend. Declares the context: Run (a person's press: one worker spawned with the brief, the ledger's window and the settings — no clock, nothing starts on its own), Discard on a proposed edit, Discuss on a finding (one frontline session per finding, talked with from its desk), and `report`, the worker's last word. The runs are kept in one durable file.
 //
 //   memory ← report · brief · view ← context
 //   settings · presentation beside
 
 import { defineContext, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend"
 
-import { dayWordOf, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
+import { dayWordOf, discussionBrief, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
 import { callerOf } from "./lib/caller"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-session"
+import { NO_URL } from "./lib/lanes/memory"
 import { readLedger, type LedgerRecord } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation"
 import type { WorkerCard, WorkerTend } from "./lib/worker-delegation"
 import type { WorkflowProfile } from "./lib/workflow-profile"
-import { decodeState, EMPTY_STATE, encodeState, runOfSession, STATE, unreportedRun, type Run, type State } from "./memory"
+import { decodeState, EMPTY_STATE, encodeState, findingKeyOf, runOfSession, STATE, unreportedRun, type Finding, type Run, type State } from "./memory"
 import { reportInput, reportOf, type ReportInput } from "./report"
 import { settingsOf, type Settings } from "./settings"
 import { drawOf, type RetrospectiveDraw, type SessionGlance } from "./view"
@@ -36,17 +37,23 @@ const WORKING: ReadonlySet<string> = new Set(["running", "compacting", "waiting"
 
 const runIdOf = (at: number): string => `run-${new Date(at).toISOString()}`
 
+/** The url the ledger gave each subject in the window — a subject the source gave none is left out, never made up. */
+const subjectsOf = (records: readonly LedgerRecord[]): Record<string, string> => Object.fromEntries(records.filter((record) => record.subject.url !== NO_URL).map((record) => [record.subject.id, record.subject.url]))
+
 export const createRetrospectiveContext = (profile: WorkflowProfile, settings: Settings = settingsOf(), seams: RetrospectiveSeams = {}) => {
   const contextId = profile.state.contextId("retrospective")
   const { delegation } = createProfileWorkers(profile, { namespace: "retrospective", ...seams.workers })
   const now = seams.now ?? (() => Date.now())
   const readRecords = seams.ledger ?? ((since: number) => readLedger(LEDGERS, since))
   const workerContext = (ctx: ContextProps) => ({ sessions: ctx.sessions.map((session) => ({ id: session.id, displayName: session.displayName, alive: session.alive, ...(session.conversation === undefined ? {} : { conversation: session.conversation }) })) })
-  /** The board as the activation saw it — and the session a press spawned since, which the activation's list cannot know yet. */
-  const glancesOf = (ctx: ContextProps, spawned: readonly string[]): SessionGlance[] => [...ctx.sessions.map((session) => ({ id: session.id, alive: session.alive })), ...spawned.map((id) => ({ id, alive: true }))]
   /** The worker's turn is under way, in conversation truth: running, compacting or blocked on a dialog. */
   const isWorking = (ctx: ContextProps, id: string): boolean =>
     ctx.sessions.some((session) => session.id === id && session.alive && (session.conversation === undefined || WORKING.has(session.conversation.status)))
+  /** The board as the activation saw it — and the session a press spawned since, which the activation's list cannot know yet. */
+  const glancesOf = (ctx: ContextProps, spawned: readonly string[]): SessionGlance[] => [
+    ...ctx.sessions.map((session) => ({ id: session.id, alive: session.alive, isWorking: isWorking(ctx, session.id) })),
+    ...spawned.map((id) => ({ id, alive: true, isWorking: true })),
+  ]
   /** The brief again to the worker already on the run: prompted while its turn runs; mailed and revived when it rests or came back from the archive — the same seam prs and the Backlog speak through. */
   const tellAgain = (tend: RetrospectiveTend, ctx: ContextProps, provided: ProvidedSession, brief: string): Promise<void> =>
     provided.how === "found" && isWorking(ctx, provided.id)
@@ -80,6 +87,36 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     return { id: worker.sessionId }
   }
 
+  /** A person's session on one finding: frontline, at the top of the Workers tree, briefed with the finding and the run's whole report. */
+  const spawnDiscussion = async (tend: RetrospectiveTend, ctx: ContextProps, run: Run, finding: Finding) => {
+    const goal = discussionBrief(finding, run, settings)
+    const worker = await delegation.delegate(tend, workerContext(ctx), {
+      role: "frontline",
+      goal,
+      origin: { kind: "context", contextId, goal: goal.split("\n")[0] ?? goal },
+      workspace: { mode: "isolated", repository: settings.workspaceRepo },
+    })
+    await tend.sessions.rename(worker.sessionId, { displayName: `Discuss · Q${finding.question} · ${finding.subject}` })
+    return { id: worker.sessionId }
+  }
+
+  /** One session per finding: the one remembered for it when it stands or comes back from the archive — never re-prompted, the desk opens it again — a new one otherwise, remembered on the run. */
+  const discuss = async (tend: RetrospectiveTend, ctx: ContextProps, id: string) => {
+    const standing = await load()
+    const key = findingKeyOf(id)
+    if (key === null) throw new Error(`No finding ${id}.`)
+    const target = standing.runs.find((candidate) => candidate.id === key.run)
+    const finding = target?.report?.findings[key.index]
+    if (target === undefined || finding === undefined) throw new Error(`No finding ${id}.`)
+    const index = String(key.index)
+    const provided = await findOrCreateSession(tend.sessions, target.discussions[index] ?? null, () => spawnDiscussion(tend, ctx, target, finding))
+    if (provided.how === "created") {
+      const discussions = { ...target.discussions, [index]: provided.id }
+      await save({ runs: standing.runs.map((candidate) => (candidate === target ? { ...candidate, discussions } : candidate)) })
+    }
+    return { session: provided.id, how: provided.how, spawned: provided.how === "found" ? [] : [provided.id] }
+  }
+
   /** One press: the window's records, the brief, one worker — the one already on the run when it has not reported, told again; a new one otherwise. */
   const run = async (tend: RetrospectiveTend, ctx: ContextProps) => {
     const standing = await load()
@@ -93,12 +130,13 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
       return { run: pending.id, spawned: [], records: records.length, words: "The retrospective already on the run was told to run again." }
     }
     const at = now()
-    const started: Run = { id: runIdOf(at), at, session: provided.id, report: null, discarded: [] }
+    const started: Run = { id: runIdOf(at), at, session: provided.id, report: null, discarded: [], discussions: {}, subjects: subjectsOf(records) }
     await save({ runs: [started, ...standing.runs] })
     return { run: started.id, spawned: [provided.id], records: records.length, words: `Retrospective started over ${records.length} ${records.length === 1 ? "record" : "records"}.` }
   }
 
   const discardInput = { run: { type: "string", description: "The run's id, as the page names it." }, edit: { type: "number", description: "The edit's index in the run's report, from 0." } } as const
+  const discussInput = { finding: { type: "string", description: "The finding's id, as the page draws it: the run's id, then `:f<index>`." } } as const
 
   return defineContext<RetrospectiveDraw, WorkerCard>({
     id: contextId,
@@ -134,6 +172,15 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
           const discarded = target.discarded.includes(input.edit) ? target.discarded : [...target.discarded, input.edit]
           await draw(tend, await save({ runs: standing.runs.map((candidate) => (candidate === target ? { ...candidate, discarded } : candidate)) }), ctx)
           return { discarded: true }
+        },
+      },
+      discuss: {
+        description: "Discuss one finding with a session of its own: the one already on it is opened again; otherwise a frontline session is briefed with the finding, the run's whole report and the seven questions, free to open a ticket here or in ai-sharing or to propose a fix — decided in the conversation.",
+        input: discussInput, access: "user",
+        run: async (tend, input: InferActionInput<typeof discussInput>, ctx: ActionProps) => {
+          const { spawned, ...result } = await discuss(tend as RetrospectiveTend, ctx, input.finding)
+          await draw(tend, await load(), ctx, spawned)
+          return result
         },
       },
       report: {

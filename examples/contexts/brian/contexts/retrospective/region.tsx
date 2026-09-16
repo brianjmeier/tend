@@ -1,40 +1,45 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import {
 	Banner,
 	Chip,
 	controlKey,
 	type Controls,
 	cx,
+	type DeskProps,
 	EmptyState,
+	ExternalLink,
+	IconButton,
+	Menu,
+	type MenuItem,
 	Plate,
 	Press,
 	RegionActions,
 	type RegionProps,
-	StateDot,
+	StateWord,
 	useControls,
+	useDismiss,
 } from "tend/kit";
 
-import { dateWordOf, findingsWordOf, proposalMarkdown, QUESTION_WORD, RUN_DOT, RUN_WORD, SEVERITY_DOT } from "./presentation";
-import { findingOrder, latestRun, type DrawnEdit, type DrawnFinding, type DrawnRun, type RetrospectiveDraw } from "./view";
+import type { WorkerCard } from "./lib/worker-delegation";
+import { dateWordOf, DISCUSSION_DOT, DISCUSSION_WORD, proposalMarkdown, QUESTION_WORD, RUN_DETAIL, RUN_DOT, runWordOf, SEVERITY_TONE, SEVERITY_WORD } from "./presentation";
+import { findingOrder, latestRun, stagedFindingOf, type DrawnDiscussion, type DrawnEdit, type DrawnFinding, type DrawnRun, type RetrospectiveDraw } from "./view";
 
 /* The PAGE: Run in the title's actions — one press spawns one worker, no
-   clock. Then the Runs plate, one line per run (`dot · date · findings`),
-   the newest open; under it the run's Findings plate — one line per finding,
-   `dot · Q<n> · subject · what · since`, the severity as the dot — one card
-   per proposed edit with Copy and Discard, and the Kept card listing the
-   facts the worker wrote to shared memory. The view decides; this file is
-   kit pieces over it. */
+   clock. Then the Runs plate, one line per run (`date · dot · word`), the
+   newest open, the press opening the run's worker beside; under it the
+   run's word with a door to its worker, and for a reported run its
+   Findings plate — one line per finding, `severity · Q<n> · subject · what
+   · since · discussion`, the row opening the finding's DESK — one card per
+   proposed edit with Copy and Discard, and the Kept card listing the facts
+   the worker wrote to shared memory. The desk: the finding in full and
+   Discuss, one session per finding. The view decides; this file is kit
+   pieces over it. */
 
 type Stage = RegionProps["stage"];
 
-/* The amber and red dots on a finding carry a halo, so the worst is found down a long plate. */
-const HALO: Readonly<Partial<Record<DrawnFinding["severity"], string>>> = {
-	medium: "shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-amber)_22%,transparent)]",
-	high: "shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-red)_22%,transparent)]",
-};
-
 const EYEBROW = "inline-flex items-center gap-[6px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint";
 const CARD = "mt-4 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3";
+const FINDING_ROW = "grid h-[40px] cursor-pointer items-center gap-x-[10px] border-b border-line px-3 [grid-template-columns:auto_auto_96px_minmax(0,2fr)_minmax(0,1fr)_auto] hover:bg-hover";
 
 function RunPress({ controls, kind = "quiet" }: { readonly controls: Controls; readonly kind?: "quiet" | "primary" }) {
 	const state = controls.state("run");
@@ -45,8 +50,13 @@ function RunPress({ controls, kind = "quiet" }: { readonly controls: Controls; r
 	);
 }
 
-/** One line per run: the state's dot, the day, what it found — the open one accented. */
-function RunLine({ run, selected, onSelect }: { readonly run: DrawnRun; readonly selected: boolean; readonly onSelect: () => void }) {
+/** One line per run: the day, then the state's dot and word — the open one accented. The press selects the run and opens its worker beside; a run whose session is gone only selects. */
+function RunLine({ run, selected, onSelect, stage }: { readonly run: DrawnRun; readonly selected: boolean; readonly onSelect: () => void; readonly stage: Stage }) {
+	const openSession = stage.openSession;
+	const press = () => {
+		onSelect();
+		if (run.state !== "gone" && openSession !== undefined) openSession(run.session, "beside");
+	};
 	return (
 		<button
 			type="button"
@@ -54,24 +64,56 @@ function RunLine({ run, selected, onSelect }: { readonly run: DrawnRun; readonly
 			data-state={run.state}
 			aria-pressed={selected}
 			className={cx("flex h-[36px] w-full cursor-pointer appearance-none items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-3 text-left hover:bg-hover focus-visible:outline-accent", selected && "bg-hover")}
-			onClick={onSelect}
+			onClick={press}
 		>
-			<StateDot state={RUN_DOT[run.state]} />
 			<span className="font-mono text-fact text-ink">{dateWordOf(run.at)}</span>
-			<span data-findings="" className="text-meta text-muted">{findingsWordOf(run)}</span>
+			<span data-findings="" className="min-w-0 truncate">
+				<StateWord state={RUN_DOT[run.state]}>{runWordOf(run)}</StateWord>
+			</span>
 		</button>
 	);
 }
 
-/** One line per finding: the severity's dot, the question, the subject, what went wrong, what happened since. */
-function FindingLine({ finding }: { readonly finding: DrawnFinding }) {
+function SeverityChip({ severity }: { readonly severity: DrawnFinding["severity"] }) {
+	return <Chip tone={SEVERITY_TONE[severity]}>{SEVERITY_WORD[severity]}</Chip>;
+}
+
+/** The discussion's dot and word, when one stands on the finding. */
+function DiscussionWord({ discussion }: { readonly discussion: DrawnDiscussion | null }) {
+	if (discussion === null) return null;
 	return (
-		<div data-finding={finding.id} data-severity={finding.severity} className="flex h-[40px] items-center gap-3 border-b border-line px-3">
-			<StateDot state={SEVERITY_DOT[finding.severity]} className={HALO[finding.severity]} />
+		<StateWord state={DISCUSSION_DOT[discussion.state]} className="min-w-0 truncate">
+			{DISCUSSION_WORD[discussion.state]}
+		</StateWord>
+	);
+}
+
+/** ⌘-click on a row opens it as a tab, unless the press was on a control of its own. */
+const isTabPress = (event: ReactMouseEvent<HTMLElement>): boolean =>
+	event.metaKey && !(event.target instanceof Element && event.target.closest("a, button, input, textarea, select, label") !== null);
+
+/** One line per finding: the severity's chip, the question, the subject, what went wrong, what happened since, the discussion's word. The whole row is the press to the finding's desk. */
+function FindingLine({ finding, stage }: { readonly finding: DrawnFinding; readonly stage: Stage }) {
+	return (
+		<div
+			data-finding={finding.id}
+			data-severity={finding.severity}
+			{...(finding.discussion === null ? {} : { "data-discussion": finding.discussion.id })}
+			className={FINDING_ROW}
+			onClick={() => stage.open(finding.id)}
+			onClickCapture={(event) => {
+				if (!isTabPress(event)) return;
+				event.stopPropagation();
+				event.preventDefault();
+				stage.open(finding.id, "tab");
+			}}
+		>
+			<SeverityChip severity={finding.severity} />
 			<Chip title={QUESTION_WORD[finding.question]}>Q{finding.question}</Chip>
-			<span data-subject="" className="flex-none font-mono text-fact text-ink">{finding.subject}</span>
-			<span data-what="" className="min-w-0 flex-1 truncate text-row-title text-ink" title={finding.what}>{finding.what}</span>
-			<span data-since="" className="min-w-0 max-w-[360px] truncate text-meta text-muted" title={finding.since}>{finding.since}</span>
+			<span data-subject="" className="min-w-0 truncate font-mono text-fact text-ink" title={finding.subject}>{finding.subject}</span>
+			<span data-what="" className="min-w-0 truncate text-row-title text-ink" title={finding.what}>{finding.what}</span>
+			<span data-since="" className="min-w-0 truncate text-meta text-muted" title={finding.since}>{finding.since}</span>
+			<span className="min-w-0"><DiscussionWord discussion={finding.discussion} /></span>
 		</div>
 	);
 }
@@ -89,7 +131,7 @@ function EditCard({ edit, run, controls }: { readonly edit: DrawnEdit; readonly 
 		<section data-edit={edit.id} aria-label={`Proposed edit to ${edit.criterion}`} className={CARD}>
 			<span className={EYEBROW}>Proposed edit</span>
 			<span className="text-row-title font-semibold text-ink">{edit.criterion}</span>
-			<p data-current="" className="m-0 whitespace-pre-wrap border-l-0 text-prose leading-[1.45] text-muted line-through decoration-faint">{edit.current}</p>
+			<p data-current="" className="m-0 whitespace-pre-wrap text-prose leading-[1.45] text-muted line-through decoration-faint">{edit.current}</p>
 			<p data-proposed="" className="m-0 whitespace-pre-wrap text-prose leading-[1.45] text-ink">{edit.proposed}</p>
 			<span data-cases="" className="flex flex-wrap items-center gap-1">
 				{edit.cases.map((one) => <Chip key={one}>{one}</Chip>)}
@@ -123,18 +165,18 @@ function KeptCard({ run }: { readonly run: DrawnRun }) {
 	);
 }
 
-/** What a run without a report says: the worker is on it, or it left without a word. */
+/** The run's word: its state beside the dot, what that means, and the door to its worker — none when the session is gone. */
 function RunWord({ run, stage }: { readonly run: DrawnRun; readonly stage: Stage }) {
-	const word = run.state === "working" ? "The worker is reading the ledger and what happened since." : "The worker left without filing a report.";
+	const openSession = stage.openSession;
 	return (
 		<div data-run-word="" data-state={run.state} className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-card border border-line-strong bg-surface px-[14px] py-3 shadow-card">
 			<span className="flex min-w-0 flex-col gap-1">
-				<span className="inline-flex items-center gap-[6px] text-pane-title font-medium text-ink"><StateDot state={RUN_DOT[run.state]} />{RUN_WORD[run.state]}</span>
-				<span className="text-meta text-muted">{word}</span>
+				<StateWord state={RUN_DOT[run.state]}>{runWordOf(run)}</StateWord>
+				<span className="text-pane-title font-medium text-ink">{RUN_DETAIL[run.state]}</span>
 			</span>
-			{stage.openSession === undefined ? null : (
-				<Press kind="quiet" size="comfortable" icon="terminal" onClick={() => stage.openSession?.(run.session, "beside")}>Open</Press>
-			)}
+			{run.state !== "gone" && openSession !== undefined ? (
+				<Press kind="quiet" size="comfortable" icon="terminal" onClick={() => openSession(run.session, "beside")}>Open</Press>
+			) : null}
 		</div>
 	);
 }
@@ -149,10 +191,11 @@ function RunDetail({ run, controls, stage }: { readonly run: DrawnRun; readonly 
 	const discarded = run.edits.length - standing.length;
 	return (
 		<div data-run-detail={run.id}>
+			<RunWord run={run} stage={stage} />
 			<div className="sticky top-0 z-[1] mt-4 bg-surface">
 				<Plate label="Findings" count={findings.length} />
 			</div>
-			{findings.length === 0 ? <p className="m-0 px-3 py-2 text-meta text-muted">None: nothing in the window went wrong.</p> : findings.map((finding) => <FindingLine key={finding.id} finding={finding} />)}
+			{findings.length === 0 ? <p className="m-0 px-3 py-2 text-meta text-muted">None: nothing in the window went wrong.</p> : findings.map((finding) => <FindingLine key={finding.id} finding={finding} stage={stage} />)}
 			{standing.map((edit) => <EditCard key={edit.id} edit={edit} run={run} controls={controls} />)}
 			{standing.length === 0 ? <p data-no-edits="" className="m-0 mt-4 px-3 text-meta text-muted">{editsWordOf(run.edits.length, discarded)}</p> : null}
 			{standing.length > 0 && discarded > 0 ? <p className="m-0 mt-2 px-3 text-fact text-faint">{discarded} discarded</p> : null}
@@ -174,7 +217,7 @@ export default function RetrospectiveView({ draw, dispatch, stage }: RegionProps
 			<>
 				<div data-plate="runs">
 					<div className="sticky top-0 z-[1] bg-surface"><Plate label="Runs" count={runs.length} /></div>
-					{runs.map((candidate) => <RunLine key={candidate.id} run={candidate} selected={candidate.id === open?.id} onSelect={() => setChosen(candidate.id)} />)}
+					{runs.map((candidate) => <RunLine key={candidate.id} run={candidate} selected={candidate.id === open?.id} onSelect={() => setChosen(candidate.id)} stage={stage} />)}
 				</div>
 				{open === null ? null : <RunDetail run={open} controls={controls} stage={stage} />}
 			</>
@@ -192,6 +235,87 @@ export default function RetrospectiveView({ draw, dispatch, stage }: RegionProps
 				{body()}
 			</div>
 		</>
+	);
+}
+
+/* ——— the DESK: one finding, and Discuss ——— */
+
+/** The session the `discuss` action answered with, or null when it answered with none. */
+const sessionOfAnswer = (answer: object): string | null => ("session" in answer && typeof answer.session === "string" ? answer.session : null);
+
+/** The subject as the desk prints it: a link when the ledger gave the subject a url, mono text otherwise — never a url made up. */
+function Subject({ finding }: { readonly finding: DrawnFinding }) {
+	if (finding.url === undefined) return <span data-subject="" className="font-mono text-fact text-ink">{finding.subject}</span>;
+	return <ExternalLink href={finding.url} label={`${finding.subject} on its source`} className="font-mono text-fact"><span data-subject="">{finding.subject}</span></ExternalLink>;
+}
+
+/** Discuss: one session per finding — the first press briefs one, every later press opens it again. Beside, when the shell lends the door. */
+function DiscussPress({ finding, controls, stage }: { readonly finding: DrawnFinding; readonly controls: Controls; readonly stage: Stage }) {
+	const key = controlKey("discuss", finding.id);
+	const state = controls.state(key);
+	const press = () =>
+		controls.run(key, "discuss", { finding: finding.id }, (answer) => {
+			const session = sessionOfAnswer(answer);
+			if (session !== null) stage.openSession?.(session, "beside");
+			return "Opened";
+		});
+	return (
+		<Press kind="primary" size="comfortable" icon="send" busy={state.busy === true} {...(state.failure === undefined ? {} : { title: state.failure })} onClick={press}>
+			Discuss
+		</Press>
+	);
+}
+
+export function Desk({ draw, dispatch, staged, stage }: DeskProps<RetrospectiveDraw, WorkerCard>) {
+	const controls = useControls(dispatch);
+	const [menu, setMenu] = useState(false);
+	const menuRoot = useRef<HTMLDivElement>(null);
+	useDismiss(menu, (target) => target instanceof Element && menuRoot.current?.contains(target) === true, () => setMenu(false));
+	if (draw === null) return null;
+	const found = stagedFindingOf(draw, staged);
+	if (found === null) {
+		return (
+			<EmptyState icon="list" verb={<Press kind="quiet" size="sm" icon="x" onClick={() => stage.close()}>Back to the board</Press>}>
+				Finding {staged} is not on the board
+			</EmptyState>
+		);
+	}
+	const { run, finding } = found;
+	const menuItems: MenuItem[] = [{ label: "Close", onSelect: () => stage.close() }];
+	return (
+		<div data-desk={finding.id} data-severity={finding.severity} className="flex min-h-0 flex-1 flex-col">
+			<div ref={menuRoot} className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
+				<span className="flex items-center gap-2 text-note text-muted">
+					<span className="font-semibold text-ink">Retrospective</span>
+					<span className="text-faint">›</span>
+					<span className="font-mono">Q{finding.question}</span>
+				</span>
+				<span className="flex-1" />
+				<DiscussionWord discussion={finding.discussion} />
+				<IconButton name="dots" label="More" size={16} active={menu} onClick={() => setMenu((held) => !held)} />
+				{menu ? (
+					<div className="absolute right-2 top-11 z-[3]" onClick={() => setMenu(false)}>
+						<Menu items={menuItems} />
+					</div>
+				) : null}
+			</div>
+			<div className="min-h-0 flex-1 overflow-y-auto">
+				<div className="mx-auto flex w-[800px] max-w-full flex-col gap-3 px-5 pb-5 pt-[26px]">
+					<span data-question="" className={EYEBROW}>Q{finding.question} · {QUESTION_WORD[finding.question]}</span>
+					<span className="flex flex-wrap items-center gap-2">
+						<SeverityChip severity={finding.severity} />
+						<Subject finding={finding} />
+					</span>
+					<p data-what="" className="m-0 text-[21px] font-semibold leading-[1.3] text-ink">{finding.what}</p>
+					<p data-since="" className="m-0 whitespace-pre-wrap text-prose leading-[1.45] text-muted">{finding.since}</p>
+					<span data-run-day="" className="text-meta text-faint">Retrospective of {dateWordOf(run.at)}</span>
+					<div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+						<DiscussPress finding={finding} controls={controls} stage={stage} />
+						<DiscussionWord discussion={finding.discussion} />
+					</div>
+				</div>
+			</div>
+		</div>
 	);
 }
 

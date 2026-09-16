@@ -9,14 +9,19 @@ starts on its own until the prompt has been iterated on.
 
 ```
 memory ← report · brief · view ← context
-settings · presentation beside · region over the draw
+settings · presentation beside · region over the draw · tend.view wraps the desk
 ```
 
 - **memory.ts** — `Finding {question 1..7, subject, what, since, severity
   low · medium · high}`, `Edit {criterion, current, proposed, cases}`, `Fact
   {tags, sentence}`, `Report {findings, edits, facts}`, `Run {id, at, session,
-  report, discarded}` and the file's `State {runs}` (`retrospective.json`,
-  version 1, newest run first). `WINDOW` is seven days ending a day ago.
+  report, discarded, discussions, subjects}` — `discussions` the session
+  discussing each finding by its index, `subjects` the url the ledger gave
+  each subject in the window (a subject without one is absent; an older file
+  reads back with neither) — and the file's `State {runs}`
+  (`retrospective.json`, version 1, newest run first). `WINDOW` is seven days
+  ending a day ago. `findingIdOf(run, index)` / `findingKeyOf(id)` are the
+  finding's id as the page draws it and the desk keys on: `<run.id>:f<n>`.
 - **report.ts** — `reportInput` and `reportOf`: the one schema the worker
   files through. Every list present, empty when there was nothing; a missing
   field is refused by name — `The report needs \`findings\``, `Finding 2 needs
@@ -30,38 +35,65 @@ settings · presentation beside · region over the draw
   channels · which tools are its own and which only if mounted), the criteria
   quoted line by line from `lib/landing-judgment.ts`, the ledger one record
   per line (`- day · context · lane · subject (url) · landed|held · why · at
-  stamp`), the report as its last word. `windowOf(now)` and `withinWindow`
-  cut the seven days ending a day ago. No name inside.
+  stamp`), the report as its last word — its input a JSON object, never a
+  JSON string, the shape shown inline. `windowOf(now)` and `withinWindow`
+  cut the seven days ending a day ago. `discussionBrief(finding, run,
+  settings)` is a discussion's goal: the finding in full (its subject with
+  the ledger's url), the seven questions, the run's whole report, the world,
+  and the standing instruction — a ticket in this repo's
+  `backlog/<area>/issues/`, one in ai-sharing, or a fix, decided with the
+  person. No name inside.
 - **settings.ts** — `RETROSPECTIVE_*` with the Backlog's words as defaults:
   `repo` (GitHub's `owner/name`, read off the managed repository's origin),
   `workspaceRepo` (the clone the worker works in, so `gh` finds the repo),
   `team`, `productChannel`, `alertChannel`, the state path
   (`retrospective/retrospective.json` under the roster root).
 - **view.ts** — the draw: `runs` newest first, each `working · reported ·
-  gone` with its findings, its edits (with `isDiscarded`) and its facts, and
-  the window. Nothing here reaches node.
-- **presentation.ts** — the dot per severity (`resting · needs · broken`),
-  the seven questions' short names, the run's words, the proposal as the
-  markdown a person files under `.scratch/criteria-proposals/<date>.md`,
-  the shell's subtitle (`2 runs · last 2026-09-15 · running`).
+  gone` with its findings (each with `url` when the ledger gave the subject
+  one and `discussion {id, state working · returned · gone}` when a session
+  discusses it), its edits (with `isDiscarded`) and its facts, and the
+  window. `stagedFindingOf(draw, key)` finds a desk's finding and its run.
+  Nothing here reaches node.
+- **presentation.ts** — the severity as a chip's tone and word (`Low`
+  neutral · `Medium` amber · `High` red — never a state dot), the seven
+  questions' short names, the run's dot and word (`working` live, `reported`
+  the quiet ✓ `Reported · 2 findings`, `gone` silent `Gone · session no
+  longer on the daemon`), the discussion's, the proposal as the markdown a
+  person files under `.scratch/criteria-proposals/<date>.md`, the shell's
+  subtitle (`2 runs · last 2026-09-15 · running`).
 - **region.tsx** — the page over the draw: Run in `RegionActions`; the Runs
-  plate, one line per run (`dot · day · findings`), the newest open, any
-  other opened by its line; a running run's word with a door to its worker;
-  a reported run's Findings plate — one line per finding, the worst first,
-  `dot · Q<n> · subject · what · since`, amber and red dots haloed; one card
-  per proposed edit that stands (the criterion, the line as it stands struck
-  through, the new line, the cases) with **Copy** and **Discard**; the Kept
-  card listing the facts with their tags.
+  plate, one line per run (`day · dot · word`), the newest open — the row's
+  press selects the run and opens its worker beside (a gone run only
+  selects); the run's word with a door to its worker (**Open**); a reported
+  run's Findings plate — one line per finding, the worst first, `severity ·
+  Q<n> · subject · what · since · discussion`, the whole row the press to
+  the finding's desk (⌘-click as a tab); one card per proposed edit that
+  stands (the criterion, the line as it stands struck through, the new
+  line, the cases) with **Copy** and **Discard**; the Kept card listing the
+  facts with their tags. `Desk`, keyed by the finding's id: the question as
+  the eyebrow, the severity chip, the subject as an `ExternalLink` when the
+  ledger gave it a url (plain text otherwise — none is ever built), what
+  and since in full, the run's day, **Discuss** and the discussion's word.
+- **tend.view.tsx** — the view module: re-exports the page and `present`,
+  and wraps `Desk` so a `session:<id>` key draws that worker's conversation
+  (the run row's press, a discussion) rather than a finding that does not
+  exist.
 - **context.ts** — the only file that knows Tend. `run` (a person's, titled
   `Run retrospective`): reads both ledgers with `readLedger(["prs",
   "backlog"], since)`, cuts the window, builds the brief and asks
   `findOrCreateSession` for the worker — the run still without a report is
   told again by mail; otherwise one background worker is delegated through
   `lib/profile-workers` in an isolated clone of `workspaceRepo`, and a new
-  run is filed above the old. `discard {run, edit}` (a person's) drops one
-  proposed edit and keeps the report. `report` (the worker's; refused for a
-  person and for a session on no run) files the run's report and redraws.
-  The loop (60 s) draws the file and starts nothing.
+  run is filed above the old, remembering the window's subject urls.
+  `discard {run, edit}` (a person's) drops one proposed edit and keeps the
+  report. `discuss {finding}` (a person's, the desk's press): one session
+  per finding — the one remembered on the run when it stands or comes back
+  from the archive, never re-prompted; otherwise one frontline session is
+  delegated with `discussionBrief`, named `Discuss · Q<n> · <subject>` and
+  remembered — answering `{session, how}` so the desk opens it beside.
+  `report` (the worker's; refused for a person, for a discussion and for a
+  session on no run) files the run's report and redraws. The loop (60 s)
+  draws the file and starts nothing.
 
 ## Post as PR
 
@@ -71,6 +103,18 @@ opens a pull request from. Opening the PR from the daemon would need a
 checkout of the repository the criteria live in (this one, not the ledger's
 repository the worker clones) and a branch of its own — a day of plumbing
 for a press that is pressed once a week, so the person's own `gh` does it.
+
+## Discuss
+
+A finding is a row; its desk is where it is talked over. **Discuss** briefs
+one frontline session per finding with the finding, the run's whole report
+and the seven questions, and leaves what to do to the conversation: a
+ticket in this repo's `backlog/<area>/issues/`, one in ai-sharing when the
+finding is about the setup, or a fix. Pressing Discuss again opens the same
+session; the row and the desk wear its dot and word while it stands. The
+worker's first report once failed `input: must be object` for passing a
+JSON string — the brief's contract now says so; the wire (Pi's parameter
+schema) still refuses a string before the context sees it.
 
 ## Runs
 
@@ -83,12 +127,15 @@ report starts a new worker; Run while one is on it tells that worker again.
 
 - `report.test.ts` — what decodes, what is refused by name.
 - `brief.test.ts` — the ruling verbatim, the window, the ledger line, the
-  brief's order, no name inside.
+  brief's order, the report contract's shape, the discussion's brief, no
+  name inside.
 - `tend.context.test.ts` — the context over a private state root that holds
   both ledgers as `lib/ledger.ts` wrote them (`testing/ledger.ts`): Run
   spawns one worker whose goal carries the window's four records and not the
   one filed last night; Run again tells the same worker; the report filed
-  and drawn; Discard; the file read back by a fresh context.
-- `tend.view.test.tsx` — the page per situation.
+  and drawn with the ledger's urls; Discuss one session per finding; Discard;
+  the file read back by a fresh context, with and without discussions.
+- `tend.view.test.tsx` — the page per situation, the finding's desk, the
+  wrapped desk on a session key.
 - `../../source-collection.test.ts` — the view bundle collects without a
   tend value.

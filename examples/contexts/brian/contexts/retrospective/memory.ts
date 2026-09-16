@@ -1,4 +1,4 @@
-// memory.ts — what only Tend knows about the retrospective: every run pressed for, the worker it spawned, the report the worker filed and which of its proposed edits a person discarded. Imports lib/decode. No Tend import; nothing here reaches node.
+// memory.ts — what only Tend knows about the retrospective: every run pressed for, the worker it spawned, the report the worker filed, which of its proposed edits a person discarded, the session discussing each finding and the url the ledger gave each subject. Imports lib/decode. No Tend import; nothing here reaches node.
 
 import { isRecord, isString, isStringArray } from "./lib/decode"
 
@@ -20,8 +20,8 @@ export type Fact = { tags: string[]; sentence: string }
 /** The worker's last word: the findings against the questions, the edits it proposes, the facts it kept. An empty list says plainly there were none. */
 export type Report = { findings: Finding[]; edits: Edit[]; facts: Fact[] }
 
-/** One press of Run: when, which session was spawned, what it filed, and the edits a person discarded (by their index in the report). */
-export type Run = { id: string; at: number; session: string; report: Report | null; discarded: number[] }
+/** One press of Run: when, which session was spawned, what it filed, the edits a person discarded (by their index in the report), the session discussing each finding (by its index) and the url the ledger gave each subject in the window (a subject without one is absent). */
+export type Run = { id: string; at: number; session: string; report: Report | null; discarded: number[]; discussions: Record<string, string>; subjects: Record<string, string> }
 
 export type State = { runs: Run[] }
 export const EMPTY_STATE: State = { runs: [] }
@@ -35,6 +35,17 @@ export const WINDOW = { days: 7, youngest: DAY }
 export const unreportedRun = (state: State): Run | null => state.runs.find((run) => run.report === null) ?? null
 
 export const runOfSession = (state: State, session: string): Run | null => state.runs.find((run) => run.session === session) ?? null
+
+/** A finding's id as the page draws it: the run's id, then `:f<index>`. Read back with `findingKeyOf`. */
+export const findingIdOf = (run: string, index: number): string => `${run}:f${index}`
+
+const FINDING_ID = /^(.+):f(\d+)$/
+/** The run and the index a finding id names, or null when the id is not one. */
+export const findingKeyOf = (id: string): { run: string; index: number } | null => {
+  const match = FINDING_ID.exec(id)
+  if (match === null) return null
+  return { run: match[1]!, index: Number(match[2]) }
+}
 
 const isQuestion = (value: unknown): value is Question => typeof value === "number" && (QUESTIONS as readonly number[]).includes(value)
 const isSeverity = (value: unknown): value is Severity => typeof value === "string" && (SEVERITIES as readonly string[]).includes(value)
@@ -60,10 +71,13 @@ const reportOf = (value: unknown): Report | null => {
   return { findings: value.findings.map(findingOf), edits: value.edits.map(editOf), facts: value.facts.map(factOf) }
 }
 
+/** A map of strings as an older file may lack it: absent or malformed reads as none. */
+const stringsOf = (value: unknown): Record<string, string> => (isRecord(value) ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => isString(entry[1]))) : {})
+
 const runOf = (value: unknown): Run => {
   if (!isRecord(value) || !isString(value.id) || typeof value.at !== "number" || !isString(value.session)) throw new Error("A run in the file is not one.")
   const discarded = Array.isArray(value.discarded) ? value.discarded.filter((index): index is number => typeof index === "number") : []
-  return { id: value.id, at: value.at, session: value.session, report: reportOf(value.report ?? null), discarded }
+  return { id: value.id, at: value.at, session: value.session, report: reportOf(value.report ?? null), discarded, discussions: stringsOf(value.discussions), subjects: stringsOf(value.subjects) }
 }
 
 /** The file read back: its runs newest first. A file of another version is refused by its number. */

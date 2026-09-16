@@ -7,12 +7,13 @@
  * second Run while it is on the run tells the same worker again and starts
  * no second one; the worker's report is filed and drawn, a person's
  * refused, a missing field refused by name; Discard drops a proposed edit
- * and keeps the report; the loop draws and starts nothing; the file reads
- * back into a fresh context.
+ * and keeps the report; Discuss briefs one frontline session per finding
+ * and opens the same one again; the loop draws and starts nothing; the file
+ * reads back into a fresh context.
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, Tend } from "tend"
@@ -85,13 +86,14 @@ const fixture = async () => {
   }
   const loop = () => context.loop!.run(tend, ctx({ kind: "user" }))
   const worker = () => kit.props().find((session) => session.displayName.includes("Retrospective"))!
-  return { context, kit, draws, mail, invoke, loop, worker, archive, state, make, tend, ctx, lastDraw: () => draws.at(-1)! }
+  const discussion = (subject: string) => kit.props().find((session) => session.displayName.startsWith("Discuss ·") && session.displayName.endsWith(subject))!
+  return { context, kit, draws, mail, invoke, loop, worker, discussion, archive, state, make, tend, ctx, lastDraw: () => draws.at(-1)! }
 }
 
-test("Run is a person's press and report the worker's; Run is the one titled verb; the context stands on the profile's machine", async () => {
+test("Run, Discard and Discuss are a person's presses and report the worker's; Run is the one titled verb; the context stands on the profile's machine", async () => {
   const f = await fixture()
   const actions = f.context.actions ?? {}
-  expect(Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, action.access ?? "context"]))).toEqual({ run: "user", discard: "user", report: "context" })
+  expect(Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, action.access ?? "context"]))).toEqual({ run: "user", discard: "user", discuss: "user", report: "context" })
   expect(Object.entries(actions).filter(([, action]) => action.title !== undefined).map(([name, action]) => [name, action.title])).toEqual([["run", "Run retrospective"]])
   expect(f.context.id).toBe("retrospective")
   expect(f.context.machine.transport).toBe("ssh")
@@ -168,9 +170,58 @@ test("the worker's report is filed and drawn — the findings, the edits, the fa
   expect(await f.invoke("report", report, { kind: "agent", sessionId: worker.id })).toEqual({ accepted: true })
   const [run] = f.lastDraw().runs
   expect(run).toMatchObject({ session: worker.id, state: "reported" })
-  expect(run!.findings).toEqual([{ ...finding, id: `${run!.id}:f0` }])
+  expect(run!.findings).toEqual([{ ...finding, id: `${run!.id}:f0`, url: "https://github.com/acme/repo/pull/5190", discussion: null }])
   expect(run!.edits.map((one) => [one.criterion, one.index, one.isDiscarded])).toEqual([["The evidence is thin.", 0, false], ["It is the first time.", 1, false]])
   expect(run!.facts).toEqual([fact])
+})
+
+test("a finding's subject carries the url the ledger gave it in the window — a subject the ledger wrote without one draws as text, never a url made up", async () => {
+  const f = await fixture()
+  await f.invoke("run", {})
+  const worker = f.worker()
+  const withoutUrl = { ...finding, question: 5, subject: "THE-4277", what: "The spec named a file the ticket did not", severity: "low" } as const
+  await f.invoke("report", { ...report, findings: [finding, withoutUrl] }, { kind: "agent", sessionId: worker.id })
+  expect(f.lastDraw().runs[0]!.findings.map((one) => [one.subject, one.url])).toEqual([["#5190", "https://github.com/acme/repo/pull/5190"], ["THE-4277", undefined]])
+})
+
+test("Discuss briefs one frontline session per finding — named `Discuss · Q<n> · <subject>`, carrying the finding and the run's report — remembers it on the run and answers it again on the next press; another finding gets a session of its own; a finding no run drew is refused by name; a discussion cannot file the report", async () => {
+  const f = await fixture()
+  await f.invoke("run", {})
+  const worker = f.worker()
+  const withoutUrl = { ...finding, question: 5, subject: "THE-4277", what: "The spec named a file the ticket did not", severity: "low" } as const
+  await f.invoke("report", { ...report, findings: [finding, withoutUrl] }, { kind: "agent", sessionId: worker.id })
+  const [run] = f.lastDraw().runs
+  const first = `${run!.id}:f0`
+  await expect(f.invoke("discuss", { finding: `${run!.id}:f9` })).rejects.toThrow(`No finding ${run!.id}:f9.`)
+  await expect(f.invoke("discuss", { finding: "run-never" })).rejects.toThrow("No finding run-never.")
+  const created = await f.invoke("discuss", { finding: first })
+  const session = f.discussion("#5190")
+  expect(created).toEqual({ session: session.id, how: "created" })
+  expect(session.displayName).toBe("Discuss · Q2 · #5190")
+  const goal = f.kit.get(session.id).prompts[0]!.message
+  expect(goal.startsWith("Discuss a retrospective finding: Q2 · #5190\n")).toBe(true)
+  expect(goal).toContain("- Subject: #5190 (https://github.com/acme/repo/pull/5190)")
+  expect(goal).toContain("- Q5 · THE-4277 · low · The spec named a file the ticket did not")
+  expect(goal).toContain("- The evidence is thin. · as it stands:")
+  expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "working" })
+  expect(await f.invoke("discuss", { finding: first })).toEqual({ session: session.id, how: "found" })
+  expect(f.kit.props().filter((one) => one.displayName.startsWith("Discuss"))).toHaveLength(1)
+  expect(f.kit.get(session.id).prompts).toHaveLength(1)
+  expect(f.mail).toEqual([])
+  const second = await f.invoke("discuss", { finding: `${run!.id}:f1` })
+  expect(second).toMatchObject({ how: "created" })
+  expect(f.discussion("THE-4277").displayName).toBe("Discuss · Q5 · THE-4277")
+  expect(f.kit.props().filter((one) => one.displayName.startsWith("Discuss"))).toHaveLength(2)
+  expect(f.lastDraw().runs[0]!.findings.map((one) => one.discussion?.id)).toEqual([session.id, f.discussion("THE-4277").id])
+  await expect(f.invoke("report", report, { kind: "agent", sessionId: session.id })).rejects.toThrow("No retrospective run belongs to this session.")
+  f.kit.rest(session.id)
+  await f.loop()
+  expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "returned" })
+  f.archive(session.id)
+  await f.loop()
+  expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "gone" })
+  expect(await f.invoke("discuss", { finding: first })).toEqual({ session: session.id, how: "restored" })
+  expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "working" })
 })
 
 test("Discard drops one proposed edit and keeps the report; a run or an edit that is not there is refused by name; Run after a report starts a new run above the old", async () => {
@@ -200,4 +251,18 @@ test("the runs are a file of their own under the state root: a fresh context ove
   const draws: RetrospectiveDraw[] = []
   await again.loop!.run({ draw: async (draw: RetrospectiveDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<RetrospectiveDraw, WorkerCard>, { machine: "m", id: "retrospective", title: "Retrospective", sessions: [] })
   expect(draws.at(-1)!.runs.map((one) => [one.state, one.edits.map((edit) => edit.isDiscarded)])).toEqual([["gone", []], ["reported", [true, false]]])
+})
+
+test("a run written before discussions and subjects were kept reads back with neither", async () => {
+  const f = await fixture()
+  await f.invoke("run", {})
+  const worker = f.worker()
+  await f.invoke("report", report, { kind: "agent", sessionId: worker.id })
+  const path = join(f.state, "tend", "retrospective", "retrospective.json")
+  const file = JSON.parse(readFileSync(path, "utf8")) as { runs: Record<string, unknown>[] }
+  writeFileSync(path, JSON.stringify({ ...file, runs: file.runs.map(({ discussions: _d, subjects: _s, ...run }) => run) }))
+  const again = f.make()
+  const draws: RetrospectiveDraw[] = []
+  await again.loop!.run({ draw: async (draw: RetrospectiveDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<RetrospectiveDraw, WorkerCard>, { machine: "m", id: "retrospective", title: "Retrospective", sessions: [] })
+  expect(draws.at(-1)!.runs[0]!.findings).toEqual([{ ...finding, id: `${draws.at(-1)!.runs[0]!.id}:f0`, discussion: null }])
 })

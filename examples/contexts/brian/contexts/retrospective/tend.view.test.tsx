@@ -1,48 +1,55 @@
 /**
  * The Retrospective's page, drawn from what the context draws: Run in the
- * title's actions; the Runs plate, one line per run, the newest open; a
- * running run's word with a door to its worker; a reported run's Findings
- * plate — one line per finding, the worst first, the severity as the dot —
- * its proposed edits as cards with Copy and Discard, and the Kept card
- * listing the facts the worker wrote to shared memory.
+ * title's actions; the Runs plate, one line per run, the newest open, a
+ * finished run quiet and the run's row a door to its worker; the run's
+ * word with a door to its worker; a reported run's Findings plate — one
+ * line per finding, the worst first, the severity as a chip, the row a
+ * press to the finding's desk — its proposed edits as cards with Copy and
+ * Discard, and the Kept card listing the facts the worker wrote to shared
+ * memory. The desk: the finding in full, its subject a link when the
+ * ledger gave one, Discuss opening one session per finding; a session key
+ * on the wrapped desk draws the worker's conversation.
  */
 
 import { setScreenWidth } from "./lib/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 
 import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
 
-import RetrospectiveView from "./region";
-import { present } from "./tend.view";
+import RetrospectiveView, { Desk as FindingDesk } from "./region";
+import { Desk, present } from "./tend.view";
 import type { DrawnRun, RetrospectiveDraw } from "./view";
 
 afterEach(() => { cleanup(); setScreenWidth(1440); });
 
 const NOW = "2026-09-15T10:00:00.000Z";
 
-const runtimeOf = (draw: RetrospectiveDraw | null): TendViewRuntime => ({
-	context: { id: "retrospective", title: "Retrospective", updatedRevision: 0, draw, view: null, pendingVersion: null, sessions: [], frame: null } as unknown as TendViewRuntime["context"],
+type Session = { id: string; displayName: string; alive: boolean; machine: string; terminal: string; mail: { revision: number; count: number }; card: { context: null; agent: null } };
+const sessionOf = (id: string): Session => ({ id, displayName: id, alive: true, machine: "m", terminal: "t", mail: { revision: 0, count: 0 }, card: { context: null, agent: null } });
+
+const runtimeOf = (draw: RetrospectiveDraw | null, sessions: Session[] = []): TendViewRuntime => ({
+	context: { id: "retrospective", title: "Retrospective", updatedRevision: 0, draw, view: null, pendingVersion: null, sessions, frame: null } as unknown as TendViewRuntime["context"],
 	titleId: "retrospective-title",
 	now: Date.parse(NOW),
 });
 
-type Happened = { kind: "dispatched"; action: string; input: object } | { kind: "sessionOpened"; id: string; how: string };
+type Happened = { kind: "dispatched"; action: string; input: object } | { kind: "sessionOpened"; id: string; how: string } | { kind: "opened"; key: string; how: string | undefined } | { kind: "closed" };
 
 const stageOf = (happened: Happened[]): RegionStage => ({
 	key: null,
-	open: () => {},
-	close: () => {},
+	open: (key, how) => { happened.push({ kind: "opened", key, how }); },
+	close: () => { happened.push({ kind: "closed" }); },
 	openSession: (id, how) => { happened.push({ kind: "sessionOpened", id, how }); },
 });
 
 const reported: DrawnRun = {
 	id: "run-2026-09-08T10:00:00.000Z", at: "2026-09-08T10:00:00.000Z", session: "sess-1", state: "reported",
 	findings: [
-		{ id: "run-1:f0", question: 5, subject: "THE-4290", what: "The build folded the sidebar the ticket asked to keep", since: "Alan reopened the ticket with 'keep the fold'", severity: "low" },
-		{ id: "run-1:f1", question: 2, subject: "#5190", what: "The bump broke the relay handshake", since: "Reverted in #5203 a day later", severity: "high" },
-		{ id: "run-1:f2", question: 1, subject: "#5172", what: "The migration's down step was missed", since: "Dana's review on #5172 the next morning", severity: "medium" },
+		{ id: "run-1:f0", question: 5, subject: "THE-4290", what: "The build folded the sidebar the ticket asked to keep", since: "Alan reopened the ticket with 'keep the fold'", severity: "low", discussion: null },
+		{ id: "run-1:f1", question: 2, subject: "#5190", url: "https://github.com/acme/repo/pull/5190", what: "The bump broke the relay handshake", since: "Reverted in #5203 a day later", severity: "high", discussion: null },
+		{ id: "run-1:f2", question: 1, subject: "#5172", url: "https://github.com/acme/repo/pull/5172", what: "The migration's down step was missed", since: "Dana's review on #5172 the next morning", severity: "medium", discussion: { id: "sess-d2", state: "working" } },
 	],
 	edits: [
 		{ id: "run-1:e0", index: 0, isDiscarded: false, criterion: "The evidence is thin.", current: "- The evidence is thin. Tests do not cover what you changed, CI has not spoken, or you could not verify it.", proposed: "- The evidence is thin. Tests do not cover what you changed, CI has not spoken on main, or you could not verify it.", cases: ["#5190", "#5201"] },
@@ -75,6 +82,21 @@ const mount = (drawn: RetrospectiveDraw | null) => {
 	return { view, happened, slot };
 };
 
+/** The shell's conversation, as the desk would place it. */
+const Conversation = ({ sessionId }: { readonly sessionId: string }) => <div data-conversation={sessionId} />;
+
+/** The finding desk as the shell mounts it: the region's own from ./region, or the wrapped one from ./tend.view that also takes a session key. */
+const mountDesk = (drawn: RetrospectiveDraw, staged: string, { answer = {}, sessions = [], wrapped = false }: { answer?: object; sessions?: Session[]; wrapped?: boolean } = {}) => {
+	const happened: Happened[] = [];
+	const Mounted = wrapped ? Desk : FindingDesk;
+	const view = render(
+		<TendViewProvider runtime={runtimeOf(drawn, sessions)}>
+			<Mounted draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); return answer; }} stage={stageOf(happened)} staged={staged} Conversation={Conversation} />
+		</TendViewProvider>,
+	);
+	return { view, happened };
+};
+
 afterEach(() => { for (const slot of document.querySelectorAll("[data-title-slot]")) slot.remove(); });
 
 const runLineOf = (view: ReturnType<typeof render>, id: string): HTMLElement => view.container.querySelector(`[data-run="${id}"]`) as HTMLElement;
@@ -82,6 +104,7 @@ const findingsOf = (view: ReturnType<typeof render>): HTMLElement[] => [...view.
 const editsOf = (view: ReturnType<typeof render>): HTMLElement[] => [...view.container.querySelectorAll<HTMLElement>("[data-edit]")];
 const pressIn = (root: ParentNode, label: string): HTMLButtonElement => [...root.querySelectorAll("button")].find((button) => button.textContent?.trim() === label) as HTMLButtonElement;
 const dispatched = (happened: Happened[]) => happened.filter((event): event is Extract<Happened, { kind: "dispatched" }> => event.kind === "dispatched").map(({ action, input }) => ({ action, input }));
+const chipsOf = (root: ParentNode): [string | null, string | null][] => [...root.querySelectorAll<HTMLElement>("[data-tone]")].map((chip) => [chip.getAttribute("data-tone"), chip.textContent]);
 
 describe("the Retrospective page", () => {
 	test("before the first run the page says so and offers Run; Run in the title's actions is the same press — both dispatch `run`", () => {
@@ -93,15 +116,21 @@ describe("the Retrospective page", () => {
 		expect(view.container.querySelectorAll("[data-plate]")).toHaveLength(0);
 	});
 
-	test("one line per run, the newest first and open: the state's dot, the day, what it found; a running run says the worker is on it, with a door to the worker; a gone one says it left without a word", () => {
-		const { view, happened } = mount(drawOf([running, gone, reported]));
-		expect([...view.container.querySelectorAll("[data-run]")].map((line) => [line.getAttribute("data-run"), line.getAttribute("data-state"), line.querySelector("[data-findings]")?.textContent])).toEqual([
-			[running.id, "working", "running"],
-			[gone.id, "gone", "gone"],
-			[reported.id, "reported", "3 findings"],
+	test("one line per run, the newest first and open: the day, then the dot and the word — a running run's dot is live, a reported one is the quiet ✓ Reported · findings, a gone one is silent and says its session is no longer on the daemon", () => {
+		const { view } = mount(drawOf([running, gone, reported]));
+		expect([...view.container.querySelectorAll("[data-run]")].map((line) => [line.getAttribute("data-run"), line.getAttribute("data-state"), line.querySelector("[data-state]")?.getAttribute("data-state"), line.querySelector("[data-findings]")?.textContent])).toEqual([
+			[running.id, "working", "working", "Running"],
+			[gone.id, "gone", "gone", "Gone · session no longer on the daemon"],
+			[reported.id, "reported", "returned", "Reported · 3 findings"],
 		]);
 		expect(runLineOf(view, running.id).getAttribute("aria-pressed")).toBe("true");
-		expect(runLineOf(view, running.id).querySelector("[data-state]")?.getAttribute("data-state")).toBe("working");
+		expect(runLineOf(view, running.id).querySelector("[data-state]")?.hasAttribute("data-silent")).toBe(false);
+		expect(runLineOf(view, reported.id).querySelector("[data-state]")?.hasAttribute("data-silent")).toBe(true);
+		expect(runLineOf(view, gone.id).querySelector("[data-state]")?.hasAttribute("data-silent")).toBe(true);
+	});
+
+	test("the run's row is a door: pressing it selects the run and opens its worker beside, as the header's Open does — a gone run's row only selects and its header has no Open", () => {
+		const { view, happened } = mount(drawOf([running, gone, reported]));
 		const word = view.container.querySelector("[data-run-word]") as HTMLElement;
 		expect(word.getAttribute("data-state")).toBe("working");
 		expect(word.textContent).toContain("Running");
@@ -110,24 +139,49 @@ describe("the Retrospective page", () => {
 		expect(happened).toEqual([{ kind: "sessionOpened", id: "sess-2", how: "beside" }]);
 		expect(findingsOf(view)).toHaveLength(0);
 		fireEvent.click(runLineOf(view, gone.id));
-		expect(view.container.querySelector("[data-run-word]")?.textContent).toContain("The worker left without filing a report.");
+		expect(happened).toHaveLength(1);
+		const goneWord = view.container.querySelector("[data-run-word]") as HTMLElement;
+		expect(goneWord.getAttribute("data-state")).toBe("gone");
+		expect(goneWord.textContent).toContain("Gone · session no longer on the daemon");
+		expect(goneWord.textContent).toContain("The worker left without filing a report.");
+		expect(pressIn(goneWord, "Open")).toBeUndefined();
+		fireEvent.click(runLineOf(view, reported.id));
+		expect(happened.at(-1)).toEqual({ kind: "sessionOpened", id: "sess-1", how: "beside" });
+		const reportedWord = view.container.querySelector("[data-run-word]") as HTMLElement;
+		expect(reportedWord.getAttribute("data-state")).toBe("reported");
+		expect(reportedWord.textContent).toContain("Reported · 3 findings");
+		expect(reportedWord.textContent).toContain("The worker filed its report.");
+		fireEvent.click(pressIn(reportedWord, "Open"));
+		expect(happened.at(-1)).toEqual({ kind: "sessionOpened", id: "sess-1", how: "beside" });
+		expect(happened.filter((event) => event.kind === "sessionOpened")).toHaveLength(3);
 	});
 
-	test("a reported run's findings stand on their plate, the worst first: the severity as the dot — red and amber haloed, low at rest with no halo, its Q chip and subject carrying the line — then Q, the subject, what went wrong, what happened since; the Q chip names its question", () => {
+	test("a reported run's findings stand on their plate, the worst first: the severity a chip of its own tone and word — never a dot — then Q, the subject, what went wrong, what happened since; a finding with a discussion wears the discussion's dot and word; the Q chip names its question", () => {
 		const { view } = mount(drawOf([reported]));
 		expect(view.container.querySelector("[data-run-detail]")?.getAttribute("data-run-detail")).toBe(reported.id);
 		const lines = findingsOf(view);
-		expect(lines.map((line) => [line.getAttribute("data-severity"), line.querySelector("[data-state]")?.getAttribute("data-state"), line.querySelector("[data-subject]")?.textContent])).toEqual([
-			["high", "broken", "#5190"],
-			["medium", "needs", "#5172"],
-			["low", "resting", "THE-4290"],
+		expect(lines.map((line) => [line.getAttribute("data-severity"), ...chipsOf(line)[0]!, line.querySelector("[data-subject]")?.textContent])).toEqual([
+			["high", "red", "High", "#5190"],
+			["medium", "amber", "Medium", "#5172"],
+			["low", "neutral", "Low", "THE-4290"],
 		]);
-		expect(lines[0]!.querySelector("[data-state]")?.className).toContain("shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-red)_22%,transparent)]");
-		expect(lines[1]!.querySelector("[data-state]")?.className).toContain("var(--color-amber)_22%");
-		expect(lines[2]!.querySelector("[data-state]")?.className).not.toContain("shadow-");
-		expect(lines[0]!.textContent).toBe("Q2#5190The bump broke the relay handshakeReverted in #5203 a day later");
+		expect(lines[0]!.querySelector("[data-state]")).toBeNull();
+		expect(lines[2]!.querySelector("[data-state]")).toBeNull();
+		expect(lines[1]!.getAttribute("data-discussion")).toBe("sess-d2");
+		expect(lines[1]!.querySelector("[data-state]")?.getAttribute("data-state")).toBe("working");
+		expect(lines[1]!.textContent).toContain("Discussing");
+		expect(lines[0]!.textContent).toBe("HighQ2#5190The bump broke the relay handshakeReverted in #5203 a day later");
 		expect(lines[0]!.querySelector("[title]")?.getAttribute("title")).toBe("A PR we pushed or approved introduced a bug");
 		expect(lines[0]!.querySelector("[data-what]")?.getAttribute("title")).toBe("The bump broke the relay handshake");
+	});
+
+	test("a finding's row is the press to its desk: a click opens the finding's key, ⌘-click opens it as a tab", () => {
+		const { view, happened } = mount(drawOf([reported]));
+		const [worst] = findingsOf(view);
+		fireEvent.click(worst!.querySelector("[data-what]")!);
+		expect(happened).toEqual([{ kind: "opened", key: "run-1:f1", how: undefined }]);
+		fireEvent.click(worst!, { metaKey: true });
+		expect(happened).toEqual([{ kind: "opened", key: "run-1:f1", how: undefined }, { kind: "opened", key: "run-1:f1", how: "tab" }]);
 	});
 
 	test("one card per proposed edit that stands: the criterion, the line as it stands, the new line, the cases — Copy takes the proposal as the file a person posts and says Copied, Discard dispatches `discard` with the run and the edit; a discarded edit is counted, not drawn", async () => {
@@ -185,5 +239,69 @@ describe("the Retrospective page", () => {
 		expect(present({ draw: drawOf([]) } as never)).toEqual({ subtitle: "No run yet" });
 		expect(present({ draw: drawOf([running, reported]) } as never)).toEqual({ subtitle: "2 runs · last 2026-09-15 · running" });
 		expect(present({ draw: drawOf([reported]) } as never)).toEqual({ subtitle: "1 run · last 2026-09-08 · 3 findings" });
+	});
+});
+
+describe("the finding's desk", () => {
+	test("the finding in full: the question as the eyebrow, the severity chip, the subject a link to its source when the ledger gave one, what went wrong, what happened since, the run's day — and a subject without a url is plain text", () => {
+		const { view } = mountDesk(drawOf([reported]), "run-1:f1");
+		const desk = view.container.querySelector("[data-desk]") as HTMLElement;
+		expect(desk.getAttribute("data-desk")).toBe("run-1:f1");
+		expect(desk.getAttribute("data-severity")).toBe("high");
+		expect(desk.textContent).toContain("Retrospective›Q2");
+		expect(desk.querySelector("[data-question]")?.textContent).toBe("Q2 · A PR we pushed or approved introduced a bug");
+		expect(chipsOf(desk)).toEqual([["red", "High"]]);
+		const link = desk.querySelector("a") as HTMLAnchorElement;
+		expect(link.getAttribute("href")).toBe("https://github.com/acme/repo/pull/5190");
+		expect(link.querySelector("[data-subject]")?.textContent).toBe("#5190");
+		expect(desk.querySelector("[data-what]")?.textContent).toBe("The bump broke the relay handshake");
+		expect(desk.querySelector("[data-since]")?.textContent).toBe("Reverted in #5203 a day later");
+		expect(desk.querySelector("[data-run-day]")?.textContent).toBe("Retrospective of 2026-09-08");
+		expect(desk.querySelector("[data-state]")).toBeNull();
+		cleanup();
+		const plain = mountDesk(drawOf([reported]), "run-1:f0");
+		const plainDesk = plain.view.container.querySelector("[data-desk]") as HTMLElement;
+		expect(plainDesk.querySelector("a")).toBeNull();
+		expect(plainDesk.querySelector("[data-subject]")?.textContent).toBe("THE-4290");
+		expect(chipsOf(plainDesk)).toEqual([["neutral", "Low"]]);
+	});
+
+	test("Discuss dispatches `discuss` with the finding's id and opens the session the context answered with beside; a finding already under discussion wears the discussion's dot and word on the desk", async () => {
+		const { view, happened } = mountDesk(drawOf([reported]), "run-1:f1", { answer: { session: "sess-d1", how: "created" } });
+		fireEvent.click(pressIn(view.container, "Discuss"));
+		expect(dispatched(happened)).toEqual([{ action: "discuss", input: { finding: "run-1:f1" } }]);
+		await waitFor(() => expect(happened.at(-1)).toEqual({ kind: "sessionOpened", id: "sess-d1", how: "beside" }));
+		cleanup();
+		const discussed = mountDesk(drawOf([reported]), "run-1:f2");
+		const desk = discussed.view.container.querySelector("[data-desk]") as HTMLElement;
+		expect([...desk.querySelectorAll("[data-state]")].map((dot) => dot.getAttribute("data-state"))).toEqual(["working", "working"]);
+		expect(desk.textContent).toContain("Discussing");
+		expect(pressIn(desk, "Discuss")).toBeDefined();
+	});
+
+	test("a key no run drew says so, with a way back to the board; the menu's Close closes the desk", () => {
+		const { view, happened } = mountDesk(drawOf([reported]), "run-9:f9");
+		expect(view.container.querySelector("[data-empty-state]")?.textContent).toContain("Finding run-9:f9 is not on the board");
+		fireEvent.click(pressIn(view.container, "Back to the board"));
+		expect(happened).toEqual([{ kind: "closed" }]);
+		cleanup();
+		const found = mountDesk(drawOf([reported]), "run-1:f1");
+		fireEvent.click(found.view.container.querySelector('[aria-label="More"]')!);
+		fireEvent.click([...found.view.container.querySelectorAll("[role=menuitem]")].find((item) => item.textContent?.includes("Close"))!);
+		expect(found.happened).toEqual([{ kind: "closed" }]);
+	});
+
+	test("the wrapped desk takes a session key too: a worker on the board draws its conversation, one no longer on the board says so", () => {
+		const { view } = mountDesk(drawOf([reported]), "session:sess-2", { wrapped: true, sessions: [sessionOf("sess-2")] });
+		expect(view.container.querySelector("[data-worker-desk]")?.getAttribute("data-worker-desk")).toBe("sess-2");
+		expect(view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe("sess-2");
+		cleanup();
+		const left = mountDesk(drawOf([reported]), "session:sess-3", { wrapped: true, sessions: [sessionOf("sess-2")] });
+		expect(left.view.container.querySelector("[data-empty-state]")?.textContent).toContain("This worker is no longer on the board");
+		fireEvent.click(pressIn(left.view.container, "Back to the board"));
+		expect(left.happened).toEqual([{ kind: "closed" }]);
+		cleanup();
+		const finding = mountDesk(drawOf([reported]), "run-1:f1", { wrapped: true });
+		expect(finding.view.container.querySelector("[data-desk]")?.getAttribute("data-desk")).toBe("run-1:f1");
 	});
 });

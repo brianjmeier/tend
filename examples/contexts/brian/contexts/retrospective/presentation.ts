@@ -1,12 +1,13 @@
-// presentation.ts — the words and the looks the page prints over the draw: a severity as the dot's state, a question's short name, a run's state word, what a proposed edit reads as when copied, the shell's subtitle. Imports view (types), the kit's presenter type. Nothing here reaches node.
+// presentation.ts — the words and the looks the page prints over the draw: a severity as a chip's tone and word, a question's short name, a run's state word and dot, a discussion's, what a proposed edit reads as when copied, the shell's subtitle. Imports view (types), the kit's presenter and look types. Nothing here reaches node.
 
-import type { ContextPresenter, DotState } from "tend/kit"
+import type { ChipTone, ContextPresenter, DotState } from "tend/kit"
 
 import type { Question, Severity } from "./memory"
-import type { DrawnEdit, DrawnRun, RetrospectiveDraw, RunState } from "./view"
+import type { DiscussionState, DrawnEdit, DrawnRun, RetrospectiveDraw, RunState } from "./view"
 
-/** The dot a finding wears: low at rest, medium amber, high red. */
-export const SEVERITY_DOT: Readonly<Record<Severity, DotState>> = { low: "resting", medium: "needs", high: "broken" }
+/** A finding's severity is its own vocabulary, never a state dot: a chip — low neutral, medium amber, high red. */
+export const SEVERITY_TONE: Readonly<Record<Severity, ChipTone>> = { low: "neutral", medium: "amber", high: "red" }
+export const SEVERITY_WORD: Readonly<Record<Severity, string>> = { low: "Low", medium: "Medium", high: "High" }
 
 /** The seven questions, by their short names — the row says `Q2`, the title says which. */
 export const QUESTION_WORD: Readonly<Record<Question, string>> = {
@@ -20,12 +21,30 @@ export const QUESTION_WORD: Readonly<Record<Question, string>> = {
 }
 
 export const RUN_WORD: Readonly<Record<RunState, string>> = { working: "Running", reported: "Reported", gone: "Gone" }
-export const RUN_DOT: Readonly<Record<RunState, DotState>> = { working: "working", reported: "settled", gone: "gone" }
+/** A finished run is quiet: reported is the green ✓ before the word, gone is silent; only a run still working draws a live dot. */
+export const RUN_DOT: Readonly<Record<RunState, DotState>> = { working: "working", reported: "returned", gone: "gone" }
+/** What stands under the run's word: the worker on it, its report filed, or its session no longer on the daemon. */
+export const RUN_DETAIL: Readonly<Record<RunState, string>> = {
+  working: "The worker is reading the ledger and what happened since.",
+  reported: "The worker filed its report.",
+  gone: "The worker left without filing a report.",
+}
+const GONE_SESSION = "session no longer on the daemon"
+
+export const DISCUSSION_WORD: Readonly<Record<DiscussionState, string>> = { working: "Discussing", returned: "Discussed", gone: "Discussion gone" }
+export const DISCUSSION_DOT: Readonly<Record<DiscussionState, DotState>> = { working: "working", returned: "returned", gone: "gone" }
 
 export const dateWordOf = (at: string): string => at.slice(0, 10)
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 export const findingsWordOf = (run: DrawnRun): string => (run.state === "reported" ? count(run.findings.length, "finding", "findings") : RUN_WORD[run.state].toLowerCase())
+
+/** The run's state word as the row and the header print it beside the dot: `Reported · 2 findings`, `Running`, `Gone · session no longer on the daemon`. */
+export const runWordOf = (run: DrawnRun): string => {
+  if (run.state === "reported") return `${RUN_WORD.reported} · ${findingsWordOf(run)}`
+  if (run.state === "gone") return `${RUN_WORD.gone} · ${GONE_SESSION}`
+  return RUN_WORD.working
+}
 
 /** The proposal as it would be filed under `.scratch/criteria-proposals/<date>.md`: the criterion, the line as it stands, the new line, the cases. */
 export const proposalMarkdown = (edit: DrawnEdit, run: DrawnRun): string => [
