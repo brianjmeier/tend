@@ -16,12 +16,16 @@ export { leadingRefusal, refusals, stops, waits } from "./lib/lanes/rules"
 export { isBusy, isRunning } from "./lib/lanes/memory"
 
 /** The ticket's text, hashed: the stamp a spec was written at, compared to say `changed since spec`; never what decides specced. */
-export const stampOf = (subject: Subject) => createHash("sha256").update(subject.ticket.text).digest("hex").slice(0, 12)
+export const stampOf = (subject: Subject) => stampOfText(subject.ticket.text)
+/** The stamp the ticket carries once a comment is on it — the source appends every comment to the text, so a spec landed as a comment is written at the text it makes, not the one it read. */
+export const stampWithComment = (subject: Subject, body: string) => stampOfText([subject.ticket.text, body].join("\n\n"))
+const stampOfText = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 12)
 export const isMuted = (subject: Subject) => isMutedAt(subject.memory, stampOf(subject))
 export const hasGivenUp = (subject: Subject) => hasGivenUpAt(subject.memory, stampOf(subject))
 /** Specced is presence in what the spec lane handled — a Spec press or a builder's `unclear` takes it away; a new comment never does. */
 export const isSpeccedFor = (subject: Subject) => isHandledFor(subject.memory, "spec")
-export const hasChangedSinceSpec = (subject: Subject) => isSpeccedFor(subject) && subject.memory.handled.spec !== stampOf(subject)
+/** A read older than Tend's own last act cannot say the ticket changed: the comment a spec landed as is on the ticket before the source shows it. */
+export const hasChangedSinceSpec = (subject: Subject) => isSpeccedFor(subject) && isCaughtUp.holds(subject, ME) && subject.memory.handled.spec !== stampOf(subject)
 export const hasBuilder = (subject: Subject) => subject.memory.sessions.start !== undefined
 export const isSpeccing = (subject: Subject) => isRunning(subject.memory.sessions.spec)
 

@@ -48,6 +48,13 @@ const ticket = (given: Given & { hoursAgo?: number }): Ticket => {
 /** A Backlog standing over a fake Linear, fake spec workers and a fake Workers inbox, and every way to act on it. */
 const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Partial<Record<SwitchName, Mode>> = {}) => {
   let now = NOW
+  /** What Tend commented on each ticket: the source appends it to the text on every read, as Linear does. */
+  const posted = new Map<string, string[]>()
+  const withPosted = (candidate: Ticket): Ticket => {
+    const comments = posted.get(candidate.id) ?? []
+    if (comments.length === 0 || candidate.text.endsWith(comments.join("\n\n"))) return candidate
+    return { ...candidate, text: [candidate.text, ...comments].join("\n\n"), updatedAt: new Date(now).toISOString() }
+  }
   let listed = tickets.map(ticket)
   const happened: Happened[] = []
   const roster = new Map<string, Session>()
@@ -72,7 +79,12 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
       facets: async () => ({ members: [], projects: [], cycles: [] }),
       create: async (draft) => { const id = `THE-${100 + listed.length}`; listed = [...listed, ticket({ id, ...draft, parent: draft.parent ?? null, priority: draft.priority ?? "none" })]; return id },
-      comment: async (id, body) => { happened.push({ kind: "commented", ticket: id, body }); return `c${happened.length}` },
+      comment: async (id, body) => {
+        happened.push({ kind: "commented", ticket: id, body })
+        posted.set(id, [...(posted.get(id) ?? []), body])
+        listed = listed.map(withPosted)
+        return `c${happened.length}`
+      },
       update: async (id, patch) => {
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate))
         happened.push({ kind: "updated", ticket: id, patch })
@@ -142,7 +154,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       return id
     },
     workersDismiss: (session: string) => { roster.delete(session) },
-    linearNow: (next: (Given & { hoursAgo?: number })[]) => { listed = next.map(ticket) },
+    linearNow: (next: (Given & { hoursAgo?: number })[]) => { listed = next.map(ticket).map(withPosted) },
     /** Someone commented: the ticket's text changes, nothing else. */
     linearComment: (id: string, words: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${words}`, updatedAt: new Date(now).toISOString() } : candidate)) },
     wait: (minutes: number) => { now += minutes * MINUTE_MS },
@@ -290,6 +302,20 @@ describe("speccing", () => {
     expect(tend.row("THE-1")).toMatchObject({ headline: "Specced", isSpecced: true })
     await tend.tick()
     expect(started(tend)).toHaveLength(1)
+  })
+
+  test("a spec the worker lands is on the ticket as a comment, and the ticket is not changed since spec for it: the stamp is the text the comment makes, and a read older than the act says nothing", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", { kind: "spec", body: "What: …\nWhere: …", land: true, why: "the ticket is one file" })
+    await tend.tick()
+    expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-1", body: "What: …\nWhere: …" }])
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Specced · the ticket is one file", isSpecced: true, changedSinceSpec: false })
+    await tend.tick(5)
+    expect(tend.row("THE-1")).toMatchObject({ isSpecced: true, changedSinceSpec: false })
+    tend.linearComment("THE-1", "one more thing")
+    await tend.tick(5)
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Changed since spec", changedSinceSpec: true })
   })
 
   test("a spec filed while a proposal already waits on the ticket is refused, not swapped in: the worker is told a proposal waits and to end its turn, the same words a second proposal hears", async () => {

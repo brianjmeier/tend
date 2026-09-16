@@ -63,7 +63,12 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
 - **rules.ts** — the stamp is `sha256(text)` (never import from a view
   bundle). Specced is presence in `handled.spec`: a Spec press or a builder's
   `unclear` takes it away; a new comment says `changed since spec` and nothing
-  more. `hasNoBuilder` refuses a second builder while one stands, press or not.
+  more — but not the spec's own comment: the source appends every comment to
+  the text, so a spec landed or posted is handled at the stamp of the text it
+  makes (`stampWithComment`), and a read older than Tend's own act
+  (`isCaughtUp`) says nothing about change. Found live on alpha.31: the first
+  landed spec read `Changed since spec` at once. `hasNoBuilder` refuses a
+  second builder while one stands, press or not.
 - **lanes.ts** — Spec picks any listed, unmuted, unspecced ticket while its
   switch is on, or pressed. Start requires Now, mine, unblocked and specced
   (a press bypasses specced; a press on a Next or Later ticket writes
