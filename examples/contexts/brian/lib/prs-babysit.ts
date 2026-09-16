@@ -54,6 +54,11 @@ export const babysittingOf = (settings: Settings, contexts: Contexts) => {
 				},
 			});
 		},
-		advance: (input: Omit<Advance, "contextId" | "destination">) => handoff.advance({ ...input, contextId: contexts.me, destination: contexts.prs }),
+		/** Every tick's report lands in the daemon log: a handoff that cannot advance is otherwise a session that never leaves. */
+		advance: async (input: Omit<Advance, "contextId" | "destination">) => {
+			const reported = await handoff.advance({ ...input, contextId: contexts.me, destination: contexts.prs });
+			for (const item of reported) console.error(`[${contexts.me}] babysit #${item.pr}: ${item.error}`);
+			return reported;
+		},
 	};
 };

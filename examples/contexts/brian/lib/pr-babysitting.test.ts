@@ -35,8 +35,12 @@ const world = () => {
 	const spoken: string[] = [];
 	const watched: Handoff[] = [];
 	let watchFails = false;
+	let compactRefusal: string | null = null;
 	const verbs = (contextId: string): Omit<Advance, "sessions" | "contextId" | "destination"> => ({
-		compact: async (id) => { spoken.push(`${contextId} compacts ${id}`); },
+		compact: async (id) => {
+			if (compactRefusal !== null) throw new Error(compactRefusal);
+			spoken.push(`${contextId} compacts ${id}`);
+		},
 		move: async (id) => { spoken.push(`${contextId} moves ${id}`); },
 		revive: async (id) => { spoken.push(`${contextId} revives ${id}`); },
 		watch: async (item) => {
@@ -53,6 +57,7 @@ const world = () => {
 		spoken,
 		watched,
 		failWatch: (fails: boolean) => { watchFails = fails; },
+		refuseCompact: (refusal: string | null) => { compactRefusal = refusal; },
 		ask: (source: "workers" | "prs", pr: number, sessionId: string, prepare = async () => babysitter(sessionId)) =>
 			(source === "workers" ? workers() : prs()).request({ pr, sessionId, source, prepare }),
 		workersTick: (sessions: Session[]) => workers().advance({ ...verbs("workers"), sessions, contextId: "workers", destination: "prs" }),
@@ -118,6 +123,21 @@ describe("a Worker hands its session to PRs", () => {
 		w.failWatch(false);
 		expect(await w.prsTick([idle("s-own")])).toEqual([]);
 		expect(w.watched.map((item) => item.pr)).toEqual([7]);
+	});
+
+	test("a compaction pi refuses does not hold the handoff: the session moves and is watched uncompacted, and the refusal is reported", async () => {
+		const w = world();
+		await w.ask("workers", 42, "s-fix");
+		w.refuseCompact("pi refused the compact: Nothing to compact (session too small).");
+		expect(await w.workersTick([idle("s-fix")])).toEqual([{ pr: 42, error: "The session moves uncompacted: pi refused the compact: Nothing to compact (session too small)." }]);
+		expect(w.spoken).toEqual(["workers moves s-fix"]);
+		expect(await w.prsTick([idle("s-fix")])).toEqual([]);
+		expect(w.spoken.slice(1)).toEqual(["prs watches #42 from s-fix"]);
+		expect(w.inbox().pending("babysit")).toEqual([]);
+
+		await w.ask("prs", 7, "s-own");
+		expect(await w.prsTick([idle("s-own")])).toEqual([{ pr: 7, error: "The session is watched uncompacted: pi refused the compact: Nothing to compact (session too small)." }]);
+		expect(w.spoken.slice(2)).toEqual(["prs watches #7 from s-own"]);
 	});
 
 	test("a PR keeps one babysitter and a session keeps one PR; asking again answers what stands", async () => {

@@ -2,7 +2,8 @@
 // context: one `babysit` request in PRs' inbox (lib/requests). The source
 // context compacts and moves the session; only the destination binds the
 // watch and settles the request. Nothing is written after a move: the
-// destination may own the session even when the move's reply was lost.
+// destination may own the session even when the move's reply was lost. A
+// compaction pi refuses is reported, not a reason to keep the session.
 
 import { messageOf } from "./errors";
 import type { Inbox, Request } from "./requests";
@@ -70,13 +71,25 @@ export const createPrBabysitting = (inbox: Inbox) => {
 		if (babysitsAnotherPr(pr, sessionId)) throw new Error("This session already babysits another PR.");
 		return held;
 	};
-	const acts: Record<Step, (item: Request<Handoff>, input: Advance) => Promise<void>> = {
-		ignore: async () => {},
-		wait: async () => {},
-		revive: (item, input) => input.revive(item.input.sessionId),
-		handOver: async (item, input) => { await input.compact(item.input.sessionId); await input.move(item.input.sessionId); },
-		compactAndAdopt: async (item, input) => { await input.compact(item.input.sessionId); await acts.adopt(item, input); },
-		adopt: async (item, input) => { await input.watch(item.input); inbox.settle(item.id, { result: { sessionId: item.input.sessionId } }); },
+	/** Compaction is a courtesy to the watch ahead, never its gate: a session pi will not compact (too small, or a turn that began since the tick's glance) still moves, and the refusal is the tick's to report. */
+	const compacted = async (item: Request<Handoff>, input: Advance): Promise<string | null> => {
+		try { await input.compact(item.input.sessionId); return null; } catch (error) { return messageOf(error); }
+	};
+	const acts: Record<Step, (item: Request<Handoff>, input: Advance) => Promise<string | null>> = {
+		ignore: async () => null,
+		wait: async () => null,
+		revive: async (item, input) => { await input.revive(item.input.sessionId); return null; },
+		handOver: async (item, input) => {
+			const refusal = await compacted(item, input);
+			await input.move(item.input.sessionId);
+			return refusal === null ? null : `The session moves uncompacted: ${refusal}`;
+		},
+		compactAndAdopt: async (item, input) => {
+			const refusal = await compacted(item, input);
+			await acts.adopt(item, input);
+			return refusal === null ? null : `The session is watched uncompacted: ${refusal}`;
+		},
+		adopt: async (item, input) => { await input.watch(item.input); inbox.settle(item.id, { result: { sessionId: item.input.sessionId } }); return null; },
 	};
 	return {
 		request: async (input: { pr: number; sessionId: string; source: string; prepare(): Promise<Babysitter> }) => {
@@ -93,7 +106,10 @@ export const createPrBabysitting = (inbox: Inbox) => {
 			for (const item of inbox.pending(BABYSIT).map(withHandoff)) {
 				const session = input.sessions.find((candidate) => candidate.id === item.input.sessionId) ?? null;
 				const facts: Facts = { session, isSource: input.contextId === item.input.source, isDestination: input.contextId === input.destination };
-				try { await acts[stepOf(facts)](item, input); } catch (error) { errors.push({ pr: item.input.pr, error: messageOf(error) }); }
+				try {
+					const reported = await acts[stepOf(facts)](item, input);
+					if (reported !== null) errors.push({ pr: item.input.pr, error: reported });
+				} catch (error) { errors.push({ pr: item.input.pr, error: messageOf(error) }); }
 			}
 			return errors;
 		}),
