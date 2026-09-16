@@ -16,6 +16,7 @@ import { countOf, flatten, pageOf, PLATES } from "./page"
 import { needsYou, type Plate } from "./view"
 import { DEFAULT_FILTER, type Patch, type Ticket } from "./sources/contract"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
+import { stampOf } from "./rules"
 import { makeStore } from "./store"
 
 const ME = "me"
@@ -48,12 +49,17 @@ const ticket = (given: Given & { hoursAgo?: number }): Ticket => {
 /** A Backlog standing over a fake Linear, fake spec workers and a fake Workers inbox, and every way to act on it. */
 const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Partial<Record<SwitchName, Mode>> = {}) => {
   let now = NOW
-  /** What Tend commented on each ticket: the source appends it to the text on every read, as Linear does. */
+  /** A comment lands on the ticket, oldest first, and the text is the title, the body and every comment, as the source composes it. */
+  const commented = (candidate: Ticket, bodies: readonly string[]): Ticket => {
+    const held = candidate.comments ?? []
+    const comments = [...held, ...bodies.map((body, index) => ({ id: `c-${candidate.id}-${held.length + index + 1}`, body, at: new Date(now).toISOString() }))]
+    return { ...candidate, comments, text: [candidate.title, candidate.body, ...comments.map((comment) => comment.body)].join("\n\n"), updatedAt: new Date(now).toISOString() }
+  }
+  /** What Tend commented on each ticket: the source shows it on every read, as Linear does. */
   const posted = new Map<string, string[]>()
   const withPosted = (candidate: Ticket): Ticket => {
-    const comments = posted.get(candidate.id) ?? []
-    if (comments.length === 0 || candidate.text.endsWith(comments.join("\n\n"))) return candidate
-    return { ...candidate, text: [candidate.text, ...comments].join("\n\n"), updatedAt: new Date(now).toISOString() }
+    const bodies = (posted.get(candidate.id) ?? []).filter((body) => !(candidate.comments ?? []).some((comment) => comment.body === body))
+    return bodies.length === 0 ? candidate : commented(candidate, bodies)
   }
   let listed = tickets.map(ticket)
   const happened: Happened[] = []
@@ -158,7 +164,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     workersDismiss: (session: string) => { roster.delete(session) },
     linearNow: (next: (Given & { hoursAgo?: number })[]) => { listed = next.map(ticket).map(withPosted) },
     /** Someone commented: the ticket's text changes, nothing else. */
-    linearComment: (id: string, words: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${words}`, updatedAt: new Date(now).toISOString() } : candidate)) },
+    linearComment: (id: string, words: string) => { listed = listed.map((candidate) => (candidate.id === id ? commented(candidate, [words]) : candidate)) },
     wait: (minutes: number) => { now += minutes * MINUTE_MS },
     /** The daemon refuses every start until told otherwise: a full disk, a clone that will not come. */
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
@@ -322,6 +328,50 @@ describe("speccing", () => {
     expect(tend.row("THE-1")).toMatchObject({ headline: "Changed since spec", changedSinceSpec: true })
   })
 
+  /* THE-4853: a spec landed by an earlier build, at the stamp of the text before its own comment — the file as it stands on disk, read by this build. */
+  describe("a spec landed before its own comment counted", () => {
+    const reloaded = async (rewrite: (memory: { handled: { spec: string }; landing: { stamp: string } }, before: string) => void) => {
+      const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+      await tend.tick()
+      const before = stampOf(tend.store.subjectOf("THE-1")!)
+      tend.report("sess-1", SPEC)
+      await tend.tick()
+      const saved = JSON.parse(tend.persisted()!) as { memories: Record<string, { handled: { spec: string }; landing: { stamp: string } }> }
+      rewrite(saved.memories["THE-1"]!, before)
+      tend.onDisk(JSON.stringify(saved))
+      const again = makeStore(tend.io)
+      await again.load()
+      tend.wait(5)
+      await again.refresh()
+      const row = () => again.rows().find((candidate) => candidate.id === "THE-1")
+      return { tend, again, row }
+    }
+    const asEarlierBuild = (memory: { handled: { spec: string }; landing: { stamp: string } }, before: string) => { memory.handled.spec = before; memory.landing.stamp = before }
+    const asThisBuild = () => {}
+
+    test("its own comment is no change since spec", async () => {
+      const { row } = await reloaded(asEarlierBuild)
+      expect(row()).toMatchObject({ isSpecced: true, changedSinceSpec: false, headline: "Specced" })
+    })
+
+    test("a person's comment after its own is", async () => {
+      const { tend, again, row } = await reloaded(asEarlierBuild)
+      tend.linearComment("THE-1", "one more thing")
+      tend.wait(5)
+      await again.refresh()
+      expect(row()).toMatchObject({ isSpecced: true, changedSinceSpec: true, headline: "Changed since spec" })
+    })
+
+    test("a spec this build landed stands at the text its comment makes: unchanged until a person comments", async () => {
+      const { tend, again, row } = await reloaded(asThisBuild)
+      expect(row()).toMatchObject({ isSpecced: true, changedSinceSpec: false, headline: "Specced · the ticket names the file and the approach" })
+      tend.linearComment("THE-1", "one more thing")
+      tend.wait(5)
+      await again.refresh()
+      expect(row()).toMatchObject({ isSpecced: true, changedSinceSpec: true, headline: "Changed since spec" })
+    })
+  })
+
   test("a spec filed while a proposal already waits on the ticket is refused, not swapped in: the worker is told a proposal waits and to end its turn, the same words a second proposal hears", async () => {
     const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
     await tend.tick()
@@ -344,6 +394,7 @@ describe("speccing", () => {
     expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-1", body: "the spec" }])
     expect(tend.row("THE-1")).toMatchObject({ headline: "Specced · the ticket names the file and the approach", isSpecced: true, landing: { land: true } })
     expect(tend.ledger).toMatchObject([{ lane: "spec", land: true, why: "the ticket names the file and the approach" }])
+    tend.wait(1)
     tend.linearComment("THE-1", "what about the API?")
     await tend.tick(5)
     expect(tend.row("THE-1")).toMatchObject({ headline: "Changed since spec" })
@@ -352,6 +403,7 @@ describe("speccing", () => {
   test("specced is durable: a new comment says changed since spec and never un-specs; a Spec press does, and wakes the spec worker with the words", async () => {
     const tend = await standing([{ id: "THE-1" }])
     await specced(tend, "THE-1")
+    tend.wait(1)
     tend.linearComment("THE-1", "what about the API?")
     await tend.tick(5)
     expect(tend.row("THE-1")).toMatchObject({ headline: "Changed since spec", isSpecced: true, changedSinceSpec: true })

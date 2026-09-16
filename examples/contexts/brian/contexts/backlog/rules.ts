@@ -6,7 +6,7 @@ import { memoryRules } from "./lib/lanes/lane"
 import { hasGivenUp as hasGivenUpAt, isHandledFor, isMutedAt, isRunning } from "./lib/lanes/memory"
 import { rule as laneRule, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/lanes/rules"
 import type { LaneName, Subject } from "./memory"
-import type { Status } from "./sources/contract"
+import type { Status, TicketComment } from "./sources/contract"
 
 export type Holds = LaneHolds<Subject>
 export type Rule = LaneRule<Subject>
@@ -24,8 +24,17 @@ export const isMuted = (subject: Subject) => isMutedAt(subject.memory, stampOf(s
 export const hasGivenUp = (subject: Subject) => hasGivenUpAt(subject.memory, stampOf(subject))
 /** Specced is presence in what the spec lane handled — a Spec press or a builder's `unclear` takes it away; a new comment never does. */
 export const isSpeccedFor = (subject: Subject) => isHandledFor(subject.memory, "spec")
+/** The stamp the spec stands at: as handled, or — where handled is the text before a comment no later than Tend's last act — the text through that comment: Tend's own, landed before its comment was counted. The source shows no author; the stamp and the clock name the comment. */
+export const specStampOf = (subject: Subject): string | undefined => {
+  const { handled, actedAt } = subject.memory
+  const { title, body, comments = [] } = subject.ticket
+  const stampThrough = (count: number) => stampOfText([title, body, ...comments.slice(0, count).map((comment) => comment.body)].join("\n\n"))
+  const isOwn = (comment: TicketComment, index: number) => Date.parse(comment.at) <= actedAt && stampThrough(index) === handled.spec
+  const own = comments.findIndex(isOwn)
+  return own === -1 ? handled.spec : stampThrough(own + 1)
+}
 /** A read older than Tend's own last act cannot say the ticket changed: the comment a spec landed as is on the ticket before the source shows it. */
-export const hasChangedSinceSpec = (subject: Subject) => isSpeccedFor(subject) && isCaughtUp.holds(subject, ME) && subject.memory.handled.spec !== stampOf(subject)
+export const hasChangedSinceSpec = (subject: Subject) => isSpeccedFor(subject) && isCaughtUp.holds(subject, ME) && specStampOf(subject) !== stampOf(subject)
 export const hasBuilder = (subject: Subject) => subject.memory.sessions.start !== undefined
 export const isSpeccing = (subject: Subject) => isRunning(subject.memory.sessions.spec)
 
