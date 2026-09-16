@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { drawOf, inboxOf, page, seen, seenPr } from "./testing/board";
+import { drawOf, inboxOf, page, seen, seenPr, stacks } from "./testing/board";
 import { headOf, ME, NOW, type Plate, type Pull, type Thread, type World, type WorldPull } from "./testing/world";
 
 const OLDER = "a".repeat(40);
@@ -346,6 +346,44 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 		expect(seenPr(stacked, 3439)).toMatchObject({ headline: "conflict with main", landsAfter: null });
 		/* The branch pair stays the Rebase gate's, on the desk. */
 		expect(seenPr(stacked, 3402).gates?.rebase).toBe("bad");
+	});
+
+	test("a stack of his drafts nests on Your drafts: the base a root, every draft stacked on it under it, whatever its depth", () => {
+		const drafts = world(
+			mine(3394, { branch: "brian/the-4932", base: "main", isDraft: true }),
+			mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", isDraft: true }),
+			mine(3407, { branch: "brian/the-4943", base: "brian/the-4955", isDraft: true }),
+			mine(3431, { branch: "brian/the-5006", base: "brian/the-4932", isDraft: true, hasConflicts: true }),
+		);
+		expect(page(drafts).yourDrafts).toEqual([3394, 3402, 3407, 3431]);
+		expect(stacks(drafts).yourDrafts).toEqual([{ root: 3394, under: [3402, 3407, 3431] }]);
+		expect(seenPr(drafts, 3431)).toMatchObject({ plate: "yourDrafts", next: "Rebase · conflict with #3394", landsAfter: 3394 });
+	});
+
+	test("a draft of his on a live base stands alone on Your drafts; the base keeps its plate and the row still says where it lands", () => {
+		const stacked = world(
+			mine(3394, { branch: "brian/the-4932", base: "main", isApproved: true }),
+			mine(3431, { branch: "brian/the-5006", base: "brian/the-4932", isDraft: true, hasConflicts: true }),
+		);
+		expect(stacks(stacked).yourDrafts).toEqual([{ root: 3431, under: [] }]);
+		expect(seenPr(stacked, 3394).plate).not.toBe("yourDrafts");
+		expect(stacks(stacked)[seenPr(stacked, 3394).plate]).toEqual([{ root: 3394, under: [] }]);
+		expect(seenPr(stacked, 3431)).toMatchObject({ next: "Rebase · conflict with #3394", landsAfter: null });
+	});
+
+	test("a muted PR under a live parent stands alone on Muted; under a muted parent it nests there", () => {
+		const underLive = world(
+			mine(3394, { branch: "brian/the-4932", base: "main", isApproved: true }),
+			mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", remembered: { muted: "atHead" } }),
+		);
+		expect(stacks(underLive).muted).toEqual([{ root: 3402, under: [] }]);
+		expect(seenPr(underLive, 3394).plate).not.toBe("muted");
+		const underMuted = world(
+			mine(3394, { branch: "brian/the-4932", base: "main", remembered: { muted: "atHead" } }),
+			mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", remembered: { muted: "atHead" } }),
+		);
+		expect(stacks(underMuted).muted).toEqual([{ root: 3394, under: [3402] }]);
+		expect(page(underMuted).muted).toEqual([3394, 3402]);
 	});
 
 	test("Needs you holds others' asks before his own, each by wait", () => {

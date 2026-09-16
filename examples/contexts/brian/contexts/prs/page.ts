@@ -21,12 +21,16 @@ const needsYouOrder = (nodes: Node[]) =>
 const laterOrder = (nodes: Node[]) =>
   [...nodes].sort((a, b) => LATER_ORDER.indexOf(a.row.laterGroup ?? "with-author") - LATER_ORDER.indexOf(b.row.laterGroup ?? "with-author"))
 
-// A muted PR or a draft of mine stands alone: neither drags its stack along nor rides its parent's.
+// A muted PR or a draft of mine keeps to its plate: its edge to a base on another plate is cut, while a base on the same plate keeps the stack whole.
 const isIsolated = (row: Row) => row.plate === "muted" || row.plate === "yourDrafts"
+const isCut = (row: Row, base: Row) => row.plate !== base.plate && (isIsolated(row) || isIsolated(base))
 
 export const pageOf = (rows: Row[]): Page => {
-  const isolated = new Set(rows.filter(isIsolated).map((row) => row.number))
-  const standing = rows.map((row) => isolated.has(row.number) || (row.parent !== null && isolated.has(row.parent)) ? { ...row, parent: null } : row)
+  const byNumber = new Map(rows.map((row) => [row.number, row]))
+  const standing = rows.map((row) => {
+    const base = row.parent === null ? undefined : byNumber.get(row.parent)
+    return base === undefined || isCut(row, base) ? { ...row, parent: null } : row
+  })
   const trees = forestOf(standing, { keyOf: (row) => row.number, parentOf: (row) => row.parent })
   const page = Object.fromEntries(PLATES.map((plate) => [plate, trees.filter((tree) => plateOf(tree) === plate)])) as Page
   return { ...page, needsYou: needsYouOrder(page.needsYou), later: laterOrder(page.later) }
