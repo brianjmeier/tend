@@ -96,11 +96,11 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   }
 }
 
-test("who may call what: Brian's presses are his; every verb an agent uses — read, search, comment, create, split, update, report, ask — reaches a builder that is Workers' session, the leash being the guard; refresh is the one titled verb", async () => {
+test("who may call what: Brian's presses are his; every verb an agent uses — read, search, comment, create, split, update, report, ask — reaches a builder that is Workers' session; refresh is the one titled verb", async () => {
   const f = await fixture()
   const actions = f.context.actions ?? {}
   const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
-  expect(accessOf(["spec", "start", "go", "post", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer"])).toEqual(Array(14).fill("user"))
+  expect(accessOf(["spec", "start", "open", "post", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer"])).toEqual(Array(14).fill("user"))
   expect(Object.fromEntries(["read", "search", "comment", "create", "split", "update", "report", "ask"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", split: "all", update: "all", report: "all", ask: "all" })
   expect(Object.entries(actions).filter(([, action]) => action.title !== undefined).map(([name]) => name)).toEqual(["refresh"])
   expect(f.context.id).toBe("backlog")
@@ -109,9 +109,10 @@ test("who may call what: Brian's presses are his; every verb an agent uses — r
 
 test("a worker's report is filed for the next tick; a person's is refused; a report missing its field is refused by name", async () => {
   const f = await fixture()
-  expect(await f.invoke("report", { kind: "spec", body: "## What…" }, { kind: "agent", sessionId: f.worker.id })).toEqual({ accepted: true })
-  await expect(f.invoke("report", { kind: "spec", body: "## What…" })).rejects.toThrow("Only a worker files a report.")
+  expect(await f.invoke("report", { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" }, { kind: "agent", sessionId: f.worker.id })).toEqual({ accepted: true })
+  await expect(f.invoke("report", { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" })).rejects.toThrow("Only a worker files a report.")
   await expect(f.invoke("report", { kind: "done" }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("needs `summary`")
+  await expect(f.invoke("report", { kind: "spec", body: "## What…" }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("needs `land`")
   await expect(f.invoke("report", { kind: "unclear", questions: [] }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("needs `questions`")
 })
 
@@ -142,8 +143,8 @@ test("Brian's update writes to the source and the draw shows the row where it la
   expect(f.happened).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "prioritized", priority: "high" } }])
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", plate: "next", priority: "high" })
   await expect(f.invoke("update", { id: "THE-1", patch: {} })).rejects.toThrow("An update changes at least one of")
-  await f.invoke("setSwitch", { name: "speccing", mode: "ask" })
-  expect(f.lastDraw().switches).toEqual({ speccing: "ask", starting: "off" })
+  await f.invoke("setSwitch", { name: "speccing", mode: "on" })
+  expect(f.lastDraw().switches).toEqual({ speccing: "on", starting: "off" })
 })
 
 test("the saved filter is a file of its own beside the memories: a selection reads back edited, Save makes it the default, Reset returns to it", async () => {

@@ -17,7 +17,7 @@ const world: World = {
   now: NOW,
   tickets: [
     { id: "THE-1", title: "Stream the board", status: "inProgress", priority: "medium", project: "Tend", remembered: { specced: true } },
-    { id: "THE-2", title: "Fold the sidebar", status: "prioritized", remembered: { proposal: "spec" } },
+    { id: "THE-2", title: "Fold the sidebar", status: "prioritized", remembered: { draft: { body: "## Spec", why: "it splits the ticket" } } },
     { id: "THE-3", title: "A ticket nobody read", status: "backlog", project: "Relay" },
   ],
 }
@@ -137,9 +137,9 @@ describe("This ticket", () => {
     ])
   })
 
-  test("a proposal's row leads with Go", () => {
+  test("a held spec's row leads with Post", () => {
     const rows = standing({}, "THE-2").sections().find((section) => section.label === "This ticket")!.rows
-    expect(rows[0]?.title).toBe("Go")
+    expect(rows[0]?.title).toBe("Post")
   })
 })
 
@@ -148,11 +148,11 @@ describe("Page", () => {
     const tend = standing()
     const page = tend.sections().find((section) => section.label === "Page")!
     expect(page.rows.filter((row) => row.checked).map((row) => row.title)).toEqual(["Spec lane · off", "Start lane · off"])
-    page.rows.find((row) => row.title === "Spec lane · auto")!.onSelect()
+    page.rows.find((row) => row.title === "Spec lane · on")!.onSelect()
     page.rows.find((row) => row.title === "Refresh")!.onSelect()
     page.rows.find((row) => row.title === "Unfold Later")!.onSelect()
     expect(tend.happened).toEqual([
-      { kind: "dispatched", action: "setSwitch", input: { name: "speccing", mode: "auto" } },
+      { kind: "dispatched", action: "setSwitch", input: { name: "speccing", mode: "on" } },
       { kind: "dispatched", action: "refresh", input: {} },
       { kind: "folded", plate: "later" },
     ])

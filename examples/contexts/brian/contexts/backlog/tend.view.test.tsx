@@ -73,7 +73,7 @@ function FakeConversation({ sessionId, head }: { readonly sessionId: string; rea
 const tickets: WorldTicket[] = [
 	{ id: "THE-1", title: "Stream the board", status: "inProgress", priority: "medium", project: "Tend", updatedHoursAgo: 3, remembered: { specced: true, sessions: { spec: { id: "spec-1", state: "resting" } }, spec: { body: "## Spec\nStream it.", hoursAgo: 2 } } },
 	{ id: "THE-2", title: "Rename the relay", status: "inProgress", priority: "high", remembered: { specced: true, sessions: { start: { id: "builder-2" } }, ask: { id: "ask-2", from: "builder-2", question: "Keep the old name as an alias?", kind: "confirm" } } },
-	{ id: "THE-3", title: "Fold the sidebar", status: "prioritized", priority: "medium", remembered: { proposal: "build", specced: true } },
+	{ id: "THE-3", title: "Fold the sidebar", status: "prioritized", priority: "medium", remembered: { landing: { by: "start", land: false, why: "touches auth" }, specced: true, sessions: { start: { id: "builder-3", state: "resting" } } } },
 	{ id: "THE-4", title: "Split the queue", status: "inProgress", priority: "urgent", remembered: { draft: { body: "## Spec\nSplit it." } } },
 	{ id: "THE-5", title: "Retire Planner", status: "backlog", remembered: { failedTwice: true } },
 	{ id: "THE-6", title: "A ticket nobody read", status: "backlog", priority: "low", project: "Tend" },
@@ -84,8 +84,10 @@ const tickets: WorldTicket[] = [
 	{ id: "THE-11", title: "A child on the same plate", status: "inProgress", parent: "THE-10", remembered: { specced: true, sessions: { start: { id: "builder-11" } } } },
 	{ id: "THE-12", title: "A child filed later", status: "backlog", parent: "THE-10" },
 	{ id: "THE-13", title: "A start the daemon refused", status: "inProgress", priority: "low", remembered: { specced: true, refusal: "no seat free on dev-brian" } },
+	{ id: "THE-14", title: "A spec the worker landed", status: "inProgress", priority: "low", remembered: { specced: true, landing: { by: "spec", land: true, why: "one screen, the ticket named the file" } } },
+	{ id: "THE-15", title: "A build the worker landed", status: "inReview", priority: "low", remembered: { specced: true, landing: { by: "start", land: true, why: "two files, tests green" }, sessions: { start: { id: "builder-15", state: "resting" } }, pr: { id: "#214", url: "https://github.com/acme/repo/pull/214" } } },
 ];
-const world: World = { now: NOW, switches: { speccing: "ask", starting: "off" }, tickets };
+const world: World = { now: NOW, switches: { speccing: "on", starting: "off" }, tickets };
 
 /** The shell's title slot, as ContextPage lends it: the header's actions portal in. */
 const slotOf = () => {
@@ -119,7 +121,7 @@ describe("the Backlog page", () => {
 	test("prints the populated plates in order, Later and Not now folded with their counts and facts inline, column headers on every open plate", () => {
 		const { view } = mount(drawOf(world));
 		expect([...view.container.querySelectorAll("[data-plate]")].map((plate) => plate.getAttribute("data-plate"))).toEqual(["now", "next", "later", "notNow"]);
-		expect(headerOf(view, "now").textContent).toBe("Now8");
+		expect(headerOf(view, "now").textContent).toBe("Now10");
 		expect(headerOf(view, "next").textContent).toBe("Next1");
 		expect(headerOf(view, "later").textContent).toBe("Later3specced 0 · no spec 3");
 		expect(headerOf(view, "notNow").textContent).toBe("Not now1specced 0 · no spec 1");
@@ -145,16 +147,16 @@ describe("the Backlog page", () => {
 		expect(leadOf(view, "THE-1")).toBe("Start");
 	});
 
-	test("every situation wears its lead: Answer · Go · Post · Spec · Open PR · Unmute · Start, and none while a builder builds", () => {
+	test("every situation wears its lead: Answer · Open · Post · Spec · Open PR · Unmute · Start, and none while a builder builds", () => {
 		const { view } = mount(drawOf(world));
 		fireEvent.click(headerOf(view, "later"));
 		fireEvent.click(headerOf(view, "notNow"));
 		expect(leadOf(view, "THE-2")).toBe("Answer");
 		expect(headlineOf(view, "THE-2")).toBe("Asks you · Keep the old name as an alias?");
-		expect(leadOf(view, "THE-3")).toBe("Go");
-		expect(headlineOf(view, "THE-3")).toBe("Wants to build");
+		expect(leadOf(view, "THE-3")).toBe("Open");
+		expect(headlineOf(view, "THE-3")).toBe("Build ready · held: touches auth");
 		expect(leadOf(view, "THE-4")).toBe("Post");
-		expect(headlineOf(view, "THE-4")).toBe("Spec drafted");
+		expect(headlineOf(view, "THE-4")).toBe("Spec ready · held: held for your eyes");
 		expect(leadOf(view, "THE-5")).toBe("Spec");
 		expect(headlineOf(view, "THE-5")).toBe("Failed twice");
 		expect(leadOf(view, "THE-6")).toBe("Spec");
@@ -168,14 +170,32 @@ describe("the Backlog page", () => {
 		expect(headlineOf(view, "THE-11")).toBe("Building");
 	});
 
+	test("a held row's reason rides the row after the state word, its amber dot haloed; a landed row says its reason at rest — `Specced · why`, `Built · #214 · why` — with a hollow dot and no halo (land or hold)", () => {
+		const { view } = mount(drawOf(world));
+		const held = lineOf(view, "THE-3");
+		expect(within(held).getByText("Build ready").className).toContain("text-amber");
+		expect(within(held).getByText("held: touches auth").className).toContain("text-muted");
+		expect(held.querySelector("[data-state]")?.getAttribute("data-state")).toBe("needs");
+		expect(held.querySelector("[data-state]")?.className).toContain("shadow-[0_0_0_3px_");
+		expect(within(lineOf(view, "THE-4")).getByRole("button", { name: "Post" }).querySelector("svg")).not.toBeNull();
+		expect(headlineOf(view, "THE-14")).toBe("Specced · one screen, the ticket named the file");
+		expect(lineOf(view, "THE-14").querySelector("[data-state]")?.getAttribute("data-state")).toBe("resting");
+		expect(lineOf(view, "THE-14").querySelector("[data-state]")?.className).not.toContain("shadow-[0_0_0_3px_");
+		expect(leadOf(view, "THE-14")).toBe("Start");
+		expect(headlineOf(view, "THE-15")).toBe("Built · #214 · two files, tests green");
+		expect(within(lineOf(view, "THE-15")).getByText("Built").className).toContain("text-green");
+		expect(leadOf(view, "THE-15")).toBe("Open PR");
+		expect(lineOf(view, "THE-1").querySelector("[data-state]")?.className).not.toContain("shadow-[0_0_0_3px_");
+	});
+
 	test("the lead dispatches the situation's verb with the ticket's id; Answer opens the desk; Open PR opens the PR's desk beside, and so does the #PR chip", () => {
 		const { view, happened } = mount(drawOf(world));
 		fireEvent.click(within(lineOf(view, "THE-1")).getByText("Start"));
-		fireEvent.click(within(lineOf(view, "THE-3")).getByText("Go"));
+		fireEvent.click(within(lineOf(view, "THE-3")).getByText("Open"));
 		fireEvent.click(within(lineOf(view, "THE-2")).getByText("Answer"));
 		fireEvent.click(within(lineOf(view, "THE-7")).getByText("Open PR"));
 		fireEvent.click(lineOf(view, "THE-7").querySelector("[data-ref-chip='#212']") as HTMLElement);
-		expect(dispatched(happened)).toEqual([{ action: "start", input: { id: "THE-1" } }, { action: "go", input: { id: "THE-3" } }]);
+		expect(dispatched(happened)).toEqual([{ action: "start", input: { id: "THE-1" } }, { action: "open", input: { id: "THE-3" } }]);
 		expect(happened.filter((event) => event.kind !== "dispatched")).toEqual([
 			{ kind: "opened", key: "THE-2" },
 			{ kind: "deskOpened", context: "prs", desk: "212", how: "beside" },
@@ -186,9 +206,9 @@ describe("the Backlog page", () => {
 	test("the rails dispatch setSwitch with the lane's name and the mode", () => {
 		const { slot, happened } = mount(drawOf(world));
 		expect(within(slot).getByRole("radiogroup", { name: "Spec lane" })).toBeDefined();
-		fireEvent.click(within(slot.querySelector("[data-switch='starting']") as HTMLElement).getByText("auto"));
+		fireEvent.click(within(slot.querySelector("[data-switch='starting']") as HTMLElement).getByText("on"));
 		fireEvent.click(within(slot.querySelector("[data-switch='speccing']") as HTMLElement).getByText("off"));
-		expect(dispatched(happened)).toEqual([{ action: "setSwitch", input: { name: "starting", mode: "auto" } }, { action: "setSwitch", input: { name: "speccing", mode: "off" } }]);
+		expect(dispatched(happened)).toEqual([{ action: "setSwitch", input: { name: "starting", mode: "on" } }, { action: "setSwitch", input: { name: "speccing", mode: "off" } }]);
 	});
 
 	test("the header reads the filter as chips — Me with the users glyph, Cycle · Current with its number faint — the standing and the cost; Refresh dispatches", () => {
@@ -434,7 +454,7 @@ describe("the ticket desk", () => {
 		const { view, happened } = mountDesk("THE-1");
 		expect(view.container.querySelector("[data-desk='THE-1']")).not.toBeNull();
 		expect(view.getByLabelText("THE-1 in Linear").getAttribute("href")).toBe("https://linear.app/the/issue/THE-1");
-		expect(view.container.querySelector("[data-position]")?.textContent).toBe("Now · 4 of 8");
+		expect(view.container.querySelector("[data-position]")?.textContent).toBe("Now · 5 of 10");
 		expect(view.container.querySelector("[data-state-word]")?.textContent).toBe("Specced");
 		fireEvent.click(view.getByLabelText("Open beside"));
 		expect(happened).toEqual([{ kind: "dispatched", action: "refresh", input: {} }, { kind: "opened", key: "THE-1", how: "beside" }]);
@@ -469,13 +489,31 @@ describe("the ticket desk", () => {
 		expect(within(view.container.querySelector("[data-next]") as HTMLElement).getByText("Post")).toBeDefined();
 	});
 
-	test("wants to build: Go under ask, the card needing Brian", () => {
+	test("a build held: Open on the card needing Brian, the builder's reason under the state word, the dot haloed", () => {
 		const { view, happened } = mountDesk("THE-3");
 		const next = view.container.querySelector("[data-next]") as HTMLElement;
-		expect(next.textContent).toContain("Wants to build");
+		expect(next.textContent).toContain("Build ready");
+		expect(next.querySelector("[data-detail]")?.textContent).toBe("held: touches auth");
 		expect(next.getAttribute("data-state")).toBe("needs");
-		fireEvent.click(within(next).getByText("Go"));
-		expect(dispatched(happened).slice(1)).toEqual([{ action: "go", input: { id: "THE-3" } }]);
+		expect(next.querySelector("[data-state]")?.className).toContain("shadow-[0_0_0_3px_");
+		expect(view.container.querySelector("[data-state-word]")?.textContent).toBe("Build ready");
+		fireEvent.click(within(next).getByText("Open"));
+		expect(dispatched(happened).slice(1)).toEqual([{ action: "open", input: { id: "THE-3" } }]);
+	});
+
+	test("a landed build rests on the desk: Built with the pull request and the builder's reason, no halo, no press; a landed spec likewise says why, with Start", () => {
+		const built = mountDesk("THE-15");
+		const next = built.view.container.querySelector("[data-next]") as HTMLElement;
+		expect(next.textContent).toBe("NextBuilt#214 · two files, tests green");
+		expect(next.getAttribute("data-state")).toBe("resting");
+		expect(next.querySelector("[data-state]")?.className).not.toContain("shadow-[0_0_0_3px_");
+		expect(next.querySelector("button")).toBeNull();
+		const specced = mountDesk("THE-14");
+		const card = specced.view.container.querySelector("[data-next]") as HTMLElement;
+		expect(card.querySelector("[data-detail]")?.textContent).toBe("one screen, the ticket named the file");
+		expect(within(card).getByText("Start")).toBeDefined();
+		/* A state alone carries no detail line. */
+		expect(mountDesk("THE-1").view.container.querySelector("[data-next] [data-detail]")).toBeNull();
 	});
 
 	test("building: a quiet card with no border and no press; the crew strip's builder opens beside through the shell's session door", () => {

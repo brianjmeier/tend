@@ -39,11 +39,14 @@ import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, type Pr
 import { PrAuthor, PrFilters } from "./PrFilters";
 import { GATE_LABEL, MODES, PLATE_LABEL, prAge, PRESS_LABEL, prSearchRecords, prStateWord, stateOf, verbOf } from "./presentation";
 import type { PrsDraw } from "./context";
+import type { LaneName } from "./memory";
 import type { Gate, GateId, LaterGroup, Plate as PlateId, Press as PressId, Row, Tone } from "./view";
 
-/* The PAGE: five plates — Needs you · Working · Yours · Volunteers · Later —
-   each row filed by the view (`plate`), empty plates skipped, Later folded
-   with its sub-counts inline; ONE line of 40px per row (PR lane density,
+/* The PAGE: the plates — Needs you · Working · Landed · Yours · Your drafts ·
+   Volunteers · Later · Muted — each row filed by the view (`plate`), empty
+   plates skipped, Later folded with its sub-counts inline; Landed holds the
+   rows whose worker pushed or posted at this head, the reason on the row
+   (land or hold, 2026-09-15); ONE line of 40px per row (PR lane density,
    2026-09-14) — `dot · #id · title · [N stacked] · Next · gate bar · age ·
    acts` — every column but the title fixed, so nothing moves between rows
    or under the pointer. Next is the gate's name in the legend's mono voice
@@ -52,17 +55,22 @@ import type { Gate, GateId, LaterGroup, Plate as PlateId, Press as PressId, Row,
    centred) and ⋯ pinned right. Under 1100px the words take two lines and
    the bar goes with its legend; under 640px the Draft switch goes too.
    Stacks fold as children. The DESK: crumb · the row's state word · GitHub ↗
-   · ⋯; title · author · the Next card (or a market PR's lead card) · the
-   gates CI / Review / Rebase / Merge · the worker's question or drafted
-   review · the worker's conversation or the composer whose press is the
-   verb. The view decides; this file is kit pieces over it. */
+   · ⋯; title · author · the worker's held or landed word on his own PR ·
+   the Next card (or a market PR's lead card) · the gates CI / Review /
+   Rebase / Merge · the worker's question or drafted review · the worker's
+   conversation or the composer whose press is the verb. The view decides;
+   this file is kit pieces over it. */
 
 type Stage = RegionProps["stage"];
 type Verb = { readonly id: string; readonly label: string; readonly icon: IconName; readonly action: string; readonly input: object; readonly danger?: true; readonly title?: string };
 
 const LATER_WORD: Readonly<Record<LaterGroup, string>> = { waiting: "waiting", "with-author": "with their author", drafts: "drafts", muted: "muted" };
 const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later", "muted"];
-const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { fix: "bolt", review: "eye", answer: "send", post: "send", autoMerge: "merge", stop: "square", unmute: "bell_off" };
+/* Push and Post let held work go, so they wear the one glyph: the work is sent. */
+const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { fix: "bolt", review: "eye", answer: "send", post: "send", push: "send", autoMerge: "merge", stop: "square", unmute: "bell_off" };
+/* The amber dot on a row that needs him carries a halo, so it is found down a long page. */
+const HALO = "shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-amber)_22%,transparent)]";
+const dotClassOf = (state: LifeState): string | undefined => (state === "needs" ? HALO : undefined);
 
 /* ——— the plates' fold state, remembered per context ——— */
 
@@ -116,11 +124,8 @@ const hoverVerbsOf = (row: Row): Verb[] => [
 	...(row.isMine ? [{ id: "set-draft", label: row.isDraft ? "Mark ready for review" : "Convert to draft", icon: "git" as const, action: "set-draft", input: { pr: row.number, draft: !row.isDraft } }] : []),
 	...(!row.pending && row.press !== "fix" && row.whyNot.fix.length === 0 ? [{ id: "fix", label: "Fix", icon: "bolt" as const, action: "fix", input: { pr: row.number } }] : []),
 	...(!row.pending && row.press !== "review" && row.whyNot.review.length === 0 ? [{ id: "review", label: "Review", icon: "eye" as const, action: "review", input: { pr: row.number } }] : []),
-	...(row.isMuted || row.plate === "working" ? [] : [{ id: "mute", label: "Mute", title: `${row.isMine ? "Hide this PR and pause automatic work until you unmute it. Pending reviews and questions still need your attention." : "Hide this PR and pause automatic work until its head changes or you unmute it. Pending reviews still need your attention."}${row.watch === null ? "" : " Ends the watch on it."}`, icon: "bell_off" as const, action: "mute", input: { pr: row.number } }]),
+	...(row.isMuted || row.plate === "working" ? [] : [{ id: "mute", label: "Mute", title: `${row.isMine ? "Hide this PR and pause automatic work until you unmute it. Pending reviews and questions still need your attention." : "Hide this PR and pause automatic work until its head changes or you unmute it. Pending reviews still need your attention."}`, icon: "bell_off" as const, action: "mute", input: { pr: row.number } }]),
 	...(row.isMuted && row.press !== "unmute" ? [{ id: "unmute", label: "Unmute", icon: "bell_off" as const, action: "unmute", input: { pr: row.number } }] : []),
-	...(row.watch === "ask" ? [] : [{ id: "watch", label: "Watch", title: row.isMine ? "Tend fixes this PR at every red head on its own, whatever the Fixing switch, and shows you each push before it lands." : "Tend reviews this PR at every new head on its own, whatever the Reviewing switch, and shows you each review before it is posted.", icon: "hand" as const, action: "watch", input: { pr: row.number, how: "ask" } }]),
-	...(row.watch === "auto" ? [] : [{ id: "watch-auto", label: row.isMine ? "Watch & push" : "Watch & post", title: row.isMine ? "Tend fixes this PR at every red head and pushes on its own, whatever the Fixing switch." : "Tend reviews this PR at every new head and posts on its own, whatever the Reviewing switch.", icon: "sparkles" as const, action: "watch", input: { pr: row.number, how: "auto" } }]),
-	...(row.watch === null ? [] : [{ id: "unwatch", label: "Unwatch", icon: "x" as const, action: "unwatch", input: { pr: row.number } }]),
 	...(row.session?.running === true && row.press !== "stop" ? [{ id: "stop", label: "Stop", icon: "square" as const, action: "stop", input: { pr: row.number }, danger: true as const }] : []),
 ];
 
@@ -259,7 +264,7 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 					stage.open(key, "tab");
 				}}
 			>
-				<StateDot state={stateOf(row)} className={NARROW.dot} />
+				<StateDot state={stateOf(row)} className={cx(NARROW.dot, dotClassOf(stateOf(row)))} />
 				<span className={cx("font-mono text-fact text-faint", NARROW.num)} onClick={(event) => event.stopPropagation()}>
 					<ExternalLink href={row.url} label={`#${row.number} on GitHub`} variant="visible">#{row.number}</ExternalLink>
 				</span>
@@ -332,8 +337,9 @@ export const laterFactsOf = (nodes: readonly Node[]) => laterCountsOf(nodes).map
 const carriesBars = (nodes: readonly Node[]): boolean => flatten(nodes).some((row) => row.isMine);
 
 /* Each lane's mode is a rail: the lane's glyph and its word in the eyebrow
-   voice, no pill border, no wash — so the name cannot read as a fourth
-   option beside off · ask · auto (R11). */
+   voice, no pill border, no wash — so the name cannot read as a third
+   option beside off · on (R11). On, the lane starts by itself and its
+   worker decides whether the work lands or holds. */
 const RAIL: Readonly<Record<"reviewing" | "fixing", { readonly label: string; readonly word: string; readonly icon: IconName }>> = {
 	reviewing: { label: "Reviewing", word: "Review", icon: "eye" },
 	fixing: { label: "Fixing", word: "Fix", icon: "bolt" },
@@ -501,6 +507,28 @@ function NextCard({ next, then, gates, press }: { readonly next: string; readonl
 				<LandingBar size="lg" steps={gates.map((gate) => gate.tone)} />
 				{press}
 			</span>
+		</div>
+	);
+}
+
+/** The desk speaks the worker's word where the row does: the fixer held its commit (Push) or pushed it. */
+const isWorkersWord = (row: Row): boolean => row.press === "push" || row.plate === "landed";
+
+/** The lane whose word the card carries, in the rail's own word: the fixer's on his own PR. */
+const LANE_WORD: Readonly<Record<LaneName, string>> = { fix: "Fix", review: "Review", nudge: "Nudge", cleanup: "Cleanup" };
+
+/** The worker's word on his own PR at this head, above the Next card under the lane's eyebrow: `Fix ready · held: <why>` with Push, amber-bordered while it needs him; `Pushed · <why>` at rest once it landed. */
+function WorkerCard({ row, press }: { readonly row: Row; readonly press: ReactNode }) {
+	const [word = "", ...facts] = row.headline.split(" · ").filter((fact) => fact.length > 0);
+	const state = stateOf(row);
+	return (
+		<div data-worker-word="" data-state={state} className={cx("mt-5 grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-card border bg-surface px-[14px] py-3 shadow-card", state === "needs" ? "border-amber" : "border-line-strong")}>
+			<span className="inline-flex items-center gap-[6px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint"><StateDot state={state} className={dotClassOf(state)} />{row.landing === null ? "" : LANE_WORD[row.landing.by]}</span>
+			<span className="flex min-w-0 flex-col gap-1">
+				<span className="text-pane-title font-medium text-ink">{word}</span>
+				{facts.length === 0 ? null : <span className="text-meta text-muted">{facts.join(" · ")}</span>}
+			</span>
+			<span className="inline-flex items-center gap-2">{press}</span>
 		</div>
 	);
 }
@@ -695,9 +723,9 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 					{hoverVerbsOf(row).map((verb) => controls.state(verbKey(verb, row.number)).failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{controls.state(verbKey(verb, row.number)).failure}</div> : null)}
 					{row.pending ? <div role="status" className="mt-5 text-note text-muted">{pendingNote(row)}</div> : <>
 					{row.question !== null ? <QuestionCard key={`${row.number}:${row.question}`} row={row} controls={controls} /> : null}
-					{row.isMine
-						? row.next === null ? null : <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} />
-						: <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
+					{row.isMine && isWorkersWord(row) ? <WorkerCard row={row} press={primary === null ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" />} /> : null}
+					{row.isMine && row.next !== null ? <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null || isWorkersWord(row) ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} /> : null}
+					{row.isMine ? null : <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
 					<Gates gates={row.gates} {...(row.isMine ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
 					<DraftCard row={row} controls={controls} />
 					{conversation === null ? (

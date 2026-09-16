@@ -40,6 +40,17 @@ describe("the sidebar's PR rows", () => {
 		]);
 	});
 
+	test("a landed row rides the sidebar after Working, hollow — what the worker just pushed or posted is findable; a held one is amber under Needs you", () => {
+		const landed = drawOf({ prs: [
+			{ number: 2, author: ME, ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } },
+			{ number: 5, author: ME, ci: "failing", remembered: { fix: { state: "running" } } },
+			{ number: 4, author: ME, ci: "running", remembered: { landing: { by: "fix", land: true, why: "one-line version bump, tests green" } } },
+			{ number: 8, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } },
+			{ number: 7, author: ME, ci: "green", isApproved: true },
+		] });
+		expect(prRowsOf(landed)?.map((row) => [row.number, row.state])).toEqual([[2, "needs"], [5, "working"], [4, "resting"], [8, "resting"], [7, "working"]]);
+	});
+
 	test("the navigation rows the shell draws carry the same state", () => {
 		const presented = presentPullRequests({ draw } as Parameters<typeof presentPullRequests>[0]);
 		expect(presented.navigation?.rows.map((row) => [row.id, row.state])).toEqual([

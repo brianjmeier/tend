@@ -4,8 +4,8 @@ import { startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type
 import type { Filed } from "./lib/lanes/store"
 import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief } from "./briefs"
-import type { LaneName, Mode, Outcome, Proposal, Ref, Report, Session, Subject, Switches, SwitchName, WornRef } from "./memory"
-import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotMuted, isNotSpecced, isNotStarted, isSpecced, isUnblocked, ME, stampOf } from "./rules"
+import type { LaneName, Outcome, Proposal, Ref, Report, Session, Subject, SwitchName, WornRef } from "./memory"
+import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotMuted, isNotSpecced, isNotStarted, isSpecced, isUnblocked, stampOf } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
 
@@ -40,19 +40,14 @@ const delegateBuilder = async (subject: Subject, io: Io): Promise<Outcome> => {
 
 // The source's reasons come first in every lane, the switch last: the row's headline is the leading refusal. A read older than Tend's last write to the ticket answers nothing yet.
 const unclaimed = [isNotMuted, isNotBusy, hasNoBuilder, hasNoOpenQuestion, hasNoDraft]
-/** What the source says Start would take — in Now, mine, unblocked — before any memory: the spec lane runs in auto for these when starting is auto. */
+/** What the source says Start would take — in Now, mine, unblocked — before any memory. */
 const startable = [isListed, isInNow, isMine, isUnblocked]
-const wouldStart = (subject: Subject) => [...startable, isNotMuted].every((entry) => entry.holds(subject, ME))
-// A ticket Start would take under auto is specced under auto too, whatever the speccing switch says: the first place the Backlog writes to the source unasked.
-export const specModeOf = (switches: Switches, subject: Subject): Mode => (switches.starting === "auto" && wouldStart(subject) ? "auto" : switches.speccing)
 
 export const specLane: Lane = {
   name: "spec",
   switch: "speccing",
   needsWorker: true,
-  asksBeforeStarting: true,
   rules: [isCaughtUp, isListed, ...unclaimed, isNotSpecced, isNotGivenUp, isAllowed],
-  modeOf: specModeOf,
   work: (subject, io, handoff) => startWorker(subject, "spec", io, specBrief(subject, io.settings), handoff),
 }
 
@@ -61,7 +56,6 @@ export const startLane: Lane = {
   switch: "starting",
   needsWorker: false,
   ownsSessions: false,
-  asksBeforeStarting: true,
   rules: [isCaughtUp, ...startable, ...unclaimed, isSpecced, isNotStarted, isNotGivenUp, isAllowed],
   work: delegateBuilder,
 }
@@ -84,7 +78,7 @@ export const lanes: Lane[] = [specLane, startLane, cleanupLane]
 const questionsText = (questions: string[]) => ["The builder sent the ticket back to Spec with questions:", ...questions.map((question) => `- ${question}`)].join("\n")
 
 /** What a session is told when it would make a second proposal on a ticket, whichever way it tried. */
-export const proposalWaitsText = (id: string, standing: Proposal) => `A proposal (${standing.kind}) already waits on ${id}; Brian posts or discards it first. End your turn and wait.`
+export const proposalWaitsText = (id: string, standing: Proposal) => `A proposal (${standing.kind}) already waits on ${id}; a person posts or discards it first. End your turn and wait.`
 
 const PR_NUMBER = /(\d+)$/
 const isUrl = (text: string) => /^https?:\/\//.test(text)
@@ -100,11 +94,13 @@ const prRefsOf = (report: Extract<Report, { kind: "done" }>): WornRef[] => {
   return ref === null ? [] : [ref]
 }
 
-export const settle = async (subject: Subject, report: Report, filed: Filed<LaneName>, switches: Switches, io: Io): Promise<Outcome> => {
+// The worker's report is its word on landing; no switch is read. A build `done` is landed with its pull request; one `ready` is held — the branch pushed, the PR not opened — and stands as started until Open tells the builder to open it. A spec the worker lands goes onto the ticket; one it holds waits as a draft for Post.
+export const settle = async (subject: Subject, report: Report, filed: Filed<LaneName>, io: Io): Promise<Outcome> => {
   const session = { ...filed.session, running: false }
   const stamp = stampOf(subject)
   switch (report.kind) {
-    case "done":    return { kind: "handled", session, stamp, by: "start", refs: prRefsOf(report) }
+    case "done":    return { kind: "handled", session, stamp, by: "start", refs: prRefsOf(report), landing: { land: true, why: report.why } }
+    case "ready":   return { kind: "handled", session, stamp, by: "start", landing: { land: false, why: report.why } }
     case "nothing": return { kind: "handled", session, stamp, by: filed.lane }
     case "failed":  return { kind: "failed", session, stamp }
     case "unclear": return { kind: "cleared", session, clears: "spec", instruction: questionsText(report.questions) }
@@ -114,9 +110,9 @@ export const settle = async (subject: Subject, report: Report, filed: Filed<Lane
         await io.workers.send(session, proposalWaitsText(subject.ticket.id, standing))
         return { kind: "acted" }
       }
-      if (specModeOf(switches, subject) !== "auto") return { kind: "drafted", session, draft: { ...report, by: filed.lane } }
+      if (!report.land) return { kind: "drafted", session, stamp, draft: { ...report, by: filed.lane }, landing: { land: false, why: report.why } }
       await io.tickets.comment(subject.ticket.id, report.body)
-      return { kind: "handled", session, stamp, by: "spec" }
+      return { kind: "handled", session, stamp, by: "spec", landing: { land: true, why: report.why } }
     }
   }
 }

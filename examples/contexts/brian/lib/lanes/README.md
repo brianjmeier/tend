@@ -17,16 +17,23 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   builder's pull request, kept after the builder is gone), a worker's
   question, Brian's words, a drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
   that lane reads the subject as pressed — two lanes may share one subject),
-  a waiting proposal (`wants`), the stamp each workerless lane last `acted`
-  at, when Tend last changed the subject on the source (`actedAt`), and
-  Brian's `watch` on it (the mode it runs at whatever the switch; Watch and
-  Mute are opposite words, each press ends the other). `remember(memory,
-  outcome, lane)` folds an `Outcome` in under the lane whose worker it is;
-  `presses` are Brian's. One versioned file holds the switches and every
-  memory; `decodeState` folds an older file's one `session`/`handledAt` in
-  (`legacyLanes`: a session no lane claims goes to the lane that handled or
-  was pressed for it, else the first; a stamp no lane claims was every lane's)
-  and its stamps kept under their own names (`legacyStamps: { nudgedAt: "nudge" }`).
+  the stamp each workerless lane last `acted` at, when Tend last changed the
+  subject on the source (`actedAt`), and the worker's last word on
+  `landing` its work — `{by, stamp, land, why}`: whether it landed or held
+  for a person's eyes, and one specific sentence why, kept so a row says the
+  reason and never a setting (`hasLandedAt` · `isHeldAt`). The rail is
+  `Mode = off · on`. `remember(memory, outcome, lane)` folds an `Outcome` in
+  under the lane whose worker it is — a `handled` or `drafted` outcome may
+  carry a `landing`, and one that carries none leaves the last word standing
+  unless it is the same lane's newer word at the same stamp, which supersedes
+  it; `presses` are Brian's. One versioned file holds the
+  switches and every memory; `decodeState` reads a `true`, `ask` or `auto`
+  switch as `on`, drops the fields of gone features (`watch`, `wants`),
+  folds an older file's one `session`/`handledAt` in (`legacyLanes`: a
+  session no lane claims goes to the lane that handled or was pressed for
+  it, else the first; a stamp no lane claims was every lane's) and its
+  stamps kept under their own names (`legacyStamps: { nudgedAt: "nudge" }`).
+  `LedgerRecord` is the line the ledger keeps per landing or hold.
 - **lane.ts** — a lane is a name, a switch, rules and one way to work.
   `memoryRules(stampOf, source)` are the rules the memory answers
   (`isCaughtUp` — a wait: a read older than Tend's last act on the subject
@@ -50,18 +57,27 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   before the lanes look, so they see the act now (Backlog — Linear prices
   nothing) — or `wait` for the cadence (prs — GitHub's hour is priced).
   `startWorker(subject, lane, …)` wakes the lane's own session, else the one
-  the store's `handoff` hands over, else delegates a new one.
+  the store's `handoff` hands over, else delegates a new one. `LaneIo`
+  carries `ledger.append` beside the file, the roster and the workers.
 - **store.ts** — the tick, one at a time (a second tick meanwhile joins the
   one under way — a start takes minutes): refresh when due (60 s → 120 s →
   240 s while the fingerprint holds; a press quickens), sync the roster,
   settle reports (told which lane's session filed), count a silent stop as a
   failure, reap stalled sessions, run every lane in order within capacity,
-  each lane reading a subject under Brian's `watch` on it else its switch. A
-  pending press fails on a stop and stands behind a wait. `press` runs a lane
-  under ask and shows a refusal on the row; `go` is the press of the lane
-  that asked. The store's `io` is the context's with its source's writes
-  wrapped: every one stamps the act on its subject. A `Source` says how to read, build, key, stamp and ghost a subject;
-  a `Pace` lets a priced source stretch the cadence.
+  each lane reading a subject under its switch. A pending press fails on a
+  stop and stands behind a wait. `press` is `on` for that one subject: it
+  runs the lane past its switch and shows a refusal on the row; `tell`
+  sends words to the worker a lane holds the subject with (Push it · Open
+  the pull request), whoever owns the session. Every outcome that carries a
+  `landing` is appended to the ledger (`spec.ledger`: the context's name
+  and the subject as a record names it) once it has folded into the memory
+  and been written; a line the ledger refuses is said on the subject's row
+  (`actionError`) and costs nothing else. A waiting draft an older file
+  spelled is brought to today's shape by `state.draftOf`.
+  The store's `io` is the context's with its source's writes wrapped: every
+  one stamps the act on its subject. A `Source` says how to read, build,
+  key, stamp and ghost a subject; a `Pace` lets a priced source stretch the
+  cadence.
 - **tree.ts** — `forestOf(rows, {keyOf, parentOf})`, `flatten`, `countOf`:
   rows nested under the row they belong to. The context puts its own
   isolation and orders on top (prs: a stack goes whole to its most urgent
@@ -74,17 +90,29 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   the roster, but the store never stops, reaps, retires or counts a quit of
   one, and Stop leaves them be. A session asked for through a request is
   remembered by its `handle` until the roster names its id.
-- `asksBeforeStarting` (default false) — under ask, the lane records what it
-  wants (`{kind: "wants", by: lane}`) and the row says `wants to spec` with
-  Go, instead of starting and asking before it posts (prs's ask). One
-  proposal per subject; a press goes ahead; a proposal the lane no longer
-  makes is withdrawn.
-- `modeOf(switches, subject)` — the lane's mode for one subject where it is
-  not simply its switch's: Backlog's spec lane runs in auto for a ticket
-  Start would take under auto.
 - `isNotHandled(lane, {durable: true})` — the lane's work stands until a press
   or a worker undoes it (specced), never a stamp comparison; without
   `durable`, handled at this stamp (fixed at this head).
+
+## The landing judgment
+
+The switch says whether a lane starts, never what its worker may finish.
+Every brief carries `lib/landing-judgment.ts` — one prompt for every lane
+of both contexts — and the worker decides whether its finished work lands
+or holds for a person's eyes, filing `land` and one specific sentence
+`why`. The judgment is the ruling's text verbatim — land by default; hold
+when it reaches someone, is bigger than the ask, you disagree, the evidence
+is thin, it is the first time, or a question is open — and each brief then
+says in one line what landing and holding *is* for its lane: fix — push, or
+commit without pushing and file `ready`; review and spec — posted or
+commented as filed, or filed with `land: false` and held as a draft; build
+— the pull request opened, or the branch pushed and `ready` filed. No brief
+carries a name: it says "a person", and the person's own words ride under
+`settings.me` where a sentence needs one. `settle` turns the report into an
+outcome with a `landing`; the memory keeps it; the row says it; the ledger
+records it for the retrospective (`lib/ledger.ts`:
+`$XDG_STATE_HOME/tend/ledger/<context>.jsonl`, `readLedger(contexts,
+since)`).
 
 ## The handoff seam
 

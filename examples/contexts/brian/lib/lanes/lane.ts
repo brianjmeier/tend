@@ -1,6 +1,6 @@
 // lane.ts — a lane is a name, a switch, a list of rules and one way to work; the rules Tend's own memory answers live here. Imports rules, memory.
 
-import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, sessionsOf, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Remembered, type Session, type Stamp } from "./memory"
 import { doesPass, rule, wait, type Rule } from "./rules"
 
 export type Workers = {
@@ -20,6 +20,8 @@ export type LaneIo<R> = {
   roster: () => Promise<Session[]>
   workers: Workers
   reports: { take: (session: Session) => Promise<R | null> }
+  /** Where a landing or a hold is written down for the retrospective: one record appended per report that carries `land`. */
+  ledger: { append: (record: LedgerRecord) => Promise<void> }
 }
 
 /** Which other lane's session a lane goes on with: the seam continuity is tried at. `fresh` — the only one shipped — never hands one over, and every lane starts its own. */
@@ -34,14 +36,9 @@ export type Lane<S, D, Io, W extends string = string, L extends string = string>
   work: (subject: S, io: Io, handoff: Handoff<S, L>) => Promise<Outcome<D, L>>
   /** A lane whose sessions belong to another context remembers them and reads them off the roster, but never stops, reaps or retires one. Default true. */
   ownsSessions?: boolean
-  /** Under ask, the lane records what it wants to do and waits for Go instead of starting and asking before it posts. Default false. */
-  asksBeforeStarting?: boolean
-  /** The lane's mode for one subject where it is not simply its switch's: the spec lane runs in auto for a ticket Start would take under auto. */
-  modeOf?: (switches: Switches<W>, subject: S) => Mode
 }
 
 export const doesOwnSessions = <S, D, Io>(lane: Pick<Lane<S, D, Io>, "ownsSessions">) => lane.ownsSessions !== false
-export const doesAskBeforeStarting = <S, D, Io>(lane: Pick<Lane<S, D, Io>, "asksBeforeStarting">) => lane.asksBeforeStarting === true
 
 /** A subject the store stamped is as old as its read; one built by hand is as fresh as now. */
 const readAtOf = <S extends Remembered<unknown>>(subject: S) => subject.readAt ?? Infinity
@@ -62,8 +59,8 @@ export const memoryRules = <S extends Remembered<unknown, L>, L extends string =
   isAllowed:         rule<S>("isAllowed",         "switch off",                (s) => s.memory.pressed || s.memory.mode !== "off"),
 })
 
-/** The subject under the mode its lane runs it at this tick: Brian's watch on it, else the lane's. */
-export const underMode = <S extends Remembered<D, L>, D, L extends string>(subject: S, fallback: Mode): S => ({ ...subject, memory: { ...subject.memory, mode: subject.memory.watch ?? fallback } })
+/** The subject under the mode its lane runs it at this tick: the lane's switch. */
+export const underMode = <S extends Remembered<D, L>, D, L extends string>(subject: S, mode: Mode): S => ({ ...subject, memory: { ...subject.memory, mode } })
 /** The subject as one lane looks at it: under the lane's mode, pressed only if the press was its. */
 export const asSeenBy = <S extends Remembered<D, L>, D, L extends string>(subject: S, lane: L, mode: Mode): S => ({ ...subject, memory: { ...asReadBy(subject.memory, lane), mode } })
 export const pressed = <S extends Remembered<D, L>, D, L extends string>(subject: S): S => ({ ...subject, memory: { ...subject.memory, pressed: true } })

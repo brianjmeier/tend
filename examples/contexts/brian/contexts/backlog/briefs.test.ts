@@ -1,12 +1,15 @@
 /**
  * What a spec worker and a builder are told when they start: the verbs by
- * name, whom to ask and how, the Slack channel and its permission, the leash
- * their lane's mode puts on them, and the report as the completion boundary.
+ * name, whom to ask and how, the Slack channel and its permission, the
+ * landing judgment and what landing and holding is for their lane, `hold`
+ * on a write, and the report as the completion boundary. No brief names a
+ * person.
  */
 
 import { describe, expect, test } from "bun:test"
 
 import { buildBrief, specBrief } from "./briefs"
+import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { EMPTY_MEMORY, type Mode, type Subject } from "./memory"
 import type { Settings } from "./settings"
 import type { Ticket } from "./sources/contract"
@@ -19,36 +22,56 @@ const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
 })
 const subject = (given: Partial<Ticket> & { id: string }, mode: Mode, instruction: string | null = null): Subject => ({ ticket: ticket(given), memory: { ...EMPTY_MEMORY, mode, instruction } })
 
+const HOLDS = ["It reaches someone.", "It is bigger than the ask.", "You disagree.", "The evidence is thin.", "It is the first time.", "A question is open."]
+
+describe("the landing judgment", () => {
+  test("lands by default, names the six holds, asks for shared memory first, and wants the specific fact as the why", () => {
+    expect(LANDING_JUDGMENT).toContain("Land by default. Hold when any of these is true, and name which:")
+    for (const hold of HOLDS) expect(LANDING_JUDGMENT).toContain(`- ${hold}`)
+    expect(LANDING_JUDGMENT).toContain("recall shared memory for this repo, this ticket and — on a review — this reviewer, if shared memory is available")
+    expect(LANDING_JUDGMENT).toContain("file the report with `land` and a one-sentence `why`")
+    expect(LANDING_JUDGMENT).toContain('not "risky" but "touches the deadline migration"')
+  })
+})
+
 describe("the spec brief", () => {
   test("names the ticket, the verbs, whom to ask and how, the channel behind its permission, and the report", () => {
-    const brief = specBrief(subject({ id: "THE-1", title: "Emit Deadline events", body: "When a deadline lands…" }, "ask"), SETTINGS)
+    const brief = specBrief(subject({ id: "THE-1", title: "Emit Deadline events", body: "When a deadline lands…" }, "on"), SETTINGS)
     expect(brief).toContain("Spec ticket THE-1: Emit Deadline events.")
     expect(brief).toContain("When a deadline lands…")
     for (const verb of ["actions.backlog.read", "actions.backlog.search", "actions.backlog.split", "actions.backlog.update", "actions.backlog.comment", "actions.backlog.ask", "actions.backlog.report"]) expect(brief).toContain(verb)
     expect(brief).toContain('to: {kind: "you"}')
     expect(brief).toContain('to: {kind: "ticket", id: "THE-1"}')
     expect(brief).toContain("#product")
-    expect(brief).toContain("asks Brian's permission")
+    expect(brief).toContain("asks a person's permission")
     expect(brief).toContain('to: {kind: "slack", channel: "#product", thread}')
     expect(brief).toContain("report `failed` with the reason rather than skipping the thread")
     expect(brief).toContain("Never write code")
-    expect(brief).toContain("kind `spec` with `body`")
+    expect(brief).toContain("kind `spec` with `body`, `land` and `why`")
     expect(brief).not.toContain("findings")
   })
 
   test("every ask is told to name the ticket it is about, so the row says Asks you whatever the session wears", () => {
-    const brief = specBrief(subject({ id: "THE-1" }, "ask"), SETTINGS)
+    const brief = specBrief(subject({ id: "THE-1" }, "on"), SETTINGS)
     expect(brief).toContain('`actions.backlog.ask` with `about: {kind: "ticket", id: "THE-1"}` on every ask')
   })
 
-  test("the leash is the lane's mode: under auto the spec lands as filed, under ask or a press it waits as a proposal", () => {
-    expect(specBrief(subject({ id: "THE-1" }, "auto"), SETTINGS)).toContain("goes onto the ticket as filed")
-    expect(specBrief(subject({ id: "THE-1" }, "ask"), SETTINGS)).toContain("waits for Brian on the desk as a proposal")
-    expect(specBrief(subject({ id: "THE-1" }, "off"), SETTINGS)).toContain("waits for Brian on the desk as a proposal")
+  test("the brief carries the landing judgment, switch on or pressed alike, and says what landing and holding is for a spec: a comment on the ticket, or a draft for a person to post", () => {
+    for (const mode of ["on", "off"] as const) {
+      const brief = specBrief(subject({ id: "THE-1" }, mode), SETTINGS)
+      expect(brief).toContain(LANDING_JUDGMENT)
+      expect(brief).toContain("Landing here is the spec being commented on the ticket as you filed it: file `spec` with `land: true`.")
+      expect(brief).toContain("Holding is filing `spec` with `land: false`")
+    }
   })
 
-  test("Brian's words ride at the end, and the channel is spelled with one hash however it was set", () => {
-    const brief = specBrief(subject({ id: "THE-1" }, "ask", "Prefer the existing queue."), { ...SETTINGS, productChannel: "#product-eng" })
+  test("every write on the way lands at once unless the worker gives `hold` with its why", () => {
+    const brief = specBrief(subject({ id: "THE-1" }, "on"), SETTINGS)
+    expect(brief).toContain("`actions.backlog.comment`, `create`, `split` and `update` land on the ticket at once unless you give `hold` — one specific sentence why")
+  })
+
+  test("the person's words ride at the end, and the channel is spelled with one hash however it was set", () => {
+    const brief = specBrief(subject({ id: "THE-1" }, "on", "Prefer the existing queue."), { ...SETTINGS, productChannel: "#product-eng" })
     expect(brief.endsWith("\nPrefer the existing queue.")).toBe(true)
     expect(brief).toContain("#product-eng")
     expect(brief).not.toContain("##product-eng")
@@ -57,26 +80,42 @@ describe("the spec brief", () => {
 
 describe("the build brief", () => {
   test("names the plan, the branch, unclear and ask, babysit and done, and the merge's update", () => {
-    const brief = buildBrief(subject({ id: "THE-4335", title: "Accept net-new Deadline notifications" }, "auto"), SETTINGS)
+    const brief = buildBrief(subject({ id: "THE-4335", title: "Accept net-new Deadline notifications" }, "on"), SETTINGS)
     expect(brief).toContain("Build ticket THE-4335: Accept net-new Deadline notifications.")
     expect(brief).toContain("last spec comment")
     expect(brief).toContain("kind `unclear` and concrete `questions`")
     expect(brief).toContain('to: {kind: "ticket", id: "THE-4335"}')
     expect(brief).toContain("brian/the-4335")
     expect(brief).toContain("actions.workers.babysit {pr}")
-    expect(brief).toContain("kind `done`, `summary` and `pr`")
+    expect(brief).toContain("file `done` with `summary`, `pr` and `why`")
     expect(brief).toContain('`actions.backlog.update` the ticket with `{status: "done"}`')
+    expect(brief).toContain("- kind `done` with `summary`, `pr` and `why` once the pull request is open;")
+    expect(brief).toContain("- kind `ready` with `summary`, `branch` and `why` when you held it")
     expect(brief).toContain("- kind `nothing` with `reason`")
     expect(brief).toContain("- kind `failed` with `reason`")
   })
 
   test("its one ask names the ticket it is about, beside whom it asks", () => {
-    const brief = buildBrief(subject({ id: "THE-4335" }, "auto"), SETTINGS)
+    const brief = buildBrief(subject({ id: "THE-4335" }, "on"), SETTINGS)
     expect(brief).toContain('`actions.backlog.ask` with `about: {kind: "ticket", id: "THE-4335"}` and `to: {kind: "you"}`')
   })
 
-  test("the leash follows the start lane's mode", () => {
-    expect(buildBrief(subject({ id: "THE-1" }, "auto"), SETTINGS)).toContain("lands on Linear at once")
-    expect(buildBrief(subject({ id: "THE-1" }, "ask"), SETTINGS)).toContain("waits for Brian on the desk as a proposal")
+  test("the brief carries the landing judgment, switch on or pressed alike, and says what landing and holding is for a build: the pull request opened, or the branch pushed and held until a person says Open the pull request", () => {
+    for (const mode of ["on", "off"] as const) {
+      const brief = buildBrief(subject({ id: "THE-1" }, mode), SETTINGS)
+      expect(brief).toContain(LANDING_JUDGMENT)
+      expect(brief).toContain("Landing here is opening the pull request")
+      expect(brief).toContain("Holding is pushing the branch without opening the pull request: file `ready` with `summary`, `branch` and `why`")
+      expect(brief).toContain("tells you `Open the pull request.`")
+    }
+  })
+})
+
+describe("no brief names a person", () => {
+  test("a spec worker and a builder read 'a person' or the settings' own name, never one written into the brief", () => {
+    for (const brief of [specBrief(subject({ id: "THE-1" }, "on"), SETTINGS), buildBrief(subject({ id: "THE-1" }, "on"), SETTINGS)]) {
+      expect(brief).not.toMatch(/Brian/)
+      expect(brief).toContain("when only a person can decide")
+    }
   })
 })

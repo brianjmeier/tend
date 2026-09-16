@@ -1,11 +1,11 @@
-// store.ts — the lane store over one ticket source: its read (with the open asks folded in), its ghosts, the presses only a ticket has, and what Post does with each kind of proposal. Imports memory, rules, lanes, view, asks, sources/contract, lib/lanes.
+// store.ts — the lane store over one ticket source: its read (with the open asks folded in), its ghosts, the presses only a ticket has, and what Post does with each kind of proposal; every landing and hold goes to the ledger. Imports memory, rules, lanes, view, asks, sources/contract, lib/lanes.
 
 import { withAsks } from "./asks"
 import { lanes, proposalWaitsText, settle, startLane, type Io } from "./lanes"
 import { fresh, pressed } from "./lib/lanes/lane"
 import { reasonsOf, stops } from "./lib/lanes/rules"
 import { makeLaneStore, type Acting, type Source } from "./lib/lanes/store"
-import { EMPTY_MEMORY, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
+import { EMPTY_MEMORY, NO_URL, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { isNow, stampOf } from "./rules"
 import type { Draft, Patch, Ticket } from "./sources/contract"
 import { asStarted, rowOf, type Row } from "./view"
@@ -42,7 +42,7 @@ export const makeStore = (outer: Io) => {
 
   // Every lane starts its own session: the spec worker's conversation stays the ticket's, and a builder is asked for afresh. The one seam to try continuity at.
   // The source prices nothing: a ticket Tend changed is read again in the same tick, so the lanes see the act now.
-  const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({ io: stamped, source, lanes, switches: SWITCHES, state: STATE, settle, handoff: fresh(), pace: { afterAct: "read" } })
+  const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({ io: stamped, source, lanes, switches: SWITCHES, state: STATE, ledger: { context: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }) }, settle, handoff: fresh(), pace: { afterAct: "read" } })
   const io = core.io
 
   const rows = (): Row[] => core.listed().map((s) => rowOf(s, io.settings.me, core.read().switches, io.now()))
@@ -94,13 +94,14 @@ export const makeStore = (outer: Io) => {
       if (!isNow(subject.ticket.status)) await update(id, { status: "inProgress" })
       return core.actions.press(id, "start", words)
     },
-    go:      core.actions.go,
+    // Open tells the builder that held its branch to open the pull request; it files `done` and the row lands. The builder is Workers' session, spoken to here on Brian's press alone.
+    open:    (id: string) => core.actions.tell(id, "start", "Open the pull request."),
     answer:  core.actions.answer,
     // Not now is a mute for good; the source keeps the ticket, Tend keeps it off the page.
     notNow:  (id: string) => core.actions.mute(id, "*"),
     unmute:  core.actions.unmute,
     stop:    core.actions.stop,
-    // A write a session makes under a lane in ask waits here for Brian: one proposal per ticket, a second refused until he posts or discards the first.
+    // A write a session holds for Brian waits here: one proposal per ticket, a second refused until he posts or discards the first.
     propose: async (id: string, proposal: Proposal) => {
       if (core.subjectOf(id) === undefined) throw new Error(`${id} is no longer on the board.`)
       const standing = core.memoryOf(id).draft
@@ -113,12 +114,12 @@ export const makeStore = (outer: Io) => {
       if (draft === null) throw new Error(`${id} has nothing to post`)
       await (APPLY[draft.kind] as (id: string, proposal: Proposal) => Promise<void>)(id, draft)
       await core.write(id, presses.discard(core.memoryOf(id)))
-      await tellProposer(id, draft, `Brian posted your ${draft.kind} on ${id}; it is on ${io.tickets.name} now.`)
+      await tellProposer(id, draft, `A person posted your ${draft.kind} on ${id}; it is on ${io.tickets.name} now.`)
     },
     discard: async (id: string) => {
       const draft = core.memoryOf(id).draft
       await core.actions.discard(id)
-      if (draft !== null) await tellProposer(id, draft, `Brian discarded your ${draft.kind} on ${id}.`)
+      if (draft !== null) await tellProposer(id, draft, `A person discarded your ${draft.kind} on ${id}.`)
     },
     update,
     create,

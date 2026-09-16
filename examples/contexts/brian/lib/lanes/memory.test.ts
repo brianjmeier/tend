@@ -1,7 +1,9 @@
 /**
  * What Tend remembers about a subject survives the file it is written to:
  * a file from before sessions and stamps were kept per lane reads as it
- * meant, and today's file reads back as written.
+ * meant, a file from the three-stop rail reads its switches as on or off
+ * and drops the watch and the proposal that went with the rail, and
+ * today's file reads back as written.
  */
 
 import { describe, expect, test } from "bun:test"
@@ -10,7 +12,7 @@ import { decodeState, emptyMemory, encodeState, remember, presses, type Memory, 
 
 type Lane = "fix" | "review" | "cleanup"
 const LANES: readonly Lane[] = ["fix", "review", "cleanup"]
-const SPEC = { name: "prs.json", version: 3, keyOf: Number, switches: ["fixing", "reviewing"] as const, legacyLanes: LANES, legacyStamps: { nudgedAt: "cleanup" } as const }
+const SPEC = { name: "prs.json", version: 4, keyOf: Number, switches: ["fixing", "reviewing"] as const, legacyLanes: LANES, legacyStamps: { nudgedAt: "cleanup" } as const }
 
 const session = (id: string, running = false): Session => ({ id, running, checkout: `/clones/${id}`, startedAt: 1, lastActiveAt: 2 })
 
@@ -26,7 +28,7 @@ describe("a file from before lanes kept their own sessions and stamps", () => {
     expect(memories.get(1)!.sessions).toEqual({ review: session("a") })
     expect(memories.get(2)!.sessions).toEqual({ review: session("b") })
     expect(memories.get(3)!.sessions).toEqual({ fix: session("c") })
-    expect(switches).toEqual({ fixing: "ask", reviewing: "off" })
+    expect(switches).toEqual({ fixing: "on", reviewing: "off" })
   })
 
   test("a stamp no lane claimed was every lane's; one a lane claimed stays that lane's", () => {
@@ -37,32 +39,52 @@ describe("a file from before lanes kept their own sessions and stamps", () => {
     }), { ...SPEC, switches: ["fixing"] as const })
     expect(memories.get(1)!.handled).toEqual({ fix: "h1", review: "h1", cleanup: "h1" })
     expect(memories.get(2)!.handled).toEqual({ fix: "h2" })
-    expect(memories.get(3)!).toMatchObject({ handled: {}, sessions: {}, mutedAt: "*", wants: null })
+    expect(memories.get(3)!).toMatchObject({ handled: {}, sessions: {}, mutedAt: "*", landing: null })
   })
 
   test("a stamp it kept under its own name is the lane's the spec names, and the old name is gone", () => {
-    const { memories } = decodeState<null, "fixing", number, Lane>(v2({ "1": { nudgedAt: "h1", actedAt: 5, watch: "ask" } }), { ...SPEC, switches: ["fixing"] as const })
-    expect(memories.get(1)!).toMatchObject({ acted: { cleanup: "h1" }, actedAt: 5, watch: "ask" })
+    const { memories } = decodeState<null, "fixing", number, Lane>(v2({ "1": { nudgedAt: "h1", actedAt: 5 } }), { ...SPEC, switches: ["fixing"] as const })
+    expect(memories.get(1)!).toMatchObject({ acted: { cleanup: "h1" }, actedAt: 5 })
     expect("nudgedAt" in memories.get(1)!).toBe(false)
   })
 })
 
+describe("a file from the three-stop rail", () => {
+  const v3 = (switches: object, memories: Record<string, object>) => JSON.stringify({ version: 3, switches, memories })
+
+  test("a switch at ask or auto is on, off stays off; a watch and a waiting proposal are gone with the rail, the rest reads as written", () => {
+    const { memories, switches } = decodeState<null, "fixing" | "reviewing", number, Lane>(v3({ fixing: "ask", reviewing: "auto" }, {
+      "1": { ...emptyMemory(), watch: "auto", wants: "review", mutedAt: "h1", handled: { fix: "h1" } },
+    }), SPEC)
+    expect(switches).toEqual({ fixing: "on", reviewing: "on" })
+    expect(memories.get(1)).toEqual({ ...emptyMemory(), mutedAt: "h1", handled: { fix: "h1" } })
+    expect(decodeState<null, "fixing" | "reviewing", number, Lane>(v3({ fixing: "off" }, {}), SPEC).switches).toEqual({ fixing: "off", reviewing: "off" })
+  })
+
+  test("a waiting draft is brought to today's shape by the spec's `draftOf`; one that says nothing about it reads as written", () => {
+    const memories = { "1": { ...emptyMemory(), draft: { body: "the review" } }, "2": { ...emptyMemory(), draft: null } }
+    const brought = decodeState<{ body: string; why: string }, "fixing", number, Lane>(v3({}, memories), { ...SPEC, switches: ["fixing"] as const, draftOf: (draft) => ({ why: "", ...(draft as { body: string }) }) }).memories
+    expect(brought.get(1)!.draft).toEqual({ body: "the review", why: "" })
+    expect(brought.get(2)!.draft).toBeNull()
+    expect(decodeState<{ body: string }, "fixing", number, Lane>(v3({}, memories), { ...SPEC, switches: ["fixing"] as const }).memories.get(1)!.draft).toEqual({ body: "the review" })
+  })
+})
+
 describe("today's file", () => {
-  test("reads back as written — sessions and stamps per lane, the proposal, the rest", () => {
+  test("reads back as written — sessions and stamps per lane, the worker's word on landing, the rest", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "started", session: session("fixer", true), stamp: "h1" }, "fix")
-    memory = remember(memory, { kind: "handled", session: session("fixer"), stamp: "h1", by: "fix" }, "fix")
-    memory = remember(memory, { kind: "wants", by: "review" }, "review")
+    memory = remember(memory, { kind: "handled", session: session("fixer"), stamp: "h1", by: "fix", landing: { land: false, why: "touches the deadline migration" } }, "fix")
     memory = presses.mute(memory, "h1")
-    const text = encodeState(3, new Map([[7, memory]]), { fixing: "auto", reviewing: "ask" })
+    const text = encodeState(4, new Map([[7, memory]]), { fixing: "on", reviewing: "off" })
     const { memories, switches } = decodeState<null, "fixing" | "reviewing", number, Lane>(text, SPEC)
     expect(memories.get(7)).toEqual(memory)
-    expect(memories.get(7)!).toMatchObject({ sessions: { fix: session("fixer") }, handled: { fix: "h1" }, wants: "review", mutedAt: "h1" })
-    expect(switches).toEqual({ fixing: "auto", reviewing: "ask" })
+    expect(memories.get(7)!).toMatchObject({ sessions: { fix: session("fixer") }, handled: { fix: "h1" }, landing: { by: "fix", stamp: "h1", land: false, why: "touches the deadline migration" }, mutedAt: "h1" })
+    expect(switches).toEqual({ fixing: "on", reviewing: "off" })
   })
 
   test("a newer file is refused rather than misread", () => {
-    expect(() => decodeState(JSON.stringify({ version: 4, switches: {}, memories: {} }), SPEC)).toThrow("prs.json is version 4; this build reads 3")
+    expect(() => decodeState(JSON.stringify({ version: 5, switches: {}, memories: {} }), SPEC)).toThrow("prs.json is version 5; this build reads 4")
   })
 })
 
@@ -82,12 +104,32 @@ describe("how a memory moves", () => {
     expect(memory).toMatchObject({ sessions: { review: session("specifier") }, handled: {}, instruction: "which database?" })
   })
 
-  test("a press ends a waiting proposal, and a press that undoes a lane's standing work forgets its stamp", () => {
+  test("a press is for its lane, and a press that undoes a lane's standing work forgets its stamp", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h1", by: "review" }, "review")
-    memory = remember(memory, { kind: "wants", by: "fix" }, "fix")
-    expect(presses.press(memory, "fix", null)).toMatchObject({ wants: null, handled: { review: "h1" }, pressed: true, pressedFor: "fix" })
-    expect(presses.press(memory, "review", "again", "review")).toMatchObject({ wants: null, handled: {}, instruction: "again" })
+    expect(presses.press(memory, "fix", null)).toMatchObject({ handled: { review: "h1" }, pressed: true, pressedFor: "fix" })
+    expect(presses.press(memory, "review", "again", "review")).toMatchObject({ handled: {}, instruction: "again" })
+  })
+
+  test("the worker's word on landing stands under its lane and stamp — a landing at the next stamp replaces it, another lane's report that says nothing leaves it, the same lane's newer word at that stamp supersedes it, a handing back and a retirement forget it", () => {
+    let memory: Memory<null, Lane> = emptyMemory()
+    memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h1", by: "fix", landing: { land: false, why: "touches the deadline migration" } }, "fix")
+    expect(memory.landing).toEqual({ by: "fix", stamp: "h1", land: false, why: "touches the deadline migration" })
+    memory = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
+    expect(memory.landing).toMatchObject({ land: false })
+    memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "fix", acted: true, landing: { land: true, why: "one-line version bump, tests green" } }, "fix")
+    expect(memory.landing).toEqual({ by: "fix", stamp: "h2", land: true, why: "one-line version bump, tests green" })
+    memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "review" }, "review")
+    expect(memory.landing).toMatchObject({ by: "fix", stamp: "h2" })
+    expect(remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "fix" }, "fix").landing).toBeNull()
+    expect(remember(memory, { kind: "handled", session: session("s"), stamp: "h3", by: "fix" }, "fix").landing).toMatchObject({ by: "fix", stamp: "h2" })
+    expect(remember(memory, { kind: "cleared", session: session("s"), clears: "fix", instruction: "which database?" }, "review").landing).toBeNull()
+    expect(remember(memory, { kind: "retired", session: null }, "cleanup").landing).toBeNull()
+  })
+
+  test("a held draft carries the worker's reason beside it", () => {
+    const memory = remember(emptyMemory<string, Lane>(), { kind: "drafted", session: session("s"), stamp: "h1", draft: "the review", landing: { land: false, why: "it requests changes from a reviewer I have not seen land before" } }, "review")
+    expect(memory).toMatchObject({ draft: "the review", landing: { by: "review", stamp: "h1", land: false } })
   })
 
   test("Stop forgets only the running sessions of the lanes named; a resting one is kept", () => {
@@ -96,12 +138,6 @@ describe("how a memory moves", () => {
     memory = remember(memory, { kind: "started", session: session("theirs", true), stamp: "h1" }, "review")
     memory = remember(memory, { kind: "started", session: session("resting", false), stamp: "h1" }, "cleanup")
     expect(presses.stopped(memory, ["fix", "cleanup"]).sessions).toEqual({ review: session("theirs", true), cleanup: session("resting", false) })
-  })
-
-  test("Watch and Mute are opposite words: each press ends the other", () => {
-    const watched = presses.watch(presses.mute(emptyMemory<null, Lane>(), "*"), "auto")
-    expect(watched).toMatchObject({ watch: "auto", mutedAt: null })
-    expect(presses.mute(watched, "h1")).toMatchObject({ watch: null, mutedAt: "h1" })
   })
 
   test("a lane that acted remembers the stamp it acted at, under its own name", () => {

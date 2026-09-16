@@ -1,9 +1,10 @@
 /**
  * The agents' verbs over the world: what a worker is told back, what reached
- * Linear, what waits for Brian on the desk, what the row says. A spec worker
- * under a lane in ask proposes and Brian posts or discards; under auto its
- * writes land at once; Brian, PRs' babysitter and any session of no lane of
- * ours write straight through, whatever the switches say.
+ * Linear, what waits for Brian on the desk, what the row says. A write lands
+ * at once; a spec worker or a builder that holds one (`hold`, its reason)
+ * proposes it and Brian posts or discards; Brian, PRs' babysitter and any
+ * session of no lane of ours have no ticket to hold on and write straight
+ * through.
  */
 
 import { describe, expect, test } from "bun:test"
@@ -51,6 +52,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
     roster: async () => [...roster.values()],
     filter: () => DEFAULT_FILTER,
     asks: () => [],
+    ledger: { append: async () => {} },
     tickets: {
       name: "Linear · THE",
       list: async () => listed,
@@ -113,22 +115,22 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
       const live = roster.get(caller.sessionId)
       if (live !== undefined) roster.set(caller.sessionId, { ...live, running: false })
     },
-    /** The spec worker on the ticket, started through the lane under its mode (Go under ask). */
+    /** The spec worker on the ticket, started through the lane: the switch on, or a press. */
     specWorker: async (id: string): Promise<Caller> => {
-      await tick()
-      if (store.memoryOf(id).wants === "spec") await store.actions.go(id)
+      if (store.read().switches.speccing !== "on") await store.actions.spec(id)
       await tick()
       const session = store.memoryOf(id).sessions.spec
       if (session === undefined) throw new Error(`No spec worker on ${id}.`)
       return { kind: "agent", sessionId: session.id }
     },
-    /** The builder Workers launched for the ticket: Brian's press of Start under ask, the lane's own start under auto once the ticket is specced. */
+    /** The builder Workers launched for the ticket: Brian's press of Start with the switch off, the lane's own start with it on once the ticket is specced. */
     builder: async (id: string): Promise<Caller> => {
-      if (store.read().switches.starting === "auto") {
+      if (store.read().switches.starting === "on") {
+        await store.actions.spec(id)
         await tick()
         const spec = store.memoryOf(id).sessions.spec
         if (spec === undefined) throw new Error(`No spec worker on ${id}.`)
-        mailbox.set(spec.id, [{ kind: "spec", body: "the spec" }])
+        mailbox.set(spec.id, [{ kind: "spec", body: "the spec", land: true, why: "the ticket is one file" }])
         roster.set(spec.id, { ...spec, running: false })
       } else await store.actions.start(id)
       await tick()
@@ -164,13 +166,13 @@ describe("read and search", () => {
     const tend = await standing([
       { id: "THE-1", title: "Emit Deadline events", body: "When a deadline lands…", comments: [{ id: "c1", body: "Also the reminder?", at: "2026-09-15T09:00:00Z" }], blockedBy: ["THE-7"] },
       { id: "THE-2", parent: "THE-1" },
-    ], { speccing: "auto" })
+    ], { speccing: "on" })
     const worker = await tend.specWorker("THE-1")
-    tend.report(worker, { kind: "spec", body: "the spec" })
+    tend.report(worker, { kind: "spec", body: "the spec", land: true, why: "the ticket is one file" })
     await tend.tick()
     const seen = await read(tend.world, "THE-1")
     expect(seen.ticket).toMatchObject({ id: "THE-1", title: "Emit Deadline events", body: "When a deadline lands…", status: "inProgress", assignee: "me", blockedBy: ["THE-7"], children: ["THE-2"], comments: [{ id: "c1", body: "Also the reminder?" }] })
-    expect(seen.tend).toMatchObject({ specced: true, changedSinceSpec: false, proposal: null, wants: null, muted: false, sessions: { spec: { id: worker.kind === "agent" ? worker.sessionId : "", running: false } } })
+    expect(seen.tend).toMatchObject({ specced: true, changedSinceSpec: false, proposal: null, landing: { by: "spec", land: true, why: "the ticket is one file" }, muted: false, sessions: { spec: { id: worker.kind === "agent" ? worker.sessionId : "", running: false } } })
   })
 
   test("a ticket the page does not list is read from the source alone, with nothing remembered", async () => {
@@ -191,42 +193,42 @@ describe("read and search", () => {
   })
 })
 
-describe("a spec worker under ask", () => {
-  test("its comment waits for Brian as the ticket's one proposal; a second write is refused with guidance; Post lands it on Linear; the worker is told what happened", async () => {
-    const tend = await standing([{ id: "THE-1" }, { id: "THE-9", status: "done" }], { speccing: "ask" })
+describe("a spec worker that holds a write", () => {
+  test("its comment waits for Brian as the ticket's one proposal, the reason on the row; a second write is refused with guidance; Post lands it on Linear; the worker is told what happened", async () => {
+    const tend = await standing([{ id: "THE-1" }, { id: "THE-9", status: "done" }], { speccing: "on" })
     const worker = await tend.specWorker("THE-1")
-    const told = await comment(tend.world, worker, "THE-9", "Duplicate of THE-1 — closing there.")
-    expect(told).toEqual({ waits: true, words: "Proposed on THE-1: it waits for Brian on the desk, who posts or discards it. End your turn." })
+    const told = await comment(tend.world, worker, "THE-9", "Duplicate of THE-1 — closing there.", "it closes another ticket")
+    expect(told).toEqual({ waits: true, words: "Proposed on THE-1: it waits for a person on the desk, who posts or discards it. End your turn." })
     expect(commented(tend)).toEqual([])
-    expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Proposes a comment", headlineTone: "warn", draft: { kind: "comment", id: "THE-9", text: "Duplicate of THE-1 — closing there.", by: "spec" } })
-    await expect(update(tend.world, worker, "THE-1", { priority: "high" })).rejects.toThrow("A proposal (comment) already waits on THE-1; Brian posts or discards it first.")
+    expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Proposes a comment · held: it closes another ticket", headlineTone: "warn", draft: { kind: "comment", id: "THE-9", text: "Duplicate of THE-1 — closing there.", why: "it closes another ticket", by: "spec" } })
+    await expect(update(tend.world, worker, "THE-1", { priority: "high" }, "it raises the priority")).rejects.toThrow("A proposal (comment) already waits on THE-1; a person posts or discards it first.")
     tend.rests(worker)
     await tend.tick()
-    expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Proposes a comment" })
+    expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Proposes a comment · held: it closes another ticket" })
     await tend.post("THE-1")
     expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-9", body: "Duplicate of THE-1 — closing there." }])
     expect(tend.row("THE-1")).toMatchObject({ draft: null, isSpecced: false })
     /* The worker hears what became of it, and goes on. */
-    expect(tend.spoken.at(-1)).toEqual({ session: (worker as { sessionId: string }).sessionId, words: "Brian posted your comment on THE-1; it is on Linear · THE now." })
+    expect(tend.spoken.at(-1)).toEqual({ session: (worker as { sessionId: string }).sessionId, words: "A person posted your comment on THE-1; it is on Linear · THE now." })
   })
 
   test("its update waits as a proposal Brian may discard, and Linear never hears of it", async () => {
-    const tend = await standing([{ id: "THE-1" }], { speccing: "ask" })
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
     const worker = await tend.specWorker("THE-1")
-    expect(await update(tend.world, worker, "THE-1", { priority: "urgent", title: "Emit Deadline events (renamed)" })).toMatchObject({ waits: true })
-    expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Proposes an update to THE-1", priority: "none" })
+    expect(await update(tend.world, worker, "THE-1", { priority: "urgent", title: "Emit Deadline events (renamed)" }, "it renames the ticket")).toMatchObject({ waits: true })
+    expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Proposes an update to THE-1 · held: it renames the ticket", priority: "none" })
     tend.rests(worker)
     await tend.discard("THE-1")
     expect(updated(tend)).toEqual([])
     expect(tend.row("THE-1")).toMatchObject({ draft: null, priority: "none" })
-    expect(tend.spoken.at(-1)).toEqual({ session: (worker as { sessionId: string }).sessionId, words: "Brian discarded your update on THE-1." })
+    expect(tend.spoken.at(-1)).toEqual({ session: (worker as { sessionId: string }).sessionId, words: "A person discarded your update on THE-1." })
   })
 
   test("its split waits as one proposal of several tickets; Post creates them under the parent, assigned to Brian, and the page lists them", async () => {
-    const tend = await standing([{ id: "THE-1" }], { speccing: "ask" })
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
     const worker = await tend.specWorker("THE-1")
-    expect(await split(tend.world, worker, "THE-1", [{ title: "Emit the event" }, { title: "Deliver the notification", body: "Second PR." }])).toMatchObject({ waits: true })
-    expect(tend.row("THE-1")).toMatchObject({ headline: "Proposes 2 tickets", press: "post" })
+    expect(await split(tend.world, worker, "THE-1", [{ title: "Emit the event" }, { title: "Deliver the notification", body: "Second PR." }], "it splits the ticket in two")).toMatchObject({ waits: true })
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Proposes 2 tickets · held: it splits the ticket in two", press: "post" })
     expect(created(tend)).toEqual([])
     await tend.post("THE-1")
     expect(created(tend)).toEqual([{ kind: "created", id: "THE-100", title: "Emit the event", parent: "THE-1" }, { kind: "created", id: "THE-101", title: "Deliver the notification", parent: "THE-1" }])
@@ -236,17 +238,17 @@ describe("a spec worker under ask", () => {
   })
 
   test("a create proposes a ticket; a title is required", async () => {
-    const tend = await standing([{ id: "THE-1" }], { speccing: "ask" })
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
     const worker = await tend.specWorker("THE-1")
-    expect(await create(tend.world, worker, { title: "Reminder deadlines", priority: "low" })).toMatchObject({ waits: true })
-    expect(tend.row("THE-1")).toMatchObject({ headline: "Proposes a ticket", draft: { kind: "create", tickets: [{ title: "Reminder deadlines", body: "", priority: "low" }] } })
-    await expect(create(tend.world, worker, { title: " " })).rejects.toThrow("A ticket's title needs some words.")
+    expect(await create(tend.world, worker, { title: "Reminder deadlines", priority: "low" }, "it adds a ticket the reporter did not ask for")).toMatchObject({ waits: true })
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Proposes a ticket · held: it adds a ticket the reporter did not ask for", draft: { kind: "create", tickets: [{ title: "Reminder deadlines", body: "", priority: "low" }] } })
+    await expect(create(tend.world, worker, { title: " " }, "why")).rejects.toThrow("A ticket's title needs some words.")
   })
 })
 
-describe("a spec worker under auto", () => {
-  test("its writes land on Linear at once, and the worker hears what landed", async () => {
-    const tend = await standing([{ id: "THE-1" }], { speccing: "auto" })
+describe("a spec worker that lands its writes", () => {
+  test("they land on Linear at once, whatever the switch, and the worker hears what landed", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
     const worker = await tend.specWorker("THE-1")
     expect(await comment(tend.world, worker, "THE-1", "Linked the Slack thread: https://slack/…")).toEqual({ waits: false, result: { commentId: "c1" } })
     expect(await update(tend.world, worker, "THE-1", { priority: "high" })).toEqual({ waits: false, result: { updated: { priority: "high" } } })
@@ -257,30 +259,30 @@ describe("a spec worker under auto", () => {
 })
 
 describe("a builder", () => {
-  test("under starting ask its comment waits on its ticket as a proposal; under auto it lands", async () => {
-    const asked = await standing([{ id: "THE-1" }], { starting: "ask" })
-    const builder = await asked.builder("THE-1")
-    expect(await comment(asked.world, builder, "THE-1", "Taking the queue approach.")).toMatchObject({ waits: true, words: expect.stringContaining("Proposed on THE-1") })
-    expect(asked.row("THE-1")).toMatchObject({ headline: "Proposes a comment" })
-    expect(commented(asked)).toEqual([])
+  test("a comment it holds waits on its ticket as a proposal; one it lands lands, the switch off or on", async () => {
+    const pressed = await standing([{ id: "THE-1" }])
+    const builder = await pressed.builder("THE-1")
+    expect(await comment(pressed.world, builder, "THE-1", "Taking the queue approach.", "it settles the approach the spec left open")).toMatchObject({ waits: true, words: expect.stringContaining("Proposed on THE-1") })
+    expect(pressed.row("THE-1")).toMatchObject({ headline: "Proposes a comment · held: it settles the approach the spec left open" })
+    expect(commented(pressed)).toEqual([])
 
-    const auto = await standing([{ id: "THE-1" }], { starting: "auto" })
-    const second = await auto.builder("THE-1")
-    expect(await comment(auto.world, second, "THE-1", "Taking the queue approach.")).toMatchObject({ waits: false })
-    expect(commented(auto).at(-1)).toEqual({ kind: "commented", ticket: "THE-1", body: "Taking the queue approach." })
+    const on = await standing([{ id: "THE-1" }], { starting: "on" })
+    const second = await on.builder("THE-1")
+    expect(await comment(on.world, second, "THE-1", "Taking the queue approach.")).toMatchObject({ waits: false })
+    expect(commented(on).at(-1)).toEqual({ kind: "commented", ticket: "THE-1", body: "Taking the queue approach." })
   })
 })
 
 describe("everyone else writes straight through", () => {
-  test("PRs' babysitter marks the ticket done on merge whatever the switches say; the row moves with it", async () => {
-    const tend = await standing([{ id: "THE-1" }], { speccing: "ask", starting: "ask" })
-    expect(await update(tend.world, BABYSITTER, "THE-1", { status: "done" })).toEqual({ waits: false, result: { updated: { status: "done" } } })
+  test("PRs' babysitter marks the ticket done on merge, a hold or not — it has no ticket of ours to hold on; the row moves with it", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on", starting: "on" })
+    expect(await update(tend.world, BABYSITTER, "THE-1", { status: "done" }, "a hold from no lane of ours")).toEqual({ waits: false, result: { updated: { status: "done" } } })
     expect(updated(tend)).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "done" } }])
     expect(tend.row("THE-1")).toMatchObject({ status: "done", draft: null })
   })
 
   test("Brian's update — a drag between plates, the priority menu, an assignee, a parent — writes at once; an empty string clears; a bad field is refused by name; an empty patch is refused", async () => {
-    const tend = await standing([{ id: "THE-1" }, { id: "THE-2" }], { speccing: "ask" })
+    const tend = await standing([{ id: "THE-1" }, { id: "THE-2" }], { speccing: "on" })
     await update(tend.world, BRIAN, "THE-1", { status: "prioritized", priority: "medium" })
     await update(tend.world, BRIAN, "THE-2", { assignee: "", parent: "THE-1" })
     await update(tend.world, BRIAN, "THE-2", { parent: "" })

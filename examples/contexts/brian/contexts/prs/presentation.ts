@@ -10,7 +10,7 @@ import { GATE_LABEL, type Plate, type Press, type Row, type Tone } from "./view"
 
 export { GATE_LABEL }
 
-export const PLATE_LABEL: Readonly<Record<Plate, string>> = { needsYou: "Needs you", working: "Working", yours: "Yours", volunteers: "Volunteers", later: "Later", yourDrafts: "Your drafts", muted: "Muted" }
+export const PLATE_LABEL: Readonly<Record<Plate, string>> = { needsYou: "Needs you", working: "Working", landed: "Landed", yours: "Yours", volunteers: "Volunteers", later: "Later", yourDrafts: "Your drafts", muted: "Muted" }
 
 export type PrsDrawLike = { readonly rows: readonly Row[]; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode } }
 
@@ -22,7 +22,7 @@ export const prsDrawOf = (draw: unknown): PrsDrawLike | null =>
 
 export type PrRowFacts = { readonly number: number; readonly title: string; readonly state: LifeState }
 
-/** The dot before a row: what needs him is amber, what works is green, what is broken is red, the rest hollow. */
+/** The dot before a row: what needs him is amber, what works is green, what is broken is red, the rest — a landed row among them — hollow. */
 export const stateOf = (row: Row): LifeState => {
   if (row.plate === "needsYou") return "needs"
   if (row.plate === "working" || row.press === "autoMerge") return "working"
@@ -39,12 +39,14 @@ export const rowsInOrder = (rows: readonly Row[]): Row[] => {
   return PLATES.flatMap((plate) => flatten(page[plate]))
 }
 
-/** The sidebar's PRs: Needs you, Working and Yours in the page's order — the market and Later stay on the page. */
+const SIDEBAR_PLATES: ReadonlySet<Plate> = new Set(["needsYou", "working", "landed", "yours", "yourDrafts"])
+
+/** The sidebar's PRs: Needs you, Working, Landed and Yours in the page's order — the market and Later stay on the page. */
 export const prRowsOf = (draw: unknown): readonly PrRowFacts[] | null => {
   const drawn = prsDrawOf(draw)
   if (drawn === null) return null
   return rowsInOrder(drawn.rows)
-    .filter((row) => row.plate === "needsYou" || row.plate === "working" || row.plate === "yours" || row.plate === "yourDrafts")
+    .filter((row) => SIDEBAR_PLATES.has(row.plate))
     .map((row) => ({ number: row.number, title: row.title, state: stateOf(row) }))
 }
 
@@ -73,7 +75,7 @@ export const prAge = (hours: number | null | undefined): string | undefined => {
   return `${Math.max(1, Math.round(hours / 24))}d`
 }
 
-export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
+export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", push: "Push", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
 
 /** The press as ⌘K's verb, with the action and input it dispatches. Answer is no verb here — the action wants the words, which are typed on the desk, and the row's own target opens it. */
 export const verbOf = (row: Pick<Row, "number" | "press">): ContextSearchVerb | null => {
@@ -122,7 +124,7 @@ export const readWord = (drawn: Pick<PrsDrawLike, "readAge" | "restingUntil">, n
   return resting === null || resting <= now ? age : [...age, `GitHub budget spent · next read ${clockWord(resting)}`]
 }
 
-export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "ask", label: "ask" }, { value: "auto", label: "auto" }]
+export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
 const modeInput = (mode: boolean | string) => ({ mode })
 
 export const presentPullRequests: ContextPresenter = ({ draw }) => {

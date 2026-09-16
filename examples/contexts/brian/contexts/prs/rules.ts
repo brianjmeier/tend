@@ -2,7 +2,7 @@
 
 import { CLAIM_TTL_MS, threadsAwaitingAuthor } from "./facts"
 import { memoryRules } from "./lib/lanes/lane"
-import { hasGivenUp as hasGivenUpAt, isMutedAt } from "./lib/lanes/memory"
+import { hasGivenUp as hasGivenUpAt, hasLandedAt, isMutedAt } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/lanes/rules"
 import type { LaneName, PullRequest } from "./memory"
 
@@ -26,6 +26,10 @@ export const isClaimedByAnother = (pr: PullRequest, me: string) => isClaimAlive(
 export const isClaimedByUs = (pr: PullRequest, me: string) => isClaimAlive(pr) && pr.gh.reviewClaim!.by === me
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
+/** My change request stands on the PR: GitHub's decision stays CHANGES_REQUESTED, short of no approval, until I look again — so a push by the author wants my review as much as an ask does. */
+export const hasMyChangeRequest = (pr: PullRequest, me: string) => pr.gh.changesRequestedBy.includes(me) && pr.gh.myLastVerdictAt !== null
+/** CI turned red at the head the fixer pushed: a fix is owed there once more, until the fixer's next word at that head. */
+const isRedAtPushedHead = (pr: PullRequest) => pr.gh.isCiFailing && hasLandedAt(pr.memory, pr.gh.head, "fix")
 
 export const { isCaughtUp, isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
 
@@ -36,8 +40,8 @@ export const isMerged            = rule("isMerged",            "still open",    
 export const doesOweFix          = rule("doesOweFix",          "nothing owed",          (pr, me) =>
   pr.gh.hasConflicts || pr.gh.isCiFailing || pr.gh.hasChangesRequested || wasDequeued(pr) || threadsAwaitingAuthor(pr.gh, me).length > 0)
 export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",          (pr) => pr.gh.isCiGreen || pr.gh.isAdr)
-export const isReviewWanted      = rule("isReviewWanted",      "not asked",             (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0)
-export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || wasDequeued(pr) || !isHandledAtHead(pr))
+export const isReviewWanted      = rule("isReviewWanted",      "not asked",             (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr, me))
+export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || wasDequeued(pr) || !isHandledAtHead(pr) || isRedAtPushedHead(pr))
 export const isNotReviewedAtHead = rule("isNotReviewedAtHead", "reviewed at this head", (pr) => pr.memory.pressed || (!isReviewedAtHead(pr) && !isHandledAtHead(pr)))
 export const isNotClaimedByAnother = rule("isNotClaimedByAnother", "another agent is on it", (pr, me) => pr.memory.pressed || !isClaimedByAnother(pr, me))
 export const isOurHead            = rule("isOurHead",            "not our push",          isOurHeadCommit)
