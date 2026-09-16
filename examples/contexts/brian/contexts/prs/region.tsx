@@ -215,16 +215,18 @@ function ChildFrame({ children }: { readonly children: ReactNode }) {
 function FoldChip({ count, open, onToggle }: { readonly count: number; readonly open: boolean; readonly onToggle: () => void }) {
 	const word = `${count} stacked`;
 	return (
-		<button
-			type="button"
-			aria-expanded={open}
-			aria-label={open ? `Fold ${word}` : `Unfold ${word}`}
-			className="ml-2 inline-flex cursor-pointer items-center gap-[3px] border-0 bg-transparent p-0 font-mono text-fact text-muted phone:hidden @max-[640px]/prs:hidden"
-			onClick={(event) => { event.stopPropagation(); onToggle(); }}
-		>
-			<Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
-			{word}
-		</button>
+		<span className="phone:hidden @max-[640px]/prs:hidden">
+			<button
+				type="button"
+				aria-expanded={open}
+				aria-label={open ? `Fold ${word}` : `Unfold ${word}`}
+				className="ml-2 inline-flex cursor-pointer items-center gap-[3px] border-0 bg-transparent p-0 font-mono text-fact text-muted"
+				onClick={(event) => { event.stopPropagation(); onToggle(); }}
+			>
+				<Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
+				{word}
+			</button>
+		</span>
 	);
 }
 

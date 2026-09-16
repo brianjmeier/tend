@@ -238,6 +238,12 @@ describe("the Pull requests page", () => {
 		const root = plateOf(view, "needsYou").querySelector('[data-pr="10"]') as HTMLElement;
 		const chip = within(root).getByRole("button", { name: "Fold 1 stacked" });
 		expect(chip.textContent).toBe("1 stacked");
+		/* What hides the chip under 640px lays nothing out itself — another context's plain
+		   `.inline-flex` in the same layer would beat the container-scoped hidden. */
+		expect(chip.className.split(" ")).toContain("inline-flex");
+		const hider = chip.closest('[class*="@max-[640px]/prs:hidden"]') as HTMLElement;
+		expect(hider).not.toBe(chip);
+		expect(hider.className.split(" ")).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(grid|flex|inline-flex|block|inline)$/)]));
 		fireEvent.click(chip);
 		expect(root.querySelector('[data-pr="11"]')).toBeNull();
 		/* A worker is state on the PR row, not a redundant nested session row. */

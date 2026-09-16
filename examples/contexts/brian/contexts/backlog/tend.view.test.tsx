@@ -279,6 +279,12 @@ describe("the Backlog page", () => {
 		expect(root.querySelector("[data-ticket='THE-12']")).toBeNull();
 		const chip = within(lineOf(view, "THE-10")).getByLabelText("Fold 1 inside");
 		expect(chip.textContent).toBe("1 inside");
+		/* What hides the chip under 640px lays nothing out itself — another context's plain
+		   `.inline-flex` in the same layer would beat the container-scoped hidden. */
+		expect(chip.className.split(" ")).toContain("inline-flex");
+		const hider = chip.closest('[class*="@max-[640px]/backlog:hidden"]') as HTMLElement;
+		expect(hider).not.toBe(chip);
+		expect(hider.className.split(" ")).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(grid|flex|inline-flex|block|inline)$/)]));
 		expect((lineOf(view, "THE-11").querySelector("[data-ticket-row] > span:nth-child(5)") as HTMLElement | null)?.style.paddingLeft ?? lineOf(view, "THE-11").innerHTML).toContain("16");
 		fireEvent.click(chip);
 		expect(root.querySelector("[data-ticket-row='THE-11']")).toBeNull();
