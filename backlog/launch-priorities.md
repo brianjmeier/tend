@@ -54,6 +54,7 @@ In order. Each is bounded and needs no product decision.
 
 | Ticket | What only Brian can do |
 | --- | --- |
+| [REL-04](releases/issues/04-app-updates.md) | The in-app updater is built and unit-proven (2026-09-16); the installed N→N+1 proof waits on REL-01's key and first tag, plus the updater key, the rolling `updates` release and the repository going public (`docs/releases.md`, "One-time updater setup"). |
 | [REL-01](releases/issues/01-configure-release-credentials.md) / [LD-01](launch-decoupling/issues/01-first-release.md) | Signing credentials in Actions secrets, then the first tag. Everything downstream (DMG, notarization, TestFlight, APK, the download step of getting-started) waits here. The one agent-side piece, per-platform independent uploads in `release.yml`, can be prepared before the tag. |
 | [LD-07](launch-decoupling/issues/07-drop-page-door.md) | Decide the durable machine seal: a phone reaching an independently credentialed remote with the Mac absent lost its plaintext route in #186 and has no sealed one (`.scratch/installation-updates/ld07b-verification.md`). LD-07b is built on `codex/installation-ld07-daemon-cleanup` and blocked on that. |
 | [CS-08](core-stability/issues/08-worker-process-reaping.md) | The Linux proof on `dev-brian`. |
