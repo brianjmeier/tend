@@ -17,8 +17,8 @@ const ARTIFACT_CAP: u64 = 512 * 1024 * 1024;
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 const PROGRESS_BYTES: u64 = 1024 * 1024;
 
-pub struct UpdatesState {
-    pub owner: Arc<Updater<PluginBackend>>,
+pub struct UpdatesState<R: Runtime = tauri::Wry> {
+    pub owner: Arc<Updater<PluginBackend<R>>>,
 }
 
 pub struct PluginBackend<R: Runtime = tauri::Wry> {
@@ -139,6 +139,10 @@ pub fn unavailable_reason(config: &tauri::Config, executable: &std::path::Path) 
 }
 
 pub fn install_updates(app: &AppHandle) {
+    install_updates_on(app);
+}
+
+fn install_updates_on<R: Runtime>(app: &AppHandle<R>) {
     let executable = std::env::current_exe().unwrap_or_default();
     let unavailable = unavailable_reason(app.config(), &executable);
     let announcer = app.clone();
@@ -418,6 +422,26 @@ mod tests {
         assert!(unavailable_reason(&config(serde_json::json!({ "pubkey": "", "endpoints": ["https://example.test/latest.json"] })), installed).is_some());
         assert!(unavailable_reason(&config(serde_json::json!({ "pubkey": "RWT", "endpoints": [] })), installed).is_some());
         assert!(unavailable_reason(&config(serde_json::json!({ "pubkey": "RWT", "endpoints": ["https://example.test/latest.json"] })), installed).is_none());
+    }
+
+    /// The block as committed — empty key, no endpoints — must let the shell
+    /// start; a missing block would fail plugin initialization instead.
+    #[test]
+    fn the_committed_updater_block_starts_the_shell_as_unavailable() {
+        let committed: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        let block = committed["plugins"]["updater"].clone();
+        assert!(block.is_object(), "tauri.conf.json must carry plugins.updater");
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context.config_mut().plugins.0.insert("updater".into(), block);
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .build(context)
+            .expect("the shell starts with the committed updater block");
+        install_updates_on(app.handle());
+        let owner = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.clone();
+        let state = owner.read().unwrap();
+        assert_eq!(state.phase, Phase::Unavailable);
+        assert!(state.message.unwrap().contains("no update channel"));
     }
 
     #[cfg(target_os = "macos")]
