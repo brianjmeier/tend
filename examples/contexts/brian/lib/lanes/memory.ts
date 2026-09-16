@@ -23,6 +23,10 @@ export type LedgerSubject = { id: string; url: string; title: string }
 export const NO_URL = ""
 export type LedgerRecord = { at: number; context: string; lane: string; subject: LedgerSubject; stamp: Stamp; land: boolean; why: string; session: string }
 
+/** A worker's report the context could not read — filed in a shape the action refuses — and when: the worker's word is unread until it files one that reads, or the person presses. A quit, a wake or a moved stamp does not read it away. */
+export type Refusal = { why: string; at: number }
+export const NO_REFUSAL: Refusal = { why: "", at: 0 }
+
 export type Memory<D, L extends string = string> = {
   /** One session per lane: the lane that started it remembers it, and the lane that wakes it is the one told to go on. */
   sessions: Partial<Record<L, Session>>
@@ -39,6 +43,10 @@ export type Memory<D, L extends string = string> = {
   actedAt: number
   /** The agent's last word on landing its work, kept so the row can say the reason and not a setting. */
   landing: Landed<L> | null
+  /** When the worker's last report was read — the moment the row's word (a landing, a draft, a question) is from; 0 before any. */
+  reportedAt: number
+  /** The worker's last report, where it could not be read; null once one reads. */
+  refusal: Refusal | null
   /** The stamp a worker last failed or quit at, and the stamp it was already woken once at: a second failure there gives up. */
   failedAt: Stamp | null
   retriedAt: Stamp | null
@@ -53,7 +61,7 @@ export type Memory<D, L extends string = string> = {
 }
 
 export const emptyMemory = <D, L extends string = string>(): Memory<D, L> =>
-  ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], acted: {}, actedAt: 0, landing: null, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
+  ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], acted: {}, actedAt: 0, landing: null, reportedAt: 0, refusal: null, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
 
 /** A subject as the store holds it: its memory, and when the read that produced it began — the store stamps `readAt`, so a rule can tell a read that predates Tend's last act on the subject. */
 export type Remembered<D, L extends string = string> = { memory: Memory<D, L>; readAt?: number }
@@ -99,7 +107,7 @@ export const landingOf = <D, L extends string>(outcome: Outcome<D, L>): (Landing
 // A press stands until the lane's expected outcome; a failure keeps it for one wake at that stamp, then lets go. The session an outcome carries is filed under the lane whose worker it is.
 export const remember = <D, L extends string>(memory: Memory<D, L>, outcome: Outcome<D, L>, lane: L): Memory<D, L> => {
   if (outcome.kind === "acted") return { ...memory, mode: "off", acted: outcome.stamp === undefined ? memory.acted : { ...memory.acted, [lane]: outcome.stamp } }
-  if (outcome.kind === "retired") return { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions: {}, draft: null, question: null, instruction: null, refs: [], landing: null, failedAt: null, retriedAt: null }
+  if (outcome.kind === "retired") return { ...memory, mode: "off", pending: null, actionError: null, refusal: null, pressed: false, sessions: {}, draft: null, question: null, instruction: null, refs: [], landing: null, failedAt: null, retriedAt: null }
   const sessions = withSession(memory.sessions, lane, outcome.session)
   const settled: Memory<D, L> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions, draft: null, question: null, instruction: null, failedAt: null, retriedAt: null }
   switch (outcome.kind) {
@@ -122,6 +130,14 @@ export const asReported = <D, L extends string>(outcome: Outcome<D, L>): Outcome
 export const unstarted = <D, L extends string>(memory: Memory<D, L>, actionError: string): Memory<D, L> =>
   ({ ...memory, pending: null, actionError })
 
+/** A report filed in a shape the context could not read: the row says so until a report reads or the person presses — the failure that follows (the worker writes its word in chat and quits) must not take it off the row. */
+export const refused = <D, L extends string>(memory: Memory<D, L>, why: string, at: number): Memory<D, L> =>
+  ({ ...memory, refusal: { why, at } })
+/** A report read at this moment: the row's word is from now, and any refusal before it is answered. */
+export const heard = <D, L extends string>(memory: Memory<D, L>, at: number): Memory<D, L> =>
+  ({ ...memory, reportedAt: at, refusal: null })
+export const refusalOf = <D, L extends string>(memory: Memory<D, L>): Refusal => memory.refusal ?? NO_REFUSAL
+
 export const presses = {
   /** A press of a lane whose work stands for good (`undoes`) asks for it afresh. */
   press:    <D, L extends string>(m: Memory<D, L>, lane: L, words: string | null, undoes: L | null = null): Memory<D, L> =>
@@ -135,7 +151,7 @@ export const presses = {
   postDone: <D, L extends string>(m: Memory<D, L>, stamp: Stamp, by: L): Memory<D, L> => ({ ...m, draft: null, handled: { ...m.handled, [by]: stamp } }),
   /** Stop forgets the running sessions of the lanes named — the ones this store owns; a resting one is kept, there is nothing to stop. */
   stopped:  <D, L extends string>(m: Memory<D, L>, lanes: readonly L[]): Memory<D, L> =>
-    ({ ...m, pressed: false, pending: null, actionError: null, sessions: lanes.filter((lane) => isRunning(m.sessions[lane])).reduce((sessions, lane) => without(sessions, lane), m.sessions) }),
+    ({ ...m, pressed: false, pending: null, actionError: null, refusal: null, sessions: lanes.filter((lane) => isRunning(m.sessions[lane])).reduce((sessions, lane) => without(sessions, lane), m.sessions) }),
   adopt:    <D, L extends string>(m: Memory<D, L>, lane: L, session: Session): Memory<D, L> => ({ ...m, pressed: true, pressedFor: null, sessions: { ...m.sessions, [lane]: session } }),
 }
 

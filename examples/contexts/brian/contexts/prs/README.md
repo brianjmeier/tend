@@ -28,8 +28,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   already nudged the bot at this head, and any agent's standing review claim
   (below).
 - **memory.ts** — `Memory` (a session and a handled head per lane · question ·
-  instruction · draft · `acted` per lane · actedAt · `landing` · mutedAt ·
-  pressed) and the two ways it changes: `remember` over a worker's `Outcome`,
+  instruction · draft · `acted` per lane · actedAt · `landing` · reportedAt ·
+  `refusal` · mutedAt · pressed) and the two ways it changes: `remember` over a worker's `Outcome`,
   and `presses` for Brian's. `landing` is the worker's last word on its
   work — `{by, stamp, land, why}` — kept so the row says the reason and
   never a setting. `Report` is `pushed {head, summary, why}` · `ready
@@ -162,12 +162,20 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   until the tick that settles them, so a reload loses none. A report is
   accepted only for a session some PR remembers, or one wearing the `pr` ref
   every worker gets at spawn (the PR is then adopted under the fix lane);
-  any other is refused with the reason, never silently taken.
+  any other is refused with the reason, never silently taken. A report in a
+  shape the action cannot read — `needsBrian` for `land`, no `why` — is
+  refused to the worker *and* written onto the PR's memory (`refusal`), so
+  the row says `report refused · needs \`land\`` under Needs you: the
+  worker's next move (it writes its word in chat and quits; the quit is
+  woken once) must not hide the cause. The Inbox row's `at` is the moment
+  its word was said — the refusal's, else the last report's
+  (`reportedAt`) — never the draw's.
 
 ## What a row means
 
 | Situation | Plate | Press | Headline |
 |---|---|---|---|
+| the worker's report could not be read | Needs you | — (the desk offers Fix / Review / Stop) | `report refused · needs \`land\`` — outranks the quit, the wake and the second quit that follow; a report that reads or Brian's press takes it off, a moved head does not |
 | the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
 | a worker is on it | Working | Stop | `fixing` / `reviewing` |
 | the fixer held its commit | Needs you | Push | `Fix ready · held: touches the deadline migration` |
@@ -227,7 +235,7 @@ worker, resting or not) · `send` · `answer` · `stop` · `mute` · `unmute` ·
 review the diff since, and the draft waits for its replacement) · `discard` ·
 `set-draft` · `auto-merge` · `fixing` / `reviewing` (`mode`: off / on) · `refresh` ·
 `report` (a worker's: `pushed` / `ready` / `reviewed` / `question` / `nothing` /
-`failed`; `pushed`, `ready` and `reviewed` carry `why`, `reviewed` carries `land`) · `babysit` (a Worker hands its session over after opening a PR — a
+`failed`; `pushed`, `ready` and `reviewed` carry `why`, `reviewed` carries `land`; one missing a field is refused and said on the row) · `babysit` (a Worker hands its session over after opening a PR — a
 `babysit` request in this context's inbox, `lib/requests`; Workers compacts and
 moves the session, the tick here binds the watch).
 

@@ -21,7 +21,11 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   subject on the source (`actedAt`), and the worker's last word on
   `landing` its work — `{by, stamp, land, why}`: whether it landed or held
   for a person's eyes, and one specific sentence why, kept so a row says the
-  reason and never a setting (`hasLandedAt` · `isHeldAt`). The rail is
+  reason and never a setting (`hasLandedAt` · `isHeldAt`), when the last
+  report was read (`reportedAt`: the moment a row's word is from) and a
+  report the context could not read (`refusal`: `{why, at}`, written by
+  `refused`, taken off by `heard` — the next report read — or a press or
+  stop, never by the quit, the wake or the moved stamp that follow it). The rail is
   `Mode = off · on`. `remember(memory, outcome, lane)` folds an `Outcome` in
   under the lane whose worker it is — a `handled` or `drafted` outcome may
   carry a `landing`, and one that carries none leaves the last word standing

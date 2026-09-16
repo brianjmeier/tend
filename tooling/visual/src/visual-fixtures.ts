@@ -1721,7 +1721,7 @@ const prGates = (tones: readonly [PrGateTone, PrGateTone, PrGateTone, PrGateTone
 ]
 const prRow = (over: Partial<PrRow> & Pick<PrRow, "number" | "title" | "plate" | "headline">): PrRow => ({
   url: `https://github.com/get-theo-ai/monorepo/pull/${over.number}`, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
-  isMine: true, isDraft: false, isMuted: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 3, parent: null, alsoAsked: [],
+  isMine: true, isDraft: false, isMuted: false, landing: null, pending: null, waits: [], actionError: null, saidAt: 0, waitingHours: 3, parent: null, alsoAsked: [],
   laterGroup: null, headlineTone: "none", headlineGate: null, press: null, next: null, then: [], gates: prGates(["ok", "none", "ok", "none"]),
   question: null, draft: null, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
   ...over,

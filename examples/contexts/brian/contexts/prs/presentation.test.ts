@@ -51,6 +51,14 @@ describe("the sidebar's PR rows", () => {
 		expect(prRowsOf(landed)?.map((row) => [row.number, row.state])).toEqual([[2, "needs"], [5, "working"], [4, "resting"], [8, "resting"], [7, "working"]]);
 	});
 
+	test("a PR whose worker's report was refused rides the sidebar under Needs you, amber, though the worker is still on it", () => {
+		const refused = drawOf({ prs: [
+			{ number: 3, author: ME, ci: "failing", remembered: { refusal: "needs `land`", fix: { state: "running" } } },
+			{ number: 5, author: ME, ci: "failing", remembered: { fix: { state: "running" } } },
+		] });
+		expect(prRowsOf(refused)?.map((row) => [row.number, row.state])).toEqual([[3, "needs"], [5, "working"]]);
+	});
+
 	test("the navigation rows the shell draws carry the same state", () => {
 		const presented = presentPullRequests({ draw } as Parameters<typeof presentPullRequests>[0]);
 		expect(presented.navigation?.rows.map((row) => [row.id, row.state])).toEqual([

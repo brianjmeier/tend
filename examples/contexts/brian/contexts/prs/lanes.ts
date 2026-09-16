@@ -32,7 +32,7 @@ const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you
 
 const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
 
-const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone:"
+const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone. Its fields are exactly these, whatever an older skill example shows: a report missing one is refused, the row tells the person so, and your word stays unread until you file it again in this shape:"
 
 const FIX_REPORT = [
   FILE_THE_REPORT,

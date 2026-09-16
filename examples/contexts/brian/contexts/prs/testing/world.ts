@@ -108,6 +108,8 @@ export type Remembered = {
 	isHandledAtHead?: boolean;
 	/** The worker's last word on landing at this head: it pushed or posted (landed) or held its work for Brian, and why. */
 	landing?: { by: "fix" | "review"; land: boolean; why: string };
+	/** The worker's last report was filed in a shape Tend could not read, and why: `needs \`land\``. */
+	refusal?: string;
 };
 
 export type WorldPull = Pull & { remembered?: Remembered };

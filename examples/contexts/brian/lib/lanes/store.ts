@@ -1,7 +1,7 @@
 // store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them; every landing or hold a report carries goes to the ledger. Imports rules, memory, lane.
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
-import { asReported, decodeState, emptyMemory, encodeState, isBusy, isRunning, isStalled, landingOf, presses, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { asReported, decodeState, emptyMemory, encodeState, heard, isBusy, isRunning, isStalled, landingOf, presses, refused, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { reasonsOf, stops } from "./rules"
 
 export const CADENCE_MS = [60_000, 120_000, 240_000] as const
@@ -117,9 +117,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     try { await io.ledger.append({ at: io.now(), context: spec.ledger.context, lane, subject: spec.ledger.subjectOf(subject), stamp: landing.stamp, land: landing.land, why: landing.why, session: landing.session.id }) }
     catch (error) { await write(key, { ...memoryOf(key), actionError: `Could not write ${source.label(key)}'s ${landing.land ? "landing" : "hold"} to the ledger: ${messageOf(error)}.` }) }
   }
-  /** The outcome folded into the memory as it stands and written, then its landing into the ledger. */
-  const remembered = async (key: K, outcome: Outcome<D, L>, lane: L) => {
-    const memory = remember(memoryOf(key), outcome, lane)
+  /** The outcome folded into the memory as it stands (`andThen` what the fold does not know — a report's moment), written, then its landing into the ledger. */
+  const remembered = async (key: K, outcome: Outcome<D, L>, lane: L, andThen: (memory: Memory<D, L>) => Memory<D, L> = (memory) => memory) => {
+    const memory = andThen(remember(memoryOf(key), outcome, lane))
     await write(key, didAct(outcome) ? withAct(memory) : memory)
     await recordLanding(key, outcome, lane)
   }
@@ -226,7 +226,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     const standing = subjectOf(key)
     if (standing === undefined) return
     const outcome = await spec.settle(standing, report, { lane, session }, io)
-    await remembered(key, asReported(outcome), lane)
+    await remembered(key, asReported(outcome), lane, (memory) => heard(memory, io.now()))
   }
   const settleReports = async () => {
     for (const subject of state.subjects) {
@@ -329,7 +329,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     const undoes = how.undoes === true ? laneName : null
     const toWake = subject === undefined || !doesOwnSessions(lane) ? null : sessionToWake(subject, laneName, handoff).session
     if (words !== null && toWake !== null) {
-      if (undoes !== null) await write(key, presses.undo(memory, undoes))
+      await write(key, { ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null })
       return io.workers.send(toWake, words)
     }
     if (isBusy(memory) || memory.pending) return
@@ -339,7 +339,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     if (reasons.length && words !== null) { await write(key, next); quicken(); return }
     if (reasons.length) throw new Error(`Cannot ${lane.name} ${source.label(key)}: ${reasonsOf(reasons)}. Refresh and try again.`)
     beforePress.set(key, memory)
-    await write(key, { ...next, pending: lane.name, actionError: null })
+    await write(key, { ...next, pending: lane.name, actionError: null, refusal: null })
     quicken()
   }
 
@@ -365,6 +365,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     },
     // A Worker that took the subject up on its own hands its session over: it is watched from that session on, as the lane's.
     adopt:   (key: K, lane: L, session: Session) => write(key, presses.adopt(memoryOf(key), lane, session)),
+    /** A worker's report the context could not read: the subject's row says so until a report reads or the person presses. */
+    refuse:  (key: K, why: string) => write(key, refused(memoryOf(key), why, io.now())),
     setSwitch,
   }
 

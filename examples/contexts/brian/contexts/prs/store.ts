@@ -143,6 +143,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     autoMerge: async (n: number, on: boolean) => { await io.github.autoMerge(n, on); core.quicken() },
     // A Worker that opened the PR hands its session over: the PR is watched from that session on.
     adopt:     (n: number, session: Session) => core.actions.adopt(n, "fix", session),
+    refuse:    core.actions.refuse,
     setSwitch: core.actions.setSwitch,
   }
 

@@ -3,8 +3,8 @@
 import type { GitHubFacts, Head } from "./facts"
 import { emptyMemory, NO_WORD, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
 
-export type { Landed, Mode, Session, Stamp } from "./lib/lanes/memory"
-export { currentSession, hasLandedAt, heldWordOf, isHeldAt, presses, remember, sessionsOf, wordOf } from "./lib/lanes/memory"
+export type { Landed, Mode, Refusal, Session, Stamp } from "./lib/lanes/memory"
+export { currentSession, hasLandedAt, heldWordOf, isHeldAt, presses, refusalOf, remember, sessionsOf, wordOf } from "./lib/lanes/memory"
 export { underMode } from "./lib/lanes/lane"
 
 export type Verdict = "APPROVE" | "REQUEST_CHANGES"

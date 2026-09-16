@@ -11,9 +11,15 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { mailboxOf, reportOf } from "./context";
+import { mailboxOf, reportOf, reportOnto, ReportRefused } from "./context";
 
 const HEAD = "a".repeat(40);
+
+/** A store that remembers only what was refused, and of which PR. */
+const standingOf = () => {
+	const refused: [number, string][] = [];
+	return { refused, actions: { refuse: async (pr: number, why: string) => { refused.push([pr, why]); } } };
+};
 
 describe("a worker's report", () => {
 	test("each kind decodes to the report the lane settles", () => {
@@ -36,6 +42,16 @@ describe("a worker's report", () => {
 		expect(() => reportOf({ kind: "reviewed", head: HEAD, verdict: "APPROVE", why: "why" })).toThrow("needs `land`");
 		expect(() => reportOf({ kind: "reviewed", head: HEAD, verdict: "APPROVE", land: false })).toThrow("needs `why`");
 		expect(() => reportOf({ kind: "question" })).toThrow("needs `question`");
+	});
+
+	test("a refusal is written onto the PR's row before the worker hears it — the shape the review skill's older example files, `needsBrian` for `land`, reads as `needs \\`land\\`` — and a report that reads writes nothing", async () => {
+		const standing = standingOf();
+		const filed = reportOnto(standing, 3462, { kind: "reviewed", head: HEAD, verdict: "APPROVE", summary: "LGTM", findings: [], why: "two approvals already stand", ...({ needsBrian: false } as object) });
+		await expect(filed).rejects.toBeInstanceOf(ReportRefused);
+		await expect(filed).rejects.toThrow("The report needs `land`.");
+		expect(standing.refused).toEqual([[3462, "needs `land`"]]);
+		await expect(reportOnto(standing, 3462, { kind: "reviewed", head: HEAD, verdict: "APPROVE", land: true, why: "two approvals already stand" })).resolves.toMatchObject({ kind: "reviewed", land: true });
+		expect(standing.refused).toHaveLength(1);
 	});
 });
 

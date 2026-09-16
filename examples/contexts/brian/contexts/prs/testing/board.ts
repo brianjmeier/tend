@@ -9,7 +9,7 @@ import type { GitHubFacts, Thread as Fact } from "../facts"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { flatten, pageOf, PLATES } from "../page"
 import { withParents } from "../store"
-import { isWaitingOnBrian, rowOf, type Press, type Row } from "../view"
+import { inboxOf as inboxRowsOf, rowOf, type Press, type Row } from "../view"
 import { DEV, headOf, loginOf, ME, NOW, type InboxSeen, type Plate, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -98,7 +98,8 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
   const head = pull.head ?? headOf(pull.number)
   const isMine = loginOf(pull.author ?? "reviewer-alpha", world.me ?? DEV) === (world.me ?? DEV)
   const mutedAt = remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD
-  const session = sessionOf(pull, Date.parse(world.now ?? NOW))
+  const now = Date.parse(world.now ?? NOW)
+  const session = sessionOf(pull, now)
   return {
     ...EMPTY_MEMORY,
     sessions: session === null ? {} : { [remembered.review === undefined ? "fix" : "review"]: session },
@@ -107,6 +108,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
     draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: draft.why ?? HELD_FOR_YOUR_EYES },
     handled: { ...(remembered.isHandledAtHead ? { review: head } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: head }) },
     landing: landingOf(remembered, head),
+    refusal: remembered.refusal === undefined ? null : { why: remembered.refusal, at: now },
     ...(remembered.hasGivenUpAtHead ? { failedAt: head, retriedAt: head } : {}),
     mutedAt,
   }
@@ -178,10 +180,8 @@ export const stacks = (world: World): Record<Plate, { root: number; under: numbe
   return Object.fromEntries(PLATES.map((plate) => [plate, drawn[plate].map((node) => ({ root: node.row.number, under: flatten(node.children).map((row) => row.number) }))])) as Record<Plate, { root: number; under: number[] }[]>
 }
 
-/** What the page tells the Inbox: every row waiting on Brian's answer. */
+/** What the page tells the Inbox: every row waiting on Brian's answer, stamped as the context stamps it. */
 export const inboxOf = (world: World): InboxSeen[] =>
-  rowsOf(world)
-    .filter(isWaitingOnBrian)
-    .map((row) => ({ id: `pr:${row.number}`, what: row.headline, at: world.now ?? NOW, unresolved: true, target: { kind: "desk", key: String(row.number) } }))
+  inboxRowsOf(rowsOf(world), Date.parse(world.now ?? NOW)).map(({ id, what, at, unresolved, target }) => ({ id, what, at, unresolved, target }))
 
 export { ME }

@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { asReported, decodeState, emptyMemory, encodeState, hasGivenUp, remember, presses, unstarted, type Memory, type Session } from "./memory"
+import { asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
 
 type Lane = "fix" | "review" | "cleanup"
 const LANES: readonly Lane[] = ["fix", "review", "cleanup"]
@@ -169,5 +169,17 @@ describe("how a memory moves", () => {
     const memory = remember(emptyMemory<null, Lane>(), { kind: "acted", stamp: "h1" }, "cleanup")
     expect(memory.acted).toEqual({ cleanup: "h1" })
     expect(remember(memory, { kind: "acted" }, "fix").acted).toEqual({ cleanup: "h1" })
+  })
+
+  test("a report the context could not read stands through the quit and the wake that follow it — the worker writes its word in chat and quits — and a report read at a moment takes it off and stamps the moment; a stop and a retirement take it off too", () => {
+    let memory: Memory<null, Lane> = refused(emptyMemory(), "needs `land`", 5)
+    memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
+    memory = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
+    expect(memory).toMatchObject({ refusal: { why: "needs `land`", at: 5 }, reportedAt: 0, failedAt: "h1", retriedAt: "h1" })
+    expect(refusalOf(memory)).toEqual({ why: "needs `land`", at: 5 })
+    expect(heard(memory, 9)).toMatchObject({ refusal: null, reportedAt: 9 })
+    expect(refusalOf(heard(memory, 9))).toBe(NO_REFUSAL)
+    expect(presses.stopped(memory, ["fix"])).toMatchObject({ refusal: null })
+    expect(remember(memory, { kind: "retired", session: null }, "fix")).toMatchObject({ refusal: null })
   })
 })

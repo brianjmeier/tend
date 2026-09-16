@@ -7,13 +7,26 @@
 
 import { describe, expect, test } from "bun:test";
 
+import { reportInput, reportOf } from "./context";
 import { fixBrief, reviewBrief, rereviewBrief } from "./lanes";
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
-import { EMPTY_MEMORY, type PullRequest, type Review } from "./memory";
+import { EMPTY_MEMORY, type PullRequest, type Report, type Review } from "./memory";
 import { factsOf } from "./testing/board";
 import { DEV, ME, type Pull } from "./testing/world";
 
 const pull = (given: Pull, instruction: string | null = null): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction }, parent: null });
+
+type Kind = Report["kind"];
+type Field = Exclude<keyof typeof reportInput, "kind">;
+const FILLED: Record<Field, unknown> = { head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], land: true, why: "w", question: "q", reason: "r" };
+const FIELDS = Object.keys(FILLED) as Field[];
+/** The fields the action refuses a report of this kind without — read off the decoder, never a list copied beside it. */
+const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
+	try { reportOf({ kind, ...FILLED, [field]: undefined } as Parameters<typeof reportOf>[0]); return false; }
+	catch { return true; }
+});
+/** The line of the brief that spells this kind of report. */
+const lineFor = (brief: string, kind: Kind): string => brief.split("\n").find((line) => line.startsWith(`- kind \`${kind}\``)) ?? "";
 
 describe("the fix brief", () => {
 	test("names the PR and what is wrong with it, then the judgment, then what landing and holding is for a fix: push, or commit and file ready until a person says Push it", () => {
@@ -65,6 +78,29 @@ describe("the review brief", () => {
 		expect(brief).toContain("deciding afresh whether it lands or holds");
 		expect(brief).toContain(LANDING_JUDGMENT);
 		expect(brief).toContain("Landing here is the review being posted on GitHub");
+	});
+});
+
+// Twelve reports on the daemon were refused for the shape an older skill example spells — `needsBrian` for `land`, no `why` — and the refusal's only trace was a board inbox nobody draws. The brief is the words the worker reads last; they spell the action's shape, and this test reads that shape off the action so the two cannot drift.
+describe("the brief spells the report action's exact shape", () => {
+	const fix = fixBrief(pull({ number: 3260, author: ME }), DEV);
+	const review = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);
+
+	test("every kind the action accepts is spelled by the fix brief or the review brief, on a line naming every field the decoder refuses it without", () => {
+		const kinds = reportInput.kind.enum as readonly Kind[];
+		for (const kind of kinds) {
+			const line = [fix, review].map((brief) => lineFor(brief, kind)).find((found) => found.length > 0) ?? `kind \`${kind}\` is spelled by no brief`;
+			expect(line).toStartWith(`- kind \`${kind}\``);
+			for (const field of requiredOf(kind)) expect(line).toContain(`\`${field}\``);
+		}
+		expect(requiredOf("reviewed")).toEqual(["head", "verdict", "land", "why"]);
+	});
+
+	test("the brief says a report missing a field is refused and told on the row, and spells no stale name — `needsBrian`, `threadsAnswered` — in either brief", () => {
+		for (const brief of [fix, review]) {
+			expect(brief).toContain("a report missing one is refused, the row tells the person so");
+			expect(brief).not.toMatch(/needsBrian|threadsAnswered/);
+		}
 	});
 });
 

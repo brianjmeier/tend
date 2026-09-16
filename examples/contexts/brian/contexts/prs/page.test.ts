@@ -34,7 +34,7 @@ describe("a row is carried as JSON", () => {
 	test("no field of a fresh draw is undefined — the daemon refuses the draw otherwise; a cleared slot reads null", () => {
 		const draw = drawOf(market);
 		expect(undefinedPaths(draw, "draw")).toEqual([]);
-		expect(draw.rows.map((row) => [row.pending, row.actionError])).toEqual(draw.rows.map(() => [null, null]));
+		expect(draw.rows.map((row) => [row.pending, row.actionError, row.saidAt])).toEqual(draw.rows.map(() => [null, null, 0]));
 	});
 });
 
@@ -123,6 +123,27 @@ describe("a PR a worker failed twice on at its head", () => {
 		const gaveUp = (over: Partial<WorldPull> = {}) => seenPr(world(mine(3547, { remembered: { hasGivenUpAtHead: true }, ...over })), 3547);
 		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "failed twice at this head · nothing owed" });
 		expect(gaveUp({ ci: "failing" })).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed twice at this head" });
+	});
+});
+
+// A worker's report filed in a shape the context cannot read — `needsBrian` for `land`, no `why` — used to leave one trace: a `failed` row in a board inbox the shell no longer draws. The worker then wrote its word in chat and quit, and the quit read as a failure.
+describe("a report the context could not read", () => {
+	const refusedOn = (over: Partial<WorldPull>) => seenPr(world({ number: 3475, ci: "failing", ...over, remembered: { refusal: "needs `land`", ...over.remembered } }), 3475);
+
+	test("is Needs you with no press — the desk is where Brian acts — the row saying what the report lacked, in red, on his PR and on theirs alike", () => {
+		expect(refusedOn({ author: ME })).toMatchObject({ plate: "needsYou", press: null, headline: "report refused · needs `land`", tone: "bad", headlineGate: null });
+		expect(refusedOn({ requestedReviewers: [ME] })).toMatchObject({ plate: "needsYou", press: null, headline: "report refused · needs `land`", tone: "bad" });
+	});
+
+	test("outranks what the worker does next — its quit, the one wake, the second quit — so the cause stays on the row; a mute and Brian's own press outrank it", () => {
+		expect(refusedOn({ author: ME, remembered: { fix: { state: "running" } } })).toMatchObject({ plate: "needsYou", headline: "report refused · needs `land`" });
+		expect(refusedOn({ author: ME, remembered: { hasGivenUpAtHead: true } })).toMatchObject({ plate: "needsYou", headline: "report refused · needs `land`" });
+		expect(refusedOn({ requestedReviewers: [ME], remembered: { fix: { state: "question", question: "which policy?" } } })).toMatchObject({ headline: "report refused · needs `land`" });
+		expect(refusedOn({ author: ME, remembered: { muted: "atHead" } })).toMatchObject({ plate: "muted", headline: "muted" });
+	});
+
+	test("counts where Needs you counts: the sidebar's dot and the page's plate read it as needing him", () => {
+		expect(page(world(mine(3475, { remembered: { refusal: "needs `why`" } }), asked3473)).needsYou).toEqual([3473, 3475]);
 	});
 });
 
@@ -429,7 +450,14 @@ describe("the rows the Inbox is told about", () => {
 			mine(3470, { remembered: { fix: { state: "question", question: "keep both columns?" } } }),
 		);
 		expect(inboxOf(calls)).toEqual([
-			{ id: "pr:3470", what: "asks you · keep both columns?", at: NOW, unresolved: true, target: { kind: "desk", key: "3470" } },
+			{ id: "pr:3470", what: "asks you · keep both columns?", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "3470" } },
+		]);
+	});
+
+	test("a refused report is the Inbox's too, stamped with the moment it was refused", () => {
+		const refused = world(mine(3475, { ci: "failing", remembered: { refusal: "needs `land`" } }));
+		expect(inboxOf(refused)).toEqual([
+			{ id: "pr:3475", what: "report refused · needs `land`", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "3475" } },
 		]);
 	});
 

@@ -2,7 +2,7 @@
 
 import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./facts"
 import { fixLane, reviewLane, type Lane } from "./lanes"
-import { currentSession, hasLandedAt, heldWordOf, isHeldAt, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches } from "./memory"
+import { currentSession, hasLandedAt, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
 import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, stops, waits, type Holds } from "./rules"
 
@@ -26,6 +26,8 @@ export type Row = {
   /** What the pending press stands behind, in the rules' words; empty where the worker is about to start. */
   waits: string[]
   actionError: string | null
+  /** When the row's word was said — the refusal's moment where a report was refused, else the worker's last report's; 0 before any. */
+  saidAt: number
   waitingHours: number
   parent: number | null
   alsoAsked: string[]
@@ -128,6 +130,8 @@ const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
 }
 
 const asksYou: Holds        = (pr) => pr.memory.question !== null
+const wasRefused: Holds     = (pr) => pr.memory.refusal !== null
+const refusedHeadline = (pr: PullRequest) => `report refused · ${refusalOf(pr.memory).why}`
 const hasDraft: Holds       = (pr) => pr.memory.draft !== null
 const isWorking: Holds      = (pr) => isBusy(pr.memory)
 const isMutedByMe: Holds    = (pr, me) => isMine.holds(pr, me) && isMuted(pr)
@@ -183,6 +187,8 @@ type Situation = { holds: Holds; plate: Plate; press: Press; headline: ((pr: Pul
 export const SITUATIONS: Situation[] = [
   { holds: (pr) => isMuted(pr), plate: "muted", press: "unmute", headline: () => "muted", tone: "none" },
   { holds: (pr) => Boolean(pr.memory.pending), plate: "working", press: "stop", headline: pendingHeadline, tone: "warn" },
+  // A worker's report the context could not read outranks what the worker does next — the quit, the one wake, the second quit — so the cause stays on the row until a report reads or Brian presses.
+  { holds: wasRefused,   plate: "needsYou",   press: null,        headline: refusedHeadline,                                            tone: "bad" },
   { holds: asksYou,      plate: "needsYou",   press: "answer",    headline: (pr) => `asks you · ${pr.memory.question}`,                    tone: "warn" },
   { holds: isWorking,    plate: "working",    press: "stop",      headline: (pr, me) => (isMine.holds(pr, me) ? "fixing" : "reviewing"), tone: "ok" },
   { holds: isFixHeld,    plate: "needsYou",   press: "push",      headline: (pr) => heldHeadline("Fix ready", pr),                      tone: "warn" },
@@ -220,6 +226,15 @@ const HOUR_MS = 3_600_000
 // The rows the Inbox carries: the next move is Brian's — an answer, a Post, a Push, or a sign-off only he can give on GitHub.
 export const isWaitingOnBrian = (row: Row) => row.press === "answer" || row.press === "post" || row.press === "push" || (row.plate === "needsYou" && row.press === null)
 
+export type InboxRow = { id: string; kind: "pr"; title: string; what: string; at: string; unresolved: true; target: { kind: "desk"; key: string } }
+/** The Inbox's rows, each stamped with the moment its word was said — the same across draws while the row stands; a memory from before the moment was kept wears the read's. */
+export const inboxOf = (rows: Row[], readAt: number): InboxRow[] =>
+  rows
+    .filter(isWaitingOnBrian)
+    .map((row) => ({ id: `pr:${row.number}`, kind: "pr", title: `#${row.number} ${row.title}`, what: row.headline, at: new Date(row.saidAt === 0 ? readAt : row.saidAt).toISOString(), unresolved: true, target: { kind: "desk", key: String(row.number) } }))
+
+const saidAtOf = (pr: PullRequest): number => (pr.memory.refusal === null ? pr.memory.reportedAt : pr.memory.refusal.at)
+
 export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number): Row => {
   const { gh, memory } = bare
   const pr = underMode(bare, switches.fixing)
@@ -230,7 +245,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   return {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), landing: memory.landing,
-    pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError,
+    pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError, saidAt: saidAtOf(pr),
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),

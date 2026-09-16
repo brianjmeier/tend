@@ -23,7 +23,7 @@ import { managedRepositoryOf, settingsOf } from "./settings";
 import type { Io, Settings } from "./lanes";
 import type { Mode, Report, Switches, Verdict } from "./memory";
 import { GitHubRateLimited, makeStore, type Store } from "./store";
-import { isWaitingOnBrian, type Row } from "./view";
+import { inboxOf, type InboxRow, type Row } from "./view";
 
 export type { Row } from "./view";
 
@@ -35,7 +35,7 @@ export type PrsDraw = {
 	readAge: number | null;
 	/** GitHub asked us to rest until then. */
 	restingUntil: number | null;
-	inbox: { id: string; kind: "pr"; title: string; what: string; at: string; unresolved: true; target: { kind: "desk"; key: string } }[];
+	inbox: InboxRow[];
 };
 
 type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHost;
@@ -71,7 +71,7 @@ export const mailboxOf = (path: string) => {
 	};
 };
 
-const reportInput = {
+export const reportInput = {
 	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed"], description: "pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why), question (only a person can decide), nothing (nothing to do at this head), failed." },
 	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed or reviewed. Required for pushed and reviewed." },
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
@@ -83,12 +83,16 @@ const reportInput = {
 	reason: { type: "string", optional: true, description: "Required for nothing and failed." },
 } as const;
 
+/** A report filed in a shape the action cannot read: `why` is the row's word for it, the message the worker's. */
+export class ReportRefused extends Error {
+	constructor(readonly why: string) { super(`The report ${why}.`); }
+}
 const required = (value: string | undefined, field: string): string => {
-	if (value === undefined || value === "") throw new Error(`The report needs \`${field}\`.`);
+	if (value === undefined || value === "") throw new ReportRefused(`needs \`${field}\``);
 	return value;
 };
 const requiredFlag = (value: boolean | undefined, field: string): boolean => {
-	if (value === undefined) throw new Error(`The report needs \`${field}\`.`);
+	if (value === undefined) throw new ReportRefused(`needs \`${field}\``);
 	return value;
 };
 
@@ -100,6 +104,16 @@ export const reportOf = (input: InferActionInput<typeof reportInput>): Report =>
 		case "question": return { kind: "question", question: required(input.question, "question") };
 		case "nothing": return { kind: "nothing", reason: input.reason ?? "" };
 		case "failed": return { kind: "failed", reason: input.reason ?? "" };
+	}
+};
+
+/** The report as the lane settles it — or, where its shape cannot be read, the refusal written onto the PR's row before the worker hears it: a `failed` row in a board inbox nobody draws was the only trace, and the worker's word went unread. */
+export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>): Promise<Report> => {
+	try { return reportOf(input); }
+	catch (error) {
+		if (!(error instanceof ReportRefused)) throw error;
+		await standing.actions.refuse(pr, error.why);
+		throw error;
 	}
 };
 
@@ -234,9 +248,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			repository,
 			readAge: state.refreshedAt === 0 ? null : Date.now() - state.refreshedAt,
 			restingUntil: standing.restingUntil(),
-			inbox: rows
-				.filter(isWaitingOnBrian)
-				.map((row) => ({ id: `pr:${row.number}`, kind: "pr", title: `#${row.number} ${row.title}`, what: row.headline, at: new Date().toISOString(), unresolved: true, target: { kind: "desk", key: String(row.number) } })),
+			inbox: inboxOf(rows, state.refreshedAt),
 		};
 	};
 
@@ -365,13 +377,16 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				run: async (tend, input: InferActionInput<typeof reportInput>, ctx: ActionProps) => {
 					const caller = callerOf(ctx.caller);
 					if (caller.kind !== "agent") throw new Error("Only a worker files a report.");
-					const report = reportOf(input);
 					const standing = await storeOf(tend as PrsTend, ctx);
 					const pr = await subjectOfReporter(standing, ctx, caller.sessionId);
 					if (pr === null) {
-						console.warn(`[prs] refused a ${report.kind} report from session ${caller.sessionId}: no pull request remembers it and it wears no pr ref.`);
-						throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${report.kind} report has nowhere to settle. Say which PR you are on and ask a person to press Fix or Review on it.`);
+						console.warn(`[prs] refused a ${input.kind} report from session ${caller.sessionId}: no pull request remembers it and it wears no pr ref.`);
+						throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Say which PR you are on and ask a person to press Fix or Review on it.`);
 					}
+					const report = await reportOnto(standing, pr, input).catch(async (error: unknown) => {
+						await tend.draw(drawOf(standing));
+						throw error;
+					});
 					await mailbox.file(caller.sessionId, report);
 					return { accepted: true, pr };
 				},
