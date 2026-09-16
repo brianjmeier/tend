@@ -112,9 +112,9 @@ export const remember = <D, L extends string>(memory: Memory<D, L>, outcome: Out
   }
 }
 
-// A start the daemon refused is a failure at this stamp with no session to show for it: the second refusal there gives up.
-export const refused = <D, L extends string>(memory: Memory<D, L>, stamp: Stamp, actionError: string): Memory<D, L> =>
-  ({ ...memory, pending: null, actionError, failedAt: stamp, retriedAt: memory.failedAt === stamp ? stamp : memory.retriedAt })
+/** A start the machine refused — the clone, the disk, the spawn — is no failure of the subject's: no worker ran and nothing was judged, so failedAt and retriedAt stand as they were. The row says why; the lane tries again. */
+export const unstarted = <D, L extends string>(memory: Memory<D, L>, actionError: string): Memory<D, L> =>
+  ({ ...memory, pending: null, actionError })
 
 export const presses = {
   /** A press of a lane whose work stands for good (`undoes`) asks for it afresh. */

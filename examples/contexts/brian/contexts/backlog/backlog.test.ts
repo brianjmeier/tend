@@ -63,6 +63,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   let builders = 0
   let file: string | null = null
   let reads = 0
+  let daemonRefusal: string | null = null
   const ledger: LedgerRecord[] = []
   const io: Io = {
     settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
@@ -93,6 +94,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     workers: {
       findOrCreate: async (remembered, input) => {
         if (remembered !== null && roster.has(remembered.id)) return { session: remembered, isNew: false }
+        if (daemonRefusal !== null) throw new Error(daemonRefusal)
         sessions += 1
         const session: Session = { id: `sess-${sessions}`, running: true, checkout: "", startedAt: now, lastActiveAt: now }
         roster.set(session.id, session)
@@ -158,6 +160,8 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     /** Someone commented: the ticket's text changes, nothing else. */
     linearComment: (id: string, words: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${words}`, updatedAt: new Date(now).toISOString() } : candidate)) },
     wait: (minutes: number) => { now += minutes * MINUTE_MS },
+    /** The daemon refuses every start until told otherwise: a full disk, a clone that will not come. */
+    daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     tick: async (minutes = 2) => { now += minutes * MINUTE_MS; await store.tick() },
     persisted: () => file,
     /** A state file from an earlier build, as it stands on disk before this Backlog loads. */
@@ -378,6 +382,22 @@ describe("speccing", () => {
     await tend.store.actions.spec("THE-1")
     await tend.tick()
     expect(spoken(tend)).toHaveLength(2)
+  })
+
+  test("a clone that fails on a full disk does not count as a failure at this text — the row says why in red, the next tick tries again, and the spec worker starts once the disk is back", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    tend.daemonRefusesStarts("No space left on device")
+    await tend.tick()
+    expect(started(tend)).toEqual([])
+    expect(tend.row("THE-1")).toMatchObject({ state: "broken", actionError: expect.stringContaining("No space left on device") })
+    await tend.tick()
+    await tend.tick()
+    expect(started(tend)).toEqual([])
+    expect(tend.row("THE-1")).toMatchObject({ state: "broken", headline: "No spec" })
+    tend.daemonRefusesStarts(null)
+    await tend.tick()
+    expect(started(tend)).toMatchObject([{ ticket: "THE-1", session: "sess-1" }])
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Speccing", state: "working", actionError: null })
   })
 })
 

@@ -69,19 +69,18 @@ describe("while the daemon is still standing a worker up", () => {
 	});
 });
 
-describe("a start the daemon refuses", () => {
-	test("is a failure at that head: the second refusal gives up, and a new head is asked afresh", async () => {
+describe("a start the machine refuses", () => {
+	test("a clone that fails on a full disk does not count as a failure at this head — the row says why, the next tick tries again, and the first start that goes through clears it", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3075)] });
-		tend.daemonRefusesStarts("The branch is not on the remote.");
+		tend.daemonRefusesStarts("No space left on device");
 		await tend.tick();
-		expect(row(tend, 3075)).toMatchObject({ plate: "yours", refusal: expect.stringContaining("The branch is not on the remote.") });
+		expect(row(tend, 3075)).toMatchObject({ plate: "yours", refusal: expect.stringContaining("No space left on device") });
 		await tend.tick();
-		await tend.tick();
-		expect(row(tend, 3075)).toMatchObject({ plate: "needsYou", headline: "failed twice at this head", tone: "bad" });
-		tend.daemonRefusesStarts(null);
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
-		tend.github(3075, { head: PUSHED });
+		expect(row(tend, 3075)).toMatchObject({ plate: "yours", refusal: expect.stringContaining("No space left on device") });
+		expect(row(tend, 3075).headline).not.toBe("failed twice at this head");
+		tend.daemonRefusesStarts(null);
 		await tend.tick();
 		expect(started(tend)).toMatchObject([{ pr: 3075, session: "sess-1" }]);
 		expect(row(tend, 3075)).toMatchObject({ plate: "working", refusal: null });

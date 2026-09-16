@@ -1,7 +1,7 @@
 // store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them; every landing or hold a report carries goes to the ledger. Imports rules, memory, lane.
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
-import { decodeState, emptyMemory, encodeState, isBusy, isRunning, isStalled, landingOf, presses, refused, remember, sessionsOf, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { decodeState, emptyMemory, encodeState, isBusy, isRunning, isStalled, landingOf, presses, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { reasonsOf, stops } from "./rules"
 
 export const CADENCE_MS = [60_000, 120_000, 240_000] as const
@@ -274,7 +274,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
       const key = source.keyOf(subject)
       if (reasons.length) {
         const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
-        await write(key, { ...previous, pending: null, actionError: `${couldNotStart(lane, key, reasonsOf(reasons))}. Refresh and try again.` })
+        await write(key, unstarted(previous, `${couldNotStart(lane, key, reasonsOf(reasons))}. Refresh and try again.`))
         beforePress.delete(key)
       }
     }
@@ -287,9 +287,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
         await remembered(key, outcome, lane.name)
         beforePress.delete(key)
       } catch (error) {
-        // One subject's refusal is that subject's to show; the lane goes on to the others, and the board stays up.
+        // The machine's refusal is that subject's to show, never its failure: the lane goes on to the others, tries it again next tick, and the board stays up.
         const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
-        await write(key, refused(previous, source.stampOf(subject), `${couldNotStart(lane, key, messageOf(error))}. Try again.`))
+        await write(key, unstarted(previous, `${couldNotStart(lane, key, messageOf(error))}. Try again.`))
         beforePress.delete(key)
       }
     }))

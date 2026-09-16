@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { decodeState, emptyMemory, encodeState, remember, presses, type Memory, type Session } from "./memory"
+import { decodeState, emptyMemory, encodeState, hasGivenUp, remember, presses, unstarted, type Memory, type Session } from "./memory"
 
 type Lane = "fix" | "review" | "cleanup"
 const LANES: readonly Lane[] = ["fix", "review", "cleanup"]
@@ -102,6 +102,17 @@ describe("how a memory moves", () => {
     memory = remember(memory, { kind: "started", session: session("builder", true), stamp: "h1" }, "fix")
     memory = remember(memory, { kind: "cleared", session: session("builder"), clears: "review", instruction: "which database?" }, "fix")
     expect(memory).toMatchObject({ sessions: { review: session("specifier") }, handled: {}, instruction: "which database?" })
+  })
+
+  test("a start the machine refused leaves failedAt and retriedAt alone: the row says why, the press is let go, the first start that goes through clears it, and refusals never give up where a woken worker's second failure does", () => {
+    let memory: Memory<null, Lane> = emptyMemory()
+    memory = remember(memory, { kind: "failed", session: null, stamp: "h1" }, "fix")
+    memory = unstarted({ ...memory, pending: "fix" }, "Could not start fix for #1: No space left on device. Try again.")
+    expect(memory).toMatchObject({ pending: null, actionError: "Could not start fix for #1: No space left on device. Try again.", failedAt: "h1", retriedAt: null })
+    expect(hasGivenUp(unstarted(unstarted(memory, "again"), "and again"), "h1")).toBe(false)
+    const woken = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
+    expect(woken).toMatchObject({ actionError: null, failedAt: "h1", retriedAt: "h1" })
+    expect(hasGivenUp(remember(woken, { kind: "failed", session: null, stamp: "h1" }, "fix"), "h1")).toBe(true)
   })
 
   test("a press is for its lane, and a press that undoes a lane's standing work forgets its stamp", () => {
