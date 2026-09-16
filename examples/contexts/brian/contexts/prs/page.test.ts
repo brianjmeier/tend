@@ -113,15 +113,15 @@ describe("others' PRs file by what Brian owes them", () => {
 });
 
 describe("a PR a worker failed twice on at its head", () => {
-	test("offers the press only where the lane would let it through: not asked, the row says so and stands with no press; asked, Review stands", () => {
+	test("offers the press only where the lane would let it through: not asked, the row says so and rests in Later with no press; asked, Review stands under Needs you", () => {
 		const gaveUp = (over: Partial<WorldPull> = {}) => seenPr(world({ number: 3546, ci: "green", remembered: { hasGivenUpAtHead: true }, ...over }), 3546);
-		expect(gaveUp()).toMatchObject({ plate: "needsYou", press: null, headline: "failed twice at this head · not asked", tone: "bad" });
+		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "failed twice at this head · not asked", tone: "bad" });
 		expect(gaveUp({ requestedReviewers: [ME] })).toMatchObject({ plate: "needsYou", press: "Review", headline: "failed twice at this head", tone: "bad" });
 	});
 
-	test("on his own: owing nothing, the row says so with no press; red CI, Fix stands", () => {
+	test("on his own: owing nothing, the row says so and rests in Later with no press; red CI, Fix stands under Needs you", () => {
 		const gaveUp = (over: Partial<WorldPull> = {}) => seenPr(world(mine(3547, { remembered: { hasGivenUpAtHead: true }, ...over })), 3547);
-		expect(gaveUp()).toMatchObject({ plate: "needsYou", press: null, headline: "failed twice at this head · nothing owed" });
+		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "failed twice at this head · nothing owed" });
 		expect(gaveUp({ ci: "failing" })).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed twice at this head" });
 	});
 });
