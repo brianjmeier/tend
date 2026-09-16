@@ -84,9 +84,9 @@ describe("the lead", () => {
 describe("what the shell reads", () => {
   const draw = drawOf(world)
 
-  test("the sidebar lists the tickets that need you, then the ones being worked, before the rest of Now and Next", () => {
+  test("the sidebar lists Now and Next in the page's order and what needs Brian elsewhere — the shell ranks them — `needs` only where the ruling puts it", () => {
     const rows = backlogRowsOf(draw.rows)
-    expect(rows.map((row) => row.id)).toEqual(["THE-4", "THE-2", "THE-3", "THE-5", "THE-10", "THE-1", "THE-8", "THE-7"])
+    expect(rows.map((row) => row.id)).toEqual(["THE-7", "THE-4", "THE-1", "THE-2", "THE-8", "THE-10", "THE-3", "THE-5"])
     expect(rows.filter((row) => row.state === "needs").map((row) => row.id)).toEqual(["THE-4", "THE-2", "THE-3", "THE-5"])
     expect(rows.every((row) => "desk" in row.target && row.target.desk === row.id)).toBe(true)
     expect(rows.find((row) => row.id === "THE-8")?.state).toBe("working")

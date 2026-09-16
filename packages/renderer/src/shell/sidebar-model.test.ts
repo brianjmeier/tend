@@ -337,20 +337,39 @@ test("authored navigation keeps a child visible when its parent is filtered out"
   expect(section?.rows.map(row => row.name)).toEqual(["Child"])
 })
 
-test("authored navigation keeps its mixed-state order through budgeting and expansion", () => {
+test("authored navigation orders needs you, then live, then resting — a resting row with a session under it is live — and ties keep the author's order", () => {
+  const onRow = (desk: string) => ({ kind: "ticket", id: desk, target: { context: "custom", desk } })
+  const builder = session("b1", "Builder", { refs: [onRow("late")] })
   const navigation = { label: "Custom", rows: [
     { id: "rest", title: "Authored rest", target: { desk: "rest" }, state: "resting" as const },
     { id: "need", title: "Authored need", target: { desk: "need" }, state: "needs" as const },
     { id: "work", title: "Authored work", target: { desk: "work" }, state: "working" as const },
+    { id: "late", title: "Authored late", target: { desk: "late" }, state: "resting" as const },
   ] }
-  const custom: TendBoardContext = { ...context("custom", "Custom", []), presentation: { navigation } }
+  const custom: TendBoardContext = { ...context("custom", "Custom", [builder]), presentation: { navigation } }
   const options: Parameters<typeof sidebarSections>[0] = { contexts: [custom], machinePins: new Map(), folded: new Set(), budget: 2, expanded: new Set() }
   const [limited] = sidebarSections({ ...options, expanded: new Set() })
-  expect(limited?.rows.map((row) => row.name)).toEqual(["Authored rest", "Authored need"])
-  expect(limited?.hidden).toBe(1)
+  expect(limited?.rows.map((row) => row.name)).toEqual(["Authored need", "Authored work"])
+  expect(limited?.hidden).toBe(2)
   const [expanded] = sidebarSections({ ...options, expanded: new Set(["custom"]) })
-  expect(expanded?.rows.map((row) => row.name)).toEqual(["Authored rest", "Authored need", "Authored work"])
+  expect(expanded?.rows.map((row) => [row.name, (row.children ?? []).map((child) => child.name)])).toEqual([
+    ["Authored need", []],
+    ["Authored work", []],
+    ["Authored late", ["Builder"]],
+    ["Authored rest", []],
+  ])
   expect(expanded?.hidden).toBe(0)
+})
+
+test("the seventh authored row, working with a session under it, is among the six shown and one resting row folds", () => {
+  const builder = session("b7", "Builder", { refs: [{ kind: "ticket", id: "seven", target: { context: "custom", desk: "seven" } }] })
+  const resting = ["one", "two", "three", "four", "five", "six"].map((id) => ({ id, title: `Authored ${id}`, target: { desk: id }, state: "resting" as const }))
+  const navigation = { label: "Custom", rows: [...resting, { id: "seven", title: "Authored seven", target: { desk: "seven" }, state: "working" as const }] }
+  const [section] = sidebarSections({ contexts: [{ ...context("custom", "Custom", [builder]), presentation: { navigation } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+  expect(section?.rows.map((row) => row.name)).toEqual(["Authored seven", "Authored one", "Authored two", "Authored three", "Authored four", "Authored five"])
+  expect(section?.rows[0]?.children?.map((child) => child.name)).toEqual(["Builder"])
+  expect(section?.hidden).toBe(1)
+  expect(section?.count).toBe(7)
 })
 
 /* UX-09 (TDA-01): a context whose view failed wears the cue beside its
@@ -450,7 +469,7 @@ describe("the groups a context files its rows under", () => {
     expect(filed(undefined).groups).toBeUndefined()
   })
 
-  test("authored rows keep their order within the author's explicit group sequence", () => {
+  test("authored rows keep the column's order — needs you, then live, then resting — within the author's explicit group sequence", () => {
     const sessions = [session("w-1", "One"), session("w-2", "Two"), session("w-3", "Three")]
     const custom: TendBoardContext = { ...context("custom", "Custom", sessions), presentation: {
         navigation: { label: "Custom", rows: [
@@ -472,12 +491,13 @@ describe("the groups a context files its rows under", () => {
     }
     const [limited] = sidebarSections({ ...options, expanded: new Set() })
     expect(limited?.groups?.map((group) => [group.label, group.rows.map((row) => row.name)])).toEqual([
-      ["First", ["Two", "One"]],
+      ["Second", ["Three"]],
+      ["First", ["One"]],
     ])
     const [expanded] = sidebarSections({ ...options, expanded: new Set(["custom"]) })
     expect(expanded?.groups?.map((group) => [group.label, group.rows.map((row) => row.name)])).toEqual([
       ["Second", ["Three"]],
-      ["First", ["Two", "One"]],
+      ["First", ["One", "Two"]],
     ])
   })
 })

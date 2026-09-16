@@ -177,9 +177,9 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
 - **presentation.ts** — what the shell reads: the dot from `row.state`
   (view.ts's situation table names it: `needs` only for an ask to Brian, a
   proposal, a draft or a failure that gave up — never a wait on another
-  session), the sidebar's rows (`target: {desk: id}` — the tickets that
-  need Brian first, then a refused start, then the ones being worked, before
-  the rest of Now and Next, each band in the page's order, so the shell's
+  session), the sidebar's rows (`target: {desk: id}`, Now and Next in the
+  page's order — the shell ranks every context's rows needs you, then live,
+  then resting, a row with a session under it counting as live, so its
   six-row budget shows what is live),
   ⌘K's records with the row's verb and the one `Filter…` row, the subtitle
   (`Linear · THE · 48 listed · 19 no spec · spec ask · start off · read 12m

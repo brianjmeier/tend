@@ -4,9 +4,10 @@
  * sessions or the navigation rows their authored view supplies.
  * Pure: a snapshot and this person's folds go in, sections come out.
  *
- * Authored navigation keeps its declared row order. The generic fallback
- * orders rows needs you, then live, then resting. A section shows up to
- * `budget` top-level rows and counts the rest as '+ N more'.
+ * Rows order needs you, then live, then resting — a row with a session
+ * drawn under it counts as live — and ties keep the author's order. A
+ * section shows up to `budget` top-level rows and counts the rest as
+ * '+ N more'.
  *
  * A session on a subject (its `refs`) is drawn under that subject's row
  * when an authored navigation row on the board stands for it — the first
@@ -104,6 +105,12 @@ const STATE_RANK: Readonly<Record<LifeState, number>> = {
   lost: 1,
   resting: 2,
   gone: 2,
+}
+
+/** Needs you first, then live, then resting; a row with a session drawn under it is live. */
+const rankOf = (row: SidebarRowModel): number => {
+  const hasSession = (row.children?.length ?? 0) > 0
+  return hasSession ? Math.min(STATE_RANK[row.state], STATE_RANK.working) : STATE_RANK[row.state]
 }
 
 /** The declared icon, with a neutral fallback for missing or unknown names. */
@@ -400,9 +407,7 @@ const sectionOf = (
             .filter(row => authoredParent(row) === undefined)
             .filter(isRowDrawnHere)
             .map((row) => nestAuthored(row, drawnElsewhere, arrivalsOf))
-    const ordered = navigation === undefined
-      ? [...rows].sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state])
-      : rows
+    const ordered = [...rows].sort((a, b) => rankOf(a) - rankOf(b))
     const isExpanded = expanded.has(context.id)
     const shown = isExpanded ? ordered : ordered.slice(0, budget)
     /* The context's own grouping, over the rows this section is showing.
