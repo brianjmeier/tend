@@ -120,7 +120,7 @@ export const drawOf = (world: World): BacklogDrawLike => {
       isDefault: filter.isDefault ?? filter.clauses === undefined,
       choices: {
         cycles: filter.cycles ?? [{ number: 41, relative: "previous" }, { number: 42, relative: "current", starts: "2026-09-08", ends: "2026-09-21" }, { number: 43, relative: "next" }],
-        assignees: (filter.assignees ?? ["alan", "mariana"]).map((name) => ({ id: name, name })),
+        assignees: (filter.assignees ?? ["alan", "mariana"]).map((member) => (typeof member === "string" ? { id: member, name: member } : member)),
         projects: filter.projects ?? [...new Set(rows.map((row) => row.project).filter((project): project is string => project !== null))],
       },
       listed: filter.listed ?? rows.length,

@@ -139,7 +139,9 @@ export const CHIPS_AT_MOST = 4
 
 const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
 const ASSIGNEE_WORD: Readonly<Record<string, string>> = { me: "Me", anyone: "Anyone", unassigned: "Unassigned" }
-export const assigneeWord = (assignee: string): string => ASSIGNEE_WORD[assignee] ?? capitalized(assignee)
+/** The assignee as a word: Me · Anyone · Unassigned, else the member's name where the choices know the id, else the value itself. */
+export const assigneeWord = (assignee: string, choices?: FilterChoices): string =>
+  ASSIGNEE_WORD[assignee] ?? choices?.assignees?.find((member) => member.id === assignee)?.name ?? capitalized(assignee)
 
 const isRelative = (cycle: string): cycle is Relative => cycle === "current" || cycle === "next" || cycle === "previous"
 const cycleNumberOf = (relative: Relative, choices: FilterChoices | undefined): string | undefined => {
@@ -158,7 +160,7 @@ const cycleChipOf = (cycle: string, choices: FilterChoices | undefined): FilterC
 }
 
 const chipsOfClause = (clause: FilterClause, choices: FilterChoices | undefined): FilterChip[] => [
-  ...(clause.assignee === undefined ? [] : [{ facet: "assignee" as const, text: assigneeWord(clause.assignee) }]),
+  ...(clause.assignee === undefined ? [] : [{ facet: "assignee" as const, text: assigneeWord(clause.assignee, choices) }]),
   ...(clause.cycle === undefined ? [] : [cycleChipOf(clause.cycle, choices)]),
   ...(clause.status === undefined || clause.status.length === 0 ? [] : [{ facet: "status" as const, text: `Status · ${statusWordsOf(clause.status)}` }]),
   ...(clause.project === undefined ? [] : [{ facet: "project" as const, text: `Project · ${clause.project}` }]),

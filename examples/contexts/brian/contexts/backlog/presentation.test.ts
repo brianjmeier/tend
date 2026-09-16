@@ -150,6 +150,8 @@ describe("the filter as chips", () => {
   test("values are capitalized words — Anyone, Unassigned, a name — and a literal cycle number is faint", () => {
     const readout = filterChipsOf(filter({ current: [{ assignee: "anyone", cycle: "41" }, { assignee: "unassigned", project: "Tend" }], isDefault: false }))
     expect(readout.groups.map((group) => group.map((chip) => chip.text))).toEqual([["Anyone", "Cycle ·"], ["Unassigned", "Project · Tend"]])
+    const named = filter({ current: [{ assignee: "75288669-fad6" }], choices: { assignees: [{ id: "75288669-fad6", name: "Dani" }] } })
+    expect(filterChipsOf(named).groups).toEqual([[{ facet: "assignee", text: "Dani" }]])
     expect(filterChipsOf(filter({ current: [{ status: ["inProgress", "inReview"] }] })).groups).toEqual([[{ facet: "status", text: "Status · In progress, In review" }]])
     expect(readout.groups[0]?.[1]).toEqual({ facet: "cycle", text: "Cycle ·", faint: "41" })
     expect(readout.standing).toBe("edited")

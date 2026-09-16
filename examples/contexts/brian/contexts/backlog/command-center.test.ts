@@ -107,6 +107,15 @@ describe("Filters", () => {
     expect(tend.happened).toEqual([{ kind: "dispatched", action: "filters", input: { clauses: [{ assignee: "me", status: NOT_DONE }, { cycle: "current", status: NOT_DONE.filter((status) => status !== "inReview") }] } }])
   })
 
+  test("a clause naming a member by id reads the member's name on its Assignee row, and choosing a member dispatches the id", () => {
+    const tend = standing({ filter: { clauses: [{ assignee: "75288669-fad6", cycle: "current" }], assignees: [{ id: "75288669-fad6", name: "Dani" }, "alan"] } })
+    expect(tend.sections().find((section) => section.label === "Filters")!.rows[0]!.subtitle).toBe("Dani")
+    const values = tend.sections("assignee").find((section) => section.label === "Filters")!.rows
+    expect(values.filter((row) => row.checked).map((row) => row.title)).toEqual(["Dani"])
+    values.find((row) => row.title === "Alan")!.onSelect()
+    expect(tend.happened).toEqual([{ kind: "dispatched", action: "filters", input: { clauses: [{ assignee: "alan", cycle: "current" }] } }])
+  })
+
   test("Me on the second clause names it alone; the first clause keeps its own assignee", () => {
     const tend = standing()
     tend.sections("assignee").find((section) => section.label === "or")!.rows.find((row) => row.title === "Me")!.onSelect()
@@ -129,12 +138,13 @@ describe("Filters", () => {
     expect(chosen([], 0, "project", "Tend")).toEqual([{ project: "Tend" }])
   })
 
-  test("Save as default and Reset live under Page and dispatch `filters`", () => {
+  test("Save as default, Reset and Refresh live under Page and dispatch their own actions — saveFilters, resetFilters, refresh — and close the center", () => {
     const tend = standing({ filter: { clauses: [{ assignee: "anyone" }] } })
     const page = tend.sections().find((section) => section.label === "Page")!
-    page.rows.find((row) => row.title === "Save as default")!.onSelect()
-    page.rows.find((row) => row.title === "Reset filters")!.onSelect()
-    expect(tend.happened).toEqual([{ kind: "dispatched", action: "filters", input: { saveAsDefault: true } }, { kind: "dispatched", action: "filters", input: { reset: true } }])
+    expect(page.rows.find((row) => row.title === "Save as default")!.onSelect()).toBeUndefined()
+    expect(page.rows.find((row) => row.title === "Reset filters")!.onSelect()).toBeUndefined()
+    expect(page.rows.find((row) => row.title === "Refresh")!.onSelect()).toBeUndefined()
+    expect(tend.happened).toEqual([{ kind: "dispatched", action: "saveFilters", input: {} }, { kind: "dispatched", action: "resetFilters", input: {} }, { kind: "dispatched", action: "refresh", input: {} }])
     expect(standing().sections().find((section) => section.label === "Page")?.rows.find((row) => row.title === "Save as default")?.disabled).toBe(true)
   })
 })

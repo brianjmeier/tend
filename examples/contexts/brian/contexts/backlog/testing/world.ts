@@ -71,7 +71,7 @@ export type World = {
   now?: string
   sources?: string[]
   switches?: { speccing?: Mode; starting?: Mode }
-  filter?: { clauses?: Clause[]; isDefault?: boolean; listed?: number; cost?: "fast" | "slow"; cycles?: { number: number; relative?: "current" | "next" | "previous"; starts?: string; ends?: string }[]; assignees?: string[]; projects?: string[] }
+  filter?: { clauses?: Clause[]; isDefault?: boolean; listed?: number; cost?: "fast" | "slow"; cycles?: { number: number; relative?: "current" | "next" | "previous"; starts?: string; ends?: string }[]; assignees?: (string | { id: string; name: string })[]; projects?: string[] }
   readAgeMinutes?: number
   tickets: WorldTicket[]
 }

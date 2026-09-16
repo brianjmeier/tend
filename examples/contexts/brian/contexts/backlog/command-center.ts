@@ -3,7 +3,7 @@
 import type { CommandCenterItem, CommandCenterMode, CommandCenterSection, IconName } from "tend/kit"
 
 import { searchTerms, searchText } from "./lib/search-fields"
-import { assigneeWord, FACETS, NOT_DONE, PLATE_LABEL, PRESS_LABEL, PRIORITY_WORD, prRefOf, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterClause, type FilterState } from "./presentation"
+import { assigneeWord, FACETS, NOT_DONE, PLATE_LABEL, PRESS_LABEL, PRIORITY_WORD, prRefOf, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterChoices, type FilterClause, type FilterState } from "./presentation"
 import { stepOf } from "./priority"
 import { PRIORITIES, STATUSES, type Priority, type Status } from "./sources/contract"
 import type { Plate } from "./view"
@@ -52,8 +52,8 @@ export const chosen = (clauses: readonly FilterClause[], at: number, facet: Face
 
 const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
 
-const FACET_WORD: Readonly<Record<Facet, (value: string | readonly Status[]) => string>> = {
-  assignee: (value) => assigneeWord(String(value)),
+const FACET_WORD: Readonly<Record<Facet, (value: string | readonly Status[], choices: FilterChoices | undefined) => string>> = {
+  assignee: (value, choices) => assigneeWord(String(value), choices),
   cycle: (value) => capitalized(String(value)),
   status: (value) => statusWordsOf(value as readonly Status[]),
   project: (value) => String(value),
@@ -68,9 +68,9 @@ const UNCHOSEN: Readonly<Record<Facet, { readonly word: string; readonly value: 
 }
 
 /** What the clause's facet stands at, as its row's subtitle, in the chip's words. */
-const facetValue = (clause: FilterClause, facet: Facet): string => {
+const facetValue = (clause: FilterClause, facet: Facet, choices: FilterChoices | undefined): string => {
   const held = clause[facet]
-  return held === undefined ? UNCHOSEN[facet].word : FACET_WORD[facet](held)
+  return held === undefined ? UNCHOSEN[facet].word : FACET_WORD[facet](held, choices)
 }
 
 const isChosen = (clause: FilterClause, facet: Facet, value: string): boolean => {
@@ -146,7 +146,7 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
 
   const facetRows = (at: number, terms: readonly string[]): CommandCenterItem[] =>
     FACETS.filter((facet) => terms.length === 0 || matches(FACET_LABEL[facet], terms)).map((facet) => ({
-      id: `${at}:filter:${facet}`, title: FACET_LABEL[facet], subtitle: facetValue(clauses[at] as FilterClause, facet), icon: FACET_ICON[facet],
+      id: `${at}:filter:${facet}`, title: FACET_LABEL[facet], subtitle: facetValue(clauses[at] as FilterClause, facet, filter.choices), icon: FACET_ICON[facet],
       onSelect: () => facetMode(at, facet),
     }))
 
@@ -176,8 +176,8 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
       { id: "refresh", title: "Refresh", icon: "refresh", onSelect: () => { dispatch("refresh", {}) } },
       { id: "fold:later", title: folds.later ? "Unfold Later" : "Fold Later", icon: "chevron_d", onSelect: () => { fold("later") } },
       { id: "fold:notNow", title: folds.notNow ? "Unfold Not now" : "Fold Not now", icon: "chevron_d", onSelect: () => { fold("notNow") } },
-      { id: "filters:save", title: "Save as default", subtitle: filter.isDefault ? "This is the default" : "Make this filter the one the Backlog opens on", icon: "check", disabled: filter.isDefault, onSelect: () => { dispatch("filters", { saveAsDefault: true }) } },
-      { id: "filters:reset", title: "Reset filters", subtitle: "Back to the saved default", icon: "x", disabled: filter.isDefault, onSelect: () => { dispatch("filters", { reset: true }) } },
+      { id: "filters:save", title: "Save as default", subtitle: filter.isDefault ? "This is the default" : "Make this filter the one the Backlog opens on", icon: "check", disabled: filter.isDefault, onSelect: () => { dispatch("saveFilters", {}) } },
+      { id: "filters:reset", title: "Reset filters", subtitle: "Back to the saved default", icon: "x", disabled: filter.isDefault, onSelect: () => { dispatch("resetFilters", {}) } },
     ]
     return rows.filter((row) => terms.length === 0 || matches(row.title, terms))
   }

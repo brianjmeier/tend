@@ -6,7 +6,7 @@
  */
 
 import { createPortal } from "react-dom"
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
 
 import { cx } from "./cx"
 import { useOverlayFocus } from "./use-dismiss"
@@ -496,6 +496,9 @@ export type PaletteRowProps = {
   readonly onHover?: () => void
 }
 
+/** A press on a row leaves the field's focus where it is: a row whose select keeps the palette open (a checked choice) still answers Esc and the next typed letter. */
+const keepFieldFocus = (event: MouseEvent<HTMLElement>) => event.preventDefault()
+
 export function PaletteRow({ id, icon, label, sub, kbd, state, selected, checked, disabled, size = "sheet", onSelect, onHover }: PaletteRowProps) {
   if (size === "phone") {
     return (
@@ -507,6 +510,7 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, checked
       aria-label={checked === undefined ? undefined : [label, sub].filter(Boolean).join(" ")}
         aria-disabled={disabled || undefined}
         className={cx("flex h-[52px] cursor-pointer items-center gap-3 px-4", selected ? "bg-selected" : "bg-transparent", disabled && "cursor-default opacity-40")}
+        onMouseDown={keepFieldFocus}
         onClick={disabled ? undefined : onSelect}
       >
         <span className="text-muted">
@@ -535,6 +539,7 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, checked
         selected ? "bg-selected" : "bg-transparent hover:bg-hover",
         disabled && "cursor-default opacity-40",
       )}
+      onMouseDown={keepFieldFocus}
       onClick={disabled ? undefined : onSelect}
       onPointerMove={onHover}
     >
