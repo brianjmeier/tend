@@ -27,15 +27,20 @@ A machine endpoint without a seal key refuses a pipe; there is no plaintext fall
 
 ## Choose a relay
 
-Settings › Phone contains the relay URL. The default is
-`wss://tend-relay.tend-relay.workers.dev/hosts`. Enter another relay's `wss://…/hosts`
-URL to reconnect through it, or clear the field to restore the default.
+Settings › Phone contains the relay URL. The default is the app's own Worker,
+`wss://tend-relay.tend-relay.workers.dev/hosts`. Enter another relay's
+`wss://…/hosts` URL to reconnect through it, or clear the field to restore the
+default; the relay status beside the field says whether the daemon reached it.
+Three hosts ship — the Cloudflare Worker, Bun on Fly.io or a container, and Bun
+on a machine of your own for a LAN or a Tailscale network — each deployed with
+one command; see [Choose a host](../apps/relay/README.md#choose-a-host).
 
-The relay cannot decrypt sealed application content. It sees route identifiers,
-authentication controls, network addresses, timing and frame sizes, and retains
-ownership fences and abuse-control records. Choose an operator you trust with
-that metadata. Deployments and authentication settings are described in the
-[relay guide](../apps/relay/README.md).
+The relay reads no door: it cannot decrypt sealed application content, and no
+route carries anything in plaintext. It sees route identifiers, authentication
+controls, network addresses, timing and frame sizes, and retains ownership
+fences and abuse-control records; the Worker host's observability keeps logs
+of that metadata on the deploying account. Choose an operator you trust with
+it — which may be you.
 
 ## Direct connections and troubleshooting
 

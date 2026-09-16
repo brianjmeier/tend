@@ -44,19 +44,51 @@ pairing QR. It does not load a daemon's page, assets or conversation.
 `ALLOWED_HOMES` restricts daemon authentication to a comma-separated list of
 host ids; empty or absent accepts any home. It never grants browser access.
 
-## Deploy once — two homes for the same relay
+## Choose a host
 
-The relay is one program in two runtimes; a phone or a home cannot tell
-them apart (`relay-suite.ts` runs the same expectations against both).
+The relay is one program (`relay-core.ts`) with three shipped hosts, the way
+a context chooses `zellij` or `tmux`: pick one, deploy it with one command,
+paste its `wss://…/hosts` URL into Settings › Phone, and the daemon dials it.
+A phone or a home cannot tell the hosts apart — `relay-suite.ts` runs the same
+expectations against each — so the choice is about cost, reach and whose
+metadata log the relay lives in.
 
-**Cloudflare Workers — free.** One Durable Object holds every home's
-socket through the Hibernation API: while nothing is in flight the object
-sleeps and is not billed, the sockets stay connected at Cloudflare's edge,
-and a phone's next request wakes it. On the Workers Free plan Durable
-Objects are included (SQLite-backed only, which `wrangler.toml` declares):
-100,000 requests/day, 13,000 GB-s/day, and 5 GB storage (Tend stores only
-opaque ownership fences and a bounded hashed abuse window); incoming WebSocket
-messages count 20:1 against requests; a
+| Host | Runs where | Cost | One command | Then paste |
+| --- | --- | --- | --- | --- |
+| **Cloudflare Worker** (`worker.ts`) | Cloudflare's edge, one Durable Object | Free plan is enough | `cd apps/relay && bunx wrangler deploy` (after `bunx wrangler login` once) | `wss://tend-relay.<account>.workers.dev/hosts` |
+| **Bun on Fly.io** (`relay-entry.ts`, `Dockerfile`) | One small always-on machine | About $2–5 a month | `fly deploy --config apps/relay/fly.toml --dockerfile apps/relay/Dockerfile` (after the one-time `fly apps create` and `fly volumes create` below) | `wss://tend-relay.fly.dev/hosts` |
+| **Bun on a machine of your own** (`relay-entry.ts`) | A home server, a LAN box, a Tailscale node, any container host | Nothing | `apps/relay/run-local.sh` (or `bun run relay:local` from the root) | `ws://<address>:7430/hosts` on a LAN or tailnet; `wss://` behind your own TLS |
+
+The app's built-in default is the Worker on the Tend account
+(`DEFAULT_RELAY_URL` in `apps/daemon/src/phone/relay-link.ts`). Clearing the
+Settings field returns to it. Nothing else to configure: the desktop mints its
+home id and secret at first run, the phone scans the QR.
+
+### What the relay can and cannot see
+
+Every door the relay offers is a sealed pipe: the hosts socket a daemon
+authenticates on, the `/h/<hostId>/pipe` and machine pipes it forwards, and
+the machine-enrollment and pairing-lookup controls. The browser page door was
+removed (LD-07, #186), so **the relay reads no door**: application requests,
+responses, context views and conversations travel inside the P-256/AES-GCM
+seal the phone pins from the QR. What the relay does see, and what its host
+may retain, is metadata: home and machine route identifiers, authentication
+outcomes, connection addresses, timing and frame sizes, the opaque ownership
+fences and the hashed abuse window. On the Worker host `wrangler.toml` enables
+Workers observability, so Cloudflare keeps request logs and metrics for that
+metadata on the account that deployed it. On Fly the same lives in the
+machine's logs. On your own machine it is yours. Choose the host whose
+operator you trust with that.
+
+### Cloudflare Workers
+
+One Durable Object holds every home's socket through the Hibernation API:
+while nothing is in flight the object sleeps and is not billed, the sockets
+stay connected at Cloudflare's edge, and a phone's next request wakes it. On
+the Workers Free plan Durable Objects are included (SQLite-backed only, which
+`wrangler.toml` declares): 100,000 requests/day, 13,000 GB-s/day, and 5 GB
+storage (Tend stores only opaque ownership fences and a bounded hashed abuse
+window); incoming WebSocket messages count 20:1 against requests; a
 hibernating object incurs no duration. Limits that matter here: 32 MiB per
 received WebSocket message, 30 s CPU per request (streaming waits are not
 CPU). Sources: developers.cloudflare.com/durable-objects/platform/pricing,
@@ -77,12 +109,19 @@ Pin the Worker to known homes by adding its comma-separated ids as a variable
 ALLOWED_HOMES = "<id>,<id>"
 ```
 
-Then point the daemon at it: `TEND_RELAY_URL=wss://tend-relay.<account>.workers.dev/hosts`
-in its environment, or that URL in `<state directory>/relay.url`. The
-`*.workers.dev` hostname is the unfriendly, internal one — never the
-product's landing domain.
+Then point the daemon at it: paste `wss://tend-relay.<account>.workers.dev/hosts`
+into Settings › Phone, or for a developer `TEND_RELAY_URL=…` in the daemon's
+environment or that URL in `<state directory>/relay.url`. The `*.workers.dev`
+hostname is the unfriendly, internal one — never the product's landing domain.
 
-**Fly.io — paid (about $2–5 a month for the smallest always-on machine).**
+The Worker does not send relay-initiated WebSocket protocol pings. Shared
+application `ping` / `pong` controls provide bounded half-open detection and
+redial on both hosts. Sealed pipe closure is propagated to the other end.
+Worker runtime tests remain necessary; core tests alone do not establish
+production hibernation or recovery behavior.
+
+### Fly.io, or any container host
+
 ```
 cd tend                            # repository root is the Docker build context
 fly apps create tend-relay         # first time only; fly.toml already exists
@@ -90,16 +129,14 @@ fly volumes create tend_relay_data --app tend-relay --region gru --size 1  # fir
 fly secrets set 'ALLOWED_HOMES=<id>,<id>' --app tend-relay  # optional; empty accepts any
 fly deploy --config apps/relay/fly.toml --dockerfile apps/relay/Dockerfile
 ```
+
 Fly is one worked example of hosting the Bun build; `bun run relay-entry.ts`
 runs the same program on any machine with Bun, and the `Dockerfile` on any
-container host. The daemon's built-in default is the Worker
-(`wss://tend-relay.tend-relay.workers.dev/hosts`, `DEFAULT_RELAY_URL` in
-`apps/daemon/src/phone/relay-link.ts`); Settings › Connections › Relay dials any other. Nothing else
-to configure — the desktop mints its home id and secret at first run, the
-phone scans the QR. The mounted volume stores only the opaque machine-fence
+container host. The mounted volume stores only the opaque machine-fence
 SQLite registry used by authenticated remote activation. Omitting
-`TEND_RELAY_MACHINE_FENCE_PATH` keeps a local/dev relay legacy-only: the sealed `/h/<hostId>/pipe` route
-continues to work and the private machine-enrollment endpoint returns 503.
+`TEND_RELAY_MACHINE_FENCE_PATH` keeps a relay legacy-only: the sealed
+`/h/<hostId>/pipe` route continues to work and the private
+machine-enrollment endpoint returns 503.
 
 For another container host, build from the repository root:
 
@@ -111,17 +148,33 @@ The image preserves `apps/relay/` and its shared `packages/protocol/src/`
 imports. The Dockerfile's adjacent ignore file limits the build context to
 those TypeScript sources and the relay package manifest.
 
-The Worker does not send relay-initiated WebSocket protocol pings. Shared
-application `ping` / `pong` controls provide bounded half-open detection and
-redial on both hosts. Sealed pipe closure is propagated to the other end.
-Worker runtime tests remain necessary; core tests alone do not establish
-production hibernation or recovery behavior.
+### A machine of your own: LAN, home server, Tailscale
 
-## Local
+`apps/relay/run-local.sh` (or `bun run relay:local` at the repository root)
+serves the relay on port 7430, bound to every interface, and prints the URL
+to paste. It picks the machine's first LAN address on macOS and Linux;
+override it with `TEND_RELAY_ADDRESS`, and the port with `PORT`.
 
-`apps/relay/run-local.sh` serves plain http on the LAN address (port 7430).
-Point a daemon at it with `TEND_RELAY_URL=ws://<address>:7430/hosts` or by
-writing that URL into `<state directory>/relay.url`.
+- **Same LAN.** Run it on any always-on box. Paste
+  `ws://<lan address>:7430/hosts` into Settings › Phone on the desktop. The
+  phone reaches the same relay when it is on that network; away from it, the
+  phone's direct LAN line to the daemon is unavailable too, so a LAN-only
+  relay is for a home that never leaves.
+- **Tailscale (or any private network).** Run it on a node of the tailnet with
+  `TEND_RELAY_ADDRESS="$(tailscale ip -4)" apps/relay/run-local.sh`, and paste
+  `ws://<tailscale ip>:7430/hosts`. Every device on the tailnet — the desktop,
+  the phone with Tailscale installed, a remote machine — reaches the relay
+  from anywhere, and nothing is exposed to the public internet. Tailscale
+  encrypts the transport between nodes; the Tend seal still sits inside it.
+- **Public, behind your own TLS.** Put a reverse proxy that speaks WebSocket
+  (Caddy, nginx) in front of port 7430, set
+  `TEND_RELAY_PUBLIC_URL=https://relay.example.com`, and paste
+  `wss://relay.example.com/hosts`. The pairing key path needs `https`, so a
+  plain `ws://` relay pairs only over a private network.
+
+The local host keeps machine-fence state in SQLite when
+`TEND_RELAY_MACHINE_FENCE_PATH` is set, exactly as Fly does; without it the
+relay is legacy-only as above. Stop it with Ctrl-C; it drains its sockets.
 
 ## Tests
 

@@ -28,7 +28,8 @@
     "tauri:dev": "bun run build:mobile && bun run build:sidecar && cd native/tend-shell && tauri dev",
     "tauri:build": "bun run build:mobile && bun run build:sidecar && cd native/tend-shell && tauri build",
     "check-deps": "bun run tooling/check-boundaries.ts && bun run check-runtime",
-    "check-runtime": "bun run tooling/check-runtime-ownership.ts"
+    "check-runtime": "bun run tooling/check-runtime-ownership.ts",
+    "relay:local": "apps/relay/run-local.sh"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",
