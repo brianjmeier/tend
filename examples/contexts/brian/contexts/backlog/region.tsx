@@ -69,8 +69,8 @@ import type { Plate as PlateId, Press as PressId, Tone } from "./view";
 
 /* The PAGE: four plates — Now · Next · Later · Not now — each row filed by
    the source's status (`plate`), Later and Not now folded with their
-   counts inline; ONE line of 40px per row — `grip · dot · priority mark ·
-   id↗ · title · refs · project · status · age · lead · ⋯` — every column
+   counts inline; ONE line of 40px per row — `grip · dot · priority glyph ·
+   id↗ · title #PR · project · status · age · lead · ⋯` — every column
    but the title fixed, so nothing moves between rows or
    under the pointer. Sub-issues indent inside the title cell, their root
    wearing an `N inside` fold. Sorting is a write: a drop into another
@@ -184,25 +184,35 @@ const factsOf = (row: DrawnRow): ReactNode => {
 };
 
 const FILLED_BARS: Readonly<Record<Exclude<Priority, "urgent">, number>> = { high: 3, medium: 2, low: 1, none: 0 };
-const BAR_HEIGHTS: readonly number[] = [5, 8, 11];
+const BAR_HEIGHTS: readonly number[] = [3, 6, 9];
 
-/** Urgent's mark: an amber square with a paper bang — the one priority with colour. */
+/** Urgent, the only coloured glyph: a 12×12 amber square with a paper `!`. */
 const UrgentSquare = () => (
-	<span aria-hidden="true" className="inline-grid size-3 flex-none place-items-center rounded-[2px] bg-amber">
-		<svg width={12} height={12} viewBox="1 0 12 12" className="block">
-			<path d="M7 2.5v4.5M7 9v1" stroke="var(--color-paper)" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-		</svg>
-	</span>
+	<g data-urgent="">
+		<rect x={1} y={0} width={12} height={12} rx={2} className="fill-amber" />
+		<rect x={6.2} y={2.4} width={1.6} height={4.6} rx={0.8} className="fill-paper" />
+		<rect x={6.2} y={8.2} width={1.6} height={1.6} rx={0.8} className="fill-paper" />
+	</g>
 );
 
-/** Linear's priority in Tend's tokens: Urgent an amber square with a bang; High, Medium and Low three grey bars with three, two and one filled; None three empty — spans, not a kit piece. */
-function PriorityMark({ priority }: { readonly priority: Priority }) {
+/** Three bars rising 3 · 6 · 9, the first `filled` grey, the rest unfilled — never coloured. */
+const Bars = ({ filled }: { readonly filled: number }) => (
+	<>
+		{BAR_HEIGHTS.map((height, bar) => {
+			const isFilled = bar < filled;
+			return <rect key={height} data-bar={isFilled ? "filled" : "empty"} x={1 + bar * 4.5} y={12 - height} width={3} height={height} rx={1} className={isFilled ? "fill-muted" : "fill-line-strong"} />;
+		})}
+	</>
+);
+
+/** Linear's priority as Linear draws it — one 14×12 SVG, not a kit piece: Urgent the amber square; High, Medium and Low three bars filling 3 · 2 · 1; None three unfilled. */
+function PriorityGlyph({ priority }: { readonly priority: Priority }) {
+	const word = PRIORITY_WORD[priority];
 	return (
-		<span role="img" aria-label={`Priority · ${PRIORITY_WORD[priority]}`} title={PRIORITY_WORD[priority]} data-priority={priority} className="flex h-[12px] w-[13px] items-end gap-[2px]">
-			{priority === "urgent" ? <UrgentSquare /> : BAR_HEIGHTS.map((height, bar) => (
-				<span key={height} aria-hidden="true" className={cx("inline-block w-[3px] rounded-[1px]", bar < FILLED_BARS[priority] ? "bg-muted" : "bg-line-strong")} style={{ height }} />
-			))}
-		</span>
+		<svg role="img" aria-label={`Priority · ${word}`} data-priority={priority} viewBox="0 0 14 12" width={14} height={12} className="block">
+			<title>{word}</title>
+			{priority === "urgent" ? <UrgentSquare /> : <Bars filled={FILLED_BARS[priority]} />}
+		</svg>
 	);
 }
 
@@ -286,11 +296,11 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 
 const contains = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + contains(child), 0);
 
-/* The line's columns: grip 12 · dot 14 · mark 14 · id 66 · title · refs · project 120 · status 220 · age 32 · lead 104 · ⋯ 28, 10px apart, on one 40px line — the title the one growing track, the status fixed to its widest phrase, the marks in tracks that fit them, and whatever lines up with a column placed in the grid, never padded to it. Under 1100px the status goes under the title and the project goes; under 640px the mark and the refs go too, the acts narrowing to the lead and ⋯. */
+/* The line's columns: grip 12 · dot 14 (the dot centred) · glyph 14 · id 66 · title · project 96 · status 220 · age 32 · lead 104 · ⋯ 28, 10px apart, on one 40px line — the title the one growing track with the #PR chip inside its cell so every row's grid is the headers', the status fixed to its widest phrase, the marks in tracks that fit them, and whatever lines up with a column placed in the grid, never padded to it. Under 1100px the status goes under the title and the project goes; under 640px the glyph and the chip go too, the acts narrowing to the lead and ⋯. */
 const COLUMNS = cx(
 	"grid gap-x-[10px] pl-[10px] pr-2",
-	"grid-cols-[12px_14px_14px_66px_minmax(0,1fr)_auto_120px_220px_32px_104px_28px]",
-	"@max-[1100px]/backlog:grid-cols-[12px_14px_14px_66px_minmax(0,1fr)_auto_32px_104px_28px]",
+	"grid-cols-[12px_14px_14px_66px_minmax(0,1fr)_96px_220px_32px_104px_28px]",
+	"@max-[1100px]/backlog:grid-cols-[12px_14px_14px_66px_minmax(0,1fr)_32px_104px_28px]",
 	"@max-[640px]/backlog:grid-cols-[12px_14px_66px_minmax(0,1fr)_32px_104px_28px]",
 );
 const LINE = cx(
@@ -302,16 +312,16 @@ const LINE = cx(
 const REFUSAL = "col-start-4 -col-end-1 @max-[640px]/backlog:col-start-3";
 const NARROW = {
 	grip: "@max-[1100px]/backlog:col-[1] @max-[1100px]/backlog:row-[1/3]",
-	dot: "@max-[1100px]/backlog:col-[2] @max-[1100px]/backlog:row-[1]",
+	dot: "justify-self-center @max-[1100px]/backlog:col-[2] @max-[1100px]/backlog:row-[1]",
 	mark: "@max-[1100px]/backlog:col-[3] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:hidden",
 	id: "@max-[1100px]/backlog:col-[4] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:col-[3]",
 	title: "@max-[1100px]/backlog:col-[5] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:col-[4]",
-	refs: "@max-[1100px]/backlog:col-[6] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:hidden",
+	refs: "@max-[640px]/backlog:hidden",
 	project: "@max-[1100px]/backlog:hidden",
 	headline: "@max-[1100px]/backlog:col-[5] @max-[1100px]/backlog:row-[2] @max-[640px]/backlog:col-[4]",
-	age: "@max-[1100px]/backlog:col-[7] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:col-[5]",
-	lead: "@max-[1100px]/backlog:col-[8] @max-[1100px]/backlog:row-[1/3] @max-[640px]/backlog:col-[6]",
-	menu: "@max-[1100px]/backlog:col-[9] @max-[1100px]/backlog:row-[1/3] @max-[640px]/backlog:col-[7]",
+	age: "@max-[1100px]/backlog:col-[6] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:col-[5]",
+	lead: "@max-[1100px]/backlog:col-[7] @max-[1100px]/backlog:row-[1/3] @max-[640px]/backlog:col-[6]",
+	menu: "@max-[1100px]/backlog:col-[8] @max-[1100px]/backlog:row-[1/3] @max-[640px]/backlog:col-[7]",
 };
 
 /** The column headers on every open plate, on the same grid as its lines: Title · Project · Status · Age. */
@@ -320,7 +330,6 @@ function ColumnHeaders() {
 		<div data-column-headers="" aria-hidden="true" className={cx(LINE, "h-5 hover:bg-transparent @max-[1100px]/backlog:grid-rows-[20px] font-mono text-fact text-faint")}>
 			<span /><span /><span className={NARROW.mark} /><span className={NARROW.id} />
 			<span className={NARROW.title}>Title</span>
-			<span className={NARROW.refs} />
 			<span className={NARROW.project}>Project</span>
 			<span className={cx(NARROW.headline, "@max-[1100px]/backlog:hidden")}>Status</span>
 			<span className={cx("text-right", NARROW.age)}>Age</span>
@@ -374,19 +383,15 @@ function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carryi
 			>
 				<span className={cx("flex items-center", NARROW.grip)}>{carrying === null ? null : <Grip {...carrying.carry.grip(carrying.zone, row.id, row.id)} />}</span>
 				<StateDot state={row.state} className={cx(NARROW.dot, dotClassOf(row.state))} />
-				<span className={NARROW.mark}><PriorityMark priority={row.priority} /></span>
+				<span className={NARROW.mark}><PriorityGlyph priority={row.priority} /></span>
 				<span className={cx("font-mono text-fact text-faint", NARROW.id)} onClick={(event) => event.stopPropagation()}>
-					{row.url === null ? row.id : <Link href={row.url} label={`${row.id} in Linear`} className="font-mono text-fact">{row.id}</Link>}
+					{row.url === null ? row.id : <Link href={row.url} label={`${row.id} in Linear`}>{row.id}</Link>}
 				</span>
 				<span className={cx("flex min-w-0 items-center", NARROW.title)} style={depth === 0 ? undefined : { paddingLeft: depth * 16 }}>
 					{depth === 0 ? null : <Icon name="chevron_r" size={10} className="mr-1 flex-none text-faint" />}
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
 					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
-				</span>
-				<span className={NARROW.refs}>
-					<span data-refs="" className="flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
-						{pr === null ? null : <RefChip reference={pr} onOpen={() => hands.openPr(row)} />}
-					</span>
+					{pr === null ? null : <span data-refs="" className={cx("ml-2 flex-none", NARROW.refs)} onClick={(event) => event.stopPropagation()}><RefChip reference={pr} onOpen={() => hands.openPr(row)} /></span>}
 				</span>
 				<span className={cx("truncate text-meta text-muted", NARROW.project)}>{row.project ?? ""}</span>
 				<span data-headline="" title={statusTitleOf(row)} className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.headline)}>

@@ -134,12 +134,13 @@ describe("the Backlog page", () => {
 		expect(plateOf(view, "later").querySelector("[data-column-headers]")).not.toBeNull();
 	});
 
-	test("one line per ticket: the dot, the priority bars, the id as a link to Linear, the title, the project, the headline in its tone, the age, the lead", () => {
+	test("one line per ticket: the dot, the priority glyph, the id as a link to Linear, the title, the project, the headline in its tone, the age, the lead", () => {
 		const { view } = mount(drawOf(world));
 		const line = lineOf(view, "THE-1");
 		expect(line.querySelector("[data-state]")?.getAttribute("data-state")).toBe("resting");
 		expect(line.querySelector("[data-priority]")?.getAttribute("aria-label")).toBe("Priority · Medium");
 		expect(line.querySelector("a")?.getAttribute("href")).toBe("https://linear.app/the/issue/THE-1");
+		expect(line.querySelector("a")?.getAttribute("aria-label")).toBe("THE-1 in Linear");
 		expect(line.textContent).toContain("Stream the board");
 		expect(line.textContent).toContain("Tend");
 		expect(headlineOf(view, "THE-1")).toBe("Specced");
@@ -147,38 +148,52 @@ describe("the Backlog page", () => {
 		expect(leadOf(view, "THE-1")).toBe("Start");
 	});
 
-	test("Urgent is the one priority with colour; High, Medium and Low are grey bars", () => {
+	test("the priority glyph: Urgent alone is coloured — an amber square with a `!`; High, Medium and Low fill three, two and one of three grey bars; None fills none", () => {
 		const { view } = mount(drawOf(world));
-		const markOf = (id: string) => lineOf(view, id).querySelector("[data-priority]") as HTMLElement;
-		const barsOf = (mark: HTMLElement) => [...mark.querySelectorAll("span")].map((bar) => (bar.className.includes("bg-muted") ? "filled" : "empty"));
-		expect(markOf("THE-4").getAttribute("aria-label")).toBe("Priority · Urgent");
-		expect(markOf("THE-4").querySelector(".bg-amber")).not.toBeNull();
-		expect(barsOf(markOf("THE-2"))).toEqual(["filled", "filled", "filled"]);
-		expect(barsOf(markOf("THE-1"))).toEqual(["filled", "filled", "empty"]);
-		expect(barsOf(markOf("THE-9"))).toEqual(["filled", "empty", "empty"]);
-		expect(barsOf(markOf("THE-10"))).toEqual(["empty", "empty", "empty"]);
-		expect([...view.container.querySelectorAll("[data-priority] .bg-amber")].length).toBe([...view.container.querySelectorAll('[data-priority="urgent"]')].length);
+		const glyphOf = (id: string) => lineOf(view, id).querySelector("[data-priority]") as SVGElement;
+		const bars = (id: string) => [...glyphOf(id).querySelectorAll("[data-bar]")].map((bar) => bar.getAttribute("data-bar"));
+		expect(glyphOf("THE-4").getAttribute("aria-label")).toBe("Priority · Urgent");
+		expect(glyphOf("THE-4").querySelector("[data-urgent]")).not.toBeNull();
+		expect(bars("THE-4")).toEqual([]);
+		expect(glyphOf("THE-2").getAttribute("aria-label")).toBe("Priority · High");
+		expect(bars("THE-2")).toEqual(["filled", "filled", "filled"]);
+		expect(glyphOf("THE-2").innerHTML).not.toContain("amber");
+		expect(bars("THE-1")).toEqual(["filled", "filled", "empty"]);
+		expect(bars("THE-9")).toEqual(["filled", "empty", "empty"]);
+		expect(bars("THE-10")).toEqual(["empty", "empty", "empty"]);
+		expect(glyphOf("THE-10").querySelector("[data-urgent]")).toBeNull();
 	});
 
-	test("the page stands until the first draw, and stays up when a tick hands none", () => {
-		const { view } = mount(null);
-		expect(view.container.querySelector("[aria-busy='true']")).not.toBeNull();
-		expect(view.container.querySelector("[data-backlog-page]")).toBeNull();
-		const drawn = drawOf(world);
+	test("the #PR chip rides the title cell, so a row with one has the headers' columns and its neighbours'", () => {
+		const { view } = mount(drawOf(world));
+		const headers = plateOf(view, "now").querySelector("[data-column-headers]") as HTMLElement;
+		const withChip = lineOf(view, "THE-7");
+		expect(withChip.querySelector(":scope > span:nth-child(5) [data-ref-chip='#212']")).not.toBeNull();
+		expect(withChip.children).toHaveLength(headers.children.length);
+		expect(lineOf(view, "THE-1").children).toHaveLength(headers.children.length);
+	});
+
+	test("the page stands on the last draw: a tick that hands none keeps the same page node and its rows, and only the first paint is the skeleton", () => {
 		const { stage } = stageOf([]);
-		const page = render(
+		const pageOf = (drawn: BacklogDrawLike | null) => (
 			<TendViewProvider runtime={runtimeOf(drawn)}>
 				<BacklogView draw={drawn} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
-			</TendViewProvider>,
+			</TendViewProvider>
 		);
-		expect(page.container.querySelector("[data-backlog-page]")).not.toBeNull();
-		page.rerender(
-			<TendViewProvider runtime={runtimeOf(null)}>
-				<BacklogView draw={null} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
-			</TendViewProvider>,
-		);
-		expect(page.container.querySelector("[data-backlog-page]")).not.toBeNull();
-		expect(page.container.querySelector("[aria-busy='true']")).toBeNull();
+		const view = render(pageOf(null));
+		expect(view.container.querySelector("[data-backlog-page]")).toBeNull();
+		expect(view.container.querySelector("[aria-busy='true']")).not.toBeNull();
+		view.rerender(pageOf(drawOf(world)));
+		const page = view.container.querySelector("[data-backlog-page]") as HTMLElement;
+		expect(page).not.toBeNull();
+		view.rerender(pageOf(null));
+		expect(view.container.querySelector("[data-backlog-page]")).toBe(page);
+		expect(view.container.querySelector("[aria-busy='true']")).toBeNull();
+		expect(lineOf(view, "THE-1")).not.toBeNull();
+		view.rerender(pageOf(drawOf({ ...world, tickets: tickets.filter((ticket) => ticket.id !== "THE-1") })));
+		expect(view.container.querySelector("[data-backlog-page]")).toBe(page);
+		expect(lineOf(view, "THE-1")).toBeNull();
+		expect(lineOf(view, "THE-2")).not.toBeNull();
 	});
 
 	test("Spec stands, under ⋯ on a ticket changed since its spec, keeps the spec at today's text — no worker, no comment", () => {

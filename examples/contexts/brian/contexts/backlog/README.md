@@ -200,12 +200,13 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
   narrower.
 - **region.tsx** — the page: Now · Next · Later · Not now (the last two
   folded with `specced N · no spec M` inline), column headers on every open
-  plate, one 40px line per ticket (`grip · dot · priority mark · id↗ · title
-  · #PR · project · status · age · lead · ⋯` — the title the one growing
-  column, the status fixed to its widest phrase with the whole text in its
-  tooltip, the mark Linear's: Urgent an amber square with a bang, the one
-  priority with colour, High / Medium / Low three grey bars with three, two
-  and one filled, None three empty), sub-issues indented inside
+  plate, one 40px line per ticket (`grip · dot · priority glyph · id↗ · title
+  #PR · project · status · age · lead · ⋯` — the title the one growing
+  column with the #PR chip inside its cell so every row's grid is the
+  headers', the status fixed to its widest phrase with the whole text in its
+  tooltip, the glyph one SVG as Linear draws it: Urgent an amber square with
+  a bang, the one priority with colour, High / Medium / Low three grey bars
+  with three, two and one filled, None three empty), sub-issues indented inside
   the title cell under a root wearing `N inside`, the rails SPEC · START
   (`setSwitch {name, mode}`), the chips readout, Refresh. Sorting is a
   write: a drop into another plate is `update(id, {status})` (`notNow` into
