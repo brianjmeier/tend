@@ -68,8 +68,8 @@ export const PLATE_LABEL: Readonly<Record<Plate, string>> = { now: "Now", next: 
 /** The status as a state word, capitalized where it stands as one. */
 export const STATUS_WORD: Readonly<Record<Status, string>> = { triage: "Triage", backlog: "Backlog", prioritized: "Prioritized", inProgress: "In progress", inReview: "In review", done: "Done" }
 export const PRIORITY_WORD: Readonly<Record<Priority, string>> = { urgent: "Urgent", high: "High", medium: "Medium", low: "Low", none: "None" }
-export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { spec: "Spec", start: "Start", go: "Go", answer: "Answer", post: "Post", stop: "Stop", unmute: "Unmute" }
-export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "ask", label: "ask" }, { value: "auto", label: "auto" }]
+export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { spec: "Spec", start: "Start", open: "Open", answer: "Answer", post: "Post", stop: "Stop", unmute: "Unmute" }
+export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
 
 /** The plate a status files under, as the page's own table has it, and the status a plate writes: a drop into Now is In progress, never In review. */
 export const STATUS_OF_PLATE: Readonly<Record<Exclude<Plate, "notNow">, Status>> = { now: "inProgress", next: "prioritized", later: "backlog" }
@@ -85,6 +85,12 @@ const FACT_BREAK = " · "
 export const stateFactOf = (row: Pick<Row, "headline">): string => {
   const at = row.headline.indexOf(FACT_BREAK)
   return at === -1 ? row.headline : row.headline.slice(0, at)
+}
+
+/** What follows the state fact, as one line: the worker's reason for holding or landing (`held: touches auth`), a builder's question, what a pending press waits on; empty where the headline is the state alone. */
+export const detailOf = (row: Pick<Row, "headline">): string => {
+  const at = row.headline.indexOf(FACT_BREAK)
+  return at === -1 ? "" : row.headline.slice(at + FACT_BREAK.length)
 }
 
 /** Since the ticket last changed, as rows print ages: minutes under an hour, hours to a day, days past it. */
@@ -242,7 +248,7 @@ export const backlogMenu = (drawn: BacklogDrawLike): ContextMenuAction[] => [
   { id: "refresh", label: "Refresh", action: "refresh", input: {} },
 ]
 
-/** `Linear · THE · 48 listed · 19 no spec · spec ask · start off · read 12m ago`. */
+/** `Linear · THE · 48 listed · 19 no spec · spec on · start off · read 12m ago`. */
 export const subtitleOf = (drawn: BacklogDrawLike, now: number): string => {
   const page = pageOf([...drawn.rows])
   const listed = drawn.filter.listed ?? drawn.rows.length

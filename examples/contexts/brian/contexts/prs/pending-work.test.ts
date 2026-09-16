@@ -14,7 +14,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	isMine: false,
 	isDraft: false,
 	isMuted: false,
-	watch: null,
+	landing: null,
 	pending: null,
 	waits: [],
 	actionError: null,
@@ -86,7 +86,7 @@ describe("optimistic PR work", () => {
 
 		const next = createPendingWork();
 		await next.run(original, "review", async () => ({}));
-		const drafted = row({ draft: { kind: "reviewed", head: original.head, summary: "Looks good", verdict: "APPROVE", findings: [], needsBrian: true } });
+		const drafted = row({ draft: { kind: "reviewed", head: original.head, summary: "Looks good", verdict: "APPROVE", findings: [], land: false, why: "held for your eyes" } });
 		next.observe([drafted]);
 		expect(next.project([drafted])[0]).toBe(drafted);
 	});

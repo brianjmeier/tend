@@ -1,4 +1,4 @@
-// context.ts — the only file that knows Tend. Builds the store's Io from Tend's seams and declares the context: Brian's presses, the agents' verbs (every one `access: "all"` — a builder is a Workers session, and the daemon reaches an agent of another context only at `all`; the leash in actions.ts is the guard), `report`, and `ask`/`answer` from lib/asks.
+// context.ts — the only file that knows Tend. Builds the store's Io from Tend's seams and declares the context: Brian's presses, the agents' verbs (every one `access: "all"` — a builder is a Workers session, and the daemon reaches an agent of another context only at `all`), `report`, and `ask`/`answer` from lib/asks.
 //
 //   sources/contract ← memory ← rules ← briefs ← lanes ← view ← store ← actions ← context
 //   builders · filters · report · asks beside (each imports only to its left)
@@ -18,6 +18,7 @@ import { wordsOf, type Ask } from "./lib/asks"
 import { askActions, responseIn, settleAndDeliver } from "./lib/asks-actions"
 import { asksRecord, type AsksRecord } from "./lib/asks-record"
 import { callerOf } from "./lib/caller"
+import { appendLedger, ledgerPath } from "./lib/ledger"
 import { quietly } from "./lib/errors"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import { createManagedCommandRunner, type ManagedCommandHost } from "./lib/managed-command"
@@ -198,6 +199,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
       },
     },
     reports: { take: async (session) => mailbox.get(session.id)?.shift() ?? builders.take(session) },
+    ledger: { append: (record) => appendLedger(ledgerPath(process.env, "backlog"), record) },
   })
 
   // One store, one Io: every write to a ticket goes through the store's, which stamps it — the verbs and the asks' adapter never hold an Io of their own.
@@ -252,8 +254,8 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   })
 
   const idInput = { id: { type: "string", description: "The ticket's id, as the source names it: THE-4335." } } as const
-  const wordsInput = { ...idInput, instruction: { type: "string", optional: true, description: "Brian's words for the worker, from the desk composer." } } as const
-  const modeInput = { name: { type: "string", enum: ["speccing", "starting"], description: "Which lane." }, mode: { type: "string", enum: ["off", "ask", "auto"], description: "off: nothing starts by itself. ask: the lane asks before starting (Wants to spec · Wants to build, with Go), and a spec waits for Post. auto: it starts and posts alone." } } as const
+  const wordsInput = { ...idInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const
+  const modeInput = { name: { type: "string", enum: ["speccing", "starting"], description: "Which lane." }, mode: { type: "string", enum: ["off", "on"], description: "off: nothing starts by itself. on: the lane starts on its own, and its worker decides whether the spec or the pull request lands or holds for your eyes, saying why." } } as const
   const clauseInput = {
     type: "object",
     properties: {
@@ -264,8 +266,10 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     },
   } as const
   const filtersInput = { clauses: { type: "array", items: clauseInput, description: "The clauses, OR-ed; each an AND of its facets." } } as const
+  const holdInput = { hold: { type: "string", optional: true, description: "Hold this write for a person's eyes instead of landing it: one specific sentence why. It waits on your ticket as its one proposal until posted or discarded." } } as const
   const patchInput = {
     ...idInput,
+    ...holdInput,
     patch: {
       type: "object",
       description: "What changes: status (triage · backlog · prioritized · inProgress · inReview · done), priority (urgent · high · medium · low · none), assignee (me, a member's id, or an empty string for nobody), parent (an id, or an empty string for none), title, body.",
@@ -280,14 +284,15 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     },
   } as const
   const searchInput = { words: { type: "string", description: "What to search for: a few words from the title or the body." } } as const
-  const commentInput = { ...idInput, text: { type: "string", description: "The comment, in markdown." } } as const
+  const commentInput = { ...idInput, text: { type: "string", description: "The comment, in markdown." }, ...holdInput } as const
   const createInput = {
     title: "string",
     body: { type: "string", optional: true, description: "Markdown." },
     parent: { type: "string", optional: true, description: "The parent ticket's id, for a sub-issue." },
     priority: { type: "string", optional: true, enum: ["urgent", "high", "medium", "low", "none"] },
+    ...holdInput,
   } as const
-  const splitInput = { ...idInput, children: { type: "array", items: { type: "object", properties: { title: "string", body: { type: "string", optional: true } } }, description: "One sub-issue per pull request, each with its own title and body." } } as const
+  const splitInput = { ...idInput, children: { type: "array", items: { type: "object", properties: { title: "string", body: { type: "string", optional: true } } }, description: "One sub-issue per pull request, each with its own title and body." }, ...holdInput } as const
 
   type Act = (standing: Store) => Promise<unknown>
   const acting = async (tend: Tend<BacklogDraw, WorkerCard>, ctx: ActionProps, act: Act) => {
@@ -340,13 +345,13 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         input: wordsInput, access: "user",
         run: (tend, input: InferActionInput<typeof wordsInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.start(input.id, input.instruction ?? null)),
       },
-      go: {
-        description: "Go: the lane that asked (Wants to spec · Wants to build) goes ahead.",
+      open: {
+        description: "Open the pull request the builder holds: it is told to open it, and files done.",
         input: idInput, access: "user",
-        run: (tend, input: InferActionInput<typeof idInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.go(input.id)),
+        run: (tend, input: InferActionInput<typeof idInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.open(input.id)),
       },
       post: {
-        description: "Post what waits on this ticket — a drafted spec, a proposed comment, ticket or update — to the source.",
+        description: "Post what waits on this ticket — a held spec, a held comment, ticket or update — to the source.",
         input: idInput, access: "user",
         run: (tend, input: InferActionInput<typeof idInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.post(input.id)),
       },
@@ -371,7 +376,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         run: (tend, input: InferActionInput<typeof idInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.unmute(input.id)),
       },
       setSwitch: {
-        description: "How far a lane goes on its own: off, ask (it asks before starting, and a spec waits for Post) or auto (it starts and posts alone).",
+        description: "Whether a lane starts on its own: off, or on — its worker decides whether the work lands or holds for your eyes, saying why.",
         input: modeInput, access: "user",
         run: (tend, input: InferActionInput<typeof modeInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.setSwitch(input.name as SwitchName, input.mode as Mode)),
       },
@@ -396,12 +401,12 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         run: (tend, _input, ctx) => acting(tend, ctx, async (standing) => { standing.quicken(); await refreshFacets(tend as BacklogTend); await standing.tick() }),
       },
       update: {
-        description: "Change a ticket on the source: status, priority, assignee, parent, title, body — one write for a drag between plates, the priority menu, and a merged pull request's `{status: \"done\"}`. Under a lane's ask, a spec or build session's update waits for Brian as a proposal.",
+        description: "Change a ticket on the source: status, priority, assignee, parent, title, body — one write for a drag between plates, the priority menu, and a merged pull request's `{status: \"done\"}`. With `hold`, a spec or build session's update waits for a person as a proposal.",
         input: patchInput, access: "all",
-        run: verb<InferActionInput<typeof patchInput>>((world, caller, input) => verbs.update(world, caller, input.id, input.patch)),
+        run: verb<InferActionInput<typeof patchInput>>((world, caller, input) => verbs.update(world, caller, input.id, input.patch, input.hold)),
       },
       read: {
-        description: "Read a ticket: title, body, comments, status, priority, project, parent, children, blockers, assignee — and what Tend remembers: specced, a waiting proposal, the sessions on it.",
+        description: "Read a ticket: title, body, comments, status, priority, project, parent, children, blockers, assignee — and what Tend remembers: specced, a waiting proposal, the last word on landing, the sessions on it.",
         input: idInput, access: "all",
         run: verb<InferActionInput<typeof idInput>>((world, _caller, input) => verbs.read(world, input.id)),
       },
@@ -411,22 +416,22 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         run: verb<InferActionInput<typeof searchInput>>((world, _caller, input) => verbs.search(world, input.words)),
       },
       comment: {
-        description: "Comment on a ticket. Under your lane's ask, it waits for Brian as a proposal.",
+        description: "Comment on a ticket. With `hold`, it waits for a person as a proposal.",
         input: commentInput, access: "all",
-        run: verb<InferActionInput<typeof commentInput>>((world, caller, input) => verbs.comment(world, caller, input.id, input.text)),
+        run: verb<InferActionInput<typeof commentInput>>((world, caller, input) => verbs.comment(world, caller, input.id, input.text, input.hold)),
       },
       create: {
-        description: "Create a ticket, assigned to Brian; a status is a follow-up update. Under your lane's ask, it waits for Brian as a proposal.",
+        description: "Create a ticket, assigned to the Backlog's owner; a status is a follow-up update. With `hold`, it waits for a person as a proposal.",
         input: createInput, access: "all",
-        run: verb<InferActionInput<typeof createInput>>((world, caller, input) => verbs.create(world, caller, input)),
+        run: verb<InferActionInput<typeof createInput>>((world, caller, input) => verbs.create(world, caller, input, input.hold)),
       },
       split: {
-        description: "Split a ticket into sub-issues, one per pull request, each under it. Under your lane's ask, it waits for Brian as a proposal.",
+        description: "Split a ticket into sub-issues, one per pull request, each under it. With `hold`, it waits for a person as a proposal.",
         input: splitInput, access: "all",
-        run: verb<InferActionInput<typeof splitInput>>((world, caller, input) => verbs.split(world, caller, input.id, input.children)),
+        run: verb<InferActionInput<typeof splitInput>>((world, caller, input) => verbs.split(world, caller, input.id, input.children, input.hold)),
       },
       report: {
-        description: "File the outcome of your work on the ticket: spec, done, nothing, failed or unclear. The context acts on it on its next tick.",
+        description: "File the outcome of your work on the ticket: spec, done, ready, nothing, failed or unclear. The context acts on it on its next tick.",
         input: reportInput, access: "all",
         run: async (_tend, input: ReportInput, ctx: ActionProps) => {
           const caller = callerOf(ctx.caller)

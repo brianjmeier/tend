@@ -3,11 +3,12 @@
  * opens a desk now (DK-09) — so its `Desk` must tell a key that names a
  * worker from one that names a pull request, and answer the first with that
  * worker's conversation instead of staging a PR that does not exist. The
- * page is five plates (redesign ruling 1) — Needs you · Working · Yours ·
- * Volunteers · Later — the view filing every row; the two modes are
- * header pills (ruling 14); the press is on the row where the next move is
- * Brian's (ruling 9); the desk leads with the Next card (ruling 18); and a
- * muted PR files under Later with Unmute as its press (PR-07).
+ * page is plates (redesign ruling 1) — Needs you · Working · Landed · Yours ·
+ * Volunteers · Later — the view filing every row; the two rails are off ·
+ * on (ruling 14; land or hold, 2026-09-15); the press is on the row where
+ * the next move is Brian's (ruling 9); the desk leads with the Next card
+ * (ruling 18); a worker's held or landed word rides its row with the
+ * reason; and a muted PR files under Later with Unmute as its press (PR-07).
  *
  * The page is drawn from a world (`testing/world.ts`): what GitHub says,
  * what Tend remembers.
@@ -170,7 +171,7 @@ describe("the Pull requests page", () => {
 		expect(screenOf(draw, "volunteers").volunteers.map((node) => node.row.number)).toEqual([3303]);
 	});
 
-	test("the two modes are header rails beside Filters, each a choice of off · ask · auto that sets its action; no strip, no Filters bar under the header", async () => {
+	test("the two modes are header rails beside Filters, each a choice of off · on that sets its action; no strip, no Filters bar under the header", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		/* The shell's title slot, as ContextPage lends it: the pills portal in. */
 		const slot = document.createElement("span");
@@ -184,11 +185,11 @@ describe("the Pull requests page", () => {
 		expect(pills.getByRole("button", { name: "Filters" })).toBeDefined();
 		const reviewing = within(pills.getByRole("radiogroup", { name: "Reviewing" }));
 		const fixing = within(pills.getByRole("radiogroup", { name: "Fixing" }));
-		expect(reviewing.getAllByRole("radio").map((radio) => [radio.textContent, radio.getAttribute("aria-checked")])).toEqual([["off", "true"], ["ask", "false"], ["auto", "false"]]);
+		expect(reviewing.getAllByRole("radio").map((radio) => [radio.textContent, radio.getAttribute("aria-checked")])).toEqual([["off", "true"], ["on", "false"]]);
 		expect(fixing.getByRole("radio", { name: "off" }).getAttribute("aria-checked")).toBe("true");
 		/* Each rail is named by its glyph and its word in the eyebrow voice —
 		   no ink label, no wash, no pill border — so the name cannot read as a
-		   fourth option beside off · ask · auto (R11). */
+		   third option beside off · on (R11). */
 		const railOf = (name: string) => slot.querySelector(`[data-switch="${name}"]`) as HTMLElement;
 		const nameOf = (name: string) => railOf(name).querySelector("[data-rail-name]") as HTMLElement;
 		expect(nameOf("reviewing").textContent).toBe("Review");
@@ -204,9 +205,9 @@ describe("the Pull requests page", () => {
 		expect(pills.getByRole("button", { name: "Refresh" })).toBeDefined();
 		expect(view.container.querySelector("[data-strip]")).toBeNull();
 		expect(view.container.textContent).not.toContain("switch off");
-		fireEvent.click(fixing.getByRole("radio", { name: "auto" }));
-		fireEvent.click(reviewing.getByRole("radio", { name: "ask" }));
-		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { mode: "auto" } }, { action: "reviewing", input: { mode: "ask" } }]));
+		fireEvent.click(fixing.getByRole("radio", { name: "on" }));
+		fireEvent.click(reviewing.getByRole("radio", { name: "on" }));
+		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { mode: "on" } }, { action: "reviewing", input: { mode: "on" } }]));
 		slot.remove();
 	});
 
@@ -267,7 +268,7 @@ describe("the Pull requests page", () => {
 		expect(within(green).getByRole("menuitem", { name: "Mute" })).toBeDefined();
 		/* The ⋯ in three groups (R9): the verbs · GitHub · Copy. */
 		expect(within(green).getAllByRole("separator")).toHaveLength(2);
-		expect(within(green).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Mute", "Watch", "Watch & push", "Open on GitHub", "Copy PR number"]);
+		expect(within(green).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Mute", "Open on GitHub", "Copy PR number"]);
 	});
 
 	test("a hover verb is offered only where the lane would take the press: Fix beside Auto merge on a green row that owes a fix, Review on a Volunteers row, neither where CI is not green or nobody asked", () => {
@@ -287,7 +288,7 @@ describe("the Pull requests page", () => {
 		expect(within(volunteer).getByRole("menuitem", { name: "Review" })).toBeDefined();
 		/* With Fixing on ask a red PR of his is Yours with no lead — the lane
 		   will take a press, so Fix stands under the pointer. */
-		const owing = pageOf(drawOf({ now: NOW, switches: { fixing: "ask" }, prs: [mine(3080, { ci: "failing", waitingHours: 7 })] }));
+		const owing = pageOf(drawOf({ now: NOW, switches: { fixing: "on" }, prs: [mine(3080, { ci: "failing", waitingHours: 7 })] }));
 		const row = plateOf(owing, "yours").querySelector('[data-pr="3080"]') as HTMLElement;
 		expect(row.querySelector("[data-lead]")).toBeNull();
 		fireEvent.click(within(row).getByRole("button", { name: "More on #3080" }));
@@ -396,6 +397,37 @@ describe("the Pull requests page", () => {
 		/* The door onto the desk is the row itself, never an "Open" press (ruling 9). */
 		expect(within(waiting).queryByRole("button", { name: "Open" })).toBeNull();
 		await waitFor(() => expect(calls).toEqual([{ action: "unmute", input: { pr: 3473 } }, { action: "mute", input: { pr: 3220 } }]));
+	});
+
+	test("a fix held for Brian's eyes needs him: `Fix ready` amber with the fixer's reason muted after it, the dot haloed, Push as the lead; pushed, the row stands on Landed between Working and Yours — `Pushed` green, the reason after it, a hollow dot, no lead (land or hold)", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const drawn = drawOf({ now: NOW, prs: [
+			mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } }),
+			mine(3300, { ci: "failing", remembered: { fix: { state: "running", sessionId: lane.id } } }),
+			mine(3190, { ci: "running", remembered: { landing: { by: "fix", land: true, why: "one-line version bump, tests green" } } }),
+			mine(3080, { isApproved: true, waitingHours: 7 }),
+		] });
+		const view = pageOf(drawn, async (action, input) => { calls.push({ action, input }); return {}; });
+		expect([...view.container.querySelectorAll("[data-plate]")].map((plate) => plate.getAttribute("data-plate"))).toEqual(["needsYou", "working", "landed", "yours"]);
+		expect(headerOf(view, "landed").textContent).toBe("Landed1");
+		expect(headerOf(view, "landed").getAttribute("aria-expanded")).toBe("true");
+		const held = plateOf(view, "needsYou").querySelector('[data-pr="3260"]') as HTMLElement;
+		expect(within(held).getByText("Fix ready").className).toContain("text-amber");
+		expect(within(held).getByText("held: touches the deadline migration").className).toContain("text-muted");
+		expect(held.querySelector("[data-state]")?.getAttribute("data-state")).toBe("needs");
+		expect(held.querySelector("[data-state]")?.className).toContain("shadow-[0_0_0_3px_");
+		const push = within(held.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Push" });
+		expect(push.querySelector("svg")).not.toBeNull();
+		fireEvent.click(push);
+		await waitFor(() => expect(calls).toEqual([{ action: "push", input: { pr: 3260 } }]));
+		const pushed = plateOf(view, "landed").querySelector('[data-pr="3190"]') as HTMLElement;
+		expect(within(pushed).getByText("Pushed").className).toContain("text-green");
+		expect(within(pushed).getByText("one-line version bump, tests green").className).toContain("text-muted");
+		expect(pushed.querySelector("[data-state]")?.getAttribute("data-state")).toBe("resting");
+		expect(pushed.querySelector("[data-state]")?.className).not.toContain("shadow-[0_0_0_3px_");
+		expect(pushed.querySelector("[data-lead]")).toBeNull();
+		/* The rows that need nothing from him are not haloed. */
+		expect(plateOf(view, "yours").querySelector('[data-pr="3080"] [data-state]')?.className).not.toContain("shadow-[0_0_0_3px_");
 	});
 
 	test("Brian's drafts and muted PRs have quiet plates, with explicit draft-state actions", async () => {
@@ -526,6 +558,47 @@ describe("the composer never drops Brian's words (Y1.1)", () => {
 			{ action: "fix", input: { pr: 3260, instruction: "rebase onto main and squash" } },
 		]);
 		expect(view.queryByText("Pull request #3260 is closed.")).toBeNull();
+	});
+});
+
+/* Its own repository: the pending presses live per context and repository, and the composer test above left #3260 pending. */
+const landingWorld = (over: Partial<WorldPull>): PrsDraw => drawOf({ now: NOW, repository: "acme/landing", prs: [mine(3260, over)] });
+
+describe("the desk speaks the worker's word on his own PR (land or hold)", () => {
+	test("a held fix leads the desk: the fixer's card amber-bordered with `Fix ready`, the reason and Push — the Next card keeps its gate and gives up the press; the header says needs you", async () => {
+		const calls: Array<{ action: string; input: unknown }> = [];
+		const view = deskOf(landingWorld({ ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } }), "3260", async (action, input) => { calls.push({ action, input }); return {}; });
+		const word = view.container.querySelector("[data-worker-word]") as HTMLElement;
+		expect(word.textContent).toBe("FixFix readyheld: touches the deadline migrationPush");
+		expect(word.getAttribute("data-state")).toBe("needs");
+		expect(word.className).toContain("border-amber");
+		expect(within(word).getByRole("button", { name: "Push" }).className).toContain("bg-ink");
+		const next = view.container.querySelector("[data-next]") as HTMLElement;
+		expect(next.textContent).toBe("NextCI · failingthen Review · waiting for approval");
+		expect(within(next).queryByRole("button")).toBeNull();
+		expect(word.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("needs you");
+		fireEvent.click(within(word).getByRole("button", { name: "Push" }));
+		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "push", input: { pr: 3260 } }]));
+	});
+
+	test("a pushed fix rests on the desk: the fixer's card quiet with `Pushed` and the reason, no press; the header word is Pushed", () => {
+		const view = deskOf(landingWorld({ ci: "running", remembered: { landing: { by: "fix", land: true, why: "one-line version bump, tests green" } } }), "3260");
+		const word = view.container.querySelector("[data-worker-word]") as HTMLElement;
+		expect(word.textContent).toBe("FixPushedone-line version bump, tests green");
+		expect(word.getAttribute("data-state")).toBe("resting");
+		expect(word.className).not.toContain("border-amber");
+		expect(word.querySelector("button")).toBeNull();
+		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("Pushed");
+		/* Nothing held, nothing landed: no card. */
+		expect(deskOf(landingWorld({ ci: "failing" })).container.querySelector("[data-worker-word]")).toBeNull();
+	});
+
+	test("a review posted at this head leads a market PR's desk with `Reviewed` and the reason", () => {
+		const view = deskOf(drawOf({ now: NOW, prs: [{ number: 3462, author: "reviewer-beta", requestedReviewers: [ME], waitingHours: 31, remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } }] }), "3462");
+		const lead = view.container.querySelector("[data-lead]") as HTMLElement;
+		expect(lead.textContent).toBe("Reviewed1d ago · one finding, already addressedMuteReview");
+		expect(view.container.querySelector("[data-worker-word]")).toBeNull();
 	});
 });
 

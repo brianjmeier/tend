@@ -3,7 +3,7 @@
 import { countOf as countOfTree, flatten as flattenTree, forestOf, members, type Node as TreeNode } from "./lib/lanes/tree"
 import type { LaterGroup, Plate, Row } from "./view"
 
-export const PLATES: Plate[] = ["needsYou", "working", "yours", "yourDrafts", "volunteers", "later", "muted"]
+export const PLATES: Plate[] = ["needsYou", "working", "landed", "yours", "yourDrafts", "volunteers", "later", "muted"]
 export const LATER_ORDER: LaterGroup[] = ["waiting", "with-author", "drafts", "muted"]
 
 export type Node = TreeNode<Row>

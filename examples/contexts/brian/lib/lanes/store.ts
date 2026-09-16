@@ -1,7 +1,7 @@
-// store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them. Imports rules, memory, lane.
+// store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them; every landing or hold a report carries goes to the ledger. Imports rules, memory, lane.
 
-import { activeWorkers, asSeenBy, candidates, doesAskBeforeStarting, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
-import { decodeState, emptyMemory, encodeState, isBusy, isRunning, isStalled, presses, refused, remember, sessionsOf, type Key, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches, type Watch } from "./memory"
+import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
+import { decodeState, emptyMemory, encodeState, isBusy, isRunning, isStalled, landingOf, presses, refused, remember, sessionsOf, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { reasonsOf, stops } from "./rules"
 
 export const CADENCE_MS = [60_000, 120_000, 240_000] as const
@@ -49,9 +49,11 @@ export type StoreSpec<F, S extends Remembered<D, L>, D, L extends string, W exte
   pace?: Partial<Pace>
   lanes: Lane<S, D, Io, W, L>[]
   switches: readonly W[]
-  state: { name: string; version: number; keyOf: (key: string) => K; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L> }
-  /** What a worker's report leads to, read under the switches as they stand. */
-  settle: (subject: S, report: R, filed: Filed<L>, switches: Switches<W>, io: Io) => Promise<Outcome<D, L>>
+  state: { name: string; version: number; keyOf: (key: string) => K; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L>; draftOf?: (draft: unknown) => D }
+  /** The ledger's name for this context, and the subject as a record names it. */
+  ledger: { context: string; subjectOf: (subject: S) => LedgerSubject }
+  /** What a worker's report leads to. */
+  settle: (subject: S, report: R, filed: Filed<L>, io: Io) => Promise<Outcome<D, L>>
   /** Which session a lane goes on with when it has none of its own; `fresh` unless the context says otherwise. */
   handoff?: Handoff<S, L>
 }
@@ -106,9 +108,20 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   const io: Io = typeof spec.io === "function" ? spec.io(acting) : spec.io
   /** An act Tend was told of rather than made — a worker's push — is stamped off its outcome; one Tend made was stamped at the boundary. */
   const didAct = (outcome: Outcome<D, L>) => outcome.kind === "handled" && outcome.acted === true
-  const remembered = (key: K, outcome: Outcome<D, L>, lane: L): Memory<D, L> => {
+  const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+  /** A report that says whether its work landed or held goes into the ledger, whatever lane filed it: the retrospective reads the reason a week later. The ledger is written after the memory and never in its way: a line it refuses is said on the subject's row, and the outcome stands. */
+  const recordLanding = async (key: K, outcome: Outcome<D, L>, lane: L) => {
+    const landing = landingOf(outcome)
+    const subject = subjectOf(key)
+    if (landing === null || subject === undefined) return
+    try { await io.ledger.append({ at: io.now(), context: spec.ledger.context, lane, subject: spec.ledger.subjectOf(subject), stamp: landing.stamp, land: landing.land, why: landing.why, session: landing.session.id }) }
+    catch (error) { await write(key, { ...memoryOf(key), actionError: `Could not write ${source.label(key)}'s ${landing.land ? "landing" : "hold"} to the ledger: ${messageOf(error)}.` }) }
+  }
+  /** The outcome folded into the memory as it stands and written, then its landing into the ledger. */
+  const remembered = async (key: K, outcome: Outcome<D, L>, lane: L) => {
     const memory = remember(memoryOf(key), outcome, lane)
-    return didAct(outcome) ? withAct(memory) : memory
+    await write(key, didAct(outcome) ? withAct(memory) : memory)
+    await recordLanding(key, outcome, lane)
   }
 
   /** The source's facts about one subject, changed by a press the source will confirm on the next read. */
@@ -211,8 +224,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     stoppedNow.get(key)?.delete(lane)
     const standing = subjectOf(key)
     if (standing === undefined) return
-    const outcome = await spec.settle(standing, report, { lane, session }, state.switches, io)
-    await write(key, remembered(key, outcome, lane))
+    const outcome = await spec.settle(standing, report, { lane, session }, io)
+    await remembered(key, outcome, lane)
   }
   const settleReports = async () => {
     for (const subject of state.subjects) {
@@ -250,25 +263,11 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
 
   const couldNotStart = (lane: Lane<S, D, Io, W, L>, key: K, why: string) => `Could not start ${lane.name} for ${source.label(key)}: ${why}`
 
-  // Brian's watch on the subject outranks the lane's switch both ways.
-  const modeFor = (lane: Lane<S, D, Io, W, L>, subject: S): Mode => {
-    if (subject.memory.watch !== null) return subject.memory.watch
-    if (lane.modeOf !== undefined) return lane.modeOf(state.switches, subject)
-    return lane.switch === null ? "off" : state.switches[lane.switch]
-  }
-
-  // Under ask, a lane that asks before starting records what it wants and waits for Go — one proposal per subject; a press goes ahead.
-  const isProposal = (lane: Lane<S, D, Io, W, L>, subject: S) => doesAskBeforeStarting(lane) && subject.memory.mode === "ask" && !subject.memory.pressed
-  const propose = async (lane: Lane<S, D, Io, W, L>, subject: S) => {
-    if (subject.memory.wants !== null) return
-    await write(source.keyOf(subject), remember(memoryOf(source.keyOf(subject)), { kind: "wants", by: lane.name }, lane.name))
-  }
-  // A proposal the lane no longer makes — the switch moved, the subject changed — is withdrawn.
-  const withdraw = (subject: S) => write(source.keyOf(subject), { ...memoryOf(source.keyOf(subject)), wants: null })
+  const modeFor = (lane: Lane<S, D, Io, W, L>): Mode => (lane.switch === null ? "off" : state.switches[lane.switch])
 
   const tickLane = async (lane: Lane<S, D, Io, W, L>) => {
-    // The lane looks at each subject its own way — its mode, its press — but every outcome folds into the memory as it stands.
-    const subjects = state.subjects.map((subject) => asSeenBy(subject, lane.name, modeFor(lane, subject)))
+    // The lane looks at each subject its own way — its switch, its press — but every outcome folds into the memory as it stands.
+    const subjects = state.subjects.map((subject) => asSeenBy(subject, lane.name, modeFor(lane)))
     // A pending press fails on a stop; behind a wait it stands until time lifts it.
     for (const subject of subjects.filter((subject) => subject.memory.pending === lane.name)) {
       const reasons = stops(lane.rules, subject, io.settings.me)
@@ -280,21 +279,17 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
       }
     }
     const picked = candidates(lane, subjects, io.settings.me, source.order)
-    const proposals = picked.filter((subject) => isProposal(lane, subject))
-    for (const subject of proposals) await propose(lane, subject)
-    for (const subject of subjects.filter((subject) => subject.memory.wants === lane.name && !proposals.includes(subject))) await withdraw(subject)
-    const starting = picked.filter((subject) => !isProposal(lane, subject))
-    const batch = lane.needsWorker ? withinCapacity(starting, io.settings.capacity, activeWorkers(subjects, ownedLanes)) : starting
+    const batch = lane.needsWorker ? withinCapacity(picked, io.settings.capacity, activeWorkers(subjects, ownedLanes)) : picked
     await Promise.all(batch.map(async (subject) => {
       const key = source.keyOf(subject)
       try {
         const outcome = await lane.work(subject, io, handoff)
-        await write(key, remembered(key, outcome, lane.name))
+        await remembered(key, outcome, lane.name)
         beforePress.delete(key)
       } catch (error) {
         // One subject's refusal is that subject's to show; the lane goes on to the others, and the board stays up.
         const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
-        await write(key, refused(previous, source.stampOf(subject), `${couldNotStart(lane, key, error instanceof Error ? error.message : String(error))}. Try again.`))
+        await write(key, refused(previous, source.stampOf(subject), `${couldNotStart(lane, key, messageOf(error))}. Try again.`))
         beforePress.delete(key)
       }
     }))
@@ -325,7 +320,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     return lane
   }
 
-  // Words for a subject with a worker of ours on it — the one the lane would wake — reach that worker now, resting or not; otherwise they ride the next brief. A press of a lane whose work stands for good (`undoes`) asks for it afresh.
+  // Words for a subject with a worker of ours on it — the one the lane would wake — reach that worker now, resting or not; otherwise they ride the next brief. A press of a lane whose work stands for good (`undoes`) asks for it afresh. A press is `on` for that one subject: it runs the lane past its switch.
   const press = async (key: K, laneName: L, words: string | null = null, how: { undoes?: boolean } = {}) => {
     const memory = memoryOf(key)
     const lane = laneNamed(laneName)
@@ -347,19 +342,19 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     quicken()
   }
 
+  /** Words to the worker a lane holds the subject with — Push it, Open the pull request — whoever owns the session; none standing is the answer. */
+  const tell = async (key: K, laneName: L, words: string) => {
+    const session = memoryOf(key).sessions[laneName]
+    if (session === undefined) throw new Error(`${source.label(key)} has no ${laneName} worker to tell. Refresh and try again.`)
+    await io.workers.send(session, words)
+  }
+
   const actions = {
     press,
-    /** Go is the press of the lane that asked. */
-    go:      (key: K) => {
-      const wanted = memoryOf(key).wants
-      if (wanted === null) throw new Error(`${source.label(key)} is not waiting for a go.`)
-      return press(key, wanted)
-    },
+    tell,
     answer:  (key: K, text: string) => write(key, presses.answer(memoryOf(key), text)),
     mute:    (key: K, at: Stamp | "*") => write(key, presses.mute(memoryOf(key), at)),
     unmute:  (key: K) => write(key, presses.unmute(memoryOf(key))),
-    watch:   (key: K, how: Watch) => write(key, presses.watch(memoryOf(key), how)),
-    unwatch: (key: K) => write(key, presses.unwatch(memoryOf(key))),
     discard: (key: K) => write(key, presses.discard(memoryOf(key))),
     // Stop is ours to say only over our own workers; another context's stay theirs.
     stop:    async (key: K) => {

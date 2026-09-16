@@ -10,7 +10,7 @@ import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../me
 import { flatten, pageOf, PLATES } from "../page"
 import { withParents } from "../store"
 import { isWaitingOnBrian, rowOf, type Press, type Row } from "../view"
-import { DEV, headOf, loginOf, ME, NOW, type InboxSeen, type Plate, type Seen, type Thread, type World, type WorldPull } from "./world"
+import { DEV, headOf, loginOf, ME, NOW, type InboxSeen, type Plate, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
 const HOUR_MS = 3_600_000
@@ -78,6 +78,15 @@ const sessionOf = (pull: WorldPull, now: number): Session | null => {
   return { id: id ?? `sess-${pull.number}`, running, checkout: `/clones/${pull.number}`, startedAt: now, lastActiveAt: now }
 }
 
+const HELD_FOR_YOUR_EYES = "held for your eyes"
+
+/** The worker's word as the world remembers it: given outright at this head, else the draft's own hold, else none. */
+const landingOf = (remembered: Remembered, head: string): Memory["landing"] => {
+  if (remembered.landing !== undefined) return { ...remembered.landing, stamp: head }
+  if (remembered.draft === undefined) return null
+  return { by: "review", stamp: remembered.draft.head ?? head, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES }
+}
+
 export const memoryOf = (pull: WorldPull, world: World): Memory => {
   const remembered = pull.remembered ?? {}
   const draft = remembered.draft
@@ -90,10 +99,10 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
     sessions: session === null ? {} : { [remembered.review === undefined ? "fix" : "review"]: session },
     question: remembered.fix?.state === "question" ? remembered.fix.question ?? "" : null,
     instruction: remembered.instruction ?? null,
-    draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },
-    handled: remembered.isHandledAtHead ? { review: head } : {},
+    draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: draft.why ?? HELD_FOR_YOUR_EYES },
+    handled: { ...(remembered.isHandledAtHead ? { review: head } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: head }) },
+    landing: landingOf(remembered, head),
     mutedAt,
-    watch: remembered.watch ?? null,
   }
 }
 
@@ -105,7 +114,7 @@ export const pullsOf = (world: World): PullRequest[] => {
 export const rowsOf = (world: World): Row[] =>
   pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW)))
 
-const PRESS_LABEL: Record<NonNullable<Press>, string> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
+const PRESS_LABEL: Record<NonNullable<Press>, string> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", push: "Push", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
 
 const seenOf = (row: Row): Seen => ({
   number: row.number,
@@ -122,7 +131,7 @@ const seenOf = (row: Row): Seen => ({
   landsAfter: row.parent,
   alsoAsked: row.alsoAsked,
   isMuted: row.isMuted,
-  watch: row.watch,
+  landing: row.landing === null ? null : { land: row.landing.land, why: row.landing.why },
   refusal: row.actionError,
 })
 

@@ -80,6 +80,13 @@ describe("others' PRs file by what Brian owes them", () => {
 		expect(askedAgain).toMatchObject({ plate: "needsYou", press: "Review", headline: "asked you" });
 	});
 
+	test("a PR he requested changes on is a re-review due once the author pushes, the headline naming the head he asked at — GitHub shows no approval short while his change request stands; at that head still, it waits with the author", () => {
+		const pushedSince = seenPr(world({ number: 3510, changesRequestedBy: [ME], myReviewAt: OLDER, myVerdictAt: OLDER, head: "c".repeat(40) }), 3510);
+		expect(pushedSince).toMatchObject({ plate: "needsYou", press: "Review", headline: "re-review due · you requested changes at aaaaaaa · head moved", tone: "warn", headlineGate: "review" });
+		const stillThere = seenPr(world({ number: 3511, changesRequestedBy: [ME], myReviewAt: "c".repeat(40), myVerdictAt: "c".repeat(40), head: "c".repeat(40) }), 3511);
+		expect(stillThere).toMatchObject({ plate: "later", later: "with-author", headline: "reviewed at this head", press: null });
+	});
+
 	test("a PR Brian reviewed at this very head asks nothing more of him", () => {
 		const reviewed = seenPr(world({ number: 3500, myReviewAt: "c".repeat(40), head: "c".repeat(40), isApprovalShort: true }), 3500);
 		expect(reviewed).toMatchObject({ plate: "later", headline: "reviewed at this head" });
@@ -123,13 +130,34 @@ describe("a muted PR", () => {
 });
 
 describe("a review Tend drafted", () => {
-	test("waits under Needs you for Post, with its verdict and findings on the row", () => {
-		const drafted = seenPr(world({ number: 3462, remembered: { draft: { event: "APPROVE", findings: 2 } } }), 3462);
-		expect(drafted).toMatchObject({ plate: "needsYou", headline: "draft · approve · 2 findings", press: "Post" });
+	test("waits under Needs you for Post, the reviewer's reason for holding it on the row", () => {
+		const drafted = seenPr(world({ number: 3462, remembered: { draft: { event: "APPROVE", findings: 2, why: "first time reviewing this author" } } }), 3462);
+		expect(drafted).toMatchObject({ plate: "needsYou", headline: "Review ready · held: first time reviewing this author", tone: "warn", press: "Post", landing: { land: false, why: "first time reviewing this author" } });
 	});
 
 	test("a review still running is Working, with Stop on the row", () => {
 		expect(seenPr(world({ number: 3462, remembered: { review: { sessionId: "sess-1" } } }), 3462)).toMatchObject({ plate: "working", headline: "reviewing", press: "Stop" });
+	});
+});
+
+// The worker's word on landing is the row's, never a setting: `held:` lowercase after the state word, the reason after a landing until the head moves.
+describe("the worker's word on landing", () => {
+	test("a fix held for Brian needs him with Push, the reason on the row; pushed, it stands under Landed with its reason and no press", () => {
+		const held = seenPr(world(mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } })), 3260);
+		expect(held).toMatchObject({ plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", tone: "warn", press: "Push", landing: { land: false, why: "touches the deadline migration" } });
+		const pushed = seenPr(world(mine(3260, { ci: "running", remembered: { landing: { by: "fix", land: true, why: "one-line version bump, tests green" } } })), 3260);
+		expect(pushed).toMatchObject({ plate: "landed", headline: "Pushed · one-line version bump, tests green", tone: "ok", press: null });
+	});
+
+	test("a review posted at this head stands under Landed with its reason; an older head's landing says nothing", () => {
+		const reviewed = seenPr(world({ number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } }), 3462);
+		expect(reviewed).toMatchObject({ plate: "landed", headline: "Reviewed · one finding, already addressed", tone: "ok", press: null });
+		expect(page(world(asked3473, { number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding" } } })).landed).toEqual([3462]);
+	});
+
+	test("a held fix and a held review are the Inbox's", () => {
+		const inbox = inboxOf(world(mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches auth" } } }), { number: 3462, remembered: { draft: { event: "APPROVE", why: "first time" } } }));
+		expect(inbox.map((item) => [item.id, item.what])).toEqual([["pr:3260", "Fix ready · held: touches auth"], ["pr:3462", "Review ready · held: first time"]]);
 	});
 });
 
@@ -272,7 +300,7 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 	test("red with no worker on it: Needs you with Fix on the row; a worker on it: Working with Stop; Fixing on: Yours, the worker to come", () => {
 		expect(seenPr(world(red3075()), 3075)).toMatchObject({ plate: "needsYou", press: "Fix" });
 		expect(seenPr(world(red3075({ fix: { state: "running" } })), 3075)).toMatchObject({ plate: "working", headline: "fixing", press: "Stop" });
-		expect(seenPr({ switches: { fixing: "ask" }, prs: [red3075()] }, 3075)).toMatchObject({ plate: "yours", press: null });
+		expect(seenPr({ switches: { fixing: "on" }, prs: [red3075()] }, 3075)).toMatchObject({ plate: "yours", press: null });
 	});
 
 	test("a green, approved PR is Yours with Auto merge as its press; queued or armed, nothing to press", () => {

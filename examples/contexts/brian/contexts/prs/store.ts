@@ -4,7 +4,7 @@ import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } 
 import { lanes, postReview, rereviewBrief, settle, stackOrder, startReviewer, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { EMPTY_MEMORY, presses, remember, STATE, SWITCHES, underMode, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName, type Watch } from "./memory"
+import { EMPTY_MEMORY, presses, remember, STATE, SWITCHES, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isMine } from "./rules"
 import { rowOf, type Row } from "./view"
 
@@ -89,6 +89,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     lanes,
     switches: SWITCHES,
     state: STATE,
+    ledger: { context: "prs", subjectOf: (pr) => ({ id: `#${pr.gh.number}`, url: pr.gh.url, title: pr.gh.title }) },
     settle,
     handoff: wokenWhicheverLane,
     pace: {
@@ -102,7 +103,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const read = (): StoreState => ({ ...core.read(), prs: core.read().subjects, budget })
   const rows = (): Row[] => core.listed().map((pr) => rowOf(pr, io.settings.me, core.read().switches, io.now()))
-  const underReviewing = (pr: PullRequest): PullRequest => underMode(pr, core.read().switches.reviewing)
 
   const actions = {
     fix:       (n: number, words: string | null = null) => core.actions.press(n, "fix", words),
@@ -115,19 +115,16 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       return core.actions.mute(n, mine ? "*" : pr?.gh.head ?? "")
     },
     unmute:    core.actions.unmute,
-    watch:     (n: number, how: Watch) => core.actions.watch(n, how),
-    unwatch:   core.actions.unwatch,
     discard:   core.actions.discard,
     stop:      core.actions.stop,
+    // Push tells the fixer that held its work to push; it files `pushed` and the row lands.
+    push:      (n: number) => core.actions.tell(n, "fix", "Push it."),
     // A draft of a head that moved is never posted: the reviewer looks at the diff since, and the draft waits for its replacement.
     post:      async (n: number) => {
       const pr = core.subjectOf(n)
       const draft = core.memoryOf(n).draft
       if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
-      if (draft.head !== pr.gh.head) {
-        const reviewing = underReviewing(pr)
-        return core.write(n, remember(pr.memory, await startReviewer(reviewing, io, rereviewBrief(reviewing, draft), wokenWhicheverLane), "review"))
-      }
+      if (draft.head !== pr.gh.head) return core.write(n, remember(pr.memory, await startReviewer(pr, io, rereviewBrief(pr, draft), wokenWhicheverLane), "review"))
       await postReview(pr, draft, io)
       await core.write(n, presses.postDone(core.memoryOf(n), draft.head, "review"))
       core.quicken()

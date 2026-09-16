@@ -29,7 +29,7 @@ export type WorkflowProfile = Readonly<{
 		pr: { name: string; workspace: ManagedRepository };
 	};
 	state: {
-		contextId(name: "workers" | "prs" | "shells" | "backlog"): string;
+		contextId(name: "workers" | "prs" | "shells" | "backlog" | "retrospective"): string;
 		namespace(name: string): string;
 	};
 }>;

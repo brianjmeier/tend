@@ -1,7 +1,8 @@
 /**
  * What the context does on its own as time passes, and what a worker's
  * report leads to: which worker starts, whether a resting one is woken or
- * replaced, when a fix gives up, how far each mode lets a worker go, when
+ * replaced, when a fix gives up, what the worker's own word on landing
+ * leads to — a push or a held commit, a posted review or a draft — when
  * the review bot is nudged, what is cleaned up after a merge — and what Brian
  * sees at each step. Phrased over the world and the running context, never
  * over the code behind them.
@@ -9,6 +10,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type World, type WorldPull } from "./testing/world";
 
@@ -39,7 +41,7 @@ const row = (tend: Tend, number: number) => {
 
 describe("while GitHub refuses", () => {
 	test("a worker archived in the meantime is not woken: the lane delegates afresh, and the rest is on the page", async () => {
-		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(3075, { reviewBot: "reviewedHead" })] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3075, { reviewBot: "reviewedHead" })] });
 		await tend.tick();
 		expect(started(tend)).toMatchObject([{ pr: 3075, session: "sess-1" }]);
 		tend.githubRefusesFor(60);
@@ -54,7 +56,7 @@ describe("while GitHub refuses", () => {
 
 describe("while the daemon is still standing a worker up", () => {
 	test("a Refresh pressed meanwhile joins the tick under way: one worker, not two", async () => {
-		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(3075)] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3075)] });
 		let refreshed: Promise<void> = Promise.resolve();
 		tend.whileDaemonStarts(async () => {
 			refreshed = tend.refresh();
@@ -69,7 +71,7 @@ describe("while the daemon is still standing a worker up", () => {
 
 describe("a start the daemon refuses", () => {
 	test("is a failure at that head: the second refusal gives up, and a new head is asked afresh", async () => {
-		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(3075)] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3075)] });
 		tend.daemonRefusesStarts("The branch is not on the remote.");
 		await tend.tick();
 		expect(row(tend, 3075)).toMatchObject({ plate: "yours", refusal: expect.stringContaining("The branch is not on the remote.") });
@@ -183,7 +185,7 @@ describe("a pressed Fix", () => {
 	});
 
 	test("the relaunch needs no press when Fixing is on; the give-up still waits for him", async () => {
-		const tend = await standing({ switches: { fixing: "ask" }, prs: [red(3260)] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
 		await tend.tick();
 		tend.worker("sess-1", "resting");
 		await tend.tick();
@@ -231,19 +233,19 @@ describe("a pressed Fix", () => {
 		expect((await tend.remembered(3260)).instructions).toEqual(["rebase onto main and squash the fixups"]);
 		tend.github(3260, { ci: "failing" });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Brian says: rebase onto main and squash the fixups");
+		expect(started(tend)[0]!.goal).toContain("@brian says: rebase onto main and squash the fixups");
 	});
 
 	test("Brian's words ride every brief until the worker reports; a push by the worker clears them", async () => {
 		const tend = await standing({ prs: [red(3260)] });
 		await tend.press.fix(3260, "keep the migration in one commit");
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Brian says: keep the migration in one commit");
+		expect(started(tend)[0]!.goal).toContain("@brian says: keep the migration in one commit");
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.press.fix(3260);
 		await tend.tick();
-		expect(spoken(tend)[0]!.words).toContain("Brian says: keep the migration in one commit");
+		expect(spoken(tend)[0]!.words).toContain("@brian says: keep the migration in one commit");
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED });
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		await tend.tick();
@@ -255,29 +257,24 @@ describe("a pressed Fix", () => {
 		await tend.press.fix(3260, "keep the migration in one commit");
 		tend.github(3260, { head: PUSHED });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Brian says: keep the migration in one commit");
+		expect(started(tend)[0]!.goal).toContain("@brian says: keep the migration in one commit");
 	});
 
-	test("the brief says how far the worker may go: under Fixing auto it pushes; otherwise it holds a material change and asks before pushing", async () => {
-		const auto = await standing({ switches: { fixing: "auto" }, prs: [red(3260)] });
-		await auto.tick();
-		expect(started(auto)[0]!.goal).toContain("Push when done.");
-		expect(started(auto)[0]!.goal).not.toContain("asking whether to push");
-
-		const ask = await standing({ switches: { fixing: "ask" }, prs: [red(3260)] });
-		await ask.tick();
-		expect(started(ask)[0]!.goal).toContain("Commit without pushing and file `question` saying what you changed and asking whether to push");
+	test("the brief carries the landing judgment, switch on or pressed alike: the worker decides whether its fix lands or holds, never a setting", async () => {
+		const on = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
+		await on.tick();
+		expect(started(on)[0]!.goal).toContain(LANDING_JUDGMENT);
 
 		const pressed = await standing({ prs: [red(3260)] });
 		await pressed.press.fix(3260);
 		await pressed.tick();
-		expect(started(pressed)[0]!.goal).toContain("asking whether to push");
+		expect(started(pressed)[0]!.goal).toContain(LANDING_JUDGMENT);
 	});
 });
 
 describe("a fix worker's report", () => {
 	const reported = async (report: Parameters<Tend["reports"]["fix"]>[1], github: Partial<WorldPull> = {}) => {
-		const tend = await standing({ switches: { fixing: "ask" }, prs: [red(3260)] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
 		await tend.tick();
 		await tend.reports.fix("sess-1", report);
 		tend.worker("sess-1", "resting");
@@ -293,19 +290,68 @@ describe("a fix worker's report", () => {
 		await tend.press.answer(3260, "keep both");
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Brian says: keep both") }]);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("@brian says: keep both") }]);
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
 	});
 
-	test("a push: the worker rests, and nothing restarts at the head it pushed while CI decides", async () => {
-		const tend = await reported({ pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED }, { head: PUSHED, lastCommitBy: ME, ci: "running" });
+	test("a push: the worker rests, the row stands under Landed saying why it pushed, and nothing restarts at that head while CI decides", async () => {
+		const tend = await reported({ pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" }, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		expect(started(tend)).toHaveLength(1);
 		expect(spoken(tend)).toEqual([]);
-		expect(row(tend, 3260)).toMatchObject({ plate: "yours" });
-		tend.github(3260, { ci: "failing" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · one-line fix, tests green", tone: "ok", press: null, landing: { land: true, why: "one-line fix, tests green" } });
+		expect(tend.ledger).toMatchObject([{ context: "prs", lane: "fix", subject: { id: "#3260" }, stamp: PUSHED, land: true, why: "one-line fix, tests green", session: "sess-1" }]);
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
 		expect(spoken(tend)).toEqual([]);
+	});
+
+	test("a ledger that refuses the line never costs the landing: the push stands in memory and on the row, the tick goes on, and the row says what the ledger refused", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
+		await tend.tick();
+		tend.ledgerRefuses("EACCES: permission denied");
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" });
+		tend.worker("sess-1", "resting");
+		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
+		await tend.tick();
+		expect(tend.ledger).toEqual([]);
+		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · one-line fix, tests green", refusal: "Could not write #3260's landing to the ledger: EACCES: permission denied." });
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("CI turning red at the head the worker pushed is a fix owed once more: the worker is woken at that head; nothing to do there, its pushed word leaves the row, and nothing more starts while CI stays red", async () => {
+		const tend = await reported({ pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" }, { head: PUSHED, lastCommitBy: ME, ci: "running" });
+		tend.github(3260, { ci: "failing" });
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining(`Fix PR #3260 (brian/the-3260 → main) at head ${PUSHED.slice(0, 7)}`) }]);
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "fixing" });
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "already-fixed", summary: "the unit job is flaky" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ plate: "yours", headline: "failing", headlineGate: "ci", landing: null });
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(1);
+		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("a fix held: the row needs Brian with Push and the worker's reason; Push tells the worker to push, its push lands, and the reason leaves the row with the next head", async () => {
+		const tend = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", tone: "warn", press: "Push" });
+		expect(tend.ledger).toMatchObject([{ lane: "fix", land: false, why: "touches the deadline migration" }]);
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toEqual([]);
+		await tend.press.push(3260);
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Push it." }]);
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "pushed on Brian's word" });
+		tend.worker("sess-1", "resting");
+		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · pushed on Brian's word" });
+		tend.github(3260, { head: "f".repeat(40), lastCommitBy: ME, ci: "green" });
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ plate: "yours" });
 	});
 
 	test("nothing to do: the worker rests, and nothing restarts at that head; a new head starts it again", async () => {
@@ -320,16 +366,16 @@ describe("a fix worker's report", () => {
 	});
 });
 
-describe("Fixing ask or auto", () => {
+describe("Fixing on", () => {
 	test("every PR of his that owes a fix gets a worker, no press needed; one that owes nothing does not", async () => {
-		const tend = await standing({ switches: { fixing: "ask" }, prs: [red(1), mine(2), red(3, { hasConflicts: true })] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(1), mine(2), red(3, { hasConflicts: true })] });
 		await tend.tick();
 		expect(started(tend).map((event) => event.pr)).toEqual([1, 3]);
 		expect(row(tend, 2)).toMatchObject({ plate: "yours" });
 	});
 
 	test("within capacity: the next worker starts when one finishes", async () => {
-		const tend = await standing({ switches: { fixing: "ask" }, capacity: 1, prs: [red(1), red(2)] });
+		const tend = await standing({ switches: { fixing: "on" }, capacity: 1, prs: [red(1), red(2)] });
 		await tend.tick();
 		expect(started(tend).map((event) => event.pr)).toEqual([1]);
 		await tend.tick();
@@ -342,7 +388,7 @@ describe("Fixing ask or auto", () => {
 	});
 
 	test("a stack is fixed root first: the child waits while its parent owes a fix", async () => {
-		const tend = await standing({ switches: { fixing: "ask" }, prs: [red(1, { branch: "b/1", base: "main" }), red(2, { branch: "b/2", base: "b/1" })] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(1, { branch: "b/1", base: "main" }), red(2, { branch: "b/2", base: "b/1" })] });
 		await tend.tick();
 		expect(started(tend).map((event) => event.pr)).toEqual([1]);
 		expect(row(tend, 2)).toMatchObject({ plate: "yours", landsAfter: 1 });
@@ -362,12 +408,12 @@ describe("Fixing ask or auto", () => {
 	});
 });
 
-describe("Reviewing ask or auto", () => {
+describe("Reviewing on", () => {
 	const asked = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, ci: "green", requestedReviewers: [ME], ...over });
 	const short = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, ci: "green", isApprovalShort: true, ...over });
 
 	test("a reviewer starts for each PR that asks Brian or is short of an approval, CI green; the rows are Working", async () => {
-		const tend = await standing({ switches: { reviewing: "ask" }, prs: [asked(7), short(8)] });
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7), short(8)] });
 		await tend.tick();
 		expect(started(tend)).toMatchObject([
 			{ pr: 7, goal: expect.stringContaining("Review PR #7") },
@@ -377,7 +423,7 @@ describe("Reviewing ask or auto", () => {
 	});
 
 	test("not for a red CI, a draft, a muted PR, one already reviewed at this head, or one that wants nothing", async () => {
-		const tend = await standing({ switches: { reviewing: "ask" }, prs: [
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [
 			asked(1, { ci: "failing" }),
 			asked(2, { isDraft: true }),
 			asked(3, { remembered: { muted: "atHead" } }),
@@ -389,6 +435,19 @@ describe("Reviewing ask or auto", () => {
 		expect(started(tend).map((event) => event.pr)).toEqual([6]);
 	});
 
+	test("a PR Brian's reviewer requested changes on comes back for review when the author pushes — GitHub shows no approval short while a change request stands — and not while the head he asked at is still the head, nor for another reviewer's change request", async () => {
+		const OLDER = "a".repeat(40);
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [
+			{ number: 7, ci: "green", changesRequestedBy: [ME], myReviewAt: OLDER, myVerdictAt: OLDER },
+			{ number: 8, ci: "green", changesRequestedBy: [ME], myReviewAt: headOf(8), myVerdictAt: headOf(8) },
+			{ number: 9, ci: "green", changesRequestedBy: ["reviewer-beta"], myReviewAt: OLDER, myVerdictAt: OLDER },
+		] });
+		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "re-review due · you requested changes at aaaaaaa · head moved", press: "Review" });
+		expect(row(tend, 8)).toMatchObject({ plate: "later", headline: "reviewed at this head" });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 7, goal: expect.stringContaining("You reviewed aaaaaaa before") }]);
+	});
+
 	test("Reviewing off: nothing starts", async () => {
 		const tend = await standing({ prs: [asked(7), short(8)] });
 		await tend.tick();
@@ -396,42 +455,45 @@ describe("Reviewing ask or auto", () => {
 		expect(started(tend)).toEqual([]);
 	});
 
-	test("under auto the reviewer's verdict is posted at once, at the head it reviewed, even one it flagged for Brian", async () => {
-		const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7), asked(8)] });
+	test("a review the reviewer lands is posted at once, at the head it reviewed, and the row stands under Landed with its reason", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7), asked(8)] });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Your review is posted as filed.");
-		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE", head: "7deadbeef".padEnd(40, "0") });
-		await tend.reports.review("sess-2", { pr: 8, event: "REQUEST_CHANGES", needsBrian: true });
+		expect(started(tend)[0]!.goal).toContain(LANDING_JUDGMENT);
+		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE", head: "7deadbeef".padEnd(40, "0"), why: "one finding, already addressed" });
+		await tend.reports.review("sess-2", { pr: 8, event: "REQUEST_CHANGES", why: "the same kind of change request landed on this repo last week" });
 		tend.worker("sess-1", "resting");
 		tend.worker("sess-2", "resting");
 		await tend.tick();
 		expect(posted(tend)).toMatchObject([{ kind: "posted", pr: 7, head: "7deadbeef".padEnd(40, "0"), event: "APPROVE" }, { pr: 8, event: "REQUEST_CHANGES" }]);
 		expect((await tend.remembered(7)).draft).toBeNull();
+		expect(row(tend, 7)).toMatchObject({ plate: "landed", headline: "Reviewed · one finding, already addressed", tone: "ok" });
+		expect(tend.ledger.map((record) => [record.subject.id, record.lane, record.land])).toEqual([["#7", "review", true], ["#8", "review", true]]);
 	});
 
-	test("under ask every review waits for Post, including unflagged approvals", async () => {
-		const tend = await standing({ switches: { reviewing: "ask" }, prs: [asked(7), asked(8), asked(9)] });
+	test("a review the reviewer holds waits for Post under Needs you, the row saying why; Post posts it, Discard drops it", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7), asked(8), asked(9)] });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("`needsBrian: true`");
-		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE", needsBrian: true });
-		await tend.reports.review("sess-2", { pr: 8, event: "REQUEST_CHANGES", needsBrian: true });
-		await tend.reports.review("sess-3", { pr: 9, event: "APPROVE" });
+		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE", hold: true, why: "first time reviewing this author" });
+		await tend.reports.review("sess-2", { pr: 8, event: "REQUEST_CHANGES", hold: true, why: "it blocks a reviewer" });
+		await tend.reports.review("sess-3", { pr: 9, event: "APPROVE", hold: true });
 		tend.worker("sess-1", "resting");
 		tend.worker("sess-2", "resting");
 		tend.worker("sess-3", "resting");
 		await tend.tick();
 		expect(posted(tend)).toEqual([]);
 		expect(row(tend, 9)).toMatchObject({ plate: "needsYou", press: "Post" });
-		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "draft · approve · 0 findings", press: "Post" });
+		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "Review ready · held: first time reviewing this author", tone: "warn", press: "Post", landing: { land: false, why: "first time reviewing this author" } });
+		expect(tend.ledger.map((record) => [record.subject.id, record.land, record.why])).toEqual([["#7", false, "first time reviewing this author"], ["#8", false, "it blocks a reviewer"], ["#9", false, "held for your eyes"]]);
 		await tend.press.post(7);
 		expect(posted(tend)).toMatchObject([{ pr: 7, event: "APPROVE" }]);
+		expect(row(tend, 7).plate).not.toBe("needsYou");
 		await tend.press.discard(8);
 		expect((await tend.remembered(8)).draft).toBeNull();
 		expect(posted(tend)).toHaveLength(1);
 	});
 
 	test("a reviewer that files its verdict and rests while GitHub is still answering has not quit: one review posted, nothing woken", async () => {
-		const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 		await tend.tick();
 		tend.whileGitHubAnswers(async () => {
 			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
@@ -447,7 +509,7 @@ describe("Reviewing ask or auto", () => {
 
 	describe("an ADR is signed off by its owners, never by the reviewer", () => {
 		test("an approving verdict lands as a comment that says why, and the PR then waits under Needs you for Brian's own verdict until GitHub shows it — a reply of his in a thread is not one", async () => {
-			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7, { isAdr: true })] });
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7, { isAdr: true })] });
 			await tend.tick();
 			expect(started(tend)[0]!.goal).toContain("This is an ADR: never approve");
 			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
@@ -467,7 +529,7 @@ describe("Reviewing ask or auto", () => {
 		});
 
 		test("a verdict of comment with findings is posted as is, and the verdict is still Brian's to give", async () => {
-			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7, { isAdr: true })] });
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7, { isAdr: true })] });
 			await tend.tick();
 			await tend.reports.review("sess-1", { pr: 7, event: "COMMENT" });
 			tend.worker("sess-1", "resting");
@@ -480,7 +542,7 @@ describe("Reviewing ask or auto", () => {
 		});
 
 		test("changes it asks for are requested as such, and no sign-off is asked of Brian", async () => {
-			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7, { isAdr: true })] });
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7, { isAdr: true })] });
 			await tend.tick();
 			await tend.reports.review("sess-1", { pr: 7, event: "REQUEST_CHANGES" });
 			tend.worker("sess-1", "resting");
@@ -495,7 +557,7 @@ describe("Reviewing ask or auto", () => {
 
 	describe("agents share the reviewing by claim comments", () => {
 		test("a PR another agent claimed at this head is left to it, and the row says so; a claim older than a day is a dead agent's", async () => {
-			const tend = await standing({ switches: { reviewing: "ask" }, prs: [asked(7, { reviewClaim: { by: "alan", hoursAgo: 1 } })] });
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7, { reviewClaim: { by: "alan", hoursAgo: 1 } })] });
 			await tend.tick();
 			expect(started(tend)).toEqual([]);
 			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "asked you · @alan's agent is reviewing" });
@@ -505,7 +567,7 @@ describe("Reviewing ask or auto", () => {
 		});
 
 		test("a claim its agent closed, or one left at an older head, holds no one; a close by some other agent closes nothing", async () => {
-			const tend = await standing({ switches: { reviewing: "ask" }, prs: [
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [
 				asked(7, { reviewClaim: { by: "alan", isClosed: true } }),
 				asked(8, { reviewClaim: { by: "alan", atOlderHead: true } }),
 				asked(9, { reviewClaim: { by: "alan", closedBy: "someone-else" } }),
@@ -515,7 +577,7 @@ describe("Reviewing ask or auto", () => {
 		});
 
 		test("a start the daemon refuses withdraws the claim, and the retry claims afresh — never two claims standing", async () => {
-			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 			tend.daemonRefusesStarts("Capacity is spent.");
 			await tend.tick();
 			expect(commented(tend).map((event) => event.body.split("\n")[0])).toEqual([`<!-- tend:claim head=${headOf(7)} -->`, `<!-- tend:close head=${headOf(7)} -->`]);
@@ -528,7 +590,7 @@ describe("Reviewing ask or auto", () => {
 		});
 
 		test("a close comment GitHub refuses never costs a second review: the review stands posted, the claim is left to decay", async () => {
-			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 			await tend.tick();
 			tend.githubRefusesComments("secondary rate limit");
 			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
@@ -541,7 +603,7 @@ describe("Reviewing ask or auto", () => {
 		});
 
 		test("a review of ours claims the PR at its head before the worker starts, and the posted review closes the claim", async () => {
-			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 			await tend.tick();
 			expect(commented(tend).map((event) => event.pr)).toEqual([7]);
 			expect(commented(tend)[0]!.body).toContain(`<!-- tend:claim head=${headOf(7)} -->`);
@@ -555,7 +617,7 @@ describe("Reviewing ask or auto", () => {
 		});
 
 		test("our own standing claim neither holds us back nor is repeated; a day old, it is dead like anyone's and is made afresh", async () => {
-			const tend = await standing({ switches: { reviewing: "ask" }, prs: [asked(7, { reviewClaim: { by: ME, agent: "tend" } }), asked(8, { reviewClaim: { by: ME, agent: "tend", hoursAgo: 25 } })] });
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7, { reviewClaim: { by: ME, agent: "tend" } }), asked(8, { reviewClaim: { by: ME, agent: "tend", hoursAgo: 25 } })] });
 			await tend.tick();
 			expect(started(tend).map((event) => event.pr)).toEqual([7, 8]);
 			expect(commented(tend).map((event) => event.pr)).toEqual([8]);
@@ -570,13 +632,13 @@ describe("Reviewing ask or auto", () => {
 	});
 
 	test("an ADR is reviewed while its approval gate keeps CI red — the gate waits on sign-off, not on a fix", async () => {
-		const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7, { isAdr: true, ci: "failing", failingChecks: ["ADR Approval Gate"] })] });
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7, { isAdr: true, ci: "failing", failingChecks: ["ADR Approval Gate"] })] });
 		await tend.tick();
 		expect(started(tend)).toMatchObject([{ pr: 7 }]);
 	});
 
 	test("a reviewer's question waits under Needs you; the answer is sent to it", async () => {
-		const tend = await standing({ switches: { reviewing: "ask" }, prs: [asked(7)] });
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 		await tend.tick();
 		await tend.reports.question("sess-1", { pr: 7, question: "is the feature flag meant to ship on?" });
 		tend.worker("sess-1", "resting");
@@ -584,7 +646,7 @@ describe("Reviewing ask or auto", () => {
 		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "asks you · is the feature flag meant to ship on?", press: "Answer" });
 		await tend.press.answer(7, "yes, on");
 		await tend.tick();
-		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Brian says: yes, on") }]);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("@brian says: yes, on") }]);
 	});
 });
 
@@ -636,7 +698,7 @@ describe("between two reads of GitHub", () => {
 	const claimedByUs: Partial<WorldPull> = { reviewClaim: { by: ME, agent: "tend" } };
 
 	test("a worker that pushed is not sent back to the head it left: its PR waits for a read that began after the push", async () => {
-		const tend = await standing({ switches: { fixing: "ask" }, prs: [red(3260, { reviewBot: "reviewedHead" })] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260, { reviewBot: "reviewedHead" })] });
 		await tend.tick();
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED });
 		tend.worker("sess-1", "resting");
@@ -650,7 +712,7 @@ describe("between two reads of GitHub", () => {
 	});
 
 	test("a reviewer that quit is retried only once a read shows the claim it left, so a second claim is never posted", async () => {
-		const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 		await tend.tick();
 		expect(commented(tend).map((event) => event.body.split("\n")[0])).toEqual([`<!-- tend:claim head=${headOf(7)} -->`]);
 		tend.worker("sess-1", "resting");
@@ -673,7 +735,7 @@ describe("between two reads of GitHub", () => {
 	});
 
 	test("a press in the window stands pending behind the read, and starts once it lands", async () => {
-		const tend = await standing({ switches: { fixing: "ask" }, prs: [red(3260, { reviewBot: "reviewedHead" })] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260, { reviewBot: "reviewedHead" })] });
 		await tend.tick();
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED });
 		tend.worker("sess-1", "resting");
@@ -683,98 +745,6 @@ describe("between two reads of GitHub", () => {
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME });
 		await tend.tick();
 		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3260") }]);
-	});
-});
-
-// A watch is Brian's word on one PR: Tend keeps it moving on its own whatever the lane's switch, at the leash he chose, until Unwatch or the merge.
-describe("a PR Brian watches", () => {
-	const asked = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, ci: "green", requestedReviewers: [ME], ...over });
-
-	test("Watch & push with Fixing off: a fixer starts on its own and pushes; the head it pushed is its one shot, and the next red head wakes it again — the watch stands", async () => {
-		const tend = await standing({ prs: [red(1, { reviewBot: "reviewedHead" }), red(2, { reviewBot: "reviewedHead" })] });
-		await tend.press.watch(1, "auto");
-		await tend.tick();
-		expect(started(tend).map((event) => event.pr)).toEqual([1]);
-		expect(started(tend)[0]!.goal).toContain("Push when done.");
-		expect(row(tend, 1)).toMatchObject({ plate: "working", headline: "fixing · watching · pushes alone", watch: "auto" });
-		await tend.reports.fix("sess-1", { pr: 1, verdict: "fixed", pushed: PUSHED, head: PUSHED });
-		tend.worker("sess-1", "resting");
-		tend.github(1, { head: PUSHED, lastCommitBy: ME, ci: "running" });
-		await tend.tick();
-		expect(spoken(tend)).toEqual([]);
-		tend.github(1, { head: "f".repeat(40), lastCommitBy: ME, ci: "failing", failingChecks: ["unit"] });
-		await tend.tick();
-		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #1") }]);
-		expect((await tend.remembered(1)).watch).toBe("auto");
-	});
-
-	test("Watch with Fixing off: the fixer starts on its own but shows Brian first", async () => {
-		const tend = await standing({ prs: [red(1, { reviewBot: "reviewedHead" })] });
-		await tend.press.watch(1, "ask");
-		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Commit without pushing");
-		expect(row(tend, 1)).toMatchObject({ headline: "fixing · watching" });
-	});
-
-	test("Unwatch: the lane's switch decides again, and with Fixing off nothing starts at the next red head", async () => {
-		const tend = await standing({ prs: [red(1, { reviewBot: "reviewedHead", remembered: { watch: "auto" } })] });
-		await tend.press.unwatch(1);
-		await tend.tick();
-		expect(started(tend)).toEqual([]);
-		expect(row(tend, 1)).toMatchObject({ plate: "needsYou", press: "Fix", watch: null });
-	});
-
-	test("Watch & post on theirs with Reviewing off: the reviewer starts and posts alone, and a new head that asks again is reviewed again", async () => {
-		const tend = await standing({ reviewBot: "coderabbitai", prs: [asked(7)] });
-		await tend.press.watch(7, "auto");
-		await tend.tick();
-		expect(started(tend).map((event) => event.pr)).toEqual([7]);
-		expect(row(tend, 7)).toMatchObject({ headline: "reviewing · watching · posts alone" });
-		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		expect(posted(tend)).toMatchObject([{ pr: 7, event: "APPROVE" }]);
-		tend.github(7, { head: PUSHED, myReviewAt: headOf(7), requestedReviewers: [ME] });
-		await tend.tick();
-		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Review PR #7") }]);
-	});
-
-	test("Watch on theirs at the held leash: the review waits as a draft", async () => {
-		const tend = await standing({ prs: [asked(7, { remembered: { watch: "ask" } })] });
-		await tend.tick();
-		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		expect(posted(tend)).toEqual([]);
-		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Post" });
-	});
-
-	test("Watch lifts a mute: the PR is worked on again", async () => {
-		const tend = await standing({ prs: [red(1, { reviewBot: "reviewedHead", remembered: { muted: "atHead" } })] });
-		await tend.tick();
-		expect(row(tend, 1)).toMatchObject({ plate: "muted" });
-		await tend.press.watch(1, "auto");
-		await tend.tick();
-		expect(started(tend).map((event) => event.pr)).toEqual([1]);
-		expect(row(tend, 1)).toMatchObject({ isMuted: false });
-	});
-
-	test("Mute ends a watch: the muted PR is left alone, and no watch stands behind the mute", async () => {
-		const tend = await standing({ prs: [red(1, { reviewBot: "reviewedHead", remembered: { watch: "auto" } })] });
-		await tend.press.mute(1);
-		await tend.tick();
-		expect(started(tend)).toEqual([]);
-		expect(row(tend, 1)).toMatchObject({ plate: "muted", watch: null });
-		await tend.press.unmute(1);
-		await tend.tick();
-		expect(started(tend)).toEqual([]);
-	});
-
-	test("the watch outranks the switch both ways: a watched PR at ask asks under Fixing auto", async () => {
-		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(1, { reviewBot: "reviewedHead", remembered: { watch: "ask" } }), red(2, { reviewBot: "reviewedHead" })] });
-		await tend.tick();
-		expect(started(tend).find((event) => event.pr === 1)!.goal).toContain("Commit without pushing");
-		expect(started(tend).find((event) => event.pr === 2)!.goal).toContain("Push when done.");
 	});
 });
 

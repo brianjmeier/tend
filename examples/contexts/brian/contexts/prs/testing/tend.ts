@@ -11,6 +11,7 @@ import type { Io } from "../lanes"
 import { currentSession, type Report, type Session } from "../memory"
 import { GitHubRateLimited, makeStore } from "../store"
 import { seenRows } from "./board"
+import type { LedgerRecord } from "../lib/ledger"
 import { DEV, headOf, loginOf, NOW, type Happened, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -81,8 +82,10 @@ const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number
   ]
 }
 
-export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; head?: string; needsBrian?: boolean }
-export type FixReportInput = { pr: number; verdict?: "fixed" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string }
+/** `hold`: the reviewer holds the review for Brian; `why` its reason either way. */
+export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; head?: string; hold?: boolean; why?: string }
+/** `fixed` pushed; `ready` committed and held for Brian; `why` the reason either way. */
+export type FixReportInput = { pr: number; verdict?: "fixed" | "ready" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string; why?: string }
 
 const NAMESPACE_OF_ROLE = { fix: "prs-fixing", review: "prs-review" } as const
 const checkoutOf = (pr: number, session: NonNullable<WorldPull["remembered"]>["session"] & object): string => {
@@ -111,11 +114,13 @@ export const tendOf = async (world: World) => {
   let refusingUntil = 0
   let daemonRefusal: string | null = null
   let commentRefusal: string | null = null
+  let ledgerRefusal: string | null = null
   const lost = new Set<string>()
   const shelved = new Set<string>()
+  const ledger: LedgerRecord[] = []
 
   const memoriesText = JSON.stringify({
-    version: 2,
+    version: 3,
     switches: { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" },
     memories: Object.fromEntries(world.prs.flatMap((candidate) => {
       const remembered = candidate.remembered ?? {}
@@ -126,13 +131,16 @@ export const tendOf = async (world: World) => {
         const live: Session = { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs }
         if (session.state !== "archived") roster.set(session.id, live)
       }
-      /* Written as the version 2 file the installed app left behind — one `session` — so every test reads it through the migration. */
+      /* Written as the version 3 file the installed app left behind — one `session`, a `watch` — so every test reads it through the migration. */
       const memory = {
         session: session === undefined ? null : { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs },
-        draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },
+        draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: remembered.draft.why ?? "held for your eyes" },
+        landing: remembered.landing === undefined ? null : { ...remembered.landing, stamp: head },
+        handledAt: remembered.landing === undefined ? null : head,
+        handledBy: remembered.landing?.by ?? null,
         instruction: remembered.instruction ?? null,
         mutedAt: remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD,
-        watch: remembered.watch ?? null,
+        watch: null,
       }
       return [[String(candidate.number), memory]]
     })),
@@ -198,6 +206,10 @@ export const tendOf = async (world: World) => {
       },
     },
     reports: { take: async (session) => mailbox.get(session.id)?.shift() ?? null },
+    ledger: { append: async (record) => {
+      if (ledgerRefusal !== null) throw new Error(ledgerRefusal)
+      ledger.push(record)
+    } },
   }
 
   const store = makeStore(io)
@@ -209,6 +221,8 @@ export const tendOf = async (world: World) => {
 
   return {
     happened,
+    /** What the ledger holds: every landing and hold the workers decided, in order. */
+    ledger,
     tick: async () => {
       nowMs += 4 * MINUTE_MS
       await store.tick()
@@ -231,6 +245,8 @@ export const tendOf = async (world: World) => {
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     /** GitHub refuses every comment until told otherwise: a secondary rate limit on back-to-back content. */
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
+    /** The ledger refuses every line until told otherwise: a full disk, a state root nobody may write. */
+    ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
     /** The daemon no longer has this session at all, though the roster still lists it — it was killed after the roster was read. */
     daemonLoses: (session: string) => { lost.add(session) },
     /** The daemon moved this session to the archive after the roster was read. */
@@ -252,19 +268,19 @@ export const tendOf = async (world: World) => {
       answer: (pr: number, words: string) => store.actions.answer(pr, words),
       mute: (pr: number) => store.actions.mute(pr),
       unmute: (pr: number) => store.actions.unmute(pr),
-      watch: (pr: number, how: "ask" | "auto") => store.actions.watch(pr, how),
-      unwatch: (pr: number) => store.actions.unwatch(pr),
+      push: (pr: number) => store.actions.push(pr),
       autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
     reports: {
       question: async (session: string, report: { pr: number; question: string }) => { file(session, { kind: "question", question: report.question }) },
       review: async (session: string, report: ReviewReport) => {
-        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: [], needsBrian: report.needsBrian ?? false })
+        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: [], land: report.hold !== true, why: report.why ?? (report.hold === true ? "held for your eyes" : "one finding, already addressed") })
       },
       fix: async (session: string, report: FixReportInput) => {
         const verdict = report.verdict ?? "already-fixed"
-        if (verdict === "fixed") return file(session, { kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done" })
+        if (verdict === "fixed") return file(session, { kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done", why: report.why ?? "one-line fix, tests green" })
+        if (verdict === "ready") return file(session, { kind: "ready", summary: report.summary ?? "done", why: report.why ?? "touches ground the ask did not name" })
         if (verdict === "needs-brian") return file(session, { kind: "question", question: report.questions?.[0] ?? report.summary ?? "?" })
         if (verdict === "already-fixed") return file(session, { kind: "nothing", reason: report.summary ?? "nothing to do" })
         return file(session, { kind: "failed", reason: report.summary ?? verdict })
@@ -281,9 +297,8 @@ export const tendOf = async (world: World) => {
         checkout: session?.checkout ?? null,
         draft: memory?.draft == null ? null : { head: memory.draft.head, event: memory.draft.verdict },
         instructions: memory?.instruction == null ? [] : [memory.instruction],
-        isWatched: memory?.pressed === true || session !== null,
         isMuted: memory?.mutedAt != null,
-        watch: memory?.watch ?? null,
+        landing: memory?.landing == null ? null : { land: memory.landing.land, why: memory.landing.why },
       }
     },
     dispose: () => {},

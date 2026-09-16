@@ -9,7 +9,7 @@ import type { Priority, Status } from "../sources/contract"
 
 export type Plate = "now" | "next" | "later" | "notNow"
 export type Tone = "bad" | "warn" | "ok" | "none"
-export type Mode = "off" | "ask" | "auto"
+export type Mode = "off" | "on"
 
 /** `me` stands for Brian wherever an assignee is named. */
 export const ME = "me"
@@ -20,15 +20,16 @@ export type WorkerState = "running" | "resting"
 /** A comment on the ticket, as a person would say it. */
 export type Comment = { by: string; body: string; hoursAgo?: number }
 
-/** What Tend remembers about the ticket: the sessions per lane, whether it is specced, a drafted spec, a proposal waiting for Go, an ask to Brian, a mute. */
+/** What Tend remembers about the ticket: the sessions per lane, whether it is specced, a drafted spec, the worker's word on landing, an ask to Brian, a mute. */
 export type Remembered = {
   sessions?: { spec?: { id: string; state?: WorkerState }; start?: { id: string; state?: WorkerState } }
   specced?: boolean
   /** The ticket changed since the spec was posted. */
   changedSinceSpec?: boolean
-  /** A drafted spec waiting for Post. */
-  draft?: { body: string }
-  proposal?: "spec" | "build"
+  /** A drafted spec waiting for Post, and why the worker held it. */
+  draft?: { body: string; why?: string }
+  /** The worker's last word on landing at this text: the spec or the build landed, or held for Brian, and why. */
+  landing?: { by: "spec" | "start"; land: boolean; why: string }
   ask?: { id?: string; from?: string; question: string; kind?: "text" | "select" | "confirm"; options?: string[] }
   /** The builder sent it back with questions. */
   backToSpec?: string[]
