@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Tend",
-  "version": "0.0.1-alpha.36",
+  "version": "0.0.1-alpha.37",
   "identifier": "dev.michiadas.tend",
   "build": {
     "beforeDevCommand": {
@@ -42,7 +42,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIzRTlDQTgyMjFEQTAyQkMKUldTOEF0b2hnc3JwczliS2w5UmdsY3IrRDFFbFN4OWJSOUdXTFFQdUhDb2ExWHl3NUhsYTJYalMK",
       "endpoints": []
     }
   },

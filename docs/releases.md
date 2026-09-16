@@ -73,7 +73,7 @@ when the repository goes public.
 1. Generate the signing key once, on your own machine:
 
    ```sh
-   bun run tauri signer generate -w ~/.tauri/tend.key
+   bunx tauri signer generate -w ~/.tauri/tend.key
    ```
 
    Back up the private key and its password. Changing the key strands every
