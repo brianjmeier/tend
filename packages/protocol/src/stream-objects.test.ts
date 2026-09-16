@@ -219,6 +219,21 @@ describe("the budget's two admissions", () => {
     held()
     expect(budget.usedBytes).toBe(0)
   })
+  test("aborting the head hands the room on: the next waiter that fits is admitted at once", async () => {
+    const budget = createStreamObjectBudget(1000)
+    const held = budget.reserve(800)
+    const controller = new AbortController()
+    const big = budget.reserveOrWait(500, controller.signal).catch(error => error as Error)
+    const small = budget.reserveOrWait(100)
+    expect(budget.waitingCount).toBe(2)
+    controller.abort()
+    expect((await big as Error).name).toBe("AbortError")
+    expect(budget.waitingCount).toBe(0)
+    expect(budget.usedBytes).toBe(900)
+    ;(await small)()
+    held()
+    expect(budget.usedBytes).toBe(0)
+  })
   test("a stream's object waits out a full budget where a one-shot answer is refused", async () => {
     const budget = createStreamObjectBudget(20000)
     const value = { text: "x".repeat(10000) }

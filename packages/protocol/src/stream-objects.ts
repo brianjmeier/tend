@@ -34,8 +34,6 @@ export const createStreamObjectBudget = (maxBytes = STREAM_DECODE_MAX_BYTES): St
     used += bytes; let released = false
     return () => { if (!released) { released = true; used -= bytes; admitInArrivalOrder() } }
   }
-  /* The board snapshot is the largest object here, so best-fit would starve
-     exactly the stream this admission exists to keep alive. */
   const admitInArrivalOrder = () => {
     while (waiting.length > 0 && doesFit(waiting[0]!.bytes)) {
       const waiter = waiting.shift()!
@@ -60,6 +58,7 @@ export const createStreamObjectBudget = (maxBytes = STREAM_DECODE_MAX_BYTES): St
         const index = waiting.indexOf(waiter)
         if (index !== -1) waiting.splice(index, 1)
         waiter.refuse(aborted(signal))
+        admitInArrivalOrder()
       }
       signal?.addEventListener("abort", onAbort, { once: true })
       waiting.push(waiter)

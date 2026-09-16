@@ -1068,9 +1068,9 @@ test("a link that comes up speaks once, and a refused deploy stays silent", asyn
   const waits = controlledWait()
   let deployments = 0, linkUps = 0
   const client: DaemonChannelClient = {
-  openConversationStream: async () => {
-    throw new Error("no conversation stream in this fixture")
-  },
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: inertRpc,
     view: async () => "",
     readSnapshots: async ({ signal }) => {
