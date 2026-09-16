@@ -387,6 +387,9 @@ const draftedStackOf = (before: readonly Row[], now: readonly Row[]): StackSugge
 	const drafted = now.filter((row) => row.isMine && row.isDraft && wasDraft.get(row.number) === false);
 	return drafted.map((row) => ({ base: row.number, stacked: readyStackedOn(row.number, now) })).find((found) => found.stacked.length > 0) ?? null;
 };
+/** The offer stands while its base still reads draft: GitHub refusing the flip reverts the row, and the offer goes with it. */
+const stillDrafted = (offer: StackSuggestion | null, rows: readonly Row[]): StackSuggestion | null =>
+	offer !== null && rows.some((row) => row.number === offer.base && row.isDraft) ? offer : null;
 const stackedWord = (count: number): string => (count === 1 ? "the PR" : `the ${count} PRs`);
 
 const readAgeWord = (ms: number | null): string => {
@@ -408,7 +411,7 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 	useEffect(() => {
 		const found = draftedStackOf(drawnRows.current, pending.rows);
 		drawnRows.current = pending.rows;
-		if (found !== null) setSuggestion(found);
+		setSuggestion((held) => found ?? stillDrafted(held, pending.rows));
 	}, [pending.rows]);
 	const draftStack = (stack: StackSuggestion) => {
 		stack.stacked.forEach((number) => controls.run(controlKey("set-draft", String(number)), "set-draft", { pr: number, draft: true }));

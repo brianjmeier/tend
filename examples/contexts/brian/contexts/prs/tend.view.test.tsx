@@ -525,6 +525,14 @@ describe("drafting the base of a stack", () => {
 		expect(view.queryByRole("status")).toBeNull();
 	});
 
+	test("a refused draft flip withdraws the offer: GitHub says no, the base reads ready again, and Draft all is gone before it could draft the stack under a live base", async () => {
+		const view = pageOf(stackOf("acme/stack-refused"), async () => { throw new Error("GitHub said the PR is already queued"); });
+		fireEvent.click(draftSwitchOf(view, 3394));
+		expect(view.getByRole("status").textContent).toContain("stacked on #3394");
+		await waitFor(() => expect(view.queryByRole("status")).toBeNull());
+		expect(draftSwitchOf(view, 3394).getAttribute("aria-checked")).toBe("false");
+	});
+
 	test("drafting a PR at the top of the stack offers nothing: the other direction is common and has nothing to draft", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const view = pageOf(stackOf("acme/stack-leaf"), async (action, input) => { calls.push({ action, input }); return {}; });
