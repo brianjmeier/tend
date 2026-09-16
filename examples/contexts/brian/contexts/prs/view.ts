@@ -4,7 +4,7 @@ import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./fac
 import { fixLane, reviewLane } from "./lanes"
 import { currentSession, hasLandedAt, heldWordOf, isHeldAt, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
-import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isHandledAtHead, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, stops, waits, type Holds } from "./rules"
+import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, stops, waits, type Holds } from "./rules"
 
 /** `landed`: the worker's work landed at this head — a push, a posted review — and the row says its reason until the head moves. */
 export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
@@ -124,12 +124,10 @@ const gaveUpOnTheirs: Holds = (pr, me) => !isMine.holds(pr, me) && hasGivenUp(pr
 const isLeftToYou: Holds    = (pr, me) => isMine.holds(pr, me) && doesOweFix.holds(pr, me) && !pr.memory.pressed && pr.memory.mode === "off"
 const canLand: Holds        = (pr, me) => isMine.holds(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
 const isTheirsToReview: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.holds(pr, me) && isNotReviewedAtHead.holds(pr, me)
-// Our reviewer spoke on an ADR at this head; the verdict is Brian's to give, until GitHub shows his own at this head.
-const awaitsMyAdrSignOff: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.holds(pr, me) && pr.gh.isAdr && isHandledAtHead(pr) && pr.gh.myLastVerdictAt !== pr.gh.head
 const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isAsked(pr, me)
 const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && (pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr, me))
 const isApprovedWithoutMe: Holds = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && pr.gh.isApproved
-const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isCiGreenToReview.holds(pr, me) && isReviewWanted.holds(pr, me)
+const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isNotAdr.holds(pr, me) && isCiGreenToReview.holds(pr, me) && isReviewWanted.holds(pr, me)
 const isAnotherAgentsToVolunteerFor: Holds = (pr, me) => canVolunteer(pr, me) && isClaimedByAnother(pr, me)
 
 const LANE_OF = { fix: fixLane, review: reviewLane } as const
@@ -155,7 +153,6 @@ const rereviewHeadline = (pr: PullRequest, me: string) => {
 const claimFacts = (pr: PullRequest, me: string): string[] => (isClaimedByAnother(pr, me) ? [`@${pr.gh.reviewClaim!.by}'s agent is reviewing`] : [])
 const claimedHeadline = (pr: PullRequest, me: string) => claimFacts(pr, me).join()
 const askedHeadline = (pr: PullRequest, me: string) => ["asked you", ...claimFacts(pr, me)].join(" · ")
-const ADR_SIGN_OFF = "ADR sign-off · read it and give the verdict yourself"
 
 // A situation on Brian's own PR reads its Next — headline and tone alike — off the row's one `nextsOf` (simplify, 2026-09-13): `next` stands for both.
 type Situation = { holds: Holds; plate: Plate; press: Press; headline: ((pr: PullRequest, me: string) => string) | "next"; tone: Tone | "next"; gate?: GateId }
@@ -177,7 +174,6 @@ export const SITUATIONS: Situation[] = [
   { holds: hasFixLanded, plate: "landed",     press: null,        headline: (pr) => landedHeadline("Pushed", pr),                        tone: "ok" },
   { holds: canLand,      plate: "yours",      press: "autoMerge", headline: "next",                                                     tone: "next" },
   { holds: isMine.holds, plate: "yours",      press: null,        headline: "next",                                                     tone: "next" },
-  { holds: awaitsMyAdrSignOff, plate: "needsYou", press: null,     headline: () => ADR_SIGN_OFF,                                          tone: "warn", gate: "review" },
   { holds: hasReviewLanded, plate: "landed",  press: null,        headline: (pr) => landedHeadline("Reviewed", pr),                      tone: "ok" },
   { holds: isMutedForMe, plate: "later",      press: "unmute",    headline: () => "muted",                                               tone: "none" },
   { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: askedHeadline,                                               tone: "warn", gate: "review" },

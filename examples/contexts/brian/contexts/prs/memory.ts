@@ -7,7 +7,7 @@ export type { Landed, Mode, Session, Stamp } from "./lib/lanes/memory"
 export { currentSession, hasLandedAt, heldWordOf, isHeldAt, presses, refused, remember, wordOf } from "./lib/lanes/memory"
 export { underMode } from "./lib/lanes/lane"
 
-export type Verdict = "APPROVE" | "REQUEST_CHANGES" | "COMMENT"
+export type Verdict = "APPROVE" | "REQUEST_CHANGES"
 /** The reviewer's verdict with its word on landing: `land` posts it as filed, else it waits as a draft and `why` says what held it. */
 export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; why: string }
 /** A fix committed and not pushed: the fixer held it, and `why` says what for. Push tells it to push. */

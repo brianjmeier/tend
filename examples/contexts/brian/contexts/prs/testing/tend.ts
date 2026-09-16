@@ -107,7 +107,7 @@ const rereviewAsksOf = (pull: WorldPull, dev: string, now: number, myReviewedAt:
 }
 
 /** `hold`: the reviewer holds the review for Brian; `why` its reason either way. */
-export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; head?: string; hold?: boolean; why?: string }
+export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES"; head?: string; hold?: boolean; why?: string }
 /** `fixed` pushed; `ready` committed and held for Brian; `why` the reason either way. */
 export type FixReportInput = { pr: number; verdict?: "fixed" | "ready" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string; why?: string }
 

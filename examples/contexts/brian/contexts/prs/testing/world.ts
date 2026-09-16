@@ -93,7 +93,7 @@ export type Remembered = {
 	fix?: { state: FixState; reason?: string; question?: string; sessionId?: string };
 	review?: { sessionId?: string };
 	/** A review the reviewer held for Brian, and why. */
-	draft?: { event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; findings?: number; head?: string; why?: string };
+	draft?: { event: "APPROVE" | "REQUEST_CHANGES"; findings?: number; head?: string; why?: string };
 	hand?: string;
 	session?: Session;
 	instruction?: string;

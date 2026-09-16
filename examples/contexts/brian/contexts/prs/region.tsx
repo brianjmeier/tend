@@ -572,8 +572,8 @@ function AutoMergeSwitch({ row, controls }: { readonly row: Row; readonly contro
 	);
 }
 
-const VERDICT_TONE = { APPROVE: "green", REQUEST_CHANGES: "red", COMMENT: "neutral" } as const;
-const VERDICT_WORD = { APPROVE: "approve", REQUEST_CHANGES: "request changes", COMMENT: "comment" } as const;
+const VERDICT_TONE = { APPROVE: "green", REQUEST_CHANGES: "red" } as const;
+const VERDICT_WORD = { APPROVE: "approve", REQUEST_CHANGES: "request changes" } as const;
 
 /** The drafted review: the verdict, the body, the findings, Post and Discard. */
 function DraftCard({ row, controls }: { readonly row: Row; readonly controls: Controls }) {

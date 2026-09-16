@@ -91,12 +91,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     claimed by another agent · not reviewed at this head · not given up at this
     head · pressed or switch on → a claim comment on the PR, then a worker with
     `reviewBrief`.
-    An ADR is never approved by the reviewer: an approving verdict is posted
-    as a COMMENT whose first line says so, and the row then stands under
-    Needs you (`ADR sign-off · read it and give the verdict yourself`, in the
-    Inbox) until GitHub shows an approval or change request of Brian's at
-    that head — a reply of his in a thread is a review too, but no verdict;
-    a REQUEST_CHANGES is posted as such.
+    An ADR is never reviewed by the switch (`ADR gated`): asked, it stands
+    under Needs you for a Review press; unasked, under Later. A pressed
+    review of one gives its verdict like any other.
+    A verdict is APPROVE or REQUEST_CHANGES; a review is never a COMMENT.
   - **nudge**: caught up · mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).

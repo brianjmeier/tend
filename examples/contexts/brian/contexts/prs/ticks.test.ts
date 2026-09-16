@@ -507,51 +507,42 @@ describe("Reviewing on", () => {
 	});
 
 
-	describe("an ADR is signed off by its owners, never by the reviewer", () => {
-		test("an approving verdict lands as a comment that says why, and the PR then waits under Needs you for Brian's own verdict until GitHub shows it — a reply of his in a thread is not one", async () => {
+	describe("an ADR is never reviewed by the switch, only by a press — and a pressed review gives a verdict like any other", () => {
+		test("with reviewing on, an asked ADR starts no worker and posts no claim; it waits under Needs you for a Review press", async () => {
 			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7, { isAdr: true })] });
 			await tend.tick();
-			expect(started(tend)[0]!.goal).toContain("This is an ADR: never approve");
+			expect(started(tend)).toEqual([]);
+			expect(posted(tend)).toEqual([]);
+			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review" });
+		});
+
+		test("an ADR nobody asked me on is left under Later, saying why", async () => {
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [{ number: 7, ci: "green", isAdr: true, isApprovalShort: true }] });
+			await tend.tick();
+			expect(started(tend)).toEqual([]);
+			expect(row(tend, 7)).toMatchObject({ plate: "later", headline: "ADR gated" });
+		});
+
+		test("a pressed review of an ADR approves as filed", async () => {
+			const tend = await standing({ prs: [asked(7, { isAdr: true })] });
+			await tend.press.review(7);
+			await tend.tick();
+			expect(started(tend)).toMatchObject([{ pr: 7 }]);
+			expect(started(tend)[0]!.goal).not.toContain("ADR");
 			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
 			tend.worker("sess-1", "resting");
 			await tend.tick();
-			expect(posted(tend)).toMatchObject([{ pr: 7, event: "COMMENT" }]);
-			expect(posted(tend)[0]!.body).toContain("This is an ADR-gated PR, so this is not an approval.");
-			tend.github(7, { myReviewAt: headOf(7) });
-			await tend.tick();
-			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "ADR sign-off · read it and give the verdict yourself", headlineGate: "review", tone: "warn", press: null });
-			tend.github(7, { myVerdictAt: headOf(7) });
-			await tend.tick();
-			expect(row(tend, 7).plate).not.toBe("needsYou");
-			tend.github(7, { myReviewAt: headOf(7), myVerdictAt: headOf(7) });
-			await tend.tick();
-			expect(row(tend, 7).plate).not.toBe("needsYou");
+			expect(posted(tend)).toMatchObject([{ pr: 7, event: "APPROVE" }]);
 		});
 
-		test("a verdict of comment with findings is posted as is, and the verdict is still Brian's to give", async () => {
-			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7, { isAdr: true })] });
-			await tend.tick();
-			await tend.reports.review("sess-1", { pr: 7, event: "COMMENT" });
-			tend.worker("sess-1", "resting");
-			await tend.tick();
-			expect(posted(tend)).toMatchObject([{ pr: 7, event: "COMMENT" }]);
-			expect(posted(tend)[0]!.body).not.toContain("ADR-gated");
-			tend.github(7, { myReviewAt: headOf(7) });
-			await tend.tick();
-			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "ADR sign-off · read it and give the verdict yourself" });
-		});
-
-		test("changes it asks for are requested as such, and no sign-off is asked of Brian", async () => {
-			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7, { isAdr: true })] });
+		test("a pressed review of an ADR requests changes as filed", async () => {
+			const tend = await standing({ prs: [asked(7, { isAdr: true })] });
+			await tend.press.review(7);
 			await tend.tick();
 			await tend.reports.review("sess-1", { pr: 7, event: "REQUEST_CHANGES" });
 			tend.worker("sess-1", "resting");
 			await tend.tick();
 			expect(posted(tend)).toMatchObject([{ pr: 7, event: "REQUEST_CHANGES" }]);
-			expect(posted(tend)[0]!.body).not.toContain("ADR-gated");
-			tend.github(7, { myReviewAt: headOf(7), myVerdictAt: headOf(7) });
-			await tend.tick();
-			expect(row(tend, 7).plate).not.toBe("needsYou");
 		});
 	});
 
@@ -655,8 +646,9 @@ describe("Reviewing on", () => {
 		});
 	});
 
-	test("an ADR is reviewed while its approval gate keeps CI red — the gate waits on sign-off, not on a fix", async () => {
-		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7, { isAdr: true, ci: "failing", failingChecks: ["ADR Approval Gate"] })] });
+	test("a pressed ADR is reviewed while its approval gate keeps CI red — the gate waits on sign-off, not on a fix", async () => {
+		const tend = await standing({ prs: [asked(7, { isAdr: true, ci: "failing", failingChecks: ["ADR Approval Gate"] })] });
+		await tend.press.review(7);
 		await tend.tick();
 		expect(started(tend)).toMatchObject([{ pr: 7 }]);
 	});

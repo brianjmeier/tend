@@ -1,12 +1,12 @@
 // lanes.ts — a lane is a name, a switch, a list of rules and one way to start a worker; a worker's report settles as its own word on landing. Imports facts, memory, rules, lib/lanes, lib/landing-judgment.
 
 import { claimMarker, closeMarker, short, threadsAwaitingAuthor } from "./facts"
-import type { Head, GitHubFacts } from "./facts"
+import type { Head } from "./facts"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import type { Filed } from "./lib/lanes/store"
 import type { LaneName, Outcome, PullRequest, Report, Review, SwitchName, Verdict } from "./memory"
-import { doesOweFix, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isMerged, isMine, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted } from "./rules"
+import { doesOweFix, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted } from "./rules"
 
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: string; capacity: number; statePath: string }
 
@@ -45,7 +45,7 @@ const FIX_REPORT = [
 
 const REVIEW_REPORT = [
   FILE_THE_REPORT,
-  "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES | COMMENT), `summary` (the review body), `findings` (one line each), `land` and `why`;",
+  "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;",
   "- kind `question` with `question` when a material clarification prevents a verdict;",
   "- kind `failed` with `reason` when you could not finish.",
 ]
@@ -69,7 +69,6 @@ export const reviewBrief = (pr: PullRequest, me: string) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
   "Use the `review-pr` skill in Tend PR-context mode. Do not post to GitHub yourself; the PRs context posts.",
   pr.gh.myLastReviewAt !== null && `You reviewed ${short(pr.gh.myLastReviewAt)} before; review the diff since then.`,
-  pr.gh.isAdr && `- This is an ADR: never approve — its owners read and sign it off themselves. Request changes or comment; an approving verdict is posted as a comment saying so.`,
   LANDING_JUDGMENT,
   REVIEW_LANDING,
   ...REVIEW_REPORT,
@@ -105,14 +104,9 @@ export const startReviewer = async (pr: PullRequest, io: Io, brief: string, hand
   }
 }
 
-// An ADR is signed off by its owners, never by an agent: an approving review lands as a comment that says so, and the page then asks Brian to read it himself.
-const ADR_NOTE = "🤖 **This is an ADR-gated PR, so this is not an approval.** The reviewing agent never approves an ADR — its owners read and sign it off themselves. The agent found nothing further to change."
-export const verdictFor = (gh: GitHubFacts, review: Review): Verdict => (gh.isAdr && review.verdict === "APPROVE" ? "COMMENT" : review.verdict)
-const toPost = (gh: GitHubFacts, review: Review): Review =>
-  verdictFor(gh, review) === review.verdict ? review : { ...review, summary: `${ADR_NOTE}\n\n${review.summary}` }
 const closing = (review: Review): Review => ({ ...review, summary: lines([closeMarker(AGENT, review.head), review.summary]) })
 export const postReview = async (pr: PullRequest, review: Review, io: Io): Promise<void> => {
-  await io.github.post(pr.gh.number, closing(toPost(pr.gh, review)), review.head, verdictFor(pr.gh, review))
+  await io.github.post(pr.gh.number, closing(review), review.head, review.verdict)
 }
 
 // GitHub's reasons come first in every lane, the switch last: the row's headline is the leading refusal. A snapshot older than Tend's last act on the PR answers nothing yet.
@@ -132,7 +126,7 @@ export const reviewLane: Lane = {
   name: "review",
   switch: "reviewing",
   needsWorker: true,
-  rules: [...theirs, ...unclaimed, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
+  rules: [...theirs, ...unclaimed, isNotAdr, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
   work: (pr, io, handoff) => startReviewer(pr, io, reviewBrief(pr, io.settings.me), handoff),
 }
 

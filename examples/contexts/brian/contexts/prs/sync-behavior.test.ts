@@ -106,14 +106,14 @@ test("a prs.json from the three-stop rail reads ask and auto as on, drops the wa
     switches: { fixing: "ask", reviewing: "auto" },
     memories: {
       "7": { ...EMPTY_MEMORY, watch: "auto", wants: "review", mutedAt: "*", handled: { fix: "h1" } },
-      "8": { ...EMPTY_MEMORY, draft: { kind: "reviewed", head: headOf(8), summary: "one nit", verdict: "COMMENT", findings: ["the nit"] } },
+      "8": { ...EMPTY_MEMORY, draft: { kind: "reviewed", head: headOf(8), summary: "one nit", verdict: "REQUEST_CHANGES", findings: ["the nit"] } },
     },
   })))
   await store.load()
   expect(store.read().switches).toEqual({ fixing: "on", reviewing: "on" })
   expect(store.read().memories.get(7)).toEqual({ ...EMPTY_MEMORY, mutedAt: "*", handled: { fix: "h1" } })
   const held = store.read().memories.get(8)!
-  expect(held.draft).toEqual({ kind: "reviewed", head: headOf(8), summary: "one nit", verdict: "COMMENT", findings: ["the nit"], land: false, why: "" })
+  expect(held.draft).toEqual({ kind: "reviewed", head: headOf(8), summary: "one nit", verdict: "REQUEST_CHANGES", findings: ["the nit"], land: false, why: "" })
   expect(rowOf({ gh: factsOf({ number: 8 }, { prs: [] }), memory: held, parent: null }, DEV, store.read().switches, 100)).toMatchObject({ plate: "needsYou", press: "post", headline: "Review ready" })
   await store.actions.setSwitch("fixing", "off")
   expect(JSON.parse(onDisk.get("prs.json")!)).toMatchObject({ version: 4, switches: { fixing: "off", reviewing: "on" } })

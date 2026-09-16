@@ -369,12 +369,11 @@ describe("the rows the Inbox is told about", () => {
 		]);
 	});
 
-	test("an ADR our reviewer spoke on waits on Brian's own verdict: in the Inbox until GitHub shows one of his at this head — a reply in a thread is not one", () => {
-		const signOff = world({ number: 3445, isAdr: true, myReviewAt: headOf(3445), remembered: { isHandledAtHead: true } });
-		expect(seenPr(signOff, 3445)).toMatchObject({ plate: "needsYou", headline: "ADR sign-off · read it and give the verdict yourself", headlineGate: "review", press: null });
-		expect(inboxOf(signOff)).toMatchObject([{ id: "pr:3445", what: "ADR sign-off · read it and give the verdict yourself" }]);
-		const signed = world({ number: 3445, isAdr: true, myReviewAt: headOf(3445), myVerdictAt: headOf(3445), remembered: { isHandledAtHead: true } });
-		expect(inboxOf(signed)).toEqual([]);
+	test("an ADR is never a volunteer: unasked it waits under Later as ADR gated; asked, it stands under Needs you with Review to press", () => {
+		const unasked = world({ number: 3445, ci: "green", isAdr: true, isApprovalShort: true });
+		expect(seenPr(unasked, 3445)).toMatchObject({ plate: "later", headline: "ADR gated" });
+		const askedOf = world({ number: 3445, ci: "green", isAdr: true, requestedReviewers: [ME] });
+		expect(seenPr(askedOf, 3445)).toMatchObject({ plate: "needsYou", press: "Review" });
 	});
 
 	test("another agent's claim keeps the lane off a PR, not Brian's ask off his plate: the ask stays under Needs you naming the agent; a volunteer row waits under Later", () => {

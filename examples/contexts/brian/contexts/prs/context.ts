@@ -52,7 +52,7 @@ const reportInput = {
 	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed"], description: "pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why), question (only a person can decide), nothing (nothing to do at this head), failed." },
 	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed or reviewed. Required for pushed and reviewed." },
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
-	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES", "COMMENT"], optional: true, description: "Required for reviewed." },
+	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES"], optional: true, description: "Required for reviewed." },
 	findings: { type: "array", items: "string", optional: true, description: "One line per finding; [] when none. Reviewed only." },
 	land: { type: "boolean", optional: true, description: "Reviewed only: true posts the review as filed; false holds it as a draft for a person to post. Required for reviewed." },
 	why: { type: "string", optional: true, description: "One specific sentence on why the work landed or held — the fact, not the category. Required for pushed, ready and reviewed." },

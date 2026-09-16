@@ -50,14 +50,15 @@ describe("the review brief", () => {
 		expect(brief).not.toContain("needsBrian");
 	});
 
-	test("an ADR is never approved, and the person's words ride at the end under their login", () => {
+	test("the verdict is approve or request changes, never comment, and the person's words ride at the end under their login", () => {
 		const brief = reviewBrief(pull({ number: 7, requestedReviewers: [ME], isAdr: true }, "the deadline field is the risky part"), DEV);
-		expect(brief).toContain("This is an ADR: never approve");
+		expect(brief).toContain("`verdict` (APPROVE | REQUEST_CHANGES)");
+		expect(brief).not.toContain("COMMENT");
 		expect(brief.endsWith("\n@brian says: the deadline field is the risky part")).toBe(true);
 	});
 
 	test("a re-review after the head moved carries the judgment and the review's landing again, deciding afresh", () => {
-		const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "one finding", verdict: "COMMENT", findings: ["a finding"], land: false, why: "the first review on this repo" };
+		const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "one finding", verdict: "REQUEST_CHANGES", findings: ["a finding"], land: false, why: "the first review on this repo" };
 		const brief = rereviewBrief(pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) }), draft);
 		expect(brief).toContain("The head moved from aaaaaaa to bbbbbbb.");
 		expect(brief).toContain("deciding afresh whether it lands or holds");
@@ -69,6 +70,6 @@ describe("the review brief", () => {
 describe("no brief names a person", () => {
 	test("a fixer and a reviewer read 'a person' or the settings' login, never a name written into the brief", () => {
 		const pr = pull({ number: 7, requestedReviewers: [ME] }, "yes, on");
-		for (const brief of [fixBrief(pr, DEV), reviewBrief(pr, DEV), rereviewBrief(pr, { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "COMMENT", findings: [], land: false, why: "why" })]) expect(brief).not.toMatch(/Brian/);
+		for (const brief of [fixBrief(pr, DEV), reviewBrief(pr, DEV), rereviewBrief(pr, { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, why: "why" })]) expect(brief).not.toMatch(/Brian/);
 	});
 });
