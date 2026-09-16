@@ -612,14 +612,22 @@ const Label = ({
   )
 }
 
-const DOT_OF: Record<Glance["tone"], string> = {
+const DOT_OF: Record<Glance["tone"], string | null> = {
   running: "fill-green stroke-green",
   "needs-you": "fill-amber stroke-amber",
   settled: "fill-green stroke-green",
-  resting: "fill-transparent stroke-faint",
-  gone: "fill-transparent stroke-faint",
+  resting: null,
+  gone: null,
 }
 const GLANCE_TEXT = "fill-muted font-mono font-semibold stroke-none"
+
+/** The dot before a glance's word: drawn only when something is going on
+ *  (ledger 322) — a resting or gone session keeps the dot's room and draws nothing. */
+const GlanceDot = ({ tone, x, y, stroke }: { readonly tone: Glance["tone"]; readonly x: number; readonly y: number; readonly stroke: string }) => {
+  const look = DOT_OF[tone]
+  if (look === null) return null
+  return <circle className={`${look} ${stroke}`} cx={x} cy={y} r={GLANCE_DOT_R} />
+}
 
 /** The glance beneath a shape with no interior: a dot in the session's
  *  tone and one mono line, a press on which opens the session. */
@@ -654,7 +662,7 @@ const GlanceMark = ({
     >
       <title>{`Open ${glance.name}`}</title>
       <rect className="fill-transparent stroke-none" x={left - 2} y={y - LABEL_LINE_PX / 2} width={total + 4} height={LABEL_LINE_PX} />
-      <circle className={`${DOT_OF[glance.tone]} stroke-[1.25]`} cx={left + GLANCE_DOT_R} cy={y} r={GLANCE_DOT_R} />
+      <GlanceDot tone={glance.tone} x={left + GLANCE_DOT_R} y={y} stroke="stroke-[1.25]" />
       <text x={left + GLANCE_DOT_R * 2 + GLANCE_GAP} y={y} textAnchor="start" dominantBaseline="middle" className={GLANCE_TEXT} style={{ fontSize: 10.5 }}>
         {text}
       </text>
@@ -765,7 +773,7 @@ const LinkedCard = ({
         if (line.kind === "state") {
           return (
             <g key={index} data-card={line.kind}>
-              <circle className={`${DOT_OF[glance.tone]} stroke-[1.5]`} cx={left + GLANCE_DOT_R} cy={mid} r={GLANCE_DOT_R} />
+              <GlanceDot tone={glance.tone} x={left + GLANCE_DOT_R} y={mid} stroke="stroke-[1.5]" />
               <text x={left + GLANCE_DOT_R * 2 + GLANCE_GAP} y={mid} dominantBaseline="middle" className="fill-muted font-sans stroke-none" style={{ fontSize: line.px }}>
                 {line.text}
               </text>

@@ -452,8 +452,10 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 										className="min-w-0 flex-1"
 									/>
 									{open && carriesBars(nodes) ? (
-										<div className={cx(COLUMNS, "pointer-events-none absolute inset-x-0 bottom-0 h-7 items-center @max-[1100px]/prs:hidden")}>
-											<span className="col-start-5 inline-flex h-7 items-center @max-[1100px]/prs:hidden"><LandingLegend /></span>
+										<div className="pointer-events-none absolute inset-x-0 bottom-0 @max-[1100px]/prs:hidden">
+											<div className={cx(COLUMNS, "h-7 items-center")}>
+												<span className="col-start-5 inline-flex h-7 items-center"><LandingLegend /></span>
+											</div>
 										</div>
 									) : null}
 								</div>

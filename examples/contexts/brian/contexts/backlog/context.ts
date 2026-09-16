@@ -356,6 +356,11 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         input: idInput, access: "user",
         run: (tend, input: InferActionInput<typeof idInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.post(input.id)),
       },
+      keep: {
+        description: "Keep the spec as it stands: the ticket is specced at today's text, no worker starts.",
+        input: idInput, access: "user",
+        run: (tend, input: InferActionInput<typeof idInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.keep(input.id)),
+      },
       discard: {
         description: "Discard what waits on this ticket.",
         input: idInput, access: "user",

@@ -48,13 +48,14 @@ const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
 const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }]) => {
   const state = temp("tend-backlog-state-")
   process.env.XDG_STATE_HOME = state
+  let clock = NOW
   let listed = tickets.map(ticket)
   const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
   const profile = createWorkflowProfile()
   /* A spec session's checkout, named and never cloned: the spawn is what is proven. */
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
   const context = createBacklogContext(profile, { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
-    now: () => NOW,
+    now: () => clock,
     workers: { workspacesFor: () => workspaces },
     tickets: () => ({
       name: "Linear · THE",
@@ -62,7 +63,11 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       read: async (id) => listed.find((candidate) => candidate.id === id)!,
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
       facets: async () => ({ members: [{ id: "u-me", name: "Brian", isMe: true }, { id: "u-alan", name: "Alan", isMe: false }], projects: [{ id: "p1", name: "Deadlines" }], cycles: [{ number: 42, name: "Cycle 42", startsAt: "2026-09-08", endsAt: "2026-09-21", isCurrent: true, isNext: false, isPrevious: false }] }),
-      comment: async (id, body) => { happened.push({ kind: "commented", ticket: id, body }); return `c${happened.length}` },
+      comment: async (id, body) => {
+        happened.push({ kind: "commented", ticket: id, body })
+        listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${body}` } : candidate))
+        return `c${happened.length}`
+      },
       create: async () => "THE-100",
       update: async (id, patch) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
     }),
@@ -92,6 +97,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   return {
     context, kit, draws, mail, happened, invoke, loop, worker, state,
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
+    linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
+    pass: (minutes: number) => { clock += minutes * 60_000 },
     lastDraw: () => draws.at(-1)!,
   }
 }
@@ -100,7 +107,7 @@ test("who may call what: Brian's presses are his; every verb an agent uses — r
   const f = await fixture()
   const actions = f.context.actions ?? {}
   const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
-  expect(accessOf(["spec", "start", "open", "post", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer"])).toEqual(Array(14).fill("user"))
+  expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer"])).toEqual(Array(15).fill("user"))
   expect(Object.fromEntries(["read", "search", "comment", "create", "split", "update", "report", "ask"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", split: "all", update: "all", report: "all", ask: "all" })
   expect(Object.entries(actions).filter(([, action]) => action.title !== undefined).map(([name]) => name)).toEqual(["refresh"])
   expect(f.context.id).toBe("backlog")
@@ -218,4 +225,28 @@ test("the daemon's inbox lists every row that needs Brian as the row says it —
   await f.loop()
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Failed twice", state: "needs" })
   expect(f.lastDraw().inbox).toEqual([{ id: "ticket:THE-1", kind: "needs", title: "THE-1 Emit Deadline events", what: "Failed twice", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "THE-1" } }])
+})
+
+test("Spec stands is an action of the context: a ticket changed since its spec is specced at today's text on the press, no worker starts and no comment is written", async () => {
+  const f = await fixture()
+  await f.loop()
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket is one file" }, { kind: "agent", sessionId: spec.id })
+  f.kit.rest(spec.id)
+  f.pass(2)
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Specced · the ticket is one file", isSpecced: true, changedSinceSpec: false })
+  f.linearText("THE-1", "Ticket THE-1\n\nwhat about the API?")
+  f.pass(2)
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ headline: "Changed since spec", changedSinceSpec: true })
+  const before = { comments: f.happened.filter((event) => event.kind === "commented").length, sessions: f.kit.props().length }
+  await f.invoke("keep", { id: "THE-1" })
+  f.pass(2)
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Specced", isSpecced: true, changedSinceSpec: false })
+  expect(f.happened.filter((event) => event.kind === "commented")).toHaveLength(before.comments)
+  expect(f.kit.props()).toHaveLength(before.sessions)
 })

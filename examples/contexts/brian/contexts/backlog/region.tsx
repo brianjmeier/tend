@@ -196,9 +196,9 @@ const UrgentSquare = () => (
 );
 
 /** Linear's priority in Tend's tokens: Urgent an amber square with a bang; High, Medium and Low three grey bars with three, two and one filled; None three empty — spans, not a kit piece. */
-function PriorityMark({ priority, className }: { readonly priority: Priority; readonly className?: string }) {
+function PriorityMark({ priority }: { readonly priority: Priority }) {
 	return (
-		<span role="img" aria-label={`Priority · ${PRIORITY_WORD[priority]}`} title={PRIORITY_WORD[priority]} data-priority={priority} className={cx("inline-flex h-[12px] w-[13px] items-end gap-[2px]", className)}>
+		<span role="img" aria-label={`Priority · ${PRIORITY_WORD[priority]}`} title={PRIORITY_WORD[priority]} data-priority={priority} className="flex h-[12px] w-[13px] items-end gap-[2px]">
 			{priority === "urgent" ? <UrgentSquare /> : BAR_HEIGHTS.map((height, bar) => (
 				<span key={height} aria-hidden="true" className={cx("inline-block w-[3px] rounded-[1px]", bar < FILLED_BARS[priority] ? "bg-muted" : "bg-line-strong")} style={{ height }} />
 			))}
@@ -372,7 +372,7 @@ function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carryi
 			>
 				<span className={cx("flex items-center", NARROW.grip)}>{carrying === null ? null : <Grip {...carrying.carry.grip(carrying.zone, row.id, row.id)} />}</span>
 				<StateDot state={row.state} className={cx(NARROW.dot, dotClassOf(row.state))} />
-				<PriorityMark priority={row.priority} className={NARROW.mark} />
+				<span className={NARROW.mark}><PriorityMark priority={row.priority} /></span>
 				<span className={cx("font-mono text-fact text-faint", NARROW.id)} onClick={(event) => event.stopPropagation()}>
 					{row.url === null ? row.id : <ExternalLink href={row.url} label={`${row.id} in Linear`} className="font-mono text-fact">{row.id}</ExternalLink>}
 				</span>
@@ -381,8 +381,10 @@ function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carryi
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
 					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
 				</span>
-				<span data-refs="" className={cx("flex items-center gap-1", NARROW.refs)} onClick={(event) => event.stopPropagation()}>
-					{pr === null ? null : <RefChip reference={pr} onOpen={() => hands.openPr(row)} />}
+				<span className={NARROW.refs}>
+					<span data-refs="" className="flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
+						{pr === null ? null : <RefChip reference={pr} onOpen={() => hands.openPr(row)} />}
+					</span>
 				</span>
 				<span className={cx("truncate text-meta text-muted", NARROW.project)}>{row.project ?? ""}</span>
 				<span data-headline="" title={statusTitleOf(row)} className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.headline)}>

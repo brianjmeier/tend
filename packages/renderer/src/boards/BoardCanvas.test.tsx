@@ -408,6 +408,7 @@ describe("the Board", () => {
     )
     const lost = () => view.container.querySelector('[data-glance="lost"]')!
     expect(lost().getAttribute("data-tone")).toBe("running")
+    expect(lost().querySelector("circle")).not.toBeNull()
     /* The snapshot moves on without the reviewer: the canvas remembers its name. */
     view.rerender(
       <BoardCanvas
@@ -419,6 +420,8 @@ describe("the Board", () => {
     )
     expect(lost().getAttribute("data-tone")).toBe("gone")
     expect(lost().hasAttribute("data-gone")).toBe(true)
+    /* The dot draws only when something is going on (ledger 322): gone draws none. */
+    expect(lost().querySelector("circle")).toBeNull()
     /* A gone card is no door: no link role, no open glyph (ledger 185 a);
        its click only selects (h4). */
     expect(lost().getAttribute("role")).toBeNull()

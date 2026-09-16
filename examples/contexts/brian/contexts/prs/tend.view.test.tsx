@@ -303,7 +303,11 @@ describe("the Pull requests page", () => {
 		const cells = [...(legendOf(view, "needsYou")?.children ?? [])] as HTMLElement[];
 		expect(cells.map((cell) => cell.textContent)).toEqual(["CI", "Review", "Rebase", "Merge"]);
 		for (const cell of cells) expect(cell.className).toEqual(expect.stringContaining("w-10 text-center font-mono"));
-		expect(legendOf(view, "needsYou")?.parentElement?.className).toContain("@max-[1100px]/prs:hidden");
+		/* The element that hides the legend under 1100px lays nothing out itself — another
+		   context's plain `.grid` in the same layer would beat the container-scoped hidden. */
+		const hider = legendOf(view, "needsYou")?.closest('[class*="@max-[1100px]/prs:hidden"]') as HTMLElement;
+		expect(hider).not.toBeNull();
+		expect(hider.className.split(" ")).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(grid|flex|inline-flex|block|inline)$/)]));
 		expect(plateOf(view, "yours").querySelectorAll("[data-landing-legend]")).toHaveLength(1);
 		/* A folded plate has no bars on show, so no legend. */
 		fireEvent.click(headerOf(view, "yours"));
