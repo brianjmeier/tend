@@ -25,12 +25,13 @@ const TOOLS = "GitHub is read through `gh`, Linear through the `linear` CLI, Sla
 
 const REPORT_CONTRACT = "When you are done, file `actions.retrospective.report` once: `findings` (one per finding: `question` 1 to 7, `subject` the PR or ticket, `what`, `since`, `severity` low · medium · high), `edits` (one per criterion the cases say was called wrong: `criterion`, `current` the line quoted verbatim, `proposed`, `cases`), `facts` (what you wrote to shared memory: `tags`, `sentence`). Every list is present, empty when there were none. The report is your last word: file it, then stop."
 
-const date = (at: number): string => new Date(at).toISOString().slice(0, 10)
+/** The day a moment falls on, as the page prints it: `2026-09-14`. */
+export const dayWordOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
 const subjectOf = (record: LedgerRecord): string => (record.subject.url === NO_URL ? `${record.subject.id} ${record.subject.title}` : `${record.subject.id} ${record.subject.title} (${record.subject.url})`)
 
 /** One record, one line: the day, where and which lane, the subject, whether it landed or held, the reason, at what stamp. */
-export const ledgerLine = (record: LedgerRecord): string => `- ${date(record.at)} · ${record.context} · ${record.lane} · ${subjectOf(record)} · ${record.land ? "landed" : "held"} · ${record.why} · at ${record.stamp}`
+export const ledgerLine = (record: LedgerRecord): string => `- ${dayWordOf(record.at)} · ${record.context} · ${record.lane} · ${subjectOf(record)} · ${record.land ? "landed" : "held"} · ${record.why} · at ${record.stamp}`
 
 export type Window = { from: number; to: number }
 
@@ -52,7 +53,7 @@ const countWord = (n: number): string => {
 }
 
 const ledgerLines = (records: readonly LedgerRecord[], window: Window): string => [
-  `The ledger, ${date(window.from)} to ${date(window.to)} — ${countWord(records.length)}, nothing younger than a day:`,
+  `The ledger, ${dayWordOf(window.from)} to ${dayWordOf(window.to)} — ${countWord(records.length)}, nothing younger than a day:`,
   ...(records.length === 0 ? ["- none"] : records.map(ledgerLine)),
 ].join("\n")
 

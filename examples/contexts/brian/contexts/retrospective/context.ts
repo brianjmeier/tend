@@ -5,7 +5,7 @@
 
 import { defineContext, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend"
 
-import { retrospectiveBrief, windowOf, withinWindow } from "./brief"
+import { dayWordOf, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
 import { callerOf } from "./lib/caller"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-session"
@@ -68,13 +68,15 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
   }
   const draw = (tend: Tend<RetrospectiveDraw, WorkerCard>, standing: State, ctx: ContextProps, spawned: readonly string[] = []) => tend.draw(drawOf(standing, glancesOf(ctx, spawned), windowOf(now())))
 
-  const spawn = async (tend: RetrospectiveTend, ctx: ContextProps, goal: string) => {
+  /** The worker is named for its window the moment it starts — no reconcile ever runs here to name it later, so the spawn-time `worker:<slot>` would stand for the session's life. */
+  const spawn = async (tend: RetrospectiveTend, ctx: ContextProps, goal: string, window: Window) => {
     const worker = await delegation.delegate(tend, workerContext(ctx), {
       role: "background",
       goal,
       origin: { kind: "context", contextId, goal: goal.split("\n")[0] ?? goal },
       workspace: { mode: "isolated", repository: settings.workspaceRepo },
     })
+    await tend.sessions.rename(worker.sessionId, { displayName: `Retrospective · ${dayWordOf(window.to)}` })
     return { id: worker.sessionId }
   }
 
@@ -85,7 +87,7 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     const records = withinWindow(await readRecords(window.from), window)
     const brief = retrospectiveBrief(records, window, settings)
     const pending = unreportedRun(standing)
-    const provided = await findOrCreateSession(tend.sessions, pending?.session ?? null, () => spawn(tend, ctx, brief))
+    const provided = await findOrCreateSession(tend.sessions, pending?.session ?? null, () => spawn(tend, ctx, brief, window))
     if (pending !== null && provided.how !== "created") {
       await tellAgain(tend, ctx, provided, brief)
       return { run: pending.id, spawned: [], records: records.length, words: "The retrospective already on the run was told to run again." }

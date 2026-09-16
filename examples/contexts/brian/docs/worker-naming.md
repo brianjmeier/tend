@@ -69,6 +69,12 @@ revision ≥ 2 (a prompt and an answer); a failed or empty naming attempt retrie
 at +40 revisions and +6 items. A successful name is generated once, within the
 first settled turn, and remains a stable locator.
 
+**D6 — a context that never reconciles names its worker itself.** The namer
+runs only from `reconcile`; a context whose loop only draws (the Retrospective)
+would leave `worker:<slot> · <goal>` standing for the session's life. Such a
+context renames its worker the moment `delegate` returns, from what it already
+knows — `Retrospective · <the window's last day>` — with no model call.
+
 ## Open for Brian
 
 - Should `prs` review lanes and `toolwrights` adopt the namer too? (D2 makes

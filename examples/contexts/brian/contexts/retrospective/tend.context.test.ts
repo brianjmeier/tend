@@ -113,6 +113,12 @@ test("Run spawns one worker whose brief carries the four records in the window, 
   expect(f.lastDraw().window).toEqual({ from: "2026-09-08T10:00:00.000Z", to: "2026-09-14T10:00:00.000Z" })
 })
 
+test("a retrospective worker is named for its window the moment it starts: the sidebar reads `Retrospective · <the window's last day>`, never the spawn-time worker id", async () => {
+  const f = await fixture()
+  await f.invoke("run", {})
+  expect(f.kit.props().map((session) => session.displayName)).toEqual(["Retrospective · 2026-09-14"])
+})
+
 test("a second Run while the worker's turn runs prompts the same worker again and starts no second run; the loop draws and starts nothing", async () => {
   const f = await fixture()
   await f.invoke("run", {})
