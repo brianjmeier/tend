@@ -165,6 +165,44 @@ const neverVerbs = {
 const field = (view: ReturnType<typeof render>) => view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
 const ready = (view: ReturnType<typeof render>) => waitFor(() => expect(view.getByRole("button", { name: "Kimi K3" })).toBeDefined())
 
+describe("dropping files on the conversation", () => {
+  const dragged = (files: readonly File[]) => ({ dataTransfer: { types: ["Files"], files, dropEffect: "none" } })
+  const surfaceOf = (view: ReturnType<typeof render>) => view.container.querySelector("[data-session-surface]") as HTMLElement
+
+  test("stands a drop target while files are over it, through the children the pointer crosses, and folds it when they leave", async () => {
+    const { view } = mount({ status: "idle", messages: [] })
+    await ready(view)
+    expect(view.queryByText("Drop to attach")).toBeNull()
+    fireEvent.dragEnter(surfaceOf(view), dragged([]))
+    expect(view.getByText("Drop to attach")).toBeDefined()
+    fireEvent.dragEnter(field(view), dragged([]))
+    fireEvent.dragLeave(surfaceOf(view), dragged([]))
+    expect(view.getByText("Drop to attach")).toBeDefined()
+    fireEvent.dragLeave(field(view), dragged([]))
+    expect(view.queryByText("Drop to attach")).toBeNull()
+  })
+
+  test("a drop attaches the files to the next prompt and folds the target", async () => {
+    const attachment = { type: "file" as const, machine: "dev-brian", id: "dropped", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3 }
+    const { view, spoken } = mount({ status: "idle", messages: [] }, { machineFiles: { upload: async () => attachment, discard: async () => {} } })
+    await ready(view)
+    fireEvent.dragEnter(surfaceOf(view), dragged([]))
+    fireEvent.drop(field(view), dragged([new File(["abc"], "notes.txt", { type: "text/plain" })]))
+    expect(view.queryByText("Drop to attach")).toBeNull()
+    await view.findByText("notes.txt · 1kb")
+    fireEvent.input(field(view), { target: { value: "read this" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "read this", attachments: [attachment] }]))
+  })
+
+  test("dragging something that is not a file stands no target", async () => {
+    const { view } = mount({ status: "idle", messages: [] })
+    await ready(view)
+    fireEvent.dragEnter(surfaceOf(view), { dataTransfer: { types: ["text/plain"], files: [] } })
+    expect(view.queryByText("Drop to attach")).toBeNull()
+  })
+})
+
 describe("the composer", () => {
   test("an unconfirmed send stays beside its recovery action while a newer draft stays editable", async () => {
     const delivery = Promise.withResolvers<void>()

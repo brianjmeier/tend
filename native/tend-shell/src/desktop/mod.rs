@@ -741,7 +741,8 @@ async fn native_open_detached_window(
         tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(url.into()))
             .title(title)
             .position(x, y)
-            .inner_size(width.max(480.0), height.max(360.0));
+            .inner_size(width.max(480.0), height.max(360.0))
+            .disable_drag_drop_handler();
     #[cfg(target_os = "macos")]
     {
         /* The lights sit where the main window's do (tauri.conf.json);
