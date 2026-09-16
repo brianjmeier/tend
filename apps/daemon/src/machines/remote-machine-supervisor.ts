@@ -65,6 +65,10 @@ export const createRemoteMachineSupervisor = (options: {
    *  `exhausted`; the redial itself never stops. */
   readonly graceMs?: number
   readonly report?: Report
+  /** The link came up. A sibling loop that backed off while the peer was
+   *  down may start its next pass now instead of sitting out the rest of
+   *  a pause it earned against a machine that has since answered. */
+  readonly onLinkUp?: () => void
 }): RemoteMachineSupervisor => {
   const now = options.now ?? Date.now
   const graceMs = options.graceMs ?? RECONNECT_GRACE_MS
@@ -243,6 +247,7 @@ export const createRemoteMachineSupervisor = (options: {
     parked = undefined
     failedOpens = 0
     backoff.reset()
+    options.onLinkUp?.()
     yield* deliver({ client: deployed.right })
   })
 

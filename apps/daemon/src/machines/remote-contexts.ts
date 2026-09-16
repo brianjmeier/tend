@@ -483,6 +483,8 @@ export const createRemoteContextCoordinator = (options: {
     milliseconds: number,
     signal?: AbortSignal,
   ) => Promise<void>
+  /** A machine's link came up; passed to every supervisor this coordinator owns. */
+  readonly onLinkUp?: () => void
 }): RemoteContextCoordinator => {
   const contexts = new Map<string, HostedContext>()
   const machines = new Map<
@@ -656,6 +658,7 @@ export const createRemoteContextCoordinator = (options: {
         },
       },
       snapshots,
+      ...(options.onLinkUp === undefined ? {} : { onLinkUp: options.onLinkUp }),
       prepareSnapshot: async (client, snapshot, signal) => {
         for (const context of snapshot.contexts) {
           if (context.view === null) continue

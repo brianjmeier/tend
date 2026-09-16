@@ -1063,3 +1063,43 @@ test("a deployment that finds no daemon says daemon-not-running", async () => {
   expect(snapshots.connectionState()).toEqual({ kind: "daemon-not-running" })
   await supervisor.stop()
 })
+
+test("a link that comes up speaks once, and a refused deploy stays silent", async () => {
+  const waits = controlledWait()
+  let deployments = 0, linkUps = 0
+  const client: DaemonChannelClient = {
+  openConversationStream: async () => {
+    throw new Error("no conversation stream in this fixture")
+  },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async ({ signal }) => {
+      await new Promise<void>((resolve) =>
+        signal?.addEventListener("abort", () => resolve(), { once: true }),
+      )
+    },
+  }
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
+      id: machineId,
+      deployDaemon: async () => {
+        deployments += 1
+        if (deployments === 1) throw unavailable()
+        return client
+      },
+    },
+    snapshots: createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian"),
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+    onLinkUp: () => { linkUps += 1 },
+  })
+
+  await supervisor.connect()
+  expect(deployments).toBe(1)
+  expect(linkUps).toBe(0)
+  await waitFor(() => waits.waits.length === 1)
+  await expect(supervisor.connect()).resolves.toBe(client)
+  expect(deployments).toBe(2)
+  expect(linkUps).toBe(1)
+  await supervisor.stop()
+})
