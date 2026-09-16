@@ -305,6 +305,20 @@ describe("a fix worker's report", () => {
 		expect(spoken(tend)).toEqual([]);
 	});
 
+	test("a ledger that refuses the line never costs the landing: the push stands in memory and on the row, the tick goes on, and the row says what the ledger refused", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
+		await tend.tick();
+		tend.ledgerRefuses("EACCES: permission denied");
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" });
+		tend.worker("sess-1", "resting");
+		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
+		await tend.tick();
+		expect(tend.ledger).toEqual([]);
+		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · one-line fix, tests green", refusal: "Could not write #3260's landing to the ledger: EACCES: permission denied." });
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+	});
+
 	test("CI turning red at the head the worker pushed is a fix owed once more: the worker is woken at that head; nothing to do there, its pushed word leaves the row, and nothing more starts while CI stays red", async () => {
 		const tend = await reported({ pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" }, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		tend.github(3260, { ci: "failing" });

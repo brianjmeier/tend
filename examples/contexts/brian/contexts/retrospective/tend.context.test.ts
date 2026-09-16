@@ -62,18 +62,22 @@ const fixture = async () => {
   const kit = conversationTestKit()
   const draws: RetrospectiveDraw[] = []
   const mail: { id: string; body: string }[] = []
+  /* The daemon's archive, which the kit has no word for: an archived lane is off the board until restored. */
+  const archived = new Set<string>()
+  const onBoard = () => kit.props().filter((session) => !archived.has(session.id))
   const tend = {
     draw: async (draw: RetrospectiveDraw) => { draws.push(draw) },
     manage: () => ({ retire: async () => {} }),
     sessions: {
       ...kit.sessions,
       send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) },
-      restore: async (id: string) => { kit.get(id) },
-      await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
+      restore: async (id: string) => { kit.get(id); archived.delete(id) },
+      await: async ({ session }: { session: { id: string } }) => (onBoard().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
   } as unknown as Tend<RetrospectiveDraw, WorkerCard>
   const machine = "brian@dev.internal"
-  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "retrospective", title: "Retrospective", sessions: kit.props().map((session) => ({ ...session, machine })), caller })
+  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "retrospective", title: "Retrospective", sessions: onBoard().map((session) => ({ ...session, machine })), caller })
+  const archive = (id: string) => { kit.rest(id); archived.add(id) }
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
     const action = context.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
@@ -81,7 +85,7 @@ const fixture = async () => {
   }
   const loop = () => context.loop!.run(tend, ctx({ kind: "user" }))
   const worker = () => kit.props().find((session) => session.displayName.includes("Retrospective"))!
-  return { context, kit, draws, mail, invoke, loop, worker, state, make, tend, ctx, lastDraw: () => draws.at(-1)! }
+  return { context, kit, draws, mail, invoke, loop, worker, archive, state, make, tend, ctx, lastDraw: () => draws.at(-1)! }
 }
 
 test("Run is a person's press and report the worker's; Run is the one titled verb; the context stands on the profile's machine", async () => {
@@ -109,20 +113,42 @@ test("Run spawns one worker whose brief carries the four records in the window, 
   expect(f.lastDraw().window).toEqual({ from: "2026-09-08T10:00:00.000Z", to: "2026-09-14T10:00:00.000Z" })
 })
 
-test("a second Run while the worker is on it tells the same worker again and starts no second run; the loop draws and starts nothing", async () => {
+test("a second Run while the worker's turn runs prompts the same worker again and starts no second run; the loop draws and starts nothing", async () => {
   const f = await fixture()
   await f.invoke("run", {})
   const first = f.worker().id
+  expect(f.kit.get(first).glance.status).toBe("running")
   expect(await f.invoke("run", {})).toMatchObject({ words: "The retrospective already on the run was told to run again." })
   expect(f.kit.props()).toHaveLength(1)
-  expect(f.mail).toHaveLength(1)
-  expect(f.mail[0]).toMatchObject({ id: first })
-  expect(f.mail[0]!.body).toContain("Read the ledger for the last seven days")
+  expect(f.mail).toEqual([])
+  expect(f.kit.get(first).prompts).toHaveLength(2)
+  expect(f.kit.get(first).prompts[1]).toMatchObject({ mode: "followUp", message: expect.stringContaining("Read the ledger for the last seven days") })
   expect(f.lastDraw().runs).toHaveLength(1)
   const drawn = f.draws.length
   await f.loop()
   expect(f.draws).toHaveLength(drawn + 1)
   expect(f.kit.props()).toHaveLength(1)
+})
+
+test("a second Run on a worker that rests without having reported mails it the brief and revives it; one back from the archive is revived the same way", async () => {
+  const f = await fixture()
+  await f.invoke("run", {})
+  const first = f.worker().id
+  f.kit.rest(first)
+  expect(await f.invoke("run", {})).toMatchObject({ words: "The retrospective already on the run was told to run again." })
+  expect(f.kit.props()).toHaveLength(1)
+  expect(f.mail).toMatchObject([{ id: first, body: expect.stringContaining("Read the ledger for the last seven days") }])
+  expect(f.kit.get(first)).toMatchObject({ alive: true, revives: 1 })
+  expect(f.kit.get(first).prompts).toHaveLength(1)
+  f.archive(first)
+  await f.loop()
+  expect(f.lastDraw().runs[0]).toMatchObject({ state: "gone" })
+  expect(await f.invoke("run", {})).toMatchObject({ words: "The retrospective already on the run was told to run again." })
+  expect(f.mail).toHaveLength(2)
+  expect(f.kit.get(first)).toMatchObject({ alive: true, revives: 2 })
+  expect(f.lastDraw().runs).toHaveLength(1)
+  await f.loop()
+  expect(f.lastDraw().runs[0]).toMatchObject({ state: "working" })
 })
 
 test("the worker's report is filed and drawn — the findings, the edits, the facts — a person's is refused, a report missing a field is refused by name, and a session that is on no run is refused", async () => {

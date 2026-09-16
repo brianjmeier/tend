@@ -8,10 +8,11 @@ import { defineContext, type ActionProps, type ContextProps, type InferActionInp
 import { retrospectiveBrief, windowOf, withinWindow } from "./brief"
 import { callerOf } from "./lib/caller"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
-import { findOrCreateSession } from "./lib/find-or-create-session"
+import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-session"
 import { readLedger, type LedgerRecord } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
+import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation"
 import type { WorkerCard, WorkerTend } from "./lib/worker-delegation"
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import { decodeState, EMPTY_STATE, encodeState, runOfSession, STATE, unreportedRun, type Run, type State } from "./memory"
@@ -31,6 +32,7 @@ export type RetrospectiveSeams = {
 }
 
 const LEDGERS = ["prs", "backlog"] as const
+const WORKING: ReadonlySet<string> = new Set(["running", "compacting", "waiting"])
 
 const runIdOf = (at: number): string => `run-${new Date(at).toISOString()}`
 
@@ -42,6 +44,14 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
   const workerContext = (ctx: ContextProps) => ({ sessions: ctx.sessions.map((session) => ({ id: session.id, displayName: session.displayName, alive: session.alive, ...(session.conversation === undefined ? {} : { conversation: session.conversation }) })) })
   /** The board as the activation saw it — and the session a press spawned since, which the activation's list cannot know yet. */
   const glancesOf = (ctx: ContextProps, spawned: readonly string[]): SessionGlance[] => [...ctx.sessions.map((session) => ({ id: session.id, alive: session.alive })), ...spawned.map((id) => ({ id, alive: true }))]
+  /** The worker's turn is under way, in conversation truth: running, compacting or blocked on a dialog. */
+  const isWorking = (ctx: ContextProps, id: string): boolean =>
+    ctx.sessions.some((session) => session.id === id && session.alive && (session.conversation === undefined || WORKING.has(session.conversation.status)))
+  /** The brief again to the worker already on the run: prompted while its turn runs; mailed and revived when it rests or came back from the archive — the same seam prs and the Backlog speak through. */
+  const tellAgain = (tend: RetrospectiveTend, ctx: ContextProps, provided: ProvidedSession, brief: string): Promise<void> =>
+    provided.how === "found" && isWorking(ctx, provided.id)
+      ? promptSessionContinuation(tend.sessions, { id: provided.id, message: brief, revive: false })
+      : sendSessionContinuation(tend.sessions, { id: provided.id, body: brief, revive: true })
 
   let state: State | null = null
   const load = async (): Promise<State> => {
@@ -77,7 +87,7 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     const pending = unreportedRun(standing)
     const provided = await findOrCreateSession(tend.sessions, pending?.session ?? null, () => spawn(tend, ctx, brief))
     if (pending !== null && provided.how !== "created") {
-      await tend.sessions.send({ id: provided.id, body: brief })
+      await tellAgain(tend, ctx, provided, brief)
       return { run: pending.id, spawned: [], records: records.length, words: "The retrospective already on the run was told to run again." }
     }
     const at = now()

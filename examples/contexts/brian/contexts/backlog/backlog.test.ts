@@ -642,13 +642,19 @@ describe("what is remembered", () => {
     await expect(makeStore(tend.io).load()).rejects.toThrow("backlog.json is version 4; this build reads 3")
   })
 
-  test("a backlog.json from the three-stop rail reads its switches as on or off and drops the proposal that waited for Go", async () => {
-    const tend = await standing([{ id: "THE-1" }])
-    tend.onDisk(JSON.stringify({ version: 2, switches: { speccing: "ask", starting: "off" }, memories: { "THE-1": { sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], acted: {}, actedAt: 0, failedAt: null, retriedAt: null, mutedAt: null, watch: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off", wants: "spec" } } }))
+  test("a backlog.json from the three-stop rail reads its switches as on or off, drops the proposal that waited for Go, and reads a spec that waited for Post as held with no reason — the row says Spec ready alone", async () => {
+    const tend = await standing([{ id: "THE-1" }, { id: "THE-2" }])
+    const resting = { sessions: {}, question: null, instruction: null, handled: {}, refs: [], acted: {}, actedAt: 0, failedAt: null, retriedAt: null, mutedAt: null, watch: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" }
+    tend.onDisk(JSON.stringify({ version: 2, switches: { speccing: "ask", starting: "off" }, memories: {
+      "THE-1": { ...resting, draft: null, wants: "spec" },
+      "THE-2": { ...resting, draft: { kind: "spec", body: "the spec", by: "spec" }, wants: null },
+    } }))
     const again = makeStore(tend.io)
     await again.load()
     await again.refresh()
     expect(again.read().switches).toEqual({ speccing: "on", starting: "off" })
     expect(again.rows().find((row) => row.id === "THE-1")).toMatchObject({ headline: "No spec", press: "spec", landing: null })
+    expect(again.memoryOf("THE-2").draft).toEqual({ kind: "spec", body: "the spec", by: "spec", land: false, why: "" })
+    expect(again.rows().find((row) => row.id === "THE-2")).toMatchObject({ headline: "Spec ready", press: "post", landing: null })
   })
 })

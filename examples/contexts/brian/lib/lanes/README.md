@@ -70,7 +70,10 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   sends words to the worker a lane holds the subject with (Push it · Open
   the pull request), whoever owns the session. Every outcome that carries a
   `landing` is appended to the ledger (`spec.ledger`: the context's name
-  and the subject as a record names it) before it folds into the memory.
+  and the subject as a record names it) once it has folded into the memory
+  and been written; a line the ledger refuses is said on the subject's row
+  (`actionError`) and costs nothing else. A waiting draft an older file
+  spelled is brought to today's shape by `state.draftOf`.
   The store's `io` is the context's with its source's writes wrapped: every
   one stamps the act on its subject. A `Source` says how to read, build,
   key, stamp and ghost a subject; a `Pace` lets a priced source stretch the

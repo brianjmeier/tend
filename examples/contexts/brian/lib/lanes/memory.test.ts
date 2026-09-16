@@ -60,6 +60,14 @@ describe("a file from the three-stop rail", () => {
     expect(memories.get(1)).toEqual({ ...emptyMemory(), mutedAt: "h1", handled: { fix: "h1" } })
     expect(decodeState<null, "fixing" | "reviewing", number, Lane>(v3({ fixing: "off" }, {}), SPEC).switches).toEqual({ fixing: "off", reviewing: "off" })
   })
+
+  test("a waiting draft is brought to today's shape by the spec's `draftOf`; one that says nothing about it reads as written", () => {
+    const memories = { "1": { ...emptyMemory(), draft: { body: "the review" } }, "2": { ...emptyMemory(), draft: null } }
+    const brought = decodeState<{ body: string; why: string }, "fixing", number, Lane>(v3({}, memories), { ...SPEC, switches: ["fixing"] as const, draftOf: (draft) => ({ why: "", ...(draft as { body: string }) }) }).memories
+    expect(brought.get(1)!.draft).toEqual({ body: "the review", why: "" })
+    expect(brought.get(2)!.draft).toBeNull()
+    expect(decodeState<{ body: string }, "fixing", number, Lane>(v3({}, memories), { ...SPEC, switches: ["fixing"] as const }).memories.get(1)!.draft).toEqual({ body: "the review" })
+  })
 })
 
 describe("today's file", () => {

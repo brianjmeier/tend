@@ -114,6 +114,7 @@ export const tendOf = async (world: World) => {
   let refusingUntil = 0
   let daemonRefusal: string | null = null
   let commentRefusal: string | null = null
+  let ledgerRefusal: string | null = null
   const lost = new Set<string>()
   const shelved = new Set<string>()
   const ledger: LedgerRecord[] = []
@@ -205,7 +206,10 @@ export const tendOf = async (world: World) => {
       },
     },
     reports: { take: async (session) => mailbox.get(session.id)?.shift() ?? null },
-    ledger: { append: async (record) => { ledger.push(record) } },
+    ledger: { append: async (record) => {
+      if (ledgerRefusal !== null) throw new Error(ledgerRefusal)
+      ledger.push(record)
+    } },
   }
 
   const store = makeStore(io)
@@ -241,6 +245,8 @@ export const tendOf = async (world: World) => {
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     /** GitHub refuses every comment until told otherwise: a secondary rate limit on back-to-back content. */
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
+    /** The ledger refuses every line until told otherwise: a full disk, a state root nobody may write. */
+    ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
     /** The daemon no longer has this session at all, though the roster still lists it — it was killed after the roster was read. */
     daemonLoses: (session: string) => { lost.add(session) },
     /** The daemon moved this session to the archive after the roster was read. */

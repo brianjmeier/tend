@@ -49,7 +49,7 @@ export type StoreSpec<F, S extends Remembered<D, L>, D, L extends string, W exte
   pace?: Partial<Pace>
   lanes: Lane<S, D, Io, W, L>[]
   switches: readonly W[]
-  state: { name: string; version: number; keyOf: (key: string) => K; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L> }
+  state: { name: string; version: number; keyOf: (key: string) => K; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L>; draftOf?: (draft: unknown) => D }
   /** The ledger's name for this context, and the subject as a record names it. */
   ledger: { context: string; subjectOf: (subject: S) => LedgerSubject }
   /** What a worker's report leads to. */
@@ -108,17 +108,20 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   const io: Io = typeof spec.io === "function" ? spec.io(acting) : spec.io
   /** An act Tend was told of rather than made — a worker's push — is stamped off its outcome; one Tend made was stamped at the boundary. */
   const didAct = (outcome: Outcome<D, L>) => outcome.kind === "handled" && outcome.acted === true
-  /** A report that says whether its work landed or held goes into the ledger, whatever lane filed it: the retrospective reads the reason a week later. */
+  const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+  /** A report that says whether its work landed or held goes into the ledger, whatever lane filed it: the retrospective reads the reason a week later. The ledger is written after the memory and never in its way: a line it refuses is said on the subject's row, and the outcome stands. */
   const recordLanding = async (key: K, outcome: Outcome<D, L>, lane: L) => {
     const landing = landingOf(outcome)
     const subject = subjectOf(key)
     if (landing === null || subject === undefined) return
-    await io.ledger.append({ at: io.now(), context: spec.ledger.context, lane, subject: spec.ledger.subjectOf(subject), stamp: landing.stamp, land: landing.land, why: landing.why, session: landing.session.id })
+    try { await io.ledger.append({ at: io.now(), context: spec.ledger.context, lane, subject: spec.ledger.subjectOf(subject), stamp: landing.stamp, land: landing.land, why: landing.why, session: landing.session.id }) }
+    catch (error) { await write(key, { ...memoryOf(key), actionError: `Could not write ${source.label(key)}'s ${landing.land ? "landing" : "hold"} to the ledger: ${messageOf(error)}.` }) }
   }
-  const remembered = async (key: K, outcome: Outcome<D, L>, lane: L): Promise<Memory<D, L>> => {
-    await recordLanding(key, outcome, lane)
+  /** The outcome folded into the memory as it stands and written, then its landing into the ledger. */
+  const remembered = async (key: K, outcome: Outcome<D, L>, lane: L) => {
     const memory = remember(memoryOf(key), outcome, lane)
-    return didAct(outcome) ? withAct(memory) : memory
+    await write(key, didAct(outcome) ? withAct(memory) : memory)
+    await recordLanding(key, outcome, lane)
   }
 
   /** The source's facts about one subject, changed by a press the source will confirm on the next read. */
@@ -222,7 +225,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     const standing = subjectOf(key)
     if (standing === undefined) return
     const outcome = await spec.settle(standing, report, { lane, session }, io)
-    await write(key, await remembered(key, outcome, lane))
+    await remembered(key, outcome, lane)
   }
   const settleReports = async () => {
     for (const subject of state.subjects) {
@@ -281,12 +284,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
       const key = source.keyOf(subject)
       try {
         const outcome = await lane.work(subject, io, handoff)
-        await write(key, await remembered(key, outcome, lane.name))
+        await remembered(key, outcome, lane.name)
         beforePress.delete(key)
       } catch (error) {
         // One subject's refusal is that subject's to show; the lane goes on to the others, and the board stays up.
         const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
-        await write(key, refused(previous, source.stampOf(subject), `${couldNotStart(lane, key, error instanceof Error ? error.message : String(error))}. Try again.`))
+        await write(key, refused(previous, source.stampOf(subject), `${couldNotStart(lane, key, messageOf(error))}. Try again.`))
         beforePress.delete(key)
       }
     }))

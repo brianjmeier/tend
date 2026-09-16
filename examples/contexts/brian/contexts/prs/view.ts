@@ -2,7 +2,7 @@
 
 import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./facts"
 import { fixLane, reviewLane } from "./lanes"
-import { currentSession, hasLandedAt, isHeldAt, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches } from "./memory"
+import { currentSession, hasLandedAt, heldWordOf, isHeldAt, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
 import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isHandledAtHead, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, stops, waits, type Holds } from "./rules"
 
@@ -139,8 +139,8 @@ const waitsOf = (pr: PullRequest, me: string): string[] => {
 }
 const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
 
-/** The worker's reason after the state word, never a setting: `Fix ready · held: touches the deadline migration`, `Pushed · one-line bump, tests green`. */
-const heldHeadline = (word: string, pr: PullRequest) => `${word} · held: ${wordOf(pr.memory).why}`
+/** The worker's reason after the state word, never a setting: `Fix ready · held: touches the deadline migration`, `Pushed · one-line bump, tests green`. A draft from before reasons were kept is `Review ready` alone. */
+const heldHeadline = (word: string, pr: PullRequest) => heldWordOf(word, wordOf(pr.memory))
 const landedHeadline = (word: string, pr: PullRequest) => `${word} · ${wordOf(pr.memory).why}`
 const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
 const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")

@@ -1,10 +1,10 @@
 // memory.ts — what only Tend knows about a PR: the shared memory over a drafted review, stamped by the head. Imports facts, lib/lanes.
 
 import type { GitHubFacts, Head } from "./facts"
-import { emptyMemory, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
+import { emptyMemory, NO_WORD, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
 
 export type { Landed, Mode, Session, Stamp } from "./lib/lanes/memory"
-export { currentSession, hasLandedAt, isHeldAt, presses, refused, remember, wordOf } from "./lib/lanes/memory"
+export { currentSession, hasLandedAt, heldWordOf, isHeldAt, presses, refused, remember, wordOf } from "./lib/lanes/memory"
 export { underMode } from "./lib/lanes/lane"
 
 export type Verdict = "APPROVE" | "REQUEST_CHANGES" | "COMMENT"
@@ -33,5 +33,8 @@ export const SWITCHES: readonly SwitchName[] = ["fixing", "reviewing"]
 export type Switches = LaneSwitches<SwitchName>
 
 export const LANES: readonly LaneName[] = ["fix", "review", "nudge", "cleanup"]
-/** Version 4 is the two-stop rail: a version 3 file's `ask` and `auto` read as `on`, and its `watch` and `wants` are dropped with the features. Version 3 keeps a session and a stamp per lane; a version 2 file's one session is filed under the lane that handled or was pressed for it (else `fix`), a stamp no lane claims under every lane, and its `nudgedAt` under the nudge lane. */
-export const STATE = { name: "prs.json", version: 4, keyOf: Number, legacyLanes: LANES, legacyStamps: { nudgedAt: "nudge" } as const }
+/** A drafted review as an older file spelled it, before the reviewer said whether it lands and why: held, with no reason kept. */
+const reviewOf = (draft: unknown): Review => ({ ...NO_WORD, ...(draft as Review) })
+
+/** Version 4 is the two-stop rail: a version 3 file's `ask` and `auto` read as `on`, its `watch` and `wants` are dropped with the features, and a drafted review of its reads as held with no reason. Version 3 keeps a session and a stamp per lane; a version 2 file's one session is filed under the lane that handled or was pressed for it (else `fix`), a stamp no lane claims under every lane, and its `nudgedAt` under the nudge lane. */
+export const STATE = { name: "prs.json", version: 4, keyOf: Number, legacyLanes: LANES, legacyStamps: { nudgedAt: "nudge" } as const, draftOf: reviewOf }

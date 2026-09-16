@@ -150,6 +150,8 @@ export const isHandledFor = <D, L extends string>(memory: Memory<D, L>, lane: L)
 /** The worker's word as the row reads it; a memory from before words were kept says nothing. */
 export const NO_WORD: Landing = { land: false, why: "" }
 export const wordOf = <D, L extends string>(memory: Memory<D, L>): Landing => memory.landing ?? NO_WORD
+/** The row's held clause: the state word, and the reason after it where the worker gave one — `Fix ready · held: touches the deadline migration`; a word from before reasons were kept is the state word alone. */
+export const heldWordOf = (word: string, landing: Pick<Landing, "why">): string => (landing.why === NO_WORD.why ? word : `${word} · held: ${landing.why}`)
 /** The lane's worker landed its work at this stamp: the row says so, with the reason, until the stamp moves. */
 export const hasLandedAt = <D, L extends string>(memory: Memory<D, L>, stamp: Stamp, lane: L) => memory.landing !== null && memory.landing.land && memory.landing.by === lane && memory.landing.stamp === stamp
 /** The lane's worker holds its work at this stamp for a person's eyes: Push, Post or Open lets it go. */
@@ -197,15 +199,18 @@ const foldLegacy = <D, L extends string>(raw: LegacyMemory<L> & Partial<Memory<D
   return { ...known<D, L>(rest), sessions, handled, acted }
 }
 
-export type StateSpec<W extends string, K extends Key, L extends string = string> = { name: string; version: number; keyOf: (key: string) => K; switches: readonly W[]; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L> }
+/** `draftOf`: a waiting draft as an older file spelled it, brought to today's shape — a review or a proposal from before the worker said why. */
+export type StateSpec<W extends string, K extends Key, L extends string = string, D = unknown> = { name: string; version: number; keyOf: (key: string) => K; switches: readonly W[]; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L>; draftOf?: (draft: unknown) => D }
 
 // An older file's switches are read as modes (a `true`, `ask` or `auto` from before the two-stop rail is `on`) and its memories folded per lane, the fields of gone features dropped; a newer file is refused rather than misread.
-export const decodeState = <D, W extends string, K extends Key, L extends string = string>(text: string, spec: StateSpec<W, K, L>): { memories: Map<K, Memory<D, L>>; switches: Switches<W> } => {
+export const decodeState = <D, W extends string, K extends Key, L extends string = string>(text: string, spec: StateSpec<W, K, L, D>): { memories: Map<K, Memory<D, L>>; switches: Switches<W> } => {
   const raw = JSON.parse(text) as PersistedState<D, W>
   if (raw.version > spec.version) throw new Error(`${spec.name} is version ${raw.version}; this build reads ${spec.version}`)
   const lanes = spec.legacyLanes ?? []
   const stamps = spec.legacyStamps ?? {}
-  const memoryOf = (memory: object): Memory<D, L> => (isLegacy(memory, stamps) ? foldLegacy<D, L>(memory as LegacyMemory<L> & Partial<Memory<D, L>> & Record<string, unknown>, lanes, stamps) : known<D, L>(memory as Record<string, unknown>))
+  const draftOf = spec.draftOf ?? ((draft: unknown) => draft as D)
+  const withDraft = (memory: Memory<D, L>): Memory<D, L> => (memory.draft === null ? memory : { ...memory, draft: draftOf(memory.draft) })
+  const memoryOf = (memory: object): Memory<D, L> => withDraft(isLegacy(memory, stamps) ? foldLegacy<D, L>(memory as LegacyMemory<L> & Partial<Memory<D, L>> & Record<string, unknown>, lanes, stamps) : known<D, L>(memory as Record<string, unknown>))
   return {
     memories: new Map(Object.entries(raw.memories).map(([key, memory]) => [spec.keyOf(key), memoryOf(memory)])),
     switches: Object.fromEntries(spec.switches.map((name) => [name, modeOf(raw.switches?.[name])])) as Switches<W>,
