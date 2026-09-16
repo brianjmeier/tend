@@ -103,7 +103,7 @@ const NEXT: Next[] = [
 ]
 const LANDING: Next[] = [
   { tone: "ok",   gate: "land",   holds: (gh) => gh.isQueued,                          says: () => "in the merge queue" },
-  { tone: "ok",   gate: "land",   holds: (gh) => gh.isAutoMergeOn,                     says: () => "auto merge on — lands when the gates pass" },
+  { tone: "ok",   gate: "land",   holds: (gh) => gh.isAutoMergeOn,                     says: () => "auto merge on" },
   { tone: "ok",   gate: "land",   holds: always,                                       says: () => "ready — turn auto merge on" },
 ]
 const gateSentence = (entry: Next, pr: PullRequest, me: string): string => `${GATE_LABEL[entry.gate]} · ${entry.says(pr, me)}`

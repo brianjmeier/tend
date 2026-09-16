@@ -210,7 +210,7 @@ describe("the Next line on Brian's own PR: the first failing gate, named, and it
 		["threads awaiting him", { threads: [{ by: "reviewer-alpha" }, { by: "reviewer-beta" }] }, "Review · answer 2 threads"],
 		["not yet approved", {}, "Review · waiting for approval"],
 		["queued", { isApproved: true, isQueued: true }, "Merge · in the merge queue"],
-		["armed", { isApproved: true, isAutoMergeOn: true }, "Merge · auto merge on — lands when the gates pass"],
+		["armed", { isApproved: true, isAutoMergeOn: true }, "Merge · auto merge on"],
 		["ready, auto merge off", { isApproved: true }, "Merge · ready — turn auto merge on"],
 	])("%s", (_name, over, line) => {
 		expect(nextOf(over)).toBe(line);
@@ -305,7 +305,7 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 
 	test("a green, approved PR is Yours with Auto merge as its press; queued or armed, nothing to press", () => {
 		expect(seenPr(world(mine(3080, { isApproved: true })), 3080)).toMatchObject({ plate: "yours", headline: "ready — turn auto merge on", press: "Auto merge" });
-		expect(seenPr(world(mine(3080, { isApproved: true, isAutoMergeOn: true })), 3080)).toMatchObject({ headline: "auto merge on — lands when the gates pass", press: null });
+		expect(seenPr(world(mine(3080, { isApproved: true, isAutoMergeOn: true })), 3080)).toMatchObject({ headline: "auto merge on", press: null });
 		expect(seenPr(world(mine(3080, { isApproved: true, isQueued: true })), 3080)).toMatchObject({ headline: "in the merge queue", press: null });
 	});
 

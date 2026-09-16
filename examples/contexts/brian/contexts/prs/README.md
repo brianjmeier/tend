@@ -193,8 +193,12 @@ the desk's Rebase gate's (R16).
 
 Brian's rows carry the landing bar — CI · Review · Rebase · Land, one dash
 per gate in its tone, each dash titled by its gate (`Rebase · needs work`);
-a plate whose rows carry bars prints the legend once, right-aligned over the
-bar column, and bar and legend hide under 1100px where line one starves
+a plate whose rows carry bars prints the legend once, in the bar column of
+the lines' own grid laid over the plate's head — the line's columns are
+`dot 7 · #id 42 · title · Next 260 · bar 169 · age 44 · acts 212`, 10px
+apart, the title the one growing track and Next fixed to its widest phrase
+(`Merge · auto merge on`; the bar beside it draws the gates) with the whole
+text in its tooltip — and bar and legend hide under 1100px where line one starves
 (R14). A stack's root wears `N stacked` — the PRs under it, never its lane
 row; worker status appears on the PR itself. Fix and Review stand
 under the pointer only where the lane would take the press (`whyNot` names

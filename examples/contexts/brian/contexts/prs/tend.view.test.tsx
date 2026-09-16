@@ -484,6 +484,18 @@ const deskOf = (drawn: PrsDraw, staged = "3260", dispatch: DeskArgs["dispatch"] 
 	);
 const desk3260 = () => drawOf({ now: NOW, prs: [red3260()] });
 
+describe("the Pull requests desk links out", () => {
+	test("the title's number and the numbers stacked on it are links to GitHub; the stack outline opens the desk", () => {
+		const view = deskOf(draw, "10");
+		const title = view.container.querySelector("h1") as HTMLElement;
+		expect(within(title).getByRole("link", { name: "#10 on GitHub" }).getAttribute("href")).toContain("/pull/10");
+		const stacked = within(view.container.querySelector("[data-desk] h1 + div") as HTMLElement).getByRole("link", { name: "#11 on GitHub" });
+		expect(stacked.getAttribute("href")).toContain("/pull/11");
+		expect(stacked.parentElement?.parentElement?.textContent).toContain("#11 stacked on it");
+		expect(within(view.container.querySelector("nav[aria-label='Pull request stack']") as HTMLElement).getByRole("button", { name: "#11 PR 11" })).toBeDefined();
+	});
+});
+
 describe("the Pull requests desk says what to do next (PR-05)", () => {
 	test("the Next card leads the desk — the gate, the `then` clause, the bar, the one primary press — the header carries the state word and no verb, and each gate's mark wears its tone (rulings 18, 19, 25)", () => {
 		const view = deskOf(desk3260());

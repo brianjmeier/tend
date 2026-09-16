@@ -30,8 +30,10 @@ import {
 	useContextView,
 	useControls,
 	useDismiss,
+	useRuntime,
 } from "tend/kit";
 
+import { openOutside, type OpenExternal } from "./lib/open-outside";
 import { usePendingWork } from "./pending-work";
 import type { WorkerCard } from "./lib/worker-delegation";
 import { countOf, flatten, laterCountsOf, pageOf, PLATES, type Node } from "./page";
@@ -189,10 +191,10 @@ const verbItemsOf = (row: Row, controls: Controls): MenuItem[] =>
 	hoverVerbsOf(row).map((verb) => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) }));
 
 /** The row's ⋯ in three groups (R9): its verbs · GitHub · Copy. */
-const rowMenuOf = (row: Row, controls: Controls): MenuEntry[] =>
+const rowMenuOf = (row: Row, controls: Controls, openExternal: OpenExternal): MenuEntry[] =>
 	menuGroups(
 		verbItemsOf(row, controls),
-		[{ label: "Open on GitHub", onSelect: () => void window.open(row.url, "_blank", "noreferrer") }],
+		[{ label: "Open on GitHub", onSelect: () => openOutside(openExternal, row.url) }],
 		[{ label: "Copy PR number", onSelect: () => void navigator.clipboard?.writeText(`#${row.number}`) }],
 	);
 
@@ -226,13 +228,20 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 
 const contains = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + contains(child), 0);
 
-/* The line's columns: dot · #id · title · Next (300) · bar (169) · age (44) · acts (212), 10px apart, on one 40px line. Under 1100px the Next goes under the title, the bar goes, the acts stand beside both lines; under 640px the acts narrow to the lead and ⋯. */
-const LINE = cx(
-	"group grid h-10 items-center gap-x-[10px] rounded-press pl-[10px] pr-2 hover:bg-hover",
-	"grid-cols-[7px_42px_minmax(0,1fr)_300px_169px_44px_212px]",
-	"@max-[1100px]/prs:h-auto @max-[1100px]/prs:grid-cols-[7px_42px_minmax(0,1fr)_44px_212px] @max-[1100px]/prs:grid-rows-[20px_18px] @max-[1100px]/prs:py-[6px]",
+/* The line's columns: dot 7 · #id 42 · title · Next 260 · bar 169 · age 44 · acts 212, 10px apart, on one 40px line — the title the one growing track, Next fixed to its widest phrase, and whatever lines up with a column (the legend, a refusal) placed in the grid, never padded to it. Under 1100px the Next goes under the title, the bar goes, the acts stand beside both lines; under 640px the acts narrow to the lead and ⋯. */
+const COLUMNS = cx(
+	"grid gap-x-[10px] pl-[10px] pr-2",
+	"grid-cols-[7px_42px_minmax(0,1fr)_260px_169px_44px_212px]",
+	"@max-[1100px]/prs:grid-cols-[7px_42px_minmax(0,1fr)_44px_212px]",
 	"@max-[640px]/prs:grid-cols-[7px_42px_minmax(0,1fr)_44px_140px]",
 );
+const LINE = cx(
+	COLUMNS,
+	"group h-10 items-center rounded-press hover:bg-hover",
+	"@max-[1100px]/prs:h-auto @max-[1100px]/prs:grid-rows-[20px_18px] @max-[1100px]/prs:py-[6px]",
+);
+/* The refusal under a line stands on the same columns, from the number's. */
+const REFUSAL = "col-start-2 -col-end-1";
 /* Under 1100px every cell names its column: the acts span both rows, and a grid places a row-spanning cell before the auto-flowing ones. */
 const NARROW = { dot: "@max-[1100px]/prs:col-[1] @max-[1100px]/prs:row-[1]", num: "@max-[1100px]/prs:col-[2] @max-[1100px]/prs:row-[1]", words: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[1]", next: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[2]", age: "@max-[1100px]/prs:col-[4] @max-[1100px]/prs:row-[1]", acts: "@max-[1100px]/prs:col-[5] @max-[1100px]/prs:row-[1/3]" };
 const ACTS_W = "w-[212px] @max-[640px]/prs:w-[140px]";
@@ -246,6 +255,7 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 	const open = !folds.has(row.number);
 	const [menu, setMenu] = useState(false);
 	const menuRoot = useRef<HTMLSpanElement>(null);
+	const { openExternal } = useRuntime();
 	useDismiss(menu, (target) => target instanceof Element && (menuRoot.current?.contains(target) === true || target.closest(`[data-menu-sheet][aria-label="#${row.number}"]`) !== null), () => setMenu(false));
 	/* A lone PR's lane row folds with its plate: no chip counts it (R17). */
 	const chip = stacked > 0 ? <FoldChip count={stacked} open={open} onToggle={() => onFold(row.number)} /> : undefined;
@@ -266,13 +276,13 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 			>
 				<StateDot state={stateOf(row)} className={cx(NARROW.dot, dotClassOf(stateOf(row)))} />
 				<span className={cx("font-mono text-fact text-faint", NARROW.num)} onClick={(event) => event.stopPropagation()}>
-					<ExternalLink href={row.url} label={`#${row.number} on GitHub`} variant="visible">#{row.number}</ExternalLink>
+					<ExternalLink href={row.url} label={`#${row.number} on GitHub`} className="font-mono text-fact">#{row.number}</ExternalLink>
 				</span>
 				<span className={cx("flex min-w-0 items-center", NARROW.words)}>
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
 					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
 				</span>
-				<span data-next="" className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.next)}>
+				<span data-next="" title={row.headline} className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.next)}>
 					{row.pending ? (
 						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> {row.headline}</span>
 					) : (
@@ -301,12 +311,12 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 						{leadPress === undefined ? null : <span data-lead="">{leadPress}</span>}
 						<span ref={menuRoot} className="relative">
 							<IconButton name="dots" label={`More on #${row.number}`} size={13} box={28} active={menu} className={HIT_32} onClick={() => setMenu((held) => !held)} />
-							{menu ? <div className="absolute right-0 top-full z-[var(--z-menu)]" onClick={(event) => { event.stopPropagation(); setMenu(false); }}><Menu items={rowMenuOf(row, controls)} label={`#${row.number}`} /></div> : null}
+							{menu ? <div className="absolute right-0 top-full z-[var(--z-menu)]" onClick={(event) => { event.stopPropagation(); setMenu(false); }}><Menu items={rowMenuOf(row, controls, openExternal)} label={`#${row.number}`} /></div> : null}
 						</span>
 					</span>
 				</span>
 			</div>
-			{refusal === undefined ? null : <div role="alert" className="pl-[52px] text-note text-red">{refusal}</div>}
+			{refusal === undefined ? null : <div role="alert" className={cx(COLUMNS, "pb-1 text-note text-red")}><span className={REFUSAL}>{refusal}</span></div>}
 		</>
 	);
 	const subtree = (
@@ -331,9 +341,8 @@ export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO
 export const laterFactsOf = (nodes: readonly Node[]) => laterCountsOf(nodes).map(({ group, count }) => ({ word: LATER_WORD[group], count }));
 
 /* The legend, once per plate whose rows carry a bar (R14): each gate's name
-   over its own segment, right-aligned over the bar column — past the row's
-   8px pad, the 212px acts, the 44px age and two 10px gaps — and gone with
-   the bars under 1100px. */
+   over its own segment, in the bar column of the lines' own grid laid over
+   the plate's head — and gone with the bars under 1100px. */
 const carriesBars = (nodes: readonly Node[]): boolean => flatten(nodes).some((row) => row.isMine);
 
 /* Each lane's mode is a rail: the lane's glyph and its word in the eyebrow
@@ -442,7 +451,11 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 										onToggle={() => togglePlate(id)}
 										className="min-w-0 flex-1"
 									/>
-									{open && carriesBars(nodes) ? <span className="mt-2 inline-flex h-7 flex-none items-center pr-[284px] @max-[1100px]/prs:hidden"><LandingLegend /></span> : null}
+									{open && carriesBars(nodes) ? (
+										<div className={cx(COLUMNS, "pointer-events-none absolute inset-x-0 bottom-0 h-7 items-center @max-[1100px]/prs:hidden")}>
+											<span className="col-start-5 inline-flex h-7 items-center @max-[1100px]/prs:hidden"><LandingLegend /></span>
+										</div>
+									) : null}
 								</div>
 								{open && id === "muted" ? <p className="px-3 py-2 text-note text-muted">Muted PRs pause automatic work and stay out of the main list. Yours stay muted until you unmute; others return when their head changes. Pending reviews and questions still appear in Needs you.</p> : null}
 								{open ? nodes.map((node) => <Line key={node.row.number} node={node} depth={0} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />) : null}
@@ -681,7 +694,7 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 		{ label: "Close", onSelect: () => stage.close() },
 	];
 	const conversation = row.session !== null && onBoard.some((session) => session.id === row.session?.id) ? row.session.id : null;
-	const stacked = draw.rows.filter((candidate) => candidate.parent === row.number).map((candidate) => candidate.number);
+	const stacked = draw.rows.filter((candidate) => candidate.parent === row.number);
 	const sent = () => setWords("");
 	return (
 		<div data-desk={row.number} aria-busy={Boolean(row.pending) || undefined} className="flex min-h-0 flex-1 flex-col">
@@ -689,7 +702,7 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 				<span className="flex items-center gap-2 text-note text-muted">
 					<span className="font-semibold text-ink">Pull requests</span>
 					<span className="text-faint">›</span>
-					<ExternalLink href={row.url} label={`#${row.number} on GitHub`} variant="visible" className="font-mono">#{row.number}</ExternalLink>
+					<ExternalLink href={row.url} label={`#${row.number} on GitHub`} className="font-mono">#{row.number}</ExternalLink>
 				</span>
 				<span className="flex-1" />
 				<span className="inline-flex items-center gap-[6px] whitespace-nowrap text-note text-muted">
@@ -708,7 +721,7 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div className="mx-auto flex min-h-full w-[800px] max-w-full flex-col px-5 pb-5 pt-[26px]">
 					<h1 className="m-0 text-[21px] font-semibold leading-[1.3] text-ink">
-						<span className="mr-2 font-mono text-[15px] font-normal text-faint">#{row.number}</span>
+						<ExternalLink href={row.url} label={`#${row.number} on GitHub`} className="mr-2 font-mono text-[15px] font-normal text-faint">#{row.number}</ExternalLink>
 						{row.title}
 					</h1>
 					<div className="mt-[6px] flex min-w-0 items-center gap-[6px] whitespace-nowrap text-note text-muted">
@@ -716,7 +729,11 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 						<PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} />
 						<span>· {ageOf(row)}</span>
 						<span className="min-w-0 truncate font-mono">· {row.branch} → {row.base}</span>
-						{stacked.length === 0 ? null : <span>· #{stacked.join(", #")} stacked on it</span>}
+						{stacked.length === 0 ? null : (
+							<span>
+								· {stacked.map((child, index) => <span key={child.number}>{index === 0 ? "" : ", "}<ExternalLink href={child.url} label={`#${child.number} on GitHub`} className="font-mono text-fact">#{child.number}</ExternalLink></span>)} stacked on it
+							</span>
+						)}
 					</div>
 					<StackLinks rows={draw.rows} selected={row} stage={stage} />
 					{row.actionError ? <div role="alert" className="mt-4 text-note text-red">{row.actionError}</div> : null}
