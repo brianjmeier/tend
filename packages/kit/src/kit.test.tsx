@@ -72,7 +72,7 @@ const dot = (state: DotState) =>
   document.querySelector(`[data-state="${state}"]`) as HTMLElement
 
 describe("the state dot", () => {
-  test("a working, settled, needs, broken, lost or unread row wears a dot; a queued, returned, resting or gone row draws none and its word carries it", () => {
+  test("a working, settled, needs, broken, lost or unread row wears a dot, a queued row the one hollow; a returned, resting or gone row draws none and its word carries it", () => {
     const states: readonly DotState[] = [
       "working", "settled", "queued", "needs", "returned", "resting", "gone", "broken", "lost", "unread",
     ]
@@ -85,9 +85,10 @@ describe("the state dot", () => {
     )
     for (const state of states) expect(dot(state)).not.toBeNull()
     const silent = states.filter((state) => dot(state).hasAttribute("data-silent"))
-    expect(silent).toEqual(["queued", "returned", "resting", "gone"])
+    expect(silent).toEqual(["returned", "resting", "gone"])
     for (const state of silent) expect(dot(state).className).toContain("border-transparent bg-transparent")
-    for (const state of states.filter((state) => !silent.includes(state))) expect(dot(state).className).not.toContain("transparent")
+    expect(dot("queued").className).toContain("border-green bg-transparent")
+    for (const state of states.filter((state) => !silent.includes(state) && state !== "queued")) expect(dot(state).className).not.toContain("transparent")
   })
 
   test("returned prints a check before the word; settled prints only the word", () => {

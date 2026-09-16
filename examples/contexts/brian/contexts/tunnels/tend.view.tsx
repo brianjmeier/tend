@@ -3,9 +3,9 @@ import {
 	Banner,
 	Chip,
 	EmptyState,
-	ExternalLink,
 	IntakeField,
 	IntakeInput,
+	Link,
 	Plate,
 	Press,
 	RegionActions,
@@ -78,7 +78,7 @@ export default function TunnelsView({ draw, dispatch }: TunnelsProps) {
 						<Plate label="Tunnels" count={tunnels.length} />
 						{tunnels.map((tunnel) => (
 							<div key={tunnel.port} className="flex items-center gap-2 px-2 py-1">
-								<ExternalLink href={urlOf(tunnel.port)}>{urlOf(tunnel.port)}</ExternalLink>
+								<Link href={urlOf(tunnel.port)}>{urlOf(tunnel.port)}</Link>
 								<Chip mono title={`ssh PID ${tunnel.pid}`}>:{tunnel.port}</Chip>
 								<span className="flex-1" />
 								<Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => { void press("close", { port: tunnel.port }, tunnel.port); }}>

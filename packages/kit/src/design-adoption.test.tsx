@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 import { IconButton, Press } from "./primitives"
 import { PrRow, Row } from "./rows"
-import { ExternalLink, TendViewProvider } from "./view"
+import { Link, TendViewProvider } from "./view"
 
 afterEach(cleanup)
 
@@ -25,8 +25,8 @@ test("a linked row number uses host navigation without opening the row", () => {
   let opened = 0
   const links: string[] = []
   const runtime = { openExternal: (href: string) => { links.push(href); return true } } as Parameters<typeof TendViewProvider>[0]["runtime"]
-  const view = render(<TendViewProvider runtime={runtime}><PrRow number={101} numberContent={<ExternalLink href="https://example.com/pr/101" variant="visible">#101</ExternalLink>} title="Example" age="1m" facts={[]} onOpen={() => opened++} /></TendViewProvider>)
-  fireEvent.click(view.getAllByRole("link", { name: "#101" })[0]!)
+  const view = render(<TendViewProvider runtime={runtime}><PrRow number={101} numberContent={<Link href="https://example.com/pr/101" variant="ink" label="#101 on GitHub">#101</Link>} title="Example" age="1m" facts={[]} onOpen={() => opened++} /></TendViewProvider>)
+  fireEvent.click(view.getAllByRole("link", { name: "#101 on GitHub" })[0]!)
   expect(links).toEqual(["https://example.com/pr/101"])
   expect(opened).toBe(0)
 })

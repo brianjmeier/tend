@@ -423,11 +423,11 @@
   select:focus-visible {
     @apply outline-2 outline-solid outline-accent outline-offset-2;
   }
-  /* Links, one voice app-wide (ledger 322): semibold ink, the underline on
-     hover, the button's focus ring — never the browser's blue or a visited
-     colour. */
+  /* Links, one voice app-wide (ledger 322): semibold in the surrounding
+     colour, the underline on hover, the button's focus ring — never the
+     browser's blue or a visited colour. */
   a {
-    @apply font-semibold text-ink no-underline underline-offset-[3px] decoration-[1.5px];
+    @apply font-semibold text-inherit no-underline underline-offset-[3px] decoration-[1.5px];
   }
   a:hover {
     @apply underline;

@@ -126,7 +126,7 @@ describe("markdown links", () => {
   })
 
   /* Ledger 297: a file link is the shell's, not the browser's — a glyph and
-     the mono fact voice say so, and the web link's accent underline stays. */
+     the mono fact voice say so; both wear the prose link's accent (ledger 322). */
   test("a file link wears a file glyph and the mono fact voice; a web link stays plain text", () => {
     const view = render(
       <Markdown
@@ -141,7 +141,6 @@ describe("markdown links", () => {
     expect(file.className).toContain("font-mono")
     expect(file.className).toContain("text-fact")
     expect(file.className).toContain("text-accent-text")
-    expect(file.className).toContain("hover:underline")
 
     const web = view.getByRole("link", { name: "docs" })
     expect(web.hasAttribute("data-file-link")).toBe(false)

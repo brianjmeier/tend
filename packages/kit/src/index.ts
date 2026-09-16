@@ -165,7 +165,7 @@ export {
 export {
   controlKey,
   EMPTY_SELECTION,
-  ExternalLink,
+  Link,
   LinkButton,
   pickKey,
   pruneSelection,
@@ -193,6 +193,7 @@ export {
   type DeskProps,
   type IntakePrefill,
   type IntakeRequest,
+  type LinkVariant,
   type RegionProps,
   type RegionStage,
   type Selection,

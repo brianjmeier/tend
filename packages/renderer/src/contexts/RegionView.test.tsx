@@ -1048,8 +1048,8 @@ describe("recovering a failed view", () => {
 })
 
 /* The door out is the shell's, installed once at startup — never lent to a
-   region. An authored view importing `ExternalLink` from `tend/kit` must reach
-   the very same opener the default interior reaches, which is exactly what a
+   region. An authored view importing `Link` from `tend/kit` must reach the
+   very same opener the default interior reaches, which is exactly what a
    runtime-threaded hand used to get wrong: the view had no runtime of the
    shell's making, so its links quietly navigated nowhere inside the webview. */
 describe("a link an authored view draws", () => {
@@ -1058,8 +1058,8 @@ describe("a link an authored view draws", () => {
       Promise.resolve(
         globalsReactSource(
           `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]
-           export default () => runtime.createElement(ui.ExternalLink,
-             { href: "https://github.com/michiadas/tend/pull/40" }, "Open")`,
+           export default () => runtime.createElement(ui.Link,
+             { href: "https://github.com/michiadas/tend/pull/40", variant: "ink" }, "Open")`,
         ),
       ),
     )

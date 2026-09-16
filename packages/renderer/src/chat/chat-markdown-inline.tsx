@@ -3,6 +3,7 @@
 import type { ReactNode } from "react"
 
 import { Icon } from "../../../kit/src/icons"
+import { Link } from "../../../kit/src/index"
 import { openExternalHref } from "../platform/external-links"
 import {
   openMachineFileLink,
@@ -50,42 +51,39 @@ const ChatAnchor = ({
   readonly notice?: MachineFileLinkNotice
 }): ReactNode => {
   const file = link.file
+  if (file === null) {
+    return (
+      <Link href={link.href} variant="accent" onOpen={(href) => /^https?:/i.test(link.href) && openExternalHref(href)}>
+        {words}
+      </Link>
+    )
+  }
   return (
     <a
       href={link.href}
       target="_blank"
       rel="noreferrer noopener"
-      {...(file === null ? {} : { "data-file-link": "" })}
-      className={file === null ? undefined : FILE_LINK_VOICE}
+      data-file-link=""
+      className={`text-accent-text ${FILE_LINK_VOICE}`}
       onClick={(event) => {
-        if (file !== null) {
-          /* A file link is the shell's to open, never the browser's: a
-             renderer without a native port (the phone, the harness)
-             leaves the click inert instead of navigating to the path —
-             and says where the file does open (ledger 299). */
-          event.preventDefault()
-          if (!openMachineFileLink(file, notice)) {
-            notice?.(
-              `Opens on ${shortMachine(file.sshHost ?? file.machine)} from the desktop`,
-            )
-          }
-          return
-        }
-        /* The anchor's resolved href, not the authored text: the shell
-           takes lowercase schemes only, and the DOM normalises them. */
-        if (/^https?:/i.test(link.href) && openExternalHref(event.currentTarget.href)) {
-          event.preventDefault()
+        /* A file link is the shell's to open, never the browser's: a
+           renderer without a native port (the phone, the harness)
+           leaves the click inert instead of navigating to the path —
+           and says where the file does open (ledger 299). */
+        event.preventDefault()
+        if (!openMachineFileLink(file, notice)) {
+          notice?.(
+            `Opens on ${shortMachine(file.sshHost ?? file.machine)} from the desktop`,
+          )
         }
       }}
     >
-      {file === null ? null : (
-        <span
-          aria-hidden="true"
-          className="mr-[3px] inline-block translate-y-[1px] align-baseline"
-        >
-          <Icon name="file" size={11} />
-        </span>
-      )}
+      <span
+        aria-hidden="true"
+        className="mr-[3px] inline-block translate-y-[1px] align-baseline"
+      >
+        <Icon name="file" size={11} />
+      </span>
       {words}
     </a>
   )

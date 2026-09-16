@@ -8,13 +8,13 @@ import {
 	cx,
 	type DeskProps,
 	EmptyState,
-	ExternalLink,
 	Icon,
 	IconButton,
 	type IconName,
 	type LifeState,
 	LandingBar,
 	LandingLegend,
+	Link,
 	Loader,
 	Menu,
 	menuGroups,
@@ -280,7 +280,7 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 			>
 				<StateDot state={stateOf(row)} className={cx(NARROW.dot, dotClassOf(stateOf(row)))} />
 				<span className={cx("font-mono text-fact text-faint", NARROW.num)} onClick={(event) => event.stopPropagation()}>
-					<ExternalLink href={row.url} label={`#${row.number} on GitHub`} className="font-mono text-fact">#{row.number}</ExternalLink>
+					<Link href={row.url} label={`#${row.number} on GitHub`} className="font-mono text-fact">#{row.number}</Link>
 				</span>
 				<span className={cx("flex min-w-0 items-center", NARROW.words)}>
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
@@ -743,7 +743,7 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 				<span className="flex items-center gap-2 text-note text-muted">
 					<span className="font-semibold text-ink">Pull requests</span>
 					<span className="text-faint">›</span>
-					<ExternalLink href={row.url} label={`#${row.number} on GitHub`} className="font-mono">#{row.number}</ExternalLink>
+					<Link href={row.url} label={`#${row.number} on GitHub`} className="font-mono">#{row.number}</Link>
 				</span>
 				<span className="flex-1" />
 				<span className="inline-flex items-center gap-[6px] whitespace-nowrap text-note text-muted">
@@ -762,7 +762,7 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div className="mx-auto flex min-h-full w-[800px] max-w-full flex-col px-5 pb-5 pt-[26px]">
 					<h1 className="m-0 text-[21px] font-semibold leading-[1.3] text-ink">
-						<ExternalLink href={row.url} label={`#${row.number} on GitHub`} className="mr-2 font-mono text-[15px] font-normal text-faint">#{row.number}</ExternalLink>
+						<Link href={row.url} label={`#${row.number} on GitHub`} className="mr-2 font-mono text-[15px] text-faint">#{row.number}</Link>
 						{row.title}
 					</h1>
 					<div className="mt-[6px] flex min-w-0 items-center gap-[6px] whitespace-nowrap text-note text-muted">
@@ -772,7 +772,7 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 						<span className="min-w-0 truncate font-mono">· {row.branch} → {row.base}</span>
 						{stacked.length === 0 ? null : (
 							<span>
-								· {stacked.map((child, index) => <span key={child.number}>{index === 0 ? "" : ", "}<ExternalLink href={child.url} label={`#${child.number} on GitHub`} className="font-mono text-fact">#{child.number}</ExternalLink></span>)} stacked on it
+								· {stacked.map((child, index) => <span key={child.number}>{index === 0 ? "" : ", "}<Link href={child.url} label={`#${child.number} on GitHub`} className="font-mono text-fact">#{child.number}</Link></span>)} stacked on it
 							</span>
 						)}
 					</div>

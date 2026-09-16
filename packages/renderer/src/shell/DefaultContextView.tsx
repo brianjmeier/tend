@@ -13,7 +13,7 @@
 import type { ReactNode } from "react"
 
 import type { TendBoardSession } from "../../../protocol/src/client"
-import { ageOf, Chip, EmptyState, ExternalLink, Plate, Press, Refusal, Row, STATE_WORD, useControls, useDispatch, useRuntime, type RowProps, type RegionStage } from "../../../kit/src/index"
+import { ageOf, Chip, EmptyState, Link, Plate, Press, Refusal, Row, STATE_WORD, useControls, useDispatch, useRuntime, type RowProps, type RegionStage } from "../../../kit/src/index"
 import { useNow } from "./clock"
 import { insideChildrenOf, sessionState } from "./sidebar-model"
 
@@ -167,7 +167,7 @@ function ObjectRow({ item }: { readonly item: ItemReading }) {
       )}
       <Refusal text={control.failure} />
       {item.href === undefined ? null : (
-        <ExternalLink href={item.href}>Open</ExternalLink>
+        <Link href={item.href}>Open</Link>
       )}
     </div>
   )

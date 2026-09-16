@@ -238,12 +238,12 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
           <Line gap={18}>
             <StateWord state="settled">settled</StateWord>
             <StateWord state="working">working (pulses)</StateWord>
+            <StateWord state="queued">queued (the one hollow)</StateWord>
             <StateWord state="needs">needs you</StateWord>
             <StateWord state="broken">broken · lost</StateWord>
             <StateWord state="unread">unread (inbox only)</StateWord>
           </Line>
           <Line gap={18}>
-            <StateWord state="queued">queued</StateWord>
             <StateWord state="returned">returned</StateWord>
             <StateWord state="resting">resting</StateWord>
             <StateWord state="gone">gone (card greyed)</StateWord>

@@ -40,7 +40,7 @@ import {
   type SelectionState,
 } from "./selection"
 import type { CarriedCard } from "./board-card"
-import type { IconName } from "./icons"
+import { Icon, type IconName } from "./icons"
 import { Intake } from "./intake"
 import { Loader } from "./loader"
 import { cx } from "./cx"
@@ -588,26 +588,55 @@ export function RegionActions({ children }: { readonly children: ReactNode }) {
   )
 }
 
-/** A link that leaves Tend: the shell's one door out (`openExternal`) when
- *  it lends one, the browser's own otherwise. The voice is the base layer's
- *  (ledger 322); `variant` is accepted for the views built on alpha.31 and
- *  changes nothing. */
-export function ExternalLink({ href, children, className, label }: { readonly href: string; readonly children: ReactNode; readonly className?: string; readonly label?: string; readonly variant?: "quiet" | "visible" }) {
-  const { openExternal } = useRuntime()
+export type LinkVariant = "ink" | "accent"
+
+/** The one link. Its voice is the base layer's (ledger 322): weight 600,
+ *  the surrounding colour, underlined only under the pointer, the focus
+ *  ring — `ink` for an identifier in a row or a desk head, `accent` for
+ *  prose, `leaves` drawing the arrow out for prose only, never in a row.
+ *  It leaves Tend through the region's door out when one is lent, through
+ *  `onOpen` when the caller brings its own (Settings and the chat stand
+ *  outside every region), the browser's own tab otherwise; the opener sees
+ *  the anchor's resolved address, and a press stops at the link so the
+ *  row under it keeps its own. */
+export function Link({
+  href,
+  children,
+  variant = "ink",
+  leaves = false,
+  label,
+  className,
+  onOpen,
+}: {
+  readonly href: string
+  readonly children: ReactNode
+  readonly variant?: LinkVariant
+  readonly leaves?: boolean
+  readonly label?: string
+  readonly className?: string
+  readonly onOpen?: (href: string) => boolean
+}) {
+  const runtime = useContext(RuntimeContext)
+  const open = onOpen ?? runtime?.openExternal
   return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer"
       aria-label={label}
-      className={cx(FOCUS_RING, className)}
+      className={cx(variant === "accent" && "text-accent-text", className)}
       onAuxClick={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation()
-        if (openExternal?.(href) === true) event.preventDefault()
+        if (open?.(event.currentTarget.href) === true) event.preventDefault()
       }}
     >
       {children}
+      {leaves ? (
+        <span aria-hidden="true" className="ml-0.5 inline-block align-middle">
+          <Icon name="arrow_ur" size={11} />
+        </span>
+      ) : null}
     </a>
   )
 }
@@ -617,7 +646,7 @@ export function LinkButton({ children, className, ...rest }: ButtonHTMLAttribute
   return (
     <button
       type="button"
-      className={cx("cursor-pointer border-0 bg-transparent p-0 font-semibold text-ink hover:underline underline-offset-[3px] decoration-[1.5px]", FOCUS_RING, className)}
+      className={cx("cursor-pointer border-0 bg-transparent p-0 font-semibold hover:underline underline-offset-[3px] decoration-[1.5px]", FOCUS_RING, className)}
       {...rest}
     >
       {children}

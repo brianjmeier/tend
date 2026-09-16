@@ -72,7 +72,7 @@ settings · presentation beside · region over the draw · tend.view wraps the d
   stands (the criterion, the line as it stands struck through, the new
   line, the cases) with **Copy** and **Discard**; the Kept card listing the
   facts with their tags. `FindingHead`: the question as the eyebrow, the
-  severity chip, the subject as an `ExternalLink` when the ledger gave it a
+  severity chip, the subject as a `Link` when the ledger gave it a
   url (plain text otherwise — none is ever built), what and since in full,
   the run's day. `Desk`, keyed by the finding's id: the head over the kit's
   `Composer` — the first words dispatch `discuss {finding, message}`, and

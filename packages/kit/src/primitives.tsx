@@ -27,17 +27,18 @@ export type { LifeState } from "../../protocol/src/presentation"
 
 export type DotState = LifeState | "unread"
 
-/* h1, ledger 322: a dot says live, done and fine, needs you, trouble or
-   new — working = green pulsing · settled = green still · needs you =
-   amber · broken / failed / lost = red · unread = accent, Inbox rows only.
-   Queued, returned (a green ✓ before the word), resting and gone keep the
-   track and draw nothing; the word carries them. */
+/* h1, ledger 322: a dot says live, done and fine, yours next, needs you,
+   trouble or new — working = green pulsing · settled = green still ·
+   queued = green hollow, the one hollow left · needs you = amber · broken
+   / failed / lost = red · unread = accent, Inbox rows only. Returned (a
+   green ✓ before the word), resting and gone keep the track and draw
+   nothing; the word carries them. */
 const SILENT = "border-transparent bg-transparent"
 
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
   working: "border-green bg-green animate-working",
   settled: "border-green bg-green",
-  queued: SILENT,
+  queued: "border-green bg-transparent",
   needs: "border-amber bg-amber",
   returned: SILENT,
   resting: SILENT,

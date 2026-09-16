@@ -11,11 +11,11 @@ import {
 	type DeskProps,
 	DropLine,
 	EmptyState,
-	ExternalLink,
 	Grip,
 	Icon,
 	IconButton,
 	type IconName,
+	Link,
 	Loader,
 	Menu,
 	menuGroups,
@@ -376,7 +376,7 @@ function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carryi
 				<StateDot state={row.state} className={cx(NARROW.dot, dotClassOf(row.state))} />
 				<span className={NARROW.mark}><PriorityMark priority={row.priority} /></span>
 				<span className={cx("font-mono text-fact text-faint", NARROW.id)} onClick={(event) => event.stopPropagation()}>
-					{row.url === null ? row.id : <ExternalLink href={row.url} label={`${row.id} in Linear`} className="font-mono text-fact">{row.id}</ExternalLink>}
+					{row.url === null ? row.id : <Link href={row.url} label={`${row.id} in Linear`} className="font-mono text-fact">{row.id}</Link>}
 				</span>
 				<span className={cx("flex min-w-0 items-center", NARROW.title)} style={depth === 0 ? undefined : { paddingLeft: depth * 16 }}>
 					{depth === 0 ? null : <Icon name="chevron_r" size={10} className="mr-1 flex-none text-faint" />}
@@ -969,7 +969,7 @@ function TicketDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<B
 				<span className="flex items-center gap-2 text-note text-muted">
 					<span className="font-semibold text-ink">Backlog</span>
 					<span className="text-faint">›</span>
-					{row.url === null ? <span className="font-mono">{row.id}</span> : <ExternalLink href={row.url} label={`${row.id} in Linear`} className="font-mono">{row.id}</ExternalLink>}
+					{row.url === null ? <span className="font-mono">{row.id}</span> : <Link href={row.url} label={`${row.id} in Linear`} className="font-mono">{row.id}</Link>}
 				</span>
 				<span data-position="" className="font-mono text-fact text-faint">{PLATE_LABEL[row.plate]} · {position} of {plateRows.length}</span>
 				<span className="flex-1" />
@@ -1008,7 +1008,7 @@ function TicketDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<B
 					<section data-ticket-body="" aria-label="Ticket" className="mt-[22px]">
 						<div className="flex items-baseline gap-3">
 							<h2 className="m-0 text-row-title font-semibold text-ink">Ticket</h2>
-							{row.url === null ? null : <ExternalLink href={row.url} label={`Open ${row.id} in Linear`} className="font-mono text-fact">Open in Linear</ExternalLink>}
+							{row.url === null ? null : <Link href={row.url} variant="accent" leaves label={`Open ${row.id} in Linear`} className="font-mono text-fact">Open in Linear</Link>}
 						</div>
 						<Prose>{row.body === undefined || row.body === "" ? "No description." : row.body}</Prose>
 					</section>

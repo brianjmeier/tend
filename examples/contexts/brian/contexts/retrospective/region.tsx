@@ -8,8 +8,8 @@ import {
 	cx,
 	type DeskProps,
 	EmptyState,
-	ExternalLink,
 	IconButton,
+	Link,
 	Menu,
 	type MenuItem,
 	Plate,
@@ -248,7 +248,7 @@ export default function RetrospectiveView({ draw, dispatch, stage }: RegionProps
 /** The subject as the desk prints it: a link when the ledger gave the subject a url, mono text otherwise — never a url made up. */
 function Subject({ finding }: { readonly finding: DrawnFinding }) {
 	if (finding.url === undefined) return <span data-subject="" className="font-mono text-fact text-ink">{finding.subject}</span>;
-	return <ExternalLink href={finding.url} label={`${finding.subject} on its source`} className="font-mono text-fact"><span data-subject="">{finding.subject}</span></ExternalLink>;
+	return <Link href={finding.url} label={`${finding.subject} on its source`} className="font-mono text-fact"><span data-subject="">{finding.subject}</span></Link>;
 }
 
 /** The finding in full, read before the words: the question as the eyebrow, the severity chip and the subject, what went wrong, what happened since, the run's day. The head of the finding's conversation, standing or not yet started. */

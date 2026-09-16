@@ -261,7 +261,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "useWait",
     "controlKey",
     "EMPTY_SELECTION",
-    "ExternalLink",
+    "Link",
     "LinkButton",
     "pickKey",
     "pruneSelection",

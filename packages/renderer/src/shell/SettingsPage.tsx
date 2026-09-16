@@ -20,7 +20,7 @@
 
 import { useEffect, useRef, useState } from "react"
 
-import { Banner, cx, EmptyState, FOCUS_RING, Icon, Kbd, PageHeader, Plate, Press, Segmented, StateDot, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
+import { Banner, cx, EmptyState, FOCUS_RING, Icon, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendSettings, TendInitialSources } from "../../../protocol/src/client"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import { openExternalHref } from "../platform/external-links"
@@ -256,15 +256,9 @@ const keyCount = KEYS.reduce((sum, [, rows]) => sum + rows.length, 0)
  *  otherwise (the harness). */
 function DocsLink() {
   return (
-    <a
-      href={DOCS_HREF}
-      className={cx("rounded-chip", FOCUS_RING)}
-      onClick={(event) => {
-        if (openExternalHref(event.currentTarget.href)) event.preventDefault()
-      }}
-    >
+    <Link href={DOCS_HREF} variant="accent" leaves className="rounded-chip" onOpen={openExternalHref}>
       docs
-    </a>
+    </Link>
   )
 }
 
