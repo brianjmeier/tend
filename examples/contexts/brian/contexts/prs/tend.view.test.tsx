@@ -555,15 +555,58 @@ const deskOf = (drawn: PrsDraw, staged = "3260", dispatch: DeskArgs["dispatch"] 
 	);
 const desk3260 = () => drawOf({ now: NOW, prs: [red3260()] });
 
-describe("the Pull requests desk links out", () => {
-	test("the title's number and the numbers stacked on it are links to GitHub; the stack outline opens the desk", () => {
-		const view = deskOf(draw, "10");
+describe("the identifiers on the page and the desk link out to GitHub", () => {
+	const doorOf = (opened: string[], staged: string[]) => ({
+		runtime: { ...prsRuntime, openExternal: (href: string) => { opened.push(href); return true; } },
+		stage: { key: null, open: (key: string) => { staged.push(key); }, close: () => {} } as RegionStage,
+	});
+
+	test("a row's number opens through the region's door out and leaves the desk closed; a Next that names no gate starts with its fact, with no empty cell before it", () => {
+		const opened: string[] = [];
+		const staged: string[] = [];
+		const door = doorOf(opened, staged);
+		const view = render(
+			<TendViewProvider runtime={door.runtime}>
+				<PrsView draw={draw} sessions={[]} frame={null} dispatch={async () => ({})} stage={door.stage} />
+			</TendViewProvider>,
+		);
+		const asked = plateOf(view, "needsYou").querySelector('[data-pr="3473"]') as HTMLElement;
+		const number = within(asked).getByRole("link", { name: "#3473 on GitHub" });
+		expect(number.getAttribute("href")).toBe("https://github.com/acme/repo/pull/3473");
+		fireEvent.click(number);
+		expect(opened).toEqual(["https://github.com/acme/repo/pull/3473"]);
+		expect(staged).toEqual([]);
+		/* The author's press still narrows the list; it is the filter, not a link out. */
+		const stacked = plateOf(view, "needsYou").querySelector('[data-pr="11"]') as HTMLElement;
+		fireEvent.click(within(stacked).getByRole("button", { name: "Show PRs by reviewer-beta" }));
+		expect(staged).toEqual(["filters?author=reviewer-beta"]);
+		/* #3300 is being fixed: its Next names no gate, so the lane's word stands first and every cell in the Next says something. */
+		const fixing = plateOf(view, "working").querySelector('[data-pr="3300"]') as HTMLElement;
+		const next = fixing.querySelector("[data-next]") as HTMLElement;
+		expect(next.firstElementChild?.textContent).toBe(next.textContent);
+		expect([...next.children].every((cell) => cell.textContent !== "")).toBe(true);
+	});
+
+	test("the desk's number, branch and stacked numbers are links to GitHub, and the stack's own rows are in-app presses with a glyph that open the desk", () => {
+		const opened: string[] = [];
+		const staged: string[] = [];
+		const door = doorOf(opened, staged);
+		const view = render(
+			<TendViewProvider runtime={door.runtime}>
+				<Desk {...deskProps("10")} draw={draw} stage={door.stage} />
+			</TendViewProvider>,
+		);
 		const title = view.container.querySelector("h1") as HTMLElement;
-		expect(within(title).getByRole("link", { name: "#10 on GitHub" }).getAttribute("href")).toContain("/pull/10");
-		const stacked = within(view.container.querySelector("[data-desk] h1 + div") as HTMLElement).getByRole("link", { name: "#11 on GitHub" });
-		expect(stacked.getAttribute("href")).toContain("/pull/11");
-		expect(stacked.parentElement?.parentElement?.textContent).toContain("#11 stacked on it");
-		expect(within(view.container.querySelector("nav[aria-label='Pull request stack']") as HTMLElement).getByRole("button", { name: "#11 PR 11" })).toBeDefined();
+		expect(within(title).getByRole("link", { name: "#10 on GitHub" }).getAttribute("href")).toBe("https://github.com/acme/repo/pull/10");
+		expect(view.getByRole("link", { name: "feat/a on GitHub" }).getAttribute("href")).toBe("https://github.com/acme/repo/tree/feat/a");
+		expect(view.getByText("stacked on it", { exact: false }).textContent).toBe("· #11 stacked on it");
+		fireEvent.click(view.getByRole("link", { name: "#11 on GitHub" }));
+		expect(opened).toEqual(["https://github.com/acme/repo/pull/11"]);
+		const stack = view.getByRole("navigation", { name: "Pull request stack" });
+		const child = within(stack).getByRole("button", { name: /#11/ });
+		expect(child.querySelector("svg")).not.toBeNull();
+		fireEvent.click(child);
+		expect(staged).toEqual(["11"]);
 	});
 });
 

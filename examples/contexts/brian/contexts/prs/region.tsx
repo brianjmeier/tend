@@ -15,6 +15,7 @@ import {
 	LandingBar,
 	LandingLegend,
 	Link,
+	LinkButton,
 	Loader,
 	Menu,
 	menuGroups,
@@ -142,7 +143,7 @@ const factsOf = (row: Row): ReactNode =>
 			<span className={index > 0 ? "text-muted" : row.headlineGate === null ? FACT_TONE[row.headlineTone] : "text-ink"}>{text}</span>
 		</span>
 	));
-const gateWord = (gate: GateId | null): ReactNode => <span className="w-12 flex-none font-mono text-fact text-faint">{gate === null ? "" : GATE_LABEL[gate]}</span>;
+const gateWord = (gate: GateId | null): ReactNode => (gate === null ? null : <span className="flex-none font-mono text-fact text-faint">{GATE_LABEL[gate]}</span>);
 
 /* The gate bar (R14, redrawn): the kit's table size under its legend, on Brian's rows only — a market row's Rebase and Merge are always hollow and would read as broken. */
 const SEGMENT_WORD: Readonly<Record<Tone, string>> = { bad: "needs work", warn: "waiting", ok: "passed", none: "not yet" };
@@ -232,12 +233,12 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 
 const contains = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + contains(child), 0);
 
-/* The line's columns: dot 7 · #id 42 · title · Next 260 · bar 169 · age 44 · acts 212, 10px apart, on one 40px line — the title the one growing track, Next fixed to its widest phrase, and whatever lines up with a column (the legend, a refusal) placed in the grid, never padded to it. Under 1100px the Next goes under the title, the bar goes, the acts stand beside both lines; under 640px the acts narrow to the lead and ⋯. */
+/* The line's columns: dot 14 (the dot centred, as the Backlog's) · #id 42 · title · Next 260 · bar 169 · age 44 · acts 212, 10px apart, on one 40px line — the title the one growing track, Next fixed to its widest phrase, and whatever lines up with a column (the legend, a refusal) placed in the grid, never padded to it. Under 1100px the Next goes under the title, the bar goes, the acts stand beside both lines; under 640px the acts narrow to the lead and ⋯. */
 const COLUMNS = cx(
 	"grid gap-x-[10px] pl-[10px] pr-2",
-	"grid-cols-[7px_42px_minmax(0,1fr)_260px_169px_44px_212px]",
-	"@max-[1100px]/prs:grid-cols-[7px_42px_minmax(0,1fr)_44px_212px]",
-	"@max-[640px]/prs:grid-cols-[7px_42px_minmax(0,1fr)_44px_140px]",
+	"grid-cols-[14px_42px_minmax(0,1fr)_260px_169px_44px_212px]",
+	"@max-[1100px]/prs:grid-cols-[14px_42px_minmax(0,1fr)_44px_212px]",
+	"@max-[640px]/prs:grid-cols-[14px_42px_minmax(0,1fr)_44px_140px]",
 );
 const LINE = cx(
 	COLUMNS,
@@ -247,7 +248,7 @@ const LINE = cx(
 /* The refusal under a line stands on the same columns, from the number's. */
 const REFUSAL = "col-start-2 -col-end-1";
 /* Under 1100px every cell names its column: the acts span both rows, and a grid places a row-spanning cell before the auto-flowing ones. */
-const NARROW = { dot: "@max-[1100px]/prs:col-[1] @max-[1100px]/prs:row-[1]", num: "@max-[1100px]/prs:col-[2] @max-[1100px]/prs:row-[1]", words: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[1]", next: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[2]", age: "@max-[1100px]/prs:col-[4] @max-[1100px]/prs:row-[1]", acts: "@max-[1100px]/prs:col-[5] @max-[1100px]/prs:row-[1/3]" };
+const NARROW = { dot: "justify-self-center @max-[1100px]/prs:col-[1] @max-[1100px]/prs:row-[1]", num: "@max-[1100px]/prs:col-[2] @max-[1100px]/prs:row-[1]", words: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[1]", next: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[2]", age: "@max-[1100px]/prs:col-[4] @max-[1100px]/prs:row-[1]", acts: "@max-[1100px]/prs:col-[5] @max-[1100px]/prs:row-[1/3]" };
 const ACTS_W = "w-[212px] @max-[640px]/prs:w-[140px]";
 
 function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: Node; readonly depth: number; readonly controls: Controls; readonly stage: Stage; readonly folds: ReadonlySet<number>; readonly onFold: (pr: number) => void }) {
@@ -280,7 +281,7 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 			>
 				<StateDot state={stateOf(row)} className={cx(NARROW.dot, dotClassOf(stateOf(row)))} />
 				<span className={cx("font-mono text-fact text-faint", NARROW.num)} onClick={(event) => event.stopPropagation()}>
-					<Link href={row.url} label={`#${row.number} on GitHub`} className="font-mono text-fact">#{row.number}</Link>
+					<Link href={row.url} label={`#${row.number} on GitHub`}>#{row.number}</Link>
 				</span>
 				<span className={cx("flex min-w-0 items-center", NARROW.words)}>
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
@@ -699,7 +700,7 @@ function StackLinks({ rows, selected, stage }: { rows: readonly Row[]; selected:
  const branch = (row: Row, seen: ReadonlySet<number>): ReactNode => {
   const path = new Set(seen).add(row.number);
   const children = rows.filter((child) => child.parent === row.number && !path.has(child.number));
-  return <li key={row.number}><button type="button" aria-current={row.number === selected.number ? "page" : undefined} className="cursor-pointer py-1 text-note text-muted hover:text-ink" onClick={() => stage.open(String(row.number))}>#{row.number} {row.title}</button>{children.length ? <ul className="ml-4 border-l border-line pl-3">{children.map((child) => branch(child, path))}</ul> : null}</li>;
+  return <li key={row.number}><LinkButton aria-current={row.number === selected.number ? "page" : undefined} className="inline-flex items-center gap-[3px] py-1 text-note text-muted" onClick={() => stage.open(String(row.number))}><Icon name="chevron_r" size={11} />#{row.number} {row.title}</LinkButton>{children.length ? <ul className="ml-4 border-l border-line pl-3">{children.map((child) => branch(child, path))}</ul> : null}</li>;
  };
  return <nav aria-label="Pull request stack" className="mt-4"><h2 className="text-note font-semibold">Stack</h2><ul>{branch(root, new Set())}</ul></nav>;
 }
@@ -769,10 +770,10 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 						<span className="text-faint">Author</span>
 						<PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} />
 						<span>· {ageOf(row)}</span>
-						<span className="min-w-0 truncate font-mono">· {row.branch} → {row.base}</span>
+						<span className="min-w-0 truncate font-mono">· <Link href={`https://github.com/${draw.repository}/tree/${row.branch}`} label={`${row.branch} on GitHub`}>{row.branch}</Link> → {row.base}</span>
 						{stacked.length === 0 ? null : (
 							<span>
-								· {stacked.map((child, index) => <span key={child.number}>{index === 0 ? "" : ", "}<Link href={child.url} label={`#${child.number} on GitHub`} className="font-mono text-fact">#{child.number}</Link></span>)} stacked on it
+								· {stacked.map((child, index) => <span key={child.number}>{index === 0 ? "" : ", "}<Link href={child.url} label={`#${child.number} on GitHub`} className="font-mono">#{child.number}</Link></span>)} stacked on it
 							</span>
 						)}
 					</div>

@@ -201,9 +201,11 @@ Brian's rows carry the landing bar — CI · Review · Rebase · Land, one dash
 per gate in its tone, each dash titled by its gate (`Rebase · needs work`);
 a plate whose rows carry bars prints the legend once, in the bar column of
 the lines' own grid laid over the plate's head — the line's columns are
-`dot 7 · #id 42 · title · Next 260 · bar 169 · age 44 · acts 212`, 10px
-apart, the title the one growing track and Next fixed to its widest phrase
-(`Merge · auto merge on`; the bar beside it draws the gates) with the whole
+`dot 14 · #id 42 · title · Next 260 · bar 169 · age 44 · acts 212`, 10px
+apart, the dot centred in its track as the Backlog's, the title the one
+growing track and Next fixed to its widest phrase (`Merge · auto merge on`;
+the bar beside it draws the gates; a Next that names no gate starts with
+its fact) with the whole
 text in its tooltip — and bar and legend hide under 1100px where line one starves
 (R14). A stack's root wears `N stacked` — the PRs under it, never its lane
 row; worker status appears on the PR itself. Fix and Review stand
