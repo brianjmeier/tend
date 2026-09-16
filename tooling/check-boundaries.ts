@@ -6,7 +6,7 @@ import ts from "typescript"
 const root = resolve(process.argv[2] ?? resolve(import.meta.dir, ".."))
 const sources: string[] = []
 const skipped = (name: string) => name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(name)
-const isSource = (name: string, path: string) => /\.(ts|tsx)$/.test(name) && !/\.test\.|\.d\.ts$/.test(name) && !path.includes("test-support")
+const isSource = (name: string, path: string) => /\.(ts|tsx)$/.test(name) && !/\.test\.|\.gate\.|\.d\.ts$/.test(name) && !path.includes("test-support")
 // Once a walk has begun, every failure is the check's failure: a directory
 // that vanishes between its listing and its own readdir must not leave the
 // rest of the tree unvisited behind a clean exit.

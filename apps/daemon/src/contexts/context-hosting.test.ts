@@ -62,6 +62,7 @@ import {
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { MachineUnavailable } from "../machines/machine-failures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import type { Timers } from "../runtime/timers"
 
 const running: Array<{ host: ContextHost; writer: StateWriter }> = []
 
@@ -3425,6 +3426,23 @@ describe("the walking skeleton", () => {
     expect(host.declaredFacts("shared")).toBeDefined()
   })
 
+  /** A host's poll timers on the shared test clock, with every arm counted
+   *  as it happens: `arms()` is how many polls were ever armed, which a
+   *  cleared handle cannot take back (the poll wait clears its own timer
+   *  when stop interrupts it), while `clock.armed()` says what is still
+   *  pending. A test that says "no later poll" needs both. */
+  const pollTimers = (clock: ReturnType<typeof testClock>) => {
+    let arms = 0
+    const timers: Timers = {
+      setTimeout: (callback, delayMs) => {
+        arms += 1
+        return clock.timers.setTimeout(callback, delayMs)
+      },
+      clearTimeout: clock.timers.clearTimeout,
+    }
+    return { timers, arms: () => arms }
+  }
+
   test("stop joins first background convergence without arming a later poll", async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-stop-"))
     const contextsRoot = join(root, "contexts")
@@ -3441,12 +3459,13 @@ describe("the walking skeleton", () => {
     })
     let reconciliations = 0
     const clock = testClock()
+    const polls = pollTimers(clock)
     const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
       pollIntervalMs: 500,
-      timers: clock.timers,
+      timers: polls.timers,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: () => undefined,
@@ -3484,6 +3503,7 @@ describe("the walking skeleton", () => {
     await stopping
 
     expect(reconciliations).toBe(0)
+    expect(polls.arms()).toBe(0)
     expect(clock.armed()).toBe(0)
   })
 
@@ -3500,12 +3520,13 @@ describe("the walking skeleton", () => {
       detail: string | null
     }> = []
     const clock = testClock()
+    const polls = pollTimers(clock)
     const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
       pollIntervalMs: 500,
-      timers: clock.timers,
+      timers: polls.timers,
       reportReconciliationFailure: (error) => {
         reported.push(error)
       },
@@ -3539,12 +3560,13 @@ describe("the walking skeleton", () => {
       contextId: "workers",
       detail: "remote convergence defect",
     })
+    expect(polls.arms()).toBe(1)
     expect(clock.armed()).toBe(1)
   })
 
   /** A polled host on the shared test clock: its poll arms there and fires
    *  only when the test says so, so the cadence is observable one turn at
-   *  a time. `polls()` counts every arm so far; `fire()` is the next one. */
+   *  a time. `polls()` is every arm so far; `fire()` is the next one. */
   const openPolledWorld = async (
     remote: Partial<NonNullable<Parameters<typeof startContextHosting>[0]["remoteContexts"]>> = {},
   ) => {
@@ -3554,20 +3576,14 @@ describe("the walking skeleton", () => {
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const clock = testClock()
-    let polls = 0
+    const polls = pollTimers(clock)
     const reported: unknown[] = []
     const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
       pollIntervalMs: 500,
-      timers: {
-        setTimeout: (callback, delayMs) => {
-          polls += 1
-          return clock.timers.setTimeout(callback, delayMs)
-        },
-        clearTimeout: clock.timers.clearTimeout,
-      },
+      timers: polls.timers,
       reportReconciliationFailure: (error) => {
         reported.push(error)
       },
@@ -3585,7 +3601,7 @@ describe("the walking skeleton", () => {
       },
     })
     running.push({ host, writer })
-    return { host, writer, reported, polls: () => polls, fire: () => clock.next() }
+    return { host, writer, reported, polls: polls.arms, fire: () => clock.next() }
   }
 
   test("a polled pass in flight at root disposal is joined, not orphaned", async () => {

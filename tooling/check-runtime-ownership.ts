@@ -667,7 +667,7 @@ export const collectDaemonSources = async (): Promise<SourceText[]> => {
       if (entry.name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(entry.name)) continue
       const path = resolve(directory, entry.name)
       if (entry.isDirectory()) await walk(path)
-      else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.|\.d\.ts$/.test(entry.name) && !path.includes("test-support")) files.push(path)
+      else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.|\.gate\.|\.d\.ts$/.test(entry.name) && !path.includes("test-support")) files.push(path)
     }
   }
   await walk(resolve(root, DAEMON_SOURCE))

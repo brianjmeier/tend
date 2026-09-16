@@ -531,8 +531,8 @@ describe("/v1/board/stream", () => {
          its own envelope — two keepalive periods pass on the clock, the
          bare newlines arrive, and the next snapshot still lands. That Bun
          honours `idleTimeout: 0` past its own 10 s default is Bun's, and
-         only real seconds can show it; that proof belongs to the gate run
-         (REL-02 `test:gate`), not to every `bun test`. */
+         only real seconds can show it: `daemon-server.gate.ts` waits them,
+         under `bun run test:gate`, not on every `bun test`. */
       expect(idleTimeout).toBe(0)
       await clock.advance(2 * 60_000)
       await waitFor("\n\n")

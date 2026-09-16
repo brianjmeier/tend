@@ -80,3 +80,10 @@ not a measurement.
 Written during the alpha.31 install (2026-09-16), while the gate ran beside
 a Tauri build. See `docs/reviews/2026-09-15-alpha30.md` for the last measured
 run.
+
+2026-09-16, stage 2 review: `bun run test:gate` exists and runs every
+`*.gate.ts` file (Bun runs such a file only when named, never on a plain
+`bun test`); its first member is `apps/daemon/src/transport/daemon-server.gate.ts`,
+the real 22 s proof that Bun honours `idleTimeout: 0`. The packaged-daemon
+gate and the real-tree bounds are still on the plain run; moving them is
+the ticket's next slice.
