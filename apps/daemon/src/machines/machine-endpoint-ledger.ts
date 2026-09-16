@@ -1,4 +1,4 @@
-/** Durable installation-root intent for one relay endpoint per devbox. */
+/** Durable installation-root intent for one relay endpoint per remote machine. */
 
 import { lstat, mkdir, readdir, unlink } from "node:fs/promises"
 import { dirname, join } from "node:path"

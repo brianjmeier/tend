@@ -516,7 +516,7 @@ export function TendApp({
   >(() => new Map())
   const [reloadFailure, setReloadFailure] = useState<string | null>(null)
   /* h8: a refused verb is a toast with the reason, 4s. A reload the machine
-     could not answer (live-observed 2026-09-10: a devbox channel drop) used
+     could not answer (live-observed 2026-09-10: a remote channel drop) used
      to fail into a screen-reader-only line, so the chip stayed "outdated"
      with nothing said. Each new attempt clears the failure first, so the
      same sentence twice is spoken twice. */

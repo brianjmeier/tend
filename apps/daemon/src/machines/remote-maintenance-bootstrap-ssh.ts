@@ -105,7 +105,7 @@ const remoteAccount = async (
 ): Promise<RemoteAccount> => {
   const uidResult = await connection.runRemote(["id", "-u"])
   const uid = exactLine(uidResult, /^(0|[1-9][0-9]{0,9})\n$/)
-  if (uid === undefined) throw new Error("The devbox user id was refused.")
+  if (uid === undefined) throw new Error("The remote machine user id was refused.")
   const passwd = await connection.runRemote([
     "/bin/sh",
     "-c",
@@ -114,7 +114,7 @@ const remoteAccount = async (
     uid,
   ])
   if (passwd.exitCode !== 0 || !passwd.stdout.endsWith("\n")) {
-    throw new Error("The devbox login account was refused.")
+    throw new Error("The remote machine login account was refused.")
   }
   const fields = passwd.stdout.slice(0, -1).split(":")
   const [user, , recordUid, , , home] = fields
@@ -126,7 +126,7 @@ const remoteAccount = async (
     home === undefined ||
     !/^\/[A-Za-z0-9_./-]{1,1023}$/.test(home)
   ) {
-    throw new Error("The devbox login account was refused.")
+    throw new Error("The remote machine login account was refused.")
   }
   return { uid, user, home }
 }
@@ -264,7 +264,7 @@ export const probePhoneEndpoint = async (input: {
     finally { if (line !== undefined) { line.close(); await line.closed } }
     await input.sleep(250)
   }
-  throw new Error("The devbox sealed phone endpoint did not become ready.")
+  throw new Error("The remote machine sealed phone endpoint did not become ready.")
 }
 
 /** Runs on the stopped target. Only the public projection crosses SSH; the
@@ -390,17 +390,17 @@ export const bootstrapRemoteOverSsh = async (options: {
       observed.stdout,
     )
     if (authority === undefined || authority === "fresh") {
-      throw new Error("The devbox does not have an adoptable Tend installation.")
+      throw new Error("The remote machine does not have an adoptable Tend installation.")
     }
     const linger = await connection.runRemote(service.preflight.linger)
     if (linger.exitCode !== 0 || linger.stdout !== "yes\n") {
       throw new Error(
-        `Before rerunning, execute on the devbox: sudo loginctl enable-linger ${account.user}`,
+        `Before rerunning, execute on the remote machine: sudo loginctl enable-linger ${account.user}`,
       )
     }
     const manager = await connection.runRemote(service.preflight.manager)
     if (manager.exitCode !== 0) {
-      throw new Error("The devbox systemd user manager is unavailable.")
+      throw new Error("The remote machine systemd user manager is unavailable.")
     }
     const gateway = await gatewayDocumentAt(options.macStateDirectory).load()
     const home = gateway.home
@@ -429,7 +429,7 @@ export const bootstrapRemoteOverSsh = async (options: {
       secureRelayUrl(managerRelay) !== relayUrl
     ) {
       throw new Error(
-        "The devbox systemd manager has a conflicting TEND_RELAY_URL.",
+        "The remote machine systemd manager has a conflicting TEND_RELAY_URL.",
       )
     }
     const ledger = await openMachineEndpointLedger({

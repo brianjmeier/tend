@@ -63,8 +63,9 @@ cross-feature scenarios. The implementation ledger is
 
 - Own only the paths named in the task prompt.
 - Do not push, publish, install dependencies, or mutate external systems.
-- **Never touch `~/.config/tend/`.** The installed 0.1.8 app is Brian's daily
-  driver and is out of bounds; no installs during demolition.
+- **Never touch `~/.config/tend/`.** The installed app (the build named by
+  `TEND_BUILD_ID`) is Brian's daily driver and is out of bounds; never install
+  over it from a task.
 - Finish with changed paths, decisions, open questions, and verification run.
 - Stop at explicit human checkpoints agreed for the current session. Do not
   invent a checkpoint for every slice.
