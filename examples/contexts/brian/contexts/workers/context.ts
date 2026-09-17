@@ -20,6 +20,7 @@ import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers
 import { askActions, responseIn } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
+import { replacementActions, type ContextSourceInput, type LandReplacementInput, type ReplaceContextInput } from "./lib/context-replacement";
 import { inboxRowsOf } from "./lib/asks-rows";
 import { createDeskBackend, type DeskBackend, type DeskRoot, type RevealInput } from "./lib/desk-backend";
 import type { FilesCompleteInput, FilesListInput, FilesReadInput, FilesSaveInput } from "./lib/desk-types";
@@ -27,6 +28,7 @@ import { boardActions } from "./lib/board-actions";
 import { withBoardGuidance } from "./board-guidance";
 import { withGcloudAuth } from "./gcloud-guidance";
 import { withMonitorGuidance } from "./monitor-guidance";
+import { withTendGuidance } from "./tend-guidance";
 
 import { mayFile, mayShape, refuse, type FilingWorker, type StewardRule } from "./lib/folder-access";
 import { createFolderId, createFolderStore } from "./lib/worker-folders-store";
@@ -370,6 +372,8 @@ export const createWorkersContext = (
 		},
 	});
 
+	/* ————— a Worker changing the context that runs it (ADR 2026-09-16) ————— */
+	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks });
 	/* ————— monitors (docs/worker-monitors.md) ————— */
 
 	const monitorRunner = createMonitorRunner({
@@ -510,7 +514,7 @@ export const createWorkersContext = (
 		await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
 		return record;
 	};
-	const guided = (agent: NonNullable<typeof baseMachine.agent>) => withGcloudAuth(withMonitorGuidance(withBoardGuidance(agent)));
+	const guided = (agent: NonNullable<typeof baseMachine.agent>) => withGcloudAuth(withTendGuidance(withMonitorGuidance(withBoardGuidance(agent))));
 	const machine = !baseMachine.agent ? baseMachine : baseMachine.transport === "local"
 		? local({ terminal: baseMachine.terminal, agent: guided(baseMachine.agent) })
 		: ssh({ host: baseMachine.host, terminal: baseMachine.terminal, agent: guided(baseMachine.agent) });
@@ -892,6 +896,26 @@ export const createWorkersContext = (
 					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
 					return answered;
 				},
+			},
+
+			/* ————— the context's own source, behind one press (brian-worker-tend-changes) ————— */
+			contextSource: {
+				...replacement.contextSource,
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: ContextSourceInput, ctx: ActionProps) => replacement.contextSource.run(tend, input as never, ctx),
+			},
+			replaceContext: {
+				...replacement.replaceContext,
+				/* The ask stands on the row the moment it is opened, so the press is
+				   there when Brian looks — the same redraw `ask` earns. */
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: ReplaceContextInput, ctx: ActionProps) => {
+					const staged = await replacement.replaceContext.run(tend, input as never, ctx);
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return staged;
+				},
+			},
+			landReplacement: {
+				...replacement.landReplacement,
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: LandReplacementInput, ctx: ActionProps) => replacement.landReplacement.run(tend, input as never, ctx),
 			},
 
 			/* ————— monitors: a Worker's own watchers (docs/worker-monitors.md) ————— */
