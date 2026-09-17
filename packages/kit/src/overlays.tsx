@@ -6,14 +6,14 @@
  */
 
 import { createPortal } from "react-dom"
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
 
 import { cx } from "./cx"
 import { useOverlayFocus } from "./use-dismiss"
 import { Icon, type IconName } from "./icons"
 import { Loader } from "./loader"
 import { FOCUS_RING, IconButton, Kbd, Press, StateDot, type DotState } from "./primitives"
-import { useScreen } from "./screen"
+import { reducedMotionIsRequested, subscribeReducedMotion, useScreen } from "./screen"
 
 /* ——— menu ——— */
 
@@ -795,6 +795,13 @@ export function Toast({ children, tone = "error" }: { readonly children: ReactNo
 
 /* ——— a suggestion: bottom-right, one press with its glyph, gone by itself ——— */
 
+/** The slide out (design-system.css `tend-suggestion-out`): the last slice
+ *  of the stand, so the caller's ttl is the whole of it. */
+export const SUGGESTION_LEAVE_MS = 160
+
+/** Whether the viewer wants motion, heard live. */
+const useMotion = (): boolean => !useSyncExternalStore(subscribeReducedMotion, reducedMotionIsRequested, () => false)
+
 export function Suggestion({
   children,
   action,
@@ -803,31 +810,62 @@ export function Suggestion({
 }: {
   readonly children: ReactNode
   readonly action: { readonly label: string; readonly icon: IconName; readonly onPress: () => void }
+  /** The card is gone: after its ttl, after the x, and after the press —
+   *  the caller lets go of it here, never in `onPress`. */
   readonly onDismiss: () => void
-  /** How long it stands unattended, ms; the pointer over it holds it. */
+  /** How long it stands unattended, ms; the pointer over it holds it, and
+   *  the bar along its foot says how much of the stand is left. */
   readonly ttl?: number
 }) {
+  const animated = useMotion()
+  const [isLeaving, setLeaving] = useState(false)
   const [isHovered, setHovered] = useState(false)
+  /* Each time the pointer leaves, the stand starts over — a new drain. */
+  const [stand, setStand] = useState(0)
   const dismiss = useRef(onDismiss)
   dismiss.current = onDismiss
+  const leaving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const leaveMs = animated ? SUGGESTION_LEAVE_MS : 0
+  const drainMs = Math.max(0, ttl - leaveMs)
+
+  const leave = useCallback(() => {
+    if (leaveMs === 0) { dismiss.current(); return }
+    setLeaving(true)
+    leaving.current = setTimeout(() => dismiss.current(), leaveMs)
+  }, [leaveMs])
+  useEffect(() => () => clearTimeout(leaving.current), [])
   useEffect(() => {
-    if (isHovered) return
-    const timer = setTimeout(() => dismiss.current(), ttl)
+    if (isHovered || isLeaving) return
+    const timer = setTimeout(leave, drainMs)
     return () => clearTimeout(timer)
-  }, [isHovered, ttl])
+  }, [isHovered, isLeaving, drainMs, leave, stand])
+
   return (
     <div
       role="status"
       data-suggestion=""
+      data-phase={isLeaving ? "leaving" : "standing"}
       onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      className="fixed bottom-4 right-4 z-[var(--z-drag)] inline-flex h-10 items-center gap-3 whitespace-nowrap rounded-card bg-surface pl-3 pr-1 text-ui text-ink shadow-pop phone:bottom-[calc(16px+env(safe-area-inset-bottom))]"
+      onMouseLeave={() => { setHovered(false); setStand((count) => count + 1) }}
+      className={cx(
+        "fixed bottom-4 right-4 z-[var(--z-drag)] inline-flex h-10 items-center gap-3 overflow-hidden whitespace-nowrap rounded-card bg-surface pl-3 pr-1 text-ui text-ink shadow-pop phone:bottom-[calc(16px+env(safe-area-inset-bottom))] motion-reduce:animate-none",
+        isLeaving ? "animate-suggestion-out" : "animate-suggestion-in",
+      )}
     >
       <span>{children}</span>
-      <Press kind="primary" size="sm" icon={action.icon} onClick={action.onPress}>
+      <Press kind="primary" size="sm" icon={action.icon} onClick={() => { action.onPress(); leave() }}>
         {action.label}
       </Press>
-      <IconButton name="x" label="Dismiss" size={13} box={28} onClick={onDismiss} />
+      <IconButton name="x" label="Dismiss" size={13} box={28} onClick={leave} />
+      {/* The time left, along the foot: a hairline that drains over the
+          stand and holds still under the pointer, paint only. */}
+      <span
+        key={stand}
+        aria-hidden="true"
+        data-countdown={isHovered ? "paused" : "running"}
+        style={{ animationDuration: `${drainMs}ms`, animationPlayState: isHovered ? "paused" : "running" }}
+        className="pointer-events-none absolute bottom-0 left-0 h-[2px] w-full animate-suggestion-drain bg-accent"
+      />
     </div>
   )
 }
