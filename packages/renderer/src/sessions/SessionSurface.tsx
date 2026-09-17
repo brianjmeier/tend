@@ -855,6 +855,9 @@ function Connected({
   /* Children stay pinned above the composer. The live status keeps its own
      left-aligned strip directly above the composer, with or without children. */
   const deckStands = children.length > 0 && !chatHidden
+  /* Beside a standing deck the widgets take the strip's other half (Brian
+     2026-09-17: side by side, not on top); the deck alone keeps its row. */
+  const upperWidgetsStand = (model.widgets ?? []).some(widget => widget.placement === "aboveEditor") || model.details?.some(item => item.field === "widgets") === true
   const workersDeck = (): ReactNode => (
     <SubagentDeck
       count={children.length}
@@ -1052,8 +1055,8 @@ function Connected({
     onMore: () => setPopover(held => held === "more" ? null : "more"),
   }
   const visibleDetails = model.details?.filter(item => item.field !== "widgets")
-  const widgets = (placement: "aboveEditor" | "belowEditor") => <ConversationWidgets
-    widgets={model.widgets ?? []} placement={placement} component={parts.Widget} {...identity}
+  const widgets = (placement: "aboveEditor" | "belowEditor", beside = false) => <ConversationWidgets
+    widgets={model.widgets ?? []} placement={placement} component={parts.Widget} {...identity} beside={beside}
     deferred={model.details?.find(item => item.field === "widgets")?.content} onOpen={setDetail}
   />
 
@@ -1247,9 +1250,9 @@ function Connected({
               <Press kind="primary" size="sm" disabled={noteTransferReason !== null} onClick={transferNotes}>Add notes to draft</Press>
             </div>
           </section> : null}
-          {deckStands ? strip(workersDeck()) : null}
+          {deckStands ? strip(upperWidgetsStand ? <div className="@container"><div className="grid items-start gap-x-3 @xl:grid-cols-2">{workersDeck()}{widgets("aboveEditor", true)}</div></div> : workersDeck()) : null}
           {leaf === null ? null : strip(leaf)}
-          {widgets("aboveEditor")}
+          {deckStands ? null : widgets("aboveEditor")}
           {ask !== undefined ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p> : awaitingFreeform !== null ? <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div> : null}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <LinkButton className="ml-3" onClick={abortRun}>Stop</LinkButton> : null}</div> : <Composer
             footer={<ConversationPart component={parts.Footer} facts={footerFacts} fallback={<DefaultConversationFooter {...footerFacts} />} label="footer" />}

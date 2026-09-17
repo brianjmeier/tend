@@ -17,10 +17,16 @@ const custom: ConversationPresentation = {
   InitialLoading: () => <div role="status" className="py-3 text-meta">Custom first connection…</div>,
 }
 
+const WORKERS = [
+  { id: "w-linkage", parent: "configurable-fixture", sessionId: null, title: "Linkage seam — org-mismatch rejection", state: "working" as const, live: true, model: "claude-opus-5" },
+  { id: "w-attribution", parent: "configurable-fixture", sessionId: null, title: "PL attribution cutover", state: "needs" as const, live: true, model: "claude-opus-5" },
+]
+
 /** Interactive, credential-free QA using the real controller and session host. */
 export function ConfigurableChatFixture() {
   const [appearance, setAppearance] = useState("light")
   const [authored, setAuthored] = useState(false)
+  const [workers, setWorkers] = useState(false)
   const [, paint] = useState(0)
   useEffect(() => { document.documentElement.dataset.appearance = appearance }, [appearance])
   const [held] = useState(() => {
@@ -102,8 +108,9 @@ export function ConfigurableChatFixture() {
       <Press size="sm" onClick={held.widgets}>Show widgets</Press>
       <Press size="sm" onClick={held.piTasks}>Show pi tasks</Press>
       <Press size="sm" onClick={held.clearWidgets}>Clear widgets</Press>
+      <Press size="sm" onClick={() => setWorkers(value => !value)}>{workers ? "Hide workers" : "Show workers"}</Press>
       <Press size="sm" onClick={held.epoch}>New epoch</Press>
     </div>
-    <SessionSurface client={held.client} session={held.session} context={held.context} sessions={new Map([[held.session.id, held.session]])} presentation={authored ? custom : {}} />
+    <SessionSurface client={held.client} session={held.session} context={workers ? { ...held.context, presentation: { relatedSessions: WORKERS } } : held.context} sessions={new Map([[held.session.id, held.session]])} presentation={authored ? custom : {}} />
   </main>
 }

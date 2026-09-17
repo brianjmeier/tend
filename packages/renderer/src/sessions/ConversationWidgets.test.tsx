@@ -26,3 +26,22 @@ test("deferred widget content opens the existing reference only from the upper b
   view.rerender(<ConversationWidgets widgets={[]} placement="belowEditor" component={DefaultConversationWidget} sessionId="s" epoch={1} deferred={content} onOpen={() => {}} />)
   expect(view.queryByRole("button")).toBeNull()
 })
+
+test("a widget folds under its own name — the heading the extension printed, else its key", () => {
+  const widgets = [
+    { key: "tasks", placement: "aboveEditor" as const, lines: ["Tasks (2 pending)", "◉ active Slice 3", "○ queued Final gates"] },
+    { key: "event-bus", placement: "aboveEditor" as const, lines: ["12:14:01 task:one:added"] },
+  ]
+  const view = render(<ConversationWidgets widgets={widgets} placement="aboveEditor" component={DefaultConversationWidget} sessionId="s" epoch={1} onOpen={() => {}} />)
+  const tasks = view.getByRole("button", { name: "Tasks" })
+  expect(tasks.getAttribute("aria-expanded")).toBe("true")
+  expect(tasks.textContent).toContain("2 pending")
+  expect(view.getByText("Slice 3")).toBeDefined()
+  expect(view.getByText("Active")).toBeDefined()
+  fireEvent.click(tasks)
+  expect(tasks.getAttribute("aria-expanded")).toBe("false")
+  expect(view.queryByText("Slice 3")).toBeNull()
+  expect(tasks.textContent).toContain("2 pending")
+  fireEvent.click(view.getByRole("button", { name: "event-bus" }))
+  expect(view.queryByText("task:one:added")).toBeNull()
+})
