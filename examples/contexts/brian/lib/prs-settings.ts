@@ -1,10 +1,11 @@
-// settings.ts — what the context is told about its world: the login, the repository, the bot, the knobs. Imports lanes (the Settings type).
+// prs-settings.ts — what the PRs context is told about its world: the login, the repository, the bot, the knobs; shared with Workers, which hands PRs its sessions.
 
-import { repository as defaultRepository } from "./lib/github";
-import { REPOSITORIES, type ManagedRepository } from "./lib/managed-workspaces";
-import { defaultRosterRoot } from "./lib/worker-roster";
+import { repository as defaultRepository } from "./github";
+import { REPOSITORIES, type ManagedRepository } from "./managed-workspaces";
+import { defaultRosterRoot } from "./worker-roster";
 import { join } from "node:path";
-import type { Settings } from "./lanes";
+
+export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: string; capacity: number; statePath: string };
 
 export const managedRepositoryOf = (name: string): ManagedRepository => {
 	if (!Object.hasOwn(REPOSITORIES, name)) throw new Error(`PRS_WORKSPACE_REPO must be one of: ${Object.keys(REPOSITORIES).join(", ")}.`);

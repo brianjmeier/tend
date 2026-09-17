@@ -79,6 +79,7 @@ import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodeTendToolInput, type ContextSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 
 /* The process-level owner of every defect nobody caught, installed before
@@ -405,6 +406,16 @@ const boot = bootDaemonWithRollback({
         if (!contextLoads) return Promise.reject(new Error("Context loading is unavailable during startup."))
         return contextLoads.load({ kind: "context", contextId }, input, lease)
       },
+      /* The owner reads its root; a hosting daemon answers from what the
+         owner shipped with the tree. */
+      readContextSource: async (_contextId, input) => {
+        if (contextLoads) return contextLoads.source(input)
+        if (!remoteHosting) throw new Error("Context source reading is unavailable on this daemon.")
+        const decoded = decodeTendToolInput("contexts.source", input) as ContextSourceInput
+        const shipped = await remoteHosting.source(decoded.contextId, decoded.files === true ? { files: true } : {})
+        if (!shipped) throw new Error(`The source of context "${decoded.contextId}" cannot be read: the owner has not shipped its reading of this tree; reload the context on the owner and ask again.`)
+        return { contextId: decoded.contextId, ...shipped }
+      },
       ...(mergedSnapshots === undefined ? {} : { machinePins: mergedSnapshots }),
       ...(daemonHostingPollInterval(machineId) === undefined
         ? {}
@@ -505,6 +516,10 @@ const boot = bootDaemonWithRollback({
       loadContext: input => {
         if (!contextLoads) return Promise.reject(new Error("Remote context loading is not supported yet."))
         return contextLoads.load({ kind: "user" }, input)
+      },
+      readContextSource: input => {
+        if (!contextLoads) return Promise.reject(new Error("Context source reading is unavailable on this daemon."))
+        return contextLoads.source(input)
       },
       inbox,
       composer,

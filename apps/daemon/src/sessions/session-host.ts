@@ -636,6 +636,41 @@ export const createSessionHost = (options: {
     }
   }
 
+  /** Move's one wider door: a context also moves the sessions of a context
+   *  one of its own sessions owns (`ownerSessionId`). Judged against the
+   *  document handed in — the precheck's current one, then the exact
+   *  document the commit accepts — so a stale owner cannot win. */
+  const governsThroughOwner = (
+    document: StateDocument,
+    ownerContextId: string,
+    withinContextId: string,
+  ): boolean => {
+    const owned = document.contexts.find((context) => context.id === ownerContextId)
+    const acting = document.contexts.find((context) => context.id === withinContextId)
+    return (
+      owned?.ownerSessionId !== undefined &&
+      acting !== undefined &&
+      acting.sessions.some((session) => session.id === owned.ownerSessionId)
+    )
+  }
+
+  const requireMoveAuthority = (
+    document: StateDocument,
+    id: string,
+    ownerContextId: string,
+    withinContextId: string | undefined,
+    refusal: string,
+  ): void => {
+    if (
+      withinContextId === undefined ||
+      ownerContextId === withinContextId ||
+      governsThroughOwner(document, ownerContextId, withinContextId)
+    ) {
+      return
+    }
+    speakably(refusal)
+  }
+
   type SessionIncarnation = Pick<
     SessionRecord,
     "terminalSessionId" | "alive"
@@ -1683,11 +1718,12 @@ export const createSessionHost = (options: {
   ): Promise<void> => {
     const found = requireSession(id)
     const expected = incarnationOf(found.session)
-    requireOwnership(
+    requireMoveAuthority(
+      writer.current(),
       id,
       found.contextId,
       withinContextId,
-      "move belongs to the current owner, and to the user",
+      `The session "${id}" belongs to "${found.contextId}" — move belongs to the current owner, to the context owning it, and to the user.`,
     )
     refuseHeldForRemoval(id, "it can be moved")
     const destination = hostingPort?.declaredFacts(targetContextId)
@@ -1716,14 +1752,13 @@ export const createSessionHost = (options: {
       }
       /* §5: move belongs to the CURRENT owner — checked again at commit,
          because another move may have won the queue since the precheck. */
-      if (
-        withinContextId !== undefined &&
-        current.contextId !== withinContextId
-      ) {
-        speakably(
-          `The session "${id}" changed owners mid-move; it now belongs to "${current.contextId}".`,
-        )
-      }
+      requireMoveAuthority(
+        document,
+        id,
+        current.contextId,
+        withinContextId,
+        `The session "${id}" changed owners mid-move; it now belongs to "${current.contextId}".`,
+      )
       const moving = current.session
       const currentDestination = hostingPort?.declaredFacts(targetContextId)
       if (currentDestination === undefined) {

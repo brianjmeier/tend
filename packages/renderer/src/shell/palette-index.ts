@@ -15,6 +15,7 @@ import type { TendBoardContext } from "../../../protocol/src/client"
 import type { ContextSearchPreview, ContextSearchRow } from "../../../protocol/src/presentation"
 import { searchScorer } from "./search-match"
 import { ageOf } from "../sessions/subagents"
+import { isOwnedContext, ownerOf } from "../contexts/owned-context"
 import type { SplitEdge } from "../boards/workspace-layout"
 import { sessionVerbs, tabCloseVerbs, type SessionMenuFacts, type SessionVerbId, type TabCloseFacts, type TabCloseVerbId } from "./menus"
 import { addVerbOf, contextIcon, primaryActionOf, sessionState } from "./sidebar-model"
@@ -291,7 +292,7 @@ export const paletteSections = (
             id: `session-${session.id}`,
             icon: "leaf" as const,
             label: session.displayName.length > 0 ? session.displayName : session.id,
-            sub: authoredSub({ subtitle: session.subtitle, state, age }, context.title),
+            sub: authoredSub({ subtitle: session.subtitle, state, age }, contextLabel(context, world.contexts) ?? context.title),
             state,
             /* One way in (DK-09): ⌘K lands on the session's desk, the same
                tab its row and its sidebar entry open. */
@@ -332,13 +333,19 @@ export const paletteSections = (
   ]
   const drawnAsNeedsYou = new Set(needsYou.map((row) => row.id))
   const isDrawnAtHome = (row: PaletteEntry): boolean => !drawnAsNeedsYou.has(row.id)
-  const pages: PaletteEntry[] = world.contexts.map((context) => ({
-    id: `page-${context.id}`,
-    icon: contextIcon(context),
-    label: context.title,
-    sub: sessionCount(context.sessions.length),
-    run: { kind: "open" as const, tab: pageTab(context.id) },
-  }))
+  /* A context a session owns is listed under its owner's name — `Extract ›
+     Review` — never as a context of its own; with its owner gone from the
+     snapshot it is not listed at all, as the sidebar draws nothing of it. */
+  const pages: PaletteEntry[] = world.contexts.flatMap((context) => {
+    const label = contextLabel(context, world.contexts)
+    return label === undefined ? [] : [{
+      id: `page-${context.id}`,
+      icon: contextIcon(context),
+      label,
+      sub: sessionCount(context.sessions.length),
+      run: { kind: "open" as const, tab: pageTab(context.id) },
+    }]
+  })
   /* A section carries its best row's score (CK-01): with a word typed, the
      sections rank by it, so a context or action whose title IS the query —
      the scorer's exact tier, then its prefix tier, each above any contains
@@ -372,3 +379,12 @@ export const paletteSections = (
 }
 
 const isNeedsYou = (row: PaletteEntry): boolean => row.state === "needs"
+
+/** What ⌘K calls a context: its title; `<owner> › <title>` for one a
+ *  session owns; nothing for an owned context whose owner has left. */
+export const contextLabel = (context: TendBoardContext, contexts: readonly TendBoardContext[]): string | undefined => {
+  if (!isOwnedContext(context)) return context.title
+  const owner = ownerOf(context, contexts)
+  if (owner === undefined) return undefined
+  return `${owner.displayName.length > 0 ? owner.displayName : owner.id} › ${context.title}`
+}

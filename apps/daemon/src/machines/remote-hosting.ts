@@ -12,6 +12,7 @@ import {
   lstat,
   mkdir,
   open,
+  readFile,
   readdir,
   rename,
   rm,
@@ -25,8 +26,21 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import { decodePublicationProvision, type PublicationProvision } from "./remote-source-publication-protocol"
 import type { ContextHost } from "../contexts/context-hosting"
 import { digestContextTransferBytes } from "../contexts/context-transfer"
+import { filename } from "../contexts/context-source-journal-format"
+import { decodeContextSourceManifest } from "../contexts/context-source-snapshot"
 import type { StateWriter } from "../state/state-writer"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
+import type { ContextLoadManifest } from "../../../../packages/tend/src/index"
+
+/** The owner's reading of the context's source, shipped beside the transfer
+ *  so a hosted context can name it when it asks for a replacement: the
+ *  owner's directory name, the digest a replacement must expect, the files
+ *  it covers. Absent when the owner's tree is not publishable. */
+export type SyncedContextSource = {
+  readonly destinationName: string
+  readonly sourceDigest: string
+  readonly manifest: ContextLoadManifest
+}
 
 type HostSyncIdentity = {
   readonly machineId: string
@@ -42,9 +56,10 @@ export type HostSyncInput = HostSyncIdentity &
           readonly path: string
           readonly contents: string
         }[]
+        readonly source?: SyncedContextSource
         readonly removed?: never
       }
-    | { readonly removed: true; readonly files?: never }
+    | { readonly removed: true; readonly files?: never; readonly source?: never }
   )
 
 export type HostActivateInput = {
@@ -73,6 +88,10 @@ export type RemoteHostingController = {
     activeFingerprint: string | null
   }>
   activate(input: HostActivateInput): Promise<HostActivationReceipt>
+  /** What the owner last shipped as the active context's source; undefined
+   *  before any sync carried one. With files, the manifest's files read from
+   *  the active tree and checked against their hashes. */
+  source(contextId: string, options?: { readonly files?: true }): Promise<(SyncedContextSource & { files?: readonly { readonly path: string; readonly contents: string }[] }) | undefined>
   withPublicationAuthorityGate?<Result>(run: (references: readonly { contextId: string; generation: string }[]) => Promise<Result>): Promise<Result>
   stop(): Promise<void>
 }
@@ -83,6 +102,7 @@ type HostManifest = {
   readonly contextId: string
   readonly fingerprint: string
   readonly transferDigest: string
+  readonly source?: SyncedContextSource
   readonly removed?: true
   readonly activatedRevision?: number
   readonly activatedViewStatus?: "absent" | "built" | "failed"
@@ -319,6 +339,7 @@ const decodeManifest = (value: unknown): HostManifest => {
           "contextId",
           "fingerprint",
           "transferDigest",
+          "source",
           "removed",
           "activatedRevision",
           "activatedViewStatus",
@@ -330,6 +351,7 @@ const decodeManifest = (value: unknown): HostManifest => {
     typeof record.fingerprint !== "string" ||
     typeof record.transferDigest !== "string" ||
     !transferDigestValue.test(record.transferDigest) ||
+    (record.source !== undefined && !isSyncedContextSource(record.source)) ||
     (record.removed !== undefined && record.removed !== true) ||
     (record.activatedViewStatus !== undefined && !["absent", "built", "failed"].includes(record.activatedViewStatus as string)) ||
     (record.activatedRevision !== undefined &&
@@ -341,12 +363,27 @@ const decodeManifest = (value: unknown): HostManifest => {
   return record as HostManifest
 }
 
+const isSyncedContextSource = (value: unknown): value is SyncedContextSource => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  if (!Object.keys(record).every(key => ["destinationName", "sourceDigest", "manifest"].includes(key))) return false
+  if (typeof record.sourceDigest !== "string" || !transferDigestValue.test(record.sourceDigest)) return false
+  try {
+    filename(record.destinationName)
+    decodeContextSourceManifest(record.manifest)
+    return true
+  } catch {
+    return false
+  }
+}
+
 const withoutActivationReceipt = (manifest: HostManifest): HostManifest => ({
   version: manifest.version,
   machineId: manifest.machineId,
   contextId: manifest.contextId,
   fingerprint: manifest.fingerprint,
   transferDigest: manifest.transferDigest,
+  ...(manifest.source === undefined ? {} : { source: manifest.source }),
   ...(manifest.removed === true ? { removed: true as const } : {}),
 })
 
@@ -780,6 +817,7 @@ export const startRemoteHostingController = (options: {
     serialized(async () => {
       decodeIdentity(input, options.machineId)
       const removed = input.removed === true
+      if (input.source !== undefined && (removed || !isSyncedContextSource(input.source))) throw refused()
       const decoded: Array<{ parts: string[]; bytes: Uint8Array }> = []
       let decodedBytes = 0
       if (!removed) {
@@ -870,6 +908,11 @@ export const startRemoteHostingController = (options: {
       }
       if (activeMatches) {
         await discardStaged()
+        /* The same tree, now with the owner's reading of it: the first sync
+           after the owner learned to ship one finds the active manifest bare. */
+        if (input.source !== undefined && activeManifest!.source === undefined) {
+          await writeManifestAtomically(active, { ...activeManifest!, source: input.source })
+        }
         return {
           fingerprint: input.fingerprint,
           transferDigest: input.transferDigest,
@@ -908,6 +951,7 @@ export const startRemoteHostingController = (options: {
           contextId: input.contextId,
           fingerprint: input.fingerprint,
           transferDigest: input.transferDigest,
+          ...(input.source === undefined ? {} : { source: input.source }),
           ...(removed ? { removed: true as const } : {}),
         }
         await writeManifestAtomically(incoming, manifest)
@@ -1229,5 +1273,22 @@ export const startRemoteHostingController = (options: {
       return run(Object.freeze([...references.values()]))
     })
 
-  return { ready, sync, activate, withPublicationAuthorityGate, stop }
+  const source = (contextId: string, options: { readonly files?: true } = {}) =>
+    serialized(async () => {
+      if (!contextName.test(contextId)) throw refused()
+      const active = locations(contextId).active
+      const manifest = await readManifest(active, uid)
+      const shipped = manifest?.removed === true ? undefined : manifest?.source
+      if (shipped === undefined || options.files !== true) return shipped
+      const files = await Promise.all(shipped.manifest.files.map(async file => {
+        const bytes = await readFile(join(active, ...decodePath(file.path)))
+        if (bytes.byteLength !== file.byteLength || new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== file.sha256) {
+          throw new Error(`The hosted copy of ${JSON.stringify(file.path)} does not match the owner's reading of it.`)
+        }
+        return { path: file.path, contents: bytes.toString("base64") }
+      }))
+      return { ...shipped, files }
+    })
+
+  return { ready, sync, activate, source, withPublicationAuthorityGate, stop }
 }

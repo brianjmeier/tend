@@ -32,6 +32,19 @@ test("a context's defaults ride the snapshot exactly, and a stray key inside the
   ).toEqual([])
 })
 
+test("a context's owner rides the snapshot as its session id; a non-string owner refuses the frame", () => {
+  const decodeOne = (context: unknown) => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(snapshotLine({ revision: 1, contexts: [context] }, 2))
+    return world
+  }
+  expect(decodeOne(wireContext({ ownerSessionId: "sess-owner" })).snapshots[0]?.contexts[0]?.ownerSessionId).toBe("sess-owner")
+  expect("ownerSessionId" in (decodeOne(wireContext()).snapshots[0]?.contexts[0] ?? {})).toBe(false)
+  expect(decodeOne(wireContext({ ownerSessionId: 7 })).snapshots).toEqual([])
+})
+
 const wireContext = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
   title: "PR Babysitters",

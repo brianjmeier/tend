@@ -44,7 +44,7 @@
  */
 
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import {
   BoardTabs,
@@ -119,6 +119,7 @@ import { applyOpsLocally } from "./apply-ops"
 import { BoardViewerChips } from "./BoardHands"
 import { useBoardPresence, type PresenceTimers } from "./presence"
 import { type BoardCompanion } from "../../../kit/src/screen"
+import { ownerSessionIdOf } from "../contexts/owned-context"
 import { fitLine, glanceOf, sessionStateWord, type Glance } from "./glance"
 import { LinkPicker } from "./LinkPicker"
 import {
@@ -695,7 +696,7 @@ const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly
      the title above says what the link was; the id is never printed. */
   if (glance.name.length > 0) lines.push({ kind: "name", text: cutTo(glance.name, CARD_NAME_PX, room), px: CARD_NAME_PX, gap: 2 })
   if (glance.subtitle !== undefined) lines.push({ kind: "subtitle", text: cutTo(glance.subtitle, CARD_NAME_PX, room), px: CARD_NAME_PX, gap: 2 })
-  lines.push({ kind: "state", text: cutTo(glance.word, CARD_STATE_PX, room - GLANCE_DOT_R * 2 - GLANCE_GAP), px: CARD_STATE_PX, gap: 3 })
+  lines.push({ kind: "state", text: cutTo(glance.eyebrow, CARD_STATE_PX, room - GLANCE_DOT_R * 2 - GLANCE_GAP), px: CARD_STATE_PX, gap: 3 })
   if (glance.hand !== undefined) lines.push({ kind: "hand", text: cutTo(glance.hand, CARD_HAND_PX, room), px: CARD_HAND_PX, gap: 4 })
   /* The hand goes first, then subtitle, then the existing name/state
      priority. Full secondary text remains in the accessible title. */
@@ -1904,11 +1905,22 @@ export function BoardCanvas({
       remember(seen)
     }
   }
+  /* The session-owned context a session sits in, when it sits in one: the
+     eyebrow prints where the session is. One map per contexts snapshot. */
+  const ownedPlaces = useMemo(() => {
+    const places = new Map<string, string>()
+    for (const context of contexts) {
+      if (ownerSessionIdOf(context) === undefined) continue
+      for (const held of context.sessions) places.set(held.id, context.title)
+    }
+    return places
+  }, [contexts])
+  const ownedPlaceOf = (sessionId: string): string | undefined => ownedPlaces.get(sessionId)
   const glanceFor = (shape: BoardShape): Glance | undefined => {
     if (shape.link === undefined) return undefined
     const linked = resolveSession?.(shape.link.session)
     if (linked !== undefined) remember(linked)
-    const glance = glanceOf(shape.link.session, linked, names.current.get(shape.link.session))
+    const glance = glanceOf(shape.link.session, linked, names.current.get(shape.link.session), ownedPlaceOf(shape.link.session), "text" in shape ? shape.text : undefined)
     const subtitle = linked === undefined ? subtitles.current.get(shape.link.session) : linked.subtitle
     return subtitle === undefined ? glance : { ...glance, subtitle }
   }

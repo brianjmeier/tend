@@ -25,14 +25,17 @@ const DISABLED = "disabled:cursor-default disabled:opacity-40"
 import type { LifeState } from "../../protocol/src/presentation"
 export type { LifeState } from "../../protocol/src/presentation"
 
-export type DotState = LifeState | "unread"
+/** Every dot: the lifecycle plus `unread`, which only Inbox rows may wear
+ *  (h1), and `idle`, which only a session-owned context's sidebar row
+ *  wears while it holds no sessions. */
+export type DotState = LifeState | "unread" | "idle"
 
 /* h1, ledger 322: a dot says live, done and fine, yours next, needs you,
    trouble or new — working = green pulsing · settled = green still ·
    queued = green hollow, the one hollow left · needs you = amber · broken
    / failed / lost = red · unread = accent, Inbox rows only. Returned (a
-   green ✓ before the word), resting and gone keep the track and draw
-   nothing; the word carries them. */
+   green ✓ before the word), resting, gone and idle keep the track and
+   draw nothing; the word carries them. */
 const SILENT = "border-transparent bg-transparent"
 
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
@@ -46,6 +49,7 @@ const DOT_LOOK: Readonly<Record<DotState, string>> = {
   broken: "border-red bg-red",
   lost: "border-red bg-red",
   unread: "border-accent bg-accent",
+  idle: SILENT,
 }
 
 const isSilent = (state: DotState): boolean => DOT_LOOK[state] === SILENT
@@ -63,6 +67,7 @@ export const STATE_WORD: Readonly<Record<DotState, string>> = {
   broken: "broken",
   lost: "lost",
   unread: "unread",
+  idle: "idle",
 }
 
 export function StateDot({

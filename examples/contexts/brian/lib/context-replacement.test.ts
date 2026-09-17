@@ -1,0 +1,110 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ActionProps, ContextLoadInput, ContextLoadReceipt, Tend } from "tend";
+
+import type { Ask } from "./asks";
+import { asksRecord } from "./asks-record";
+import { digestTree, draftDirectory, readDraft, replacementActions, replacementsRecord } from "./context-replacement";
+
+const temps: string[] = [];
+afterEach(() => { for (const path of temps.splice(0)) rmSync(path, { recursive: true, force: true }); });
+const temp = (): string => { const path = mkdtempSync(join(tmpdir(), "tend-context-replacement-")); temps.push(path); return path; };
+
+const entry = (version: string) => `export default { id: "workers", version: ${JSON.stringify(version)} }\n`;
+const encoded = (files: Record<string, string>) => Object.entries(files).map(([path, text]) => ({ path, contents: Buffer.from(text).toString("base64") }));
+const bytesOf = (files: Record<string, string>) => Object.entries(files).map(([path, text]) => ({ path, bytes: Buffer.from(text) }));
+/* The daemon's own digests of the two fixtures below (`digestContextTransferBytes`,
+   apps/daemon/src/contexts/context-transfer.ts), computed once and pinned here:
+   the lib cannot import the daemon, and a drift in the algorithm is a
+   replacement refused at preflight. */
+const DAEMON_DIGEST_OF_THREE = "c9cb5bb814bdb3a3c4e4b1b7bfd9cc0fc8d90aebb303d43e3da34a9920ece75e";
+const DAEMON_DIGEST_OF_OWNER = "855e918b9a1bf918288d755d010dbaf5f08e5a549a8ae4482c1163977db23a9d";
+
+test("a draft is digested exactly as the daemon digests a transfer, and read with the source filesystem's refusals", async () => {
+	const root = temp();
+	const files = { "tend.context.ts": entry("one"), "lib/helper.ts": "export const helper = 1\n", "README.md": "# Workers\n" };
+	for (const [path, text] of Object.entries(files)) { mkdirSync(join(root, path, ".."), { recursive: true }); writeFileSync(join(root, path), text); }
+	const draft = await readDraft(root);
+	expect(draft.sourceDigest).toBe(DAEMON_DIGEST_OF_THREE);
+	expect(digestTree(bytesOf(files))).toBe(draft.sourceDigest);
+	expect(draft.manifest.files.map((file) => file.path)).toEqual(["README.md", "lib/helper.ts", "tend.context.ts"]);
+	expect(draft.manifest.files[2]!).toMatchObject({ byteLength: Buffer.byteLength(files["tend.context.ts"]) });
+
+	symlinkSync(join(root, "lib"), join(root, "shared"));
+	await expect(readDraft(root)).rejects.toThrow("it is a symlink");
+	rmSync(join(root, "shared"));
+	writeFileSync(join(root, ".profile.json"), "{}");
+	await expect(readDraft(root)).rejects.toThrow("a dot-name");
+	rmSync(join(root, ".profile.json"));
+	rmSync(join(root, "tend.context.ts"));
+	await expect(readDraft(root)).rejects.toThrow("has no tend.context.ts");
+});
+
+test("contextSource copies the owner's source into a draft; replaceContext refuses an unchanged draft, stages a changed one behind a confirm ask; landReplacement trusts only Brian's answer on the record and the bytes he saw", async () => {
+	const state = temp();
+	const environment = { XDG_STATE_HOME: state };
+	const asks = asksRecord({ path: join(state, "asks.json") });
+	const record = replacementsRecord({ path: join(state, "replacements.json") });
+	const owner = { "tend.context.ts": entry("one"), "lib/helper.ts": "export const helper = 1\n" };
+	const ownerDigest = DAEMON_DIGEST_OF_OWNER;
+	expect(digestTree(bytesOf(owner))).toBe(ownerDigest);
+	const loads: ContextLoadInput[] = [];
+	const receipt: ContextLoadReceipt = { requestId: "replace-1", contextId: "workers", sourceDigest: "x".repeat(64), destinationName: "workers",
+		activation: { machine: "brian@dev", fingerprint: "fp-2", revision: 9 }, viewStatus: "built" };
+	const tend = {
+		contexts: {
+			source: async (input: { contextId: string; files?: boolean }) => ({ contextId: input.contextId, destinationName: "workers", sourceDigest: ownerDigest,
+				manifest: { version: 1, files: bytesOf(owner).map((file) => ({ path: file.path, byteLength: file.bytes.byteLength, sha256: "0".repeat(64) })) },
+				...(input.files ? { files: encoded(owner) } : {}) }),
+			load: async (input: ContextLoadInput) => { loads.push(input); return { ...receipt, requestId: input.requestId }; },
+		},
+	} as unknown as Tend<unknown, unknown>;
+	let askNumber = 0;
+	const actions = replacementActions<unknown, unknown>({ record, asks, askIdFor: () => `ask:${++askNumber}`, environment });
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], caller: { kind: "agent", sessionId: "sess-1" } };
+	const other: ActionProps = { ...worker, caller: { kind: "agent", sessionId: "sess-2" } };
+	const you: ActionProps = { ...worker, caller: { kind: "user" } };
+
+	await expect(actions.contextSource.run(tend, { contextId: "workers" } as never, you)).rejects.toThrow("Only a Worker changes a context");
+	const copied = (await actions.contextSource.run(tend, { contextId: "workers" } as never, worker)) as { contextId: string; destinationName: string; directory: string; files: number; sourceDigest: string };
+	const directory = draftDirectory("sess-1", "workers", environment);
+	expect(copied).toEqual({ contextId: "workers", destinationName: "workers", sourceDigest: ownerDigest, directory, files: 2 });
+	expect((await readDraft(directory)).sourceDigest).toBe(ownerDigest);
+
+	await expect(actions.replaceContext.run(tend, { contextId: "workers", summary: "Nothing yet." } as never, worker)).rejects.toThrow("is the running source, unchanged");
+	writeFileSync(join(directory, "tend.context.ts"), entry("two"));
+	const draft = await readDraft(directory);
+	await expect(actions.replaceContext.run(tend, { contextId: "workers", directory: state, summary: "Elsewhere." } as never, worker)).rejects.toThrow("is not one of this Worker's drafts");
+	const staged = (await actions.replaceContext.run(tend, { contextId: "workers", summary: "Self review runs before undrafting." } as never, worker)) as { askId: string; next: string };
+	expect(staged.askId).toBe("ask:1");
+	const ask = asks.find("ask:1") as Ask;
+	expect(ask).toMatchObject({ from: { kind: "session", id: "sess-1" }, to: { kind: "you" }, about: { kind: "context", id: "workers" }, kind: "confirm", answer: null });
+	expect(ask.question).toContain("Self review runs before undrafting.");
+	expect(ask.question).toContain(`${ownerDigest.slice(0, 12)} → ${draft.sourceDigest.slice(0, 12)}`);
+
+	await expect(actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker)).rejects.toThrow("still open");
+	await expect(actions.landReplacement.run(tend, { askId: "ask:1" } as never, other)).rejects.toThrow("No staged replacement of yours");
+	expect(loads).toEqual([]);
+
+	writeFileSync(join(directory, "tend.context.ts"), entry("three"));
+	asks.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: true });
+	await expect(actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker)).rejects.toThrow("changed since Brian saw it");
+	writeFileSync(join(directory, "tend.context.ts"), entry("two"));
+	const landed = await actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker);
+	expect(landed).toEqual({ ...receipt, requestId: "replace-1" });
+	expect(loads).toEqual([{
+		requestId: "replace-1",
+		source: { machine: "brian@dev", directory, expectedManifest: draft.manifest },
+		destinationName: "workers",
+		operation: { kind: "replace", expectedContextId: "workers", expectedSourceDigest: ownerDigest },
+	}]);
+	expect(await actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker)).toEqual(landed);
+	expect(loads).toHaveLength(1);
+
+	const second = (await actions.replaceContext.run(tend, { contextId: "workers", summary: "Again." } as never, worker)) as { askId: string };
+	asks.settle(second.askId, { by: { kind: "you" }, value: null, confirmed: false });
+	await expect(actions.landReplacement.run(tend, { askId: second.askId } as never, worker)).rejects.toThrow("Brian refused the replacement of workers");
+	expect(loads).toHaveLength(1);
+});

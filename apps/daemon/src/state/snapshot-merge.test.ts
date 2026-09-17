@@ -959,3 +959,39 @@ test("a typed connection state names the attempt, the failure and exhaustion in 
   machine.setState("reconnecting")
   expect(machine.connectionState()).toEqual({ kind: "reconnecting", attempt: 1 })
 })
+
+test("a remote context nobody declared speaks for itself when a session on the same snapshot owns it", () => {
+  const local = mutableSource({ revision: 0, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerContext("workers", "Workers")
+  const stream = machine.beginStream("daemon", "stream")
+  const owned: WireContext = {
+    ...context("wf-review", "Review", "brian@dev.internal"),
+    sessions: [],
+    ownerSessionId: "workers-session",
+    view: { href: "/v1/views/wf-review/fp-owned", fingerprint: "fp-owned" },
+  }
+  const stranger: WireContext = { ...owned, id: "wf-stranger", ownerSessionId: "nobody-session" }
+  stream.publish({
+    revision: 1,
+    contexts: [context("workers", "Workers", "brian@dev.internal"), owned, stranger],
+  })
+
+  /* contextsFor admits the owned context and drops the one whose owner is
+     not on this snapshot; the fact rides the merged snapshot. */
+  expect(merger.current().contexts.map(({ id }) => id).sort()).toEqual(["wf-review", "workers"])
+  expect(merger.current().contexts.find(({ id }) => id === "wf-review")?.ownerSessionId).toBe("workers-session")
+  /* contextMachines routes to the machine holding an empty owned context. */
+  expect(merger.machineForContext("wf-review")).toBe("brian@dev.internal")
+  expect(merger.machineForContext("wf-stranger")).toBeUndefined()
+  /* referencedViewFingerprints keeps its view fetchable. */
+  expect(machine.referencedViewFingerprints("wf-review")).toEqual(["fp-owned"])
+  expect(machine.referencedViewFingerprints("wf-stranger")).toEqual([])
+
+  /* The owner leaving the snapshot ends all three at once. */
+  stream.publish({ revision: 2, contexts: [{ ...context("workers", "Workers", "brian@dev.internal"), sessions: [] }, owned] })
+  expect(merger.current().contexts.map(({ id }) => id)).toEqual(["workers"])
+  expect(merger.machineForContext("wf-review")).toBeUndefined()
+  expect(machine.referencedViewFingerprints("wf-review")).toEqual([])
+})

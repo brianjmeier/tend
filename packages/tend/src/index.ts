@@ -287,6 +287,40 @@ export type ContextLoadReceipt = {
   viewStatus: "absent" | "built" | "failed"
 }
 
+export type ContextSourceInput = { contextId: string; /** Also return every file's bytes, base64. */ files?: boolean }
+
+/** A context hosted from a directory outside the contexts root, for one
+ *  of the caller's sessions. `owner.contextId` names the calling context;
+ *  `expectedContextId` is the id the tree must declare. */
+export type ContextHostInput = {
+  directory: string
+  owner: { session: string; contextId: string }
+  expectedContextId: string
+}
+
+export type ContextHostReceipt = {
+  contextId: string
+  /** The whole directory fingerprint the host activated. */
+  fingerprint: string
+  /** The committed snapshot revision carrying the activation. */
+  revision: number
+}
+
+/** A hosted context the caller lets go of, named by its id. */
+export type ContextReleaseInput = { contextId: string }
+
+/** A running context's published source as the configuration owner holds it:
+ *  the digest a replacement must name as `expectedSourceDigest`, and the
+ *  manifest of the files it covers. */
+export type ContextSourceReceipt = {
+  contextId: string
+  destinationName: string
+  sourceDigest: string
+  manifest: ContextLoadManifest
+  /** Present when asked for: the manifest's files, contents base64. */
+  files?: readonly { readonly path: string; readonly contents: string }[]
+}
+
 /**
  * The one handle, generic over YOUR draw shapes. Declare the region and
  * card types once in your context dir; both the context and the view
@@ -307,6 +341,25 @@ export interface Tend<Region = unknown, Card = unknown> {
      * creation is supported; replacement and remote loading currently refuse.
      * Trusted context code and the user hold this power; agents need an authored action. */
     load(input: ContextLoadInput): Promise<ContextLoadReceipt>
+    /** Read: the digest and manifest of a running context's source, as the
+     * configuration owner holds it — what a replacement names as
+     * `expectedSourceDigest`. A source the owner cannot publish (a symlink
+     * inside it, a dot-file) is refused with the reason. */
+    source(input: ContextSourceInput): Promise<ContextSourceReceipt>
+    /** Trusted context code only — no wire verb, no agent tool. Host an
+     * ordinary context tree from a directory outside the contexts root,
+     * owned by a session; it lives until released or its owner leaves the
+     * document. No journal, no pin, no view. Same owner and id with the
+     * same fingerprint answers the standing activation; a new fingerprint
+     * re-activates in place. The owned context's own handle refuses
+     * `contexts.*` and `sessions.spawn`, and its tree declares no `loop`. */
+    host(input: ContextHostInput): Promise<ContextHostReceipt>
+    /** Trusted context code only — no wire verb, no agent tool. Release a
+     * context this context hosts for one of its sessions: its code stops
+     * and its record leaves; sessions still standing in it stay under
+     * context-unavailable, nothing is killed. An id already released
+     * answers quietly; anyone else's is refused. */
+    release(input: ContextReleaseInput): Promise<void>
   }
 
   board: {
@@ -564,11 +617,14 @@ type MethodName<Value, Prefix extends string = ""> = {
 
 /** Public lifecycle machinery is explicit and excluded from the call paths. */
 type TendLifecycleOnlyKey = "manage"
+/** Handle-only powers: reachable by trusted context code, never a wire verb. */
+type TendHandleOnlyPath = "contexts.host" | "contexts.release"
 
 /** Every catalogue entry's path — the verbs and the reads —
  *  derived from the whole interface rather than copied. */
-export type TendToolName<Handle = Tend> = MethodName<
-  Omit<Handle, TendLifecycleOnlyKey>
+export type TendToolName<Handle = Tend> = Exclude<
+  MethodName<Omit<Handle, TendLifecycleOnlyKey>>,
+  TendHandleOnlyPath
 >
 
 /** The reads (§4): they change nothing and are projected with the same
@@ -579,6 +635,7 @@ export type TendReadName =
   | "sessions.transcript"
   | "sessions.agentInfo"
   | "board.read"
+  | "contexts.source"
 
 /** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
@@ -1172,6 +1229,19 @@ export const TEND_TOOL_DEFINITIONS = [
       },
     },
     agent: { omit: [] },
+  },
+  {
+    name: "contexts.source",
+    kind: "read",
+    description: "Read a running context's published source: the digest a replacement must name as expectedSourceDigest, the destination name, and the manifest of files it covers — with files: true, every file's bytes too. Refuses with the reason when the source is not publishable.",
+    input: {
+      type: "object", additionalProperties: false,
+      required: ["contextId"],
+      properties: {
+        contextId: { type: "string", minLength: 1, maxLength: 80, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+        files: { type: "boolean" },
+      },
+    },
   },
   {
     name: "contexts.load",

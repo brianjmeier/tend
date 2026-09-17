@@ -108,6 +108,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
       remoteHosting: {
         ready: async () => {},
         stop: async () => {},
+        source: async () => undefined,
         sync: async (input) => {
           hosted.push({ name: "host.sync", input })
           return {

@@ -68,7 +68,7 @@ const adapterId = (v: unknown): string => { if (typeof v !== "string" || !v || B
 export const digest = (v: unknown): string => { const s = string(v, 64); if (!/^[0-9a-f]{64}$/.test(s)) return invalid(); return s }
 export const identifier = (v: unknown): string => { const s = string(v, 128); if (!/^[A-Za-z0-9_-]+$/.test(s)) return invalid(); return s }
 export const canonicalPath = (v: unknown): string => { const s = string(v); if (!isAbsolute(s) || normalize(s) !== s) return invalid(); return s }
-const filename = (v: unknown): string => { const s = string(v, 255); if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(s) || s.toLowerCase().endsWith(".bak")) return invalid(); return s }
+export const filename = (v: unknown): string => { const s = string(v, 255); if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(s) || s.toLowerCase().endsWith(".bak")) return invalid(); return s }
 const identity = (v: unknown): SourceDirectoryIdentity => { const o = object(v); return Object.freeze({ device: decimal(o.device), inode: decimal(o.inode) }) }
 const sameIdentity = (a: SourceDirectoryIdentity, b: SourceDirectoryIdentity) => a.device === b.device && a.inode === b.inode
 export const hash = (v: unknown): string => createHash("sha256").update(JSON.stringify(v)).digest("hex")

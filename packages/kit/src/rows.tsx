@@ -24,8 +24,8 @@ import {
   type LifeState,
 } from "./primitives"
 
-const isQuiet = (state: LifeState): boolean =>
-  state === "resting" || state === "gone"
+const isQuiet = (state: DotState): boolean =>
+  state === "resting" || state === "gone" || state === "idle"
 
 /** Hover verbs: absent until the row is under the pointer or holds focus.
  *  On touch nothing hides behind hover — the same verbs live in the row's
@@ -277,6 +277,10 @@ export type RowProps = {
   readonly open?: boolean
   readonly onToggle?: () => void
   readonly child?: boolean
+  /** How deep the row stands: 0 at the top, 1 a child, each level one
+   *  indent further — hierarchy is read by indentation. `child` alone
+   *  reads as 1; rows inside a row stand one deeper than it. */
+  readonly depth?: number
   /** More verbs for the hover slot, before ⋯ — the same verbs the ⋯ menu
    *  offers, so touch (no hover) loses nothing. */
   readonly verbs?: ReactNode
@@ -344,6 +348,12 @@ export type RowProps = {
  *  `event.clientY`) keeps compiling and working unchanged. */
 export type MorePress = MouseEvent<HTMLButtonElement>
 
+/** A child row's left padding: the top row's 12px plus one step per level;
+ *  the elbow's left edge follows the same step. */
+const ROW_INDENT_PX = 12
+const ROW_INDENT_STEP_PX = 22
+const ROW_ELBOW_PX = 16
+
 /** A worker row: dot · name · word · [N inside] · chips · hover verbs · age,
  *  and the hand line as its own second line when the row carries one. */
 export function Row({
@@ -364,7 +374,8 @@ export function Row({
   inside,
   open = true,
   onToggle,
-  child,
+  child: childProp,
+  depth: depthProp,
   verbs,
   lead,
   atRest,
@@ -385,6 +396,8 @@ export function Row({
   onPointerMove,
   ...carried
 }: RowProps) {
+  const depth = depthProp ?? (childProp === true ? 1 : 0)
+  const child = depth > 0
   const hovered = hoveredProp === true || menuOpen === true
   /* The phone's row (h7, TDA-07, ledger 268 a) is four items in four
      tracks: dot · name · 'word · age' · chevron — no ⋯ in the line; the
@@ -563,6 +576,8 @@ export function Row({
            Enter / Space open it; its own verbs keep their keys. */
         {...(onOpen !== undefined && editing === undefined ? { role: "button", tabIndex: 0 } : {})}
         data-selected={selected === true ? "" : undefined}
+        data-depth={depth}
+        {...(depth > 1 ? { style: { paddingLeft: ROW_INDENT_PX + ROW_INDENT_STEP_PX * depth } } : {})}
         onContextMenu={onContextMenu}
         onClick={
           editing === undefined && onOpen !== undefined
@@ -601,9 +616,10 @@ export function Row({
           <span
             aria-hidden="true"
             className={cx(
-              "absolute left-4 -top-[6px] w-[10px] rounded-bl-[6px] border-b-[1.5px] border-l-[1.5px] border-line-strong",
+              "absolute -top-[6px] w-[10px] rounded-bl-[6px] border-b-[1.5px] border-l-[1.5px] border-line-strong",
               twoLines ? "h-[21px]" : "h-6",
             )}
+            style={{ left: ROW_ELBOW_PX + ROW_INDENT_STEP_PX * (depth - 1) }}
           />
         ) : null}
         {grip === undefined ? null : grip}
@@ -659,7 +675,7 @@ export function Row({
         {subtitle === undefined ? null : <span data-session-subtitle="" title={subtitle} className={cx("min-w-0 truncate text-meta leading-4 text-muted", grip === undefined ? "col-[2/-1]" : "col-[3/-1]")}>{subtitle}</span>}
         {twoLines ? handCell() : null}
       </div>
-      {open ? inside?.map((row) => <Row key={row.name} {...row} child />) : null}
+      {open ? inside?.map((row) => <Row key={row.name} {...row} depth={depth + 1} />) : null}
     </>
   )
 }
@@ -1130,7 +1146,7 @@ export function SidebarRow({
 }: {
   readonly name: string
   readonly subtitle?: string
-  readonly state: LifeState
+  readonly state: DotState
   readonly age?: string
   /** The row's tooltip (the clocks). */
   readonly title?: string
@@ -1229,6 +1245,10 @@ export function SidebarRow({
 
 /** The word on its 10% wash at the card's left edge — the glance test:
  *  green working · amber needs you · ✓ returned on the hover wash. */
+/** The states a card says with its dot alone: working and settled — the
+ *  word is on the session's own desk; every other state is a word to read. */
+export const isQuietWord = (state: LifeState): boolean => state === "working" || state === "settled"
+
 export function StateChip({ state, children }: { readonly state: LifeState; readonly children: ReactNode }) {
   const look =
     state === "needs"
@@ -1349,7 +1369,17 @@ export function SubagentCard({
         <span className="hidden group-hover:inline-grid group-focus-within:inline-grid">
           <Grip />
         </span>
-        <StateChip state={state}>{word}</StateChip>
+        {/* A card at rest says dot · name: its word is said once, on its
+            own desk (v4 §4). The words that ask something of the reader —
+            needs you, failed — keep the chip. */}
+        {isQuietWord(state) ? (
+          <span className="inline-flex h-[18px] flex-none items-center" title={word}>
+            <StateDot state={state} />
+            <span className="sr-only">{word}</span>
+          </span>
+        ) : (
+          <StateChip state={state}>{word}</StateChip>
+        )}
         <span className="min-w-0 flex-1 truncate text-row-title font-semibold text-ink" title={name}>
           {name}
         </span>

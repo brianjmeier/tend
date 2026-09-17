@@ -13,9 +13,20 @@
  * when an authored navigation row on the board stands for it — the first
  * such ref in author order — and leaves its home section; a session whose
  * refs land nowhere stays home. Drawn once, everywhere.
+ *
+ * A context a session owns (`ownerSessionId`) is no section: it nests
+ * under its owner's row, wherever that row is drawn, as `word · title` in
+ * document order — `idle` while it holds no sessions — and folds with the
+ * row. An owner the snapshot no longer holds draws nothing of it. An
+ * author may place an owned context's row itself (`contextId` on an
+ * authored row): placed once, it is not drawn again, and the placed row
+ * wears the context's state.
+ *
+ * An authored row nests where its author says (`parent`, a row id); a
+ * session row without one nests where the roster's tree puts it.
  */
 
-import { ICONS, type IconName, type LifeState } from "../../../kit/src/index"
+import { ICONS, STATE_WORD, type IconName, type LifeState } from "../../../kit/src/index"
 import type {
   TendBoardContext,
   TendBoardMachinePin,
@@ -23,20 +34,25 @@ import type {
   TendContextAction,
 } from "../../../protocol/src/client"
 import type { ContextPresentation } from "../../../protocol/src/presentation"
+import { ownerSessionIdOf } from "../contexts/owned-context"
 import type { ViewFailureReport } from "../contexts/view-failures"
 import { ageOf, childrenIndexOf } from "../sessions/subagents"
-import { deskTab, sessionDeskTab } from "./tab-id"
+import { deskTab, pageTab, sessionDeskTab } from "./tab-id"
 
 export const SIDEBAR_ROW_BUDGET = 6
 /** h2: 'up to 6 top-level rows on desktop, 4 on phone' (M2, ledger 243). */
 export const PHONE_SIDEBAR_ROW_BUDGET = 4
+
+/** A row's dot: a session's life, or `idle` on a session-owned context's
+ *  row while it holds no sessions. */
+export type SidebarRowState = LifeState | "idle"
 
 export type SidebarRowModel = {
   /** The tab the row opens. */
   readonly tab: string
   readonly name: string
   readonly subtitle?: string
-  readonly state: LifeState
+  readonly state: SidebarRowState
   /** '5h' · '41m' — the session's age off the wire (ledger 18 a); empty
    *  for an authored row and for a record without its clock. */
   readonly age?: string
@@ -92,10 +108,9 @@ export { sessionState } from "../sessions/session-state"
 import { sessionState } from "../sessions/session-state"
 
 /** The words a state prints beside its dot. */
-export const stateWord = (state: LifeState): string =>
-  state === "needs" ? "needs you" : state
+export const stateWord = (state: SidebarRowState): string => STATE_WORD[state]
 
-const STATE_RANK: Readonly<Record<LifeState, number>> = {
+const STATE_RANK: Readonly<Record<SidebarRowState, number>> = {
   needs: 0,
   working: 1,
   settled: 1,
@@ -105,11 +120,13 @@ const STATE_RANK: Readonly<Record<LifeState, number>> = {
   lost: 1,
   resting: 2,
   gone: 2,
+  idle: 2,
 }
 
-/** Needs you first, then live, then resting; a row with a session drawn under it is live. */
+/** Needs you first, then live, then resting; a row with a session drawn
+ *  under it is live — an owned context's row under it is not a session. */
 const rankOf = (row: SidebarRowModel): number => {
-  const hasSession = (row.children?.length ?? 0) > 0
+  const hasSession = (row.children ?? []).some((child) => child.sessionId !== undefined)
   return hasSession ? Math.min(STATE_RANK[row.state], STATE_RANK.working) : STATE_RANK[row.state]
 }
 
@@ -203,9 +220,11 @@ export const sidebarSections = ({
   readonly viewFailures?: ReadonlyMap<string, ViewFailureReport>
 }): readonly SidebarSectionModel[] => {
   const clock = now ?? Date.now()
-  const homes = contexts.map((context) => homeOf(context, clock, detachedSessionIds))
+  const homes = contexts.filter((context) => ownerSessionIdOf(context) === undefined).map((context) => homeOf(context, clock, detachedSessionIds, contexts))
   const landings = landingsOf(homes)
   const drawnElsewhere = new Set(landings.keys())
+  const placed = new Set(homes.flatMap((home) => home.authoredRows.flatMap((row) => (row.contextId === undefined ? [] : [row.contextId]))))
+  const ownedOf = ownedRowsOf(contexts, placed)
   /* The rows that landed on a tab, each drawn as its home would draw it —
      and carrying, in turn, whatever landed on it (the chain is acyclic:
      `landingsOf` keeps no cycle). */
@@ -213,10 +232,68 @@ export const sidebarSections = ({
     [...landings.values()]
       .filter((landing) => landing.tab === tab)
       .map((landing) => landing.home.nestedRowOf(landing.session, drawnElsewhere, arrivalsOf))
-  return homes.map((home) => sectionOf(home, { folded, expanded, budget, machinePins, viewFailures, arrivalsOf, drawnElsewhere }))
+  return homes.map((home) => sectionOf(home, { folded, expanded, budget, machinePins, viewFailures, arrivalsOf, drawnElsewhere, ownedOf }))
+}
+
+/* ——— the contexts a session owns ——— */
+
+/** The rows a session's owned contexts draw under its row, by owner, in
+ *  document order. */
+type OwnedOf = ReadonlyMap<string, readonly SidebarRowModel[]>
+
+/** The states a context's sessions can be in, most pressing first: the
+ *  one its row wears. */
+const OWNED_STATE_ORDER: readonly LifeState[] = ["needs", "broken", "lost", "working", "queued", "settled", "returned", "resting", "gone"]
+
+export const ownedStateOf = (context: Pick<TendBoardContext, "sessions">): SidebarRowState => {
+  const states = new Set(context.sessions.map(sessionState))
+  return OWNED_STATE_ORDER.find((state) => states.has(state)) ?? "idle"
+}
+
+/** `word · title`: the dot's word is printed, since an idle dot draws nothing. */
+export const ownedRowOf = (context: Pick<TendBoardContext, "id" | "title" | "sessions">): SidebarRowModel => {
+  const state = ownedStateOf(context)
+  return { tab: pageTab(context.id), name: `${stateWord(state)} · ${context.title}`, state }
+}
+
+/** Every owned context's row, by owner — less the ones an author placed. */
+const ownedRowsOf = (contexts: readonly TendBoardContext[], placed: ReadonlySet<string>): OwnedOf => {
+  const byOwner = new Map<string, SidebarRowModel[]>()
+  for (const context of contexts) {
+    const owner = ownerSessionIdOf(context)
+    if (owner === undefined || placed.has(context.id)) continue
+    byOwner.set(owner, [...(byOwner.get(owner) ?? []), ownedRowOf(context)])
+  }
+  return byOwner
+}
+
+/** Every row that stands for a session carries its owned contexts after
+ *  the sessions under it — wherever in the tree it was drawn. Nothing owned,
+ *  the rows are the rows. */
+const withOwned = (rows: readonly SidebarRowModel[], ownedOf: OwnedOf): readonly SidebarRowModel[] => {
+  if (ownedOf.size === 0) return rows
+  return rows.map((row) => {
+    const children = [...withOwned(row.children ?? [], ownedOf), ...(row.sessionId === undefined ? [] : ownedOf.get(row.sessionId) ?? [])]
+    return children.length === 0 ? row : { ...row, children }
+  })
 }
 
 /* ——— a context's rows, in its own terms ——— */
+
+/** What an authored row takes from the generic row for its session: the
+ *  facts off the wire, never the words the author chose. */
+const genericFacts = (row: SidebarRowModel): Pick<SidebarRowModel, "age" | "title" | "glyph"> => ({
+  ...(row.age === undefined ? {} : { age: row.age }),
+  ...(row.title === undefined ? {} : { title: row.title }),
+  ...(row.glyph === undefined ? {} : { glyph: row.glyph }),
+})
+
+/** An author's row as the column holds it: the model, plus the id it nests by. */
+type AuthoredRow = SidebarRowModel & {
+  readonly id: string
+  readonly parent?: string
+  readonly contextId?: string
+}
 
 type Home = {
   readonly context: TendBoardContext
@@ -224,14 +301,18 @@ type Home = {
   readonly rowOf: (session: TendBoardSession) => SidebarRowModel
   readonly isChild: (session: TendBoardSession) => boolean
   /** The author's rows, in author order, each with the tab it opens. */
-  readonly authoredRows: readonly SidebarRowModel[]
-  readonly authoredParent: (row: SidebarRowModel) => string | undefined
+  readonly authoredRows: readonly AuthoredRow[]
+  /** The row a session row nests under by the roster's tree — when its
+   *  author placed it nowhere outright. */
+  readonly authoredParent: (row: AuthoredRow) => string | undefined
+  /** A row at the top of its section: no author's parent, no tree parent. */
+  readonly isTop: (row: AuthoredRow) => boolean
   /** A session's row as this context draws it at the top level — the
    *  author's own row for it, nested as the author nests, or the generic
    *  row with its live children folded under it — less the children drawn
    *  elsewhere. */
   readonly nestedRowOf: (session: TendBoardSession, drawnElsewhere: ReadonlySet<string>, arrivalsOf: ArrivalsOf) => SidebarRowModel
-  readonly nestAuthored: (row: SidebarRowModel, drawnElsewhere: ReadonlySet<string>, arrivalsOf: ArrivalsOf) => SidebarRowModel
+  readonly nestAuthored: (row: AuthoredRow, drawnElsewhere: ReadonlySet<string>, arrivalsOf: ArrivalsOf) => SidebarRowModel
 }
 
 /** The rows other contexts' sessions landed on a tab. */
@@ -241,6 +322,7 @@ const homeOf = (
   context: TendBoardContext,
   clock: number,
   detachedSessionIds: ReadonlySet<string>,
+  everyContext: readonly TendBoardContext[],
 ): Home => {
     const navigation = context.presentation?.navigation
     /* The wire’s parentId (and explicit presentation, for older sessions) names each
@@ -269,24 +351,41 @@ const homeOf = (
       const parent = tree.get(session.id)?.parent
       return parent !== undefined && parent !== session.id && known.has(parent)
     }
-    const authoredRows: SidebarRowModel[] = (navigation?.rows ?? []).map((row) => {
-      const targetSessionId = "session" in row.target ? row.target.session : undefined
-      const targetSession = targetSessionId === undefined
-        ? undefined
-        : context.sessions.find((session) => session.id === targetSessionId)
+    /* The context an authored row stands for, when a session owns it: the
+       row wears that context's state, and the context's own row is not
+       drawn again (`ownedRowsOf`). */
+    const placedContextOf = (id: string | undefined): TendBoardContext | undefined =>
+      id === undefined ? undefined : everyContext.find((candidate) => candidate.id === id && ownerSessionIdOf(candidate) !== undefined)
+    const authoredRows: AuthoredRow[] = (navigation?.rows ?? []).map((row) => {
+      const sessionId = "session" in row.target ? row.target.session : row.sessionId
+      const represented = sessionId === undefined ? undefined : context.sessions.find((session) => session.id === sessionId)
+      /* A subtitle rides only from a session the row opens outright. */
+      const targetSession = "session" in row.target ? represented : undefined
+      const placedContext = placedContextOf(row.contextId)
+      /* A row for a session this context holds carries what the generic
+         row would — its age, its clocks, its board glyph — so an author
+         naming its rows strips nothing off them. */
+      const generic = represented === undefined ? {} : genericFacts(rowOf(represented))
       return {
+      ...generic,
+      id: row.id,
       tab: "session" in row.target ? sessionDeskTab(context.id, row.target.session) : deskTab(context.id, row.target.desk),
       name: row.title,
       ...(row.subtitle !== undefined
         ? { subtitle: row.subtitle }
         : targetSession?.subtitle === undefined ? {} : { subtitle: targetSession.subtitle }),
-      state: row.state ?? "settled",
-      ...("session" in row.target ? { sessionId: row.target.session } : row.sessionId === undefined ? {} : { sessionId: row.sessionId }),
+      state: placedContext === undefined ? row.state ?? "settled" : ownedStateOf(placedContext),
+      ...(sessionId === undefined ? {} : { sessionId }),
+      ...(row.parent === undefined ? {} : { parent: row.parent }),
+      ...(row.contextId === undefined ? {} : { contextId: row.contextId }),
       }
     })
     const authoredIds = new Set(authoredRows.flatMap(row => row.sessionId === undefined ? [] : [row.sessionId]))
-    const authoredParent = (row: SidebarRowModel): string | undefined => {
-      if (row.sessionId === undefined) return undefined
+    const rowIds = new Set(authoredRows.map((row) => row.id))
+    /** The author's own word on where a row nests — when it names a row that exists. */
+    const placedParentOf = (row: AuthoredRow): string | undefined => (row.parent !== undefined && rowIds.has(row.parent) && row.parent !== row.id ? row.parent : undefined)
+    const authoredParent = (row: AuthoredRow): string | undefined => {
+      if (row.sessionId === undefined || placedParentOf(row) !== undefined) return undefined
       const parent = tree.get(row.sessionId)?.parent
       if (parent === undefined || !authoredIds.has(parent)) return undefined
       const seen = new Set([row.sessionId])
@@ -298,21 +397,47 @@ const homeOf = (
       }
       return parent
     }
+    const isTop = (row: AuthoredRow): boolean => placedParentOf(row) === undefined && authoredParent(row) === undefined
     const isDrawnElsewhere = (row: SidebarRowModel, drawnElsewhere: ReadonlySet<string>): boolean =>
       row.sessionId !== undefined && drawnElsewhere.has(row.sessionId)
+    /* Where each authored row nests, read once: under the row the author
+       named, or under the row for the session the roster hangs it on while
+       it is live. A row's own children are the two lists in author order. */
+    const authorIndex = new Map(authoredRows.map((row, index) => [row, index]))
+    const nestedByRow = new Map<string, AuthoredRow[]>()
+    const nestedBySession = new Map<string, AuthoredRow[]>()
+    const nest = (into: Map<string, AuthoredRow[]>, key: string, child: AuthoredRow) => into.set(key, [...(into.get(key) ?? []), child])
+    for (const child of authoredRows) {
+      const placed = placedParentOf(child)
+      if (placed !== undefined) {
+        nest(nestedByRow, placed, child)
+        continue
+      }
+      const parent = authoredParent(child)
+      if (parent !== undefined && tree.get(child.sessionId!)?.live === true) nest(nestedBySession, parent, child)
+    }
+    const nestedUnder = (row: AuthoredRow): AuthoredRow[] =>
+      [...(nestedByRow.get(row.id) ?? []), ...(row.sessionId === undefined ? [] : nestedBySession.get(row.sessionId) ?? [])]
+        .sort((a, b) => authorIndex.get(a)! - authorIndex.get(b)!)
     const nestAuthored = (
-      row: SidebarRowModel,
+      row: AuthoredRow,
       drawnElsewhere: ReadonlySet<string>,
       arrivalsOf: ArrivalsOf,
     ): SidebarRowModel => {
-      const own = row.sessionId === undefined
+      /* The rows the author placed under this one and the live children the
+         roster hangs here, in the author's order; then the live children
+         with no authored row of their own. */
+      const own = nestedUnder(row)
+        .filter((child) => !isDrawnElsewhere(child, drawnElsewhere))
+        .map((child) => nestAuthored(child, drawnElsewhere, arrivalsOf))
+      const unnamed = row.sessionId === undefined
         ? []
-        : authoredRows
-            .filter(child => authoredParent(child) === row.sessionId && tree.get(child.sessionId!)?.live === true)
-            .filter((child) => !isDrawnElsewhere(child, drawnElsewhere))
-            .map((child) => nestAuthored(child, drawnElsewhere, arrivalsOf))
-      const children = [...own, ...arrivalsOf(row.tab)]
-      return children.length ? { ...row, children } : row
+        : insideChildrenOf(context, row.sessionId)
+            .filter((child) => !authoredIds.has(child.id) && !drawnElsewhere.has(child.id))
+            .map(rowOf)
+      const children = [...own, ...unnamed, ...arrivalsOf(row.tab)]
+      const { id: _id, parent: _parent, contextId: _contextId, ...model } = row
+      return children.length ? { ...model, children } : model
     }
     const genericRowOf = (session: TendBoardSession, drawnElsewhere: ReadonlySet<string>): SidebarRowModel => {
       /* The same rule the page's chip and the plate count read. */
@@ -325,7 +450,7 @@ const homeOf = (
       const authored = authoredRows.find((row) => row.sessionId === session.id)
       return authored === undefined ? genericRowOf(session, drawnElsewhere) : nestAuthored(authored, drawnElsewhere, arrivalsOf)
     }
-    return { context, navigation, rowOf, isChild, authoredRows, authoredParent, nestedRowOf, nestAuthored }
+    return { context, navigation, rowOf, isChild, authoredRows, authoredParent, isTop, nestedRowOf, nestAuthored }
 }
 
 /* ——— where a session is drawn ——— */
@@ -384,6 +509,7 @@ const sectionOf = (
     viewFailures,
     arrivalsOf,
     drawnElsewhere,
+    ownedOf,
   }: {
     readonly folded: ReadonlySet<string>
     readonly expanded: ReadonlySet<string>
@@ -392,21 +518,24 @@ const sectionOf = (
     readonly viewFailures?: ReadonlyMap<string, ViewFailureReport>
     readonly arrivalsOf: ArrivalsOf
     readonly drawnElsewhere: ReadonlySet<string>
+    readonly ownedOf: OwnedOf
   },
 ): SidebarSectionModel => {
-    const { context, navigation, authoredRows, authoredParent, isChild, nestAuthored } = home
+    const { context, navigation, authoredRows, isTop, isChild, nestAuthored } = home
     const isDrawnHere = (session: TendBoardSession): boolean => !drawnElsewhere.has(session.id)
     const isRowDrawnHere = (row: SidebarRowModel): boolean => row.sessionId === undefined || !drawnElsewhere.has(row.sessionId)
-    const rows: SidebarRowModel[] =
+    const rows: readonly SidebarRowModel[] = withOwned(
       navigation === undefined
         ? context.sessions
             .filter((session) => !isChild(session))
             .filter(isDrawnHere)
             .map((session) => home.nestedRowOf(session, drawnElsewhere, arrivalsOf))
         : authoredRows
-            .filter(row => authoredParent(row) === undefined)
+            .filter(isTop)
             .filter(isRowDrawnHere)
-            .map((row) => nestAuthored(row, drawnElsewhere, arrivalsOf))
+            .map((row) => nestAuthored(row, drawnElsewhere, arrivalsOf)),
+      ownedOf,
+    )
     const ordered = [...rows].sort((a, b) => rankOf(a) - rankOf(b))
     const isExpanded = expanded.has(context.id)
     const shown = isExpanded ? ordered : ordered.slice(0, budget)

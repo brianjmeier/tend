@@ -52,6 +52,24 @@ export const isFromSession = (sessionId: string) => (ask: Ask): boolean => ask.f
 export const isAbout = (ref: Pick<Ref, "kind" | "id">) => (ask: Ask): boolean => ask.about !== null && ask.about.kind === ref.kind && ask.about.id === ref.id;
 export const isUndelivered = (ask: Ask): boolean => ask.answer !== null && ask.answer.deliveredAt === null;
 
+/** The words a landing verb speaks when Brian's ask is not a yes: `again` retries the staging, `refused` names what he refused, `fresh` is the new attempt. */
+export type LandingWords = { readonly again: string; readonly refused: string; readonly fresh: string };
+
+/** The ask Brian confirmed, or the refusal in his words: gone from the record, still open, or refused. */
+export const confirmedAsk = (asks: { find(id: string): Ask | null }, askId: string, words: LandingWords): Ask & { answer: AskAnswer } => {
+	const ask = asks.find(askId);
+	if (ask === null) throw new Error(`Ask "${askId}" is gone from the record; ${words.again} again.`);
+	if (ask.answer === null) throw new Error(`Ask "${askId}" is still open: Brian has not pressed. End your turn and wait for his mail.`);
+	if (ask.answer.by.kind !== "you" || ask.answer.confirmed !== true) throw new Error(`Brian refused ${words.refused} (ask ${askId}). Say so and stop; a new attempt is a new ${words.fresh} and a new ask.`);
+	return { ...ask, answer: ask.answer };
+};
+
+/** The first twelve of a source digest, as the asks and receipts quote it. */
+export const shortDigest = (digest: string): string => digest.slice(0, 12);
+
+/** A load's request id from the ask it lands: `<prefix>-<ask id without its prefix or punctuation>`. */
+export const requestIdOf = (prefix: string, askId: string): string => `${prefix}-${askId.replace(/^ask:/, "").replace(/[^A-Za-z0-9_-]/g, "")}`;
+
 const ID = /^[a-z0-9][a-z0-9._:-]{0,127}$/i;
 const REF_KIND = /^[a-z][a-z0-9-]{0,39}$/;
 

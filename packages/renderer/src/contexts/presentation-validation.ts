@@ -7,7 +7,8 @@ const state = (value: unknown): boolean => typeof value === "string" &&
   ["working", "settled", "queued", "needs", "returned", "resting", "gone", "broken", "lost"].includes(value)
 
 const navigationRow = (row: unknown): row is Record<string, unknown> => record(row) && typeof row.id === "string" &&
-  typeof row.title === "string" && optionalString(row.subtitle) && optionalString(row.sessionId) && (row.state === undefined || state(row.state)) && record(row.target) &&
+  typeof row.title === "string" && optionalString(row.subtitle) && optionalString(row.sessionId) && optionalString(row.contextId) && optionalString(row.parent) &&
+  (row.state === undefined || state(row.state)) && record(row.target) &&
   ((typeof row.target.session === "string" && row.target.desk === undefined) ||
     (typeof row.target.desk === "string" && row.target.session === undefined))
 

@@ -1,0 +1,97 @@
+# CS-10 — Every Worker that was running is working again after a reset
+
+ID: CS-10
+Status: needs-triage
+Type: feature
+Priority: unprioritized
+Created: 2026-09-17
+Blocked by: none
+Spec: [Core stability](../spec.md)
+Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+
+## Problem
+
+A reset — the daemon restarting on either machine, the devbox rebooting, the
+Mac app swapped to a new build, the laptop sleeping through the IAP tunnel —
+leaves Workers alive but not working. The boot sweep
+(`apps/daemon/src/bootstrap/boot-revive.ts`) revives every conversation the
+previous daemon left alive, through the same Revive a person presses, a few at
+a time. That is "connected as it was": the pi child is back, the lane wears
+its model and thinking, every owner hears it. It is not "working as it was":
+
+- The revived agent comes back idle. Its interrupted turn is gone from pi's
+  point of view, and nothing tells it so — no mail says "you were interrupted
+  mid-turn at <time>; the last thing you did was <tool>; continue or say why
+  not". A Worker that was running a 20-minute test suite sits at rest until
+  Brian notices the silent dot.
+- The contexts' own records do not hear the reset. Workers' roster still says
+  `working`; a lane's stall reaper may kill and re-spawn what a revive would
+  have resumed (see the stall-kill finding of 2026-09-14); PRs' claims and
+  handoffs stand as they were; monitors miss ticks and their `previous` is
+  stale.
+- A reboot of the devbox is a different path from a daemon restart: the
+  remote daemon's systemd unit comes up, but processes the Workers held
+  (dev servers, watchers) are gone with the box, and the Mac's ownership
+  ledger may hold `confirmed:false` until a reload
+  (`remote-context-ownership-v1.json`, the alpha.24 flap).
+- A context a session created for itself (the session-owned contexts of the
+  workflow program, 2026-09-17) must be activated again *before* its owner is
+  revived, from a durable record, or the Worker wakes into a world whose
+  nodes vanished.
+- A Mac app swap to the same version id needs `launchctl kickstart`
+  (2026-09-14) and the Work profile's redeploy takes about a minute; during
+  it the devbox Workers are alive and unreachable, which is a third kind of
+  reset nobody tells them about.
+
+Brian, 2026-09-17: "I want all workers that were running to resume after a
+reset eventually."
+
+## Outcome
+
+After any reset, every Worker that was working is working again without a
+person's press, and knows it was interrupted: the daemon revives it, tells it
+what it knows about the interruption, and its context's record agrees with
+the row. A Worker that cannot resume says why on its row. Session-owned
+contexts stand before their owner wakes. The kinds of reset are named and
+each has a test.
+
+## Acceptance criteria
+
+- [ ] A revived-by-boot conversation receives one mail from the daemon —
+  the reset kind, when the previous daemon last heard from it, its last
+  recorded tool call — and the Worker skill says what to do with it
+  (continue, or report and rest). No mail for a revive a person pressed.
+- [ ] Workers' roster reconciles on the revive fact: a row that was `working`
+  is `working` again or wears the reason it is not; the stall reaper never
+  counts the reset window as a stall.
+- [ ] Monitors run once immediately after a revive and treat the gap as a
+  gap, not a change.
+- [ ] Session-owned contexts are re-activated from their durable owner record
+  at boot, before the boot revive sweep reaches their owner; a record whose
+  owner is gone is reclaimed.
+- [ ] The devbox reboot path is tested on `dev-brian`: unit up, daemon
+  reconnects, Workers revived, each told the box rebooted.
+- [ ] The Mac swap path: devbox Workers are told the owner was away, once,
+  when the channel returns.
+- [ ] A reset during a `babysit` handoff or a `contexts.load` in flight lands
+  on the recoverable side (the journal replays; the handoff resumes) and the
+  Worker is told which.
+
+## Open questions / prerequisites
+
+- Where the "last thing you did" fact lives: pi's session JSONL (read
+  resting, `conversation-host.ts` ~284) already holds the transcript; the
+  daemon can read the last tool call without pi running.
+- Whether the interruption mail is a daemon fact (generic: every program
+  adapter gets it) or a Workers-context fact (userland reads `restedByDaemon`
+  and mails). The SDK generality principle says the daemon states the fact;
+  the context decides what to say.
+- Ordering at boot between context activation, session revive and the
+  remote sync — today revive runs after the wire opens and `void`ed; a
+  session-owned context needs a place before it.
+
+## Comments
+
+2026-09-17 — Opened while designing session-owned workflow contexts: "dies
+with its Worker" met "the Worker survives a restart", and the general form
+is that nothing today resumes *work*, only processes.

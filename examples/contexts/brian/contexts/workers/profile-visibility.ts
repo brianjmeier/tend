@@ -1,9 +1,11 @@
-import { sessionKey, type ContextPresenter, type ContextSearchRow } from "tend/kit";
+import { sessionKey, type ContextNavigationRow, type ContextPresenter, type ContextSearchRow } from "tend/kit";
 import type { WorkersDraw, WorkersProjection } from "./controller";
 import { clip } from "./lib/text";
 import { presentWorkers } from "./presentation";
 import { workersScreen, type ScreenSession } from "./view-model";
-import { ageOf, dotOf, topRowsOf, type WorkerRow } from "./view-model-rows";
+import { ageOf, dotOf, nodeOfSlot, topRowsOf, workflowOfSlot, type WorkerRow } from "./view-model-rows";
+import { nodeLife, planKey, workflowKey } from "./lib/workflow-panel";
+import type { WorkflowRecord } from "./lib/workflow-record";
 
 /** How much of a row's hand line ⌘K's sub carries (CK-03). */
 const SEARCH_LINE_LIMIT = 72;
@@ -53,7 +55,8 @@ export function presentProfileWorkers(
 ): ReturnType<ContextPresenter> {
 	const { draw, sessions } = scopeProfileWorkers(props.draw, props.sessions);
 	const now = Date.now();
-	const rows = flatten(topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now, draw?.login ?? null));
+	const tops = topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now, draw?.login ?? null, [], draw?.workflows ?? []);
+	const rows = flatten(tops);
 	const seen = new Set<string>();
 	const placed = rows.flatMap((row): (WorkerRow & { sessionId: string })[] => {
 		if (row.sessionId === null || seen.has(row.sessionId)) return [];
@@ -67,9 +70,56 @@ export function presentProfileWorkers(
 			label: "Workers",
 			/* The sidebar's dot is the page's (`dotOf`): a parent amber for a
 			   child's ask is amber in the tree too (review 2.4). */
-			rows: placed.map((row) => ({ id: row.sessionId, sessionId: row.sessionId, title: row.name, state: dotOf(row), target: { desk: sessionKey(row.sessionId) } })),
+			rows: authoredRowsOf(tops),
 		},
-		/* ⌘K's rows say their state and age (CK-03); the sidebar's stay short. */
-		search: [{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) }],
+		/* ⌘K's rows say their state and age (CK-03); the sidebar's stay short.
+		   A workflow's nodes are rows too — the node's title over
+		   `ephemeral · Worker` — so a node panel's tab is titled and ⌘K
+		   reaches it; the sidebar leaves them
+		   to the shell, which nests the owned contexts under their Worker. */
+		search: [
+			{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) },
+			...workflowSearchRows(draw?.workflows, placed),
+		],
 	};
 }
+
+/**
+ * The sidebar's rows as the page draws them (workflows design v4 §3): a
+ * Worker's row, and under it ONE row per workflow — `word · name`, landing
+ * on the desk's plan — with the nodes nested as `word · title`, each
+ * naming the context it stands for, and a sub-worker standing in a node
+ * under that node rather than under the Worker. A session row's own
+ * lineage is the roster's (the shell nests it); only a row under a node
+ * says its parent outright.
+ */
+const authoredRowsOf = (rows: readonly WorkerRow[], parent?: string, seen: Set<string> = new Set()): ContextNavigationRow[] =>
+	rows.flatMap((row): ContextNavigationRow[] => {
+		const owner = workflowOfSlot(row.slot);
+		if (owner !== null) return [{ id: row.slot, title: `${row.own.word} · ${row.name}`, state: dotOf(row), ...(parent === undefined ? {} : { parent }), target: { desk: planKey(owner) } }, ...authoredRowsOf(row.children, row.slot, seen)];
+		const contextId = nodeOfSlot(row.slot);
+		if (contextId !== null) return [{ id: row.slot, title: `${row.own.word} · ${row.name}`, state: dotOf(row), ...(parent === undefined ? {} : { parent }), contextId, target: { desk: workflowKey(contextId) } }, ...authoredRowsOf(row.children, row.slot, seen)];
+		if (row.sessionId === null || seen.has(row.sessionId)) return [];
+		seen.add(row.sessionId);
+		const inNode = parent !== undefined && nodeOfSlot(parent) !== null;
+		return [{ id: row.sessionId, sessionId: row.sessionId, title: row.name, state: dotOf(row), ...(inNode ? { parent } : {}), target: { desk: sessionKey(row.sessionId) } }, ...authoredRowsOf(row.children, row.sessionId, seen)];
+	});
+
+const workflowSearchRows = (workflows: readonly WorkflowRecord[] | undefined, placed: readonly (WorkerRow & { sessionId: string })[]): { label: string; rows: ContextSearchRow[] }[] => {
+	const rows = (workflows ?? []).flatMap((record) => {
+		const owner = placed.find((row) => row.sessionId === record.owner)?.name ?? record.owner;
+		return record.nodes.map((node): ContextSearchRow => {
+			const life = nodeLife(node);
+			return {
+				id: workflowKey(node.contextId),
+				title: node.title,
+				state: life.dot,
+				word: life.headline,
+				subtitle: `ephemeral · ${owner}${node.occupants.length === 0 ? "" : ` · ${node.occupants.length} in`}`,
+				keywords: [node.id, node.contextId, ...(node.model === undefined ? [] : [node.model])],
+				target: { desk: workflowKey(node.contextId) },
+			};
+		});
+	});
+	return rows.length === 0 ? [] : [{ label: "Workflow nodes", rows }];
+};

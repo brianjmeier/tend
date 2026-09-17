@@ -688,6 +688,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.agentInfo",
       "sessions.messages",
       "sessions.await",
+      "contexts.source",
       "contexts.load",
       "actions.workers.plan",
     ])

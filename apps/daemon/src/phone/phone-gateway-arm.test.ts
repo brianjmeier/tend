@@ -337,6 +337,7 @@ describe("the gateway arm", () => {
     const hosted: Array<{ readonly name: string; readonly input: object }> = []
     const remoteHosting: RemoteHostingController = {
       ready: async () => {},
+      source: async () => undefined,
       sync: async (input) => {
         hosted.push({ name: "host.sync", input })
         return {

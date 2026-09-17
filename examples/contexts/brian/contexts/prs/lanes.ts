@@ -1,6 +1,7 @@
 // lanes.ts — a lane is a name, a switch, a list of rules and one way to start a worker; a worker's report settles as its own word on landing. Imports facts, memory, rules, lib/lanes, lib/landing-judgment.
 
 import { claimMarker, closeMarker, short, threadsAwaitingAuthor } from "./facts"
+import type { Settings } from "./lib/prs-settings"
 import type { Head } from "./facts"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
@@ -8,7 +9,7 @@ import type { Filed } from "./lib/lanes/store"
 import type { LaneName, Outcome, PullRequest, Report, Review, SwitchName, Verdict } from "./memory"
 import { doesOweFix, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted } from "./rules"
 
-export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: string; capacity: number; statePath: string }
+export type { Settings }
 
 export type Io = LaneIo<Report> & {
   settings: Settings

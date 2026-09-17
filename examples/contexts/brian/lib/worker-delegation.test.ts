@@ -199,3 +199,40 @@ test("the projection marks a retired Worker's clone as in use while another cont
 	expect(clones.map((clone) => [clone.workerId, clone.status])).toEqual([["handed", "held"], ["old", "held"], ["twin", "preserved"], ["alone", "clean"]])
 	expect(clones[2]).toMatchObject({ fragment: "workspace not owned" })
 })
+
+test("onLanded is told once per fresh spawn, with the session and slot, once the roster holds the recipe and before delegate answers; a handler's failure is not the launch's; unsubscribing stops the telling", async () => {
+	let entries: any[] = []
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	const spawned: any[] = []
+	const sessions = new Proxy({
+		spawn: async (input: unknown) => { spawned.push(input); return { id: `sess-${spawned.length}` } },
+		draw: async () => {},
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	let slots = 0
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		createSlot: () => `slot-${++slots}`,
+		now: () => "2026-09-17T00:00:00.000Z",
+	})
+	const told: { launched: unknown; adopted: boolean }[] = []
+	const stop = delegation.onLanded(async (_tend, _ctx, launched) => {
+		told.push({ launched, adopted: entries.some((entry) => entry.sessionId === launched.sessionId && entry.recipe?.node === "review") })
+	})
+	delegation.onLanded(async () => { throw new Error("the workflow could not enter it") })
+
+	const first = await delegation.delegate(tend, { sessions: [] }, { role: "background", goal: "Review it", origin: { kind: "session", sessionId: "sess-owner" }, workspace: { mode: "attached", cwd: "/work/review" }, node: "review" })
+	expect(first).toEqual({ sessionId: "sess-1", slot: "slot-1" })
+	expect(told).toEqual([{ launched: { sessionId: "sess-1", slot: "slot-1" }, adopted: true }])
+
+	stop()
+	await delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Plain", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/plain" } })
+	expect(told).toHaveLength(1)
+	expect(spawned).toHaveLength(2)
+})

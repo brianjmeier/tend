@@ -25,6 +25,7 @@ import { NO_WORKSPACE } from "./lib/desk-backend"
 import { isVerifiedPlatform } from "./lib/file-authoring/rooted-read"
 import { requests } from "./lib/requests"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
+import { nodeContextId, workflowRecords } from "./lib/workflow-record"
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
 
 const nativeTest = isVerifiedPlatform() ? test : test.skip
@@ -89,7 +90,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     return Promise.resolve(action.run(tend, input as never, ctx))
   }
   const file = (sessionId: string, root: string, path = "a.ts") => ({ sessionId, machine: sessionMachine, root, path })
-  return { context, kit, draws, mail, invoke, file, isolated, shared, foreign, unrostered, clone, checkout }
+  return { context, kit, draws, mail, invoke, file, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, machine, sessionMachine }
 }
 
 test("the five actions stand beside every Workers action that was there, with the desk's authority: four for the user, the cue for a context's agent", async () => {
@@ -253,4 +254,55 @@ test("a Worker that hands its PR to babysitting wears the PR from then on: `#212
   /* The handoff itself needs a PR GitHub answers for; what is proven here is the ref, which rides only once the request is accepted. */
   await expect(f.invoke("babysit", { pr: 212 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow()
   expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])
+})
+
+test("cleanUp of a Worker whose sub-worker stands in one of its nodes: both come home before the archive — the daemon refuses archive on a session another context holds — so the hook's cascade takes the sub-worker too and the record goes", async () => {
+  const f = await fixture()
+  const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
+  const subClone = temp("tend-clone-")
+  await f.roster.mutate((entries) => ({
+    entries: [...entries, { slot: "sub", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: "review it", sessionId: sub.id, workspace: { mode: "isolated", cwd: subClone, repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" }],
+    result: undefined,
+  }))
+  const review = nodeContextId(f.isolated.id, "review")
+  await workflowRecords().write({
+    owner: f.isolated.id, board: "plan",
+    nodes: [{ id: "review", contextId: review, title: "Review", directory: "/nowhere", shape: "b1", prompt: "Review it.", actions: [], digest: "d1", activated: { digest: "d1", fingerprint: "fp", revision: 1 }, occupants: [sub.id], passed: [{ session: sub.id, enteredAt: "2026-09-17T10:00:00.000Z", messageRevisionAt: { entered: 0 } }] }],
+    edges: [],
+  })
+  /* The daemon as it stands: move has the owner door; archive refuses a session another context holds, and runs the hook before it commits. */
+  const held = new Map<string, string>([[sub.id, review]])
+  const archived: string[] = []
+  const sessions = f.tend.sessions as unknown as Record<string, unknown>
+  sessions.move = async (id: string, contextId: string) => { held.set(id, contextId) }
+  sessions.archive = async (id: string) => {
+    if ((held.get(id) ?? "workers") !== "workers") throw new Error(`Session "${id}" is held by context "${held.get(id)}".`)
+    const lane = f.kit.get(id)
+    const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })) }
+    await f.context.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
+    archived.push(id)
+  }
+  const outcome = await f.invoke("cleanUp", { sessionId: f.isolated.id }) as { slot: string }
+  expect(outcome.slot).toBe("iso")
+  expect(held.get(sub.id)).toBe("workers")
+  expect(archived).toEqual([sub.id, f.isolated.id])
+  const entries = await f.roster.entries()
+  expect(entries.filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["iso", "sub"])
+  expect(await workflowRecords().read(f.isolated.id)).toBeNull()
+})
+
+test("a workflow verb redraws the region the moment it answers, so the record is on the page before the next tick; the source verbs answer bare", async () => {
+  const f = await fixture()
+  const shapes = [{ id: "b1", kind: "rect", x: 0, y: 0, w: 120, h: 48, text: "Research" }]
+  const handle = f.tend as unknown as Record<string, unknown>
+  handle.board = {
+    read: async (input: { board: string }) => ({ boards: { [input.board]: { revision: 1, shapes } }, owner: { session: f.isolated.id } }),
+    patch: async () => ({}),
+  }
+  const before = f.draws.length
+  const defined = await f.invoke("define", { board: "plan", nodes: [{ id: "research", shape: "b1", prompt: "Read the code." }] }, { kind: "agent", sessionId: f.isolated.id }) as { nodes: { id: string }[] }
+  expect(defined.nodes.map((node) => node.id)).toEqual(["research"])
+  expect(f.draws.length).toBe(before + 1)
+  expect(f.draws.at(-1)!.workflows).toMatchObject([{ owner: f.isolated.id, board: "plan", nodes: [{ id: "research", title: "Research" }] }])
+  expect(f.context.actions?.contextSource?.access).toBe("context")
 })

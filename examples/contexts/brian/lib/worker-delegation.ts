@@ -161,6 +161,10 @@ export type DelegateWorkerInput = {
 	/** What the Worker is on — the ticket it builds — worn from spawn as the
 	 *  session's refs; rides the durable launch like the link. At most eight. */
 	refs?: WorkerLaunchRef[];
+	/** The workflow node the landed session is entered into; rides the durable launch like the link. */
+	node?: string;
+	/** The stored handoff (lib/workflow-handoff) the session carries into that node; rides the launch too. */
+	handoff?: string;
 };
 
 /**
@@ -1392,6 +1396,8 @@ export const createWorkerDelegation = ({
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
 			...(input.link === undefined ? {} : { link: validLink(input.link) }),
 			...(input.refs === undefined || input.refs.length === 0 ? {} : { refs: validRefs(input.refs) }),
+			...(input.node === undefined ? {} : { node: boundedText(input.node, "worker node", 40) }),
+			...(input.handoff === undefined ? {} : { handoff: boundedText(input.handoff, "worker handoff", 80) }),
 		};
 		// This atomic write is the acknowledgement boundary. No clone, remote
 		// command, or session process is touched before the recipe is durable.
@@ -1442,7 +1448,17 @@ export const createWorkerDelegation = ({
 
 	type LaunchControl = { retired(): boolean };
 	type Launched = { sessionId: string; slot: string };
+	type LandedHandler = (tend: WorkerTend, ctx: WorkerContext, launched: Launched) => Promise<unknown>;
 	const launchAttempts = new Map<string, Promise<Launched | undefined>>();
+	const landedHandlers = new Set<LandedHandler>();
+	/** Told the moment a launch lands a fresh session, before the launch
+	 *  answers; a handler's failure is its own, never the launch's. */
+	const onLanded = (handler: LandedHandler): (() => void) => {
+		landedHandlers.add(handler);
+		return () => {
+			landedHandlers.delete(handler);
+		};
+	};
 
 	const runLaunch = async (
 		tend: WorkerTend,
@@ -1543,6 +1559,7 @@ export const createWorkerDelegation = ({
 					workerCard({ role: entry.role, workspace: provisioned.workspace }),
 				),
 			);
+			for (const handler of landedHandlers) await quietly(handler(tend, ctx, { sessionId: session.id, slot }));
 			return { sessionId: session.id, slot };
 		} catch (error) {
 			if (sessionId !== undefined) return { sessionId, slot };
@@ -2269,6 +2286,7 @@ export const createWorkerDelegation = ({
 		delegate,
 		adopt,
 		enqueue,
+		onLanded,
 		inspect,
 		models,
 		logs,

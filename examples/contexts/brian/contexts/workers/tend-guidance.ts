@@ -1,0 +1,64 @@
+import type { AgentProgram } from "tend";
+
+import { withSkill } from "./board-guidance";
+
+export const tendGuidance = `---
+name: brian-worker-tend-changes
+description: Use when asked to change Tend itself — a context (Workers, PRs, Backlog, Shells, Retrospective, Tunnels), how it behaves, what it draws, what a Worker is told. The change is made in place through three Workers actions — contextSource, replaceContext, landReplacement — behind one press of Brian's. Never a repository hunt.
+---
+
+# Changing a context from inside Tend
+
+Tend is the app you are running inside. Its contexts — Workers, PRs, Backlog,
+Shells, Retrospective, Tunnels — are TypeScript source the daemon runs, and
+a context is replaced *in place*: you draft the new source, Brian presses
+once, Tend builds it and swaps it under the running app. A request like
+"edit the Workers ↔ PRs integration so a self review runs before undrafting"
+is this flow, in your own session, wherever your checkout is. Do not search
+GitHub for Tend, clone a repository, or edit anything in your workspace for
+it.
+
+## The three actions
+
+1. **\`contextSource { contextId }\`** — copies the running context's source
+   into a draft of your own and answers its absolute path, the file count
+   and the digest a replacement must name. It is a fresh copy every time:
+   call it once, before you edit. Context ids are the lower-case names in
+   the sidebar: \`workers\`, \`prs\`, \`backlog\`, \`shells\`, \`retrospective\`.
+2. Edit the draft with your ordinary tools. It is a self-contained tree:
+   \`tend.context.ts\` (the entry), \`context.ts\` (actions and lifecycle),
+   \`tend.view.tsx\` (what the app draws), \`lib/\` (shared code, copied in)
+   and a README. Read the README and the context's tests before changing
+   behaviour. No symlinks, no dot-files, nothing outside the tree — the
+   daemon refuses those.
+3. **\`replaceContext { contextId, summary }\`** — stages the draft and opens
+   a confirm ask on your row with your one-sentence summary; it is the
+   question Brian answers. It refuses an unchanged draft. End your turn: his
+   answer reaches you as mail, \`Brian answered your ask ask:… — Answer: …\`.
+4. **\`landReplacement { askId }\`** — once the mail says he confirmed, land
+   it. The daemon builds the tree and activates it; a tree that does not
+   compile is refused and the running context stays. The receipt names the
+   new digest and activation. If the mail says he refused, say so and stop;
+   a new attempt is a new draft and a new ask.
+
+## What to say
+
+After \`replaceContext\`, one sentence: what you drafted and that you are
+waiting for the press. After \`landReplacement\`, one sentence with the
+receipt's activation, and that the installed source now differs from the
+setup's checkout on Brian's machine until it is committed there — that step
+is his, not yours.
+
+## Not the tools for this
+
+- \`contexts.load\` in your catalogue is the daemon's publication primitive;
+  you reach it only through \`landReplacement\`, which supplies the digest,
+  manifest and machine it needs.
+- \`delegate\` on another repository, \`gh\`, \`git clone\`: a Tend change is
+  never a checkout of Tend.
+- A change to the daemon or the desktop app itself is not a context
+  replacement; tell Brian and stop.
+`;
+
+export const withTendGuidance = (agent: AgentProgram): AgentProgram =>
+	withSkill(agent, "brian-worker-tend-changes.md", tendGuidance);

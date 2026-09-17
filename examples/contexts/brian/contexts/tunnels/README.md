@@ -25,25 +25,16 @@ what is up.
 ## How a devbox Worker asks for a port
 
 A Worker whose conversation is hosted by the devbox daemon cannot see this
-context's actions: its `tend` tool catalogue is the devbox daemon's own
-(`tools` → `hosting.actionTools`), and the devbox daemon hosts only the
-contexts pushed to it. Action routing across machines runs one way,
-Mac → devbox (`remote-routing.ts`: "User-call routing at the reading
-daemon"). So the sibling `tunnel-requests` context is hosted on the devbox
-(`machine: ssh({ host: "dev-brian" })`) with `access: "all"` actions, and a
-Worker's call is one `tend` tool invocation:
-
-```json
-{ "command": "actions.tunnel-requests.open", "input": { "port": 3000 } }
-```
-
-(`actions.tunnel-requests.close { port }` for the reverse.) The action
-appends `open 3000` to `~/.local/state/tend-tunnels/requests` on the devbox
-and answers "Requested. The tunnels context on Brian's Mac serves the mailbox
-within 60 s; then open http://localhost:3000 on the Mac." The Mac's Tunnels
-loop takes the mailbox on its next tick (over `ssh dev-brian`), opens or
-closes each port, and records the outcome under "Devbox requests" in the
-region. The Worker has no way to read that outcome itself.
+context's actions: its `tend` tool catalogue is the devbox daemon's own, and
+action routing across machines runs one way, Mac → devbox. So Workers (hosted
+on the devbox) carries two actions, `requestTunnel { port }` and
+`releaseTunnel { port }` (`lib/tunnel-requests.ts`), each appending one line —
+`open 3000` / `close 3000` — to `~/.local/state/tend-tunnels/requests` on the
+devbox and answering "Requested. The tunnels context on Brian's Mac serves the
+mailbox within 60 s." This loop takes the mailbox on its next tick (over
+`ssh dev-brian`), opens or closes each port, and records the outcome under
+"Devbox requests" in the region. The Worker has no way to read that outcome
+itself.
 
 Fallback without the context (or from any devbox shell):
 

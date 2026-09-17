@@ -258,7 +258,8 @@ const decodeContext = (value: unknown): WireContext => {
       key !== "defaults" &&
       key !== "boards" &&
       key !== "icon" &&
-      key !== "actions"
+      key !== "actions" &&
+      key !== "ownerSessionId"
     ) {
       refuse()
     }
@@ -298,6 +299,7 @@ const decodeContext = (value: unknown): WireContext => {
       : {}),
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeActions(record.actions) } : {}),
+    ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId) } : {}),
     id: expectString(record.id),
     title: expectString(record.title),
     updatedRevision: expectRevision(record.updatedRevision),

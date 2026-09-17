@@ -764,6 +764,36 @@ test("contexts.load hands admitted work to its daemon owner while retired handle
   } finally { release.resolve(receipt); await writer.close() }
 })
 
+test("contexts.host and contexts.release reach their daemon owner with the handle's lease, and a handle given neither refuses speakably", async () => {
+  const writer = await openSeededWriter()
+  const input = { directory: "/tmp/tree", owner: { session: "s-1", contextId: "pr-babysitters" }, expectedContextId: "wf-review" }
+  const receipt = { contextId: "wf-review", fingerprint: "version", revision: 2 }
+  let retired = false
+  const seen: unknown[] = []
+  const released: unknown[] = []
+  const hosting = makeTendHandle({ contextId: "pr-babysitters", writer, revoked: () => retired,
+    hostContext: async (given, lease) => { lease.assertLive(); seen.push(given); return receipt },
+    releaseContext: async (given, lease) => { lease.assertLive(); released.push(given) } })
+  const bare = makeTendHandle({ contextId: "wf-review", writer })
+  const owned = makeTendHandle({ contextId: "wf-review", writer, owned: true,
+    hostContext: async () => receipt, releaseContext: async () => {}, loadContext: async () => { throw new Error("never") }, readContextSource: async () => { throw new Error("never") } })
+  try {
+    expect(await hosting.contexts.host(input)).toEqual(receipt)
+    expect(seen).toEqual([input])
+    await hosting.contexts.release({ contextId: "wf-review" })
+    expect(released).toEqual([{ contextId: "wf-review" }])
+    retired = true
+    await expect(hosting.contexts.host(input)).rejects.toThrow("retired")
+    await expect(hosting.contexts.release({ contextId: "wf-review" })).rejects.toThrow("retired")
+    await expect(bare.contexts.host(input)).rejects.toThrow("Context hosting is unavailable on this daemon.")
+    await expect(bare.contexts.release({ contextId: "wf-review" })).rejects.toThrow("Context release is unavailable on this daemon.")
+    /* An owned handle refuses every contexts.* verb with its reach, whatever it was wired with. */
+    for (const verb of [owned.contexts.host(input), owned.contexts.release({ contextId: "wf-review" }), owned.contexts.load({} as never), owned.contexts.source({} as never)]) {
+      await expect(verb).rejects.toThrow("A session-owned context has no contexts.* verbs; its owner hosts, loads and releases for it.")
+    }
+  } finally { await writer.close() }
+})
+
 let runtime: ReturnType<typeof createDaemonRuntime>
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
