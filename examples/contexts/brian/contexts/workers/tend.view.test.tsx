@@ -688,53 +688,138 @@ const rememberingPlan = (props: DeskProps<WorkerRegion, WorkerCard>): DeskProps<
 })
 
 describe("a Worker's workflow on its desk", () => {
-  test("the plan region (v4 §2): the head says dot · word · name · n nodes · m edges; a node row says word · title · model · effort · actions · produces → consumes and opens its panel; the chevron shows the prompt and what a session sees on arrival; an edge row says from → to, the via glyph, the handoff; a Worker without a workflow has no plan and its door says so", () => {
+  test("the plan region (\"Before it runs\"): a flow diagram — the frame legend says dot · word · name · n nodes · m edges; boxes in topological order carry title · model · effort · action chips, ports on their edges and the inlet where an artefact lands; connectors are straight for a move, forked for a spawn, a taken one marked; the handoff rides each as name / → inject; the file glyph opens the brief flyout with the standing brief, the composed arrival text and Open node; a Worker without a workflow has no plan and its door says so", () => {
     const opened: Array<{ key: string; how: string | undefined }> = []
     const d = daemon()
-    const view = render(<Desk {...rememberingPlan({ ...deskProps(fix.id, d, opened), sessions: [fix, bare, reviewer] })} draw={workflowDraw()} Conversation={HeadConversation} />)
+    /* The record lists Review first: the drawing orders by the edges, not the record. */
+    const record = workflow()
+    const shuffled: WorkflowRecord = { ...record, nodes: [record.nodes[2]!, record.nodes[0]!, record.nodes[1]!] }
+    const view = render(<Desk {...rememberingPlan({ ...deskProps(fix.id, d, opened), sessions: [fix, bare, reviewer] })} draw={draw({ workflows: [shuffled] })} Conversation={HeadConversation} />)
     const plan = view.container.querySelector("[data-desk-plan]") as HTMLElement
     expect(plan.getAttribute("data-plan-word")).toBe("running")
+    expect(plan.getAttribute("data-plan-layout")).toBe("flow")
     expect(plan.querySelector("[data-plan-head]")!.textContent).toBe("running")
+    expect(plan.querySelector("[data-plan-dot]")).toBeNull()
     expect(plan.textContent).toContain("wheel fix")
     expect(plan.textContent).toContain("3 nodes · 2 edges")
-    /* Running, not planned: no edits line. */
-    expect(plan.querySelector("[data-plan-edits]")).toBeNull()
-    const nodes = [...plan.querySelectorAll("[data-plan-node]")]
-    expect(nodes.map((node) => node.getAttribute("data-plan-node"))).toEqual(["done", "working", "pending"])
-    expect(nodes.map((node) => node.querySelector("[data-plan-model]")!.textContent)).toEqual(["the Worker's own model", "moonshot/Kimi K3 · xhigh", "the Worker's own model"])
+    const nodes = [...plan.querySelectorAll<HTMLElement>("[data-plan-node]")]
+    expect(nodes.map((node) => [node.getAttribute("data-plan-node-id"), node.getAttribute("data-plan-node")])).toEqual([["research", "done"], ["build", "working"], ["review", "pending"]])
+    /* Even spacing, one row: 160 wide, 96 apart. */
+    expect(nodes.map((node) => Number.parseInt(node.style.left, 10))).toEqual([14, 270, 526])
+    expect(new Set(nodes.map((node) => node.style.top)).size).toBe(1)
+    expect(nodes.map((node) => node.querySelector("[data-plan-model]")!.textContent)).toEqual(["the Worker's own model", "Kimi K3 · xhigh", "the Worker's own model"])
     expect(nodes[1]!.querySelector("[data-plan-actions]")!.textContent).toBe("runTests")
-    expect(nodes.map((node) => node.querySelector("[data-plan-flow]")!.textContent)).toEqual(["findings → ·", "diff → findings", "· → diff"])
-    /* No strip anywhere: the plan is the desk's one listing of nodes (v4 §4). */
-    expect(view.container.querySelector("[data-desk-workflow]")).toBeNull()
-    fireEvent.click(within(nodes[1] as HTMLElement).getByRole("button", { name: "Open the prompt" }))
-    expect(nodes[1]!.querySelector("[data-plan-prompt]")!.textContent).toBe("Build what research named.")
-    expect(nodes[1]!.querySelector("[data-plan-arrival] pre")!.textContent).toBe('Build what research named.\n\n<handoff name="findings" from="research">\nThe files the change touches, one line each.\n<body>\n</handoff>')
-    fireEvent.click(within(nodes[2] as HTMLElement).getByRole("button", { name: "Open the prompt" }))
-    expect(nodes[2]!.querySelector("[data-plan-arrival] pre")!.textContent).toContain('<handoff name="diff" from="build">\nThe patch.\nFiles: <paths>, written at .tend/handoff/diff.patch\n</handoff>')
-    fireEvent.click(nodes[1]!.querySelector("[data-plan-node-open]") as HTMLElement)
-    expect(opened).toEqual([{ key: workflowKey("wf-abc-build"), how: undefined }])
-    const edges = [...plan.querySelectorAll("[data-plan-edge]")]
-    expect(edges.map((edge) => [edge.getAttribute("data-plan-edge"), edge.textContent])).toEqual([
-      ["move", "Research → Buildfindings · text · prompt· went ×1"],
-      ["spawn", "Build → Reviewdiff · file · workspace · .tend/handoff/diff.patch"],
+    const ports = (node: HTMLElement, side: string) => [...node.querySelectorAll(`[data-plan-port="${side}"]`)].map((port) => port.textContent)
+    expect([ports(nodes[0]!, "in"), ports(nodes[0]!, "out"), ports(nodes[1]!, "in"), ports(nodes[1]!, "out"), ports(nodes[2]!, "in")]).toEqual([[], ["findings"], ["findings"], ["diff"], ["diff"]])
+    /* Injection is visible at the target: the fenced heading under Build's title, the path under Review's. */
+    expect(nodes[1]!.querySelector('[data-plan-inlet="prompt"]')!.textContent).toBe("## From Research: findings")
+    expect(nodes[2]!.querySelector('[data-plan-inlet="workspace"]')!.textContent).toBe(".tend/handoff/diff.patch")
+    /* A green dot and the occupant's name in the box someone stands in. */
+    expect(nodes.map((node) => node.querySelector("[data-plan-occupant]")?.textContent ?? null)).toEqual([null, "reviewer", null])
+    const edges = [...plan.querySelectorAll("g[data-plan-edge]")]
+    expect(edges.map((edge) => [edge.getAttribute("data-plan-edge"), edge.getAttribute("data-plan-route"), edge.hasAttribute("data-plan-taken")])).toEqual([
+      ["move", "straight", true],
+      ["spawn", "fork", false],
     ])
-    expect(edges[0]!.querySelector("svg")).not.toBeNull()
+    expect(edges.map((edge) => edge.querySelectorAll("circle").length)).toEqual([1, 1])
+    expect(edges[0]!.classList.contains("stroke-green")).toBe(true)
+    expect(edges[1]!.classList.contains("stroke-ink")).toBe(true)
+    expect([...plan.querySelectorAll("[data-plan-label]")].map((label) => label.getAttribute("data-plan-label"))).toEqual(["findings", "diff"])
+    expect(plan.textContent).toContain("→ prompt")
+    expect(plan.textContent).toContain("→ workspace")
+    expect(plan.querySelector("[data-plan-key]")!.textContent).toBe("movespawnsend·textfilefiles")
+    /* No strip anywhere, no row list: the drawing is the desk's one listing of nodes (v4 §4). */
+    expect(view.container.querySelector("[data-desk-workflow]")).toBeNull()
+    expect(plan.querySelector("[data-plan-brief]")).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Open the Build brief" }))
+    const brief = plan.querySelector('[data-plan-brief="build"]') as HTMLElement
+    expect(brief.querySelector("[data-plan-prompt]")!.textContent).toBe("Build what research named.")
+    expect(brief.querySelector("[data-plan-arrival] pre")!.textContent).toBe('Build what research named.\n\n<handoff name="findings" from="research">\nThe files the change touches, one line each.\n<body>\n</handoff>')
+    expect(brief.querySelector("[data-plan-mail]")).toBeNull()
+    fireEvent.click(within(brief).getByRole("button", { name: "Open node" }))
+    expect(opened).toEqual([{ key: workflowKey("wf-abc-build"), how: undefined }])
+    /* One brief at a time: Review's glyph swaps the flyout; its own glyph closes it. */
+    fireEvent.click(view.getByRole("button", { name: "Open the Review brief" }))
+    expect(plan.querySelectorAll("[data-plan-brief]").length).toBe(1)
+    expect(plan.querySelector('[data-plan-brief="review"] [data-plan-arrival] pre')!.textContent).toContain('<handoff name="diff" from="build">\nThe patch.\nFiles: <paths>, written at .tend/handoff/diff.patch\n</handoff>')
+    fireEvent.click(view.getByRole("button", { name: "Close the brief" }))
+    expect(plan.querySelector("[data-plan-brief]")).toBeNull()
 
     const quiet = render(<Desk {...rememberingPlan(deskProps(bare.id, d))} draw={workflowDraw()} Conversation={HeadConversation} />)
     expect(quiet.container.querySelector("[data-desk-plan]")).toBeNull()
     expect(quiet.container.querySelector("[data-desk-dropped]")!.textContent).toContain("The plan could not be opened — this Worker has no workflow to plan.")
   })
 
-  test("the plan before lock: `planned`, the one edits line; a workflow's row lands on the owner's desk opened on the plan (`plan:<owner>`)", () => {
+  test("the plan before lock: `planned`, a hollow dot, outlines and connectors muted; a send back-edge loops under the boxes with plane · name · → mail on the line and the plane beside the target's port, and the brief's foot says what arrives later by mail; a workflow's row lands on the owner's desk opened on the plan (`plan:<owner>`)", () => {
     const d = daemon()
     const planned = workflow()
-    const unlocked: WorkflowRecord = { ...planned, nodes: planned.nodes.map((node) => ({ ...node, activated: null, occupants: [], passed: [] })), edges: planned.edges.map((edge) => ({ ...edge, taken: [] })), handoffs: [] }
+    const unlocked: WorkflowRecord = {
+      ...planned,
+      nodes: planned.nodes.map((node) => ({
+        ...node,
+        activated: null,
+        occupants: [],
+        passed: [],
+        ...(node.id === "build" ? { consumes: ["findings", "verdict"] } : {}),
+        ...(node.id === "review" ? { produces: [{ name: "verdict", kind: "text" as const, description: "One line: land it, or what stands in the way." }] } : {}),
+      })),
+      edges: [...planned.edges.map((edge) => ({ ...edge, taken: [] })), { from: "review", to: "build", shape: "wf-abc-a3", drawn: "workers" as const, via: "send" as const, handoff: { name: "verdict", inject: "mail" as const }, taken: [] }],
+      handoffs: [],
+    }
     const view = render(<Desk {...deskProps(planKey(fix.id), d)} draw={draw({ workflows: [unlocked] })} sessions={[fix, bare]} Conversation={HeadConversation} />)
     const plan = view.container.querySelector("[data-desk-plan]") as HTMLElement
     expect(plan.getAttribute("data-plan-word")).toBe("planned")
-    expect(plan.querySelector("[data-plan-edits]")!.textContent).toContain("Edits are the agent's")
+    expect(plan.querySelector("[data-plan-dot]")!.getAttribute("data-plan-dot")).toBe("hollow")
+    expect(plan.textContent).toContain("3 nodes · 3 edges")
+    const nodes = [...plan.querySelectorAll<HTMLElement>("[data-plan-node]")]
+    expect(nodes.every((node) => node.classList.contains("border-line-strong"))).toBe(true)
+    const edges = [...plan.querySelectorAll("g[data-plan-edge]")]
+    expect(edges.map((edge) => [edge.getAttribute("data-plan-edge"), edge.getAttribute("data-plan-route")])).toEqual([["move", "straight"], ["spawn", "fork"], ["send", "loop"]])
+    expect(edges.every((edge) => edge.classList.contains("stroke-line-strong"))).toBe(true)
+    expect(edges[2]!.querySelector("path")!.getAttribute("stroke-dasharray")).toBe("4 4")
+    /* The loop leaves Review's port downward and comes up into Build's second port. */
+    const loop = edges[2]!.querySelector("path")!.getAttribute("d")!
+    expect(loop.startsWith("M692 132 L692 194")).toBe(true)
+    expect(loop.endsWith("L262 156")).toBe(true)
+    const verdict = plan.querySelector('[data-plan-label="verdict"]') as HTMLElement
+    expect(verdict.textContent).toBe("verdict→ mail")
+    expect(verdict.querySelector("svg")).not.toBeNull()
+    expect(nodes[1]!.querySelector('[data-plan-inlet="mail"]')).not.toBeNull()
+    expect([...nodes[1]!.querySelectorAll('[data-plan-port="in"]')].map((port) => port.textContent)).toEqual(["findings", "verdict"])
+    fireEvent.click(view.getByRole("button", { name: "Open the Build brief" }))
+    expect(plan.querySelector("[data-plan-mail]")!.textContent).toBe("later, when Review hands over: [handoff verdict · review → build]")
     expect(view.container.querySelector(`[data-worker-desk="${fix.id}"]`)).not.toBeNull()
     expect(view.container.querySelector("[data-desk-chat]")).not.toBeNull()
+  })
+
+  test("the phone stacks the same boxes down one spine: ports become rows under the title saying where each lands, an adjacent edge rides the spine, the send loop the right margin, and the labels stand under the box each leaves", () => {
+    setScreenWidth(390)
+    try {
+      const d = daemon()
+      const planned = workflow()
+      const unlocked: WorkflowRecord = {
+        ...planned,
+        nodes: planned.nodes.map((node) => ({ ...node, activated: null, occupants: [], passed: [], ...(node.id === "build" ? { consumes: ["findings", "verdict"] } : {}), ...(node.id === "review" ? { produces: [{ name: "verdict", kind: "text" as const, description: "One line." }] } : {}) })),
+        edges: [...planned.edges.map((edge) => ({ ...edge, taken: [] })), { from: "review", to: "build", shape: "wf-abc-a3", drawn: "workers" as const, via: "send" as const, handoff: { name: "verdict", inject: "mail" as const }, taken: [] }],
+        handoffs: [],
+      }
+      const view = render(<Desk {...deskProps(planKey(fix.id), d)} draw={draw({ workflows: [unlocked] })} sessions={[fix, bare]} Conversation={HeadConversation} />)
+      const plan = view.container.querySelector("[data-desk-plan]") as HTMLElement
+      expect(plan.getAttribute("data-plan-layout")).toBe("stacked")
+      const nodes = [...plan.querySelectorAll<HTMLElement>("[data-plan-node]")]
+      expect(nodes.map((node) => node.getAttribute("data-plan-node-id"))).toEqual(["research", "build", "review"])
+      expect(new Set(nodes.map((node) => node.style.left)).size).toBe(1)
+      expect(nodes.map((node) => Number.parseInt(node.style.top, 10))).toEqual([30, 198, 366])
+      expect(nodes[0]!.textContent).toContain("starts from the brief")
+      expect([...nodes[1]!.querySelectorAll('[data-plan-port="in"]')].map((port) => port.textContent)).toEqual(["findings · ## From Research: findings", "verdict · mail from Review"])
+      expect([...nodes[2]!.querySelectorAll('[data-plan-port="in"]')].map((port) => port.textContent)).toEqual(["diff · .tend/handoff/diff.patch"])
+      expect(nodes[2]!.querySelector('[data-plan-port="out"]')!.textContent).toBe("verdict")
+      const edges = [...plan.querySelectorAll("g[data-plan-edge]")]
+      expect(edges.map((edge) => [edge.getAttribute("data-plan-edge"), edge.getAttribute("data-plan-route")])).toEqual([["move", "spine"], ["spawn", "spine"], ["send", "margin"]])
+      expect([...plan.querySelectorAll<HTMLElement>("[data-plan-label]")].map((label) => [label.getAttribute("data-plan-label"), Number.parseInt(label.style.top, 10)])).toEqual([["findings", 154], ["diff", 322], ["verdict", 490]])
+    } finally {
+      setScreenWidth(1440)
+    }
   })
 
   test("the node panel: title with `ephemeral · worker`, the eyebrow word, the prompt verbatim in mono, model · thinking, the declared actions, the stays occupant first each opening its session, the outcomes", () => {

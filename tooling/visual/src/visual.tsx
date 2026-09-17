@@ -337,16 +337,15 @@ if (ui === "context-menu" || ui === "intake" || ui === "new-context" || ui.start
   }
   window.setTimeout(() => press(0), 100)
 }
-/* `ui=plan-open:<node>` opens that node's prompt in the desk's plan region
-   (v4 §2): the chevron on the row whose title matches, pressed once the
-   desk has painted — a person's press, so the view still moves nothing
-   itself. */
+/* `ui=plan-open:<node>` opens that node's brief in the desk's plan region
+   ("Before it runs"): the file glyph on the box whose title matches,
+   pressed once the desk has painted — a person's press, so the view still
+   moves nothing itself. */
 if (ui.startsWith("plan-open:")) {
   const title = ui.slice("plan-open:".length)
   const open = (attempt: number) => {
-    const row = [...document.querySelectorAll<HTMLElement>("[data-plan-node]")].find((node) => node.querySelector("[data-plan-node-open]")?.textContent?.includes(title))
-    const chevron = row?.querySelector<HTMLButtonElement>('button[aria-label="Open the prompt"]')
-    if (chevron !== undefined && chevron !== null) chevron.click()
+    const glyph = document.querySelector<HTMLButtonElement>(`[data-plan-node] button[aria-label="Open the ${title} brief"]`)
+    if (glyph !== null) glyph.click()
     else if (attempt < 60) window.setTimeout(() => open(attempt + 1), 50)
   }
   window.setTimeout(() => open(0), 200)
@@ -383,7 +382,7 @@ if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
   )
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g2archive|g3settings|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|b1backlog|b2ticket)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g2archive|g3settings|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

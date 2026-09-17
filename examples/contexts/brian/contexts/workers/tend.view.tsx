@@ -1089,7 +1089,7 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	   as one unit, when it has one. */
 	const plan = (session: DeskSession) => {
 		const workflow = recordOf(draw?.workflows, session.id);
-		return workflow === null ? undefined : <WorkflowPlan record={workflow} stage={props.stage} />;
+		return workflow === null ? undefined : <WorkflowPlan record={workflow} stage={props.stage} names={nameOf} />;
 	};
 	/* A workflow's row lands on its owner's desk, opened on the plan. */
 	const planOwner = planOfKey(props.staged);

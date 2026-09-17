@@ -1193,14 +1193,17 @@ const WF_PROMPTS = {
   review: "Review the diff against the brief as a staff engineer would: correctness first, then what a reader would trip on. Report to the owner; leave with one line.",
 } as const
 /* v4 (workflows design v4 §5): `planned` is the plan before lock — the
-   same three nodes with what each produces and consumes, the two edges
+   same three nodes with what each produces and consumes, the three edges
    with how a session crosses and what flows (research —move→ build hands
    `findings` into the prompt; build —spawn→ review hands the `diff` file
-   into the workspace) — and the moments after it carry the same plan. */
+   into the workspace; review —send→ build mails its `verdict` to whoever
+   still stands there — the loop "Before it runs" draws under the boxes,
+   an arrow Workers drew) — and the moments after it carry the same plan. */
 type WorkflowMoment = "defined" | "planned" | "locked" | "traversed"
 const WF_FINDINGS = { name: "findings", kind: "text" as const, description: "Every file the change touches and why, one line each." }
 const WF_DIFF = { name: "diff", kind: "file" as const, description: "The patch Build landed, as `git diff` prints it." }
 const WF_DIFF_PATH = ".tend/handoff/diff.patch"
+const WF_VERDICT = { name: "verdict", kind: "text" as const, description: "One line: land it, or what stands in the way." }
 const wfRecord = (moment: WorkflowMoment): WorkflowRecord => {
   const active = moment !== "defined" && moment !== "planned"
   const traversed = moment === "traversed"
@@ -1214,14 +1217,16 @@ const wfRecord = (moment: WorkflowMoment): WorkflowRecord => {
     model: "anthropic/claude-opus-5",
     thinkingLevel: "high",
     actions: ["runTests"],
-    consumes: ["findings"],
+    consumes: ["findings", "verdict"],
     produces: [WF_DIFF],
     ...(active ? { activated: WF_ACTIVE("build"), occupants: traversed ? [WF_OWNER, "c-rank"] : [WF_OWNER], passed: [wfStay(WF_OWNER, 21, null, undefined, "moonshot/Kimi K3"), ...(traversed ? [wfStay("c-rank", 9, null)] : [])] } : {}),
   })
   const review = wfNode("review", "Review", "b3", WF_PROMPTS.review, {
     model: "moonshot/Kimi K3",
     thinkingLevel: "xhigh",
+    actions: ["runTests", "comment"],
     consumes: ["diff"],
+    produces: [WF_VERDICT],
     ...(active ? { activated: WF_ACTIVE("review") } : {}),
     ...(traversed ? { occupants: ["c-review"], passed: [wfStay("c-review", 6, null)] } : {}),
   })
@@ -1233,6 +1238,7 @@ const wfRecord = (moment: WorkflowMoment): WorkflowRecord => {
     edges: [
       { from: "research", to: "build", shape: "a1", drawn: "board", via: "move", handoff: { name: "findings", inject: "prompt" }, taken: active ? [{ session: WF_OWNER, at: wfMinutes(21) }] : [] },
       { from: "build", to: "review", shape: "a2", drawn: "board", via: "spawn", handoff: { name: "diff", inject: "workspace", path: WF_DIFF_PATH }, taken: traversed ? [{ session: "c-review", at: wfMinutes(6) }] : [] },
+      { from: "review", to: "build", shape: `wf-${WF_HASH}-a3`, drawn: "workers", via: "send", handoff: { name: "verdict", inject: "mail" }, taken: [] },
     ],
     handoffs: active
       ? [{ id: "h-findings-1", edge: { from: "research", to: "build" }, name: "findings", kind: "text", producedBy: WF_OWNER, at: wfMinutes(21), body: "focus.ts — the race; wheel.ts — the listener; ring.css — the outline; focus.test.ts — the red test", deliveredTo: { session: WF_OWNER, at: wfMinutes(21), how: "prompt" } }]
@@ -2419,12 +2425,16 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "workflow-traversed": ready(workflowContexts("traversed"), "light", s2Pins),
   "workflow-promote": ready(workflowContexts("traversed"), "light", s2Pins),
   /* v4 §5: the plan before lock (`layout=w1workflow`, the desk opened on
-     plan · chat, `ui=plan-open:Build` expands Build); the unit in the
+     plan · chat, `ui=plan-open:Build` opens the Build brief); the unit in the
      sidebar (`layout=s2board`); the unit on the Workers page (no layout);
      the run against the plan (`layout=w1workflow`): frame, owner card,
      the `spawn` arrow, no strip, dot · name on the deck cards. */
   "workflow-plan": ready(workflowContexts("planned", WF_PLAN_DESK), "light", s2Pins),
   "workflow-plan-dark": ready(workflowContexts("planned", WF_PLAN_DESK), "dark", s2Pins),
+  /* The same drawing while it runs: the move taken (green), the owner and
+     the rank worker standing in Build, the reviewer in Review, the send
+     Workers drew amber, not yet sent. */
+  "workflow-plan-running": ready(workflowContexts("traversed", WF_PLAN_DESK), "light", s2Pins),
   "workflow-unit-sidebar": ready(workflowContexts("traversed"), "light", s2Pins),
   "workflow-unit-region": ready(workflowRegionContexts(), "light", s2Pins),
   "workflow-traversed-v4": ready(workflowContexts("traversed"), "light", s2Pins),
@@ -2623,6 +2633,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "workflow-promote": workflowClientOptions,
   "workflow-plan": workflowClientOptions,
   "workflow-plan-dark": workflowClientOptions,
+  "workflow-plan-running": workflowClientOptions,
   "workflow-unit-sidebar": workflowClientOptions,
   "workflow-unit-region": workflowClientOptions,
   "workflow-traversed-v4": workflowClientOptions,

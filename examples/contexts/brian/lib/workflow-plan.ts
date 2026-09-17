@@ -8,6 +8,13 @@ export const WORKFLOW_NAME = "workflow";
 /** The record's name, else the one word every workflow answers to. */
 export const workflowName = (record: Pick<WorkflowRecord, "name">): string => (record.name === undefined || record.name.trim().length === 0 ? WORKFLOW_NAME : record.name);
 
+/** `moonshot/Kimi K3` → `Kimi K3`; `Kimi K3 US Modal (litellm)` → `Kimi K3 US Modal`: the route path and the provider suffix go, the name stays (the renderer's own spelling). */
+export const shortModel = (model: string): string =>
+	model
+		.slice(model.lastIndexOf("/") + 1)
+		.replace(/\s*\([^()]*\)\s*$/, "")
+		.trim();
+
 /** How an edge is crossed; an edge written before v4 reads as a plain move. */
 export const edgeVia = (edge: Pick<WorkflowEdge, "via">): EdgeVia => edge.via ?? "move";
 
