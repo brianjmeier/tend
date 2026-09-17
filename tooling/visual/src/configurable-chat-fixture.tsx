@@ -2,6 +2,7 @@ import { PiConversationToolBody } from "../../../examples/ui/conversation-pi"
 import { useEffect, useState } from "react"
 import { DefaultConversationFooter, Press, type ConversationFooterProps, type ConversationPresentation } from "../../../packages/kit/src/index"
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendChatPort } from "../../../packages/protocol/src/client"
+import type { RelatedSession } from "../../../packages/protocol/src/presentation"
 import { SessionSurface } from "../../../packages/renderer/src/sessions/SessionSurface"
 
 function CustomFooter(props: ConversationFooterProps) {
@@ -17,9 +18,9 @@ const custom: ConversationPresentation = {
   InitialLoading: () => <div role="status" className="py-3 text-meta">Custom first connection…</div>,
 }
 
-const WORKERS = [
-  { id: "w-linkage", parent: "configurable-fixture", sessionId: null, title: "Linkage seam — org-mismatch rejection", state: "working" as const, live: true, model: "claude-opus-5" },
-  { id: "w-attribution", parent: "configurable-fixture", sessionId: null, title: "PL attribution cutover", state: "needs" as const, live: true, model: "claude-opus-5" },
+const WORKERS: readonly RelatedSession[] = [
+  { id: "w-linkage", parent: "configurable-fixture", sessionId: null, title: "Linkage seam — org-mismatch rejection", state: "working", live: true, model: "claude-opus-5" },
+  { id: "w-attribution", parent: "configurable-fixture", sessionId: null, title: "PL attribution cutover", state: "needs", live: true, model: "claude-opus-5" },
 ]
 
 /** Interactive, credential-free QA using the real controller and session host. */
@@ -111,6 +112,6 @@ export function ConfigurableChatFixture() {
       <Press size="sm" onClick={() => setWorkers(value => !value)}>{workers ? "Hide workers" : "Show workers"}</Press>
       <Press size="sm" onClick={held.epoch}>New epoch</Press>
     </div>
-    <SessionSurface client={held.client} session={held.session} context={workers ? { ...held.context, presentation: { relatedSessions: WORKERS } } : held.context} sessions={new Map([[held.session.id, held.session]])} presentation={authored ? custom : {}} />
+    <SessionSurface client={held.client} session={held.session} context={workers ? { ...held.context, presentation: { ...held.context.presentation, relatedSessions: WORKERS } } : held.context} sessions={new Map([[held.session.id, held.session]])} presentation={authored ? custom : {}} />
   </main>
 }

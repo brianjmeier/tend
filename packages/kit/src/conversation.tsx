@@ -3,10 +3,8 @@ import { Component, Suspense, useEffect, useState, type ComponentType, type Reac
 import { ComposerFooter, type ComposerFooterProps } from "./chat"
 import { Loader } from "./loader"
 import { reducedMotionIsRequested } from "./screen"
-import { FOCUS_RING, Press, StateDot } from "./primitives"
-import { Icon } from "./icons"
-import { cx } from "./cx"
-import { readWidgetLines, type WidgetLine } from "./widget-lines"
+import { Press, StateWord } from "./primitives"
+import { readWidgetHeading, readWidgetLine, type WidgetLine } from "./widget-lines"
 
 export type ConversationIdentity = { readonly sessionId: string; readonly epoch: number | null }
 export type ConversationStats = {
@@ -89,19 +87,11 @@ export function DefaultConversationInitialLoading(_props: ConversationInitialLoa
 }
 const WIDGET_PREVIEW_LINES = 10
 
-/** One widget line in Tend's vocabulary: the dot · word pair before the
- *  words, the faint stamp before an event, the overflow line faint. */
 function WidgetRow({ line }: { readonly line: WidgetLine }) {
   switch (line.kind) {
-    case "heading":
-      return <div className="flex h-6 items-center gap-2 text-meta font-medium text-muted">
-        <span>{line.title}</span>
-        {line.count === null ? null : <span className="font-normal text-faint">{line.count}</span>}
-      </div>
     case "state":
       return <div className="flex h-6 min-w-0 items-center gap-2 text-meta text-muted">
-        <StateDot state={line.state} />
-        <span className="shrink-0 font-medium">{line.word}</span>
+        <StateWord state={line.state} className="shrink-0 font-medium capitalize">{line.word}</StateWord>
         <span className="min-w-0 truncate" title={line.text}>{line.text}</span>
       </div>
     case "stamped":
@@ -116,36 +106,18 @@ function WidgetRow({ line }: { readonly line: WidgetLine }) {
   }
 }
 
-/** The widget folds the way the workers deck beside it does: a header row
- *  with the chevron, the widget's name and its count, the lines under it.
- *  The name is the heading the extension printed, else the key it chose.
- *  Preview limits affect paint only; all accepted lines remain available. */
+/** The lines under the fold the host draws; the heading, when the widget
+ *  printed one, is the fold's and not repeated here. Preview limits affect
+ *  paint only; all accepted lines remain available. */
 export function DefaultConversationWidget({ widget }: ConversationWidgetProps) {
-  const [open, setOpen] = useState(true)
   const [expanded, setExpanded] = useState(false)
-  const [first, ...rest] = readWidgetLines(widget.lines)
-  const heading = first?.kind === "heading" ? first : null
-  const body = heading === null ? (first === undefined ? [] : [first, ...rest]) : rest
-  const label = heading?.title ?? (widget.key.length > 0 ? widget.key : "Widget")
+  const { body } = readWidgetHeading(widget.lines)
   const limited = body.length > WIDGET_PREVIEW_LINES
   const shown = expanded ? body : body.slice(0, WIDGET_PREVIEW_LINES)
-  return <section className="min-w-0 pb-1" data-conversation-widget={widget.key}>
-    <button
-      type="button"
-      aria-label={label}
-      aria-expanded={open}
-      className={cx("flex h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[6px] text-left text-meta font-medium text-muted hover:bg-hover", FOCUS_RING)}
-      onClick={() => setOpen(value => !value)}
-    >
-      <span className="flex-none text-faint"><Icon name={open ? "chevron_d" : "chevron_r"} size={12} /></span>
-      <span className="flex-none">{label}</span>
-      {heading?.count === undefined ? null : <span className="min-w-0 truncate font-normal text-faint">{heading.count}</span>}
-    </button>
-    {open ? <div className="px-[6px]">
-      {shown.map((line, index) => <WidgetRow key={index} line={line} />)}
-      {limited ? <Press kind="ghost" size="sm" icon="list" onClick={() => setExpanded(value => !value)}>{expanded ? "Show fewer widget lines" : "Show complete widget"}</Press> : null}
-    </div> : null}
-  </section>
+  return <div className="min-w-0 px-[10px] pb-1" data-conversation-widget={widget.key}>
+    {shown.map((line, index) => <WidgetRow key={index} line={readWidgetLine(line)} />)}
+    {limited ? <Press kind="ghost" size="sm" icon="list" onClick={() => setExpanded(value => !value)}>{expanded ? "Show fewer widget lines" : "Show complete widget"}</Press> : null}
+  </div>
 }
 export function resolveConversationPresentation(owner?: ConversationPresentation, local?: ConversationPresentation) {
   return {

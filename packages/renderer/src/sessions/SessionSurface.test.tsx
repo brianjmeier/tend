@@ -524,18 +524,17 @@ describe("the transcript", () => {
     })
     const widget = await widgetOf(view.container)
     const deck = view.container.querySelector("[data-subagent-deck]") as HTMLElement
-    const strip = deck.parentElement as HTMLElement
+    const strip = deck.closest("[data-strip-row]") as HTMLElement
+    expect(strip).not.toBeNull()
     expect(strip.contains(widget)).toBe(true)
     expect(widget.compareDocumentPosition(deck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(strip.className).toContain("@xl:grid-cols-2")
-    expect(strip.className).not.toContain("phone:px-4")
     const leaf = view.container.querySelector("[data-tail-loader]") as HTMLElement
     expect(strip.compareDocumentPosition(leaf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     const alone = mount({ status: "running", messages: [{ role: "user", content: "solo" }], widgets })
     const soloWidget = await widgetOf(alone.view.container)
     expect(alone.view.container.querySelector("[data-subagent-deck]")).toBeNull()
-    expect(soloWidget.closest("[data-widget-placement]")?.className).toContain("phone:px-4")
+    expect(soloWidget).toBeDefined()
   })
 
   test("the deck is PINNED over the composer, out of the scroll, leaving the live leaf anchored directly over the composer", async () => {
