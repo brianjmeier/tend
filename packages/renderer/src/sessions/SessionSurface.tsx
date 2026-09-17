@@ -29,7 +29,7 @@ import {
 
 import { ConversationPart, DefaultConversationFooter, DefaultConversationActivity, DefaultConversationInitialLoading, resolveConversationPresentation, type ConversationPresentation, type ConversationFooterProps } from "../../../kit/src/conversation"
 import { useConversationPresentation } from "../contexts/RegionView"
-import { ConversationWidgets } from "./ConversationWidgets"
+import { ConversationWidgets, hasConversationWidgets } from "./ConversationWidgets"
 import { ConversationDetail } from "./ConversationDetail"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../protocol/src/wire-vocabulary"
 import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
@@ -874,7 +874,9 @@ function Connected({
   /* The strip over the composer, inside the composer's own centred column —
      which a resting session draws too, under its Revive, so the children
      stay pinned there whether or not the words can be answered. */
-  const strip = (node: ReactNode): ReactNode => <div className={cx("pt-2", phone && "px-4")}>{node}</div>
+  const strip = (...nodes: readonly ReactNode[]): ReactNode => <div className={cx("pt-2 @container", phone && "px-4")}>
+    {nodes.length === 1 ? nodes[0] : <div data-strip-row="" className="grid items-start gap-x-3 @xl:grid-cols-2">{nodes.map((node, index) => <div key={index} className="min-w-0">{node}</div>)}</div>}
+  </div>
 
   /* ————— the sheet's selection, as a chip ————— */
   const selection = Object.entries(session.conversation?.boards ?? {}).find(([, board]) => (board.selection?.length ?? 0) > 0)
@@ -1052,10 +1054,18 @@ function Connected({
     onMore: () => setPopover(held => held === "more" ? null : "more"),
   }
   const visibleDetails = model.details?.filter(item => item.field !== "widgets")
+  const deferredWidgets = model.details?.find(item => item.field === "widgets")?.content
   const widgets = (placement: "aboveEditor" | "belowEditor") => <ConversationWidgets
     widgets={model.widgets ?? []} placement={placement} component={parts.Widget} {...identity}
-    deferred={model.details?.find(item => item.field === "widgets")?.content} onOpen={setDetail}
+    deferred={deferredWidgets} onOpen={setDetail}
   />
+  /* Widgets to the LEFT of a standing deck, in one strip (Brian 2026-09-17:
+     side by side, tasks left of workers); alone, either keeps the strip. */
+  const upperNodes = [
+    ...(hasConversationWidgets(model.widgets ?? [], "aboveEditor", deferredWidgets) ? [widgets("aboveEditor")] : []),
+    ...(deckStands ? [workersDeck()] : []),
+  ]
+  const upperStrip = upperNodes.length === 0 ? null : strip(...upperNodes)
 
   return (
     <ChatLinkMachineProvider value={linkMachine}>
@@ -1247,9 +1257,8 @@ function Connected({
               <Press kind="primary" size="sm" disabled={noteTransferReason !== null} onClick={transferNotes}>Add notes to draft</Press>
             </div>
           </section> : null}
-          {deckStands ? strip(workersDeck()) : null}
+          {upperStrip}
           {leaf === null ? null : strip(leaf)}
-          {widgets("aboveEditor")}
           {ask !== undefined ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p> : awaitingFreeform !== null ? <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div> : null}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <LinkButton className="ml-3" onClick={abortRun}>Stop</LinkButton> : null}</div> : <Composer
             footer={<ConversationPart component={parts.Footer} facts={footerFacts} fallback={<DefaultConversationFooter {...footerFacts} />} label="footer" />}

@@ -507,6 +507,36 @@ describe("the transcript", () => {
     expect(delegated.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  test("widgets stand BESIDE a standing deck in one strip, to its LEFT, not under it; without a deck they keep their own place", async () => {
+    const draw = { workers: [
+      { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
+      { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+    ] }
+    const widgets = [{ key: "tasks", placement: "aboveEditor", lines: ["Tasks (1 pending)", "◉ active Slice 3"] }]
+    const { view } = mount(
+      { status: "running", messages: [{ role: "user", content: "split the work" }], widgets },
+      { draw, also: [{ ...session("c1"), displayName: "rank the boxes", conversation: { ...session("c1").conversation!, status: "running" } }] },
+    )
+    const widgetOf = (root: HTMLElement) => waitFor(() => {
+      const found = root.querySelector("[data-conversation-widget='tasks']")
+      expect(found).not.toBeNull()
+      return found as HTMLElement
+    })
+    const widget = await widgetOf(view.container)
+    const deck = view.container.querySelector("[data-subagent-deck]") as HTMLElement
+    const strip = deck.closest("[data-strip-row]") as HTMLElement
+    expect(strip).not.toBeNull()
+    expect(strip.contains(widget)).toBe(true)
+    expect(widget.compareDocumentPosition(deck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const leaf = view.container.querySelector("[data-tail-loader]") as HTMLElement
+    expect(strip.compareDocumentPosition(leaf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    const alone = mount({ status: "running", messages: [{ role: "user", content: "solo" }], widgets })
+    const soloWidget = await widgetOf(alone.view.container)
+    expect(alone.view.container.querySelector("[data-subagent-deck]")).toBeNull()
+    expect(soloWidget).toBeDefined()
+  })
+
   test("the deck is PINNED over the composer, out of the scroll, leaving the live leaf anchored directly over the composer", async () => {
     const draw = {
       workers: [

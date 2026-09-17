@@ -3,7 +3,8 @@ import { Component, Suspense, useEffect, useState, type ComponentType, type Reac
 import { ComposerFooter, type ComposerFooterProps } from "./chat"
 import { Loader } from "./loader"
 import { reducedMotionIsRequested } from "./screen"
-import { Press } from "./primitives"
+import { Press, StateWord } from "./primitives"
+import { readWidgetHeading, readWidgetLine, type WidgetLine } from "./widget-lines"
 
 export type ConversationIdentity = { readonly sessionId: string; readonly epoch: number | null }
 export type ConversationStats = {
@@ -84,15 +85,38 @@ export function DefaultConversationActivity({ status }: ConversationActivityProp
 export function DefaultConversationInitialLoading(_props: ConversationInitialLoadingProps) {
   return <SkeletonRows />
 }
-/** Preview limits affect paint only; all accepted lines remain available. */
+const WIDGET_PREVIEW_LINES = 10
+
+function WidgetRow({ line }: { readonly line: WidgetLine }) {
+  switch (line.kind) {
+    case "state":
+      return <div className="flex h-6 min-w-0 items-center gap-2 text-meta text-muted">
+        <StateWord state={line.state} className="shrink-0 font-medium capitalize">{line.word}</StateWord>
+        <span className="min-w-0 truncate" title={line.text}>{line.text}</span>
+      </div>
+    case "stamped":
+      return <div className="flex h-6 min-w-0 items-center gap-2 font-mono text-fact">
+        <span className="shrink-0 text-faint">{line.time}</span>
+        <span className="min-w-0 truncate text-muted" title={line.text}>{line.text}</span>
+      </div>
+    case "more":
+      return <div className="flex h-6 items-center font-mono text-fact text-faint">{line.text}</div>
+    case "plain":
+      return <pre className="m-0 whitespace-pre-wrap font-mono text-meta text-muted [overflow-wrap:anywhere]">{line.text}</pre>
+  }
+}
+
+/** The lines under the fold the host draws; the heading, when the widget
+ *  printed one, is the fold's and not repeated here. Preview limits affect
+ *  paint only; all accepted lines remain available. */
 export function DefaultConversationWidget({ widget }: ConversationWidgetProps) {
   const [expanded, setExpanded] = useState(false)
-  const text = widget.lines.join("\n")
-  const preview = widget.lines.slice(0, 10).join("\n").slice(0, 4096)
-  const limited = preview.length < text.length
-  return <div className="min-w-0 py-1 text-meta text-muted" data-conversation-widget={widget.key}>
-    <pre className="m-0 max-h-[40vh] overflow-auto whitespace-pre-wrap font-mono [overflow-wrap:anywhere]">{expanded ? text : preview}</pre>
-    {limited ? <Press kind="ghost" size="sm" onClick={() => setExpanded(value => !value)}>{expanded ? "Show fewer widget lines" : "Show complete widget"}</Press> : null}
+  const { body } = readWidgetHeading(widget.lines)
+  const limited = body.length > WIDGET_PREVIEW_LINES
+  const shown = expanded ? body : body.slice(0, WIDGET_PREVIEW_LINES)
+  return <div className="min-w-0 px-[10px] pb-1" data-conversation-widget={widget.key}>
+    {shown.map((line, index) => <WidgetRow key={index} line={readWidgetLine(line)} />)}
+    {limited ? <Press kind="ghost" size="sm" icon="list" onClick={() => setExpanded(value => !value)}>{expanded ? "Show fewer widget lines" : "Show complete widget"}</Press> : null}
   </div>
 }
 export function resolveConversationPresentation(owner?: ConversationPresentation, local?: ConversationPresentation) {

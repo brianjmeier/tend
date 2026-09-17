@@ -223,3 +223,4 @@ export {
 } from "./tokens"
 
 export type { ContextPresenter, ContextPresentation, ContextNavigationRow, ContextSessionGroup, ContextSearchRow, ContextSearchSection, ContextSearchPreview, ContextSearchVerb, ContextMenuAction, RelatedSession } from "../../protocol/src/presentation"
+export { readWidgetHeading, readWidgetLine, type WidgetHeading, type WidgetLine, type WidgetReading } from "./widget-lines"
