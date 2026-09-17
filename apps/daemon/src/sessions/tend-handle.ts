@@ -44,6 +44,8 @@ import type {
   ContextConfig,
   ContextLoadInput,
   ContextLoadReceipt,
+  ContextSourceInput,
+  ContextSourceReceipt,
   Launch,
   SessionAwaitAnswer,
   SessionAwaitInput,
@@ -300,6 +302,7 @@ export const makeTendHandle = (options: {
   managedWork?: ManagedWorkScope
   inbox?: ContextConfig["inbox"]
   loadContext?: (input: ContextLoadInput, lease: MutationLease) => Promise<ContextLoadReceipt>
+  readContextSource?: (input: ContextSourceInput) => Promise<ContextSourceReceipt>
 }): Tend => {
   const { contextId, writer } = options
   const manage: ManagedWorkScope["manage"] = start => options.managedWork === undefined
@@ -362,6 +365,11 @@ export const makeTendHandle = (options: {
         assertLive()
         if (!options.loadContext) throw new Error("Context loading is unavailable on this daemon.")
         return options.loadContext(input, lease)
+      },
+      source: async input => {
+        assertLive()
+        if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
+        return options.readContextSource(input)
       },
     },
     board: {

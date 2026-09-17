@@ -154,6 +154,24 @@ test("contexts.load replaces local source with a usable generation and replays i
   expect(await next.hosting.invokeAction("successor", "version", {})).toBe("later")
 }, 30_000)
 
+test("contexts.source reads the digest a replacement then accepts, names the destination, and refuses a tree the owner cannot publish", async () => {
+  const { setup, owner, original } = await replacementWorld()
+  const read = await owner.loads.source({ contextId: "loaded" })
+  expect(read).toEqual({ contextId: "loaded", destinationName: "destination", sourceDigest: original.sourceDigest,
+    manifest: { version: 1, files: expect.arrayContaining([expect.objectContaining({ path: "tend.context.ts" }), expect.objectContaining({ path: "tend.view.tsx" })]) } })
+  const withFiles = await owner.loads.source({ contextId: "loaded", files: true })
+  expect(withFiles.files!.map(file => file.path).sort()).toEqual(["tend.context.ts", "tend.view.tsx"])
+  expect(Buffer.from(withFiles.files!.find(file => file.path === "tend.view.tsx")!.contents, "base64").toString()).toContain("Loaded view")
+  expect((await owner.loads.source({ contextId: "loaded", files: false })).files).toBeUndefined()
+  const replaced = await owner.loads.load(user, { ...setup.input, requestId: "from-read", operation: {
+    kind: "replace", expectedContextId: read.contextId, expectedSourceDigest: read.sourceDigest } })
+  expect((await owner.loads.source({ contextId: "loaded" })).sourceDigest).toBe(replaced.sourceDigest)
+  await expect(owner.loads.source({ contextId: "nobody" })).rejects.toThrow('The source of context "nobody" cannot be read: no running context "nobody".')
+  await expect(owner.loads.source({ contextId: "not an id!" })).rejects.toThrow()
+  await symlink(setup.source, join(setup.contextsRoot, "destination", "lib"))
+  await expect(owner.loads.source({ contextId: "loaded" })).rejects.toThrow(/cannot be read: the source at .*destination is not publishable: /)
+}, 30_000)
+
 test("contexts.load accepts an identical replacement without exchanging the source or restarting its controller", async () => {
   const setup = await world()
   await writeFile(join(setup.source, "tend.context.ts"), controller().replace("export default", "let calls = 0; export default").replace('return "loaded"', "return ++calls"))
@@ -511,7 +529,7 @@ test("an agent-facing authored action and user RPC share load receipts; direct a
   expect(await denied.text()).toContain("cannot reach")
   const tools = await procedures["tools"]!({}, { caller: { kind: "agent", sessionId: "agent-session", contextId: "author" } } as never) as { tools: { name: string }[] }
   expect(JSON.stringify(tools)).not.toContain('"contexts.load"')
-})
+}, 30_000)
 
 
 test("contexts.load reports a failed view separately from a working activation", async () => {

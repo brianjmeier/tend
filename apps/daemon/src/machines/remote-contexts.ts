@@ -1077,6 +1077,7 @@ export const createRemoteContextCoordinator = (options: {
             fingerprint: input.fingerprint,
             transferDigest,
             files,
+            ...(input.source === undefined ? {} : { source: input.source }),
           }, { signal, deadlineMs: uploadDeadlineMs(transferBytes(files)) }),
           input.fingerprint,
           transferDigest,

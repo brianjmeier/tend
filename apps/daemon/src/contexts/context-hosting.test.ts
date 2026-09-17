@@ -413,6 +413,28 @@ test("remote transfer preparation failure keeps a local activation until a valid
   expect(world.host.declaredFacts("changing")).toBeUndefined()
 })
 
+test("the sync carries the owner's reading of a publishable tree and none for a tree with a symlink inside; inspectSource says which", async () => {
+  const shipped: Array<{ directoryName: string; source?: { destinationName: string; sourceDigest: string; manifest: { files: readonly { path: string }[] } } }> = []
+  const world = await openGatedWorld({
+    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    syncContext: async input => { shipped.push({ directoryName: input.directoryName, ...(input.source ? { source: input.source } : {}) }) },
+    releaseContext: async () => {}, removeContext: async () => true,
+    setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+  })
+  await writeContextDirectory(world.contextsRoot, "plain", sshContextSource("plain", "Plain", "isolated"))
+  const linked = await writeContextDirectory(world.contextsRoot, "linked", sshContextSource("linked", "Linked", "isolated"))
+  await mkdir(join(world.contextsRoot, "..", "lib"))
+  await symlink(join(world.contextsRoot, "..", "lib"), join(linked, "lib"))
+  await world.host.tick()
+  expect(shipped.find(s => s.directoryName === "plain")?.source).toMatchObject({ destinationName: "plain", sourceDigest: expect.stringMatching(/^[0-9a-f]{64}$/),
+    manifest: { files: [{ path: "tend.context.ts" }] } })
+  expect(shipped.find(s => s.directoryName === "linked")).toEqual({ directoryName: "linked" })
+  expect(await world.host.inspectSource({ contextId: "plain" })).toMatchObject({ status: "ready", directoryName: "plain",
+    source: { sourceDigest: shipped.find(s => s.directoryName === "plain")!.source!.sourceDigest } })
+  expect(await world.host.inspectSource({ contextId: "linked" })).toMatchObject({ status: "unavailable", reason: expect.stringContaining("is not publishable") })
+  expect(await world.host.inspectSource({ contextId: "nobody" })).toEqual({ status: "unavailable", reason: 'no running context "nobody"' })
+})
+
 test("a failed first remote preparation remains identifiable and retries without a restart", async () => {
   let breakCollection = true
   let syncs = 0

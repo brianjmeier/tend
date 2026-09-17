@@ -23,6 +23,7 @@ export const prepareContextActivation = (options: {
   sessionVerbs?: Parameters<typeof makeTendHandle>[0]["sessionVerbs"]
   inbox?: Parameters<typeof makeTendHandle>[0]["inbox"]
   loadContext?: Parameters<typeof makeTendHandle>[0]["loadContext"]
+  readContextSource?: Parameters<typeof makeTendHandle>[0]["readContextSource"]
   prepareLoop?: (handle: Tend, scope: DaemonScope) => { host: LoopHost; prepareStart(): () => void }
 }): ContextActivationLifetime => {
   let installed = false
@@ -34,6 +35,7 @@ export const prepareContextActivation = (options: {
     sessionVerbs: options.sessionVerbs,
     inbox: options.inbox,
     loadContext: options.loadContext,
+    readContextSource: options.readContextSource,
     revoked: () => !installed || !scope.accepting,
     managedWork,
   })

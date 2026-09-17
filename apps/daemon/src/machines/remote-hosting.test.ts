@@ -1256,6 +1256,36 @@ test("publication activation returns the actual hosted generation and its retain
   expect(await world.controller.activate({ ...activationInput(input), publicationReceipt: true } as never)).toEqual(receipt)
 })
 
+test("the owner's reading of the source rides host.sync into the active manifest, reaches a bare active tree on the next matching sync, and is refused malformed", async () => {
+  const { fingerprintContextDirectories } = await import("../contexts/context-discovery")
+  const world = await openWorld(), directory = join(world.root, "source")
+  await mkdir(directory); await writeFile(join(directory, "tend.context.ts"), source("Read"))
+  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime })
+  const input = syncInput(world.machineId, fingerprint!.whole, "Read")
+  const bytes = Buffer.from(source("Read"))
+  const shipped = { destinationName: "read", sourceDigest: "a".repeat(64),
+    manifest: { version: 1 as const, files: [{ path: "tend.context.ts", byteLength: bytes.byteLength, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex") }] } }
+  await world.controller.sync(input)
+  await world.controller.activate(activationInput(input))
+  expect(await world.controller.source(input.contextId)).toBeUndefined()
+  await world.controller.sync({ ...input, source: shipped })
+  expect(await world.controller.source(input.contextId)).toEqual(shipped)
+  expect(await restart(world).source(input.contextId)).toEqual(shipped)
+  expect(await world.controller.source(input.contextId, { files: true })).toEqual({ ...shipped, files: [{ path: "tend.context.ts", contents: bytes.toString("base64") }] })
+  const other = await openWorld()
+  await other.controller.sync({ ...syncInput(other.machineId, fingerprint!.whole, "Read"),
+    source: { ...shipped, manifest: { version: 1 as const, files: [{ ...shipped.manifest.files[0]!, sha256: "c".repeat(64) }] } } })
+  await other.controller.activate(activationInput(input))
+  await expect(other.controller.source(input.contextId, { files: true })).rejects.toThrow("does not match the owner's reading")
+  expect(await world.controller.source("nobody")).toBeUndefined()
+  await expect(world.controller.source("not an id!")).rejects.toThrow()
+  for (const bad of [{ ...shipped, sourceDigest: "xyz" }, { ...shipped, extra: 1 }, { ...shipped, manifest: { version: 2, files: [] } }]) {
+    await expect(world.controller.sync({ ...input, source: bad as never })).rejects.toThrow("The hosted context transfer was refused.")
+  }
+  await expect(world.controller.sync({ machineId: input.machineId, contextId: input.contextId, fingerprint: input.fingerprint,
+    transferDigest: digestEncodedContextTransferFiles([]), removed: true, source: shipped } as never)).rejects.toThrow("The hosted context transfer was refused.")
+}, 30_000)
+
 test("a transfer's carried shared-ui copy lands under .tend-ui; every other dot path is still refused", async () => {
   const world = await openWorld()
   const button = Buffer.from(`export const Button = () => "carried"`).toString("base64")

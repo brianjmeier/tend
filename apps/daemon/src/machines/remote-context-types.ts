@@ -1,4 +1,5 @@
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
+import type { SyncedContextSource } from "./remote-hosting"
 import type { BuildSkew } from "../../../../packages/protocol/src/build-version"
 import type { RemoteSnapshotMachine } from "../state/snapshot-merge"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
@@ -27,6 +28,10 @@ export type RemoteContextInput = {
   readonly host: string
   readonly terminalId: string
   readonly fingerprint: string
+  /** The owner's reading of the shipped tree — what a hosted context names
+   *  when it asks for a replacement. Absent for a tree the owner cannot
+   *  publish. */
+  readonly source?: SyncedContextSource
 }
 
 export type HostedContext = RemoteContextInput & {

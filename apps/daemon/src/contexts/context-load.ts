@@ -1,7 +1,7 @@
 /** The public load operation. Journal admissions are its only durable inventory. */
 import { lstat, mkdir, readdir, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { decodeTendToolInput, type ContextLoadInput, type ContextLoadReceipt } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, type ContextLoadInput, type ContextLoadReceipt, type ContextSourceInput, type ContextSourceReceipt } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { MutationLease } from "../sessions/tend-handle"
 import { syncOwnerDirectory } from "../state/owner-file"
@@ -29,7 +29,7 @@ export const createContextLoadService = (options: {
   runtime: DaemonRuntime
   stateDirectory: string
   contextsRoot: string
-  hosting: Pick<ContextHost, "createSourcePublicationOwner" | "reserveSourcePublication" | "releaseSourcePublication" | "installPreparedCreate" | "installPreparedReplacement" | "preflightReplacement" | "reconcileReleasedSource">
+  hosting: Pick<ContextHost, "createSourcePublicationOwner" | "reserveSourcePublication" | "releaseSourcePublication" | "installPreparedCreate" | "installPreparedReplacement" | "preflightReplacement" | "inspectSource" | "reconcileReleasedSource">
   /** Fault and capacity seams; limits may only reduce the production bounds. */
   limits?: Partial<Limits>
   prepare?: typeof prepareCapturedContextSource
@@ -268,8 +268,20 @@ export const createContextLoadService = (options: {
     const grantId = entry.summary.admission.authority.publication?.grant.grantId
     return grantId === undefined ? [] : [grantId]
   }))].sort()
+  /** The read a replacement starts from: the owner's digest and manifest of
+   *  one running context's source. Not journaled — it changes nothing. */
+  const source = async (raw: unknown): Promise<ContextSourceReceipt> => {
+    const input = decodeTendToolInput("contexts.source", raw) as ContextSourceInput
+    assertOpen()
+    const inspection = await options.hosting.inspectSource({ contextId: input.contextId })
+    if (inspection.status === "unavailable") throw new Error(`The source of context "${input.contextId}" cannot be read: ${inspection.reason}.`)
+    return { contextId: input.contextId, destinationName: inspection.directoryName,
+      sourceDigest: inspection.source.sourceDigest, manifest: inspection.source.manifest,
+      ...(input.files === true ? { files: inspection.source.files } : {}) }
+  }
   return {
     load: (origin: ContextLoadOrigin, input: ContextLoadInput, lease?: MutationLease) => executeLoad(origin, input, lease),
+    source,
     loadPublication: async (peerMachineId: string, raw: unknown, capture?: CapturedContextSource): Promise<ContextLoadReceipt> => {
       if (!options.verifyPublication) throw new Error("Publication authority is unavailable.")
       const publication = options.verifyPublication(peerMachineId, raw)

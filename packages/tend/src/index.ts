@@ -287,6 +287,20 @@ export type ContextLoadReceipt = {
   viewStatus: "absent" | "built" | "failed"
 }
 
+export type ContextSourceInput = { contextId: string; /** Also return every file's bytes, base64. */ files?: boolean }
+
+/** A running context's published source as the configuration owner holds it:
+ *  the digest a replacement must name as `expectedSourceDigest`, and the
+ *  manifest of the files it covers. */
+export type ContextSourceReceipt = {
+  contextId: string
+  destinationName: string
+  sourceDigest: string
+  manifest: ContextLoadManifest
+  /** Present when asked for: the manifest's files, contents base64. */
+  files?: readonly { readonly path: string; readonly contents: string }[]
+}
+
 /**
  * The one handle, generic over YOUR draw shapes. Declare the region and
  * card types once in your context dir; both the context and the view
@@ -307,6 +321,11 @@ export interface Tend<Region = unknown, Card = unknown> {
      * creation is supported; replacement and remote loading currently refuse.
      * Trusted context code and the user hold this power; agents need an authored action. */
     load(input: ContextLoadInput): Promise<ContextLoadReceipt>
+    /** Read: the digest and manifest of a running context's source, as the
+     * configuration owner holds it — what a replacement names as
+     * `expectedSourceDigest`. A source the owner cannot publish (a symlink
+     * inside it, a dot-file) is refused with the reason. */
+    source(input: ContextSourceInput): Promise<ContextSourceReceipt>
   }
 
   board: {
@@ -579,6 +598,7 @@ export type TendReadName =
   | "sessions.transcript"
   | "sessions.agentInfo"
   | "board.read"
+  | "contexts.source"
 
 /** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
@@ -1172,6 +1192,19 @@ export const TEND_TOOL_DEFINITIONS = [
       },
     },
     agent: { omit: [] },
+  },
+  {
+    name: "contexts.source",
+    kind: "read",
+    description: "Read a running context's published source: the digest a replacement must name as expectedSourceDigest, the destination name, and the manifest of files it covers — with files: true, every file's bytes too. Refuses with the reason when the source is not publishable.",
+    input: {
+      type: "object", additionalProperties: false,
+      required: ["contextId"],
+      properties: {
+        contextId: { type: "string", minLength: 1, maxLength: 80, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+        files: { type: "boolean" },
+      },
+    },
   },
   {
     name: "contexts.load",

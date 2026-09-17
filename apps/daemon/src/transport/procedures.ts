@@ -44,6 +44,7 @@ import {
   type ConversationSpawnDetails,
   type ContextLoadInput,
   type ContextLoadReceipt,
+  type ContextSourceReceipt,
   type Launch,
   type SessionRef,
   type SpawnLink,
@@ -214,6 +215,7 @@ const gatewayProcedures = (
 export const buildProcedures = (options: {
   sessions: SessionHost
   loadContext?: (input: ContextLoadInput) => Promise<ContextLoadReceipt>
+  readContextSource?: (input: unknown) => Promise<ContextSourceReceipt>
   machineFiles?: Pick<MachineFileStore, "upload" | "discard">
   drawContext(contextId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
@@ -423,6 +425,11 @@ export const buildProcedures = (options: {
     "sessions.agentInfo": async (input, execution) => {
       requireUser(execution)
       return user.agentInfo(input as { id: string })
+    },
+    "contexts.source": async (input, execution) => {
+      requireUser(execution)
+      if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
+      return options.readContextSource(input)
     },
   } satisfies Record<TendReadName, Procedure>
 
@@ -677,6 +684,7 @@ export const buildProcedures = (options: {
               "fingerprint",
               "transferDigest",
               "files",
+              "source",
             ],
       )
       const identity = {
@@ -707,9 +715,12 @@ export const buildProcedures = (options: {
           ),
         }
       })
+      /* The owner's reading of the source rides whole; the hosting daemon
+         decodes it against the shape a replacement will name. */
       const decoded: HostSyncInput = {
         ...identity,
         files,
+        ...(body.source === undefined ? {} : { source: body.source as HostSyncInput["source"] }),
       }
       if (options.remoteHosting === undefined) {
         speakably('The procedure "host.sync" does not exist.')

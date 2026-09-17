@@ -62,7 +62,7 @@ import {
   type ContextPinRefusal,
   type ContextPinView,
 } from "./context-pin"
-import type { ContextSourceFilesystem, RecordedSourceTree, SourceDirectoryIdentity } from "./context-source-filesystem"
+import { openContextSourceFilesystem, type ContextSourceFilesystem, type RecordedSourceTree, type SourceDirectoryIdentity } from "./context-source-filesystem"
 import { decodeCapturedContextSource, type CapturedContextSource } from "./context-source-snapshot"
 import { buildContextViewModule } from "./context-view"
 import { MAXIMUM_RECENT_CONTEXT_VIEWS } from "../../../../packages/protocol/src/context-view-surface"
@@ -219,6 +219,13 @@ export type ContextReplacementPreflight = {
   readonly filesystem: ContextSourceFilesystem
 }
 
+/** What a running context's source looks like to a replacement: the tree as
+ *  the source filesystem reads it, or the reason it cannot — a symlink, a
+ *  dot-file, an entry the filesystem refuses. */
+export type ContextSourceInspection =
+  | { readonly status: "ready"; readonly directoryName: string; readonly source: CapturedContextSource }
+  | { readonly status: "unavailable"; readonly reason: string }
+
 /** Internal replacement admission; source custody and recovery remain with the caller. */
 export type PreparedContextReplacement = Omit<PreparedContextCreate, "reservation" | "publishedSource" | "publishSource"> & {
   readonly reservation: { readonly owner: SourcePublicationOwner; readonly handle: SourcePublicationReservation }
@@ -298,6 +305,10 @@ export type RemoteContextDelegate = {
     readonly host: string
     readonly terminalId: string
     readonly fingerprint: string
+    /** The owner's reading of the tree it ships, for the hosted context to
+     *  name when it asks for a replacement; absent when the tree is not
+     *  publishable (a symlink inside it). */
+    readonly source?: { readonly destinationName: string; readonly sourceDigest: string; readonly manifest: CapturedContextSource["manifest"] }
   }, beforeSync?: () => Promise<void | boolean>): Promise<void>
   removeContext(contextId: string): Promise<boolean>
   releaseContext(contextId: string): Promise<void>
@@ -355,6 +366,8 @@ export type ContextHost = {
   installPreparedCreate(input: PreparedContextCreate): Promise<ContextReloadReceipt>
   reconcileReleasedSource(directoryName: string): Promise<void>
   preflightReplacement(input: ContextReplacementPreflight): Promise<{ readonly status: "ready" } | ReplacementRejection>
+  /** The configuration owner's reading of one running context's source. */
+  inspectSource(input: { readonly contextId: string }): Promise<ContextSourceInspection>
   installPreparedReplacement(input: PreparedContextReplacement): Promise<ContextReplacementResult>
   /** Publish the network-free local/durable world, then keep the first remote
    *  convergence pass owned in the background. The daemon awaits only this
@@ -434,6 +447,9 @@ export const startContextHosting = (options: {
   stateDirectory: string
   writer: StateWriter
   loadContext?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextLoadInput, lease: import("../sessions/tend-handle").MutationLease, generation: string) => Promise<import("../../../../packages/tend/src/index").ContextLoadReceipt>
+  /** `tend.contexts.source` for hosted context code: the owner answers from
+   *  its root, a hosting daemon from what the owner last shipped it. */
+  readContextSource?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextSourceInput) => Promise<import("../../../../packages/tend/src/index").ContextSourceReceipt>
   /** `local` for discovery on the user's computer; a canonical user@hostname
    *  when this daemon is hosting directories synced to that machine. */
   machineId?: string
@@ -620,6 +636,7 @@ export const startContextHosting = (options: {
         if (!active || active.config !== config) throw new Error("The originating context activation changed.")
         return options.loadContext!(config.id, input, lease, active.versionFingerprint)
       },
+      readContextSource: options.readContextSource === undefined ? undefined : input => options.readContextSource!(config.id, input),
       sessionVerbs:
         options.sessions === undefined
           ? undefined
@@ -1960,6 +1977,7 @@ export const startContextHosting = (options: {
             host: evaluatedConfig.machine.host,
             terminalId: evaluatedConfig.machine.terminal.id,
             fingerprint: fingerprint.whole,
+            ...shippedSourceOf(state.name),
           }, state.activation === undefined && !retiresRemote ? undefined : async () => {
             // Collection has proved the transfer before this irreversible
             // handoff; remote authority cannot publish before it completes.
@@ -2466,7 +2484,8 @@ export const startContextHosting = (options: {
         if (generation.config.machine.transport === "ssh") {
           state.remote = true; state.delegatedContextId = generation.config.id
           await options.remoteContexts!.syncContext({ directoryName, directory: destination, contextId: generation.config.id,
-            title: generation.config.title, host: generation.config.machine.host, terminalId: generation.config.machine.terminal.id, fingerprint: actual.whole })
+            title: generation.config.title, host: generation.config.machine.host, terminalId: generation.config.machine.terminal.id, fingerprint: actual.whole,
+            ...shippedSourceOf(directoryName) })
           assertOpen(); assertDestination(record); assertReservation()
           const key = permittedReservation!.claim.requestKey
           const receipt = await options.remoteContexts!.publicationReceipt!(generation.config.id, actual.whole, `publication-${key}`)
@@ -2520,6 +2539,46 @@ export const startContextHosting = (options: {
         } finally { directory.close() }
       } finally { parent.close() }
       return { status: "ready" }
+    })
+  }
+  /* One adapter for the owner's readings of its own root; opened on first
+     use, closed with the hosting. The sync pass reads through it without
+     admission — it already holds the admission tail. */
+  let sourceFilesystem: ContextSourceFilesystem | undefined
+  const sourceFilesystemOf = (): ContextSourceFilesystem => (sourceFilesystem ??= openContextSourceFilesystem())
+  hostingScope.own(() => { sourceFilesystem?.close(); sourceFilesystem = undefined })
+  const readSourceTree = (directoryName: string): ContextSourceInspection => {
+    const root = realpathSync(contextsRoot)
+    try {
+      const filesystem = sourceFilesystemOf()
+      const parent = filesystem.openRoot(root)
+      try {
+        const directory = filesystem.openDirectory(parent, directoryName)
+        try { return { status: "ready", directoryName, source: filesystem.inspectTree(directory).source } }
+        finally { directory.close() }
+      } finally { parent.close() }
+    } catch (error) {
+      return { status: "unavailable", reason: `the source at ${join(root, directoryName)} is not publishable: ${error instanceof Error ? error.message : String(error)}` }
+    }
+  }
+  /** What a hosting daemon is told about the tree it receives. */
+  const shippedSourceOf = (directoryName: string) => {
+    const inspected = readSourceTree(directoryName)
+    return inspected.status === "ready"
+      ? { source: { destinationName: directoryName, sourceDigest: inspected.source.sourceDigest, manifest: inspected.source.manifest } }
+      : {}
+  }
+  const inspectSource = async (input: { readonly contextId: string }): Promise<ContextSourceInspection> => {
+    const { contextId } = input
+    return admitHosting(async () => {
+      assertHostingOpen()
+      if (machineId !== "local") return { status: "unavailable", reason: "only the configuration owner reads a context's source" }
+      const directoryName =
+        [...directories].find(([, state]) => state.activation?.config.id === contextId || state.delegatedContextId === contextId)?.[0] ??
+        options.remoteContexts?.ownershipClaims().find(claim => claim.contextId === contextId)?.sourceName ??
+        durableOwnershipClaims.find(claim => claim.contextId === contextId)?.sourceName
+      if (directoryName === undefined) return { status: "unavailable", reason: `no running context "${contextId}"` }
+      return readSourceTree(directoryName)
     })
   }
   const installPreparedReplacement = async (input: PreparedContextReplacement): Promise<ContextReplacementResult> => {
@@ -2764,6 +2823,7 @@ export const startContextHosting = (options: {
     installPreparedCreate,
     installPreparedReplacement,
     preflightReplacement,
+    inspectSource,
     reconcileReleasedSource,
     reconcileBeforeServing,
     startPolling,
