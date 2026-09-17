@@ -1,8 +1,8 @@
 # Session-owned contexts: a workflow is contexts a Worker writes and owns
 
-Status: proposed — the verb `tend.contexts.activate` awaits Brian's explicit
-approval (backlog/workflow-visualization/spec.md: every new SDK verb is
-presented before it ships).
+Status: proposed — the verbs `tend.contexts.host` and `tend.contexts.release`
+await Brian's explicit approval (backlog/workflow-visualization/spec.md: every
+new SDK verb is presented before it ships).
 
 A Worker asked to run a task in stages had two tools: draw boxes on its board
 and link a box to a session. The arrows meant nothing — the agent orchestrated
@@ -19,13 +19,15 @@ and the tools that move or spawn sessions. This record keeps it.
 
 1. **A node is an ordinary context.** The same `defineContext`, the same
    build, activation, handle, actions and draw. What differs is how it is
-   activated and who it belongs to: `tend.contexts.activate({ directory,
+   activated and who it belongs to: `tend.contexts.host({ directory,
    owner: { session, contextId }, expectedContextId })`, trusted context code
-   only, activates a tree from a directory outside the contexts root, with no
-   publication journal, no pin, no view build. The state document gains one
-   generic fact, `ownerSessionId?: string` on a context record — the sibling
-   of `parentId`. There is no `ephemeral` flag and no workflow vocabulary in
-   Tend; "ephemeral" is what a session-owned context is.
+   only, hosts a tree from a directory outside the contexts root, with no
+   publication journal, no pin, no view build; it lives until
+   `tend.contexts.release({ contextId })` from the same context or its owner
+   leaves the document. The state document gains one generic fact,
+   `ownerSessionId?: string` on a context record — the sibling of `parentId`.
+   There is no `ephemeral` flag and no workflow vocabulary in Tend;
+   "ephemeral" is what a session-owned context is.
 
 2. **It lives and dies with its owner.** When the owner session leaves the
    document the context is retired; a durable record re-activates it at boot,
@@ -76,8 +78,10 @@ and the tools that move or spawn sessions. This record keeps it.
   nodes vanished. One record and one ordering buy re-activation.
 - **A context board** instead of the Worker's: outlives the Worker, but moves
   the drawing away from where the two talk.
-- **Loops in nodes** and a **retire verb**: deferred; each is its own
-  approval. An empty owned context costs nothing until its owner dies.
+- **Loops in nodes**: deferred; its own approval. A release verb was first
+  deferred on the same ground — an empty owned context costs nothing until
+  its owner dies — and then admitted so a re-`define` and a promotion leave
+  no standing copy behind.
 - **A press on creation**: the 2026-09-16 ADR put the press on replacing a
   permanent context because the code runs with the person's authority. An
   owned context's reach is narrowed to what a Worker already has; the press

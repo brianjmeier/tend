@@ -1445,7 +1445,17 @@ export const createWorkerDelegation = ({
 
 	type LaunchControl = { retired(): boolean };
 	type Launched = { sessionId: string; slot: string };
+	type LandedHandler = (tend: WorkerTend, ctx: WorkerContext, launched: Launched) => Promise<unknown>;
 	const launchAttempts = new Map<string, Promise<Launched | undefined>>();
+	const landedHandlers = new Set<LandedHandler>();
+	/** Told the moment a launch lands a fresh session, before the launch
+	 *  answers; a handler's failure is its own, never the launch's. */
+	const onLanded = (handler: LandedHandler): (() => void) => {
+		landedHandlers.add(handler);
+		return () => {
+			landedHandlers.delete(handler);
+		};
+	};
 
 	const runLaunch = async (
 		tend: WorkerTend,
@@ -1546,6 +1556,7 @@ export const createWorkerDelegation = ({
 					workerCard({ role: entry.role, workspace: provisioned.workspace }),
 				),
 			);
+			for (const handler of landedHandlers) await quietly(handler(tend, ctx, { sessionId: session.id, slot }));
 			return { sessionId: session.id, slot };
 		} catch (error) {
 			if (sessionId !== undefined) return { sessionId, slot };
@@ -2272,6 +2283,7 @@ export const createWorkerDelegation = ({
 		delegate,
 		adopt,
 		enqueue,
+		onLanded,
 		inspect,
 		models,
 		logs,

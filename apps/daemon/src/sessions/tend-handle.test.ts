@@ -764,21 +764,27 @@ test("contexts.load hands admitted work to its daemon owner while retired handle
   } finally { release.resolve(receipt); await writer.close() }
 })
 
-test("contexts.activate reaches its daemon owner with the handle's lease, and a handle given none refuses speakably", async () => {
+test("contexts.host and contexts.release reach their daemon owner with the handle's lease, and a handle given neither refuses speakably", async () => {
   const writer = await openSeededWriter()
   const input = { directory: "/tmp/tree", owner: { session: "s-1", contextId: "pr-babysitters" }, expectedContextId: "wf-review" }
   const receipt = { contextId: "wf-review", fingerprint: "version", revision: 2 }
   let retired = false
   const seen: unknown[] = []
-  const activating = makeTendHandle({ contextId: "pr-babysitters", writer, revoked: () => retired,
-    activateContext: async (given, lease) => { lease.assertLive(); seen.push(given); return receipt } })
+  const released: unknown[] = []
+  const hosting = makeTendHandle({ contextId: "pr-babysitters", writer, revoked: () => retired,
+    hostContext: async (given, lease) => { lease.assertLive(); seen.push(given); return receipt },
+    releaseContext: async (given, lease) => { lease.assertLive(); released.push(given) } })
   const owned = makeTendHandle({ contextId: "wf-review", writer })
   try {
-    expect(await activating.contexts.activate(input)).toEqual(receipt)
+    expect(await hosting.contexts.host(input)).toEqual(receipt)
     expect(seen).toEqual([input])
+    await hosting.contexts.release({ contextId: "wf-review" })
+    expect(released).toEqual([{ contextId: "wf-review" }])
     retired = true
-    await expect(activating.contexts.activate(input)).rejects.toThrow("retired")
-    await expect(owned.contexts.activate(input)).rejects.toThrow("Context activation is unavailable on this daemon.")
+    await expect(hosting.contexts.host(input)).rejects.toThrow("retired")
+    await expect(hosting.contexts.release({ contextId: "wf-review" })).rejects.toThrow("retired")
+    await expect(owned.contexts.host(input)).rejects.toThrow("Context hosting is unavailable on this daemon.")
+    await expect(owned.contexts.release({ contextId: "wf-review" })).rejects.toThrow("Context release is unavailable on this daemon.")
   } finally { await writer.close() }
 })
 

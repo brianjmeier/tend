@@ -45,6 +45,8 @@ const CONTEXT_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 const BOX_KINDS = new Set(["rect", "ellipse", "diamond"]);
 
 type Worn = { readonly model?: string; readonly thinkingLevel?: string };
+/** The sessions standing here, as an action or the Worker controller sees them. */
+type Standing = { readonly sessions: readonly { readonly id: string; readonly conversation?: { readonly revision: number } }[] };
 
 export const defineInput = {
 	board: { type: "string" as const, description: "Your board holding the stage boxes." },
@@ -140,7 +142,7 @@ const bytesOf = (files: readonly { path: string; text: string }[]) => files.map(
 const actionNamesOf = (source: string | undefined): string[] =>
 	source === undefined ? [] : [...source.matchAll(/^\t([A-Za-z_][A-Za-z0-9_]*)\s*:\s*\{/gm)].map((match) => match[1]!).filter((name) => !KIT_VERBS.includes(name));
 
-const revisionOf = (ctx: Pick<ActionProps, "sessions">, id: string): number => ctx.sessions.find((session) => session.id === id)?.conversation?.revision ?? 0;
+const revisionOf = (ctx: Standing, id: string): number => ctx.sessions.find((session) => session.id === id)?.conversation?.revision ?? 0;
 
 const wear = async (tend: Tend<unknown, unknown>, id: string, worn: Worn): Promise<void> => {
 	if (worn.model !== undefined) {
@@ -213,8 +215,18 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 
 	const draw = (tend: Tend<Region, Card>, record: WorkflowRecord, released: readonly string[] = []) => quietly(drawWorkflow(tend, record, released));
 
+	/** The owned copy let go after a promotion; the daemon's refusal, when it has one, so the result can say the copy still stands. */
+	const releaseRefusal = async (tend: Tend<Region, Card>, node: WorkflowNode): Promise<string | null> => {
+		try {
+			await tend.contexts.release({ contextId: node.contextId });
+			return null;
+		} catch (error) {
+			return `The owned copy "${node.contextId}" still stands: ${messageOf(error)}`;
+		}
+	};
+
 	/** The first move in: baseline read, model worn, moved, recorded, drawn. */
-	const enterSession = async (tend: Tend<Region, Card>, ctx: Pick<ActionProps, "sessions">, record: WorkflowRecord, node: WorkflowNode, session: string): Promise<WorkflowRecord> => {
+	const enterSession = async (tend: Tend<Region, Card>, ctx: Standing, record: WorkflowRecord, node: WorkflowNode, session: string): Promise<WorkflowRecord> => {
 		requireRunning(node);
 		const standing = standingIn(record, session);
 		if (standing !== null) throw new Error(`Session "${session}" already stands in node "${standing.id}"; it moves on with next or leave from there.`);
@@ -296,7 +308,10 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 				const { actionsSource: _, ...plain } = node;
 				nodes.push({ ...plain, digest: (await readDraft(node.directory)).sourceDigest });
 			}
-			for (const node of removed) await rm(node.directory, { recursive: true, force: true });
+			for (const node of removed) {
+				if (node.activated !== null) await tend.contexts.release({ contextId: node.contextId });
+				await rm(node.directory, { recursive: true, force: true });
+			}
 			const byShape = new Map(nodes.map((node) => [node.shape, node]));
 			const isBetweenNodes = (shape: BoardShape): shape is Extract<BoardShape, { kind: "arrow" }> =>
 				shape.kind === "arrow" && typeof shape.from === "string" && typeof shape.to === "string" && byShape.has(shape.from) && byShape.has(shape.to);
@@ -334,7 +349,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 			let held = record;
 			for (const node of record.nodes.filter((candidate) => !isRunning(candidate))) {
 				try {
-					const receipt = await tend.contexts.activate({ directory: node.directory, owner: { session: owner, contextId: ctx.id }, expectedContextId: node.contextId });
+					const receipt = await tend.contexts.host({ directory: node.directory, owner: { session: owner, contextId: ctx.id }, expectedContextId: node.contextId });
 					held = await records.update(owner, (current) => withNode(current, node.id, (standing) => ({ ...standing, activated: { fingerprint: receipt.fingerprint, digest: node.digest, revision: receipt.revision } })));
 					activated.push(node.id);
 				} catch (error) {
@@ -393,7 +408,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 
 	const landPromotion: ActionSection<Region, Card> = {
 		description:
-			"Land a promotion Brian allowed: checks his answer on the record, that the node's tree is still the bytes he saw, then publishes it as a permanent context, moves the node's sessions into it and drops the node. A refused ask, an open ask or a changed tree is refused with the reason.",
+			"Land a promotion Brian allowed: checks his answer on the record, that the node's tree is still the bytes he saw, then publishes it as a permanent context, moves the node's sessions into it, releases the owned copy and drops the node. A refused ask, an open ask or a changed tree is refused with the reason; a release the daemon refuses leaves the copy standing and says so.",
 		access: "context",
 		input: landPromotionInput,
 		run: async (tend: Tend<Region, Card>, input: LandPromotionInput, ctx: ActionProps) => {
@@ -419,6 +434,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 				await tend.sessions.move(occupant, receipt.contextId);
 				moved.push(occupant);
 			}
+			const standing = await releaseRefusal(tend, node);
 			const dropped = await records.update(owner, (held) => ({
 				...held,
 				nodes: held.nodes.filter((candidate) => candidate.id !== node.id),
@@ -426,7 +442,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 			}));
 			await quietly(tend.board.patch({ session: owner, board: record.board, ops: [{ op: "unlink", id: node.shape }, { op: "set", id: node.shape, fields: { color: "green" } }] }));
 			await draw(tend, dropped);
-			return { ...receipt, moved };
+			return { ...receipt, moved, released: standing === null, ...(standing === null ? {} : { standing }) };
 		},
 	};
 
@@ -446,10 +462,9 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 	const recordFor = (all: readonly WorkflowRecord[], supervisor: string, node: string): WorkflowRecord | undefined =>
 		all.find((candidate) => nodeOf(candidate, node) !== null && (candidate.owner === supervisor || hasPassed(candidate, supervisor)));
 
-	/** A launched Worker whose recipe names a node is entered the first tick its session is here. */
-	const land = async (tend: Tend<Region, Card>, ctx: Pick<ActionProps, "sessions">, entries: readonly RosterEntry[]): Promise<string[]> => {
+	/** Launched Workers whose recipe names a node they have not passed through, standing here: each entered once. */
+	const enterArrivals = async (tend: Tend<Region, Card>, ctx: Standing, entries: readonly RosterEntry[], isHere: (id: string) => boolean): Promise<string[]> => {
 		const all = await records.all();
-		const isHere = (id: string): boolean => ctx.sessions.some((session) => session.id === id);
 		const arrivals = entries.flatMap((entry) => {
 			const target = entry.recipe?.node ?? entry.launch?.node;
 			if (target === undefined || entry.sessionId === undefined || entry.archived === true || entry.supervisor === null || !isHere(entry.sessionId)) return [];
@@ -468,6 +483,14 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 		}
 		return landed;
 	};
+
+	/** The tick's sweep: a launched Worker whose recipe names a node is entered the first tick its session is here — the fallback for a landing the controller's hook missed. */
+	const land = (tend: Tend<Region, Card>, ctx: Standing, entries: readonly RosterEntry[]): Promise<string[]> =>
+		enterArrivals(tend, ctx, entries, (id) => ctx.sessions.some((session) => session.id === id));
+
+	/** The controller landed a launch: its session is here by that fact, and entered now rather than a tick later. */
+	const landed = async (tend: Tend<Region, Card>, ctx: Standing, launched: { sessionId: string }): Promise<string[]> =>
+		enterArrivals(tend, ctx, (await options.roster.entries()).filter((entry) => entry.sessionId === launched.sessionId), () => true);
 
 	/** The kit's lines in Workers' inbox: each traversal recorded and drawn, then forgotten. */
 	const settleInbox = async (tend: Tend<Region, Card>, inbox: Inbox): Promise<number> => {
@@ -526,6 +549,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 		landPromotion,
 		delegating,
 		land,
+		landed,
 		settleInbox,
 		dismissStanding,
 		/** Every record, for the region's draw. */

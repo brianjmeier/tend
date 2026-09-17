@@ -74,7 +74,7 @@ with it. A refusal is final.
 
 ## Not this
 
-- Never write a node's source by hand or call \`contexts.activate\`; \`define\`
+- Never write a node's source by hand or call \`contexts.host\`; \`define\`
   and \`lock\` are the way.
 - An arrow is not a rule. Nothing moves because it is drawn; things are
   drawn because they moved.

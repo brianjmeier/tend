@@ -70,9 +70,12 @@ void futureTopLevelVerb
 // @ts-expect-error Lifecycle hosting is public, but it is not a Tend verb.
 const lifecycleIsNotAVerb: TendVerbName = "manage"
 void lifecycleIsNotAVerb
-// @ts-expect-error Activation is trusted context code's alone — no wire verb, no agent tool.
-const handleOnlyIsNotAVerb: TendVerbName = "contexts.activate"
+// @ts-expect-error Hosting is trusted context code's alone — no wire verb, no agent tool.
+const handleOnlyIsNotAVerb: TendVerbName = "contexts.host"
 void handleOnlyIsNotAVerb
+// @ts-expect-error Releasing a hosted context is handle-only too.
+const releaseIsNotAVerb: TendVerbName = "contexts.release"
+void releaseIsNotAVerb
 
 test("the public tool data names every Tend verb and read exactly once", () => {
   const names = TEND_TOOL_DEFINITIONS.map(({ name }) => name)
@@ -107,7 +110,8 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ])
   expect(new Set(names).size).toBe(names.length)
   expect(names).not.toContain("manage")
-  expect(names).not.toContain("contexts.activate")
+  expect(names).not.toContain("contexts.host")
+  expect(names).not.toContain("contexts.release")
   expect(
     TEND_TOOL_DEFINITIONS.every(
       ({ input }) =>

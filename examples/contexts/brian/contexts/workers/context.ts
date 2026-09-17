@@ -393,6 +393,9 @@ export const createWorkersContext = (
 		roster,
 		asks,
 	});
+	/* A delegate { node } is entered the moment its session lands; the loop's
+	   land is the fallback. The controller sees this context's handle narrowly. */
+	workerController.onLanded((tend, ctx, launched) => workflows.landed(tend as Tend<WorkerRegion, WorkerCard>, ctx, launched));
 	/** The records as the page draws them: an unreadable one costs the workflows this draw, never the page. */
 	const workflowsOrNone = async (): Promise<readonly WorkflowRecord[]> => (await quietly(workflows.facts())) ?? [];
 	/* ————— monitors (docs/worker-monitors.md) ————— */

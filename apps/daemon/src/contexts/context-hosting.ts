@@ -103,10 +103,11 @@ import {
   parseEvery,
   type ActionCaller,
   type AgentProgram,
-  type ContextActivateInput,
-  type ContextActivateReceipt,
   type ContextConfig,
+  type ContextHostInput,
+  type ContextHostReceipt,
   type ContextProps,
+  type ContextReleaseInput,
   type SessionRef,
   type SessionRemovalReason,
 } from "../../../../packages/tend/src/index"
@@ -412,10 +413,13 @@ export type ContextHost = {
   preflightReplacement(input: ContextReplacementPreflight): Promise<{ readonly status: "ready" } | ReplacementRejection>
   /** The configuration owner's reading of one running context's source. */
   inspectSource(input: { readonly contextId: string }): Promise<ContextSourceInspection>
-  /** `tend.contexts.activate` for the calling context: a directory outside
+  /** `tend.contexts.host` for the calling context: a directory outside
    *  the root, owned by one of the caller's sessions, activated without
    *  journal, pin or view. */
-  activateOwned(contextId: string, input: ContextActivateInput, lease: MutationLease): Promise<ContextActivateReceipt>
+  hostOwned(contextId: string, input: ContextHostInput, lease: MutationLease): Promise<ContextHostReceipt>
+  /** `tend.contexts.release` for the calling context: a context it hosts
+   *  for one of its sessions is retired and its record dropped. */
+  releaseOwned(contextId: string, input: ContextReleaseInput, lease: MutationLease): Promise<void>
   installPreparedReplacement(input: PreparedContextReplacement): Promise<ContextReplacementResult>
   /** Publish the network-free local/durable world, then keep the first remote
    *  convergence pass owned in the background. The daemon awaits only this
@@ -693,7 +697,8 @@ export const startContextHosting = (options: {
         return options.loadContext!(config.id, input, lease, active.versionFingerprint)
       },
       readContextSource: options.readContextSource === undefined || isOwned ? undefined : input => options.readContextSource!(config.id, input),
-      activateContext: isOwned ? undefined : (input, lease) => activateOwned(config.id, input, lease),
+      hostContext: isOwned ? undefined : (input, lease) => hostOwned(config.id, input, lease),
+      releaseContext: isOwned ? undefined : (input, lease) => releaseOwned(config.id, input, lease),
       sessionVerbs: options.sessions === undefined ? undefined : sessionVerbsFor,
       prepareLoop:
         config.loop === undefined || everyMs === undefined
@@ -2767,7 +2772,7 @@ export const startContextHosting = (options: {
   }
   const failureMessage = (error: unknown, fallback: string): string =>
     clampDetail(error instanceof Error ? error.message : String(error), fallback)
-  const activateOwned = async (callerContextId: string, input: ContextActivateInput, lease: MutationLease): Promise<ContextActivateReceipt> => {
+  const hostOwned = async (callerContextId: string, input: ContextHostInput, lease: MutationLease): Promise<ContextHostReceipt> => {
     lease.assertLive()
     assertHostingOpen()
     const { directory, owner, expectedContextId } = input
@@ -2889,19 +2894,49 @@ export const startContextHosting = (options: {
    *  ordinary context-unavailable rule — nothing is killed. */
   const orphanedOwned = (document: StateDocument): DirectoryState[] =>
     [...directories.values()].filter(state => state.owner !== undefined && !ownerStands(document, state.owner.session))
+  const retireOwned = async (state: DirectoryState): Promise<void> => {
+    directories.delete(state.name)
+    retirements.add(state)
+    await dropOwnedRecord(ownedContextIdOf(state.name))
+  }
   let retiringOrphans = false
   const retireOrphanedOwned = (): Promise<void> => admitHosting(async () => {
     retiringOrphans = false
     if (!admitting()) return
     const orphans = orphanedOwned(writer.current())
     if (orphans.length === 0) return
-    for (const state of orphans) {
-      directories.delete(state.name)
-      retirements.add(state)
-      await dropOwnedRecord(ownedContextIdOf(state.name))
-    }
+    for (const state of orphans) await retireOwned(state)
     await publishWorld()
   })
+  /** `tend.contexts.release`: the caller lets go of a context it hosts for
+   *  one of its sessions, judged on the current document. The same path an
+   *  orphan takes, one publication; an id already released answers quietly. */
+  const releaseOwned = async (callerContextId: string, input: ContextReleaseInput, lease: MutationLease): Promise<void> => {
+    lease.assertLive()
+    assertHostingOpen()
+    const { contextId } = input
+    if (!isContextId(contextId)) throw new Error("The session-owned context id is invalid.")
+    const refuse = (detail: string): never => {
+      throw new Error(`The session-owned context "${contextId}" cannot be released: ${detail}.`)
+    }
+    return admitHosting(async () => {
+      assertHostingOpen()
+      lease.assertLive()
+      const document = writer.current()
+      const state = directories.get(ownedNameOf(contextId))
+      if (state?.owner === undefined) {
+        const standing = document.contexts.find(context => context.id === contextId)
+        const isRunning = standing !== undefined && !standing.conditions.some(condition => condition.kind === "context-unavailable")
+        if (isRunning) refuse("it is not session-owned")
+        return
+      }
+      const owner = state.owner.session
+      const caller = document.contexts.find(context => context.id === callerContextId)
+      if (!caller?.sessions.some(session => session.id === owner)) refuse(`its owner "${owner}" is not in "${callerContextId}"`)
+      await retireOwned(state)
+      await publishWorld()
+    })
+  }
   hostingScope.own(writer.subscribe(document => {
     if (retiringOrphans || !admitting() || orphanedOwned(document).length === 0) return
     retiringOrphans = true
@@ -3163,7 +3198,8 @@ export const startContextHosting = (options: {
     installPreparedReplacement,
     preflightReplacement,
     inspectSource,
-    activateOwned,
+    hostOwned,
+    releaseOwned,
     reconcileReleasedSource,
     reconcileBeforeServing,
     startPolling,

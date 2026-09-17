@@ -10,6 +10,7 @@ import { asksRecord } from "./asks-record";
 import { readDraft } from "./context-replacement";
 import { devboxPi } from "./devbox-agent";
 import { requests } from "./requests";
+import { createWorkerDelegation } from "./worker-delegation";
 import type { RosterEntry } from "./worker-roster";
 import { workflowActions } from "./workflow-actions";
 import { arrowShapeId, type BoardShape } from "./workflow-board";
@@ -30,6 +31,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 	const patches: BoardOp[][] = [];
 	const loads: ContextLoadInput[] = [];
 	const activations: unknown[] = [];
+	const releases: string[] = [];
 	const apply = (op: BoardOp) => {
 		if (op.op === "add") shapes.push(op.shape);
 		if (op.op === "set") shapes.splice(0, shapes.length, ...shapes.map((shape) => (shape.id === op.id ? ({ ...shape, ...op.fields } as BoardShape) : shape)));
@@ -44,16 +46,19 @@ const fakeTend = (shapes: BoardShape[]) => {
 		},
 		sessions: {
 			configure: async (input: unknown) => { calls.push({ verb: "configure", input }); },
+			spawn: async (input: unknown) => { calls.push({ verb: "spawn", input }); return { id: "sess-landed" }; },
+			draw: async () => {},
 			move: async (id: string, contextId: string) => { calls.push({ verb: "move", input: { id, contextId } }); },
 			archive: async (id: string) => { calls.push({ verb: "archive", input: { id } }); },
 			transcript: async () => ({ items: [], model: { provider: "anthropic", id: "claude-opus-5", name: "Opus 5" }, thinkingLevel: "medium", revision: 3 }),
 		},
 		contexts: {
-			activate: async (input: unknown) => { activations.push(input); return { contextId: (input as { expectedContextId: string }).expectedContextId, fingerprint: `fp-${activations.length}`, revision: activations.length }; },
+			host: async (input: unknown) => { activations.push(input); return { contextId: (input as { expectedContextId: string }).expectedContextId, fingerprint: `fp-${activations.length}`, revision: activations.length }; },
 			load: async (input: ContextLoadInput) => { loads.push(input); return { ...receipt, requestId: input.requestId }; },
+			release: async (input: { contextId: string }) => { releases.push(input.contextId); },
 		},
 	} as unknown as Tend<unknown, unknown>;
-	return { tend, calls, patches, loads, activations, shapes, receipt };
+	return { tend, calls, patches, loads, activations, releases, shapes, receipt };
 };
 
 const session = (id: string, revision = 5) => ({ id, machine: "local", displayName: id, alive: true, conversation: { program: "devbox-pi", status: "running" as const, revision, epoch: 1, pendingRequests: 0 } });
@@ -70,11 +75,13 @@ const fixture = (shapes: BoardShape[], entries: RosterEntry[] = [subWorker()]) =
 	const asks = asksRecord({ path: join(state, "asks.json") });
 	const faked = fakeTend(shapes);
 	let askNumber = 0;
-	const actions = workflowActions<unknown, unknown>({
+	/** Another instance over the same state: what a restarted Workers reads. */
+	const restarted = () => workflowActions<unknown, unknown>({
 		home: "workers", machine: local({ terminal: zellij(), agent: devboxPi() }), resolveModel: (route) => route, roster: rosterOf(entries), asks, records, askIdFor: () => `ask:${++askNumber}`, environment,
 	});
+	const actions = restarted();
 	const inbox = requests("workers", { root: join(state, "tend", "requests") });
-	return { ...faked, records, asks, actions, inbox, state };
+	return { ...faked, records, asks, actions, restarted, inbox, state };
 };
 
 const twoStages = (): BoardShape[] => [box("b1", "Research"), box("b2", "Build"), box("b3", undefined), arrow("a1", "b1", "b2"), arrow("a2", "b2", "b1"), { id: "t1", kind: "text", x: 0, y: 0, text: "Plan" }];
@@ -86,7 +93,7 @@ const defined = (over: Partial<{ research: object; build: object }> = {}) => ({
 	],
 });
 
-test("define writes one tree per box that passes the draft fence, titles from the boxes' labels, edges from the arrows, colours the nodes muted; re-define rewrites changed trees, releases a replaced shape and refuses removing an occupied node", async () => {
+test("define writes one tree per box that passes the draft fence, titles from the boxes' labels, edges from the arrows, colours the nodes muted; re-define rewrites changed trees, releases a replaced shape, releases and removes a dropped node that was hosted, and refuses removing an occupied node", async () => {
 	const f = fixture(twoStages());
 	await expect(f.actions.define.run(f.tend, defined() as never, you)).rejects.toThrow("only a session defines");
 	await expect(f.actions.define.run(f.tend, { board: "plan", nodes: [] } as never, home(OWNER))).rejects.toThrow("1–12 nodes");
@@ -139,9 +146,21 @@ test("define writes one tree per box that passes the draft fence, titles from th
 	await f.records.update(OWNER, (held) => ({ ...held, nodes: held.nodes.map((node) => (node.id === "build" ? { ...node, occupants: [SUB] } : node)) }));
 	await expect(f.actions.define.run(f.tend, { board: "plan", nodes: [defined().nodes[0]] } as never, home(OWNER))).rejects.toThrow('Node "build" has 1 session(s) standing in it (sess-sub); leave them first.');
 	expect(existsSync((await f.records.read(OWNER))!.nodes[1]!.directory)).toBe(true);
+
+	/* Emptied and hosted, the dropped node's context is released with its tree; one never locked has nothing to release. */
+	const buildDirectory = (await f.records.read(OWNER))!.nodes[1]!.directory;
+	await f.records.update(OWNER, (held) => ({ ...held, nodes: held.nodes.map((node) => (node.id === "build" ? { ...node, occupants: [], activated: { fingerprint: "fp-b", digest: node.digest, revision: 1 } } : node)) }));
+	const dropped = (await f.actions.define.run(f.tend, { board: "plan", nodes: [defined({ research: { shape: "b4" } }).nodes[0]] } as never, home(OWNER))) as { removed: string[] };
+	expect(dropped.removed).toEqual(["build"]);
+	expect(f.releases).toEqual([nodeContextId(OWNER, "build")]);
+	expect(existsSync(buildDirectory)).toBe(false);
+	f.shapes.push(box("b6", "Test"));
+	await f.actions.define.run(f.tend, { board: "plan", nodes: [defined({ research: { shape: "b4" } }).nodes[0], { id: "test", shape: "b6", prompt: "Test it." }] } as never, home(OWNER));
+	await f.actions.define.run(f.tend, { board: "plan", nodes: [defined({ research: { shape: "b4" } }).nodes[0]] } as never, home(OWNER));
+	expect(f.releases).toEqual([nodeContextId(OWNER, "build")]);
 });
 
-test("lock activates through contexts.activate with the owner and the declared id, once per tree: the same lock again activates nothing, a rewritten tree is activated again, and enter before lock says so", async () => {
+test("lock activates through contexts.host with the owner and the declared id, once per tree: the same lock again activates nothing, a rewritten tree is activated again, and enter before lock says so", async () => {
 	const f = fixture(twoStages());
 	await expect(f.actions.lock.run(f.tend, {} as never, home(OWNER))).rejects.toThrow("call define");
 	await f.actions.define.run(f.tend, defined() as never, home(OWNER));
@@ -166,10 +185,10 @@ test("lock activates through contexts.activate with the owner and the declared i
 
 	/* One node that will not build is named, the others stand, and lock is called again. */
 	await f.actions.define.run(f.tend, defined({ build: { prompt: "Build it, then test it, then ship." } }) as never, home(OWNER));
-	const activate = (f.tend as unknown as { contexts: { activate: (input: { expectedContextId: string }) => Promise<unknown> } }).contexts.activate;
-	(f.tend as unknown as { contexts: { activate: unknown } }).contexts.activate = async (input: { expectedContextId: string }) => {
+	const host = (f.tend as unknown as { contexts: { host: (input: { expectedContextId: string }) => Promise<unknown> } }).contexts.host;
+	(f.tend as unknown as { contexts: { host: unknown } }).contexts.host = async (input: { expectedContextId: string }) => {
 		if (input.expectedContextId.endsWith("-build")) throw new Error("node.json is not valid");
-		return activate(input);
+		return host(input);
 	};
 	await expect(f.actions.lock.run(f.tend, {} as never, home(OWNER))).rejects.toThrow("These nodes did not build — build: node.json is not valid. Fix them with define and call lock {} again.");
 	const after = (await f.records.read(OWNER))!;
@@ -303,8 +322,9 @@ test("promote copies the tree with contextId ← name and owned: false behind a 
 	f.asks.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: true });
 	await expect(f.actions.landPromotion.run(f.tend, { askId: "ask:1" } as never, home(OWNER))).rejects.toThrow("changed since Brian saw it");
 	writeFileSync(join(build.promotion!.directory, "node.json"), `${JSON.stringify(copy, null, "\t")}\n`);
-	const landed = (await f.actions.landPromotion.run(f.tend, { askId: "ask:1" } as never, home(OWNER))) as ContextLoadReceipt & { moved: string[] };
-	expect(landed).toEqual({ ...f.receipt, requestId: "promote-1", moved: [SUB] });
+	const landed = (await f.actions.landPromotion.run(f.tend, { askId: "ask:1" } as never, home(OWNER))) as ContextLoadReceipt & { moved: string[]; released: boolean };
+	expect(landed).toEqual({ ...f.receipt, requestId: "promote-1", moved: [SUB], released: true });
+	expect(f.releases).toEqual([nodeContextId(OWNER, "build")]);
 	expect(f.loads).toEqual([{
 		requestId: "promote-1",
 		source: { machine: "local", directory: build.promotion!.directory, expectedManifest: build.promotion!.manifest },
@@ -323,6 +343,15 @@ test("promote copies the tree with contextId ← name and owned: false behind a 
 	f.asks.settle(second.askId, { by: { kind: "you" }, value: null, confirmed: false });
 	await expect(f.actions.landPromotion.run(f.tend, { askId: second.askId } as never, home(OWNER))).rejects.toThrow('Brian refused promoting node "research"');
 	expect(f.loads).toHaveLength(1);
+
+	/* A release the daemon refuses lands the promotion all the same and says the copy stands. */
+	const third = (await f.actions.promote.run(f.tend, { node: "research", name: "research", summary: "Once more." } as never, home(OWNER))) as { askId: string };
+	f.asks.settle(third.askId, { by: { kind: "you" }, value: null, confirmed: true });
+	(f.tend as unknown as { contexts: { release: unknown } }).contexts.release = async () => { throw new Error('The session-owned context "x" cannot be released: its owner "sess-owner" is not in "workers".'); };
+	const stood = (await f.actions.landPromotion.run(f.tend, { askId: third.askId } as never, home(OWNER))) as { released: boolean; standing?: string };
+	expect(stood.released).toBe(false);
+	expect(stood.standing).toBe(`The owned copy "${nodeContextId(OWNER, "research")}" still stands: The session-owned context "x" cannot be released: its owner "sess-owner" is not in "workers".`);
+	expect((await f.records.read(OWNER))!.nodes).toEqual([]);
 });
 
 test("Brian's press on the node panel promotes too: the input names the Worker, which must stand in Workers; the ask is from that Worker, as when it calls itself", async () => {
@@ -386,4 +415,49 @@ test("delegate into a node refuses frontline, needs a running node, and from ins
 	await f.actions.remove(OWNER);
 	expect(await f.records.read(OWNER)).toBeNull();
 	expect(existsSync(f.records.trees(OWNER))).toBe(false);
+});
+
+test("delegate { node } through the controller: the landing hook enters the launched session the moment it lands, before delegate answers and before any tick sees it; the tick's land then has nothing to do; a launch that landed with no hook wired is entered by a restarted instance's land", async () => {
+	const entries: RosterEntry[] = [subWorker()];
+	const f = fixture([...twoStages(), box("b5", "Review")], entries);
+	await f.actions.define.run(f.tend, { ...defined(), nodes: [...defined().nodes, { id: "review", shape: "b5", prompt: "Review the build.", model: "anthropic/claude-opus-5" }] } as never, home(OWNER, SUB));
+	await f.actions.lock.run(f.tend, {} as never, home(OWNER, SUB));
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: RosterEntry[]) => { entries: RosterEntry[]; result: unknown }) => { const next = change(entries); entries.splice(0, entries.length, ...next.entries); return next.result; },
+		patch: async (slot: string, change: (entry: RosterEntry) => RosterEntry) => { entries.splice(0, entries.length, ...entries.map((entry) => (entry.slot === slot ? change(entry) : entry))); },
+	};
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: never[]) => { result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		createSlot: () => "slot-landed",
+		now: () => "2026-09-17T10:00:00.000Z",
+	});
+	const landedByHook: string[][] = [];
+	delegation.onLanded(async (_tend, ctx, launched) => { landedByHook.push(await f.actions.landed(f.tend, ctx, launched)); });
+	f.calls.splice(0);
+
+	const launched = await delegation.delegate(f.tend as never, { sessions: home(OWNER, SUB).sessions }, { role: "background", goal: "Review it", origin: { kind: "session", sessionId: OWNER }, workspace: { mode: "attached", cwd: "/work/review" }, node: "review" });
+	expect(launched).toEqual({ sessionId: "sess-landed", slot: "slot-landed" });
+	expect(landedByHook).toEqual([["sess-landed"]]);
+	expect(f.calls.map((call) => call.verb)).toEqual(["spawn", "configure", "move"]);
+	expect(f.calls[2]).toEqual({ verb: "move", input: { id: "sess-landed", contextId: nodeContextId(OWNER, "review") } });
+	const review = (await f.records.read(OWNER))!.nodes[2]!;
+	expect(review.occupants).toEqual(["sess-landed"]);
+	expect(review.passed).toEqual([{ session: "sess-landed", model: "anthropic/claude-opus-5", thinkingLevel: "medium", enteredAt: "2026-09-17T10:00:00.000Z", messageRevisionAt: { entered: 0 } }]);
+
+	/* The tick's sweep finds it already passed; landed again for the same session is nothing either. */
+	f.calls.splice(0);
+	expect(await f.actions.land(f.tend, home(OWNER, SUB, "sess-landed"), entries)).toEqual([]);
+	expect(await f.actions.landed(f.tend, home(OWNER, SUB), { sessionId: "sess-landed" })).toEqual([]);
+	expect(f.calls).toEqual([]);
+
+	/* Landed between spawn and a restart, no hook heard it: the restarted instance's tick enters it once its session is here. */
+	entries.push({ slot: "slot-missed", role: "background", origin: { kind: "session", sessionId: OWNER }, supervisor: OWNER, root: "slot-owner", goal: "build it", sessionId: "sess-missed", launch: { workspace: { mode: "attached", cwd: "/work/build" }, node: "build" } });
+	const restarted = f.restarted();
+	expect(await restarted.land(f.tend, home(OWNER, SUB), entries)).toEqual([]);
+	expect(await restarted.land(f.tend, home(OWNER, SUB, "sess-missed"), entries)).toEqual(["sess-missed"]);
+	expect(f.calls.filter((call) => call.verb === "move")).toEqual([{ verb: "move", input: { id: "sess-missed", contextId: nodeContextId(OWNER, "build") } }]);
+	expect((await f.records.read(OWNER))!.nodes[1]!.occupants).toEqual(["sess-missed"]);
 });

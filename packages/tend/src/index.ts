@@ -289,22 +289,25 @@ export type ContextLoadReceipt = {
 
 export type ContextSourceInput = { contextId: string; /** Also return every file's bytes, base64. */ files?: boolean }
 
-/** A context activated from a directory outside the contexts root, for one
+/** A context hosted from a directory outside the contexts root, for one
  *  of the caller's sessions. `owner.contextId` names the calling context;
  *  `expectedContextId` is the id the tree must declare. */
-export type ContextActivateInput = {
+export type ContextHostInput = {
   directory: string
   owner: { session: string; contextId: string }
   expectedContextId: string
 }
 
-export type ContextActivateReceipt = {
+export type ContextHostReceipt = {
   contextId: string
   /** The whole directory fingerprint the host activated. */
   fingerprint: string
   /** The committed snapshot revision carrying the activation. */
   revision: number
 }
+
+/** A hosted context the caller lets go of, named by its id. */
+export type ContextReleaseInput = { contextId: string }
 
 /** A running context's published source as the configuration owner holds it:
  *  the digest a replacement must name as `expectedSourceDigest`, and the
@@ -343,14 +346,20 @@ export interface Tend<Region = unknown, Card = unknown> {
      * `expectedSourceDigest`. A source the owner cannot publish (a symlink
      * inside it, a dot-file) is refused with the reason. */
     source(input: ContextSourceInput): Promise<ContextSourceReceipt>
-    /** Trusted context code only — no wire verb, no agent tool. Activate a
-     * context from a directory outside the contexts root, owned by one of
-     * this context's sessions: it lives and dies with that session, keeps
-     * no journal and builds no view. Same owner and id with the same
-     * fingerprint answers the standing activation; a new fingerprint
+    /** Trusted context code only — no wire verb, no agent tool. Host an
+     * ordinary context tree from a directory outside the contexts root,
+     * owned by a session; it lives until released or its owner leaves the
+     * document. No journal, no pin, no view. Same owner and id with the
+     * same fingerprint answers the standing activation; a new fingerprint
      * re-activates in place. The owned context's own handle refuses
      * `contexts.*` and `sessions.spawn`, and its tree declares no `loop`. */
-    activate(input: ContextActivateInput): Promise<ContextActivateReceipt>
+    host(input: ContextHostInput): Promise<ContextHostReceipt>
+    /** Trusted context code only — no wire verb, no agent tool. Release a
+     * context this context hosts for one of its sessions: its code stops
+     * and its record leaves; sessions still standing in it stay under
+     * context-unavailable, nothing is killed. An id already released
+     * answers quietly; anyone else's is refused. */
+    release(input: ContextReleaseInput): Promise<void>
   }
 
   board: {
@@ -609,7 +618,7 @@ type MethodName<Value, Prefix extends string = ""> = {
 /** Public lifecycle machinery is explicit and excluded from the call paths. */
 type TendLifecycleOnlyKey = "manage"
 /** Handle-only powers: reachable by trusted context code, never a wire verb. */
-type TendHandleOnlyPath = "contexts.activate"
+type TendHandleOnlyPath = "contexts.host" | "contexts.release"
 
 /** Every catalogue entry's path — the verbs and the reads —
  *  derived from the whole interface rather than copied. */

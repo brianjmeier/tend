@@ -24,7 +24,8 @@ export const prepareContextActivation = (options: {
   inbox?: Parameters<typeof makeTendHandle>[0]["inbox"]
   loadContext?: Parameters<typeof makeTendHandle>[0]["loadContext"]
   readContextSource?: Parameters<typeof makeTendHandle>[0]["readContextSource"]
-  activateContext?: Parameters<typeof makeTendHandle>[0]["activateContext"]
+  hostContext?: Parameters<typeof makeTendHandle>[0]["hostContext"]
+  releaseContext?: Parameters<typeof makeTendHandle>[0]["releaseContext"]
   prepareLoop?: (handle: Tend, scope: DaemonScope) => { host: LoopHost; prepareStart(): () => void }
 }): ContextActivationLifetime => {
   let installed = false
@@ -37,7 +38,8 @@ export const prepareContextActivation = (options: {
     inbox: options.inbox,
     loadContext: options.loadContext,
     readContextSource: options.readContextSource,
-    activateContext: options.activateContext,
+    hostContext: options.hostContext,
+    releaseContext: options.releaseContext,
     revoked: () => !installed || !scope.accepting,
     managedWork,
   })
