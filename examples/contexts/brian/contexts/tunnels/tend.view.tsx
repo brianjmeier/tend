@@ -68,7 +68,7 @@ export default function TunnelsView({ draw, dispatch }: TunnelsProps) {
 				{failure === null ? null : <Banner tone="lost">{failure}</Banner>}
 				{tunnels.length === 0 ? (
 					<EmptyState
-						icon="external"
+						icon="cable"
 						verb={<Press kind="primary" size="sm" icon="plus" onClick={() => setOpenRequest((held) => held + 1)}>Open tunnel</Press>}
 					>
 						No tunnels up
