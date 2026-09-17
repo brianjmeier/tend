@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**91 open tickets of 103 ticket files** (recounted 2026-09-16: 12 done — EFF-01–03, LD-06, CH-07 and CS-01–07; AG-01 and WC-01 excluded; DK-03/04/06/07/10–12 and WB-02/03 read "built" in their files and await closing). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**92 open tickets of 104 ticket files** (recounted 2026-09-16: 12 done — EFF-01–03, LD-06, CH-07 and CS-01–07; AG-01 and WC-01 excluded; DK-03/04/06/07/10–12 and WB-02/03 read "built" in their files and await closing). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -47,6 +47,7 @@ idiom, and a fault harness. Brian's focus after the audit.
 | [CS-06 — Consolidate the stability idioms into shared modules](core-stability/issues/06-consolidate-idioms.md) | task | done |
 | [CS-07 — Fault-injection harness for reconnect and restart](core-stability/issues/07-fault-harness.md) | task | done |
 | [CS-08 — Reap the processes a worker leaves behind](core-stability/issues/08-worker-process-reaping.md) | task | ready-for-human |
+| [CS-09 — A refused stream object says why, instead of reading as a dead socket](core-stability/issues/09-stream-refusal-carries-its-reason.md) | bug | ready-for-agent |
 
 ## Launch decoupling
 
