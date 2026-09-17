@@ -52,7 +52,7 @@ script wearing boxes. One prompt is no workflow.
    \`move\` with no handoff. \`consumes\` names only what a sibling hands over;
    the task brief is not an artefact. \`define\` refuses, by name: an entry
    with no arrow (draw it first), one reversed against its arrow, two arrows
-   on one pair, a loop, a handoff the source does not produce or the target
+   on one pair, a handoff the source does not produce or the target
    does not consume, a consumed name no edge hands over, \`workspace\` on a
    text or without a \`path\`. A produced artefact nothing carries is a
    warning. **The plan is what Brian reads before lock**: after each

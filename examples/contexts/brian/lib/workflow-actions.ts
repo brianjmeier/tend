@@ -235,27 +235,6 @@ type Arrow = Extract<BoardShape, { kind: "arrow" }> & { from: string; to: string
 
 const pairOf = (from: string, to: string): string => `${from} → ${to}`;
 
-/** The arrows' order, or the first loop they close (decision D: loops are refused). */
-const cycleOf = (ids: readonly string[], arrows: readonly { from: string; to: string }[]): string[] | null => {
-	const next = new Map(ids.map((id) => [id, arrows.filter((arrow) => arrow.from === id).map((arrow) => arrow.to)]));
-	const state = new Map<string, "open" | "done">();
-	const walk = (id: string, trail: string[]): string[] | null => {
-		if (state.get(id) === "done") return null;
-		if (state.get(id) === "open") return [...trail.slice(trail.indexOf(id)), id];
-		state.set(id, "open");
-		for (const to of next.get(id) ?? []) {
-			const loop = walk(to, [...trail, id]);
-			if (loop !== null) return loop;
-		}
-		state.set(id, "done");
-		return null;
-	};
-	for (const id of ids) {
-		const loop = walk(id, []);
-		if (loop !== null) return loop;
-	}
-	return null;
-};
 
 const producesOf = (node: Pick<WorkflowNode, "produces">): readonly Artefact[] => node.produces ?? [];
 const artefactOf = (node: Pick<WorkflowNode, "id" | "produces">, name: string): Artefact | null => producesOf(node).find((artefact) => artefact.name === name) ?? null;
@@ -272,8 +251,6 @@ const planEdges = (input: { board: string; edges?: readonly DefineEdgeInput[] },
 		arrowPairs.set(key, arrow);
 	}
 	const joined = [...arrowPairs.values()].map((arrow) => ({ from: byShape.get(arrow.from)!.id, to: byShape.get(arrow.to)!.id, shape: arrow.id }));
-	const loop = cycleOf([...byId.keys()], joined);
-	if (loop !== null) throw new Error(`The arrows loop: ${loop.join(" → ")}. A workflow runs forward; remove an arrow (loops are refused).`);
 	const listed = new Map<string, DefineEdgeInput>();
 	for (const entry of input.edges ?? []) {
 		const from = byId.get(entry.from);
@@ -295,8 +272,9 @@ const planEdges = (input: { board: string; edges?: readonly DefineEdgeInput[] },
 		if (handoff.inject === "workspace" && (handoff.path === undefined || handoff.path.trim() === "")) throw new Error(`handoff "${handoff.name}" is injected into the workspace; give the edge's handoff a path, relative to the target's checkout.`);
 	}
 	const incoming = (node: WorkflowNode) => joined.filter((edge) => edge.to === node.id);
+	const isEntry = (node: WorkflowNode) => incoming(node).length === 0 || node === nodes[0];
 	for (const node of nodes) {
-		if (incoming(node).length === 0) continue;
+		if (isEntry(node)) continue;
 		for (const name of node.consumes ?? []) {
 			const handed = incoming(node).some((edge) => listed.get(pairOf(edge.from, edge.to))?.handoff?.name === name);
 			if (!handed) throw new Error(`Node "${node.id}" consumes "${name}", but no edge into it hands that over; declare it on an edge's handoff, or drop it from consumes.`);

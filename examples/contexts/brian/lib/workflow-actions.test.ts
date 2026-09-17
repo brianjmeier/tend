@@ -495,7 +495,7 @@ const planned = (over: Partial<Plan> = {}): Plan => ({
 });
 const withNodes = (plan: Plan, change: (node: Record<string, unknown>) => Record<string, unknown>): Plan => ({ ...plan, nodes: plan.nodes.map(change) });
 
-test("define's plan checks, by name and in order: no arrow (draw it first), reversed against the arrow, two arrows on a pair, a loop, a handoff the source does not produce, one the target does not consume, a consumed name nothing hands over — the entry node exempt —, workspace on a text, workspace without a path, the frame named as a node; a produced artefact nothing carries is a warning; the record carries via and handoff, an unlisted arrow is a bare move, the name is the sheet's", async () => {
+test("define's plan checks, by name and in order: no arrow (draw it first), reversed against the arrow, two arrows on a pair, a handoff the source does not produce, one the target does not consume, a consumed name nothing hands over — the entry node exempt —, workspace on a text, workspace without a path, the frame named as a node; a produced artefact nothing carries is a warning; the record carries via and handoff, an unlisted arrow is a bare move, the name is the sheet's", async () => {
 	const f = fixture(threeStages());
 	const define = (plan: Plan) => f.actions.define.run(f.tend, plan as never, home(OWNER));
 	await expect(define(planned({ edges: [{ from: "research", to: "review", via: "move" }] }))).rejects.toThrow('No arrow joins research → review on board "plan"; draw it first.');
@@ -506,8 +506,10 @@ test("define's plan checks, by name and in order: no arrow (draw it first), reve
 	await expect(define(planned())).rejects.toThrow("Two arrows join research → build (a1, a3); one arrow per pair — remove one.");
 	f.shapes.pop();
 	f.shapes.push(bare("a4", "b5", "b1"));
-	await expect(define(planned())).rejects.toThrow("The arrows loop: research → build → review → research. A workflow runs forward; remove an arrow (loops are refused).");
-	f.shapes.pop();
+	const looped = (await define(planned())) as { edges: { from: string; to: string }[] };
+	expect(looped.edges.some((edge) => edge.from === "review" && edge.to === "research")).toBe(true);
+	await f.records.remove(OWNER);
+	f.shapes.splice(0, f.shapes.length, ...f.shapes.filter((shape) => shape.id !== "a4" && !shape.id.startsWith("wf-")));
 	await expect(define(planned({ edges: [{ from: "research", to: "build", via: "move", handoff: { name: "notes", inject: "prompt" } }] }))).rejects.toThrow('edge research → build hands over "notes", which node "research" does not produce; list it under research\'s produces.');
 	await expect(define(withNodes(planned(), (node) => (node.id === "build" ? { ...node, consumes: [] } : node)))).rejects.toThrow('edge research → build hands over "findings", which node "build" does not consume; list it under build\'s consumes.');
 	await expect(define(planned({ edges: [planned().edges![0]!] }))).rejects.toThrow('Node "review" consumes "diff", but no edge into it hands that over; declare it on an edge\'s handoff, or drop it from consumes.');
