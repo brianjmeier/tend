@@ -30,7 +30,12 @@ it.
    \`tend.view.tsx\` (what the app draws), \`lib/\` (shared code, copied in)
    and a README. Read the README and the context's tests before changing
    behaviour. No symlinks, no dot-files, nothing outside the tree — the
-   daemon refuses those.
+   daemon refuses those. The draft's tests cannot run on a devbox: the
+   \`tend\` module is a builtin the daemon supplies at build time and there is
+   no Tend checkout here. Write the tests anyway — they run on Brian's machine
+   against the landed source — and never shim or extract the SDK to run them;
+   \`landReplacement\` builds the tree and refuses one that does not compile,
+   so a compile error comes back as the action's refusal.
 3. **\`replaceContext { contextId, summary }\`** — stages the draft and opens
    a confirm ask on your row with your one-sentence summary; it is the
    question Brian answers. It refuses an unchanged draft. End your turn: his
