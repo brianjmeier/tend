@@ -94,23 +94,35 @@ test("offline authored publication survives two daemon restarts and a lost ackno
       const exited = await Promise.race([child.exited, Bun.sleep(8000).then(() => undefined)])
       if (exited === undefined) { child.kill("SIGKILL"); await child.exited }
       owned.delete(processOwner); await output; const stderr = await errors
-      expect(exited, stderr).toBe(0)
+      if (exited !== 0) throw new Error(`${argv[0]!.split("/").at(-1)} exited ${String(exited)} (${child.signalCode ?? "no signal"}) on stop:\n${stderr.slice(-2000)}`)
     } }
     owned.add(processOwner)
-    for (let attempt = 0; attempt < 300; attempt++) {
+    /* The mac fixture reconciles and polls the devbox once before it serves,
+       and that poll is bounded by the channel client's request timeout, so
+       readiness waits well past one timed-out round trip. */
+    const readyBy = Date.now() + 60_000
+    while (Date.now() < readyBy) {
       const response = await fetch("http://tend.local/v1/health", { unix: socket }).catch(() => undefined)
       if (response?.ok) { await response.arrayBuffer(); await Bun.sleep(25); return processOwner }
       await response?.arrayBuffer()
       if (child.exitCode !== null) throw new Error(`daemon exited ${child.exitCode}: ${await errors}`)
       await Bun.sleep(25)
     }
-    throw new Error("The owned daemon did not become ready.")
+    child.kill("SIGKILL"); await child.exited; owned.delete(processOwner)
+    throw new Error(`${argv[0]!.split("/").at(-1)} did not become ready within 60 s:\n${(await errors).slice(-2000)}`)
   }
   const startRemote = () => start([join(daemonSource, "bootstrap/daemon-sidecar.ts"), "--socket-path", remoteSocket, "--state-directory", remoteState,
     "--contexts-directory", remoteContexts, "--machine-id", peer, "--artifact-manifest-path", manifest], remoteSocket)
   const startMac = () => start([worker], macSocket)
+  /* A daemon that never answers is a failure with a name, not a 15-minute
+     wait: every call is bounded well above the slowest honest answer (a
+     generation batch takes about a second). Bun's unix fetch ignores an
+     abort signal, so the bound is a race. */
   const rpc = async (name: string, input: unknown, headers: Record<string, string> = {}, socket = remoteSocket) => {
-    const response = await fetch(`http://tend.local/v1/rpc/${name}`, { unix: socket, method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(input) })
+    const where = `rpc ${name} on ${socket === macSocket ? "mac" : "devbox"}`
+    const answer = fetch(`http://tend.local/v1/rpc/${name}`, { unix: socket, method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(input) })
+      .catch(error => { throw new Error(`${where} failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error }) })
+    const response = await Promise.race([answer, Bun.sleep(60_000).then(() => { throw new Error(`${where} did not answer within 60 s`) })])
     const text = await response.text()
     return { status: response.status, text, value: text ? JSON.parse(text) : undefined }
   }
@@ -161,7 +173,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect(changed.status).toBe(400); expect(changed.text).toContain("different input")
     await mkdir(authoring); await writeFile(join(authoring, "tend.context.ts"), childSource.replace("captured-before-offline", "changed-after-intent"))
     const changedBytes = await rpc("actions.author.publish", { ...publication, requestId: "new-changed-source", write: false, invocationId: "changed-source" })
-    expect(changedBytes.status).toBe(400); expect(changedBytes.text).toContain("expected")
+    expect(changedBytes.status, changedBytes.text).toBe(400); expect(changedBytes.text).toContain("expected")
     expect((await readdir(join(remoteState, "source-publications"))).filter(name => name.startsWith("request-"))).toHaveLength(1)
     const replace = async (previous: ContextLoadReceipt, requestId: string, version: string, local = false) => {
       const replacement = { ...publication, requestId, version, local, replacement: { expectedContextId: previous.contextId, expectedSourceDigest: previous.sourceDigest } }
@@ -262,13 +274,19 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect((await rpc("sessions.attach", { id: liveSession!.value.id }, {}, macSocket)).status).toBe(200)
     expect((await rpc("sessions.archived", {}, {}, macSocket)).value.sessions.some((session: { id: string }) => session.id === archivedSession!.value.id)).toBe(true)
     expect((await rpc("actions.author.publish", { ...returnedRemote.input, write: false, invocationId: "post-generations-replay" })).value).toEqual(returnedRemote.receipt)
+  } catch (error) {
+    /* The body's failure is the finding; a daemon that also refused to stop
+       is reported beside it, never instead of it. */
+    const results = await Promise.allSettled([...owned].map(process => process.stop()))
+    const cleanup = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
+    throw cleanup.length ? new AggregateError([error, ...cleanup], "The round trip failed and a daemon did not stop cleanly.") : error
   } finally {
     const results = await Promise.allSettled([...owned].map(process => process.stop()))
     await rm(root, { recursive: true })
     const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
     if (errors.length) throw new AggregateError(errors, "Owned daemon cleanup failed.")
   }
-}, 900_000)
+}, 600_000)
 
 test("two authority-owner processes stress 300 storage transitions", async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), "tend-authority-generations-"))
