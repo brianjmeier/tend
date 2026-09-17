@@ -1093,6 +1093,50 @@ const goneLinkContexts: readonly TendBoardContext[] = s2SubagentContexts.map((en
   }
 })
 
+/* Session-owned contexts: the Extract Worker owns two contexts — Review,
+   with a reviewer working inside it, and Build, holding nothing yet. The
+   sidebar nests them under Extract's row (`working · Review`, `idle ·
+   Build`); ⌘K lists them as `Extract … › Review`; and the drawn sheet's
+   card on the reviewer prints `working · Review` on its state line. */
+const ownedContexts: readonly TendBoardContext[] = [
+  ...s2SubagentContexts.map((entry) => {
+    if (entry.id !== "workers") return entry
+    const boards = s2Board("user")!
+    const proof = boards.proof!
+    return {
+      ...entry,
+      sessions: entry.sessions.map((session) =>
+        session.id !== "w-extract" || session.conversation === undefined
+          ? session
+          : {
+              ...session,
+              conversation: {
+                ...session.conversation,
+                boards: {
+                  ...boards,
+                  proof: {
+                    ...proof,
+                    shapes: [...proof.shapes, { id: "c2", kind: "rect" as const, x: 68, y: 380, w: 200, h: 96, text: "review the diff", link: { session: "c-review" } }],
+                  },
+                },
+              },
+            },
+      ),
+    } satisfies TendBoardContext
+  }),
+  {
+    ...context("review", "Review", [
+      s2Session("c-review", "reviewer", "running", {
+        ...since(9),
+        subtitle: "Kimi K3 · xhigh",
+        conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "reading the diff against the brief" },
+      }),
+    ]),
+    ownerSessionId: "w-extract",
+  },
+  { ...context("build", "Build", []), ownerSessionId: "w-extract" },
+]
+
 /* WB-04 (X4 Board cards): the drawn sheet with a file range pinned beside
    the first box and an arrow from the box to the card — the card wears its
    path:from–to and machine · root, never the bytes. The note moves down
@@ -2131,6 +2175,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      `layout=m4session` / `m5sheet` on the phone. */
   "gone-links": ready(goneLinkContexts, "light", s2Pins),
   "gone-links-dark": ready(goneLinkContexts, "dark", s2Pins),
+  /* Session-owned contexts under the Extract Worker (`layout=s2board`). */
+  "owned-contexts": ready(ownedContexts, "light", s2Pins),
+  "owned-contexts-dark": ready(ownedContexts, "dark", s2Pins),
   /* WB-04: `layout=s2board` (the pinned file range beside the first box)
      and `layout=m5sheet` on the phone. */
   "evidence-cards": ready(evidenceCardContexts, "light", s2Pins),

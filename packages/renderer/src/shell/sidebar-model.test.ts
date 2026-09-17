@@ -602,3 +602,76 @@ describe("what a session is on", () => {
     expect(reviewersSection!.rows).toEqual([])
   })
 })
+
+describe("the contexts a session owns (session-owned contexts)", () => {
+  const sections = (contexts: readonly TendBoardContext[]) =>
+    sidebarSections({ contexts, machinePins: new Map(), folded: new Set(), expanded: new Set() })
+  const owned = (id: string, title: string, owner: string, sessions: readonly TendBoardSession[] = []): TendBoardContext =>
+    ({ ...context(id, title, sessions), ownerSessionId: owner })
+  const extract = () => session("w-extract", "Extract", { conversation: glance("running") })
+
+  test("an owned context is no section: it nests under its owner's row as `word · title`, opening the context's page; several keep document order", () => {
+    const review = owned("review", "Review", "w-extract", [session("c-review", "reviewer", { conversation: glance("running") })])
+    const build = owned("build", "Build", "w-extract")
+    const held = sections([context("workers", "Workers", [extract(), session("w-other", "Other")]), review, build])
+    expect(held.map((section) => section.contextId)).toEqual(["workers"])
+    const [owner, other] = held[0]!.rows
+    expect(owner!.name).toBe("Extract")
+    expect(owner!.children!.map((row) => [row.name, row.state, row.tab])).toEqual([
+      ["working · Review", "working", "review"],
+      ["idle · Build", "idle", "build"],
+    ])
+    expect(owner!.children!.every((row) => row.sessionId === undefined)).toBe(true)
+    expect(other!.children).toBeUndefined()
+    /* The owner's row counts as one row of the section, as before. */
+    expect(held[0]!.count).toBe(2)
+  })
+
+  test("the row wears its sessions' most pressing state — needs you over working — and its needs roll up to the section", () => {
+    const review = owned("review", "Review", "w-extract", [
+      session("c-a", "a", { conversation: glance("running") }),
+      session("c-b", "b", { conversation: glance("waiting", 1) }),
+      session("c-c", "c", { alive: false, conversation: glance("exited") }),
+    ])
+    const held = sections([context("workers", "Workers", [extract()]), review])
+    expect(held[0]!.rows[0]!.children![0]).toMatchObject({ name: "needs you · Review", state: "needs" })
+    expect(held[0]!.needsYou).toBe(1)
+  })
+
+  test("an owner the snapshot no longer holds draws nothing of its contexts: no section, no orphan row", () => {
+    const review = owned("review", "Review", "w-gone", [session("c-review", "reviewer", { conversation: glance("running") })])
+    const held = sections([context("workers", "Workers", [extract()]), review])
+    expect(held.map((section) => section.contextId)).toEqual(["workers"])
+    expect(held[0]!.rows.map((row) => row.name)).toEqual(["Extract"])
+    expect(held[0]!.rows[0]!.children).toBeUndefined()
+    expect(JSON.stringify(held)).not.toContain("Review")
+  })
+
+  test("owned contexts follow their owner wherever it is drawn — under an authored row, after the owner's live children, and under a landed row", () => {
+    const helper = session("h1", "Helper", { parentId: "w-extract", conversation: glance("running") })
+    const workers: TendBoardContext = { ...context("workers", "Workers", [extract(), helper]), presentation: { navigation: { label: "Workers", rows: [
+      { id: "w-extract", title: "Extract", target: { session: "w-extract" }, state: "working" },
+      { id: "h1", title: "Helper", target: { session: "h1" }, state: "working" },
+    ] } } }
+    const review = owned("review", "Review", "w-extract")
+    const authored = sections([workers, review])
+    expect(authored[0]!.rows[0]!.children!.map((row) => row.name)).toEqual(["Helper", "idle · Review"])
+    /* A generic owner with a child under it: sessions first, then what it owns. */
+    const generic = sections([context("workers", "Workers", [extract(), helper]), review])
+    expect(generic[0]!.rows[0]!.children!.map((row) => row.name)).toEqual(["Helper", "idle · Review"])
+    /* The owner landed on a Backlog row: its owned context rides along. */
+    const landing = session("w-extract", "Extract", { refs: [{ kind: "ticket", id: "TEN-1", url: "", target: { context: "backlog", desk: "TEN-1" } }] })
+    const backlog = context("backlog", "Backlog", [], { presentation: { navigation: { label: "Backlog", rows: [{ id: "TEN-1", title: "TEN-1", target: { desk: "TEN-1" } }] } } })
+    const landed = sections([backlog, context("workers", "Workers", [landing]), review])
+    expect(landed[0]!.rows[0]!.children![0]!.name).toBe("Extract")
+    expect(landed[0]!.rows[0]!.children![0]!.children!.map((row) => row.name)).toEqual(["idle · Review"])
+    expect(landed[1]!.rows).toEqual([])
+  })
+
+  test("an idle owned context under a resting owner does not make the owner's row live", () => {
+    const resting = session("w-extract", "Extract", { alive: false, conversation: glance("exited") })
+    const working = session("w-other", "Other", { conversation: glance("running") })
+    const held = sections([context("workers", "Workers", [resting, working]), owned("review", "Review", "w-extract")])
+    expect(held[0]!.rows.map((row) => row.name)).toEqual(["Other", "Extract"])
+  })
+})

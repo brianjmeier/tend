@@ -393,6 +393,25 @@ describe("the Board", () => {
     expect(sessionStateWord({ ...worker, conversation: undefined })).toBe("working")
   })
 
+  test("a card whose session sits in a context another session owns prints `word · <that context's title>` on its state line; its home context's title never (session-owned contexts)", () => {
+    const it = world()
+    const busy: TendBoardSession = { ...worker, conversation: conversation(undefined, "running") }
+    const roomy: BoardRecord = { ...board, shapes: board.shapes.map((shape) => (shape.id === "w" && shape.kind === "rect" ? { ...shape, w: 200, h: 100 } : shape)) }
+    const owned = [
+      { id: "workers", title: "Workers", sessions: [{ ...worker, id: "w-extract" }] },
+      { id: "review", title: "Review", ownerSessionId: "w-extract", sessions: [busy] },
+    ] as unknown as readonly TendBoardContext[]
+    const view = render(
+      <BoardCanvas client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} contexts={owned} />,
+    )
+    const state = () => view.container.querySelector('[data-glance="w"] [data-card="state"] text')?.textContent
+    expect(state()).toBe("working · Review")
+    /* The same session in a context nobody owns: the word alone. */
+    const plain = [{ id: "workers", title: "Workers", sessions: [{ ...worker, id: "w-extract" }, busy] }] as unknown as readonly TendBoardContext[]
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} contexts={plain} />)
+    expect(state()).toBe("working")
+  })
+
   test("a link whose session left the snapshot prints the last name seen, greyed, and `gone`; never seen, its word alone — never the id — and the link stands (TDA-14)", () => {
     const it = world()
     const reviewer: TendBoardSession = { ...worker, id: "sess-gone", displayName: "old reviewer" }

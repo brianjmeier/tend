@@ -24,8 +24,8 @@ import {
   type LifeState,
 } from "./primitives"
 
-const isQuiet = (state: LifeState): boolean =>
-  state === "resting" || state === "gone"
+const isQuiet = (state: DotState): boolean =>
+  state === "resting" || state === "gone" || state === "idle"
 
 /** Hover verbs: absent until the row is under the pointer or holds focus.
  *  On touch nothing hides behind hover — the same verbs live in the row's
@@ -1130,7 +1130,7 @@ export function SidebarRow({
 }: {
   readonly name: string
   readonly subtitle?: string
-  readonly state: LifeState
+  readonly state: DotState
   readonly age?: string
   /** The row's tooltip (the clocks). */
   readonly title?: string

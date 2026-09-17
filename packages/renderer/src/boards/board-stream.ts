@@ -281,7 +281,7 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
       "sessions",
       "frame",
     ],
-    ["defaults", "boards", "icon", "actions"],
+    ["defaults", "boards", "icon", "actions", "ownerSessionId"],
     where,
   )
   let defaults: TendBoardContext["defaults"]
@@ -370,6 +370,7 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
     ),
     frame,
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon, `${where}.icon`) } : {}),
+    ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeContextActions(record.actions, `${where}.actions`) } : {}),
   }
 }

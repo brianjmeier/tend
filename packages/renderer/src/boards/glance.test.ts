@@ -44,6 +44,7 @@ describe("the glance", () => {
       beneath: "rank worker · working",
       word: "working",
       hand: "ranking the feed",
+      eyebrow: "working",
       gone: false,
     })
     expect(glanceOf("sess-w1", session("waiting"), undefined).tone).toBe("needs-you")
@@ -59,6 +60,7 @@ describe("the glance", () => {
       line: "first reviewer · gone",
       beneath: "first reviewer · gone",
       word: "gone",
+      eyebrow: "gone",
       gone: true,
     })
     const unseen = glanceOf("sess-r9", undefined, undefined)
@@ -66,6 +68,20 @@ describe("the glance", () => {
     expect(unseen.line).toBe("gone")
     expect(unseen.beneath).toBe("gone")
     expect(JSON.stringify(unseen)).not.toContain("sess-r9")
+  })
+
+  test("the eyebrow says where the session is: the word alone, or `word · <owned context title>` when its context is a session's own — the subtitle untouched", () => {
+    const held = { ...session("running", "reviewing the diff"), subtitle: "Kimi K3 · xhigh" }
+    const placed = glanceOf("sess-w1", held, undefined, "Review")
+    expect(placed.eyebrow).toBe("working · Review")
+    expect(placed.word).toBe("working")
+    expect(placed.subtitle).toBe("Kimi K3 · xhigh")
+    expect(placed.hand).toBe("reviewing the diff")
+    expect(glanceOf("sess-w1", held, undefined).eyebrow).toBe("working")
+    expect(glanceOf("sess-w1", held, undefined, "").eyebrow).toBe("working")
+    expect(glanceOf("sess-w1", { ...held, conversation: { ...held.conversation!, status: "waiting", pendingRequests: 1 } }, undefined, "Review").eyebrow).toBe("needs you · Review")
+    /* A gone session has no place: the word alone. */
+    expect(glanceOf("sess-r9", undefined, "first reviewer", "Review").eyebrow).toBe("gone")
   })
 
   test("a line is cut to its width with an ellipsis", () => {

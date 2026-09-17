@@ -92,3 +92,37 @@ test("the Backlog header counts what needs Brian under it, and a landed Workers 
   fireEvent.click(landed)
   expect(opened).toEqual(["d:workers/session:b1"])
 })
+
+/* Session-owned contexts: the row under its owner wears `word · title`; an
+   idle one keeps the dot's track and draws nothing in it; folding the owner
+   folds them, as any children. */
+test("an owned context's row under its Worker prints `idle · Review` with a silent dot and folds with the owner", () => {
+  const opened: string[] = []
+  const noop = () => {}
+  const handlers: SidebarHandlers = {
+    onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
+    onSettings: noop, onMachines: noop, onAddContext: noop, onRow: row => opened.push(row.tab),
+    onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
+    onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
+    onSectionMenu: noop, onRetryFrame: noop,
+  }
+  const workers: SidebarSectionModel = { contextId: "workers", title: "Workers", icon: "users", count: 1, needsYou: 0,
+    hidden: 0, add: false, pending: false, frame: null, open: true, expanded: false,
+    rows: [{ tab: "d:workers/session:w-extract", name: "Extract", state: "working", sessionId: "w-extract", children: [
+      { tab: "review", name: "working · Review", state: "working" },
+      { tab: "build", name: "idle · Build", state: "idle" },
+    ] }],
+  }
+  const view = render(<Sidebar sections={[workers]} activeTab={null} machines={1} openMenu={null} handlers={handlers} />)
+  const idle = view.getByText("idle · Build")
+  expect(idle.closest("[data-sidebar-depth]")?.getAttribute("data-sidebar-depth")).toBe("1")
+  const dot = idle.closest("[role=button]")!.querySelector('[data-state="idle"]')!
+  expect(dot.hasAttribute("data-silent")).toBe(true)
+  expect(view.getByText("working · Review").closest("[role=button]")!.querySelector('[data-state="working"]')?.hasAttribute("data-silent")).toBe(false)
+  fireEvent.click(idle)
+  expect(opened).toEqual(["build"])
+  const owner = view.getByText("Extract").closest("[data-sidebar-depth]") as HTMLElement
+  fireEvent.click(within(owner).getAllByRole("button", { name: "Fold" })[0]!)
+  expect(view.queryByText("idle · Build")).toBeNull()
+  expect(view.queryByText("working · Review")).toBeNull()
+})

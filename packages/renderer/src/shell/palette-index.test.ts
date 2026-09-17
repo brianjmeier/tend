@@ -184,6 +184,23 @@ describe("⌘K's index", () => {
     expect(rows.map((row) => row.sub)).toEqual(["1 session", "0 sessions"])
   })
 
+  test("a context a session owns is listed as `<owner> › <title>`, never as a context of its own; its owner gone from the snapshot, it is not listed (session-owned contexts)", () => {
+    const owned = (id: string, title: string, owner: string): TendBoardContext =>
+      ({ ...context(id, title, [session("c-1", "reviewer")]), ownerSessionId: owner })
+    const contexts = [context("workers", "Workers", [session("w-extract", "Extract")]), owned("review", "Review", "w-extract"), owned("stray", "Stray", "w-gone")]
+    const rows = paletteSections("", world({ contexts })).find((section) => section.label === "Contexts")!.rows
+    expect(rows.map((row) => [row.label, row.sub, row.run])).toEqual([
+      ["Workers", "1 session", { kind: "open", tab: "workers" }],
+      ["Extract › Review", "1 session", { kind: "open", tab: "review" }],
+    ])
+    /* Typed, the owner's name finds it. */
+    const typed = paletteSections("Extract", world({ contexts })).find((section) => section.label === "Contexts")!.rows
+    expect(typed.map((row) => row.label)).toEqual(["Extract › Review"])
+    /* Its sessions name the same source; a stray's keep the bare title. */
+    const sessions = paletteSections("", world({ contexts })).find((section) => section.label === "Sessions")!.rows
+    expect(sessions.map((row) => row.sub)).toEqual(["Workers · settled", "Extract › Review · settled", "Stray · settled"])
+  })
+
   test("Pull requests has no new-session verb", () => {
     const news = paletteSections("", world()).find((section) => section.label === "Actions")?.rows.filter((row) => row.run.kind === "new-session")
     expect(news?.map((row) => row.sub)).toEqual(["Workers", "Planner", "Shells"])

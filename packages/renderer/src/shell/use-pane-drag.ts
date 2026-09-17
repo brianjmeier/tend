@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState } from "react"
 
-import type { LifeState } from "../../../kit/src/index"
+import type { DotState } from "../../../kit/src/index"
 import { droppedOutsideViewport, TAB_DRAG_SLOP_PX } from "../boards/own-window"
 import {
   dropTargetAt,
@@ -23,7 +23,7 @@ import {
 export type DragGhost = {
   readonly tabId: string
   readonly label: string
-  readonly state?: LifeState
+  readonly state?: DotState
   readonly x: number
   readonly y: number
 }
@@ -76,7 +76,7 @@ export const usePaneDrag = (
     readonly pointerId: number
     readonly tabId: string
     readonly label: string
-    readonly state?: LifeState
+    readonly state?: DotState
     readonly startX: number
     readonly startY: number
     dragging: boolean
@@ -165,7 +165,7 @@ export const usePaneDrag = (
   /** The pointerdown a row or tab hands over. */
   const begin = (
     event: { readonly button: number; readonly pointerId: number; readonly clientX: number; readonly clientY: number; preventDefault: () => void },
-    tab: { readonly tabId: string; readonly label: string; readonly state?: LifeState },
+    tab: { readonly tabId: string; readonly label: string; readonly state?: DotState },
   ) => {
     if (event.button !== 0 || candidate.current !== null) return
     /* Cancelling the pointerdown keeps a text selection from growing under
