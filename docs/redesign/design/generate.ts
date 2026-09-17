@@ -6,7 +6,7 @@ const { values } = parseArgs({ args: Bun.argv.slice(2), options: { out: { type: 
 const directory = values.out ? resolve(values.out) : import.meta.dir;
 mkdirSync(directory, { recursive: true });
 process.chdir(directory);
-for (const name of ["gen_s1", "gen_s2", "gen_inbox", "gen_board", "gen_explore", "gen_mobile", "gen_links", "gen_s2kit", "gen_options", "gen_brass", "gen_gaps", "gen"]) {
+for (const name of ["gen_s1", "gen_s2", "gen_inbox", "gen_board", "gen_explore", "gen_mobile", "gen_links", "gen_s2kit", "gen_options", "gen_brass", "gen_gaps", "gen_plan", "gen"]) {
     const { generate } = await import(`./${name}.ts`);
     generate();
 }
