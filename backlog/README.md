@@ -273,6 +273,8 @@ artboard.
 | [WC-02 — Clarify delegation across contexts](workers-collaboration/issues/02-cross-context-delegation.md) | research | ready-for-agent |
 | [WC-03 — Identify remaining live collaboration checks](workers-collaboration/issues/03-remaining-live-checks.md) | research | ready-for-agent |
 | [WC-04 — Clarify agent mail and human conversation](workers-collaboration/issues/04-agent-mail-and-human-chat.md) | task | ready-for-agent |
+| [WC-05 — A Worker's PR is self-reviewed before it is undrafted](workers-collaboration/issues/05-self-review-before-undraft.md) | feature | ready-for-agent |
+| [WC-06 — A context draft's tests run before the press](workers-collaboration/issues/06-draft-tests-run-somewhere.md) | feature | ready-for-agent |
 
 ## Inbox: human requests and replies
 
