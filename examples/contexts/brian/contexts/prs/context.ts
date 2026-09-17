@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { defineContext, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
 
 import { callerOf } from "./lib/caller";
+import { quietly } from "./lib/errors";
 import { appendLedger, ledgerPath } from "./lib/ledger";
 import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
 import { boardActions } from "./lib/board-actions";
@@ -207,9 +208,10 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 					? promptSessionContinuation(current().tend.sessions, { id: session.id, message: body, revive: false })
 					: sendSessionContinuation(current().tend.sessions, { id: session.id, body, revive: true }),
 			stop: (session) => current().tend.sessions.archive(session.id),
+			/* A merged PR's worker leaves with its clone: the work is on GitHub, and a clone nobody can reach is only weight. */
 			retire: async (session) => {
 				const { tend, ctx } = current();
-				await delegation.dismiss(tend, workerContext(ctx), { sessionId: session.id });
+				await delegation.cleanUp(tend, workerContext(ctx), { sessionId: session.id });
 			},
 		},
 		reports: { take: (session) => mailbox.take(session.id) },
@@ -290,6 +292,8 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				});
 				await standing.tick();
 				await tend.draw(drawOf(standing));
+				/* Retire takes a worker's clone with its record; this is the backstop for the clones a Stop, a kill, or an older retire kept — there is no fold here for a person to reach them. */
+				await quietly(delegation.discardRetired(tend as PrsTend, workerContext(ctx)));
 			},
 		},
 		sessionLifecycle: {

@@ -95,9 +95,10 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
 test("the five actions stand beside every Workers action that was there, with the desk's authority: four for the user, the cue for a context's agent", async () => {
   const { context } = await fixture()
   const actions = context.actions ?? {}
-  for (const name of ["delegate", "inspect", "models", "logs", "cancel", "wait", "retry", "dismiss", "clearSettled", "clones", "deleteClone", "cleanupClones", "stopTree"]) {
+  for (const name of ["delegate", "inspect", "models", "logs", "cancel", "wait", "retry", "archive", "cleanUp", "clearSettled", "clones", "deleteClone", "cleanupClones", "stopTree"]) {
     expect(actions[name]).toBeDefined()
   }
+  expect(actions.cleanUp?.access).toBe("user")
   expect(["filesList", "filesRead", "filesSave", "filesComplete"].map((name) => actions[name]?.access)).toEqual(["user", "user", "user", "user"])
   expect(actions.filesReveal?.access).toBe("context")
   expect(context.machine.transport).toBe("ssh")

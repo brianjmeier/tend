@@ -43,7 +43,7 @@ export type ScreenSession = {
 
 /** The one press a row can offer: discarding a delegation whose spawn was
  *  lost. A returned Worker offers nothing — the kit's Archive on its row is
- *  its dismiss (both go through `sessions.archive`). */
+ *  its archive (both go through `sessions.archive`). */
 export type RowAction = { kind: "discard"; slot: string; label: string };
 
 /** The tree verb: stop everything running under `root`. */
@@ -107,7 +107,7 @@ const actionOf = (
 ): RowAction | undefined => {
 	// A backed Worker — running, resting or returned — is a session, and the
 	// kit's own Archive/Kill are its verbs. No session at all: a delegation
-	// whose spawn was lost still prepared a clone, and dismissing by slot is
+	// whose spawn was lost still prepared a clone, and archiving by slot is
 	// the only way to reclaim it.
 	return !backed && worker.sessionId === null
 		? { kind: "discard", slot: worker.slot, label: `Discard ${clip(worker.goal, GOAL_CLIP)}` }

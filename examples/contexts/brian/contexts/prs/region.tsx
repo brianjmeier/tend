@@ -416,7 +416,6 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 	}, [pending.rows]);
 	const draftStack = (stack: StackSuggestion) => {
 		stack.stacked.forEach((number) => controls.run(controlKey("set-draft", String(number)), "set-draft", { pr: number, draft: true }));
-		setSuggestion(null);
 	};
 	const screen = useMemo(() => (draw === null ? null : screenOf({ ...draw, rows: pending.rows }, query, filters)), [draw, query, filters, pending.rows]);
 	const refresh = controls.state("refresh");

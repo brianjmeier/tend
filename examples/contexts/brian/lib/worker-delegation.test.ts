@@ -87,3 +87,115 @@ test("a Worker delegated on a ticket wears the ref from spawn: it rides the dura
 	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Bad ref", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/bad" }, refs: [{ kind: "Ticket!", id: "x" }] })).rejects.toThrow("not a lowercase word")
 	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Too many", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/many" }, refs: Array.from({ length: 9 }, (_, index) => ({ kind: "ticket", id: `THE-${index}` })) })).rejects.toThrow("at most 8 refs")
 })
+
+/* ————— cleaning a Worker up (storage cleanup, 2026-09-17) ————— */
+
+import { WorkspacePreservedError } from "./managed-workspaces"
+
+const isolated = (slot: string) => ({ mode: "isolated" as const, cwd: `/clones/${slot}`, repository: "tend", branch: "main" })
+const rosterOf = (initial: any[]) => {
+	let entries = initial
+	return {
+		read: () => entries,
+		roster: {
+			entries: async () => entries,
+			mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
+			patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+		},
+	}
+}
+/** Clones that the ordinary reclaim keeps (dirty) and a discard removes. */
+const clonesOf = (slots: string[]) => {
+	const onDisk = new Set(slots)
+	const discarded: string[] = []
+	return {
+		discarded,
+		workspaces: new Proxy({
+			list: async () => [...onDisk],
+			pruneSpares: async () => {},
+			inspectCleanup: async (slot: string) => ({ slot, checkout: `/clones/${slot}`, status: "clean", reason: "No local file changes or commits outside the recorded origin refs.", fragment: "clean" }),
+			remove: async (slot: string, options?: { discardLocalWork: true }) => {
+				if (options?.discardLocalWork !== true) throw new WorkspacePreservedError({ slot, checkout: `/clones/${slot}`, status: "preserved", reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" })
+				onDisk.delete(slot); discarded.push(slot)
+			},
+		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }),
+	}
+}
+const glance = (id: string) => ({ id, displayName: id, alive: true, conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } })
+const worker = (slot: string, sessionId: string, over: Record<string, unknown> = {}) => ({
+	slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `Do ${slot}`, workspace: isolated(slot), ...over,
+})
+
+const standing = (entries: any[], held: string[] = []) => {
+	const { roster, read } = rosterOf(entries)
+	const clones = clonesOf(entries.map((entry) => entry.slot))
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => clones.workspaces as never,
+		heldElsewhere: async () => new Set(held),
+		now: () => "2026-09-17T00:00:00.000Z",
+	})
+	const isOnBoard = (entry: { sessionId?: string; archived?: boolean }) => entry.sessionId !== undefined && entry.archived !== true
+	const ctx = { sessions: entries.filter(isOnBoard).map((entry) => glance(entry.sessionId)) as never[] }
+	/* The daemon's archive: it runs the owner's remove hook before it commits. */
+	const sessions = new Proxy({
+		archive: async (id: string) => { await delegation.remove(tend, { reason: "archive", session: { id, displayName: id, alive: false } }, ctx) },
+		messages: async () => ({ messages: [], revision: 0 }),
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	return { delegation, tend, ctx, read, discarded: clones.discarded }
+}
+
+test("cleaning a Worker up archives it and its background subworker through the lifecycle path, then deletes the clones the reclaim kept, local work and all", async () => {
+	const { delegation, tend, ctx, read, discarded } = standing([
+		worker("a", "sess-a"),
+		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
+		worker("c", "sess-c"),
+	])
+	const outcome = await delegation.cleanUp(tend, ctx, { sessionId: "sess-a" })
+	expect(outcome).toMatchObject({ slot: "a", removed: ["a", "b"], retained: [] })
+	expect(discarded.sort()).toEqual(["a", "b"])
+	const after = read()
+	expect(after.filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b"])
+	expect(after.every((entry) => entry.cloneRetention === undefined)).toBe(true)
+	expect(after.find((entry) => entry.slot === "c").archived).toBeUndefined()
+})
+
+test("a clone another context still works in is archived but kept, with the reason", async () => {
+	const { delegation, tend, ctx, read, discarded } = standing([worker("a", "sess-a")], ["/clones/a"])
+	const outcome = await delegation.cleanUp(tend, ctx, { sessionId: "sess-a" })
+	expect(outcome).toMatchObject({ slot: "a", removed: [], retained: [{ workerId: "a", reason: "A session in another context still works in this clone." }] })
+	expect(discarded).toEqual([])
+	expect(read()[0]).toMatchObject({ archived: true, cloneRetention: { fragment: "in use elsewhere" } })
+	expect(read()[0].discardClone).toBeUndefined()
+})
+
+test("the retired sweep deletes every clone an archived Worker left behind, and leaves one a session still works in", async () => {
+	const retained = { at: "2026-09-16T00:00:00.000Z", reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" }
+	const { delegation, tend, ctx, read, discarded } = standing([
+		worker("old", "sess-old", { archived: true, cloneRetention: retained }),
+		worker("held", "sess-held", { archived: true, cloneRetention: retained }),
+		worker("live", "sess-live"),
+	], ["/clones/held"])
+	const outcome = await delegation.discardRetired(tend, ctx)
+	expect(outcome).toMatchObject({ removed: ["old"], retained: [{ workerId: "held" }] })
+	expect(discarded).toEqual(["old"])
+	expect(read().find((entry) => entry.slot === "old").cloneRetention).toBeUndefined()
+})
+
+test("the projection marks a retired Worker's clone as in use while another context holds it or a live Worker here shares it, and the inventory says `held` for it", async () => {
+	const { delegation, tend, ctx } = standing([
+		worker("handed", "sess-handed", { departed: true }),
+		worker("old", "sess-old", { archived: true, cloneRetention: { at: "2026-09-16T00:00:00.000Z", reason: "kept" } }),
+		worker("twin", "sess-twin", { workspace: isolated("old") }),
+		worker("alone", "sess-alone", { archived: true, cloneRetention: { at: "2026-09-16T00:00:00.000Z", reason: "kept" } }),
+	], ["/clones/handed"])
+	const visible = { sessions: ctx.sessions.filter((session: { id: string }) => session.id === "sess-twin") }
+	const projection = await delegation.reconcile(tend, visible)
+	const inUse = projection.workers.filter((each) => each.cloneInUse === true).map((each) => each.slot)
+	expect(inUse).toEqual(["handed", "old"])
+	const { clones } = await delegation.clones(tend, visible)
+	expect(clones.map((clone) => [clone.workerId, clone.status])).toEqual([["handed", "held"], ["old", "held"], ["twin", "preserved"], ["alone", "clean"]])
+	expect(clones[2]).toMatchObject({ fragment: "workspace not owned" })
+})

@@ -196,16 +196,16 @@ const babysitterOf = (caller: { kind: "user" } | { kind: "agent"; sessionId: str
 	return named;
 };
 
-const dismissInput = {
+const archiveInput = {
 	workerId: {
 		type: "string",
 		optional: true,
-		description: "Canonical id of a returned Worker to dismiss.",
+		description: "Canonical id of a returned Worker to archive.",
 	},
 	sessionId: {
 		type: "string",
 		optional: true,
-		description: "The Tend session id of the Worker to dismiss.",
+		description: "The Tend session id of the Worker to archive.",
 	},
 	slot: {
 		type: "string",
@@ -216,6 +216,8 @@ const dismissInput = {
 } as const;
 
 const deleteCloneInput = { workerId: { type: "string" }, confirmDelete: { type: "boolean" } } as const;
+
+const cleanUpInput = { sessionId: { type: "string", description: "The Tend session id of the Worker to clean up." } } as const;
 
 const cleanupClonesInput = {
 	workerIds: { type: "array", items: { type: "string" }, optional: true, description: "Worker ids to retry. Omit to check all removed Workers." },
@@ -582,7 +584,7 @@ export const createWorkersContext = (
 		 */
 		sessionLifecycle: {
 			remove: async (tend, event, ctx) => {
-				/* A dismissed Worker's monitors go with it, best-effort, before
+				/* An archived Worker's monitors go with it, best-effort, before
 				   the clone is reclaimed. */
 				await quietly(monitorActions.dismissed(event.session.id));
 				return workerController.remove(tend, event, ctx);
@@ -593,7 +595,7 @@ export const createWorkersContext = (
 			...boardActions,
 			done: {
 				description:
-					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one. Then end your turn and wait. Brian decides what becomes of this session: dismissed (its clone reclaimed), kept to babysit the PR, or replaced by a fresh session on the PR. Never kill yourself; never call this before the work is really on GitHub.",
+					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one. Then end your turn and wait. Brian is offered to clean this session up — archive it and delete its clone, local work included — or keeps it to babysit the PR, or replaces it with a fresh session on the PR. Never kill yourself; never call this before the work is really on GitHub and nothing in the clone is still needed.",
 				input: doneInput,
 				run: (tend, input: InferActionInput<typeof doneInput>, ctx) => workerController.done(ctx, input, originOf(ctx.caller)).then(async (said) => {
 					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
@@ -615,7 +617,7 @@ export const createWorkersContext = (
 			},
 			delegate: {
 				description:
-					"This is the Tend delegation tool; do not call subagent. Use models for configured model ids and workerId for inspect, logs, wait, cancel, retry, and dismiss. Durably accept one goal for a visible Worker and return immediately; a lane in any other context may hand a task off with it — the new Worker is a peer in Workers, never that lane's child, and it does not report back; workspace provisioning and session startup continue in managed background work and resume after activation replacement. Frontline Workers are durable peers; background Workers are grouped under the Worker that delegated them. There is no Worker limit. A Worker report is its success notification. If startup fails or a Worker comes to rest without reporting, the controller durably notifies its supervisor and wakes that session if it is resting. Silence is never reported as success.",
+					"This is the Tend delegation tool; do not call subagent. Use models for configured model ids and workerId for inspect, logs, wait, cancel, retry, and archive. Durably accept one goal for a visible Worker and return immediately; a lane in any other context may hand a task off with it — the new Worker is a peer in Workers, never that lane's child, and it does not report back; workspace provisioning and session startup continue in managed background work and resume after activation replacement. Frontline Workers are durable peers; background Workers are grouped under the Worker that delegated them. There is no Worker limit. A Worker report is its success notification. If startup fails or a Worker comes to rest without reporting, the controller durably notifies its supervisor and wakes that session if it is resting. Silence is never reported as success.",
 				input: delegateInput(profile),
 				/* The +: 'New worker…' in the sidebar and ⌘K; the intake answers it. */
 				title: "New worker…",
@@ -796,16 +798,26 @@ export const createWorkersContext = (
 				},
 				run: (tend, input, ctx) => workerController.retry(tend, ctx, input, originOf(ctx.caller)),
 			},
-			dismiss: {
+			archive: {
 				description:
-					"Archive a Worker that has reported and returned, preserving its record and mail while reclaiming its Tend-managed clone. A Worker may dismiss only its own direct background child after it returns or fails to launch; the user may dismiss any Worker or pending slot. Mail wakes a Worker to handle a message; use dismiss to archive a completed child and reclaim its clone.",
-				input: dismissInput,
+					"Archive a Worker that has reported and returned, preserving its record and mail while reclaiming its Tend-managed clone. A Worker may archive only its own direct background child after it returns or fails to launch; the user may archive any Worker or pending slot. Mail wakes a Worker to handle a message; archive a completed child to take it off the board and reclaim its clone.",
+				input: archiveInput,
 				run: async (
 					tend: Tend<WorkerRegion, WorkerCard>,
-					input: InferActionInput<typeof dismissInput>,
+					input: InferActionInput<typeof archiveInput>,
 					ctx: ActionProps,
 				) => {
-					const result = await workerController.dismiss(tend, ctx, input, originOf(ctx.caller));
+					const result = await workerController.archive(tend, ctx, input, originOf(ctx.caller));
+					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
+					return result;
+				},
+			},
+			cleanUp: {
+				description:
+					"End a Worker that said it is done: archive it through the one lifecycle path and delete its clone, local work included, with the clones of the background subworkers the archive takes along. A clone another session still works in stays with that session. User only.",
+				input: cleanUpInput, access: "user",
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof cleanUpInput>, ctx: ActionProps) => {
+					const result = await workerController.cleanUp(tend, ctx, input);
 					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
 					return result;
 				},

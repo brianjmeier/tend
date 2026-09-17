@@ -38,7 +38,7 @@ the controller does not add redundant success mail. A startup failure, crash,
 or rest without a report is recorded durably and the controller sends the
 failure envelope, retrying delivery and waking a resting supervisor. Silence is
 never interpreted as success. A background Worker's natural end is report →
-rest → an explicit `dismiss`; at
+rest → an explicit `archive`; at
 rest it is drawn as *returned* and keeps its card, mail, and outcome until then.
 
 A parent can call `actions.workers.clearSettled({})` to clear all its returned
@@ -49,13 +49,13 @@ with any unfinished background Worker stay visible. The result names cleared
 Worker ids, skipped trees, and cleanup failures; repeating the call is safe.
 The user can target a parent with `{ parentSessionId }`.
 
-`dismiss` is also available to Workers, but agent authority is narrow: a
-Worker may dismiss only its own direct background child, and only after that
-child has reported and returned, or its launch failed before creating a session. Mail wakes a Worker to handle a message. `dismiss` archives the completed
-child and safely attempts clone cleanup. The user may dismiss any
-Worker or pending slot; `stopTree` remains user-only. The region prints no
-"Dismiss" of its own: a returned Worker is a resting row wearing the word, and
-the kit's Archive on that row is its dismiss — the same path. Both archive
+`archive` is also available to Workers, but agent authority is narrow: a
+Worker may archive only its own direct background child, and only after that
+child has reported and returned, or its launch failed before creating a session. Mail wakes a Worker to handle a message. `archive` takes the completed
+child off the board and safely attempts clone cleanup. The user may archive any
+Worker or pending slot; `stopTree` remains user-only. The verb wears the same
+word everywhere: a returned Worker is a resting row wearing it, and the kit's
+Archive on that row is this action. Every archive goes
 through Tend's one `sessions.archive` path, so the Workers
 `sessionLifecycle.remove` hook is what reclaims a Tend-managed isolated clone:
 
@@ -76,7 +76,7 @@ removes. A group that outlives SIGKILL is reported in the daemon log, and
 the daemon notes each group beside its launch files so a daemon that died
 mid-conversation reaps what it left at the next boot.
 
-`dismiss` also takes a `slot` instead of a session id for an accepted launch
+`archive` also takes a `slot` instead of a session id for an accepted launch
 that has not produced a session, including a terminal startup failure. This is
 the explicit act that attempts safe cleanup of the clone the launch prepared. Legacy roster
 entries that predate durable launch recipes remain pending rather than being
@@ -98,7 +98,34 @@ managed clones; `cleanupClones({ workerIds: [...] })` rechecks selected removed
 Workers, or all removed Workers when ids are omitted. Both actions are user-only.
 The retry still preserves local work: push or move it out before retrying.
 Ignored files are deliberately conservative, so generated caches may need manual
-removal. Agents can dismiss settled children but cannot bypass these checks.
+removal. Agents can archive settled children but cannot bypass these checks.
+
+**Clean up** is the press that takes the clone too (storage cleanup,
+2026-09-17). A Worker that says `done` — its work pushed, merged, or nowhere it
+needs to be — raises an offer bottom-right on the Workers page and its desk:
+the Worker by name, its PR, one press. The offer stands twelve seconds, with a
+hairline draining along its foot, holds under the pointer, and is made once per
+word. `cleanUp({ sessionId })` (user-only) is the same verb the desk's ask
+carries: the Worker is archived through the one lifecycle path above, and then
+its clone goes, local work included, with the clones of the background
+subworkers the archive took along. A clone another session still works in stays
+with that session and is reported as kept.
+
+**A clone in use is not retained.** `isCloneInUse` (`lib/worker-lifecycle.ts`)
+says whether a retired Worker's clone is still somebody's workspace — another
+context's live session holds it (the PRs babysitter after a handoff), a live
+entry of this roster shares the checkout, or its own session is back on the
+board. The projection marks such a Worker `cloneInUse`, the *Retained clones*
+fold does not list it, and `clones({})` answers `held` for it. Nothing offers to
+delete what a session is working in.
+
+**Deleting the archived record never refuses.** Permanent deletion from the
+Archive dispatches the `remove` hook with reason `delete`; the record is what is
+being deleted, so the clone's fate cannot block it. The clone goes with the
+record, local work included — the same discard as Clean up — unless a session
+still works in it, in which case the clone stays with that session and the
+record settles as held. A removal that fails leaves the clone recorded as
+retained, for Reclaim or Delete on the page, and the record still goes.
 
 A **departed** Worker — its session left the canvas without the hook running,
 so the roster has an entry but no session to archive — keeps its clone through
@@ -145,15 +172,16 @@ next so the agent ends its turn and waits.
 
 The page files a done Worker under Needs you with the word `done · PR #42 ·
 your call`, the Inbox carries the ask, and the desk leads the conversation
-with it: the summary and the choices. **Dismiss** archives the session and
-reclaims its clone and its background subworkers' clones (the cascade above).
+with it: the summary and the choices. **Clean up** archives the session and
+deletes its clone and its background subworkers' clones, local work included
+(the cascade above, then the discard).
 With a PR, **Babysit #42 here** hands this very session to the PRs context —
 compacted, moved, watching the PR from the same checkout — through the same
 `babysit` handoff a Worker may request itself, which the user may now call by
 naming the session. Once the request is accepted the session wears the PR as
 a ref (`#42`, its GitHub page, PRs' desk) beside whatever it already wore —
 set here, through this context's own handle, never by the agent. For a fresh session on the PR there is no third press:
-dismiss here, press Fix on the PR in Pull Requests, and the PRs context
+clean up here, press Fix on the PR in Pull Requests, and the PRs context
 delegates one.
 
 ## The desk
@@ -216,7 +244,7 @@ each source once per activation and runs every enabled monitor concurrently,
 each under its own timeout. Three consecutive errors pause a monitor and mail
 its owner once; `setMonitor { enabled: true }` clears the pause;
 `removeMonitor` deletes; `listMonitors` answers the last run (an agent sees
-only its own; the user any Worker's). A dismissed Worker's monitors go with
+only its own; the user any Worker's). An archived Worker's monitors go with
 it, and the tick collects the monitors of archived and departed slots. The
 draw carries `monitors[sessionId]`; a monitored Worker's row and session card
 wear one chip over all of them — `3 monitors`, or `1 of 3 alert` — every
@@ -295,7 +323,7 @@ inbox instead (`lib/requests`, `lib/delegate-requests`): the Backlog opens a
 own desk, the branch — and the loop launches it as an ordinary frontline
 Worker with `origin: {kind: "context", contextId: "backlog"}`, answering the
 request with the slot. The builder is this context's: its clone, its
-lifecycle, its dismissal; the Backlog only reads where it stands. A
+lifecycle, its archive; the Backlog only reads where it stands. A
 repository this profile does not manage is refused with the reason.
 
 A session dragged onto Workers on the Board is adopted on arrival as a
@@ -309,7 +337,7 @@ already knows is left alone.
 
 Use `actions.workers.delegate`, not a harness-specific `subagent` tool. Its
 answer includes `workerId` (the durable slot); `inspect`, `logs`, `wait`,
-`cancel`, `retry`, and `dismiss` accept that identity. Existing `slot` and
+`cancel`, `retry`, and `archive` accept that identity. Existing `slot` and
 `sessionId` inputs remain compatible.
 
 Lifecycle and outcome are separate. A background worker can be `returned`
