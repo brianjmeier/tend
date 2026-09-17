@@ -21,6 +21,7 @@ import { askActions, responseIn } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
 import { replacementActions, type ContextSourceInput, type LandReplacementInput, type ReplaceContextInput } from "./lib/context-replacement";
+import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { inboxRowsOf } from "./lib/asks-rows";
 import { createDeskBackend, type DeskBackend, type DeskRoot, type RevealInput } from "./lib/desk-backend";
 import type { FilesCompleteInput, FilesListInput, FilesReadInput, FilesSaveInput } from "./lib/desk-types";
@@ -896,6 +897,20 @@ export const createWorkersContext = (
 					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
 					return answered;
 				},
+			},
+
+			/* ————— a port on Brian's Mac: the ask is a mailbox line the Mac's tunnels context drains ————— */
+			requestTunnel: {
+				description: "Ask Brian's Mac to forward a devbox port so http://localhost:<port> opens there. The Mac's tunnels context serves the request within 60 s; you cannot read the outcome yourself.",
+				access: "all",
+				input: tunnelPortInput,
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(createManagedCommandRunner(tend), "open", input.port),
+			},
+			releaseTunnel: {
+				description: "Ask Brian's Mac to stop forwarding a devbox port.",
+				access: "all",
+				input: tunnelPortInput,
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(createManagedCommandRunner(tend), "close", input.port),
 			},
 
 			/* ————— the context's own source, behind one press (brian-worker-tend-changes) ————— */
