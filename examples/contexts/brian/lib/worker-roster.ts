@@ -56,6 +56,8 @@ export type WorkerLaunch = {
 	interactive?: boolean;
 	link?: WorkerLaunchLink;
 	refs?: WorkerLaunchRef[];
+	/** The workflow node the Worker is entered into once its session lands (lib/workflow-actions). */
+	node?: string;
 };
 
 export type RosterEntry = {
@@ -278,7 +280,7 @@ const exactLaunchRef = (value: unknown): WorkerLaunchRef => {
 const exactLaunchRefs = (value: unknown): WorkerLaunchRef[] => (Array.isArray(value) ? value.map(exactLaunchRef) : shape());
 
 const exactLaunch = (value: unknown): WorkerLaunch => {
-	const record = exactly(value, ["workspace"], ["model", "thinkingLevel", "interactive", "link", "refs"]);
+	const record = exactly(value, ["workspace"], ["model", "thinkingLevel", "interactive", "link", "refs", "node"]);
 	return {
 		workspace: exactLaunchWorkspace(record.workspace),
 		...(record.model === undefined ? {} : { model: text(record.model) }),
@@ -286,6 +288,7 @@ const exactLaunch = (value: unknown): WorkerLaunch => {
 		...(record.interactive === undefined ? {} : { interactive: flag(record.interactive) }),
 		...(record.link === undefined ? {} : { link: exactLaunchLink(record.link) }),
 		...(record.refs === undefined ? {} : { refs: exactLaunchRefs(record.refs) }),
+		...(record.node === undefined ? {} : { node: text(record.node) }),
 	};
 };
 

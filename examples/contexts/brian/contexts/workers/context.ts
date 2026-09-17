@@ -21,6 +21,8 @@ import { askActions, responseIn } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
 import { replacementActions, type ContextSourceInput, type LandReplacementInput, type ReplaceContextInput } from "./lib/context-replacement";
+import { workflowActions, type DefineInput, type EnterInput, type LandPromotionInput, type PromoteInput } from "./lib/workflow-actions";
+import type { WorkflowRecord } from "./lib/workflow-record";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { inboxRowsOf } from "./lib/asks-rows";
 import { createDeskBackend, type DeskBackend, type DeskRoot, type RevealInput } from "./lib/desk-backend";
@@ -30,6 +32,7 @@ import { withBoardGuidance } from "./board-guidance";
 import { withGcloudAuth } from "./gcloud-guidance";
 import { withMonitorGuidance } from "./monitor-guidance";
 import { withTendGuidance } from "./tend-guidance";
+import { withWorkflowGuidance } from "./workflow-guidance";
 
 import { mayFile, mayShape, refuse, type FilingWorker, type StewardRule } from "./lib/folder-access";
 import { createFolderId, createFolderStore } from "./lib/worker-folders-store";
@@ -57,6 +60,8 @@ export type WorkerRegion = WorkersDraw & {
 	folders?: FolderRecord;
 	/** The open asks of the shared record (lib/asks): a row whose session asked reads its word and its answer off them. */
 	asks?: readonly Ask[];
+	/** Every Worker's workflow (lib/workflow-record): its nodes, who stands in and passed through each, its edges — facts the view draws under the Worker. */
+	workflows?: readonly WorkflowRecord[];
 };
 
 /** The one refusal with words of its own: a foreign checkout has no Files here. */
@@ -125,6 +130,11 @@ const delegateInput = (profile: WorkflowProfile) =>
 				board: { type: "string" },
 				shape: { type: "string" },
 			},
+		},
+		node: {
+			type: "string",
+			optional: true,
+			description: "A node of your workflow to spawn the Worker straight into (background only): it is entered the moment its session lands. See the brian-worker-workflows skill.",
 		},
 		refs: {
 			type: "array",
@@ -375,6 +385,16 @@ export const createWorkersContext = (
 
 	/* ————— a Worker changing the context that runs it (ADR 2026-09-16) ————— */
 	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks });
+	/* ————— a Worker's workflow: nodes it owns, on its board (workflows design v3) ————— */
+	const workflows = workflowActions<WorkerRegion, WorkerCard>({
+		home: profile.state.contextId("workers"),
+		machine: profile.execution.machine(),
+		resolveModel: (route) => profile.models.resolve(route) ?? route,
+		roster,
+		asks,
+	});
+	/** The records as the page draws them: an unreadable one costs the workflows this draw, never the page. */
+	const workflowsOrNone = async (): Promise<readonly WorkflowRecord[]> => (await quietly(workflows.facts())) ?? [];
 	/* ————— monitors (docs/worker-monitors.md) ————— */
 
 	const monitorRunner = createMonitorRunner({
@@ -454,6 +474,7 @@ export const createWorkersContext = (
 			monitors: standingMonitors,
 			folders: await foldersOrNone(),
 			asks: open,
+			workflows: await workflowsOrNone(),
 		};
 	};
 	/** Every draw of the region carries the pairing facts and the monitors. */
@@ -515,7 +536,7 @@ export const createWorkersContext = (
 		await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
 		return record;
 	};
-	const guided = (agent: NonNullable<typeof baseMachine.agent>) => withGcloudAuth(withTendGuidance(withMonitorGuidance(withBoardGuidance(agent))));
+	const guided = (agent: NonNullable<typeof baseMachine.agent>) => withGcloudAuth(withTendGuidance(withWorkflowGuidance(withMonitorGuidance(withBoardGuidance(agent)))));
 	const machine = !baseMachine.agent ? baseMachine : baseMachine.transport === "local"
 		? local({ terminal: baseMachine.terminal, agent: guided(baseMachine.agent) })
 		: ssh({ host: baseMachine.host, terminal: baseMachine.terminal, agent: guided(baseMachine.agent) });
@@ -552,6 +573,10 @@ export const createWorkersContext = (
 					return { slot: accepted.slot };
 				}));
 				const projection = await workerController.reconcile(tend, ctx);
+				/* The kit's traversal lines and the Workers that landed in a
+				   node this tick: neither fails the loop. */
+				await quietly(workflows.settleInbox(tend, inbox));
+				await quietly(roster.entries().then((entries) => workflows.land(tend, ctx, entries)));
 				/* The sweep never fails the loop either: a record that will not
 				   read is swept on the tick it reads again. */
 				await quietly(sweep());
@@ -579,6 +604,7 @@ export const createWorkersContext = (
 				await tend.sessions.draw(session.id, workerCard(worker));
 				/* A plain card again: the next tick wears its monitors afresh. */
 				wornChips.delete(session.id);
+				await quietly(roster.entries().then((entries) => workflows.land(tend, ctx, entries)));
 				await publish(tend, ctx, projection);
 			},
 		},
@@ -590,8 +616,9 @@ export const createWorkersContext = (
 		sessionLifecycle: {
 			remove: async (tend, event, ctx) => {
 				/* An archived Worker's monitors go with it, best-effort, before
-				   the clone is reclaimed. */
+				   the clone is reclaimed — and its workflow, nodes and all. */
 				await quietly(monitorActions.dismissed(event.session.id));
+				await quietly(workflows.remove(event.session.id));
 				return workerController.remove(tend, event, ctx);
 			},
 			restore: (tend, session) => workerController.restore(tend, session),
@@ -629,11 +656,12 @@ export const createWorkersContext = (
 				primary: true,
 				/* Served to every context's agents: the PR lanes hand tasks off here. */
 				access: "all",
-				run: (
+				run: async (
 					tend: Tend<WorkerRegion, WorkerCard>,
 					input: InferActionInput<ReturnType<typeof delegateInput>>,
 					ctx: ActionProps,
 				) => {
+					const sent = await workflows.delegating(tend, ctx, { role: input.role, ...opt("node", input.node) });
 					return workerController.enqueue(tend, ctx, {
 						role: input.role,
 						goal: input.goal,
@@ -644,6 +672,7 @@ export const createWorkersContext = (
 						...opt("interactive", input.interactive),
 						...opt("link", input.link),
 						...opt("refs", input.refs),
+						...opt("node", sent.node),
 					});
 				},
 			},
@@ -812,7 +841,9 @@ export const createWorkersContext = (
 					input: InferActionInput<typeof archiveInput>,
 					ctx: ActionProps,
 				) => {
-					const result = await workerController.archive(tend, ctx, input, originOf(ctx.caller));
+					/* A Worker standing in a node comes home first, then the
+					   ordinary archive, so this context's lifecycle hook fires. */
+					const result = (await workflows.dismissStanding(tend, ctx, input)) ?? (await workerController.archive(tend, ctx, input, originOf(ctx.caller)));
 					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
 					return result;
 				},
@@ -931,6 +962,48 @@ export const createWorkersContext = (
 			landReplacement: {
 				...replacement.landReplacement,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: LandReplacementInput, ctx: ActionProps) => replacement.landReplacement.run(tend, input as never, ctx),
+			},
+
+			/* ————— a Worker's workflow: nodes it owns, moved through on its board (brian-worker-workflows) ————— */
+			define: {
+				...workflows.define,
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: DefineInput, ctx: ActionProps) => {
+					const defined = await workflows.define.run(tend, input as never, ctx);
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return defined;
+				},
+			},
+			lock: {
+				...workflows.lock,
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: Record<string, never>, ctx: ActionProps) => {
+					const locked = await workflows.lock.run(tend, input as never, ctx);
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return locked;
+				},
+			},
+			enter: {
+				...workflows.enter,
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: EnterInput, ctx: ActionProps) => {
+					const answered = await workflows.enter.run(tend, input as never, ctx);
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return answered;
+				},
+			},
+			promote: {
+				...workflows.promote,
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: PromoteInput, ctx: ActionProps) => {
+					const staged = await workflows.promote.run(tend, input as never, ctx);
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return staged;
+				},
+			},
+			landPromotion: {
+				...workflows.landPromotion,
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: LandPromotionInput, ctx: ActionProps) => {
+					const landed = await workflows.landPromotion.run(tend, input as never, ctx);
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return landed;
+				},
 			},
 
 			/* ————— monitors: a Worker's own watchers (docs/worker-monitors.md) ————— */

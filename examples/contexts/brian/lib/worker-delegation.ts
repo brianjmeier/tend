@@ -161,6 +161,8 @@ export type DelegateWorkerInput = {
 	/** What the Worker is on — the ticket it builds — worn from spawn as the
 	 *  session's refs; rides the durable launch like the link. At most eight. */
 	refs?: WorkerLaunchRef[];
+	/** The workflow node the landed session is entered into; rides the durable launch like the link. */
+	node?: string;
 };
 
 /**
@@ -1392,6 +1394,7 @@ export const createWorkerDelegation = ({
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
 			...(input.link === undefined ? {} : { link: validLink(input.link) }),
 			...(input.refs === undefined || input.refs.length === 0 ? {} : { refs: validRefs(input.refs) }),
+			...(input.node === undefined ? {} : { node: boundedText(input.node, "worker node", 40) }),
 		};
 		// This atomic write is the acknowledgement boundary. No clone, remote
 		// command, or session process is touched before the recipe is durable.
