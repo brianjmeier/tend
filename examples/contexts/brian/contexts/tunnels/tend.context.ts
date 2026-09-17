@@ -1,17 +1,23 @@
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { defineContext, local, type ActionProps, type InferActionInput, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
-import { createTunnelsController, DEFAULT_MAILBOX, DEFAULT_REMOTE_HOST, PORT_MAX, PORT_MIN, tunnelPort, type TunnelsDraw } from "./controller";
+import { createTunnelsController, DEFAULT_MAILBOX, DEFAULT_REMOTE_HOST, PORT_MAX, PORT_MIN, sshUserOf, tunnelPort, type TunnelsDraw } from "./controller";
 import { createManagedCommandRunner } from "./lib/managed-command";
 
 /* The tunnel script only runs on this Mac: it holds the IAP ssh -L processes
  * whose local ends Brian opens in a browser. */
+const remoteHost = process.env.TEND_TUNNELS_REMOTE_HOST ?? DEFAULT_REMOTE_HOST;
+const sshConfig = (): string => {
+	try { return readFileSync(join(homedir(), ".ssh", "config"), "utf8"); } catch { return ""; }
+};
 const controller = createTunnelsController({
 	script: process.env.TEND_TUNNEL_SCRIPT ?? join(homedir(), ".local", "bin", "tunnel"),
-	remoteHost: process.env.TEND_TUNNELS_REMOTE_HOST ?? DEFAULT_REMOTE_HOST,
+	remoteHost,
+	remoteUser: process.env.TEND_TUNNELS_REMOTE_USER ?? process.env.WORK_USER ?? sshUserOf(sshConfig(), remoteHost),
 	mailbox: DEFAULT_MAILBOX,
 });
 
@@ -22,7 +28,7 @@ const portInput = {
 export default defineContext<TunnelsDraw>({
 	id: "tunnels",
 	title: "Tunnels",
-	icon: "external",
+	icon: "cable",
 	machine: local({ terminal: zellij() }),
 	/* Serve the devbox mailbox, then draw what `tunnel ls` reports. */
 	loop: { every: "60s", run: async (tend) => { await tend.draw(await controller.reconcile(createManagedCommandRunner(tend))); } },

@@ -32,8 +32,37 @@ export type TunnelsControllerOptions = {
 	readonly remoteHost: string;
 	/** The mailbox path on the devbox, relative to its HOME. */
 	readonly mailbox: string;
+	/** The ssh user on the devbox — the tunnel script's WORK_USER; absent, the daemon's environment must carry it. */
+	readonly remoteUser?: string;
 	readonly env?: Readonly<Record<string, string | undefined>>;
 	readonly now?: () => Date;
+};
+
+/** The daemon runs under launchd, not a shell, so the script's two required
+ *  variables ride the argv: `env WORK_HOST=… WORK_USER=… tunnel …`. */
+export const scriptEnvironment = (options: Pick<TunnelsControllerOptions, "remoteHost" | "remoteUser" | "env">): Readonly<Record<string, string>> => {
+	const env = options.env ?? process.env;
+	const host = options.remoteHost || env.WORK_HOST || "";
+	const user = options.remoteUser || env.WORK_USER || "";
+	return { ...(host.length === 0 ? {} : { WORK_HOST: host }), ...(user.length === 0 ? {} : { WORK_USER: user }) };
+};
+
+export const withScriptEnvironment = (argv: readonly string[], environment: Readonly<Record<string, string>>): readonly string[] => {
+	const pairs = Object.entries(environment).map(([name, value]) => `${name}=${value}`);
+	return pairs.length === 0 ? argv : ["env", ...pairs, ...argv];
+};
+
+/** The ssh user `~/.ssh/config` names for a host alias, if any. */
+export const sshUserOf = (config: string, host: string): string | undefined => {
+	let inside = false;
+	for (const raw of config.split("\n")) {
+		const line = raw.trim();
+		const match = /^Host\s+(.+)$/i.exec(line);
+		if (match !== null) { inside = match[1]!.split(/\s+/).includes(host); continue; }
+		const user = /^User\s+(\S+)$/i.exec(line);
+		if (inside && user !== null) return user[1];
+	}
+	return undefined;
 };
 
 export const PORT_MIN = 1024;
@@ -110,17 +139,18 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 	let remoteRetryAt: Date | undefined;
 	let remoteMessage = "";
 
+	const environment = scriptEnvironment(options);
 	const requireEnvironment = (): void => {
-		const env = options.env ?? process.env;
-		const missing = ["WORK_HOST", "WORK_USER"].filter((name) => (env[name] ?? "").length === 0);
+		const missing = ["WORK_HOST", "WORK_USER"].filter((name) => !(name in environment));
 		if (missing.length > 0) {
-			throw new Error(`${missing.join(" and ")} must be set in the Tend daemon's environment for the tunnel script.`);
+			throw new Error(`${missing.join(" and ")} must be known for the tunnel script: set remoteHost/remoteUser on the tunnels context, or the Tend daemon's environment.`);
 		}
 	};
+	const script = (argv: readonly string[]): readonly string[] => withScriptEnvironment(argv, environment);
 
 	const open = async (runner: ManagedCommandRunner, port: number): Promise<TunnelOpened> => {
-		const argv = openArgv(options.script, port);
 		requireEnvironment();
+		const argv = script(openArgv(options.script, port));
 		const result = await runner.run(argv, runOptions(OPEN_TIMEOUT_MS, "tunnels-open"));
 		const detail = `${result.stdout}${result.stderr}`.trim();
 		if (result.exitCode !== 0 || !/\bup \(PID \d+\)/.test(result.stdout)) {
@@ -130,7 +160,7 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 	};
 
 	const close = async (runner: ManagedCommandRunner, port: number): Promise<{ port: number; detail: string }> => {
-		const argv = closeArgv(options.script, port);
+		const argv = script(closeArgv(options.script, port));
 		const result = await runner.run(argv, runOptions(STOP_TIMEOUT_MS, "tunnels-close"));
 		const detail = `${result.stdout}${result.stderr}`.trim();
 		/* `tunnel stop` exits 1 for a port with no tunnel; that is the state asked for. */
@@ -141,7 +171,8 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 	};
 
 	const list = async (runner: ManagedCommandRunner): Promise<Tunnel[]> => {
-		const result = await runner.run(listArgv(options.script), runOptions(LIST_TIMEOUT_MS, "tunnels-list"));
+		requireEnvironment();
+		const result = await runner.run(script(listArgv(options.script)), runOptions(LIST_TIMEOUT_MS, "tunnels-list"));
 		if (result.exitCode !== 0) throw new Error(`tunnel ls exited with status ${result.exitCode}. ${result.stderr.trim().slice(0, 2_000)}`.trim());
 		return parseTunnelList(result.stdout);
 	};

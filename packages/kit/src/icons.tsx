@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
   BellOff,
   Bot,
+  Cable,
   Brain,
   Check,
   ChevronDown,
@@ -106,6 +107,8 @@ export const ICONS = {
   eye: Eye,
   merge: GitMerge,
   bell_off: BellOff,
+  /* A forward between two machines: a wire with two ends. */
+  cable: Cable,
 } as const
 
 /** The vocabulary a context declares from (ledger 177): the wire's list,
