@@ -1,8 +1,8 @@
 import { defineContext, local, ssh, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
 
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkersDraw, type WorkersProjection, type WorkspaceChoice } from "./controller";
-import { babysittingOf } from "./prs/babysit";
-import { settingsOf as prsSettingsOf } from "./prs/settings";
+import { babysittingOf } from "./lib/prs-babysit";
+import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
 import { isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
 import { launchRequested } from "./lib/delegate-requests";
 import { requests } from "./lib/requests";

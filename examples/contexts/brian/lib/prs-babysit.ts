@@ -1,10 +1,10 @@
-// babysit.ts — a Worker that opened the PR hands its session to the PRs context: a `babysit` request in PRs' inbox (lib/requests), never an agent's to see. Imports lanes (Settings) and Tend's lib.
+// prs-babysit.ts — a Worker that opened the PR hands its session to the PRs context: a `babysit` request in PRs' inbox (requests), never an agent's to see. Shared by Workers (the hand) and PRs (the catch).
 
-import { createPrBabysitting, type Advance, type Babysitter, type Handoff } from "./lib/pr-babysitting";
-import { createManagedCommandRunner, runChecked, type ManagedCommandHost } from "./lib/managed-command";
-import { requests } from "./lib/requests";
-import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./lib/worker-roster";
-import type { Settings } from "./lanes";
+import { createPrBabysitting, type Advance, type Babysitter, type Handoff } from "./pr-babysitting";
+import { createManagedCommandRunner, runChecked, type ManagedCommandHost } from "./managed-command";
+import { requests } from "./requests";
+import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./worker-roster";
+import type { Settings } from "./prs-settings";
 
 type Context = { sessions: readonly { id: string }[] };
 /** Who stands where: this context's id, and the PRs context's — the inbox the handoff goes to. */

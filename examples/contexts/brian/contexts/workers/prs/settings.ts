@@ -1,1 +1,0 @@
-../../prs/settings.ts

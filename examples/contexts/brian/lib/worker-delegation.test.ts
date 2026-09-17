@@ -198,6 +198,7 @@ test("the projection marks a retired Worker's clone as in use while another cont
 	const { clones } = await delegation.clones(tend, visible)
 	expect(clones.map((clone) => [clone.workerId, clone.status])).toEqual([["handed", "held"], ["old", "held"], ["twin", "preserved"], ["alone", "clean"]])
 	expect(clones[2]).toMatchObject({ fragment: "workspace not owned" })
+})
 
 test("onLanded is told once per fresh spawn, with the session and slot, once the roster holds the recipe and before delegate answers; a handler's failure is not the launch's; unsubscribing stops the telling", async () => {
 	let entries: any[] = []
