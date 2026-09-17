@@ -27,6 +27,7 @@ import {
 	sessionKey,
 	type SessionOpening,
 	StateDot,
+	Suggestion,
 	type DeskProps,
 	useCarry,
 	type CarryZone,
@@ -42,7 +43,8 @@ import { WorkerDesk, type DeskSession } from "./lib/worker-desk";
 import { workerIntakeProfile } from "./intake-profile";
 import { presentProfileWorkers, scopeProfileWorkers } from "./profile-visibility";
 
-import type { WorkerCard, WorkerSummary } from "./controller";
+import type { CloneInventoryRow, WorkerCard, WorkerSummary } from "./controller";
+import { workerTitle } from "./lib/worker-inbox";
 import type { WorkerRegion } from "./context";
 import { workersScreen } from "./view-model";
 import {
@@ -220,6 +222,65 @@ function NewWorker({
 	);
 }
 
+/* ————— the offer a done word raises (storage cleanup, 2026-09-17) ————— */
+
+/** How long the offer stands unattended: long enough to read a name and
+ *  decide, short enough that an ignored one is gone before the next. */
+const OFFER_TTL_MS = 12_000;
+/** The done words Brian let go of — by the x or by the clock — while they
+ *  still stood: once per word, so a declined offer does not come back on
+ *  the next draw or the next visit. A word that left the board is forgotten. */
+const declined = new Set<string>();
+type CleanupOffer = { readonly key: string; readonly sessionId: string; readonly name: string; readonly pr: number | null };
+
+/** The done words standing on the board right now, newest first, each
+ *  Worker named the way its row and its inbox ask name it. */
+const offersOf = (draw: WorkerRegion | null, sessions: ReadonlyMap<string, { readonly displayName: string }>): CleanupOffer[] => {
+	const hasDoneWordOnBoard = (worker: WorkerSummary): worker is WorkerSummary & { done: WorkerDone; sessionId: string } =>
+		worker.done !== undefined && worker.sessionId !== null && sessions.has(worker.sessionId);
+	return (draw?.workers ?? [])
+		.filter(hasDoneWordOnBoard)
+		.sort((left, right) => Date.parse(right.done.at) - Date.parse(left.done.at))
+		.map((worker) => ({ key: `${worker.slot}:${worker.done.at}`, sessionId: worker.sessionId, name: workerTitle(worker, sessions), pr: worker.done.pr }));
+};
+
+/** The one offer standing: the held one while its word still stands on the
+ *  board, else the newest word Brian has not let go of. */
+const nextOffer = (held: CleanupOffer | null, standing: readonly CleanupOffer[]): CleanupOffer | null => {
+	if (held !== null && standing.some((offer) => offer.key === held.key)) return held;
+	return standing.find((offer) => !declined.has(offer.key)) ?? null;
+};
+
+/**
+ * A Worker's own word that it is done raises the offer to clean it up:
+ * bottom-right, one press, gone by itself. Clean up is the context's verb
+ * — archive through the one lifecycle path, the clone going with the
+ * record — so the desk's ask and this offer are the same press. Mounted
+ * once, on the page; the desk carries the ask itself.
+ */
+function CleanupOffers({ draw, sessions, dispatch, onRefusal }: { readonly draw: WorkerRegion | null; readonly sessions: ReadonlyMap<string, { readonly displayName: string }>; readonly dispatch: RegionProps["dispatch"]; readonly onRefusal: (message: string) => void }) {
+	const standing = useMemo(() => offersOf(draw, sessions), [draw, sessions]);
+	const [offer, setOffer] = useState<CleanupOffer | null>(null);
+	useEffect(() => {
+		const keys = new Set(standing.map((each) => each.key));
+		declined.forEach((key) => { if (!keys.has(key)) declined.delete(key); });
+		setOffer((held) => nextOffer(held, standing));
+	}, [standing]);
+	if (offer === null) return null;
+	const letGo = () => {
+		declined.add(offer.key);
+		setOffer(null);
+	};
+	const cleanUp = () => {
+		void dispatch("cleanUp", { sessionId: offer.sessionId }).catch((error: unknown) => onRefusal(messageOf(error)));
+	};
+	return (
+		<Suggestion ttl={OFFER_TTL_MS} action={{ label: "Clean up", icon: "archive", onPress: cleanUp }} onDismiss={letGo}>
+			{offer.name} is done{offer.pr === null ? "" : ` · PR #${offer.pr}`}. Clean up its session and clone?
+		</Suggestion>
+	);
+}
+
 const toggled = (set: ReadonlySet<string>, key: string): ReadonlySet<string> => {
 	const next = new Set(set);
 	if (next.has(key)) next.delete(key);
@@ -247,7 +308,7 @@ export default function WorkersView({
 		setClearError(null);
 		const errors: string[] = [];
 		for (const slot of slots) {
-			try { await dispatch("dismiss", { slot }); }
+			try { await dispatch("archive", { slot }); }
 			catch (error) { errors.push(error instanceof Error ? error.message : String(error)); }
 		}
 		setClearError(errors.length ? errors.join("; ") : null);
@@ -257,7 +318,9 @@ export default function WorkersView({
 	   left without the archive hook, so the clone stayed with no verb to
 	   reach it — with an isolated clone still recorded. */
 	const isDepartedWithClone = (worker: WorkerSummary): boolean => worker.state === "departed" && worker.workspace?.mode === "isolated";
-	const retainedClones = (draw?.workers ?? []).filter(worker => (worker.state === "archived" && worker.cloneRetention !== undefined) || isDepartedWithClone(worker));
+	/* A clone a session still works in — the PRs babysitter after a handoff — is nobody's to reclaim or delete, so it is not listed as kept. */
+	const isKept = (worker: WorkerSummary): boolean => worker.cloneInUse !== true && ((worker.state === "archived" && worker.cloneRetention !== undefined) || isDepartedWithClone(worker));
+	const retainedClones = (draw?.workers ?? []).filter(isKept);
 	const retainedAt = (worker: WorkerSummary): string => worker.cloneRetention?.at ?? worker.createdAt ?? "";
 	/* Why each clone is retained, asked of the controller (WK-03): the
 	   roster's `cloneRetention` records the refusal at archive time, and a
@@ -266,7 +329,7 @@ export default function WorkersView({
 	   inspects them anew and never deletes; a `clean` verdict is the one word
 	   Reclaim acts on, anything else (or no answer yet) keeps the clone under
 	   Delete with its confirmation. Re-asked when the retained set changes. */
-	const [inventory, setInventory] = useState<ReadonlyMap<string, { readonly status: string; readonly why: CloneRetention }>>(new Map());
+	const [inventory, setInventory] = useState<ReadonlyMap<string, { readonly status: CloneInventoryRow["status"]; readonly why: CloneRetention }>>(new Map());
 	const retainedKey = retainedClones.map(worker => worker.slot).join("\n");
 	/* `dispatch` is a fresh closure per render (RegionView); the effect keys
 	   on the retained set alone and reads the current one. */
@@ -277,7 +340,7 @@ export default function WorkersView({
 		let stale = false;
 		void dispatchRef.current("clones", {}).then((result) => {
 			if (stale) return;
-			const clones = (result as { clones?: readonly { workerId: string; status: string; reason: string; fragment: string }[] }).clones ?? [];
+			const clones = (result as { clones?: readonly CloneInventoryRow[] }).clones ?? [];
 			setInventory(new Map(clones.map(clone => [clone.workerId, { status: clone.status, why: retentionOf(clone) }])));
 		}).catch(() => { if (!stale) setInventory(new Map()); });
 		return () => { stale = true; };
@@ -415,7 +478,7 @@ export default function WorkersView({
 	};
 	const byId = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
 	/* Archive a row (WK-01): a rostered Worker through its slot — the
-	   context's dismiss, which archives the session and reclaims the clone —
+	   context's archive, which archives the session and reclaims the clone —
 	   and a loose session, which the roster cannot name, through the shell's
 	   own Archive. The Idle plate's Archive all is the same over its rows. */
 	const isLoose = (row: WorkerRow): boolean => row.slot.startsWith("session:");
@@ -692,6 +755,7 @@ export default function WorkersView({
 
 	return (
 		<>
+			<CleanupOffers draw={draw} sessions={byId} dispatch={dispatch} onRefusal={setClearError} />
 			<RegionActions>
 				{failedSlots.length > 0 ? <Press kind="ghost" size="comfortable" icon="x" disabled={clearing} onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
 				{foldered ? (
@@ -782,10 +846,10 @@ export default function WorkersView({
 				</span>
 			)}
 			<NewWorker dispatch={dispatch} machine={machine} openRequest={openRequest} onSent={(goal) => setStarting((held) => [...held, goal])} />
-			{/* A cleanup that could not finish: one banner row, Retry = dismiss
+			{/* A cleanup that could not finish: one banner row, Retry = archive
 			    the slot again (h8; ledger 139 a). */}
 			{screen.failures.map((failure) => (
-				<Banner key={failure.slot} tone="lost" onRetry={() => void dispatch("dismiss", { slot: failure.slot }).catch(() => {})}>
+				<Banner key={failure.slot} tone="lost" onRetry={() => void dispatch("archive", { slot: failure.slot }).catch(() => {})}>
 					{failure.label} · {failure.message}
 				</Banner>
 			))}
@@ -988,10 +1052,10 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 
 /**
  * The ask a done Worker makes of Brian (docs/pairing-on-workers.md): its
- * summary, then his choices. Dismiss ends the session and reclaims its clone
- * and its children's; with a PR, Babysit keeps this very session on the PR —
- * compacted, moved into Pull Requests, watching. A fresh session on the PR is
- * the PRs page's own press: dismiss here, Fix there.
+ * summary, then his choices. Clean up ends the session and deletes its clone
+ * and its children's, local work included; with a PR, Babysit keeps this very
+ * session on the PR — compacted, moved into Pull Requests, watching. A fresh
+ * session on the PR is the PRs page's own press: clean up here, Fix there.
  */
 function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; readonly done: WorkerDone; readonly dispatch: DeskProps<WorkerRegion, WorkerCard>["dispatch"] }) {
 	const [busy, setBusy] = useState<string | null>(null);
@@ -1014,8 +1078,8 @@ function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; re
 				{done.pr === null ? null : (
 					<Press kind="primary" size="comfortable" icon="eye" busy={busy === "babysit"} disabled={busy !== null} onClick={() => void press("babysit", "babysit", { pr: done.pr, sessionId })}>Babysit #{done.pr} here</Press>
 				)}
-				<Press kind="ghost" size="comfortable" icon="archive" busy={busy === "dismiss"} disabled={busy !== null} onClick={() => void press("dismiss", "dismiss", { sessionId })}>Dismiss</Press>
-				<span className="text-note text-muted">{done.pr === null ? "Dismiss ends the session and reclaims its clone, its subworkers' too." : `Babysit keeps this session on #${done.pr}, compacted and moved into Pull Requests. For a fresh session on the PR, dismiss here and press Fix there.`}</span>
+				<Press kind="ghost" size="comfortable" icon="archive" busy={busy === "cleanUp"} disabled={busy !== null} onClick={() => void press("cleanUp", "cleanUp", { sessionId })}>Clean up</Press>
+				<span className="text-note text-muted">{done.pr === null ? "Clean up ends the session and deletes its clone, its subworkers' too." : `Babysit keeps this session on #${done.pr}, compacted and moved into Pull Requests. Clean up ends it and deletes its clone; for a fresh session on the PR, clean up here and press Fix there.`}</span>
 			</div>
 			{refusal === null ? null : <span role="alert" className="text-note text-red">{refusal}</span>}
 		</div>

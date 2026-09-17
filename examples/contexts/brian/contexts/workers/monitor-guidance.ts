@@ -81,7 +81,7 @@ the status differs from the previous run; \`"alert"\` sends one on every alert;
 
 A monitor that errors three runs in a row is paused, and you get one message
 saying why; fix it (remove and add again) or enable it again. Your monitors are
-deleted when you are dismissed. Remove a monitor as soon as you no longer need
+deleted when you are archived. Remove a monitor as soon as you no longer need
 it.
 `;
 

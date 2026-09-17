@@ -196,7 +196,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
       stop: (session) => current().tend.sessions.archive(session.id),
       retire: async (session) => {
         const { tend, ctx } = current()
-        await delegation.dismiss(tend, workerContext(ctx), { sessionId: session.id })
+        await delegation.archive(tend, workerContext(ctx), { sessionId: session.id })
       },
     },
     reports: { take: async (session) => mailbox.get(session.id)?.shift() ?? builders.take(session) },

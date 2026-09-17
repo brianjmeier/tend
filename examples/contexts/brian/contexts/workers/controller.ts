@@ -22,6 +22,7 @@ import {
 } from "./lib/worker-roster";
 
 export type {
+	CloneInventoryRow,
 	DelegateWorkerInput,
 	WorkerCard,
 	WorkerContext,

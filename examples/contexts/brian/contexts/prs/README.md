@@ -103,7 +103,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   - **nudge**: caught up · mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
-  - **cleanup**: merged with a session → retire it.
+  - **cleanup**: merged with a session → retire it: the worker is cleaned up — archived, and its clone deleted, local work included; the work is on GitHub. The loop also sweeps every clone a retired worker of this context left behind, on each tick, so none waits for a person.
 
   **Review claims** (the protocol agreed with Alan, 2026-09-14): an agent
   about to review a PR leaves an issue comment carrying a marker; a claim

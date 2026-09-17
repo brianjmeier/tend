@@ -70,7 +70,7 @@ export type RosterEntry = {
 	/** Present from durable acceptance until a session is adopted. */
 	launch?: WorkerLaunch;
 	/** A terminal startup failure. The launch recipe remains for audit and
-	 * explicit dismissal, but reconciliation will not retry it. */
+	 * explicit archive, but reconciliation will not retry it. */
 	launchFailure?: { at: string; message: string };
 	/** The terminal failure envelope reached the supervisor's mailbox. */
 	launchFailureMailedAt?: string;
@@ -110,6 +110,10 @@ export type RosterEntry = {
 	/** Session removed, but its clone is retained until safe cleanup succeeds:
 	 *  the controller's sentence, and since R7 the fragment a row prints. */
 	cloneRetention?: { at: string; reason: string; fragment?: string };
+	/** Clean up said so: when this record is removed, its clone goes with it,
+	 *  local work included — unless a session still works in it. Written
+	 *  before the archive, so the hook that removes the record reads it. */
+	discardClone?: boolean;
 	/** The Worker's own word that its work is finished — on GitHub as `pr`
 	 *  when there is one — and that what becomes of it is Brian's call. */
 	done?: { at: string; summary: string; pr: number | null };
@@ -306,7 +310,7 @@ const RETIRED_FIELDS = [
 	"wakeFailedAt",
 ] as const;
 const COUNT_FIELDS = ["restNotifiedRevision"] as const;
-const FLAG_FIELDS = ["completionReported", "departed", "archived"] as const;
+const FLAG_FIELDS = ["completionReported", "departed", "archived", "discardClone"] as const;
 const NESTED_FIELDS = [
 	"workspace",
 	"launch",

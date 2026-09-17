@@ -159,6 +159,8 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "DefaultConversationActivity",
     "DefaultConversationInitialLoading",
     "DefaultConversationWidget",
+    "readWidgetHeading",
+    "readWidgetLine",
     "DefaultConversationToolBody",
     "Confirm",
     "EmptyState",

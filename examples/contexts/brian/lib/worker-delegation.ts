@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 
 import { workerInboxRows, type WorkerInboxRow } from "./worker-inbox";
 import type { Card } from "./card";
-import { CLONE_RETENTION, couldNotVerify } from "./clone-retention";
+import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
 import { createPiNamer, lineOf, type ConversationNamer } from "./conversation-naming";
 import { omit } from "./decode";
 import { boundedDisplayName, identityFromDisplayName } from "./display-name";
@@ -28,7 +28,10 @@ import {
 import { parseModelRoute, validModelRoute } from "./model-route";
 import { workerBrief } from "./specialist-prompts";
 import {
+	cloneInUseOf,
 	createWorkerLifecycle,
+	isRetired,
+	supervisedDescendants,
 	type CleanupFailure,
 	type LifecycleSession,
 } from "./worker-lifecycle";
@@ -165,7 +168,7 @@ export type DelegateWorkerInput = {
  *
  * `returned` is a background Worker that reported and came naturally to rest:
  * still visible, still holding its card, mail, and outcome, waiting for an
- * explicit dismiss. `resting` is an ordinary frontline pause. `archived` is a
+ * explicit archive. `resting` is an ordinary frontline pause. `archived` is a
  * Worker whose cleanup completed and whose recipe the roster keeps for restore.
  */
 export type WorkerState =
@@ -194,6 +197,9 @@ export type WorkerSummary = {
 	cancelRequestedAt?: string;
 	mail?: MailSummary;
 	cloneRetention?: { at: string; reason: string; fragment?: string };
+	/** A retired Worker whose clone is still somebody's workspace (lifecycle
+	 *  `cloneInUseOf`): not retained, not reclaimable, not listed as kept. */
+	cloneInUse?: true;
 	done?: { at: string; summary: string; pr: number | null };
 };
 
@@ -234,6 +240,11 @@ export type WorkersProjection = {
 	 *  on every activation until the clone is really gone. */
 	cleanupFailures: CleanupFailure[];
 };
+
+/** One managed clone on disk, as the page asks about it: `clean` is the
+ *  one word Reclaim acts on; `held` says a session still works in it, so no
+ *  verb reaches it; `preserved` keeps it under Delete with its reason. */
+export type CloneInventoryRow = { workerId: string; status: "clean" | "preserved" | "missing" | "held"; reason: string; fragment: string; checkout?: string };
 
 /** The isolated managed root: one private shallow clone per worker slot. */
 const ISOLATED_NAMESPACE = "workers";
@@ -594,9 +605,12 @@ export const projectWorkers = (
 	entries: readonly RosterEntry[],
 	sessions: readonly WorkerSession[],
 	cleanupFailures: readonly CleanupFailure[] = [],
+	/** The checkouts other contexts' live sessions work in. */
+	held: ReadonlySet<string> = new Set(),
 ): WorkersProjection => {
 	const live = new Map(sessions.map((session) => [session.id, session]));
 	const bySession = bySessionId(entries);
+	const isInUse = cloneInUseOf(entries, held, new Set(live.keys()));
 	const workers = entries.map((entry): WorkerSummary => {
 		const session = entry.sessionId === undefined ? undefined : live.get(entry.sessionId);
 		const state: WorkerState =
@@ -611,7 +625,7 @@ export const projectWorkers = (
 							: !laneAtRest(session)
 								? "running"
 								: // A background Worker at rest has reported and settled; it
-									// stays visible with its card and mail until it is dismissed.
+									// stays visible with its card and mail until it is archived.
 									entry.role === "background"
 									? "returned"
 									: "resting";
@@ -639,6 +653,7 @@ export const projectWorkers = (
 			...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),
 			...(entry.outcome === undefined ? {} : { outcome: entry.outcome }),
 			...(entry.cloneRetention === undefined ? {} : { cloneRetention: entry.cloneRetention }),
+			...(isRetired(entry) && isInUse(entry) ? { cloneInUse: true as const } : {}),
 			...(entry.done === undefined ? {} : { done: entry.done }),
 		};
 	});
@@ -1217,6 +1232,7 @@ export const createWorkerDelegation = ({
 		ctx: WorkerContext,
 	): Promise<WorkersProjection> => {
 		await workspacesFor(tend, ISOLATED_NAMESPACE).pruneSpares?.(1);
+		const held = lifecycle.heldCheckouts();
 		await workspacesFor(tend, SHARED_NAMESPACE).pruneSpares?.(0);
 		const sessions: Seen = new Map(ctx.sessions.map((session) => [session.id, session]));
 		const repairedAtStart = await roster.mutate((current) => {
@@ -1235,6 +1251,7 @@ export const createWorkerDelegation = ({
 			namingFailure === undefined && namerFor === undefined ? entries : await roster.entries(),
 			ctx.sessions,
 			cleanupFailures,
+			await held,
 		);
 		const failures = [
 			...(namingFailure === undefined ? [] : [namingFailure]),
@@ -2016,11 +2033,11 @@ export const createWorkerDelegation = ({
 
 	/**
 	 * The approved end of a background goal: report, natural rest, explicit
-	 * dismiss. Dismiss archives through the one public verb, so the hook does
+	 * archive. Archive runs through the one public verb, so the hook does
 	 * safe cleanup, retaining the clone and its reason when local work or a
 	 * filesystem failure prevents reclamation.
 	 */
-	const dismiss = async (
+	const archive = async (
 		tend: WorkerTend,
 		ctx: WorkerContext,
 		input: { workerId?: string; sessionId?: string; slot?: string },
@@ -2036,7 +2053,7 @@ export const createWorkerDelegation = ({
 			input = entry.sessionId ? { sessionId: entry.sessionId } : { slot: entry.slot };
 		}
 		if ((input.sessionId === undefined) === (input.slot === undefined)) {
-			throw new Error("Dismiss one Worker: name either its session id or its slot.");
+			throw new Error("Archive one Worker: name either its session id or its slot.");
 		}
 		const projection = await projectionFor(tend, ctx, standing);
 		const worker = projection.workers.find(
@@ -2047,7 +2064,7 @@ export const createWorkerDelegation = ({
 					: candidate.sessionId === input.sessionId),
 		);
 		if (worker === undefined) {
-			throw new Error("That session is not a Worker this context can dismiss.");
+			throw new Error("That session is not a Worker this context can archive.");
 		}
 		if (requestedBy.kind === "session" && input.sessionId === undefined && !(worker.state === "failed" && worker.sessionId === null)) {
 			throw new Error("A Worker supervisor must name its child's session id unless the launch failed before creating a session.");
@@ -2056,11 +2073,11 @@ export const createWorkerDelegation = ({
 			requestedBy.kind === "session" &&
 			(worker.role !== "background" || worker.supervisor !== requestedBy.sessionId)
 		) {
-			throw new Error("A Worker supervisor can dismiss only its own direct background child.");
+			throw new Error("A Worker supervisor can archive only its own direct background child.");
 		}
 		if (requestedBy.kind === "session" && worker.state !== "returned" && !(worker.state === "failed" && worker.sessionId === null)) {
 			throw new Error(
-				`A Worker supervisor can dismiss its child only after it has returned; this Worker is ${worker.state}.`,
+				`A Worker supervisor can archive its child only after it has returned; this Worker is ${worker.state}.`,
 			);
 		}
 		if (worker.sessionId === null) {
@@ -2076,7 +2093,7 @@ export const createWorkerDelegation = ({
 	/**
 	 * The Worker's own word that its work is finished. Only the session itself
 	 * may say so; the word stands — replaced by a later one — until Brian
-	 * dismisses the Worker, hands its PR to the PRs context, or the record
+	 * cleans the Worker up, hands its PR to the PRs context, or the record
 	 * leaves. Nothing here ends the session: that is his call, made on the page.
 	 */
 	const done = async (
@@ -2098,8 +2115,8 @@ export const createWorkerDelegation = ({
 			recorded: true,
 			pr,
 			message: pr === null
-				? "Recorded. End your turn and wait: Brian decides whether this session is dismissed or kept."
-				: `Recorded. End your turn and wait: Brian decides whether this session is dismissed, kept to babysit PR #${pr}, or replaced by a fresh one on the PR.`,
+				? "Recorded. End your turn and wait: Brian decides whether this session is cleaned up or kept."
+				: `Recorded. End your turn and wait: Brian decides whether this session is cleaned up, kept to babysit PR #${pr}, or replaced by a fresh one on the PR.`,
 		};
 	};
 
@@ -2139,7 +2156,7 @@ export const createWorkerDelegation = ({
 				continue;
 			}
 			try {
-				await dismiss(tend, ctx, worker.sessionId === null ? { slot: worker.slot } : { sessionId: worker.sessionId }, requestedBy, projection);
+				await archive(tend, ctx, worker.sessionId === null ? { slot: worker.slot } : { sessionId: worker.sessionId }, requestedBy, projection);
 				cleared.push(worker.slot);
 			} catch (error) {
 				failures.push({ workerId: worker.slot, message: messageOf(error) });
@@ -2188,33 +2205,65 @@ export const createWorkerDelegation = ({
 		};
 	};
 
-	const clones = async (tend: WorkerTend, ctx: WorkerContext) => {
+	const clones = async (tend: WorkerTend, ctx: WorkerContext): Promise<{ clones: CloneInventoryRow[] }> => {
 		const entries = await roster.entries();
-		const heldCheckouts = heldElsewhere === undefined ? new Set<string>() : await heldElsewhere();
+		const isInUse = cloneInUseOf(entries, await lifecycle.heldCheckouts(), new Set(ctx.sessions.map((session) => session.id)));
 		const workspaces = workspacesFor(tend, ISOLATED_NAMESPACE);
-		const inventory = [];
-		for (const slot of await workspaces.list()) {
+		const inventoried = async (slot: string): Promise<CloneInventoryRow> => {
 			const entry = entries.find((candidate) => candidate.slot === slot);
-			const retired = (entry?.archived === true || entry?.departed === true) && entry.workspace?.mode === "isolated" && !ctx.sessions.some((session) => session.id === entry.sessionId);
-			const checkout = entry?.workspace !== undefined && "cwd" in entry.workspace ? entry.workspace.cwd : undefined;
-			if (checkout !== undefined && heldCheckouts.has(checkout)) {
-				inventory.push({ workerId: slot, status: "preserved", reason: CLONE_RETENTION.heldElsewhere.sentence, fragment: CLONE_RETENTION.heldElsewhere.fragment, checkout });
-				continue;
-			}
-			if (!retired) {
-				inventory.push({ workerId: slot, status: "preserved", reason: CLONE_RETENTION.notOwned.sentence, fragment: CLONE_RETENTION.notOwned.fragment, ...(entry?.workspace && "cwd" in entry.workspace ? { checkout: entry.workspace.cwd } : {}) });
-				continue;
-			}
+			const checkout = entry?.workspace !== undefined && "cwd" in entry.workspace ? { checkout: entry.workspace.cwd } : {};
+			const said = (status: CloneInventoryRow["status"], why: CloneRetention): CloneInventoryRow => ({ workerId: slot, status, reason: why.sentence, fragment: why.fragment, ...checkout });
+			if (entry === undefined || !isRetired(entry) || entry.workspace?.mode !== "isolated") return said("preserved", CLONE_RETENTION.notOwned);
+			if (isInUse(entry)) return said("held", CLONE_RETENTION.heldElsewhere);
 			try {
 				if (!workspaces.inspectCleanup) throw new Error("Clone inspection is unavailable.");
-				inventory.push({ workerId: slot, ...await workspaces.inspectCleanup(slot) });
+				return { workerId: slot, ...(await workspaces.inspectCleanup(slot)) };
 			} catch (error) {
-				const why = couldNotVerify(messageOf(error));
-				inventory.push({ workerId: slot, status: "preserved", reason: why.sentence, fragment: why.fragment });
+				return said("preserved", couldNotVerify(messageOf(error)));
 			}
-		}
+		};
+		const inventory: CloneInventoryRow[] = [];
+		for (const slot of await workspaces.list()) inventory.push(await inventoried(slot));
 		return { clones: inventory };
 	};
+
+	/**
+	 * Brian's press on a Worker's done word — and the PRs lane's retire: the
+	 * Worker and the background subworkers its archive takes along are marked
+	 * `discardClone`, and the archive runs through the one lifecycle path,
+	 * whose hook then takes each clone with its record, local work included —
+	 * the work is on GitHub or nowhere it needs to be, as the Worker said. A
+	 * clone another session still works in stays with that session, and the
+	 * answer says so.
+	 */
+	const cleanUp = async (
+		tend: WorkerTend,
+		ctx: WorkerContext,
+		input: { sessionId: string },
+	): Promise<{ slot: string; removed: string[]; retained: Array<{ workerId: string; reason: string }> }> => {
+		const projection = await reconcile(tend, ctx);
+		const entries = await roster.entries();
+		const worker = entries.find((entry) => entry.sessionId === input.sessionId && entry.archived !== true);
+		if (worker === undefined) throw new Error("That session is not a Worker this context can clean up.");
+		const tree = new Set([worker, ...supervisedDescendants(entries, input.sessionId, ctx.sessions)].map((entry) => entry.slot));
+		await roster.mutate((current) => ({
+			entries: current.map((entry) => (tree.has(entry.slot) ? { ...entry, discardClone: true as const } : entry)),
+			result: undefined,
+		}));
+		await archive(tend, ctx, { sessionId: input.sessionId }, { kind: "user" }, projection);
+		const after = (await roster.entries()).filter((entry) => tree.has(entry.slot));
+		return {
+			slot: worker.slot,
+			removed: after.filter((entry) => entry.cloneRetention === undefined).map((entry) => entry.slot),
+			retained: after.flatMap((entry) => (entry.cloneRetention === undefined ? [] : [{ workerId: entry.slot, reason: entry.cloneRetention.reason }])),
+		};
+	};
+
+	/** Every clone an archived Worker of this roster still holds goes, local
+	 *  work and all: the sweep a context whose work is all on its source (the
+	 *  PRs lanes) runs, so a clone a Stop or a kill kept never waits for a fold. */
+	const discardRetired = (tend: WorkerTend, ctx: WorkerContext) =>
+		lifecycle.cleanupClones(tend, ctx.sessions, undefined, { discardLocalWork: true });
 
 	return {
 		delegate,
@@ -2227,9 +2276,11 @@ export const createWorkerDelegation = ({
 		wait,
 		retry,
 		reconcile,
-		dismiss,
+		archive,
 		done,
 		clearSettled,
+		cleanUp,
+		discardRetired,
 		clones,
 		deleteClone: (tend: WorkerTend, ctx: WorkerContext, workerId: string) => lifecycle.deleteClone(tend, ctx.sessions, workerId),
 		cleanupClones: (tend: WorkerTend, ctx: WorkerContext, workerIds?: readonly string[]) => lifecycle.cleanupClones(tend, ctx.sessions, workerIds),

@@ -507,7 +507,8 @@ describe("drafting the base of a stack", () => {
 		const press = within(offer).getByRole("button", { name: "Draft all" });
 		expect(press.querySelector("svg")).not.toBeNull();
 		fireEvent.click(press);
-		expect(view.queryByRole("status")).toBeNull();
+		/* The press runs at once; the card slides out behind it. */
+		await waitFor(() => expect(view.queryByRole("status")).toBeNull());
 		await waitFor(() => expect(calls).toEqual([
 			{ action: "set-draft", input: { pr: 3394, draft: true } },
 			{ action: "set-draft", input: { pr: 3402, draft: true } },
