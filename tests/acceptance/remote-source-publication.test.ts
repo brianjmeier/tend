@@ -43,7 +43,7 @@ const paths=${JSON.stringify(paths)},runtime=createDaemonRuntime();
 const writer=await openStateWriter({ scope: runtime.scope("writer"),stateDirectory:paths.state});
 const sessions=createSessionHost({scope:runtime.scope("sessions"),writer,socketPath:paths.socket});
 const merger=createSnapshotMerger({local:writer});runtime.own(()=>merger.stop(),"merger");
-const authority=await openSourcePublicationAuthority({runtime,stateDirectory:paths.state,machineId:"local"});
+const authority=await openSourcePublicationAuthority({runtime,stateDirectory:paths.state,machineId:"local",limits:{grants:Number(process.env.TEND_TEST_PUBLICATION_GRANTS??12)}});
 const client=createDaemonChannelClient({socketPath:paths.remoteSocket,machineId:${JSON.stringify(peer)},requestTimeoutMs:5000,fetch:async(url,init)=>{
 const response=await fetch(url,init);
 if(String(url).endsWith("/source-publications.settle")&&existsSync(paths.loseAck)){await response.arrayBuffer();await unlink(paths.loseAck);await writeFile(paths.lostAck,"settled");throw new Error("injected lost settlement acknowledgement")}
@@ -94,7 +94,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
       const exited = await Promise.race([child.exited, Bun.sleep(8000).then(() => undefined)])
       if (exited === undefined) { child.kill("SIGKILL"); await child.exited }
       owned.delete(processOwner); await output; const stderr = await errors
-      if (exited !== 0) throw new Error(`${argv[0]!.split("/").at(-1)} exited ${String(exited)} (${child.signalCode ?? "no signal"}) on stop:\n${stderr.slice(-2000)}`)
+      if (exited !== 0) throw new Error(`${argv[0]!.split("/").at(-1)} exited ${String(exited)} (${child.signalCode ?? "no signal"}) on stop:\n${stderr.slice(-4000)}`)
     } }
     owned.add(processOwner)
     /* The mac fixture reconciles and polls the devbox once before it serves,
@@ -240,7 +240,14 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     }
     expect(historicalRefusal.status, historicalRefusal.text).toBe(400)
     expect(historicalRefusal.value).toEqual(refusal.value)
-    const generationCount = Number(process.env.TEND_TEST_PUBLICATION_GENERATIONS ?? 260)
+    /* Every generation is a real activation on the sidecar — a context build,
+       about two seconds — so the round trip crosses the authority's grant
+       limit at a small limit by default (12 grants, 16 generations, ~80 s).
+       The 256-grant inventory itself is proven in
+       remote-source-publication-authority.test.ts; the full-size proof is
+       TEND_TEST_PUBLICATION_GRANTS=256 TEND_TEST_PUBLICATION_GENERATIONS=260
+       and takes about eleven minutes. */
+    const generationCount = Number(process.env.TEND_TEST_PUBLICATION_GENERATIONS ?? 16)
     let liveSession: Awaited<ReturnType<typeof rpc>> | undefined, archivedSession: Awaited<ReturnType<typeof rpc>> | undefined
     let activations = 0, generations: Awaited<ReturnType<typeof rpc>> | undefined
     for (let startOrdinal = 1; startOrdinal <= generationCount; startOrdinal += 10) {
@@ -286,7 +293,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
     if (errors.length) throw new AggregateError(errors, "Owned daemon cleanup failed.")
   }
-}, 600_000)
+}, 900_000)
 
 test("two authority-owner processes stress 300 storage transitions", async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), "tend-authority-generations-"))
