@@ -118,6 +118,10 @@ const contextName = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 const transferDigestValue = /^[0-9a-f]{64}$/
 const maximumFiles = 4_096
 const maximumBytes = 64 * 1024 * 1024
+/* The manifest carries the owner's reading of the source: one path (≤ 512
+   bytes), one digest and one length per transferred file, so its bound is
+   the transfer's file bound, not a fixed page. */
+const maximumManifestBytes = 8_192 + maximumFiles * 640
 
 const refused = (): Error => new Error("The hosted context transfer was refused.")
 
@@ -403,7 +407,7 @@ const readManifest = async (
     }
     const manifestPath = join(directory, MANIFEST)
     return decodeManifest(
-      JSON.parse(new TextDecoder().decode(await readPrivateFile(manifestPath, uid, 8_192))),
+      JSON.parse(new TextDecoder().decode(await readPrivateFile(manifestPath, uid, maximumManifestBytes))),
     )
   } catch (error) {
     if (codeOf(error) === "ENOENT") return undefined
@@ -508,7 +512,7 @@ export const startRemoteHostingController = (options: {
               manifest: decodeManifest(
                 JSON.parse(
                   new TextDecoder().decode(
-                    await readPrivateFile(target, uid, 8_192),
+                    await readPrivateFile(target, uid, maximumManifestBytes),
                   ),
                 ),
               ),

@@ -1287,6 +1287,25 @@ test("the owner's reading of the source rides host.sync into the active manifest
     transferDigest: digestEncodedContextTransferFiles([]), removed: true, source: shipped } as never)).rejects.toThrow("The hosted context transfer was refused.")
 }, 30_000)
 
+test("a context the size of a shipped one — two hundred files, the owner's reading of every one in the manifest — is hosted, read back and survives a restart", async () => {
+  const { fingerprintContextDirectories } = await import("../contexts/context-discovery")
+  const world = await openWorld(), directory = join(world.root, "source")
+  await mkdir(join(directory, "lib"), { recursive: true }); await writeFile(join(directory, "tend.context.ts"), source("Wide"))
+  const names = Array.from({ length: 199 }, (_, index) => `lib/shared-module-with-a-long-descriptive-name-${String(index).padStart(3, "0")}.ts`)
+  for (const name of names) await writeFile(join(directory, name), `export const value${name.length} = ${name.length}\n`)
+  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime })
+  const files = [{ path: "tend.context.ts", contents: Buffer.from(source("Wide")).toString("base64") },
+    ...names.map((name) => ({ path: name, contents: Buffer.from(`export const value${name.length} = ${name.length}\n`).toString("base64") }))]
+  const input = { machineId: world.machineId, contextId: "workers", fingerprint: fingerprint!.whole, transferDigest: digestEncodedContextTransferFiles(files), files }
+  const shipped = { destinationName: "workers", sourceDigest: "b".repeat(64),
+    manifest: { version: 1 as const, files: files.map((file) => { const bytes = Buffer.from(file.contents, "base64"); return { path: file.path, byteLength: bytes.byteLength, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex") } }) } }
+  expect(JSON.stringify(shipped).length).toBeGreaterThan(8_192)
+  await world.controller.sync({ ...input, source: shipped })
+  await world.controller.activate(activationInput(input))
+  expect(await world.controller.source(input.contextId)).toEqual(shipped)
+  expect(await restart(world).source(input.contextId)).toEqual(shipped)
+}, 30_000)
+
 test("a transfer's carried shared-ui copy lands under .tend-ui; every other dot path is still refused", async () => {
   const world = await openWorld()
   const button = Buffer.from(`export const Button = () => "carried"`).toString("base64")
