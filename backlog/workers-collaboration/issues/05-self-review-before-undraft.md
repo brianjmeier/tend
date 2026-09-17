@@ -82,3 +82,19 @@ the author saying it is fine.
 
 2026-09-17 — Opened so the change that started the agent-context-replacement
 and session-owned-workflows work is not lost behind them.
+
+2026-09-17 — First live run (Kimi K3 on dev-brian at xhigh, session
+`sess-72a5981c-73f4`). Shape 1 built: a `self-review` lane before babysit,
+`selfReview: { model, thinkingLevel }` setting, hold → findings mailed to the
+author (`fixing`), new head → re-review (`self-review`), `land: true` at the
+head → post + `setDraft(false)`; `keepDraft` on the shared lane memory. The
+flow reached `contextSource` in one move (no repository hunt), staged as ask
+`b6b9c930` (154 files, `324a530bae3e → e798c542280f`), Brian pressed Allow
+in the app; `landReplacement` was refused by the source publication
+authority — WC-07. Two gaps surfaced: WC-06 (the draft's tests cannot run on
+a devbox; the Worker reached for an SDK shim and was redirected) and WC-07.
+Run on the owner's machine, the draft's suite is green except one assertion
+(`row(tend, 9)` expecting `isDraft: false`, a field the page row does not
+carry; `draftsFlipped` beside it already pins the undraft). The landing goes
+through the owner's checkout; the last acceptance criterion stays open until
+WC-07 lets a devbox Worker land.
