@@ -28,7 +28,7 @@ jobs:
     # The rolling `updates` release holds the desktop update manifest; its
     # tag is not a version and must not start a build.
     if: (github.event.release.tag_name || inputs.tag || github.ref_name) != 'updates'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -94,7 +94,7 @@ jobs:
     # the channel where it was and this job red.
     needs: [prepare, desktop]
     if: always() && needs.prepare.result == 'success'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions: { contents: write }
     steps:
@@ -108,7 +108,7 @@ jobs:
 
   android:
     needs: prepare
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions: { contents: write }
     steps:
