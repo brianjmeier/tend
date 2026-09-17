@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ActionProps, Tend } from "tend";
 
-import { answerText, decodeAsk, responseOf, shapeOf, wordsOf, type Ask } from "./asks";
+import { answerText, confirmedAsk, decodeAsk, requestIdOf, responseOf, shapeOf, shortDigest, wordsOf, type Ask } from "./asks";
 import { askActions, responseIn, settleAndDeliver, type AnswerInput, type AskInput } from "./asks-actions";
 import { asksRecord } from "./asks-record";
 import { inboxRowsOf, rowAskOf } from "./asks-rows";
@@ -106,6 +106,22 @@ describe("what the record says → what the row reads", () => {
 });
 
 describe("the record", () => {
+	test("a landing verb's ask, in Brian's words: gone from the record, still open, refused — or the confirmed ask; the request id and the short digest are spelled once", () => {
+		const record = asksRecord({ path: join(temp(), "asks.json"), now: clock });
+		const words = { again: "promote", refused: 'promoting node "research"', fresh: "promote" };
+		expect(() => confirmedAsk(record, "ask:1", words)).toThrow('Ask "ask:1" is gone from the record; promote again.');
+		record.open(ask());
+		expect(() => confirmedAsk(record, "ask:1", words)).toThrow('Ask "ask:1" is still open: Brian has not pressed. End your turn and wait for his mail.');
+		record.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: false });
+		expect(() => confirmedAsk(record, "ask:1", words)).toThrow('Brian refused promoting node "research" (ask ask:1). Say so and stop; a new attempt is a new promote and a new ask.');
+		const other = asksRecord({ path: join(temp(), "asks.json"), now: clock });
+		other.open(ask());
+		other.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: true });
+		expect(confirmedAsk(other, "ask:1", words).answer.confirmed).toBe(true);
+		expect(requestIdOf("replace", "ask:1a.b")).toBe("replace-1ab");
+		expect(shortDigest("a".repeat(64))).toBe("a".repeat(12));
+	});
+
 	test("an answer survives a reload, and a second answer to a settled ask is refused with the accepted one — the same answer again is simply the standing one", () => {
 		const path = join(temp(), "asks.json");
 		asksRecord({ path, now: clock }).open(ask());

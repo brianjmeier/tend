@@ -26,6 +26,8 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import { decodePublicationProvision, type PublicationProvision } from "./remote-source-publication-protocol"
 import type { ContextHost } from "../contexts/context-hosting"
 import { digestContextTransferBytes } from "../contexts/context-transfer"
+import { filename } from "../contexts/context-source-journal-format"
+import { decodeContextSourceManifest } from "../contexts/context-source-snapshot"
 import type { StateWriter } from "../state/state-writer"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { ContextLoadManifest } from "../../../../packages/tend/src/index"
@@ -364,18 +366,15 @@ const decodeManifest = (value: unknown): HostManifest => {
 const isSyncedContextSource = (value: unknown): value is SyncedContextSource => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false
   const record = value as Record<string, unknown>
-  const manifest = record.manifest as Record<string, unknown> | undefined
-  return Object.keys(record).every(key => ["destinationName", "sourceDigest", "manifest"].includes(key)) &&
-    typeof record.destinationName === "string" && /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(record.destinationName) &&
-    typeof record.sourceDigest === "string" && transferDigestValue.test(record.sourceDigest) &&
-    typeof manifest === "object" && manifest !== null && !Array.isArray(manifest) &&
-    Object.keys(manifest).every(key => ["version", "files"].includes(key)) && manifest.version === 1 &&
-    Array.isArray(manifest.files) && manifest.files.length <= maximumFiles && manifest.files.every(file =>
-      typeof file === "object" && file !== null && !Array.isArray(file) &&
-      Object.keys(file).every(key => ["path", "byteLength", "sha256"].includes(key)) &&
-      typeof file.path === "string" && file.path.length > 0 && file.path.length <= 4096 &&
-      Number.isSafeInteger(file.byteLength) && file.byteLength >= 0 &&
-      typeof file.sha256 === "string" && transferDigestValue.test(file.sha256))
+  if (!Object.keys(record).every(key => ["destinationName", "sourceDigest", "manifest"].includes(key))) return false
+  if (typeof record.sourceDigest !== "string" || !transferDigestValue.test(record.sourceDigest)) return false
+  try {
+    filename(record.destinationName)
+    decodeContextSourceManifest(record.manifest)
+    return true
+  } catch {
+    return false
+  }
 }
 
 const withoutActivationReceipt = (manifest: HostManifest): HostManifest => ({

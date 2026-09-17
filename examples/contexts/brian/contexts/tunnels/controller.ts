@@ -1,4 +1,7 @@
 import type { ManagedCommandRunner } from "./lib/managed-command";
+import { PORT_MAX, PORT_MIN, tunnelPort, urlOf } from "./lib/tunnel-requests";
+
+export { DEFAULT_MAILBOX, PORT_MAX, PORT_MIN, tunnelPort, urlOf } from "./lib/tunnel-requests";
 
 /** One forwarded port on this Mac: `http://localhost:<port>` reaches the devbox's `<port>`. */
 export type Tunnel = { readonly port: number; readonly pid: number };
@@ -39,17 +42,12 @@ export type TunnelsControllerOptions = {
 };
 
 /** The daemon runs under launchd, not a shell, so the script's two required
- *  variables ride the argv: `env WORK_HOST=… WORK_USER=… tunnel …`. */
+ *  variables ride each run's environment from the context's own facts. */
 export const scriptEnvironment = (options: Pick<TunnelsControllerOptions, "remoteHost" | "remoteUser" | "env">): Readonly<Record<string, string>> => {
 	const env = options.env ?? process.env;
 	const host = options.remoteHost || env.WORK_HOST || "";
 	const user = options.remoteUser || env.WORK_USER || "";
 	return { ...(host.length === 0 ? {} : { WORK_HOST: host }), ...(user.length === 0 ? {} : { WORK_USER: user }) };
-};
-
-export const withScriptEnvironment = (argv: readonly string[], environment: Readonly<Record<string, string>>): readonly string[] => {
-	const pairs = Object.entries(environment).map(([name, value]) => `${name}=${value}`);
-	return pairs.length === 0 ? argv : ["env", ...pairs, ...argv];
 };
 
 /** The ssh user `~/.ssh/config` names for a host alias, if any. */
@@ -65,8 +63,6 @@ export const sshUserOf = (config: string, host: string): string | undefined => {
 	return undefined;
 };
 
-export const PORT_MIN = 1024;
-export const PORT_MAX = 65_535;
 export const OPEN_TIMEOUT_MS = 20_000;
 export const STOP_TIMEOUT_MS = 10_000;
 export const LIST_TIMEOUT_MS = 5_000;
@@ -75,21 +71,9 @@ export const MAILBOX_TIMEOUT_MS = 12_000;
  *  is not free, and an expired gcloud login does not fix itself in a minute. */
 export const MAILBOX_RETRY_MS = 10 * 60_000;
 export const OUTCOME_HISTORY = 20;
-export const DEFAULT_MAILBOX = ".local/state/tend-tunnels/requests";
 export const DEFAULT_REMOTE_HOST = "dev-brian";
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
-/** The one port validation, before any process is spawned: the action schema
- *  admits any number, so the integer check lives here. */
-export const tunnelPort = (value: unknown): number => {
-	if (typeof value !== "number" || !Number.isInteger(value) || value < PORT_MIN || value > PORT_MAX) {
-		throw new Error(`The port must be an integer between ${PORT_MIN} and ${PORT_MAX}.`);
-	}
-	return value;
-};
-
-export const urlOf = (port: number): string => `http://localhost:${port}`;
 
 export const openArgv = (script: string, port: number): readonly string[] => [script, String(tunnelPort(port))];
 export const closeArgv = (script: string, port: number): readonly string[] => [script, "stop", String(tunnelPort(port))];
@@ -131,7 +115,7 @@ export const parseMailbox = (text: string): Array<{ line: string; request: Tunne
 	return requests;
 };
 
-const runOptions = (timeoutMs: number, source: string) => ({ timeoutMs, source });
+const runOptions = (timeoutMs: number, source: string, env?: Readonly<Record<string, string>>) => ({ timeoutMs, source, ...(env === undefined ? {} : { env }) });
 
 export const createTunnelsController = (options: TunnelsControllerOptions) => {
 	const now = options.now ?? (() => new Date());
@@ -146,12 +130,10 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 			throw new Error(`${missing.join(" and ")} must be known for the tunnel script: set remoteHost/remoteUser on the tunnels context, or the Tend daemon's environment.`);
 		}
 	};
-	const script = (argv: readonly string[]): readonly string[] => withScriptEnvironment(argv, environment);
 
 	const open = async (runner: ManagedCommandRunner, port: number): Promise<TunnelOpened> => {
 		requireEnvironment();
-		const argv = script(openArgv(options.script, port));
-		const result = await runner.run(argv, runOptions(OPEN_TIMEOUT_MS, "tunnels-open"));
+		const result = await runner.run(openArgv(options.script, port), runOptions(OPEN_TIMEOUT_MS, "tunnels-open", environment));
 		const detail = `${result.stdout}${result.stderr}`.trim();
 		if (result.exitCode !== 0 || !/\bup \(PID \d+\)/.test(result.stdout)) {
 			throw new Error(`The tunnel on :${port} did not come up.${detail.length === 0 ? "" : ` ${detail.slice(0, 2_000)}`}`);
@@ -160,8 +142,7 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 	};
 
 	const close = async (runner: ManagedCommandRunner, port: number): Promise<{ port: number; detail: string }> => {
-		const argv = script(closeArgv(options.script, port));
-		const result = await runner.run(argv, runOptions(STOP_TIMEOUT_MS, "tunnels-close"));
+		const result = await runner.run(closeArgv(options.script, port), runOptions(STOP_TIMEOUT_MS, "tunnels-close", environment));
 		const detail = `${result.stdout}${result.stderr}`.trim();
 		/* `tunnel stop` exits 1 for a port with no tunnel; that is the state asked for. */
 		if (result.exitCode !== 0 && !/^No tunnel on /.test(detail)) {
@@ -172,7 +153,7 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 
 	const list = async (runner: ManagedCommandRunner): Promise<Tunnel[]> => {
 		requireEnvironment();
-		const result = await runner.run(script(listArgv(options.script)), runOptions(LIST_TIMEOUT_MS, "tunnels-list"));
+		const result = await runner.run(listArgv(options.script), runOptions(LIST_TIMEOUT_MS, "tunnels-list", environment));
 		if (result.exitCode !== 0) throw new Error(`tunnel ls exited with status ${result.exitCode}. ${result.stderr.trim().slice(0, 2_000)}`.trim());
 		return parseTunnelList(result.stdout);
 	};

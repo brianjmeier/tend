@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import type { ContextLoadManifest } from "tend";
 
-import { isRecord } from "./decode";
+import { isRecord, opt } from "./decode";
 import { loadDurableFile, saveDurableFile } from "./durable-file";
 import { stateRoot } from "./private-state";
 
@@ -130,12 +130,8 @@ export const sessionHash = (owner: string): string => createHash("sha256").updat
 export const nodeContextId = (owner: string, node: string): string => `wf-${sessionHash(owner)}-${node}`;
 
 export const workflowsRoot = (environment: Readonly<Record<string, string | undefined>> = process.env): string => stateRoot(environment, "workflows");
-export const workflowRecordPath = (owner: string, environment?: Readonly<Record<string, string | undefined>>): string => join(workflowsRoot(environment), `${ownerKey(owner)}.json`);
-/** Where an owner's node trees are written: `workflows/<owner>/<node>`, no dot-names on the way down. */
-export const workflowTreesRoot = (owner: string, environment?: Readonly<Record<string, string | undefined>>): string => join(workflowsRoot(environment), ownerKey(owner));
-export const nodeDirectory = (owner: string, node: string, environment?: Readonly<Record<string, string | undefined>>): string => join(workflowTreesRoot(owner, environment), node);
-/** Where an owner's handoff bodies are kept: `workflows/<owner>/handoffs/<id>/` — beside the node trees, so Brian can open what flowed after the sessions are gone. */
-export const HANDOFFS_DIRECTORY = "handoffs";
+/** Where an owner's handoff bodies are kept: `workflows/<owner>/handoffs/<id>/` — beside the node trees (`workflows/<owner>/<node>`, no dot-names on the way down), so Brian can open what flowed after the sessions are gone. */
+const HANDOFFS_DIRECTORY = "handoffs";
 
 const decodeFile = (path: string) => ({
 	decode: (value: unknown): File | null => {
@@ -175,8 +171,8 @@ export const left = (node: WorkflowNode, session: string, at: string, revision: 
 			? {
 					...entry,
 					leftAt: at,
-					...(outcome === undefined ? {} : { outcome }),
-					messageRevisionAt: { ...entry.messageRevisionAt, ...(revision === undefined ? {} : { left: revision }) },
+					...opt("outcome", outcome),
+					messageRevisionAt: { ...entry.messageRevisionAt, ...opt("left", revision) },
 				}
 			: entry,
 	),

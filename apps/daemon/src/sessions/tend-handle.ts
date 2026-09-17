@@ -311,8 +311,14 @@ export const makeTendHandle = (options: {
   hostContext?: (input: ContextHostInput, lease: MutationLease) => Promise<ContextHostReceipt>
   /** `tend.contexts.release`: the same reach, letting a hosted context go. */
   releaseContext?: (input: ContextReleaseInput, lease: MutationLease) => Promise<void>
+  /** A session-owned context's handle: its reach is a Worker's, so every
+   *  `contexts.*` verb refuses with that reason rather than as a daemon gap. */
+  owned?: boolean
 }): Tend => {
   const { contextId, writer } = options
+  const assertReach = () => {
+    if (options.owned === true) throw new Error("A session-owned context has no contexts.* verbs; its owner hosts, loads and releases for it.")
+  }
   const manage: ManagedWorkScope["manage"] = start => options.managedWork === undefined
     ? Promise.reject(new Error("This handle has no activation owner for managed work."))
     : options.managedWork.manage(start)
@@ -371,21 +377,25 @@ export const makeTendHandle = (options: {
     contexts: {
       load: async input => {
         assertLive()
+        assertReach()
         if (!options.loadContext) throw new Error("Context loading is unavailable on this daemon.")
         return options.loadContext(input, lease)
       },
       source: async input => {
         assertLive()
+        assertReach()
         if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
         return options.readContextSource(input)
       },
       host: async input => {
         assertLive()
+        assertReach()
         if (!options.hostContext) throw new Error("Context hosting is unavailable on this daemon.")
         return options.hostContext(input, lease)
       },
       release: async input => {
         assertLive()
+        assertReach()
         if (!options.releaseContext) throw new Error("Context release is unavailable on this daemon.")
         return options.releaseContext(input, lease)
       },

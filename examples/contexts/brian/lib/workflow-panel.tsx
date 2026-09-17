@@ -16,17 +16,17 @@
  * A node has no state of its own past what its stays say: pending until
  * someone enters, working while someone stands in it, done once every stay
  * closed, failed when a stay's outcome says so (the board's rule 3). The
- * workflow's word is one over all of them (v4 §4) and the frame legend is
+ * workflow's headline is one over all of them (v4 §4) and the frame legend is
  * the one place it appears in the drawing.
  */
 
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 
 import { ageOf, Chip, cx, Icon, IconButton, Menu, Press, sessionKey, StateDot, useDismiss, useNow, useScreen, useSessionAffordances, type LifeState, type RegionStage, type SessionAffordances } from "tend/kit"
 
 import { messageOf } from "./errors"
 import { arrowHead, BOX, FLYOUT_W, forkPath, PHONE, planLayout, softPath, stackLayout, type PlacedNode, type PlanLayout, type PlanRoute, type Port, type StackedNode, type StackLayout } from "./workflow-diagram"
-import { handoffHeader, handoffSection, shortModel, workflowName } from "./workflow-plan"
+import { handoffHeader, handoffSection, isFailure, isRunning, nodeState, shortModel, workflowName, type NodeState } from "./workflow-plan"
 import type { ArtefactKind, Handoff, PassedEntry, WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record"
 
 const PREFIX = "workflow:"
@@ -42,41 +42,38 @@ const PLAN_PREFIX = "plan:"
 export const planKey = (owner: string): string => `${PLAN_PREFIX}${owner}`
 export const planOfKey = (key: string): string | null => (key.startsWith(PLAN_PREFIX) ? key.slice(PLAN_PREFIX.length) : null)
 
-export type NodeWord = "pending" | "working" | "done" | "failed"
-export type NodeLife = { readonly word: NodeWord; readonly dot: LifeState }
+export type NodeHeadline = NodeState
+export type NodeLife = { readonly headline: NodeHeadline; readonly dot: LifeState }
 
-const isFailure = (entry: PassedEntry): boolean => entry.outcome !== undefined && /^fail/i.test(entry.outcome)
+const DOT_OF: Record<NodeState, LifeState> = { working: "working", failed: "broken", done: "settled", pending: "resting" }
 
 /** The board's rule 3, in the desk's words. */
 export const nodeLife = (node: WorkflowNode): NodeLife => {
-	if (node.occupants.length > 0) return { word: "working", dot: "working" }
-	if (node.passed.some(isFailure)) return { word: "failed", dot: "broken" }
-	if (node.passed.length > 0) return { word: "done", dot: "settled" }
-	return { word: "pending", dot: "resting" }
+	const headline = nodeState(node)
+	return { headline, dot: DOT_OF[headline] }
 }
 
-/** One stay's word: standing, or how it went. */
+/** One stay's headline: standing, or how it went. */
 export const stayLife = (entry: PassedEntry): NodeLife => {
-	if (entry.leftAt === undefined) return { word: "working", dot: "working" }
-	if (isFailure(entry)) return { word: "failed", dot: "broken" }
-	return { word: "done", dot: "settled" }
+	if (entry.leftAt === undefined) return { headline: "working", dot: "working" }
+	if (isFailure(entry)) return { headline: "failed", dot: "broken" }
+	return { headline: "done", dot: "settled" }
 }
 
-export type UnitWord = "planned" | "ready" | "running" | "failed" | "done"
-export type UnitLife = { readonly word: UnitWord; readonly dot: LifeState }
+export type UnitHeadline = "planned" | "ready" | "running" | "failed" | "done"
+export type UnitLife = { readonly headline: UnitHeadline; readonly dot: LifeState }
 
-const isActivated = (node: WorkflowNode): boolean => node.activated !== null && node.activated.digest === node.digest
 
-/** The workflow's one word (v4 §4 rule 2), most pressing first: failed ·
+/** The workflow's one headline (v4 §4 rule 2), most pressing first: failed ·
  *  running · planned · ready · done. `ready` wears the resting dot — lock is
  *  a fact to see, not a green. */
 export const unitLife = (record: WorkflowRecord): UnitLife => {
 	const lives = record.nodes.map(nodeLife)
-	if (lives.some((life) => life.word === "failed")) return { word: "failed", dot: "broken" }
-	if (lives.some((life) => life.word === "working")) return { word: "running", dot: "working" }
-	if (!record.nodes.every(isActivated)) return { word: "planned", dot: "resting" }
-	if (record.nodes.length > 0 && record.nodes.every((node) => node.passed.length > 0)) return { word: "done", dot: "settled" }
-	return { word: "ready", dot: "resting" }
+	if (lives.some((life) => life.headline === "failed")) return { headline: "failed", dot: "broken" }
+	if (lives.some((life) => life.headline === "working")) return { headline: "running", dot: "working" }
+	if (!record.nodes.every(isRunning)) return { headline: "planned", dot: "resting" }
+	if (record.nodes.length > 0 && record.nodes.every((node) => node.passed.length > 0)) return { headline: "done", dot: "settled" }
+	return { headline: "ready", dot: "resting" }
 }
 
 export type NodeOnRecord = { readonly record: WorkflowRecord; readonly node: WorkflowNode }
@@ -170,13 +167,13 @@ const BORDER: Readonly<Record<Tone, string>> = { planned: "border-line-strong", 
 const TEXT: Readonly<Record<Tone, string>> = { planned: "text-muted", ink: "text-ink", green: "text-green", amber: "text-amber", brick: "text-brick" }
 
 export const boxTone = (node: WorkflowNode, unit: UnitLife): Tone => {
-	if (nodeLife(node).word === "failed") return "brick"
-	return unit.word === "planned" ? "planned" : "ink"
+	if (nodeLife(node).headline === "failed") return "brick"
+	return unit.headline === "planned" ? "planned" : "ink"
 }
 
 export const edgeTone = (edge: WorkflowEdge, unit: UnitLife): Tone => {
 	if (edge.taken.length > 0) return "green"
-	if (unit.word === "planned") return "planned"
+	if (unit.headline === "planned") return "planned"
 	return edge.drawn === "workers" ? "amber" : "ink"
 }
 
@@ -267,7 +264,7 @@ function NodeBox({ placed, boxH, tone, names, open, onToggle }: { readonly place
 	const metaTop = inlet ? 50 : 30
 	const mail = placed.consumes.find((port) => port.inject === "mail")
 	return (
-		<div data-plan-node={nodeLife(node).word} data-plan-node-id={node.id} className={cx("absolute rounded-card border-[1.5px] bg-surface", BORDER[tone])} style={{ left: placed.x, top: placed.y, width: BOX.w, height: boxH }}>
+		<div data-plan-node={nodeLife(node).headline} data-plan-node-id={node.id} className={cx("absolute rounded-card border-[1.5px] bg-surface", BORDER[tone])} style={{ left: placed.x, top: placed.y, width: BOX.w, height: boxH }}>
 			<div className="absolute left-[10px] right-[30px] top-2 truncate text-[12.5px] font-semibold text-ink">{node.title}</div>
 			<BriefGlyph node={node} open={open} onToggle={onToggle} />
 			<Inlet ports={placed.consumes} />
@@ -345,8 +342,8 @@ function RouteLabel({ route, tone }: { readonly route: PlanRoute; readonly tone:
 function FrameLabel({ record, unit, left }: { readonly record: WorkflowRecord; readonly unit: UnitLife; readonly left: number }) {
 	return (
 		<span className="absolute -top-[9px] inline-flex items-center gap-[6px] whitespace-nowrap bg-surface px-[6px] text-[11px] tracking-[.05em] text-muted" style={{ left }}>
-			{unit.word === "planned" || unit.word === "ready" ? <span aria-hidden="true" data-plan-dot="hollow" className="inline-block h-[7px] w-[7px] flex-none rounded-full border-[1.5px] border-faint" /> : <StateDot state={unit.dot} />}
-			<span data-plan-head="">{unit.word}</span>
+			{unit.headline === "planned" || unit.headline === "ready" ? <span aria-hidden="true" data-plan-dot="hollow" className="inline-block h-[7px] w-[7px] flex-none rounded-full border-[1.5px] border-faint" /> : <StateDot state={unit.dot} />}
+			<span data-plan-head="">{unit.headline}</span>
 			<span className="text-faint">·</span>
 			<span className="font-semibold text-ink">{workflowName(record)}</span>
 			<span className="text-faint">·</span>
@@ -385,7 +382,7 @@ const whereOf = (port: Port): string => {
 function StackedBox({ placed, tone, names, open, onToggle }: { readonly placed: StackedNode; readonly tone: Tone; readonly names: Names; readonly open: boolean; readonly onToggle: () => void }) {
 	const { node } = placed
 	return (
-		<div data-plan-node={nodeLife(node).word} data-plan-node-id={node.id} className={cx("absolute rounded-card border-[1.5px] bg-surface", BORDER[tone])} style={{ left: placed.x, top: placed.y, width: placed.w, height: PHONE.h }}>
+		<div data-plan-node={nodeLife(node).headline} data-plan-node-id={node.id} className={cx("absolute rounded-card border-[1.5px] bg-surface", BORDER[tone])} style={{ left: placed.x, top: placed.y, width: placed.w, height: PHONE.h }}>
 			<div className="absolute left-[10px] right-[30px] top-2 truncate text-[13px] font-semibold text-ink">{node.title}</div>
 			<BriefGlyph node={node} open={open} onToggle={onToggle} />
 			<div className="absolute left-[10px] right-[10px] top-[30px] flex flex-col gap-[2px] overflow-hidden whitespace-nowrap font-mono text-[10px] leading-[14px] text-muted">
@@ -576,9 +573,12 @@ export function WorkflowPlan({ record, stage, names = (id) => id }: { readonly r
 	const opened = open === null ? null : record.nodes.find((node) => node.id === open) ?? null
 	const stacked = phone || (width !== null && width < 600)
 	const inner = width === null ? null : Math.max(0, width - PLAN_MARGIN * 2)
-	const flow = stacked ? null : planLayout(record)
+	/* The layout is the record's and the width's: a toggle or a hover redraws nothing of it. */
+	const { flow, stack } = useMemo(() => ({
+		flow: stacked ? null : planLayout(record),
+		stack: stacked ? stackLayout(record, Math.max(240, inner ?? 366)) : null,
+	}), [record, stacked, inner])
 	const scale = flow === null || inner === null ? 1 : Math.min(1, inner / flow.width)
-	const stack = stacked ? stackLayout(record, Math.max(240, inner ?? 366)) : null
 	/* The flyout's caret points at the open box's file glyph; the flyout
 	   itself stays inside the drawing's width. */
 	const glyphX = (() => {
@@ -593,7 +593,7 @@ export function WorkflowPlan({ record, stage, names = (id) => id }: { readonly r
 	const drawnWidth = flow !== null ? flow.width * scale : (stack?.width ?? 0)
 	const flyoutLeft = Math.max(0, Math.min(glyphX - FLYOUT_W / 2, drawnWidth - FLYOUT_W))
 	return (
-		<div ref={root} data-desk-plan={record.owner} data-plan-word={unit.word} data-plan-layout={stacked ? "stacked" : "flow"} className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-surface", GRID)}>
+		<div ref={root} data-desk-plan={record.owner} data-plan-headline={unit.headline} data-plan-layout={stacked ? "stacked" : "flow"} className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-surface", GRID)}>
 			<div className="flex min-h-full flex-col gap-[14px] pb-3 pt-[22px]" style={{ paddingInline: PLAN_MARGIN }}>
 				{flow !== null ? (
 					<div data-plan-scale={scale.toFixed(2)} style={{ width: flow.width * scale, height: flow.height * scale }}>
@@ -707,7 +707,7 @@ export function NodePanel({
 	const consumes = node.consumes ?? []
 	const handoffs = handoffsOf(record, node)
 	return (
-		<div data-desk={workflowKey(node.contextId)} data-node-state={life.word} className="flex min-h-0 flex-1 flex-col">
+		<div data-desk={workflowKey(node.contextId)} data-node-state={life.headline} className="flex min-h-0 flex-1 flex-col">
 			<div ref={menuRoot} className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3 phone:h-auto phone:flex-wrap phone:py-2">
 				<span className="flex items-center gap-2 text-note text-muted">
 					<span className="font-semibold text-ink">Workers</span>
@@ -719,7 +719,7 @@ export function NodePanel({
 				<span className="flex-1" />
 				<span data-state-word="" className="inline-flex items-center gap-[6px] whitespace-nowrap text-note text-muted">
 					<StateDot state={life.dot} />
-					{life.word}
+					{life.headline}
 				</span>
 				<IconButton name="split" label="Open beside" size={16} onClick={() => stage.open(workflowKey(node.contextId), "beside")} />
 				<IconButton name="dots" label="More" size={16} active={menu} onClick={() => setMenu((held) => !held)} />
@@ -828,13 +828,13 @@ export function NodePanel({
 										<button
 											key={`${entry.session}:${entry.enteredAt}`}
 											type="button"
-											data-node-stay={stay.word}
+											data-node-stay={stay.headline}
 											className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-chip border-0 bg-transparent px-1 py-0 text-left text-note hover:bg-hover"
 											title={`Open ${names(entry.session)}${entry.leftAt === undefined ? "" : ` · entered ${entry.enteredAt} · left ${entry.leftAt}`}`}
 											onClick={() => openSession(stage, entry.session)}
 										>
 											<StateDot state={stay.dot} />
-											<span className="flex-none text-muted">{stay.word}</span>
+											<span className="flex-none text-muted">{stay.headline}</span>
 											<span className="min-w-0 flex-1 truncate text-ink">{names(entry.session)}</span>
 											<span className="flex-none font-mono text-fact text-faint">
 												{ageOf(entry.enteredAt, now)} → {entry.leftAt === undefined ? "standing" : ageOf(entry.leftAt, now)}

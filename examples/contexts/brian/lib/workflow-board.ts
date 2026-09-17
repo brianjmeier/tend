@@ -21,22 +21,18 @@
 //     a taken arrow keeps its text.
 import type { BoardOp, BoardReadBoard, Tend } from "tend";
 
-import { edgeVia, workflowName } from "./workflow-plan";
+import { opt } from "./decode";
+import { edgeVia, nodeState, workflowName, type NodeState } from "./workflow-plan";
 import { sessionHash, standingIn, type OwnShape, type Traversal, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
 type Board = Extract<BoardReadBoard, { shapes: unknown }>;
 export type BoardShape = Board["shapes"][number];
 export type BoardColor = NonNullable<BoardShape["color"]>;
 
-const isFailure = (outcome: string | undefined): boolean => outcome !== undefined && /^fail/i.test(outcome);
+const COLOUR_OF: Record<NodeState, BoardColor> = { working: "accent", failed: "brick", done: "green", pending: "muted" };
 
 /** Rule 3. */
-export const nodeColour = (node: WorkflowNode): BoardColor => {
-	if (node.occupants.length > 0) return "accent";
-	if (node.passed.some((entry) => isFailure(entry.outcome))) return "brick";
-	if (node.passed.length > 0) return "green";
-	return "muted";
-};
+export const nodeColour = (node: WorkflowNode): BoardColor => COLOUR_OF[nodeState(node)];
 
 /** Rule 4: null when the arrow is left alone. */
 export const edgeColour = (edge: WorkflowEdge): BoardColor | null => {
@@ -208,7 +204,7 @@ export const ownShapesAfter = (record: WorkflowRecord, board: Board, ops: readon
 	};
 	const frame = after(record.frame, frameShapeId(record));
 	const ownerCard = after(record.ownerCard, ownerShapeId(record));
-	return { ...(frame === undefined ? {} : { frame }), ...(ownerCard === undefined ? {} : { ownerCard }) };
+	return { ...opt("frame", frame), ...opt("ownerCard", ownerCard) };
 };
 
 /** Rule 5's other half: a shape that stops being a node loses only what Workers gave it. */

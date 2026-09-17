@@ -178,8 +178,14 @@ test("lock activates through contexts.host with the owner and the declared id, o
 	await expect(f.actions.enter.run(f.tend, { node: "research" } as never, home(OWNER))).rejects.toThrow('Node "research" is not running: call lock {}.');
 	await expect(f.actions.delegating(f.tend, home(OWNER), { role: "background", node: "research" })).rejects.toThrow("call lock {}");
 
+	/* The record's digest is the tree's, as the daemon will read it; lock writes the record once for every node that came up. */
+	for (const node of (await f.records.read(OWNER))!.nodes) expect((await readDraft(node.directory)).sourceDigest).toBe(node.digest);
+	let updates = 0;
+	const update = f.records.update;
+	f.records.update = (owner, change) => { updates += 1; return update(owner, change); };
 	const locked = await f.actions.lock.run(f.tend, {} as never, home(OWNER));
 	expect(locked).toEqual({ activated: ["research", "build"], running: ["research", "build"] });
+	expect(updates).toBe(1);
 	const record = (await f.records.read(OWNER))!;
 	expect(f.activations).toEqual(record.nodes.map((node) => ({ directory: node.directory, owner: { session: OWNER, contextId: "workers" }, expectedContextId: node.contextId })));
 	expect(record.nodes.map((node) => node.activated)).toEqual([
@@ -379,7 +385,7 @@ test("Brian's press on the node panel promotes too: the input names the Worker, 
 	expect((await f.records.read(OWNER))!.nodes[1]!.promotion).toMatchObject({ askId: "ask:1", name: "review" });
 });
 
-test("delegate into a node refuses frontline, needs a running node, and from inside a node draws the spawned arrow once; a landed Worker is entered on the tick its session is here; dismiss of a session standing in a node goes home, is recorded, then archives", async () => {
+test("delegate into a node refuses frontline, needs a running node, and from inside a node draws the spawned arrow once; a landed Worker is entered on the tick its session is here; a session standing in a node comes home and is recorded as dismissed, its archive left to Workers", async () => {
 	const entries: RosterEntry[] = [subWorker()];
 	const f = fixture(twoStages(), entries);
 	await expect(f.actions.delegating(f.tend, home(OWNER), { role: "frontline", node: "research" })).rejects.toThrow("Everything sent into a node is background");
@@ -413,17 +419,20 @@ test("delegate into a node refuses frontline, needs a running node, and from ins
 	expect(await f.actions.land(f.tend, home(OWNER, SUB, "sess-new"), entries)).toEqual([]);
 	expect((await f.records.read(OWNER))!.nodes[2]!.occupants).toEqual(["sess-new"]);
 
-	/* Dismissing it: home first, the stay closed as dismissed, then the archive. A stranger's dismiss is refused; a session in no node is nobody's here. */
+	/* Coming home before a dismiss: the move, the stay closed as dismissed, no archive of its own. A stranger's is refused; a session in no node is nobody's here. */
 	entries.push({ slot: "slot-other", role: "background", origin: { kind: "session", sessionId: "sess-else" }, supervisor: "sess-else", root: "slot-else", goal: "x", sessionId: "sess-other" });
-	expect(await f.actions.dismissStanding(f.tend, home(OWNER), { sessionId: "sess-other" })).toBeNull();
-	await expect(f.actions.dismissStanding(f.tend, { ...home(), caller: { kind: "agent", sessionId: "sess-else" } }, { sessionId: "sess-new" })).rejects.toThrow("only its own direct background child");
+	expect(await f.actions.standingUnder(OWNER)).toEqual([OWNER, "sess-new"]);
+	expect(await f.actions.comeHome(f.tend, home(OWNER), "sess-other")).toBe(false);
+	await expect(f.actions.comeHome(f.tend, { ...home(), caller: { kind: "agent", sessionId: "sess-else" } }, "sess-new")).rejects.toThrow("only its own direct background child");
 	f.calls.splice(0);
-	expect(await f.actions.dismissStanding(f.tend, home(OWNER), { workerId: "slot-new" })).toEqual({ slot: "slot-new", sessionId: "sess-new", role: "background" });
-	expect(f.calls).toEqual([{ verb: "move", input: { id: "sess-new", contextId: "workers" } }, { verb: "archive", input: { id: "sess-new" } }]);
+	expect(await f.actions.comeHome(f.tend, home(OWNER), "sess-new")).toBe(true);
+	expect(f.calls).toEqual([{ verb: "move", input: { id: "sess-new", contextId: "workers" } }]);
 	const review = (await f.records.read(OWNER))!.nodes[2]!;
 	expect(review.occupants).toEqual([]);
 	expect(review.passed.at(-1)).toMatchObject({ session: "sess-new", outcome: "dismissed", leftAt: "2026-09-17T10:00:00.000Z" });
-	expect(await f.actions.dismissStanding(f.tend, home(OWNER), { workerId: "slot-new" })).toBeNull();
+	expect(await f.actions.comeHome(f.tend, home(OWNER), "sess-new")).toBe(false);
+	expect(await f.actions.standingUnder(OWNER)).toEqual([OWNER]);
+	expect(await f.actions.standingUnder("sess-nobody")).toEqual([]);
 
 	await f.actions.remove(OWNER);
 	expect(await f.records.read(OWNER)).toBeNull();
@@ -692,7 +701,17 @@ test("the ledger from the inbox: a traversed line's handoff is linked as the kit
 	const line = (kind: string, input: unknown, id: string) => f.inbox.open(kind, input, { id, from: nodeContextId(OWNER, "research") });
 
 	/* The kit stored it before moving; the line only links it. */
-	const carried = store.write({ id: "hd-1", edge: { from: "research", to: "build" }, artefact, inject: "prompt", producedBy: OWNER, at: "2026-09-17T10:04:00.000Z", given: { name: "findings", text: "two seams" }, target: OWNER, deliveredTo: { session: OWNER, at: "2026-09-17T10:04:00.000Z", how: "prompt" } });
+	const findings = { id: "hd-1", edge: { from: "research", to: "build" }, artefact, inject: "prompt" as const, producedBy: OWNER, at: "2026-09-17T10:04:00.000Z", given: { name: "findings", text: "two seams" }, target: OWNER, deliveredTo: { session: OWNER, at: "2026-09-17T10:04:00.000Z", how: "prompt" as const } };
+	/* The store is a durable file like every other here: a rewrite keeps the previous as .bak, an unreadable one throws, an absent one is null. */
+	store.write(findings);
+	expect(existsSync(join(f.records.handoffs(OWNER), "hd-1", "handoff.json.bak"))).toBe(false);
+	store.write({ ...findings, given: { name: "findings", text: "two seams, again" } });
+	expect(existsSync(join(f.records.handoffs(OWNER), "hd-1", "handoff.json.bak"))).toBe(true);
+	expect(store.read("hd-1")?.body).toBe("two seams, again");
+	writeFileSync(join(f.records.handoffs(OWNER), "hd-1", "handoff.json"), "{");
+	expect(() => store.read("hd-1")).toThrow();
+	expect(store.read("hd-nobody")).toBeNull();
+	const carried = store.write(findings);
 	line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:05:00.000Z", restore: {}, handoff: carried.id }, "line-1");
 	expect(await f.actions.settleInbox(f.tend, f.inbox)).toBe(1);
 	let record = (await f.records.read(OWNER))!;

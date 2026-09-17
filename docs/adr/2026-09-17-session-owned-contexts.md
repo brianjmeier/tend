@@ -32,7 +32,7 @@ and the tools that move or spawn sessions. This record keeps it.
 2. **It lives and dies with its owner.** When the owner session leaves the
    document the context is retired; a durable record re-activates it at boot,
    inside the discovery pass and before the boot revive sweep, so a revived
-   Worker finds its nodes (the general problem is CS-09). Workers spawned
+   Worker finds its nodes (the general problem is CS-10). Workers spawned
    into a node are background sub-workers of the owner; the owner's
    `stopTree` and dismissal reach them through the `lifecycleOwner` they
    already carry.

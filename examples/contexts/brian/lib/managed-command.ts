@@ -9,6 +9,8 @@ export type ManagedCommandResult = {
 
 export type ManagedCommandOptions = {
 	cwd?: string;
+	/** Variables the command needs beyond the daemon's own: spread over `process.env` for this run. */
+	env?: Readonly<Record<string, string>>;
 	timeoutMs?: number;
 	/** Stable telemetry label for the code path that requested the command. */
 	source?: string;
@@ -158,6 +160,7 @@ export const createManagedCommandRunner = (
 		return tend.manage(() => {
 			const child = Bun.spawn([...argv], {
 				...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+				...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
 				detached: true,
 				stdin: "ignore",
 				stdout: "pipe",

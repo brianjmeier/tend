@@ -1,12 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { DEFAULT_MAILBOX as DRAINED_MAILBOX, PORT_MAX as DRAINED_MAX, PORT_MIN as DRAINED_MIN, parseMailbox } from "./controller";
-import { DEFAULT_MAILBOX, PORT_MAX, PORT_MIN, requestArgv, requestTunnel } from "./lib/tunnel-requests";
-
-test("the Workers writer and the Mac's tunnels drainer agree on the mailbox and the port bounds", () => {
-	expect(DEFAULT_MAILBOX).toBe(DRAINED_MAILBOX);
-	expect([PORT_MIN, PORT_MAX]).toEqual([DRAINED_MIN, DRAINED_MAX]);
-});
+import { parseMailbox } from "./controller";
+import { DEFAULT_MAILBOX, requestArgv, requestTunnel } from "./lib/tunnel-requests";
 
 test("a request is one appended line the drainer reads back as the same verb and port", async () => {
 	const runs: string[][] = [];

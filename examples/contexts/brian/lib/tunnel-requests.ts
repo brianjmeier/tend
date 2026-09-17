@@ -1,8 +1,8 @@
 // tunnel-requests.ts — a devbox Worker asks Brian's Mac for a port forward.
 // Calls route Mac → devbox only, so the ask is a line in a mailbox on the
 // devbox that the Mac's tunnels context drains on its loop; this is the one
-// writer of that line. The mailbox path and the port bounds are the tunnels
-// context's own (contexts/tunnels/controller.ts) and must not drift from it.
+// writer of that line. The mailbox path and the port bounds are spelled here
+// once; the tunnels context (contexts/tunnels/controller.ts) imports them.
 import type { ManagedCommandRunner } from "./managed-command";
 
 export const PORT_MIN = 1024;

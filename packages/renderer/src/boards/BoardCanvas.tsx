@@ -44,7 +44,7 @@
  */
 
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import {
   BoardTabs,
@@ -1906,11 +1906,16 @@ export function BoardCanvas({
     }
   }
   /* The session-owned context a session sits in, when it sits in one: the
-     eyebrow prints where the session is. */
-  const ownedPlaceOf = (sessionId: string): string | undefined => {
-    const holder = contexts.find((context) => context.sessions.some((held) => held.id === sessionId))
-    return holder !== undefined && ownerSessionIdOf(holder) !== undefined ? holder.title : undefined
-  }
+     eyebrow prints where the session is. One map per contexts snapshot. */
+  const ownedPlaces = useMemo(() => {
+    const places = new Map<string, string>()
+    for (const context of contexts) {
+      if (ownerSessionIdOf(context) === undefined) continue
+      for (const held of context.sessions) places.set(held.id, context.title)
+    }
+    return places
+  }, [contexts])
+  const ownedPlaceOf = (sessionId: string): string | undefined => ownedPlaces.get(sessionId)
   const glanceFor = (shape: BoardShape): Glance | undefined => {
     if (shape.link === undefined) return undefined
     const linked = resolveSession?.(shape.link.session)

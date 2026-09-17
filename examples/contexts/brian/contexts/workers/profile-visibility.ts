@@ -55,8 +55,7 @@ export function presentProfileWorkers(
 ): ReturnType<ContextPresenter> {
 	const { draw, sessions } = scopeProfileWorkers(props.draw, props.sessions);
 	const now = Date.now();
-	const workflows = (draw as { workflows?: readonly WorkflowRecord[] } | null)?.workflows;
-	const tops = topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now, draw?.login ?? null, [], workflows ?? []);
+	const tops = topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now, draw?.login ?? null, [], draw?.workflows ?? []);
 	const rows = flatten(tops);
 	const seen = new Set<string>();
 	const placed = rows.flatMap((row): (WorkerRow & { sessionId: string })[] => {
@@ -80,7 +79,7 @@ export function presentProfileWorkers(
 		   to the shell, which nests the owned contexts under their Worker. */
 		search: [
 			{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) },
-			...workflowSearchRows(workflows, placed),
+			...workflowSearchRows(draw?.workflows, placed),
 		],
 	};
 }
@@ -115,7 +114,7 @@ const workflowSearchRows = (workflows: readonly WorkflowRecord[] | undefined, pl
 				id: workflowKey(node.contextId),
 				title: node.title,
 				state: life.dot,
-				word: life.word,
+				word: life.headline,
 				subtitle: `ephemeral · ${owner}${node.occupants.length === 0 ? "" : ` · ${node.occupants.length} in`}`,
 				keywords: [node.id, node.contextId, ...(node.model === undefined ? [] : [node.model])],
 				target: { desk: workflowKey(node.contextId) },

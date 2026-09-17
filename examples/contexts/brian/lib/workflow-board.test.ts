@@ -7,7 +7,11 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { captionShapeId, frameOps, frameShapeId, ownerOps, ownerShapeId, unitOps, workflowOps } from "./workflow-board";
+import type { LifeState } from "tend/kit";
+
+import { captionShapeId, frameOps, frameShapeId, nodeColour, ownerOps, ownerShapeId, unitOps, workflowOps, type BoardColor } from "./workflow-board";
+import { nodeLife } from "./workflow-panel";
+import { isFailure, isRunning, nodeState, type NodeState } from "./workflow-plan";
 import type { WorkflowNode, WorkflowRecord } from "./workflow-record";
 
 const node = (id: string, shape: string, over: Partial<WorkflowNode> = {}): WorkflowNode => ({ id, contextId: `wf-x-${id}`, title: id, directory: `/w/${id}`, shape, prompt: "…", actions: [], digest: "d", activated: null, occupants: [], passed: [], ...over });
@@ -26,6 +30,27 @@ const boxes: readonly Rect[] = [
 	{ id: "b1", kind: "rect", x: 100, y: 200, w: 200, h: 96, text: "Research", color: "muted" },
 	{ id: "b2", kind: "rect", x: 400, y: 200, w: 200, h: 96, text: "Build", color: "muted" },
 ];
+
+describe("rule 3, said once", () => {
+	test("a node's state — working, failed, done, pending — is read once from its occupants and stays; the board's colour and the desk's dot are its two spellings; running is the hosted digest matching the tree", () => {
+		const stay = (outcome?: string) => ({ session: "s", enteredAt: "t", leftAt: "t", messageRevisionAt: { entered: 1 }, ...(outcome === undefined ? {} : { outcome }) });
+		const cases: [WorkflowNode, NodeState, BoardColor, LifeState][] = [
+			[node("a", "b1", { occupants: ["s"], passed: [stay("failed")] }), "working", "accent", "working"],
+			[node("a", "b1", { passed: [stay("done"), stay("Failed: tests red")] }), "failed", "brick", "broken"],
+			[node("a", "b1", { passed: [stay("done"), stay()] }), "done", "green", "settled"],
+			[node("a", "b1"), "pending", "muted", "resting"],
+		];
+		for (const [each, state, colour, dot] of cases) {
+			expect(nodeState(each)).toBe(state);
+			expect(nodeColour(each)).toBe(colour);
+			expect(nodeLife(each)).toEqual({ headline: state, dot });
+		}
+		expect([isFailure(stay("failed")), isFailure(stay("FAILURE")), isFailure(stay("unfailing")), isFailure(stay())]).toEqual([true, true, false, false]);
+		expect(isRunning(node("a", "b1", { activated: { digest: "d", fingerprint: "fp", revision: 1 } }))).toBe(true);
+		expect(isRunning(node("a", "b1", { activated: { digest: "old", fingerprint: "fp", revision: 1 } }))).toBe(false);
+		expect(isRunning(node("a", "b1"))).toBe(false);
+	});
+});
 
 describe("the frame", () => {
 	test("is added once, behind everything, around the node boxes, with the name as a caption at its top-left, muted; re-fitted when the boxes moved; left alone when it fits", () => {

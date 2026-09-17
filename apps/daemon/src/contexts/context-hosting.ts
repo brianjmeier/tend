@@ -35,7 +35,7 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  * replaces only its own kinds, so nobody erases anybody's narration.
  */
 
-import { lstat, readFile, realpath, rename, stat, writeFile } from "node:fs/promises"
+import { lstat, readFile, realpath, stat } from "node:fs/promises"
 import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { Effect, Either } from "effect"
@@ -97,6 +97,8 @@ import {
   type StoredInvocationAnswer,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { writeOwnerFile } from "../state/owner-file"
+import { messageOf } from "../../../../packages/protocol/src/errors"
 import { makeTendHandle } from "../sessions/tend-handle"
 import {
   contextActionFacts,
@@ -330,7 +332,11 @@ type DirectoryState = {
   /** A session-owned state: activated from a directory outside the root for
    *  this session, kept while the session stands on the document. */
   owner?: { session: string }
+  /** The owner's reading of the tree a hosting daemon is told about, read once per fingerprint. */
+  shippedSource?: { fingerprint: string; source: ShippedSource }
 }
+
+type ShippedSource = { destinationName: string; sourceDigest: string; manifest: CapturedContextSource["manifest"] }
 
 export type RemoteContextDelegate = {
   ready(): Promise<void>
@@ -699,6 +705,7 @@ export const startContextHosting = (options: {
       readContextSource: options.readContextSource === undefined || isOwned ? undefined : input => options.readContextSource!(config.id, input),
       hostContext: isOwned ? undefined : (input, lease) => hostOwned(config.id, input, lease),
       releaseContext: isOwned ? undefined : (input, lease) => releaseOwned(config.id, input, lease),
+      owned: isOwned,
       sessionVerbs: options.sessions === undefined ? undefined : sessionVerbsFor,
       prepareLoop:
         config.loop === undefined || everyMs === undefined
@@ -1855,10 +1862,6 @@ export const startContextHosting = (options: {
     /* Discovery skips reserved sources, so they join the present set here:
        kept out of retirement and pin pruning while their evidence is owned. */
     const kept = new Set([...present, ...sourceReservations.keys()])
-    /* A session-owned state is hosted by its owner standing, not by a name
-       on disk; both sweeps below keep it on that word. */
-    const hosted = (name: string, state: DirectoryState): boolean =>
-      kept.has(name) || state.owner !== undefined
     if (!pinsPruned && machineId === "local") {
       await pruneContextPins({ stateDirectory, directoryNames: kept })
       pinsPruned = true
@@ -1868,11 +1871,15 @@ export const startContextHosting = (options: {
       await restoreOwned()
       if (stopped) return
     }
+    /* A session-owned state is hosted by its owner standing, not by a name
+       on disk: it joins the kept set once the records are restored, so the
+       sweeps below keep it and its machine is declared like any other. */
+    for (const state of ownedStates()) kept.add(state.name)
 
     /* Removal follows a complete declaration scan. Remote custody is retained
        until reconciliation can distinguish a rename from a removal. */
     for (const [name, state] of directories) {
-      if (!hosted(name, state) && state.delegatedContextId === undefined) {
+      if (!kept.has(name) && state.delegatedContextId === undefined) {
         directories.delete(name)
         retirements.add(state)
         /* The receipt leaves with its directory, not at the next boot. */
@@ -2061,7 +2068,7 @@ export const startContextHosting = (options: {
             host: evaluatedConfig.machine.host,
             terminalId: evaluatedConfig.machine.terminal.id,
             fingerprint: fingerprint.whole,
-            ...shippedSourceOf(state.name),
+            ...shippedSourceOf(state, fingerprint.whole),
           }, state.activation === undefined && !retiresRemote ? undefined : async () => {
             // Collection has proved the transfer before this irreversible
             // handoff; remote authority cannot publish before it completes.
@@ -2204,7 +2211,7 @@ export const startContextHosting = (options: {
        A directory rename can otherwise look like deletion followed by an
        unrelated addition and briefly tombstone the same declared identity. */
     for (const [name, state] of directories) {
-      if (hosted(name, state)) continue
+      if (kept.has(name)) continue
       const renamed =
         state.delegatedContextId !== undefined &&
         [...directories.entries()].some(
@@ -2569,7 +2576,7 @@ export const startContextHosting = (options: {
           state.remote = true; state.delegatedContextId = generation.config.id
           await options.remoteContexts!.syncContext({ directoryName, directory: destination, contextId: generation.config.id,
             title: generation.config.title, host: generation.config.machine.host, terminalId: generation.config.machine.terminal.id, fingerprint: actual.whole,
-            ...shippedSourceOf(directoryName) })
+            ...shippedSourceOf(state, actual.whole) })
           assertOpen(); assertDestination(record); assertReservation()
           const key = permittedReservation!.claim.requestKey
           const receipt = await options.remoteContexts!.publicationReceipt!(generation.config.id, actual.whole, `publication-${key}`)
@@ -2642,15 +2649,17 @@ export const startContextHosting = (options: {
         finally { directory.close() }
       } finally { parent.close() }
     } catch (error) {
-      return { status: "unavailable", reason: `the source at ${join(root, directoryName)} is not publishable: ${error instanceof Error ? error.message : String(error)}` }
+      return { status: "unavailable", reason: `the source at ${join(root, directoryName)} is not publishable: ${messageOf(error)}` }
     }
   }
-  /** What a hosting daemon is told about the tree it receives. */
-  const shippedSourceOf = (directoryName: string) => {
-    const inspected = readSourceTree(directoryName)
-    return inspected.status === "ready"
-      ? { source: { destinationName: directoryName, sourceDigest: inspected.source.sourceDigest, manifest: inspected.source.manifest } }
-      : {}
+  /** What a hosting daemon is told about the tree it receives: the reading at this fingerprint, taken once; a tree that would not read is read again next time. */
+  const shippedSourceOf = (state: DirectoryState, fingerprint: string): { source?: ShippedSource } => {
+    if (state.shippedSource?.fingerprint !== fingerprint) {
+      const inspected = readSourceTree(state.name)
+      if (inspected.status !== "ready") return {}
+      state.shippedSource = { fingerprint, source: { destinationName: state.name, sourceDigest: inspected.source.sourceDigest, manifest: inspected.source.manifest } }
+    }
+    return { source: state.shippedSource.source }
   }
   /* Session-owned contexts: activated from a directory outside the root for
      one of the caller's sessions, without journal, pin or view. The state
@@ -2680,11 +2689,7 @@ export const startContextHosting = (options: {
     }
     return parsed
   }
-  const writeOwnedRecords = async (records: readonly OwnedContextRecord[]): Promise<void> => {
-    const staging = `${ownedRecordsPath}.tmp`
-    await writeFile(staging, JSON.stringify(records, null, 2))
-    await rename(staging, ownedRecordsPath)
-  }
+  const writeOwnedRecords = (records: readonly OwnedContextRecord[]): Promise<void> => writeOwnerFile(ownedRecordsPath, JSON.stringify(records, null, 2), 0o600)
   const recordOwned = async (record: OwnedContextRecord): Promise<void> => {
     const others = (await readOwnedRecords()).filter(held => held.contextId !== record.contextId)
     await writeOwnedRecords([...others, record])
@@ -2694,8 +2699,9 @@ export const startContextHosting = (options: {
     const kept = records.filter(held => held.contextId !== contextId)
     if (kept.length !== records.length) await writeOwnedRecords(kept)
   }
-  const ownerStands = (document: StateDocument, session: string): boolean =>
-    document.contexts.some(context => context.sessions.some(candidate => candidate.id === session))
+  /** Every session standing on the document, read once per document. */
+  const sessionsStanding = (document: StateDocument): Set<string> =>
+    new Set(document.contexts.flatMap(context => context.sessions.map(session => session.id)))
   /** The tree behind a session-owned activation, read as the fence reads
    *  every published source: a canonical directory outside the roots this
    *  daemon owns, holding an entry, with no symlink, dot-name, backup or
@@ -2721,7 +2727,7 @@ export const startContextHosting = (options: {
         opened.close()
       }
     } catch (error) {
-      refuse(`the tree is not publishable: ${error instanceof Error ? error.message : String(error)}`)
+      refuse(`the tree is not publishable: ${messageOf(error)}`)
     }
     return canonical
   }
@@ -2770,8 +2776,7 @@ export const startContextHosting = (options: {
     state.discoveryFailed = undefined
     recordView(state, { fingerprint: fingerprint.whole, activationFingerprint: fingerprint.activation, view: { status: "absent" } })
   }
-  const failureMessage = (error: unknown, fallback: string): string =>
-    clampDetail(error instanceof Error ? error.message : String(error), fallback)
+  const failureMessage = (error: unknown, fallback: string): string => clampDetail(messageOf(error), fallback)
   const hostOwned = async (callerContextId: string, input: ContextHostInput, lease: MutationLease): Promise<ContextHostReceipt> => {
     lease.assertLive()
     assertHostingOpen()
@@ -2855,11 +2860,11 @@ export const startContextHosting = (options: {
   const restoreOwned = async (): Promise<void> => {
     const records = await readOwnedRecords()
     if (records.length === 0) return
-    const document = writer.current()
+    const standing = sessionsStanding(writer.current())
     const kept: OwnedContextRecord[] = []
     for (const record of records) {
       if (stopped) return
-      if (!ownerStands(document, record.owner.session)) continue
+      if (!standing.has(record.owner.session)) continue
       kept.push(record)
       const name = ownedNameOf(record.contextId)
       if (directories.has(name)) continue
@@ -2892,8 +2897,13 @@ export const startContextHosting = (options: {
    *  to retirements, its record leaves the file, and one publication ends
    *  its code. Sessions still standing in the retired context fall under the
    *  ordinary context-unavailable rule — nothing is killed. */
-  const orphanedOwned = (document: StateDocument): DirectoryState[] =>
-    [...directories.values()].filter(state => state.owner !== undefined && !ownerStands(document, state.owner.session))
+  const ownedStates = (): DirectoryState[] => [...directories.values()].filter(state => state.owner !== undefined)
+  const orphanedOwned = (document: StateDocument): DirectoryState[] => {
+    const owned = ownedStates()
+    if (owned.length === 0) return owned
+    const standing = sessionsStanding(document)
+    return owned.filter(state => !standing.has(state.owner!.session))
+  }
   const retireOwned = async (state: DirectoryState): Promise<void> => {
     directories.delete(state.name)
     retirements.add(state)

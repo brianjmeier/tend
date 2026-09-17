@@ -9,10 +9,11 @@ import { join } from "node:path";
 
 import type { ActionProps, ActionSection, MachineDeclaration, Tend } from "tend";
 
-import type { Ask, Party } from "./asks";
+import { confirmedAsk, requestIdOf, shortDigest, type Ask, type Party } from "./asks";
 import { callerOf } from "./caller";
-import { digestTree, readDraft, writeDraft, type ContextDraftFile } from "./context-replacement";
+import { digestTree, draftOf, readDraft, writeDraft, type ContextDraftFile } from "./context-replacement";
 import { boundedProse } from "./durable-file";
+import { opt } from "./decode";
 import { messageOf, quietly } from "./errors";
 import { parseModelRoute } from "./model-route";
 import { requestsRoot, type Inbox, type Request } from "./requests";
@@ -22,7 +23,7 @@ import type { RosterEntry, WorkerRole, WorkerWorkspace } from "./worker-roster";
 import { captionShapeId, drawWorkflow, frameShapeId, ownerShapeId, ownShapesAfter, readWorkflowBoard, workersArrow, type BoardShape } from "./workflow-board";
 import { filesLine, handoffId, handoffStore, ledgerEntry, type Delivered, type GivenHandoff, type HandoffStore, type StoredHandoff } from "./workflow-handoff";
 import { HANDED, KIT_VERBS, LEFT, TRAVERSED, nodeTreeFiles, type HandedLine, type LeftLine, type NodeFile, type TraversedLine } from "./workflow-node";
-import { edgeVia, handoffSection, handoffSentences } from "./workflow-plan";
+import { edgeVia, handoffSection, handoffSentences, isRunning } from "./workflow-plan";
 import {
 	entered,
 	hasPassed,
@@ -38,6 +39,7 @@ import {
 	type EdgeHandoff,
 	type EdgeVia,
 	type Handoff,
+	type NodeActivation,
 	type PassedEntry,
 	type WorkflowEdge,
 	type WorkflowNode,
@@ -165,7 +167,6 @@ const promotingOwnerOf = (ctx: ActionProps, named: string | undefined): string =
 	return named;
 };
 
-const isRunning = (node: WorkflowNode): boolean => node.activated !== null && node.activated.digest === node.digest;
 
 const requireRunning = (node: WorkflowNode): WorkflowNode => {
 	if (!isRunning(node)) throw new Error(`Node "${node.id}" is not running: call lock {}.`);
@@ -205,7 +206,7 @@ const wornOf = async (tend: Tend<unknown, unknown>, id: string): Promise<Worn> =
 		throw new Error(`Only a conversation enters a node; "${id}" has no transcript: ${messageOf(error)}`);
 	}
 	const model = modelName(answer.model);
-	return { ...(model === undefined ? {} : { model }), ...(typeof answer.thinkingLevel === "string" ? { thinkingLevel: answer.thinkingLevel } : {}) };
+	return { ...opt("model", model), ...(typeof answer.thinkingLevel === "string" ? { thinkingLevel: answer.thinkingLevel } : {}) };
 };
 
 const catalogueOf = (node: WorkflowNode): string[] => [...KIT_VERBS, ...node.actions, "delegate", "requestTunnel", "releaseTunnel"];
@@ -220,8 +221,6 @@ const answerOf = (node: WorkflowNode, worn: Worn) => ({
 	catalogue: catalogueOf(node),
 });
 
-const shortDigest = (digest: string): string => digest.slice(0, 12);
-const requestIdOf = (askId: string): string => `promote-${askId.replace(/^ask:/, "").replace(/[^A-Za-z0-9_-]/g, "")}`;
 
 /** One arrow per pair (rule 2): the edge that stands, or a new one Workers draws. */
 const withEdge = (record: WorkflowRecord, from: WorkflowNode, to: WorkflowNode, text: "went" | "spawned", taken: { session: string; at: string } | null): WorkflowRecord => {
@@ -294,9 +293,9 @@ const planEdges = (input: { board: string; edges?: readonly DefineEdgeInput[] },
 			shape: edge.shape,
 			drawn: "board",
 			taken: kept?.taken ?? [],
-			...(kept?.unhanded === undefined ? {} : { unhanded: kept.unhanded }),
+			...opt("unhanded", kept?.unhanded),
 			...(entry === undefined ? {} : { via: entry.via }),
-			...(entry?.handoff === undefined ? {} : { handoff: entry.handoff }),
+			...opt("handoff", entry?.handoff),
 		};
 		const occupied = byId.get(edge.from)!.occupants;
 		const changed = kept !== undefined && (edgeVia(kept) !== edgeVia(planned) || JSON.stringify(kept.handoff ?? null) !== JSON.stringify(planned.handoff ?? null));
@@ -362,17 +361,17 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 		contextId: promoted === null ? node.contextId : promoted.name,
 		title: node.title,
 		prompt: node.prompt,
-		...(node.model === undefined ? {} : { model: node.model }),
-		...(node.thinkingLevel === undefined ? {} : { thinkingLevel: node.thinkingLevel }),
+		...opt("model", node.model),
+		...opt("thinkingLevel", node.thinkingLevel),
 		owner: record.owner,
 		home: options.home,
 		siblings: Object.fromEntries(record.nodes.map((sibling) => [sibling.id, {
 			contextId: sibling.contextId, title: sibling.title, prompt: sibling.prompt, actions: sibling.actions,
-			...(sibling.model === undefined ? {} : { model: sibling.model }),
-			...(sibling.thinkingLevel === undefined ? {} : { thinkingLevel: sibling.thinkingLevel }),
-			...(sibling.produces === undefined ? {} : { produces: sibling.produces }),
+			...opt("model", sibling.model),
+			...opt("thinkingLevel", sibling.thinkingLevel),
+			...opt("produces", sibling.produces),
 		}])),
-		edges: record.edges.map((edge) => ({ from: edge.from, to: edge.to, via: edgeVia(edge), ...(edge.handoff === undefined ? {} : { handoff: edge.handoff }) })),
+		edges: record.edges.map((edge) => ({ from: edge.from, to: edge.to, via: edgeVia(edge), ...opt("handoff", edge.handoff) })),
 		inbox: inboxDirectory,
 		record: records.path(record.owner),
 		handoffs: records.handoffs(record.owner),
@@ -445,7 +444,9 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 			const board = await readWorkflowBoard(tend, { owner, board: boardId });
 			const shapes = new Map(board.shapes.map((shape) => [shape.id, shape]));
 			const ownShapes = new Set([frameShapeId({ owner }), captionShapeId({ owner }), ownerShapeId({ owner })]);
-			const drafted = input.nodes.map((node): WorkflowNode & { actionsSource?: string } => {
+			/** Each node's actions module source, by node id; it rides into the tree, never the record. */
+			const actionsSources = new Map<string, string>();
+			const drafted = input.nodes.map((node): WorkflowNode => {
 				if (ownShapes.has(node.shape)) throw new Error(`Shape "${node.shape}" is the workflow's own frame or owner card, not a stage; draw a box for node "${node.id}".`);
 				const shape = shapes.get(node.shape);
 				if (shape === undefined || !BOX_KINDS.has(shape.kind)) throw new Error(`Shape "${node.shape}" is not a box on board "${boardId}"; draw it first.`);
@@ -453,6 +454,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 				if (title === "") throw new Error(`The box "${node.shape}" has no label; give it one — it becomes node "${node.id}"'s title.`);
 				const actions = node.actions?.trim();
 				if (actions !== undefined && Buffer.byteLength(actions, "utf8") > ACTIONS_BYTES) throw new Error(`Node "${node.id}"'s actions module exceeds ${ACTIONS_BYTES} bytes.`);
+				if (actions !== undefined && actions !== "") actionsSources.set(node.id, actions);
 				const produces = (node.produces ?? []).map((artefact): Artefact => ({ name: boundedProse(artefact.name, "artefact name", 60), kind: artefact.kind, description: boundedProse(artefact.description, `artefact "${artefact.name}" description`, 400) }));
 				const kept = nodeOf(previous, node.id);
 				return {
@@ -471,7 +473,6 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 					activated: kept?.activated ?? null,
 					occupants: kept?.occupants ?? [],
 					passed: kept?.passed ?? [],
-					...(actions === undefined || actions === "" ? {} : { actionsSource: actions }),
 				};
 			});
 			const byShape = new Map(drafted.map((node) => [node.shape, node]));
@@ -486,21 +487,20 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 				owner,
 				board: boardId,
 				...(name === undefined || name === "" ? {} : { name: boundedProse(name, "workflow name", 80) }),
-				nodes: drafted.map(({ actionsSource: _, ...node }) => node),
+				nodes: drafted,
 				edges,
 			};
 			const written: string[] = [];
 			const nodes: WorkflowNode[] = [];
 			for (const node of drafted) {
-				const files = nodeTreeFiles(nodeFile(standing, node, null), options.machine, node.actionsSource);
+				const files = nodeTreeFiles(nodeFile(standing, node, null), options.machine, actionsSources.get(node.id));
 				const digest = digestTree(bytesOf(files));
 				const kept = nodeOf(previous, node.id);
 				if (kept?.digest !== digest) {
 					await writeDraft(node.directory, encoded(files));
 					written.push(node.id);
 				}
-				const { actionsSource: _, ...plain } = node;
-				nodes.push({ ...plain, digest: (await readDraft(node.directory)).sourceDigest });
+				nodes.push({ ...node, digest });
 			}
 			for (const node of removed) {
 				if (node.activated !== null) await tend.contexts.release({ contextId: node.contextId });
@@ -512,7 +512,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 			return {
 				name: record.name ?? null,
 				nodes: record.nodes.map((node) => ({ id: node.id, title: node.title, contextId: node.contextId, running: isRunning(node), written: written.includes(node.id), produces: producesOf(node).map((artefact) => artefact.name), consumes: node.consumes ?? [] })),
-				edges: record.edges.map((edge) => ({ from: edge.from, to: edge.to, via: edgeVia(edge), ...(edge.handoff === undefined ? {} : { handoff: edge.handoff }) })),
+				edges: record.edges.map((edge) => ({ from: edge.from, to: edge.to, via: edgeVia(edge), ...opt("handoff", edge.handoff) })),
 				removed: removed.map((node) => node.id),
 				warnings: plan.warnings,
 				next: "Tell Brian in one sentence what changed; the plan is what he reads before lock. Then call lock {} to activate the nodes, and enter { node }.",
@@ -529,19 +529,19 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 			const owner = ownerOf(ctx);
 			const record = await records.held(owner);
 			const failures: string[] = [];
-			const activated: string[] = [];
-			let held = record;
+			const hosted = new Map<string, NodeActivation>();
 			for (const node of record.nodes.filter((candidate) => !isRunning(candidate))) {
 				try {
 					const receipt = await tend.contexts.host({ directory: node.directory, owner: { session: owner, contextId: ctx.id }, expectedContextId: node.contextId });
-					held = await records.update(owner, (current) => withNode(current, node.id, (standing) => ({ ...standing, activated: { fingerprint: receipt.fingerprint, digest: node.digest, revision: receipt.revision } })));
-					activated.push(node.id);
+					hosted.set(node.id, { fingerprint: receipt.fingerprint, digest: node.digest, revision: receipt.revision });
 				} catch (error) {
 					failures.push(`${node.id}: ${messageOf(error)}`);
 				}
 			}
+			/* One write for every node that came up, before any failure is spoken: a re-lock hosts nothing twice. */
+			const held = hosted.size === 0 ? record : await records.update(owner, (current) => ({ ...current, nodes: current.nodes.map((node) => ({ ...node, activated: hosted.get(node.id) ?? node.activated })) }));
 			if (failures.length > 0) throw new Error(`These nodes did not build — ${failures.join("; ")}. Fix them with define and call lock {} again.`);
-			return { activated, running: held.nodes.map((node) => node.id) };
+			return { activated: [...hosted.keys()], running: held.nodes.map((node) => node.id) };
 		},
 	};
 
@@ -579,8 +579,9 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 			const source = await readDraft(node.directory);
 			const promotedNode = `${JSON.stringify(nodeFile(record, node, { name: input.name }), null, "\t")}\n`;
 			const directory = join(records.trees(owner), `${node.id}-promoted`);
-			await writeDraft(directory, source.files.map((file) => (file.path === "node.json" ? { path: file.path, contents: Buffer.from(promotedNode, "utf8").toString("base64") } : file)));
-			const copy = await readDraft(directory);
+			const promoted = source.files.map((file) => (file.path === "node.json" ? { path: file.path, contents: Buffer.from(promotedNode, "utf8").toString("base64") } : file));
+			await writeDraft(directory, promoted);
+			const copy = draftOf(promoted.map((file) => ({ path: file.path, bytes: new Uint8Array(Buffer.from(file.contents, "base64")) })));
 			const askId = askIdFor();
 			const from: Party = { kind: "session", id: owner };
 			const question = `Promote node "${node.title}" to a permanent context "${input.name}"? ${summary} (${copy.manifest.files.length} files, ${shortDigest(copy.sourceDigest)}; its ${node.occupants.length} session(s) move with it; Tend builds it first and refuses a tree that does not compile.)`;
@@ -601,14 +602,11 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 			const node = record.nodes.find((candidate) => candidate.promotion?.askId === input.askId);
 			const staged = node?.promotion;
 			if (node === undefined || staged === undefined) throw new Error(`No promotion of yours for ask "${input.askId}".`);
-			const ask = options.asks.find(staged.askId);
-			if (ask === null) throw new Error(`Ask "${staged.askId}" is gone from the record; promote again.`);
-			if (ask.answer === null) throw new Error(`Ask "${staged.askId}" is still open: Brian has not pressed. End your turn and wait for his mail.`);
-			if (ask.answer.by.kind !== "you" || ask.answer.confirmed !== true) throw new Error(`Brian refused promoting node "${node.id}" (ask ${staged.askId}). Say so and stop; a new attempt is a new promote and a new ask.`);
+			confirmedAsk(options.asks, staged.askId, { again: "promote", refused: `promoting node "${node.id}"`, fresh: "promote" });
 			const copy = await readDraft(staged.directory);
 			if (copy.sourceDigest !== staged.sourceDigest) throw new Error(`The tree at ${staged.directory} changed since Brian saw it (${shortDigest(staged.sourceDigest)} → ${shortDigest(copy.sourceDigest)}). Promote again.`);
 			const receipt = await tend.contexts.load({
-				requestId: requestIdOf(staged.askId),
+				requestId: requestIdOf("promote", staged.askId),
 				source: { machine: ctx.machine, directory: staged.directory, expectedManifest: staged.manifest },
 				destinationName: staged.name,
 				operation: { kind: "create" },
@@ -664,7 +662,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 				if (declared.inject === "workspace" && isSharedTarget) throw new Error(handoffSentences.shared(declared.name));
 				const artefact = artefactOf(from, declared.name);
 				if (artefact === null) throw new Error(`Node "${from.id}" does not produce "${declared.name}"; define it under produces first.`);
-				stored = store.write({ id: handoffId(now), edge: { from: from.id, to: node.id }, artefact, inject: declared.inject, ...(declared.path === undefined ? {} : { path: declared.path }), producedBy: caller, at, given });
+				stored = store.write({ id: handoffId(now), edge: { from: from.id, to: node.id }, artefact, inject: declared.inject, ...opt("path", declared.path), producedBy: caller, at, given });
 			}
 			await draw(tend, await records.write(withEdge(record, from, node, "spawned", null)));
 		} else if (given !== undefined) {
@@ -680,7 +678,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 				const producer = requireNode(record, edge.from);
 				const artefact = artefactOf(producer, given.name);
 				if (artefact === null) throw new Error(`Node "${producer.id}" does not produce "${given.name}"; define it under produces first.`);
-				stored = store.write({ id: handoffId(now), edge: { from: edge.from, to: node.id }, artefact, inject: edge.handoff!.inject, ...(edge.handoff!.path === undefined ? {} : { path: edge.handoff!.path }), producedBy: caller, at, given });
+				stored = store.write({ id: handoffId(now), edge: { from: edge.from, to: node.id }, artefact, inject: edge.handoff!.inject, ...opt("path", edge.handoff!.path), producedBy: caller, at, given });
 			}
 			if (stored.inject === "workspace" && isSharedTarget) throw new Error(handoffSentences.shared(stored.name));
 		}
@@ -688,7 +686,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 		store.reserve(stored.id);
 		await linkHandoff(record.owner, stored);
 		const goal = input.goal === undefined || stored.inject === "mail" ? input.goal : `${input.goal}\n\n${briefSection(record.owner, stored)}`;
-		return { node: node.id, ...(goal === undefined ? {} : { goal }), handoff: stored.id };
+		return { node: node.id, ...opt("goal", goal), handoff: stored.id };
 	};
 
 	/** The record a launched Worker's node lives in: its supervisor's own, or one the supervisor passed through. */
@@ -823,23 +821,24 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 		}, record);
 	};
 
-	/** `dismiss` of a rostered session standing in a node: home first (the owner rule), then the ordinary archive, so Workers' lifecycle hook fires. Null when the session stands in no node. */
-	const dismissStanding = async (tend: Tend<Region, Card>, ctx: ActionProps, input: { workerId?: string; sessionId?: string }): Promise<{ slot: string; sessionId: string; role: WorkerRole } | null> => {
-		const entries = await options.roster.entries();
-		const entry = entries.find((candidate) => candidate.archived !== true && candidate.sessionId !== undefined && (candidate.sessionId === input.sessionId || candidate.slot === input.workerId || candidate.sessionId === input.workerId));
-		if (entry?.sessionId === undefined) return null;
-		const sessionId = entry.sessionId;
+	/** A session standing in a node comes home before its archive: the daemon refuses `archive` on a session another context holds — only `move` has the owner door — so the stay closes as dismissed and the ordinary archive follows in Workers. False when the session stands in no node. */
+	const comeHome = async (tend: Tend<Region, Card>, ctx: ActionProps, sessionId: string): Promise<boolean> => {
 		const record = (await records.all()).find((candidate) => standingIn(candidate, sessionId) !== null);
-		if (record === undefined) return null;
+		if (record === undefined) return false;
 		const caller = callerOf(ctx.caller);
-		if (caller.kind === "agent" && (entry.role !== "background" || entry.supervisor !== caller.sessionId)) throw new Error("A Worker supervisor can dismiss only its own direct background child.");
+		if (caller.kind === "agent") {
+			const entry = (await options.roster.entries()).find((candidate) => candidate.archived !== true && candidate.sessionId === sessionId);
+			if (entry === undefined || entry.role !== "background" || entry.supervisor !== caller.sessionId) throw new Error("A Worker supervisor can dismiss only its own direct background child.");
+		}
 		const node = standingIn(record, sessionId)!;
 		const at = now();
 		await tend.sessions.move(sessionId, options.home);
 		await draw(tend, await records.update(record.owner, (held) => closeStay(withNode(held, node.id, (current) => left(current, sessionId, at, undefined, "dismissed")), node.id, sessionId, at, null)));
-		await tend.sessions.archive(sessionId);
-		return { slot: entry.slot, sessionId, role: entry.role };
+		return true;
 	};
+
+	/** Every session standing in one of an owner's nodes — the owner and the sub-workers it sent in. */
+	const standingUnder = async (owner: string): Promise<string[]> => ((await records.read(owner))?.nodes ?? []).flatMap((node) => [...node.occupants]);
 
 	return {
 		records,
@@ -852,7 +851,8 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 		land,
 		landed,
 		settleInbox,
-		dismissStanding,
+		comeHome,
+		standingUnder,
 		/** Every record, for the region's draw. */
 		facts: () => records.all(),
 		/** The owner left: its record and trees go with it. */

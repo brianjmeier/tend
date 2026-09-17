@@ -1,4 +1,4 @@
-import { defineContext, local, ssh, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
+import { defineContext, local, ssh, type ActionProps, type ActionSection, type ContextProps, type InferActionInput, type Tend } from "tend";
 
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkersDraw, type WorkersProjection, type WorkspaceChoice } from "./controller";
 import { babysittingOf } from "./lib/prs-babysit";
@@ -20,9 +20,10 @@ import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers
 import { askActions, responseIn } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
-import { replacementActions, type ContextSourceInput, type LandReplacementInput, type ReplaceContextInput } from "./lib/context-replacement";
-import { workflowActions, type DefineInput, type EnterInput, type LandPromotionInput, type PromoteInput } from "./lib/workflow-actions";
+import { replacementActions } from "./lib/context-replacement";
+import { workflowActions } from "./lib/workflow-actions";
 import type { WorkflowRecord } from "./lib/workflow-record";
+import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { inboxRowsOf } from "./lib/asks-rows";
 import { createDeskBackend, type DeskBackend, type DeskRoot, type RevealInput } from "./lib/desk-backend";
@@ -60,8 +61,6 @@ export type WorkerRegion = WorkersDraw & {
 	folders?: FolderRecord;
 	/** The open asks of the shared record (lib/asks): a row whose session asked reads its word and its answer off them. */
 	asks?: readonly Ask[];
-	/** Every Worker's workflow (lib/workflow-record): its nodes, who stands in and passed through each, its edges — facts the view draws under the Worker. */
-	workflows?: readonly WorkflowRecord[];
 };
 
 /** The one refusal with words of its own: a foreign checkout has no Files here. */
@@ -448,6 +447,16 @@ export const createWorkersContext = (
 		if (isForeign(entry)) throw new Error(FOREIGN_WORKSPACE);
 		return workerRoot(entry);
 	};
+	/** The rostered Worker an archive names — by session id, or a workerId that is a slot or a session — when it has a session. */
+	const workerNamed = async (input: { workerId?: string; sessionId?: string }): Promise<(RosterEntry & { sessionId: string }) | null> => {
+		const entries = await roster.entries();
+		const entry = entries.find((candidate) => candidate.archived !== true && candidate.sessionId !== undefined && (candidate.sessionId === input.sessionId || candidate.slot === input.workerId || candidate.sessionId === input.workerId));
+		return entry?.sessionId === undefined ? null : { ...entry, sessionId: entry.sessionId };
+	};
+	const archiveDirectly = async (tend: Tend<WorkerRegion, WorkerCard>, entry: RosterEntry & { sessionId: string }): Promise<{ slot: string; sessionId: string; role: WorkerRole }> => {
+		await tend.sessions.archive(entry.sessionId);
+		return { slot: entry.slot, sessionId: entry.sessionId, role: entry.role };
+	};
 	/* The last projection this activation drew: a cue redraws from it, so
 	   the region never loses a cleanup failure between reconciles. */
 	let standing: WorkersProjection | undefined;
@@ -480,14 +489,15 @@ export const createWorkersContext = (
 	const regionOf = async (projection: WorkersProjection, ctx: ContextProps, backend: DeskBackend): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
 		const facts = withDeskFacts(projection, ctx.sessions, backend);
+		const [folders, workflowRecords] = await Promise.all([foldersOrNone(), workflowsOrNone()]);
 		return {
 			...facts,
 			inbox: [...(facts.inbox ?? []), ...inboxRowsOf(open, ctx.sessions)],
 			login,
 			monitors: standingMonitors,
-			folders: await foldersOrNone(),
+			folders,
 			asks: open,
-			workflows: await workflowsOrNone(),
+			workflows: workflowRecords,
 		};
 	};
 	/** Every draw of the region carries the pairing facts and the monitors. */
@@ -495,6 +505,15 @@ export const createWorkersContext = (
 		standing = projection;
 		await tend.draw(await regionOf(projection, ctx, pairing(tend)));
 	};
+	/** A verb whose record the page draws — an ask on a row, a node's colour — redrawn the moment it answers, the same redraw `ask` earns, so the press is there when Brian looks. */
+	const redrawing = (section: ActionSection<WorkerRegion, WorkerCard>): ActionSection<WorkerRegion, WorkerCard> => ({
+		...section,
+		run: async (tend, input, ctx) => {
+			const answered = await section.run(tend, input, ctx);
+			await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+			return answered;
+		},
+	});
 
 	/* ————— folders (the page's fifth grouping) ————— */
 
@@ -855,9 +874,14 @@ export const createWorkersContext = (
 					input: InferActionInput<typeof archiveInput>,
 					ctx: ActionProps,
 				) => {
-					/* A Worker standing in a node comes home first, then the
-					   ordinary archive, so this context's lifecycle hook fires. */
-					const result = (await workflows.dismissStanding(tend, ctx, input)) ?? (await workerController.archive(tend, ctx, input, originOf(ctx.caller)));
+					/* A Worker standing in a node comes home first: the daemon
+					   refuses archive on a session another context holds, and
+					   only move has the owner door. It is not among this tick's
+					   sessions yet, so its archive is direct — the same one
+					   path, this context's lifecycle hook and all. */
+					const named = await workerNamed(input);
+					const cameHome = named !== null && (await workflows.comeHome(tend, ctx, named.sessionId));
+					const result = cameHome ? await archiveDirectly(tend, named) : await workerController.archive(tend, ctx, input, originOf(ctx.caller));
 					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
 					return result;
 				},
@@ -867,6 +891,10 @@ export const createWorkersContext = (
 					"End a Worker that said it is done: archive it through the one lifecycle path and delete its clone, local work included, with the clones of the background subworkers the archive takes along. A clone another session still works in stays with that session. User only.",
 				input: cleanUpInput, access: "user",
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof cleanUpInput>, ctx: ActionProps) => {
+					/* The Worker and the sub-workers standing in its nodes come
+					   home first, so the hook's cascade finds every one of them
+					   here when it archives. */
+					for (const sessionId of await workflows.standingUnder(input.sessionId)) await workflows.comeHome(tend, ctx, sessionId);
 					const result = await workerController.cleanUp(tend, ctx, input);
 					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
 					return result;
@@ -959,66 +987,16 @@ export const createWorkersContext = (
 			},
 
 			/* ————— the context's own source, behind one press (brian-worker-tend-changes) ————— */
-			contextSource: {
-				...replacement.contextSource,
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: ContextSourceInput, ctx: ActionProps) => replacement.contextSource.run(tend, input as never, ctx),
-			},
-			replaceContext: {
-				...replacement.replaceContext,
-				/* The ask stands on the row the moment it is opened, so the press is
-				   there when Brian looks — the same redraw `ask` earns. */
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: ReplaceContextInput, ctx: ActionProps) => {
-					const staged = await replacement.replaceContext.run(tend, input as never, ctx);
-					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
-					return staged;
-				},
-			},
-			landReplacement: {
-				...replacement.landReplacement,
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: LandReplacementInput, ctx: ActionProps) => replacement.landReplacement.run(tend, input as never, ctx),
-			},
+			contextSource: replacement.contextSource,
+			replaceContext: redrawing(replacement.replaceContext),
+			landReplacement: replacement.landReplacement,
 
 			/* ————— a Worker's workflow: nodes it owns, moved through on its board (brian-worker-workflows) ————— */
-			define: {
-				...workflows.define,
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: DefineInput, ctx: ActionProps) => {
-					const defined = await workflows.define.run(tend, input as never, ctx);
-					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
-					return defined;
-				},
-			},
-			lock: {
-				...workflows.lock,
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: Record<string, never>, ctx: ActionProps) => {
-					const locked = await workflows.lock.run(tend, input as never, ctx);
-					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
-					return locked;
-				},
-			},
-			enter: {
-				...workflows.enter,
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: EnterInput, ctx: ActionProps) => {
-					const answered = await workflows.enter.run(tend, input as never, ctx);
-					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
-					return answered;
-				},
-			},
-			promote: {
-				...workflows.promote,
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: PromoteInput, ctx: ActionProps) => {
-					const staged = await workflows.promote.run(tend, input as never, ctx);
-					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
-					return staged;
-				},
-			},
-			landPromotion: {
-				...workflows.landPromotion,
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: LandPromotionInput, ctx: ActionProps) => {
-					const landed = await workflows.landPromotion.run(tend, input as never, ctx);
-					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
-					return landed;
-				},
-			},
+			define: redrawing(workflows.define),
+			lock: redrawing(workflows.lock),
+			enter: redrawing(workflows.enter),
+			promote: redrawing(workflows.promote),
+			landPromotion: redrawing(workflows.landPromotion),
 
 			/* ————— monitors: a Worker's own watchers (docs/worker-monitors.md) ————— */
 			addMonitor: {

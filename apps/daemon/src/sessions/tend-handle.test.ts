@@ -774,7 +774,9 @@ test("contexts.host and contexts.release reach their daemon owner with the handl
   const hosting = makeTendHandle({ contextId: "pr-babysitters", writer, revoked: () => retired,
     hostContext: async (given, lease) => { lease.assertLive(); seen.push(given); return receipt },
     releaseContext: async (given, lease) => { lease.assertLive(); released.push(given) } })
-  const owned = makeTendHandle({ contextId: "wf-review", writer })
+  const bare = makeTendHandle({ contextId: "wf-review", writer })
+  const owned = makeTendHandle({ contextId: "wf-review", writer, owned: true,
+    hostContext: async () => receipt, releaseContext: async () => {}, loadContext: async () => { throw new Error("never") }, readContextSource: async () => { throw new Error("never") } })
   try {
     expect(await hosting.contexts.host(input)).toEqual(receipt)
     expect(seen).toEqual([input])
@@ -783,8 +785,12 @@ test("contexts.host and contexts.release reach their daemon owner with the handl
     retired = true
     await expect(hosting.contexts.host(input)).rejects.toThrow("retired")
     await expect(hosting.contexts.release({ contextId: "wf-review" })).rejects.toThrow("retired")
-    await expect(owned.contexts.host(input)).rejects.toThrow("Context hosting is unavailable on this daemon.")
-    await expect(owned.contexts.release({ contextId: "wf-review" })).rejects.toThrow("Context release is unavailable on this daemon.")
+    await expect(bare.contexts.host(input)).rejects.toThrow("Context hosting is unavailable on this daemon.")
+    await expect(bare.contexts.release({ contextId: "wf-review" })).rejects.toThrow("Context release is unavailable on this daemon.")
+    /* An owned handle refuses every contexts.* verb with its reach, whatever it was wired with. */
+    for (const verb of [owned.contexts.host(input), owned.contexts.release({ contextId: "wf-review" }), owned.contexts.load({} as never), owned.contexts.source({} as never)]) {
+      await expect(verb).rejects.toThrow("A session-owned context has no contexts.* verbs; its owner hosts, loads and releases for it.")
+    }
   } finally { await writer.close() }
 })
 

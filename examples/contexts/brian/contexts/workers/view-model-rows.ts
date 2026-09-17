@@ -358,7 +358,7 @@ const wordOf = (life: RowLife, worker: WorkerSummary | undefined): string => {
 };
 
 /** A row that stands for no session: the workflow, or one of its nodes. */
-const quietRow = (slot: string, name: string, life: RowLife, work: RowWork, word: string, chips: WorkspaceChip[], children: WorkerRow[]): WorkerRow => ({
+const quietRow = (slot: string, name: string, life: RowLife, work: RowWork, word: string, children: WorkerRow[]): WorkerRow => ({
 	slot,
 	sessionId: null,
 	name,
@@ -368,7 +368,7 @@ const quietRow = (slot: string, name: string, life: RowLife, work: RowWork, word
 	own: { work, word },
 	hand: null,
 	ask: null,
-	chips,
+	chips: [],
 	branch: null,
 	cue: null,
 	monitors: null,
@@ -378,7 +378,7 @@ const quietRow = (slot: string, name: string, life: RowLife, work: RowWork, word
 	children,
 });
 
-const UNIT_WORK: Readonly<Record<UnitLife["word"], RowWork>> = { planned: "done", ready: "done", running: "working", failed: "needs", done: "done" };
+const UNIT_WORK: Readonly<Record<UnitLife["headline"], RowWork>> = { planned: "done", ready: "done", running: "working", failed: "needs", done: "done" };
 
 /** A dot in the row's language: the kit's LifeState less `lost`, which no node or workflow wears. */
 const rowLifeOf = (dot: LifeState): RowLife => (dot === "lost" ? "broken" : dot);
@@ -388,9 +388,9 @@ const rowLifeOf = (dot: LifeState): RowLife => (dot === "lost" ? "broken" : dot)
 const nodeRowOf = (node: WorkflowNode, occupants: readonly WorkerRow[]): WorkerRow => {
 	const life = nodeLife(node);
 	const needing = occupants.some((occupant) => occupant.work === "needs");
-	const own: RowWork = life.word === "working" ? "working" : "done";
+	const own: RowWork = life.headline === "working" ? "working" : "done";
 	const work: RowWork = needing ? "needs" : own;
-	return quietRow(nodeSlot(node.contextId), node.title, rowLifeOf(life.dot), work, life.word, [], [...occupants]);
+	return quietRow(nodeSlot(node.contextId), node.title, rowLifeOf(life.dot), work, life.headline, [...occupants]);
 };
 
 /** The workflow as one row under its owner (v4 §3): the unit word, node
@@ -403,7 +403,7 @@ export const workflowRowOf = (record: WorkflowRecord, children: readonly WorkerR
 	const nodes = record.nodes.map((node) => nodeRowOf(node, children.filter((child) => child.sessionId !== null && node.occupants.includes(child.sessionId))));
 	const unit = unitLife(record);
 	/* No `n nodes` chip: the row's fold already counts what is inside it. */
-	const quiet = quietRow(workflowSlot(record.owner), workflowName(record), rowLifeOf(unit.dot), UNIT_WORK[unit.word], unit.word, [], nodes);
+	const quiet = quietRow(workflowSlot(record.owner), workflowName(record), rowLifeOf(unit.dot), UNIT_WORK[unit.headline], unit.headline, nodes);
 	/* A member's ask bubbles as anywhere; a member merely working does not
 	   annotate — `running` is already the one word for it (v4 §4 rule 2). */
 	const bubbled = bubbleOf(quiet);

@@ -1279,7 +1279,8 @@ test("the owner's reading of the source rides host.sync into the active manifest
   await expect(other.controller.source(input.contextId, { files: true })).rejects.toThrow("does not match the owner's reading")
   expect(await world.controller.source("nobody")).toBeUndefined()
   await expect(world.controller.source("not an id!")).rejects.toThrow()
-  for (const bad of [{ ...shipped, sourceDigest: "xyz" }, { ...shipped, extra: 1 }, { ...shipped, manifest: { version: 2, files: [] } }]) {
+  for (const bad of [{ ...shipped, sourceDigest: "xyz" }, { ...shipped, extra: 1 }, { ...shipped, manifest: { version: 2, files: [] } },
+    { ...shipped, destinationName: "read.bak" }, { ...shipped, manifest: { version: 1, files: [{ ...shipped.manifest.files[0]!, path: "other.ts" }] } }]) {
     await expect(world.controller.sync({ ...input, source: bad as never })).rejects.toThrow("The hosted context transfer was refused.")
   }
   await expect(world.controller.sync({ machineId: input.machineId, contextId: input.contextId, fingerprint: input.fingerprint,

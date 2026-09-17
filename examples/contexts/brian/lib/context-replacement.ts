@@ -5,15 +5,15 @@
 // press is an ordinary confirm ask to Brian, so the answer reaches the Worker
 // as mail and the landing verb trusts the asks record, never the agent.
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { ActionProps, ActionSection, ContextLoadManifest, ContextLoadReceipt, Tend } from "tend";
 
-import type { Ask, Party } from "./asks";
+import { confirmedAsk, requestIdOf, shortDigest, type Ask, type Party } from "./asks";
 import { callerOf } from "./caller";
 import { isRecord } from "./decode";
 import { loadDurableFile, saveDurableFile } from "./durable-file";
-import { stateRoot } from "./private-state";
+import { inside, stateRoot } from "./private-state";
 
 export type ContextDraftFile = { readonly path: string; readonly contents: string };
 
@@ -86,13 +86,16 @@ export const replacementsRecord = (options: { path?: string; now?: () => string 
 	};
 };
 
+/** Paths in byte order, as the daemon's digest walks them. */
+const byPath = (left: { readonly path: string }, right: { readonly path: string }): number => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
+
 /** The daemon's content identity for a tree (context-transfer.ts): a
  *  length-prefixed stream of sorted paths and bytes. Spelled here so a
  *  Worker's draft is digested exactly as the owner will digest it. */
 export const digestTree = (files: readonly { readonly path: string; readonly bytes: Uint8Array }[]): string => {
 	const digest = new Bun.CryptoHasher("sha256");
 	digest.update("tend-context-transfer-v1\0");
-	for (const file of [...files].sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))) {
+	for (const file of [...files].sort(byPath)) {
 		const path = Buffer.from(file.path, "utf8");
 		digest.update(`${path.byteLength}:`);
 		digest.update(path);
@@ -129,7 +132,12 @@ export const readDraft = async (directory: string): Promise<{ manifest: ContextL
 	};
 	await visit(directory, "");
 	if (!collected.some((file) => file.path === "tend.context.ts")) throw new Error(`The draft at ${directory} has no tend.context.ts.`);
-	const files = [...collected].sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+	return draftOf(collected);
+};
+
+/** A tree's manifest, digest and encoded files from the bytes in hand — what `readDraft` answers for the same files on disk. */
+export const draftOf = (collected: readonly { readonly path: string; readonly bytes: Uint8Array }[]): { manifest: ContextLoadManifest; sourceDigest: string; files: ContextDraftFile[] } => {
+	const files = [...collected].sort(byPath);
 	return {
 		manifest: { version: 1, files: files.map((file) => ({ path: file.path, byteLength: file.bytes.byteLength, sha256: new Bun.CryptoHasher("sha256").update(file.bytes).digest("hex") })) },
 		sourceDigest: digestTree(files),
@@ -151,15 +159,8 @@ export const writeDraft = async (directory: string, files: readonly ContextDraft
 
 const insideDrafts = (directory: string, sessionId: string, environment?: Readonly<Record<string, string | undefined>>): string => {
 	const root = join(draftsRoot(environment), sessionId.replace(/[^A-Za-z0-9_-]/g, "_"));
-	const resolved = resolve(directory);
-	const step = relative(root, resolved);
-	if (step === "" || step.startsWith("..") || resolve(root, step) !== resolved) throw new Error(`${directory} is not one of this Worker's drafts (under ${root}).`);
-	return resolved;
+	return inside(root, directory, `${directory} is not one of this Worker's drafts (under ${root}).`);
 };
-
-const requestIdOf = (askId: string): string => `replace-${askId.replace(/^ask:/, "").replace(/[^A-Za-z0-9_-]/g, "")}`;
-
-const shortDigest = (digest: string): string => digest.slice(0, 12);
 
 export const contextSourceInput = {
 	contextId: { type: "string" as const, description: "The running context to copy the source of — workers, prs, backlog…" },
@@ -246,14 +247,11 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			const staged = await record.find(input.askId);
 			if (staged === null || staged.sessionId !== sessionId) throw new Error(`No staged replacement of yours for ask "${input.askId}".`);
 			if (staged.landed !== null) return staged.landed;
-			const ask = options.asks.find(staged.askId);
-			if (ask === null) throw new Error(`Ask "${staged.askId}" is gone from the record; stage the replacement again.`);
-			if (ask.answer === null) throw new Error(`Ask "${staged.askId}" is still open: Brian has not pressed. End your turn and wait for his mail.`);
-			if (ask.answer.by.kind !== "you" || ask.answer.confirmed !== true) throw new Error(`Brian refused the replacement of ${staged.contextId} (ask ${staged.askId}). Say so and stop; a new attempt is a new draft and a new ask.`);
+			confirmedAsk(options.asks, staged.askId, { again: "stage the replacement", refused: `the replacement of ${staged.contextId}`, fresh: "draft" });
 			const draft = await readDraft(staged.directory);
 			if (draft.sourceDigest !== staged.sourceDigest) throw new Error(`The draft at ${staged.directory} changed since Brian saw it (${shortDigest(staged.sourceDigest)} → ${shortDigest(draft.sourceDigest)}). Stage it again.`);
 			const receipt = await tend.contexts.load({
-				requestId: requestIdOf(staged.askId),
+				requestId: requestIdOf("replace", staged.askId),
 				source: { machine: ctx.machine, directory: staged.directory, expectedManifest: staged.manifest },
 				destinationName: staged.destinationName,
 				operation: { kind: "replace", expectedContextId: staged.contextId, expectedSourceDigest: staged.expectedSourceDigest },

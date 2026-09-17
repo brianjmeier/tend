@@ -13,6 +13,7 @@ import type { ManagedWorkspaces } from "./lib/managed-workspaces";
 import type { MonitorFacts } from "./lib/monitor-facts";
 import type { DeskBackend, DeskRoot } from "./lib/desk-backend";
 import type { DeskFiles, DeskReveal } from "./lib/desk-types";
+import type { WorkflowRecord } from "./lib/workflow-record";
 import {
 	createCleanupQueue,
 	createWorkerRoster,
@@ -84,6 +85,8 @@ export type WorkersDraw = WorkersProjection & {
 	monitors?: MonitorFacts;
 	/** When each Worker last said it moved its own tree (DK-12). */
 	treeMoved?: Readonly<Record<string, string>>;
+	/** Every Worker's workflow (lib/workflow-record): its nodes, who stands in and passed through each, its edges — facts the view draws under the Worker. */
+	workflows?: readonly WorkflowRecord[];
 };
 
 /** The root name a Worker's files are addressed by: its durable slot. */

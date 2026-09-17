@@ -9,7 +9,7 @@ afterRuntime(async () => {
   expect(error).toBeInstanceOf(AggregateError)
   expect(error.errors).toContain(expectedRuntimeCleanupFailure)
 })
-import { afterEach, describe, expect, test, setDefaultTimeout } from "bun:test"
+import { afterEach, describe, expect, spyOn, test, setDefaultTimeout } from "bun:test"
 
 /* Discovery rides a worker process per call; a loaded machine can blow
    the default 5s per-test bound without anything being wrong. */
@@ -19,8 +19,10 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   rename,
   rm,
+  stat,
   symlink,
   unlink,
   writeFile,
@@ -38,6 +40,7 @@ import { unpinnedActivationMessage } from "../runtime/product-copy"
 import type { Procedure } from "../transport/daemon-server"
 import { collectContextTransferSnapshot, makeDirectoryFingerprinter } from "./context-discovery"
 import { startLoopHost } from "./loop-host"
+import * as sourceFilesystemModule from "./context-source-filesystem"
 import {
   createRemoteContextCoordinator,
   type RemoteMachineGateway,
@@ -63,7 +66,7 @@ afterEach(async () => {
   }
 })
 
-const openWorld = async () => {
+const openWorld = async (extra: Pick<Parameters<typeof startContextHosting>[0], "machinePins"> = {}) => {
   const root = await mkdtemp(join(tmpdir(), "tend-hosting-"))
   const contextsRoot = join(root, "contexts")
   const stateDirectory = join(root, "state")
@@ -79,6 +82,7 @@ const openWorld = async () => {
     writer,
     pollIntervalMs: 0,
     sessions,
+    ...extra,
   })
   sessions.wireHosting(host)
   running.push({ host, writer })
@@ -413,8 +417,14 @@ test("remote transfer preparation failure keeps a local activation until a valid
   expect(world.host.declaredFacts("changing")).toBeUndefined()
 })
 
-test("the sync carries the owner's reading of a publishable tree and none for a tree with a symlink inside; inspectSource says which", async () => {
+test("the sync carries the owner's reading of a publishable tree and none for a tree with a symlink inside; inspectSource says which; an unchanged tree is read once across ticks, a changed one again", async () => {
   const shipped: Array<{ directoryName: string; source?: { destinationName: string; sourceDigest: string; manifest: { files: readonly { path: string }[] } } }> = []
+  const openReal = sourceFilesystemModule.openContextSourceFilesystem
+  let treeReads = 0
+  const counting = spyOn(sourceFilesystemModule, "openContextSourceFilesystem").mockImplementation(() => {
+    const real = openReal()
+    return { ...real, inspectTree: (directory) => { treeReads += 1; return real.inspectTree(directory) } }
+  })
   const world = await openGatedWorld({
     ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
     syncContext: async input => { shipped.push({ directoryName: input.directoryName, ...(input.source ? { source: input.source } : {}) }) },
@@ -426,6 +436,7 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
   await mkdir(join(world.contextsRoot, "..", "lib"))
   await symlink(join(world.contextsRoot, "..", "lib"), join(linked, "lib"))
   await world.host.tick()
+  const firstDigest = shipped.find(s => s.directoryName === "plain")!.source!.sourceDigest
   expect(shipped.find(s => s.directoryName === "plain")?.source).toMatchObject({ destinationName: "plain", sourceDigest: expect.stringMatching(/^[0-9a-f]{64}$/),
     manifest: { files: [{ path: "tend.context.ts" }] } })
   expect(shipped.find(s => s.directoryName === "linked")).toEqual({ directoryName: "linked" })
@@ -433,6 +444,18 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
     source: { sourceDigest: shipped.find(s => s.directoryName === "plain")!.source!.sourceDigest } })
   expect(await world.host.inspectSource({ contextId: "linked" })).toMatchObject({ status: "unavailable", reason: expect.stringContaining("is not publishable") })
   expect(await world.host.inspectSource({ contextId: "nobody" })).toEqual({ status: "unavailable", reason: 'no running context "nobody"' })
+  /* The reading is taken once per fingerprint: another tick ships the same reading without touching the plain tree — the one read is the linked tree, unpublishable and tried again; a rewrite reads plain again. */
+  const readsAfterFirstTick = treeReads
+  shipped.splice(0)
+  await world.host.tick()
+  expect(shipped.find(s => s.directoryName === "plain")?.source).toMatchObject({ destinationName: "plain", sourceDigest: firstDigest })
+  expect(treeReads - readsAfterFirstTick).toBe(1)
+  await writeFile(join(world.contextsRoot, "plain", "tend.context.ts"), sshContextSource("plain", "Plain again", "isolated"))
+  shipped.splice(0)
+  await world.host.tick()
+  expect(treeReads).toBeGreaterThan(readsAfterFirstTick)
+  expect(shipped.find(s => s.directoryName === "plain")?.source?.sourceDigest).not.toBe(firstDigest)
+  counting.mockRestore()
 })
 
 test("a failed first remote preparation remains identifiable and retries without a restart", async () => {
@@ -5379,7 +5402,9 @@ export default defineContext({
   }
 
   const openOwnerWorld = async () => {
-    const world = await openWorld()
+    /* The machine each definition names, as the pins hear it. */
+    let declaredMachines: ReadonlyMap<string, string> = new Map()
+    const world = await openWorld({ machinePins: { declareMachines: (machines) => { declaredMachines = machines } } })
     await writeContextDirectory(world.contextsRoot, "owner", ownerSource("owner"))
     await world.host.tick()
     const { id: session } = await world.sessions.verbsFor("owner").spawn({ displayName: "Worker", launch: { executable: "sh" } })
@@ -5388,7 +5413,7 @@ export default defineContext({
     const release = (contextId: string, owner = "owner") => world.host.invokeAction(owner, "release", { contextId })
     const contextOf = (id: string) => contextsOf(world.writer).find(context => context.id === id)
     const records = async () => JSON.parse(await readFile(join(world.stateDirectory, "owned-contexts-v1.json"), "utf8")) as Array<{ contextId: string; owner: { session: string } }>
-    return { ...world, session, activate, release, contextOf, records }
+    return { ...world, session, activate, release, contextOf, records, declaredMachines: () => declaredMachines }
   }
 
   test("an owner activates a tree outside the root; it survives passes, serves its own agent, and exports nothing across contexts", async () => {
@@ -5405,10 +5430,15 @@ export default defineContext({
     expect(node.conditions).toEqual([])
     expect(projectSnapshot(world.writer.current()).contexts.find(context => context.id === "wf-review")?.ownerSessionId).toBe(world.session)
     expect(await world.records()).toMatchObject([{ contextId: "wf-review", owner: { session: world.session, contextId: "owner" } }])
+    /* The record is the daemon's own file: owner-only, replaced whole, no staging copy left beside it. */
+    expect((await stat(join(world.stateDirectory, "owned-contexts-v1.json"))).mode & 0o777).toBe(0o600)
+    expect((await readdir(world.stateDirectory)).filter(name => name.startsWith("owned-contexts-v1.json"))).toEqual(["owned-contexts-v1.json"])
 
     await world.host.tick()
     await world.host.tick()
     expect(world.contextOf("wf-review")?.ownerSessionId).toBe(world.session)
+    /* Kept through the pass like a declared directory, and its machine — its owner's — declared with the others. */
+    expect(world.declaredMachines().get("wf-review")).toBe("local")
     expect(await world.host.invokeAction("wf-review", "ping", {})).toEqual({ mark: "one" })
     expect(world.host.declaredFacts("wf-review")).toEqual({ machine: "local", terminal: "fake" })
 
@@ -5424,7 +5454,7 @@ export default defineContext({
 
     /* The owned handle spawns nothing and hosts nothing. */
     await expect(world.host.invokeAction("wf-review", "spawn", {})).rejects.toThrow("A session-owned context spawns no sessions; delegate from its owner.")
-    await expect(world.host.invokeAction("wf-review", "nest", {})).rejects.toThrow("Context hosting is unavailable on this daemon.")
+    await expect(world.host.invokeAction("wf-review", "nest", {})).rejects.toThrow("A session-owned context has no contexts.* verbs; its owner hosts, loads and releases for it.")
 
     /* The user may reload nothing here: the tree is the owner's, not the root's. */
     await expect(world.host.reload("wf-review")).rejects.toThrow("has no update ready to reload")

@@ -1,7 +1,7 @@
 // workflow-plan.ts — the words a workflow record reads as, pure and
 // browser-safe: the view bundle imports these where `workflow-record.ts`
 // reaches for node:fs. Types stay in the record module.
-import type { EdgeVia, WorkflowEdge, WorkflowRecord } from "./workflow-record";
+import type { EdgeVia, PassedEntry, WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record";
 
 export const WORKFLOW_NAME = "workflow";
 
@@ -17,6 +17,22 @@ export const shortModel = (model: string): string =>
 
 /** How an edge is crossed; an edge written before v4 reads as a plain move. */
 export const edgeVia = (edge: Pick<WorkflowEdge, "via">): EdgeVia => edge.via ?? "move";
+
+export type NodeState = "pending" | "working" | "done" | "failed";
+
+/** A stay whose outcome starts with `fail`, however the agent spelled it. */
+export const isFailure = (entry: Pick<PassedEntry, "outcome">): boolean => entry.outcome !== undefined && /^fail/i.test(entry.outcome);
+
+/** Rule 3: what a node is up to — someone stands in it, a stay failed, stays passed, or nothing yet. */
+export const nodeState = (node: Pick<WorkflowNode, "occupants" | "passed">): NodeState => {
+	if (node.occupants.length > 0) return "working";
+	if (node.passed.some(isFailure)) return "failed";
+	if (node.passed.length > 0) return "done";
+	return "pending";
+};
+
+/** The tree the daemon hosts is the tree on disk. */
+export const isRunning = (node: Pick<WorkflowNode, "activated" | "digest">): boolean => node.activated !== null && node.activated.digest === node.digest;
 
 /* ————— the handoff, as words (v4 §1, R3.2, R3.3) ————— */
 

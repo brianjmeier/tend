@@ -6,10 +6,11 @@
 // entry into the record's ledger from the inbox line. Bounded: a text is at
 // most PROMPT_CHARS, files at most 32 paths and 1 MiB; eight stand per edge,
 // the oldest dropped with their files.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { isRecord } from "./decode";
+import { isRecord, opt } from "./decode";
+import { loadDurableFileSync, saveDurableFileSync } from "./durable-file";
 import type { Artefact, ArtefactKind, Handoff, HandoffInject } from "./workflow-record";
 
 export const HANDOFF_TEXT_CHARS = 8000;
@@ -107,14 +108,12 @@ export const handoffStore = (root: string) => {
 	const directory = (id: string): string => join(root, id);
 	const file = (id: string): string => join(directory(id), HANDOFF_FILE);
 	const read = (id: string): StoredHandoff | null => {
-		if (!existsSync(file(id))) return null;
-		return decodeStored(file(id), JSON.parse(readFileSync(file(id), "utf8")));
+		const loaded = loadDurableFileSync<StoredHandoff | null>(file(id), { decode: (value) => decodeStored(file(id), value), missing: () => null });
+		if (!loaded.ok) throw loaded.cause;
+		return loaded.value;
 	};
 	const save = (stored: StoredHandoff): StoredHandoff => {
-		mkdirSync(directory(stored.id), { recursive: true });
-		const temporary = `${file(stored.id)}.tmp-${process.pid}`;
-		writeFileSync(temporary, `${JSON.stringify(stored, null, "\t")}\n`);
-		renameSync(temporary, file(stored.id));
+		saveDurableFileSync(file(stored.id), stored);
 		return stored;
 	};
 	const all = (): StoredHandoff[] => {
@@ -136,11 +135,6 @@ export const handoffStore = (root: string) => {
 		directory,
 		read,
 		all,
-		/** The stored files' absolute paths. */
-		files: (id: string): string[] => {
-			const stored = read(id);
-			return (stored?.paths ?? []).map((name) => join(directory(id), HANDOFF_FILES_DIRECTORY, name));
-		},
 		/** Checked against the artefact, written whole, the edge pruned to eight. */
 		write: (input: WriteHandoff): StoredHandoff => {
 			const checked = checkGiven(input.given, input.artefact);
@@ -157,13 +151,13 @@ export const handoffStore = (root: string) => {
 				kind: input.artefact.kind,
 				description: input.artefact.description,
 				inject: input.inject,
-				...(input.path === undefined ? {} : { path: input.path }),
+				...opt("path", input.path),
 				producedBy: input.producedBy,
 				at: input.at,
-				...(checked.body === undefined ? {} : { body: checked.body }),
+				...opt("body", checked.body),
 				...(checked.files === undefined ? {} : { paths: checked.files.map((path) => basename(path)) }),
-				...(input.target === undefined ? {} : { target: input.target }),
-				...(input.deliveredTo === undefined ? {} : { deliveredTo: input.deliveredTo }),
+				...opt("target", input.target),
+				...opt("deliveredTo", input.deliveredTo),
 			});
 			prune(input.edge);
 			return stored;
@@ -203,7 +197,7 @@ export const ledgerEntry = (stored: StoredHandoff, id: string = stored.id): Hand
 	kind: stored.kind,
 	producedBy: stored.producedBy,
 	at: stored.at,
-	...(stored.body === undefined ? {} : { body: stored.body }),
-	...(stored.paths === undefined ? {} : { paths: stored.paths }),
-	...(stored.deliveredTo === undefined ? {} : { deliveredTo: stored.deliveredTo }),
+	...opt("body", stored.body),
+	...opt("paths", stored.paths),
+	...opt("deliveredTo", stored.deliveredTo),
 });

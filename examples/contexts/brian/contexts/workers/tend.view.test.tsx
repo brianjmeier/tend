@@ -696,7 +696,7 @@ describe("a Worker's workflow on its desk", () => {
     const shuffled: WorkflowRecord = { ...record, nodes: [record.nodes[2]!, record.nodes[0]!, record.nodes[1]!] }
     const view = render(<Desk {...rememberingPlan({ ...deskProps(fix.id, d, opened), sessions: [fix, bare, reviewer] })} draw={draw({ workflows: [shuffled] })} Conversation={HeadConversation} />)
     const plan = view.container.querySelector("[data-desk-plan]") as HTMLElement
-    expect(plan.getAttribute("data-plan-word")).toBe("running")
+    expect(plan.getAttribute("data-plan-headline")).toBe("running")
     expect(plan.getAttribute("data-plan-layout")).toBe("flow")
     expect(plan.querySelector("[data-plan-head]")!.textContent).toBe("running")
     expect(plan.querySelector("[data-plan-dot]")).toBeNull()
@@ -768,7 +768,7 @@ describe("a Worker's workflow on its desk", () => {
     }
     const view = render(<Desk {...deskProps(planKey(fix.id), d)} draw={draw({ workflows: [unlocked] })} sessions={[fix, bare]} Conversation={HeadConversation} />)
     const plan = view.container.querySelector("[data-desk-plan]") as HTMLElement
-    expect(plan.getAttribute("data-plan-word")).toBe("planned")
+    expect(plan.getAttribute("data-plan-headline")).toBe("planned")
     expect(plan.querySelector("[data-plan-dot]")!.getAttribute("data-plan-dot")).toBe("hollow")
     expect(plan.textContent).toContain("3 nodes · 3 edges")
     const nodes = [...plan.querySelectorAll<HTMLElement>("[data-plan-node]")]

@@ -6,6 +6,7 @@
 // port-to-port with the board's own marks (soft corners, open tips). The
 // phone stacks the same boxes down one spine.
 import type { ArtefactKind, EdgeVia, HandoffInject, WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record";
+import { opt } from "./decode";
 import { edgeVia } from "./workflow-plan";
 
 export type Pt = readonly [number, number];
@@ -49,7 +50,7 @@ export const consumesOf = (record: WorkflowRecord, node: WorkflowNode): readonly
 	(node.consumes ?? []).map((name, index) => {
 		const edge = record.edges.find((candidate) => candidate.to === node.id && candidate.handoff?.name === name);
 		const from = edge === undefined ? undefined : record.nodes.find((candidate) => candidate.id === edge.from);
-		return { name, kind: kindOf(record, name), y: BOX.port + index * BOX.portStep, ...(edge?.handoff === undefined ? {} : { inject: edge.handoff.inject, ...(edge.handoff.path === undefined ? {} : { path: edge.handoff.path }) }), ...(from === undefined ? {} : { from }) };
+		return { name, kind: kindOf(record, name), y: BOX.port + index * BOX.portStep, ...(edge?.handoff === undefined ? {} : { inject: edge.handoff.inject, ...opt("path", edge.handoff.path) }), ...opt("from", from) };
 	});
 
 /** What leaves a node, one port per artefact. */
@@ -91,6 +92,15 @@ const longestHorizontal = (points: readonly Pt[]): readonly [Pt, Pt] => {
 
 const midOf = ([a, b]: readonly [Pt, Pt]): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
+/** A route that turns back or changes row loops; a spawn between neighbours forks; the rest run straight. */
+const routeShapeOf = (loops: boolean, via: EdgeVia): RouteShape => {
+	if (loops) return "loop";
+	return via === "spawn" ? "fork" : "straight";
+};
+
+/** Where the via mark sits on a spine between stacked neighbours: a spawn's fork hugs the source, a move's dot sits mid-gap. */
+const spineMark = (cx: number, bottom: number, via: EdgeVia): Pt => (via === "spawn" ? [cx, bottom + 10] : [cx, bottom + PHONE.gap / 2]);
+
 const portY = (ports: readonly Port[], name: string | undefined): number => ports.find((port) => port.name === name)?.y ?? BOX.port;
 
 /** The whole drawing: boxes in rows of four, every edge routed port to port. */
@@ -109,9 +119,9 @@ export const planLayout = (record: WorkflowRecord): PlanLayout => {
 		consumes: consumes.get(node.id)!,
 		produces: produces.get(node.id)!,
 	}));
-	const perRow = Math.min(nodes.length, BOX.perRow);
+	const perRow = Math.max(1, Math.min(nodes.length, BOX.perRow));
 	const rows = Math.max(1, Math.ceil(nodes.length / BOX.perRow));
-	const width = BOX.pad * 2 + Math.max(1, perRow) * BOX.w + (Math.max(1, perRow) - 1) * BOX.gap;
+	const width = BOX.pad * 2 + perRow * BOX.w + (perRow - 1) * BOX.gap;
 	const height = BOX.top + rows * boxH + (rows - 1) * BOX.rowGap + 36;
 	const rowBottom = (placed: PlacedNode): number => placed.y + boxH;
 	const routes: PlanRoute[] = [];
@@ -136,7 +146,7 @@ export const planLayout = (record: WorkflowRecord): PlanLayout => {
 			const gapY = rowBottom(from) + BOX.rowGap / 2;
 			points = [[sx, sy], [sx + 12, sy], [sx + 12, gapY], [tx - 20, gapY], [tx - 20, ty], [tx, ty]];
 		}
-		const shape: RouteShape = back || !sameRow ? "loop" : via === "spawn" ? "fork" : "straight";
+		const shape = routeShapeOf(back || !sameRow, via);
 		const along = midOf(longestHorizontal(points));
 		const mark: Pt = via === "spawn" && shape !== "loop" ? [sx + 8, sy] : along;
 		const label = shape === "loop" ? { x: along[0], y: along[1], inline: true } : { x: (sx + tx) / 2, y: sy, inline: false };
@@ -178,7 +188,7 @@ export const stackLayout = (record: WorkflowRecord, width: number): StackLayout 
 		const points: Pt[] = adjacent
 			? [[cx, bottom + 2], [cx, to.y - 8]]
 			: [[cx, bottom + 2], [cx, bottom + 18], [rx, bottom + 18], [rx, to.y + 36], [PHONE.x + w + 8, to.y + 36]];
-		const mark: Pt = adjacent ? (via === "spawn" ? [cx, bottom + 10] : [cx, bottom + PHONE.gap / 2]) : [rx, (bottom + 18 + to.y + 36) / 2];
+		const mark: Pt = adjacent ? spineMark(cx, bottom, via) : [rx, (bottom + 18 + to.y + 36) / 2];
 		const stacked = leaving.get(from.node.id) ?? 0;
 		leaving.set(from.node.id, stacked + 1);
 		routes.push({ edge, via, shape: adjacent ? "spine" : "margin", from, to, points, mark, label: { x: PHONE.x + 10, y: bottom + 12 + stacked * 16, inline: false } });

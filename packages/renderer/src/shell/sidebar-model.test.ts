@@ -331,6 +331,24 @@ test("authored navigation nests live children while preserving filtered rows and
   expect(section?.count).toBe(2)
 })
 
+test("under one row, the rows the author placed by `parent` and the live children the roster hangs there keep the author's one order, interleaved as written", () => {
+  const sessions = [session("p", "parent"), session("c1", "first child", { parentId: "p" }), session("c2", "second child", { parentId: "p" })]
+  const c = context("custom", "Custom", sessions)
+  const [section] = sidebarSections({
+    contexts: [{ ...c, presentation: {
+      navigation: { label: "Custom", rows: [
+        { id: "parent", title: "Parent", target: { session: "p" }, state: "working" },
+        { id: "c1", title: "Roster first", target: { session: "c1" }, state: "working" },
+        { id: "desk-a", title: "Placed A", parent: "parent", target: { desk: "a" } },
+        { id: "c2", title: "Roster second", target: { session: "c2" }, state: "working" },
+        { id: "desk-b", title: "Placed B", parent: "parent", target: { desk: "b" } },
+      ] },
+    } }], machinePins: new Map(), folded: new Set(), expanded: new Set(),
+  })
+  expect(section?.rows.map(row => row.name)).toEqual(["Parent"])
+  expect(section?.rows[0]?.children?.map(row => row.name)).toEqual(["Roster first", "Placed A", "Roster second", "Placed B"])
+})
+
 test("authored navigation keeps a child visible when its parent is filtered out", () => {
   const c = context("custom", "Custom", [session("p", "parent"), session("c", "child", { parentId: "p" })])
   const [section] = sidebarSections({ contexts: [{ ...c, presentation: { navigation: { label: "Custom", rows: [{ id: "c", title: "Child", target: { session: "c" } }] } } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
