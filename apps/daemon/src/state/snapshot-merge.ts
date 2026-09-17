@@ -277,10 +277,7 @@ export const createSnapshotMerger = (options: {
       contexts.push(projected)
     }
     for (const remote of machine.snapshot?.contexts ?? []) {
-      if (
-        machine.declarations.has(remote.id) ||
-        remote.sessions.length === 0
-      ) {
+      if (machine.declarations.has(remote.id) || !speaksFor(machine, remote)) {
         continue
       }
       const projected = cloneContext(remote)
@@ -295,6 +292,18 @@ export const createSnapshotMerger = (options: {
     }
     return contexts
   }
+
+  /** Whether a machine's last-good snapshot speaks for a context nobody
+   * declared to it: the context holds sessions, or it is owned by a session
+   * standing on that same snapshot — the one trust an empty owned context
+   * can offer, so the reader learns a node before anything enters it. */
+  const speaksFor = (machine: MachineState, remote: WireContext): boolean =>
+    machine.declarations.has(remote.id) ||
+    remote.sessions.length > 0 ||
+    (remote.ownerSessionId !== undefined &&
+      (machine.snapshot?.contexts ?? []).some((context) =>
+        context.sessions.some((session) => session.id === remote.ownerSessionId),
+      ))
 
   /** A stopped context carrying sessions is history only while another
    * machine actively declares the same id. Without that replacement it is
@@ -412,7 +421,7 @@ export const createSnapshotMerger = (options: {
         machine.snapshot?.contexts.some(
           (context) =>
             context.id === contextId &&
-            context.sessions.length > 0 &&
+            speaksFor(machine, context) &&
             !isHistoricalSessionRecord(machine.id, context),
         )
       ) {
@@ -678,10 +687,7 @@ export const createSnapshotMerger = (options: {
           const remote = state.snapshot?.contexts.find(
             (context) => context.id === contextId,
           )
-          if (
-            remote !== undefined &&
-            (state.declarations.has(contextId) || remote.sessions.length > 0)
-          ) {
+          if (remote !== undefined && speaksFor(state, remote)) {
             if (remote.view !== null) fingerprints.add(remote.view.fingerprint)
             if (remote.pendingVersion !== null) {
               fingerprints.add(remote.pendingVersion.fingerprint)

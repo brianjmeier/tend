@@ -289,6 +289,23 @@ export type ContextLoadReceipt = {
 
 export type ContextSourceInput = { contextId: string; /** Also return every file's bytes, base64. */ files?: boolean }
 
+/** A context activated from a directory outside the contexts root, for one
+ *  of the caller's sessions. `owner.contextId` names the calling context;
+ *  `expectedContextId` is the id the tree must declare. */
+export type ContextActivateInput = {
+  directory: string
+  owner: { session: string; contextId: string }
+  expectedContextId: string
+}
+
+export type ContextActivateReceipt = {
+  contextId: string
+  /** The whole directory fingerprint the host activated. */
+  fingerprint: string
+  /** The committed snapshot revision carrying the activation. */
+  revision: number
+}
+
 /** A running context's published source as the configuration owner holds it:
  *  the digest a replacement must name as `expectedSourceDigest`, and the
  *  manifest of the files it covers. */
@@ -326,6 +343,14 @@ export interface Tend<Region = unknown, Card = unknown> {
      * `expectedSourceDigest`. A source the owner cannot publish (a symlink
      * inside it, a dot-file) is refused with the reason. */
     source(input: ContextSourceInput): Promise<ContextSourceReceipt>
+    /** Trusted context code only — no wire verb, no agent tool. Activate a
+     * context from a directory outside the contexts root, owned by one of
+     * this context's sessions: it lives and dies with that session, keeps
+     * no journal and builds no view. Same owner and id with the same
+     * fingerprint answers the standing activation; a new fingerprint
+     * re-activates in place. The owned context's own handle refuses
+     * `contexts.*` and `sessions.spawn`, and its tree declares no `loop`. */
+    activate(input: ContextActivateInput): Promise<ContextActivateReceipt>
   }
 
   board: {
@@ -583,11 +608,14 @@ type MethodName<Value, Prefix extends string = ""> = {
 
 /** Public lifecycle machinery is explicit and excluded from the call paths. */
 type TendLifecycleOnlyKey = "manage"
+/** Handle-only powers: reachable by trusted context code, never a wire verb. */
+type TendHandleOnlyPath = "contexts.activate"
 
 /** Every catalogue entry's path — the verbs and the reads —
  *  derived from the whole interface rather than copied. */
-export type TendToolName<Handle = Tend> = MethodName<
-  Omit<Handle, TendLifecycleOnlyKey>
+export type TendToolName<Handle = Tend> = Exclude<
+  MethodName<Omit<Handle, TendLifecycleOnlyKey>>,
+  TendHandleOnlyPath
 >
 
 /** The reads (§4): they change nothing and are projected with the same

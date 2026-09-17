@@ -218,6 +218,10 @@ export interface TendBoardContext {
    *  of its conversations (a PR's board), exactly as a conversation carries
    *  its own. Absent when the context holds none. */
   readonly boards?: Readonly<Record<string, BoardRecord>>
+  /** The session this context was activated for and dies with — a
+   *  session-owned context nests under that session's row instead of
+   *  standing in the rail. Absent for an ordinary declared context. */
+  readonly ownerSessionId?: string
 }
 
 /** Where a board lives: on a conversation, or on a context — the two owners

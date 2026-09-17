@@ -289,6 +289,9 @@ export type ContextRecord = {
    *  record as a conversation's; no history: a dropped context board is
    *  gone. Absent = none, so older documents restore unchanged. */
   boards?: BoardsRecord
+  /** The session this context was activated for and dies with (a
+   *  session-owned context). Absent = an ordinary declared context. */
+  ownerSessionId?: string
 }
 
 /** Whose hand a refused action was: the wire caller's kind, never its
@@ -432,6 +435,7 @@ export type WireContext = {
   frame: FrameCondition | null
   /** The context's boards ride the snapshot whole, like a conversation's. */
   boards?: BoardsRecord
+  ownerSessionId?: string
 }
 
 /** Where a context is held, beside the machine its definition declares —
@@ -490,6 +494,7 @@ export const projectContext = (context: ContextRecord): WireContext => ({
   pendingVersion:
     context.pendingVersion === null ? null : { ...context.pendingVersion },
   ...(context.boards === undefined ? {} : { boards: cloneBoards(context.boards) }),
+  ...(context.ownerSessionId === undefined ? {} : { ownerSessionId: context.ownerSessionId }),
   sessions: context.sessions.map((session) => ({
     id: session.id,
     displayName: session.displayName,
@@ -1138,7 +1143,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards", "icon", "actions", "inboxItems"],
+    ["updatedRevision", "defaults", "boards", "icon", "actions", "inboxItems", "ownerSessionId"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1162,6 +1167,9 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       : {}),
     ...(Object.hasOwn(record, "actions")
       ? { actions: decodeContextActions(record.actions, `${where}.actions`) }
+      : {}),
+    ...(Object.hasOwn(record, "ownerSessionId")
+      ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) }
       : {}),
     draw: record.draw,
     ...(Object.hasOwn(record, "inboxItems")

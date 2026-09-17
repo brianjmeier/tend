@@ -764,6 +764,24 @@ test("contexts.load hands admitted work to its daemon owner while retired handle
   } finally { release.resolve(receipt); await writer.close() }
 })
 
+test("contexts.activate reaches its daemon owner with the handle's lease, and a handle given none refuses speakably", async () => {
+  const writer = await openSeededWriter()
+  const input = { directory: "/tmp/tree", owner: { session: "s-1", contextId: "pr-babysitters" }, expectedContextId: "wf-review" }
+  const receipt = { contextId: "wf-review", fingerprint: "version", revision: 2 }
+  let retired = false
+  const seen: unknown[] = []
+  const activating = makeTendHandle({ contextId: "pr-babysitters", writer, revoked: () => retired,
+    activateContext: async (given, lease) => { lease.assertLive(); seen.push(given); return receipt } })
+  const owned = makeTendHandle({ contextId: "wf-review", writer })
+  try {
+    expect(await activating.contexts.activate(input)).toEqual(receipt)
+    expect(seen).toEqual([input])
+    retired = true
+    await expect(activating.contexts.activate(input)).rejects.toThrow("retired")
+    await expect(owned.contexts.activate(input)).rejects.toThrow("Context activation is unavailable on this daemon.")
+  } finally { await writer.close() }
+})
+
 let runtime: ReturnType<typeof createDaemonRuntime>
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())

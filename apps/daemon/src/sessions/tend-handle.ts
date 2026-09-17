@@ -41,6 +41,8 @@ import type {
   ConversationRespondInput,
   ConversationSpawnDetails,
   ConversationTranscriptReader,
+  ContextActivateInput,
+  ContextActivateReceipt,
   ContextConfig,
   ContextLoadInput,
   ContextLoadReceipt,
@@ -303,6 +305,9 @@ export const makeTendHandle = (options: {
   inbox?: ContextConfig["inbox"]
   loadContext?: (input: ContextLoadInput, lease: MutationLease) => Promise<ContextLoadReceipt>
   readContextSource?: (input: ContextSourceInput) => Promise<ContextSourceReceipt>
+  /** `tend.contexts.activate` for trusted context code; absent on an owned
+   *  handle, so an owned context activates nothing of its own. */
+  activateContext?: (input: ContextActivateInput, lease: MutationLease) => Promise<ContextActivateReceipt>
 }): Tend => {
   const { contextId, writer } = options
   const manage: ManagedWorkScope["manage"] = start => options.managedWork === undefined
@@ -370,6 +375,11 @@ export const makeTendHandle = (options: {
         assertLive()
         if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
         return options.readContextSource(input)
+      },
+      activate: async input => {
+        assertLive()
+        if (!options.activateContext) throw new Error("Context activation is unavailable on this daemon.")
+        return options.activateContext(input, lease)
       },
     },
     board: {

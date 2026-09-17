@@ -929,6 +929,21 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     expect(projectSnapshot(extended).composer).toEqual({ recents: [{ provider: "litellm", modelId: "kimi" }] })
   })
 
+  test("a session-owned context's owner rides the document and the wire, and refuses as anything but a string", () => {
+    const document = populatedDocument()
+    const workers = document.contexts[0]!
+    const owned: StateDocument = {
+      ...document,
+      contexts: [workers, { ...workers, id: "wf-review", title: "Review", sessions: [], ownerSessionId: workers.sessions[0]!.id }],
+    }
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(owned)))).toEqual(owned)
+    expect(projectContext(owned.contexts[1]!).ownerSessionId).toBe(workers.sessions[0]!.id)
+    expect(projectContext(workers)).not.toHaveProperty("ownerSessionId")
+    expect(() =>
+      decodeStateDocument(JSON.parse(JSON.stringify({ ...document, contexts: [{ ...workers, ownerSessionId: 7 }] }))),
+    ).toThrow(/ownerSessionId must be a string/)
+  })
+
   test("a clock that is not a date, an action without its title and a stranger's addressee refuse", () => {
     const document = populatedDocument()
     const withSession = (extra: object) =>

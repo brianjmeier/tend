@@ -1180,6 +1180,57 @@ describe("move", () => {
     )
     await runtime.dispose(); await writer.close()
   })
+
+  /** A context owned by one of the acting context's sessions: `planner`
+   *  becomes `workers`' node, owned by a worker session. */
+  const ownedWorld = async () => {
+    const world = await wireWorld()
+    const { id: owner } = await world.host.verbsFor("workers").spawn({
+      displayName: "Owner",
+      launch: { executable: "sh" },
+    })
+    await world.writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) =>
+        context.id === "planner" ? { ...context, ownerSessionId: owner } : context,
+      ),
+    }))
+    const { id: inside } = await world.host.userVerbs().spawnInto("planner", {
+      displayName: "Inside",
+      launch: { executable: "sh" },
+    })
+    return { ...world, owner, inside }
+  }
+
+  test("a context moves the sessions of a context one of its sessions owns — and only move widens", async () => {
+    const { writer, host, owner, inside } = await ownedWorld()
+    await host.verbsFor("workers").move(inside, "workers")
+    expect(sessionsOf(writer, "workers").map(({ id }) => id).sort()).toEqual([inside, owner].sort())
+    /* Back into the node from the owner's context, then the other verbs
+       still stop at the wall. */
+    await host.verbsFor("workers").move(inside, "planner")
+    expect(sessionsOf(writer, "planner").map(({ id }) => id)).toEqual([inside])
+    await expect(host.verbsFor("workers").archive(inside)).rejects.toThrow(/planner/)
+    await expect(host.verbsFor("workers").kill(inside)).rejects.toThrow(/planner/)
+    /* An unrelated context is refused as ever; the node itself may not
+       reach into its owner. */
+    await expect(host.verbsFor("planner").move(owner, "planner")).rejects.toThrow(/workers/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a stale owner refuses at commit: the owner moved out between the precheck and the write", async () => {
+    const { writer, host, owner, inside } = await ownedWorld()
+    /* Queued ahead of the move's own write, so the precheck reads the owner
+       in workers and the commit reads it gone. */
+    const departed = host.userVerbs().move(owner, "planner")
+    await expect(host.verbsFor("workers").move(inside, "workers")).rejects.toThrow(
+      /changed owners mid-move/,
+    )
+    await departed
+    expect(sessionsOf(writer, "planner").map(({ id }) => id).sort()).toEqual([inside, owner].sort())
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
 })
 
 describe("the agent's direct self reach", () => {

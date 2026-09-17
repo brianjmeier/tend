@@ -5303,3 +5303,238 @@ test("authored inbox rows survive restart and refresh only with the new controll
   await restarted.host.drawContext("work", { arbitrary: true })
   expect(restarted.writer.current().contexts[0]?.inboxItems?.[0]?.title).toBe("Second")
 })
+
+describe("session-owned contexts", () => {
+  const fakeTerminalSource = `
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}`
+  /** A context whose actions front `tend.contexts.activate` — the way an
+   *  owner reaches the verb, since it is no wire verb. */
+  const ownerSource = (id: string) => `
+import { defineContext, local, type Terminal } from "tend"
+${fakeTerminalSource}
+export default defineContext({
+  id: ${JSON.stringify(id)},
+  title: "Owner",
+  machine: local({ terminal }),
+  actions: {
+    activate: {
+      description: "Activate a tree for one of my sessions.",
+      input: { directory: "string", session: "string", contextId: "string", ownerContextId: { type: "string", optional: true } },
+      run(tend, input) {
+        return tend.contexts.activate({
+          directory: input.directory,
+          owner: { session: input.session, contextId: input.ownerContextId ?? ${JSON.stringify(id)} },
+          expectedContextId: input.contextId,
+        })
+      },
+    },
+  },
+})
+`
+  const nodeSource = (id: string, mark: string, extra = "") => `
+import { defineContext, local, type Terminal } from "tend"
+${fakeTerminalSource}
+export default defineContext({
+  id: ${JSON.stringify(id)},
+  title: "Node " + ${JSON.stringify(id)},
+  machine: local({ terminal }),
+  actions: {
+    ping: { description: "Answer the mark.", input: {}, run() { return { mark: ${JSON.stringify(mark)} } } },
+    shared: { description: "An export.", input: {}, access: "all", run() { return { shared: true } } },
+    spawn: {
+      description: "Try to spawn.", input: {},
+      async run(tend) { await tend.sessions.spawn({ displayName: "child", launch: { executable: "sh" } }); return {} },
+    },
+    nest: {
+      description: "Try to activate.", input: {},
+      async run(tend) {
+        await tend.contexts.activate({ directory: "/nowhere", owner: { session: "s", contextId: ${JSON.stringify(id)} }, expectedContextId: "deeper" })
+        return {}
+      },
+    },
+  },
+  ${extra}
+})
+`
+  const loopSource = `loop: { every: "30s", async run(tend) { await tend.draw({ looped: true }) } },`
+
+  const writeTree = async (id: string, mark: string, extra = "") => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-owned-"))
+    await writeFile(join(directory, "tend.context.ts"), nodeSource(id, mark, extra))
+    return directory
+  }
+
+  const openOwnerWorld = async () => {
+    const world = await openWorld()
+    await writeContextDirectory(world.contextsRoot, "owner", ownerSource("owner"))
+    await world.host.tick()
+    const { id: session } = await world.sessions.verbsFor("owner").spawn({ displayName: "Worker", launch: { executable: "sh" } })
+    const activate = (directory: string, contextId: string, input: { session?: string; ownerContextId?: string } = {}) =>
+      world.host.invokeAction("owner", "activate", { directory, session, contextId, ...input }) as Promise<{ contextId: string; fingerprint: string; revision: number }>
+    const contextOf = (id: string) => contextsOf(world.writer).find(context => context.id === id)
+    const records = async () => JSON.parse(await readFile(join(world.stateDirectory, "owned-contexts-v1.json"), "utf8")) as Array<{ contextId: string; owner: { session: string } }>
+    return { ...world, session, activate, contextOf, records }
+  }
+
+  test("an owner activates a tree outside the root; it survives passes, serves its own agent, and exports nothing across contexts", async () => {
+    const world = await openOwnerWorld()
+    const directory = await writeTree("wf-review", "one")
+    const receipt = await world.activate(directory, "wf-review")
+    expect(receipt.contextId).toBe("wf-review")
+    expect(receipt.revision).toBe(world.writer.current().revision)
+
+    const node = world.contextOf("wf-review")!
+    expect(node.title).toBe("Node wf-review")
+    expect(node.ownerSessionId).toBe(world.session)
+    expect(node.view).toBeNull()
+    expect(node.conditions).toEqual([])
+    expect(projectSnapshot(world.writer.current()).contexts.find(context => context.id === "wf-review")?.ownerSessionId).toBe(world.session)
+    expect(await world.records()).toMatchObject([{ contextId: "wf-review", owner: { session: world.session, contextId: "owner" } }])
+
+    await world.host.tick()
+    await world.host.tick()
+    expect(world.contextOf("wf-review")?.ownerSessionId).toBe(world.session)
+    expect(await world.host.invokeAction("wf-review", "ping", {})).toEqual({ mark: "one" })
+    expect(world.host.declaredFacts("wf-review")).toEqual({ machine: "local", terminal: "fake" })
+
+    /* Its own agent sees the node's actions; the owner's agent sees no
+       export from it — `all` is served as `context`. */
+    expect(world.host.actionTools({ kind: "agent", contextId: "wf-review" }).map(({ name }) => name).sort())
+      .toEqual(["actions.wf-review.nest", "actions.wf-review.ping", "actions.wf-review.shared", "actions.wf-review.spawn"])
+    expect(world.host.actionTools({ kind: "agent", contextId: "owner" }).map(({ name }) => name))
+      .toEqual(["actions.owner.activate"])
+    expect(await world.host.invokeAction("wf-review", "shared", {}, { sessionId: world.session, contextId: "wf-review" })).toEqual({ shared: true })
+    await expect(world.host.invokeAction("wf-review", "shared", {}, { sessionId: world.session, contextId: "owner" }))
+      .rejects.toThrow("cannot reach that procedure")
+
+    /* The owned handle spawns nothing and activates nothing. */
+    await expect(world.host.invokeAction("wf-review", "spawn", {})).rejects.toThrow("A session-owned context spawns no sessions; delegate from its owner.")
+    await expect(world.host.invokeAction("wf-review", "nest", {})).rejects.toThrow("Context activation is unavailable on this daemon.")
+
+    /* The user may reload nothing here: the tree is the owner's, not the root's. */
+    await expect(world.host.reload("wf-review")).rejects.toThrow("has no update ready to reload")
+  })
+
+  test("the same fingerprint is the standing activation; a changed tree re-activates in place", async () => {
+    const world = await openOwnerWorld()
+    const directory = await writeTree("wf-build", "one")
+    const first = await world.activate(directory, "wf-build")
+    const again = await world.activate(directory, "wf-build")
+    expect(again.fingerprint).toBe(first.fingerprint)
+    expect(again.revision).toBe(world.writer.current().revision)
+
+    await writeFile(join(directory, "tend.context.ts"), nodeSource("wf-build", "two"))
+    const changed = await world.activate(directory, "wf-build")
+    expect(changed.fingerprint).not.toBe(first.fingerprint)
+    expect(changed.revision).toBeGreaterThan(first.revision)
+    expect(await world.host.invokeAction("wf-build", "ping", {})).toEqual({ mark: "two" })
+    expect(world.contextOf("wf-build")?.pendingVersion).toBeNull()
+    expect(world.contextOf("wf-build")?.conditions).toEqual([])
+    expect(contextsOf(world.writer).filter(context => context.id === "wf-build")).toHaveLength(1)
+
+    /* A broken edit keeps the running version behind reload-failing. */
+    await writeFile(join(directory, "tend.context.ts"), nodeSource("wf-build", "three", loopSource))
+    await expect(world.activate(directory, "wf-build")).rejects.toThrow("a session-owned context declares no loop")
+    expect(await world.host.invokeAction("wf-build", "ping", {})).toEqual({ mark: "two" })
+    expect(world.contextOf("wf-build")?.conditions).toMatchObject([{ kind: "reload-failing" }])
+    expect(world.contextOf("wf-build")?.ownerSessionId).toBe(world.session)
+  })
+
+  test("refusals: a loop, a tree under the root, a symlink inside, another id, a wrong owner, a stranger's session, a missing directory", async () => {
+    const world = await openOwnerWorld()
+    await expect(world.activate(await writeTree("wf-loop", "x", loopSource), "wf-loop"))
+      .rejects.toThrow("a session-owned context declares no loop")
+    expect(world.contextOf("wf-loop")).toBeUndefined()
+
+    const inRoot = await writeContextDirectory(world.contextsRoot, "inside", nodeSource("wf-inside", "x"))
+    await expect(world.activate(inRoot, "wf-inside")).rejects.toThrow("under the contexts root")
+
+    const linked = await writeTree("wf-linked", "x")
+    await symlink(join(linked, "tend.context.ts"), join(linked, "alias.ts"))
+    await expect(world.activate(linked, "wf-linked")).rejects.toThrow("not publishable")
+
+    await expect(world.activate(await writeTree("wf-other", "x"), "wf-named")).rejects.toThrow('the tree declares "wf-other"')
+
+    const tree = await writeTree("wf-plain", "x")
+    await expect(world.activate(tree, "wf-plain", { ownerContextId: "someone" })).rejects.toThrow('the owner is named as "someone", but "owner" is asking')
+    await expect(world.activate(tree, "wf-plain", { session: "nobody" })).rejects.toThrow('the session "nobody" is not in "owner"')
+    await expect(world.activate(join(tree, "missing"), "wf-plain")).rejects.toThrow("there is no directory at")
+    expect(contextsOf(world.writer).map(({ id }) => id)).toEqual(["owner"])
+  })
+
+  test("one session owns at most sixteen contexts", async () => {
+    const world = await openOwnerWorld()
+    for (let index = 0; index < 16; index += 1) {
+      await world.activate(await writeTree(`wf-${index}`, "x"), `wf-${index}`)
+    }
+    await expect(world.activate(await writeTree("wf-16", "x"), "wf-16"))
+      .rejects.toThrow(`the session "${world.session}" already owns 16 contexts`)
+    expect(contextsOf(world.writer)).toHaveLength(17)
+  }, 180_000)
+
+  test("the owner's session archived retires what it owned and drops the record; its sessions stand under context-unavailable", async () => {
+    const world = await openOwnerWorld()
+    const directory = await writeTree("wf-gone", "x")
+    await world.activate(directory, "wf-gone")
+    const { id: inside } = await world.sessions.userVerbs().spawnInto("wf-gone", { displayName: "Inside", launch: { executable: "sh" } })
+
+    await world.sessions.userVerbs().archive(world.session)
+
+    await eventually(() => {
+      expect(world.contextOf("wf-gone")?.conditions).toMatchObject([{ kind: "context-unavailable" }])
+    })
+    expect(world.contextOf("wf-gone")?.ownerSessionId).toBeUndefined()
+    expect(world.contextOf("wf-gone")?.sessions.map(({ id }) => id)).toEqual([inside])
+    expect(await world.records()).toEqual([])
+    await expect(world.host.invokeAction("wf-gone", "ping", {})).rejects.toThrow('The context "wf-gone" is not running.')
+    /* The retirement is final across passes: nothing seeds it back. */
+    await world.host.tick()
+    expect(world.contextOf("wf-gone")?.conditions).toMatchObject([{ kind: "context-unavailable" }])
+  })
+
+  test("boot restores an owned context while its owner stands, and reclaims the record once the owner is gone", async () => {
+    const world = await openOwnerWorld()
+    const directory = await writeTree("wf-boot", "x")
+    await world.activate(directory, "wf-boot")
+    await closeWorld(world.host, world.writer)
+
+    const restarted = await restartWorld(world)
+    await restarted.host.reconcileBeforeServing()
+    const restored = contextsOf(restarted.writer).find(context => context.id === "wf-boot")
+    expect(restored?.ownerSessionId).toBe(world.session)
+    expect(restored?.conditions).toEqual([])
+    expect(await restarted.host.invokeAction("wf-boot", "ping", {})).toEqual({ mark: "x" })
+    await restarted.host.tick()
+    expect(contextsOf(restarted.writer).find(context => context.id === "wf-boot")?.ownerSessionId).toBe(world.session)
+
+    /* A tree that no longer builds comes back as reload-failing, owner kept. */
+    await closeWorld(restarted.host, restarted.writer)
+    await writeFile(join(directory, "tend.context.ts"), nodeSource("wf-boot", "y", loopSource))
+    const failing = await restartWorld(world)
+    await failing.host.reconcileBeforeServing()
+    const kept = contextsOf(failing.writer).find(context => context.id === "wf-boot")
+    expect(kept?.ownerSessionId).toBe(world.session)
+    expect(kept?.conditions).toMatchObject([{ kind: "reload-failing", detail: expect.stringContaining("declares no loop") }])
+    expect(await world.records()).toMatchObject([{ contextId: "wf-boot" }])
+
+    /* The owner leaves while the daemon is down: the record goes, the tree stays. */
+    await closeWorld(failing.host, failing.writer)
+    const editor = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
+    await editor.write(document => ({
+      ...document,
+      contexts: document.contexts.map(context => ({ ...context, sessions: context.sessions.filter(({ id }) => id !== world.session) })),
+    }))
+    await editor.close()
+    const orphaned = await restartWorld(world)
+    await orphaned.host.reconcileBeforeServing()
+    expect(contextsOf(orphaned.writer).map(({ id }) => id)).toEqual(["owner"])
+    expect(await world.records()).toEqual([])
+    expect(await Bun.file(join(directory, "tend.context.ts")).exists()).toBe(true)
+  })
+})
