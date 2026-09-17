@@ -41,6 +41,33 @@ export type StagedPromotion = {
 	readonly stagedAt: string;
 };
 
+/** What a node hands on: a named text, one file, or a set of files (v4 §1). */
+export type ArtefactKind = "text" | "file" | "files";
+export type Artefact = { readonly name: string; readonly kind: ArtefactKind; readonly description: string };
+
+/** How a traversal carries a session: the same one moves (`move`), a
+ *  sub-worker is spawned into the target (`spawn`), a message reaches a
+ *  session already standing there (`send`). */
+export type EdgeVia = "move" | "spawn" | "send";
+export type HandoffInject = "prompt" | "mail" | "workspace";
+export type EdgeHandoff = { readonly name: string; readonly inject: HandoffInject; readonly path?: string };
+
+/** An artefact that actually flowed along an edge. */
+export type Handoff = {
+	readonly id: string;
+	readonly edge: { readonly from: string; readonly to: string };
+	readonly name: string;
+	readonly kind: ArtefactKind;
+	readonly producedBy: string;
+	readonly at: string;
+	readonly body?: string;
+	readonly paths?: readonly string[];
+	readonly deliveredTo?: { readonly session: string; readonly at: string; readonly how: HandoffInject | "late" };
+};
+
+/** A shape Workers added for the workflow, or Brian's word that it stays gone. */
+export type OwnShape = { readonly shape: string } | "removed";
+
 export type WorkflowNode = {
 	readonly id: string;
 	readonly contextId: string;
@@ -48,9 +75,12 @@ export type WorkflowNode = {
 	readonly directory: string;
 	readonly shape: string;
 	readonly model?: string;
+	/** The node's effort: the panel labels it so. */
 	readonly thinkingLevel?: string;
 	readonly prompt: string;
 	readonly actions: readonly string[];
+	readonly produces?: readonly Artefact[];
+	readonly consumes?: readonly string[];
 	/** The tree digest the last write left, so `lock` knows which trees moved. */
 	readonly digest: string;
 	readonly activated: NodeActivation | null;
@@ -67,14 +97,23 @@ export type WorkflowEdge = {
 	readonly drawn: "board" | "workers";
 	readonly text?: Traversal;
 	readonly taken: readonly { readonly session: string; readonly at: string }[];
+	/** Absent reads as `move`, no handoff. */
+	readonly via?: EdgeVia;
+	readonly handoff?: EdgeHandoff;
 };
 
 export type WorkflowRecord = {
 	readonly owner: string;
 	readonly board: string;
+	/** The board sheet's name, else `define`'s; absent reads as `workflow`. */
+	readonly name?: string;
 	readonly nodes: readonly WorkflowNode[];
 	readonly edges: readonly WorkflowEdge[];
+	readonly handoffs?: readonly Handoff[];
+	readonly frame?: OwnShape;
+	readonly ownerCard?: OwnShape;
 };
+
 
 type File = { version: 1; workflow: WorkflowRecord };
 const VERSION = 1;

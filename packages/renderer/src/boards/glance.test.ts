@@ -53,6 +53,14 @@ describe("the glance", () => {
     expect(JSON.stringify(glanceOf("sess-w1", session("running"), undefined))).not.toMatch(/mail/)
   })
 
+  test("the eyebrow says where the session is — `working · Review` — unless the linked shape's own text already says so", () => {
+    expect(glanceOf("sess-w1", session("running"), undefined, "Review").eyebrow).toBe("working · Review")
+    expect(glanceOf("sess-w1", session("running"), undefined, "Review", "Review").eyebrow).toBe("working")
+    expect(glanceOf("sess-w1", session("running"), undefined, "Review", " Review ").eyebrow).toBe("working")
+    expect(glanceOf("sess-w1", session("running"), undefined, "Review", "Build").eyebrow).toBe("working · Review")
+    expect(glanceOf("sess-w1", session("running"), undefined, undefined, "Review").eyebrow).toBe("working")
+  })
+
   test("a gone session prints the last name seen and `gone`; never seen, the word alone — not the join key (TDA-14)", () => {
     expect(glanceOf("sess-r9", undefined, "first reviewer")).toEqual({
       tone: "gone",

@@ -668,6 +668,53 @@ describe("the contexts a session owns (session-owned contexts)", () => {
     expect(landed[1]!.rows).toEqual([])
   })
 
+  test("an author places an owned context's row (`contextId`): it nests where the author says (`parent`), wears the context's state, and the context's own row is not drawn again; a row placed under it stands there, not under its roster parent", () => {
+    const helper = session("h1", "Helper", { parentId: "w-extract", conversation: glance("running") })
+    const reviewer = session("c-review", "review the diff", { parentId: "w-extract", conversation: glance("running") })
+    const workers: TendBoardContext = { ...context("workers", "Workers", [extract(), helper]), presentation: { navigation: { label: "Workers", rows: [
+      { id: "w-extract", sessionId: "w-extract", title: "Extract", state: "working", target: { desk: "session:w-extract" } },
+      { id: "h1", sessionId: "h1", title: "Helper", state: "working", target: { desk: "session:h1" } },
+      { id: "unit:w-extract", title: "running · unit", state: "working", parent: "w-extract", target: { desk: "unit-plan:w-extract" } },
+      { id: "node:research", title: "done · Research", state: "settled", parent: "unit:w-extract", contextId: "research", target: { desk: "node-page:research" } },
+      { id: "node:review", title: "working · Review", state: "working", parent: "unit:w-extract", contextId: "review", target: { desk: "node-page:review" } },
+      { id: "c-review", sessionId: "c-review", title: "review the diff", state: "working", parent: "node:review", target: { desk: "session:c-review" } },
+    ] } } }
+    const research = owned("research", "Research", "w-extract")
+    const review = owned("review", "Review", "w-extract", [reviewer])
+    const build = owned("build", "Build", "w-extract")
+    const [section] = sections([workers, research, review, build])
+    const owner = section!.rows[0]!
+    expect(owner.name).toBe("Extract")
+    /* The Helper by the roster's tree, the unit by the author's word, then the one owned context nobody placed. */
+    expect(owner.children!.map((row) => [row.name, row.state, row.tab])).toEqual([
+      ["Helper", "working", "d:workers/session:h1"],
+      ["running · unit", "working", "d:workers/unit-plan:w-extract"],
+      ["idle · Build", "idle", "build"],
+    ])
+    const unit = owner.children![1]!
+    /* Placed rows wear their context's state — idle with nobody in it, working with the reviewer standing there. */
+    expect(unit.children!.map((row) => [row.name, row.state, row.tab])).toEqual([
+      ["done · Research", "idle", "d:workers/node-page:research"],
+      ["working · Review", "working", "d:workers/node-page:review"],
+    ])
+    const node = unit.children![1]!
+    expect(node.children!.map((row) => [row.name, row.sessionId])).toEqual([["review the diff", "c-review"]])
+    /* Placed once: no second `idle · Research`, no `working · Review` twice. */
+    expect(JSON.stringify(section).match(/Research/g)!.length).toBe(1)
+    expect(JSON.stringify(section).match(/Review/g)!.length).toBe(1)
+    expect(section!.count).toBe(1)
+  })
+
+  test("an authored row for a session this context holds keeps the wire's facts — age, glyph — under the author's words", () => {
+    const held = session("w-extract", "Extract", { conversation: { ...glance("running"), boards: { proof: { name: "proof", revision: 1, shapes: [], selection: [] } } }, createdAt: new Date(Date.now() - 5 * 60_000).toISOString() })
+    const workers: TendBoardContext = { ...context("workers", "Workers", [held]), presentation: { navigation: { label: "Workers", rows: [
+      { id: "w-extract", sessionId: "w-extract", title: "Extract the items", state: "working", target: { desk: "session:w-extract" } },
+    ] } } }
+    const [section] = sections([workers])
+    expect(section!.rows[0]).toMatchObject({ name: "Extract the items", age: "5m", glyph: "shapes" })
+    expect(section!.rows[0]!.subtitle).toBeUndefined()
+  })
+
   test("an idle owned context under a resting owner does not make the owner's row live", () => {
     const resting = session("w-extract", "Extract", { alive: false, conversation: glance("exited") })
     const working = session("w-other", "Other", { conversation: glance("running") })

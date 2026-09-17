@@ -337,6 +337,20 @@ if (ui === "context-menu" || ui === "intake" || ui === "new-context" || ui.start
   }
   window.setTimeout(() => press(0), 100)
 }
+/* `ui=plan-open:<node>` opens that node's prompt in the desk's plan region
+   (v4 §2): the chevron on the row whose title matches, pressed once the
+   desk has painted — a person's press, so the view still moves nothing
+   itself. */
+if (ui.startsWith("plan-open:")) {
+  const title = ui.slice("plan-open:".length)
+  const open = (attempt: number) => {
+    const row = [...document.querySelectorAll<HTMLElement>("[data-plan-node]")].find((node) => node.querySelector("[data-plan-node-open]")?.textContent?.includes(title))
+    const chevron = row?.querySelector<HTMLButtonElement>('button[aria-label="Open the prompt"]')
+    if (chevron !== undefined && chevron !== null) chevron.click()
+    else if (attempt < 60) window.setTimeout(() => open(attempt + 1), 50)
+  }
+  window.setTimeout(() => open(0), 200)
+}
 /* X1 Files stands where the drawing does: the human has pressed the path
    bar's reveal glyph, so the cued file is open with the agent's lines
    selected — and the cue is a mark IN it, a wash and a lens line (DK-03).

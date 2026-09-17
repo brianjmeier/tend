@@ -24,7 +24,7 @@ import type { WorkerCard, WorkerSummary } from "./controller"
 import { NO_FILES } from "./lib/worker-desk"
 import type { DeskReveal } from "./lib/desk-types"
 import type { WorkflowRecord } from "./lib/workflow-record"
-import { workflowKey } from "./lib/workflow-panel"
+import { planKey, workflowKey } from "./lib/workflow-panel"
 import { IDLE_DAYS } from "./view-model-rows"
 
 afterEach(cleanup)
@@ -659,40 +659,82 @@ describe("a Worker that said it is done", () => {
   })
 })
 
-/* ————— a Worker's workflow: the strip at the head, the node panel ————— */
+/* ————— a Worker's workflow: the plan region, the node panel ————— */
 
 const reviewer = session("c-review", "reviewer", "running")
 const workflow = (over: Partial<WorkflowRecord["nodes"][number]> = {}): WorkflowRecord => ({
   owner: fix.id,
   board: "proof",
+  name: "wheel fix",
   nodes: [
-    { id: "research", contextId: `wf-abc-research`, title: "Research", directory: "/w/research", shape: "b1", prompt: "Read the brief.\nName the files.", actions: [], digest: "d1", activated: { fingerprint: "f", digest: "d1", revision: 1 }, occupants: [], passed: [{ session: fix.id, model: "anthropic/opus", thinkingLevel: "high", enteredAt: new Date(Date.now() - 40 * 60_000).toISOString(), leftAt: new Date(Date.now() - 20 * 60_000).toISOString(), outcome: "three files named", messageRevisionAt: { entered: 4, left: 9 } }] },
-    { id: "build", contextId: `wf-abc-build`, title: "Build", directory: "/w/build", shape: "b2", prompt: "Build what research named.", model: "moonshot/Kimi K3", thinkingLevel: "xhigh", actions: ["runTests"], digest: "d2", activated: { fingerprint: "f", digest: "d2", revision: 1 }, occupants: [reviewer.id], passed: [
+    { id: "research", contextId: `wf-abc-research`, title: "Research", directory: "/w/research", shape: "b1", prompt: "Read the brief.\nName the files.", actions: [], produces: [{ name: "findings", kind: "text", description: "The files the change touches, one line each." }], digest: "d1", activated: { fingerprint: "f", digest: "d1", revision: 1 }, occupants: [], passed: [{ session: fix.id, model: "anthropic/opus", thinkingLevel: "high", enteredAt: new Date(Date.now() - 40 * 60_000).toISOString(), leftAt: new Date(Date.now() - 20 * 60_000).toISOString(), outcome: "three files named", messageRevisionAt: { entered: 4, left: 9 } }] },
+    { id: "build", contextId: `wf-abc-build`, title: "Build", directory: "/w/build", shape: "b2", prompt: "Build what research named.", model: "moonshot/Kimi K3", thinkingLevel: "xhigh", actions: ["runTests"], consumes: ["findings"], produces: [{ name: "diff", kind: "file", description: "The patch." }], digest: "d2", activated: { fingerprint: "f", digest: "d2", revision: 1 }, occupants: [reviewer.id], passed: [
       { session: bare.id, enteredAt: new Date(Date.now() - 30 * 60_000).toISOString(), leftAt: new Date(Date.now() - 10 * 60_000).toISOString(), outcome: "failed: tests red", messageRevisionAt: { entered: 2, left: 7 } },
       { session: reviewer.id, enteredAt: new Date(Date.now() - 5 * 60_000).toISOString(), messageRevisionAt: { entered: 12 } },
     ], ...over },
-    { id: "review", contextId: `wf-abc-review`, title: "Review", directory: "/w/review", shape: "b3", prompt: "Review the diff.", actions: [], digest: "d3", activated: null, occupants: [], passed: [] },
+    { id: "review", contextId: `wf-abc-review`, title: "Review", directory: "/w/review", shape: "b3", prompt: "Review the diff.", actions: [], consumes: ["diff"], digest: "d3", activated: null, occupants: [], passed: [] },
   ],
-  edges: [{ from: "research", to: "build", shape: "a1", drawn: "board", taken: [{ session: fix.id, at: new Date().toISOString() }] }],
+  edges: [
+    { from: "research", to: "build", shape: "a1", drawn: "board", via: "move", handoff: { name: "findings", inject: "prompt" }, taken: [{ session: fix.id, at: new Date().toISOString() }] },
+    { from: "build", to: "review", shape: "a2", drawn: "board", via: "spawn", handoff: { name: "diff", inject: "workspace", path: ".tend/handoff/diff.patch" }, taken: [] },
+  ],
+  handoffs: [{ id: "h1", edge: { from: "research", to: "build" }, name: "findings", kind: "text", producedBy: fix.id, at: new Date(Date.now() - 21 * 60_000).toISOString(), body: "focus.ts, wheel.ts, ring.css", deliveredTo: { session: fix.id, at: new Date(Date.now() - 20 * 60_000).toISOString(), how: "prompt" } }],
 })
 const workflowDraw = (over: Partial<WorkflowRecord["nodes"][number]> = {}) => draw({ workflows: [workflow(over)] })
+/** The desk the Worker left with its plan standing beside the conversation. */
+const rememberingPlan = (props: DeskProps<WorkerRegion, WorkerCard>): DeskProps<WorkerRegion, WorkerCard> => ({
+  ...props,
+  sessions: props.sessions.map((session) => ({ ...session, desk: JSON.stringify({ v: 1, opened: ["plan", "chat"], sizes: { plan: 4, chat: 3 }, tucked: [] }) })),
+})
 
 describe("a Worker's workflow on its desk", () => {
-  test("the strip heads the owner's conversation — one line per node, dot · word · title · occupants — and a line opens the node's panel; a Worker without a workflow has no strip", () => {
+  test("the plan region (v4 §2): the head says dot · word · name · n nodes · m edges; a node row says word · title · model · effort · actions · produces → consumes and opens its panel; the chevron shows the prompt and what a session sees on arrival; an edge row says from → to, the via glyph, the handoff; a Worker without a workflow has no plan and its door says so", () => {
     const opened: Array<{ key: string; how: string | undefined }> = []
     const d = daemon()
-    const view = render(<Desk {...deskProps(fix.id, d, opened)} draw={workflowDraw()} sessions={[fix, bare, reviewer]} Conversation={HeadConversation} />)
-    const strip = view.getByRole("group", { name: "Workflow · 3" })
-    const lines = [...strip.querySelectorAll("[data-desk-workflow-node]")]
-    expect(lines.map((line) => [line.getAttribute("data-desk-workflow-node"), line.textContent])).toEqual([
-      ["done", "doneResearch"],
-      ["working", "workingBuild1 in"],
-      ["pending", "pendingReview"],
-    ])
-    fireEvent.click(within(strip).getByRole("button", { name: "working Build 1 in" }))
+    const view = render(<Desk {...rememberingPlan({ ...deskProps(fix.id, d, opened), sessions: [fix, bare, reviewer] })} draw={workflowDraw()} Conversation={HeadConversation} />)
+    const plan = view.container.querySelector("[data-desk-plan]") as HTMLElement
+    expect(plan.getAttribute("data-plan-word")).toBe("running")
+    expect(plan.querySelector("[data-plan-head]")!.textContent).toBe("running")
+    expect(plan.textContent).toContain("wheel fix")
+    expect(plan.textContent).toContain("3 nodes · 2 edges")
+    /* Running, not planned: no edits line. */
+    expect(plan.querySelector("[data-plan-edits]")).toBeNull()
+    const nodes = [...plan.querySelectorAll("[data-plan-node]")]
+    expect(nodes.map((node) => node.getAttribute("data-plan-node"))).toEqual(["done", "working", "pending"])
+    expect(nodes.map((node) => node.querySelector("[data-plan-model]")!.textContent)).toEqual(["the Worker's own model", "moonshot/Kimi K3 · xhigh", "the Worker's own model"])
+    expect(nodes[1]!.querySelector("[data-plan-actions]")!.textContent).toBe("runTests")
+    expect(nodes.map((node) => node.querySelector("[data-plan-flow]")!.textContent)).toEqual(["findings → ·", "diff → findings", "· → diff"])
+    /* No strip anywhere: the plan is the desk's one listing of nodes (v4 §4). */
+    expect(view.container.querySelector("[data-desk-workflow]")).toBeNull()
+    fireEvent.click(within(nodes[1] as HTMLElement).getByRole("button", { name: "Open the prompt" }))
+    expect(nodes[1]!.querySelector("[data-plan-prompt]")!.textContent).toBe("Build what research named.")
+    expect(nodes[1]!.querySelector("[data-plan-arrival] pre")!.textContent).toBe("Build what research named.\n\n## From Research: findings\nThe files the change touches, one line each.\n<body>")
+    fireEvent.click(within(nodes[2] as HTMLElement).getByRole("button", { name: "Open the prompt" }))
+    expect(nodes[2]!.querySelector("[data-plan-arrival] pre")!.textContent).toContain("## From Build: diff\nThe patch.\nFiles: <paths>, written at .tend/handoff/diff.patch")
+    fireEvent.click(nodes[1]!.querySelector("[data-plan-node-open]") as HTMLElement)
     expect(opened).toEqual([{ key: workflowKey("wf-abc-build"), how: undefined }])
-    const quiet = render(<Desk {...deskProps(bare.id, d)} draw={workflowDraw()} Conversation={HeadConversation} />)
-    expect(quiet.container.querySelector("[data-desk-workflow]")).toBeNull()
+    const edges = [...plan.querySelectorAll("[data-plan-edge]")]
+    expect(edges.map((edge) => [edge.getAttribute("data-plan-edge"), edge.textContent])).toEqual([
+      ["move", "Research → Buildfindings · text · prompt· went ×1"],
+      ["spawn", "Build → Reviewdiff · file · workspace · .tend/handoff/diff.patch"],
+    ])
+    expect(edges[0]!.querySelector("svg")).not.toBeNull()
+
+    const quiet = render(<Desk {...rememberingPlan(deskProps(bare.id, d))} draw={workflowDraw()} Conversation={HeadConversation} />)
+    expect(quiet.container.querySelector("[data-desk-plan]")).toBeNull()
+    expect(quiet.container.querySelector("[data-desk-dropped]")!.textContent).toContain("The plan could not be opened — this Worker has no workflow to plan.")
+  })
+
+  test("the plan before lock: `planned`, the one edits line; a workflow's row lands on the owner's desk opened on the plan (`plan:<owner>`)", () => {
+    const d = daemon()
+    const planned = workflow()
+    const unlocked: WorkflowRecord = { ...planned, nodes: planned.nodes.map((node) => ({ ...node, activated: null, occupants: [], passed: [] })), edges: planned.edges.map((edge) => ({ ...edge, taken: [] })), handoffs: [] }
+    const view = render(<Desk {...deskProps(planKey(fix.id), d)} draw={draw({ workflows: [unlocked] })} sessions={[fix, bare]} Conversation={HeadConversation} />)
+    const plan = view.container.querySelector("[data-desk-plan]") as HTMLElement
+    expect(plan.getAttribute("data-plan-word")).toBe("planned")
+    expect(plan.querySelector("[data-plan-edits]")!.textContent).toContain("Edits are the agent's")
+    expect(view.container.querySelector(`[data-worker-desk="${fix.id}"]`)).not.toBeNull()
+    expect(view.container.querySelector("[data-desk-chat]")).not.toBeNull()
   })
 
   test("the node panel: title with `ephemeral · worker`, the eyebrow word, the prompt verbatim in mono, model · thinking, the declared actions, the stays occupant first each opening its session, the outcomes", () => {
@@ -720,6 +762,10 @@ describe("a Worker's workflow on its desk", () => {
     fireEvent.click(stays[0]!)
     expect(sessions).toEqual([{ id: reviewer.id, how: "replace" }])
     expect([...panel.querySelectorAll("[data-node-outcome]")].map((line) => line.textContent)).toEqual(["Dragged in from elsewherefailed: tests red"])
+    /* v4: what the node produces and consumes, and the handoffs that reached it. */
+    expect([...panel.querySelectorAll("[data-node-produces]")].map((line) => line.textContent)).toEqual(["diff · fileThe patch."])
+    expect([...panel.querySelectorAll("[data-node-consumes]")].map((line) => line.textContent)).toEqual(["findings"])
+    expect([...panel.querySelectorAll("[data-node-handoff]")].map((line) => [line.getAttribute("data-node-handoff"), line.textContent])).toEqual([["delivered", "findings ← Research · 21m · delivered · prompt"]])
   })
 
   test("Promote is the lead press with a glyph: it opens an inline name · summary field, ⏎ calls promote with the node, the name, the summary and the Worker; a refusal stays on the panel; a staged promotion holds the press", async () => {
@@ -797,7 +843,19 @@ describe("a Worker's workflow on its desk", () => {
       ["Build", "ephemeral · Fix the wheel focus ring · 1 in", "working", "working", { desk: workflowKey("wf-abc-build") }],
       ["Review", "ephemeral · Fix the wheel focus ring", "resting", "pending", { desk: workflowKey("wf-abc-review") }],
     ])
-    expect(presented.navigation?.rows.some((row) => row.id.startsWith("workflow:"))).toBe(false)
+    /* The sidebar's unit (v4 §3): under the Worker's row ONE workflow row —
+       `word · name`, landing on the plan — with the nodes nested as `word ·
+       title`, each naming the context it stands for, and the reviewer
+       standing in Build under Build rather than under the Worker. */
+    const rows = presented.navigation?.rows ?? []
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    expect(byId.get("workflow:w-fix")).toEqual({ id: "workflow:w-fix", title: "running · wheel fix", state: "working", parent: "w-fix", target: { desk: planKey(fix.id) } })
+    expect(rows.filter((row) => row.parent === "workflow:w-fix").map((row) => [row.id, row.title, row.state, row.contextId])).toEqual([
+      ["node:wf-abc-research", "done · Research", "settled", "wf-abc-research"],
+      ["node:wf-abc-build", "working · Build", "working", "wf-abc-build"],
+      ["node:wf-abc-review", "pending · Review", "resting", "wf-abc-review"],
+    ])
+    expect(byId.get("w-fix")?.parent).toBeUndefined()
   })
 })
 

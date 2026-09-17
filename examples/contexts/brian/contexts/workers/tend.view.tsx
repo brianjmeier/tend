@@ -40,7 +40,7 @@ import { AskAnswer } from "./lib/ask-answer";
 import { CLONE_RETENTION, retentionOf, type CloneRetention } from "./lib/clone-retention";
 import { clip } from "./lib/text";
 import { WorkerDesk, type DeskSession } from "./lib/worker-desk";
-import { recordOf, WorkflowDesk, WorkflowStrip, workflowOfKey } from "./lib/workflow-panel";
+import { planKey, planOfKey, recordOf, WorkflowDesk, workflowKey, workflowOfKey, WorkflowPlan } from "./lib/workflow-panel";
 import { workerIntakeProfile } from "./intake-profile";
 import { presentProfileWorkers, scopeProfileWorkers } from "./profile-visibility";
 
@@ -56,9 +56,11 @@ import {
 	workspaceChips,
 	GROUP_LABEL,
 	IDLE_DAYS,
+	nodeOfSlot,
 	platesOf,
 	topRowsOf,
 	UNFILED,
+	workflowOfSlot,
 	type GroupBy,
 	type WorkerDone,
 	type WorkerPlate,
@@ -423,7 +425,7 @@ export default function WorkersView({
 	   rows and plates it had (the memos below key on it). */
 	const now = Math.floor(Date.now() / 60_000) * 60_000;
 	const login = draw?.login ?? null;
-	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login, draw?.asks ?? []), [screen, draw, sessions, now, login]);
+	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login, draw?.asks ?? [], draw?.workflows ?? []), [screen, draw, sessions, now, login]);
 	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders), [rows, groupBy, draw?.folders]);
 	/* ————— folders (the page's fifth grouping) ————— */
 	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
@@ -622,11 +624,20 @@ export default function WorkersView({
 	};
 	/* Keep the next task action visible; Archive and Rename remain in More. */
 	const pressesOf = (row: WorkerRow, id: string | null, openDesk: ((how: SessionOpening) => void) | undefined): Partial<RowProps> => {
+		if (id === null && placeOfRow(row) !== null) return {};
 		if (id === null) return { lead: <Press kind="ghost" size="comfortable" icon="x" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> };
 		/* A record ask (lib/asks) answers on its line whatever the process
 		   says — a wait on a ticket or a thread takes Brian's paste too. */
 		if ((row.life === "needs" || row.ask !== null) && openDesk !== undefined) return needsProps(row, id, openDesk);
 		return {};
+	};
+	/* A workflow's row opens its owner's desk on the plan; a node's row its
+	   panel (v4 §3). Null for a row that stands for a session or a lost launch. */
+	const placeOfRow = (row: WorkerRow): string | null => {
+		const owner = workflowOfSlot(row.slot);
+		if (owner !== null) return planKey(owner);
+		const contextId = nodeOfSlot(row.slot);
+		return contextId === null ? null : workflowKey(contextId);
 	};
 	/* The row grammar, recursively: a child row is the same row, indented. */
 	const rowProps = (row: WorkerRow, child: boolean, zone?: string): RowProps => {
@@ -634,7 +645,9 @@ export default function WorkersView({
 		/* The Worker's one destination, in whichever placement is asked for.
 		   The key is the session, spelled the way every entry point spells it
 		   (DK-09), so ⌘K and the sidebar land on this very tab. */
-		const openDesk = id === null ? undefined : (how: SessionOpening) => stage.open(sessionKey(id), how);
+		const place = placeOfRow(row);
+		const openPlace = place === null ? undefined : (how: SessionOpening) => stage.open(place, how);
+		const openDesk = id === null ? openPlace : (how: SessionOpening) => stage.open(sessionKey(id), how);
 		return {
 			...(zone === undefined || !foldered
 				? {}
@@ -1065,21 +1078,23 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 		const entry = files[session.id];
 		return `Worker · ${session.machine}${entry === undefined ? "" : ` · ${entry.label}`}`;
 	};
-	/* What is read before the words: the Worker's workflow — one line per
-	   node, each opening its panel — and its own word that it is done, whose
-	   answer is Brian's call, made here. */
+	/* What is read before the words: the Worker's own word that it is done,
+	   whose answer is Brian's call, made here. */
 	const head = (session: DeskSession) => {
 		const worker = draw?.workers.find((candidate) => candidate.sessionId === session.id);
-		const workflow = recordOf(draw?.workflows, session.id);
-		if (worker?.done === undefined && workflow === null) return undefined;
-		return (
-			<>
-				{workflow === null ? null : <WorkflowStrip record={workflow} stage={props.stage} />}
-				{worker?.done === undefined ? null : <DoneAsk sessionId={session.id} done={worker.done} dispatch={props.dispatch} />}
-			</>
-		);
+		if (worker?.done === undefined) return undefined;
+		return <DoneAsk sessionId={session.id} done={worker.done} dispatch={props.dispatch} />;
 	};
-	return <WorkerDesk {...props} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} />;
+	/* The desk's plan region (workflows design v4 §2): the Worker's workflow
+	   as one unit, when it has one. */
+	const plan = (session: DeskSession) => {
+		const workflow = recordOf(draw?.workflows, session.id);
+		return workflow === null ? undefined : <WorkflowPlan record={workflow} stage={props.stage} />;
+	};
+	/* A workflow's row lands on its owner's desk, opened on the plan. */
+	const planOwner = planOfKey(props.staged);
+	const landing = planOwner === null ? {} : { staged: sessionKey(planOwner), openOn: "plan" };
+	return <WorkerDesk {...props} {...landing} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} plan={plan} />;
 }
 
 /**

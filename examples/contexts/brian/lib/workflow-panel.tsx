@@ -1,24 +1,29 @@
 /**
- * A Worker's workflow on its desk (workflows design v3 §4): the strip at the
- * head of its conversation — one line per node, dot · word · title ·
- * occupants — and the node panel each line opens, keyed `workflow:<node
- * context id>`: the node's title with `ephemeral · <worker>` beside it, the
- * prompt verbatim, `model · thinking`, the actions the node declares, the
- * sessions that passed through it and their outcomes, and Promote as the
- * lead press. Every fact is read off `WorkerRegion.workflows`, the record
- * the context projects; nothing here writes anything but the one verb.
+ * A Worker's workflow on its desk (workflows design v4 §2): the plan region
+ * — the unit's one word, its nodes with model · effort · actions ·
+ * produces → consumes and the prompt each opens to, its edges with how a
+ * session crosses and what flows — and the node panel a node row opens,
+ * keyed `workflow:<node context id>`: the node's title with `ephemeral ·
+ * <worker>` beside it, the prompt verbatim, `model · effort`, the actions
+ * the node declares, what it produces and consumes, the handoffs that
+ * reached it, the sessions that passed through it and their outcomes, and
+ * Promote as the lead press. Every fact is read off
+ * `WorkerRegion.workflows`, the record the context projects; nothing here
+ * writes anything but the one verb.
  *
  * A node has no state of its own past what its stays say: pending until
  * someone enters, working while someone stands in it, done once every stay
- * closed, failed when a stay's outcome says so (the board's rule 3).
+ * closed, failed when a stay's outcome says so (the board's rule 3). The
+ * workflow's word is one over all of them (v4 §4).
  */
 
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
-import { ageOf, IconButton, Menu, Press, sessionKey, StateDot, useDismiss, useNow, useSessionAffordances, type LifeState, type RegionStage, type SessionAffordances } from "tend/kit"
+import { ageOf, Icon, IconButton, Menu, Press, sessionKey, StateDot, useDismiss, useNow, useSessionAffordances, type IconName, type LifeState, type RegionStage, type SessionAffordances } from "tend/kit"
 
 import { messageOf } from "./errors"
-import type { PassedEntry, WorkflowNode, WorkflowRecord } from "./workflow-record"
+import { edgeVia, workflowName } from "./workflow-plan"
+import type { EdgeVia, Handoff, PassedEntry, WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record"
 
 const PREFIX = "workflow:"
 
@@ -26,6 +31,12 @@ const PREFIX = "workflow:"
  *  every Worker's workflow where the node's own id is not. */
 export const workflowKey = (contextId: string): string => `${PREFIX}${contextId}`
 export const workflowOfKey = (key: string): string | null => (key.startsWith(PREFIX) ? key.slice(PREFIX.length) : null)
+
+const PLAN_PREFIX = "plan:"
+
+/** The desk key a workflow's row opens: the owner's desk, landed on its plan. */
+export const planKey = (owner: string): string => `${PLAN_PREFIX}${owner}`
+export const planOfKey = (key: string): string | null => (key.startsWith(PLAN_PREFIX) ? key.slice(PLAN_PREFIX.length) : null)
 
 export type NodeWord = "pending" | "working" | "done" | "failed"
 export type NodeLife = { readonly word: NodeWord; readonly dot: LifeState }
@@ -47,6 +58,23 @@ export const stayLife = (entry: PassedEntry): NodeLife => {
 	return { word: "done", dot: "settled" }
 }
 
+export type UnitWord = "planned" | "ready" | "running" | "failed" | "done"
+export type UnitLife = { readonly word: UnitWord; readonly dot: LifeState }
+
+const isActivated = (node: WorkflowNode): boolean => node.activated !== null && node.activated.digest === node.digest
+
+/** The workflow's one word (v4 §4 rule 2), most pressing first: failed ·
+ *  running · planned · ready · done. `ready` wears the resting dot — lock is
+ *  a fact to see, not a green. */
+export const unitLife = (record: WorkflowRecord): UnitLife => {
+	const lives = record.nodes.map(nodeLife)
+	if (lives.some((life) => life.word === "failed")) return { word: "failed", dot: "broken" }
+	if (lives.some((life) => life.word === "working")) return { word: "running", dot: "working" }
+	if (!record.nodes.every(isActivated)) return { word: "planned", dot: "resting" }
+	if (record.nodes.length > 0 && record.nodes.every((node) => node.passed.length > 0)) return { word: "done", dot: "settled" }
+	return { word: "ready", dot: "resting" }
+}
+
 export type NodeOnRecord = { readonly record: WorkflowRecord; readonly node: WorkflowNode }
 
 export const findNode = (workflows: readonly WorkflowRecord[] | undefined, contextId: string): NodeOnRecord | null => {
@@ -60,7 +88,7 @@ export const findNode = (workflows: readonly WorkflowRecord[] | undefined, conte
 export const recordOf = (workflows: readonly WorkflowRecord[] | undefined, owner: string): WorkflowRecord | null =>
 	(workflows ?? []).find((record) => record.owner === owner) ?? null
 
-/** `model · thinking`, whichever the node names; the Worker's own when neither. */
+/** `model · effort`, whichever the node names; the Worker's own when neither. */
 export const modelLine = (node: Pick<WorkflowNode, "model" | "thinkingLevel">): string => {
 	const parts = [node.model, node.thinkingLevel].filter((part): part is string => part !== undefined && part.length > 0)
 	return parts.length === 0 ? "the Worker's own model" : parts.join(" · ")
@@ -82,30 +110,152 @@ const openSession = (stage: RegionStage, sessionId: string) => {
 	else stage.open(sessionKey(sessionId))
 }
 
-/* ————— the strip: the Worker's nodes at the head of its conversation ————— */
+/** The handoffs that reached or left a node, newest first. */
+export const handoffsOf = (record: WorkflowRecord, node: WorkflowNode): readonly Handoff[] =>
+	[...(record.handoffs ?? [])].filter((handoff) => handoff.edge.to === node.id || handoff.edge.from === node.id).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 
-export function WorkflowStrip({ record, stage }: { readonly record: WorkflowRecord; readonly stage: RegionStage }) {
-	if (record.nodes.length === 0) return null
+/** `findings ← Research · 21m · delivered · prompt` · `diff → Review · 6m · stored`. */
+export const handoffLineOf = (record: WorkflowRecord, node: WorkflowNode, handoff: Handoff, now: number): string => {
+	const other = handoff.edge.to === node.id ? `← ${titleOf(record, handoff.edge.from)}` : `→ ${titleOf(record, handoff.edge.to)}`
+	const delivery = handoff.deliveredTo === undefined ? "stored" : `delivered · ${handoff.deliveredTo.how}`
+	return `${handoff.name} ${other} · ${ageOf(handoff.at, now)} · ${delivery}`
+}
+
+/* ————— the plan: the workflow as a shape, before and while it runs (v4 §2) ————— */
+
+const VIA_GLYPH: Readonly<Record<EdgeVia, IconName>> = { move: "arrow_ur", spawn: "split", send: "send" }
+const VIA_TITLE: Readonly<Record<EdgeVia, string>> = { move: "the session moves on", spawn: "a sub-worker is spawned into the target", send: "a message reaches whoever stands there" }
+
+const titleOf = (record: WorkflowRecord, id: string): string => record.nodes.find((node) => node.id === id)?.title ?? id
+
+/** `findings → ·` · `diff → findings`: what a node hands on, what it takes in. */
+export const flowLine = (node: WorkflowNode): string => {
+	const produces = (node.produces ?? []).map((artefact) => artefact.name)
+	const consumes = node.consumes ?? []
+	return `${produces.length === 0 ? "·" : produces.join(", ")} → ${consumes.length === 0 ? "·" : consumes.join(", ")}`
+}
+
+const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`
+
+/** The edge's own line: what flows and how it lands, or the bare crossing. */
+export const handoffLine = (edge: WorkflowEdge, record: WorkflowRecord): string | null => {
+	if (edge.handoff === undefined) return null
+	const from = record.nodes.find((node) => node.id === edge.from)
+	const kind = from?.produces?.find((artefact) => artefact.name === edge.handoff?.name)?.kind
+	return [edge.handoff.name, kind, edge.handoff.inject, edge.handoff.path].filter((part): part is string => part !== undefined).join(" · ")
+}
+
+/** The edges that land something in a node's prompt, with the artefact each carries. */
+const arrivalsInto = (record: WorkflowRecord, node: WorkflowNode): readonly { readonly edge: WorkflowEdge; readonly from: WorkflowNode }[] =>
+	record.edges.flatMap((edge) => {
+		const from = record.nodes.find((candidate) => candidate.id === edge.from)
+		if (edge.to !== node.id || edge.handoff === undefined || edge.handoff.inject === "mail" || from === undefined) return []
+		return [{ edge, from }]
+	})
+
+/** What a session sees on arrival (v4 §1): the prompt, then one section per
+ *  handoff that lands in it — the body's place held by `<body>`, the files'
+ *  by `<paths>`. Null when nothing lands in the prompt. */
+export const arrivalText = (record: WorkflowRecord, node: WorkflowNode): string | null => {
+	const arrivals = arrivalsInto(record, node)
+	if (arrivals.length === 0) return null
+	const sections = arrivals.map(({ edge, from }) => {
+		const handoff = edge.handoff!
+		const artefact = from.produces?.find((candidate) => candidate.name === handoff.name)
+		const body = handoff.inject === "workspace" ? `Files: <paths>, written at ${handoff.path ?? "<path>"}` : "<body>"
+		return [`## From ${from.title}: ${handoff.name}`, ...(artefact === undefined ? [] : [artefact.description]), body].join("\n")
+	})
+	return [node.prompt, ...sections].join("\n\n")
+}
+
+const MONO = "flex-none font-mono text-fact text-faint"
+
+function PlanNodeRow({ record, node, stage }: { readonly record: WorkflowRecord; readonly node: WorkflowNode; readonly stage: RegionStage }) {
+	const [open, setOpen] = useState(false)
+	const life = nodeLife(node)
+	const arrival = arrivalText(record, node)
+	const mails = record.edges.filter((edge) => edge.to === node.id && edge.handoff?.inject === "mail")
 	return (
-		<div role="group" aria-label={`Workflow · ${record.nodes.length}`} data-desk-workflow={record.owner} className="flex flex-none flex-col border-b border-line bg-paper-deep px-3 py-[3px] text-meta">
-			{record.nodes.map((node) => {
-				const life = nodeLife(node)
-				return (
-					<button
-						key={node.id}
-						type="button"
-						data-desk-workflow-node={life.word}
-						className="flex min-h-7 w-full cursor-pointer items-center gap-2 rounded-chip border-0 bg-transparent px-1 py-0 text-left text-meta hover:bg-hover touch:min-h-9"
-						title={`Open the ${node.title} node`}
-						onClick={() => stage.open(workflowKey(node.contextId))}
-					>
-						<StateDot state={life.dot} />
-						<span className="flex-none text-muted">{life.word}</span>
-						<span className="min-w-0 flex-1 truncate text-ink">{node.title}</span>
-						<span className="flex-none font-mono text-fact text-faint">{node.occupants.length === 0 ? "" : `${node.occupants.length} in`}</span>
-					</button>
-				)
-			})}
+		<div data-plan-node={life.word} className="flex flex-col">
+			<div className="flex min-h-8 items-center gap-2 pl-3 pr-3 text-meta">
+				<IconButton name={open ? "chevron_d" : "chevron_r"} label={open ? "Fold the prompt" : "Open the prompt"} size={12} box={20} onClick={() => setOpen((held) => !held)} />
+				<button type="button" data-plan-node-open="" className="flex min-h-7 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2 rounded-chip border-0 bg-transparent px-1 py-[2px] text-left text-meta hover:bg-hover touch:min-h-9" title={`Open the ${node.title} node`} onClick={() => stage.open(workflowKey(node.contextId))}>
+					<StateDot state={life.dot} />
+					<span className="flex-none text-muted">{life.word}</span>
+					<span className="min-w-[6rem] flex-1 truncate text-ink">{node.title}</span>
+					<span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 font-mono text-fact text-faint">
+						<span data-plan-model="">{modelLine(node)}</span>
+						{node.actions.length === 0 ? null : (
+							<>
+								<span aria-hidden="true">·</span>
+								<span data-plan-actions="">{node.actions.join(" · ")}</span>
+							</>
+						)}
+						<span aria-hidden="true">·</span>
+						<span data-plan-flow="" className="text-muted">{flowLine(node)}</span>
+					</span>
+				</button>
+			</div>
+			{open ? (
+				<div className="ml-[42px] mr-3 mb-2 flex flex-col gap-2">
+					<pre data-plan-prompt="" className="m-0 max-h-[30vh] overflow-auto whitespace-pre-wrap break-words rounded-card border border-line bg-paper-deep px-3 py-2 font-mono text-fact text-ink">{node.prompt}</pre>
+					{arrival === null ? null : (
+						<section aria-label="What a session sees on arrival" data-plan-arrival="" className="flex flex-col gap-1">
+							<h3 className="m-0 text-meta font-semibold text-ink">What a session sees on arrival</h3>
+							<pre className="m-0 max-h-[30vh] overflow-auto whitespace-pre-wrap break-words rounded-card border border-line bg-paper-deep px-3 py-2 font-mono text-fact text-ink">{arrival}</pre>
+						</section>
+					)}
+					{mails.map((edge) => (
+						<span key={`${edge.from}:${edge.to}`} data-plan-mail="" className="text-meta text-muted">
+							then a message headed <span className="font-mono text-fact text-ink">From {titleOf(record, edge.from)}: {edge.handoff!.name}</span>
+						</span>
+					))}
+				</div>
+			) : null}
+		</div>
+	)
+}
+
+function PlanEdgeRow({ record, edge }: { readonly record: WorkflowRecord; readonly edge: WorkflowEdge }) {
+	const via = edgeVia(edge)
+	const line = handoffLine(edge, record)
+	return (
+		<div data-plan-edge={via} className="flex min-h-8 items-center gap-2 pl-[44px] pr-3 text-meta">
+			<span className="min-w-0 truncate text-ink">{titleOf(record, edge.from)} → {titleOf(record, edge.to)}</span>
+			<span className="flex flex-none items-center text-muted" title={`${via} · ${VIA_TITLE[via]}`}>
+				<Icon name={VIA_GLYPH[via]} size={12} />
+			</span>
+			<span className={MONO}>{line ?? via}</span>
+			{edge.taken.length === 0 ? null : <span data-plan-taken="" className={MONO}>· went ×{edge.taken.length}</span>}
+		</div>
+	)
+}
+
+/** The desk's `plan` region: the workflow as one unit — its word, its nodes,
+ *  its edges — read before `lock` and drawn against while it runs. */
+export function WorkflowPlan({ record, stage }: { readonly record: WorkflowRecord; readonly stage: RegionStage }) {
+	const unit = unitLife(record)
+	return (
+		<div data-desk-plan={record.owner} data-plan-word={unit.word} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-surface">
+			<div className="flex min-h-9 flex-none flex-wrap items-center gap-2 border-b border-line px-3 text-meta">
+				<StateDot state={unit.dot} />
+				<span data-plan-head="" className="text-muted">{unit.word}</span>
+				<span className="text-faint">·</span>
+				<span className="font-semibold text-ink">{workflowName(record)}</span>
+				<span className="text-faint">·</span>
+				<span className="font-mono text-fact text-faint">{plural(record.nodes.length, "node")} · {plural(record.edges.length, "edge")}</span>
+			</div>
+			{unit.word === "planned" ? (
+				<p data-plan-edits="" className="m-0 px-3 py-2 text-meta text-muted">Edits are the agent's — say it in chat, or move and rename the boxes; <span className="font-mono text-fact">define</span> redraws.</p>
+			) : null}
+			<div role="list" aria-label={`Nodes · ${record.nodes.length}`} className="flex flex-col py-1">
+				{record.nodes.map((node) => <PlanNodeRow key={node.id} record={record} node={node} stage={stage} />)}
+			</div>
+			{record.edges.length === 0 ? null : (
+				<div role="list" aria-label={`Edges · ${record.edges.length}`} className="flex flex-col border-t border-line py-1">
+					{record.edges.map((edge) => <PlanEdgeRow key={`${edge.from}:${edge.to}`} record={record} edge={edge} />)}
+				</div>
+			)}
 		</div>
 	)
 }
@@ -201,6 +351,9 @@ export function NodePanel({
 	}
 	const stays = staysOf(node)
 	const outcomes = stays.filter((entry) => entry.outcome !== undefined && entry.outcome.length > 0)
+	const produces = node.produces ?? []
+	const consumes = node.consumes ?? []
+	const handoffs = handoffsOf(record, node)
 	return (
 		<div data-desk={workflowKey(node.contextId)} data-node-state={life.word} className="flex min-h-0 flex-1 flex-col">
 			<div ref={menuRoot} className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3 phone:h-auto phone:flex-wrap phone:py-2">
@@ -250,7 +403,7 @@ export function NodePanel({
 					</section>
 					<dl data-node-facts="" className="mt-[22px] flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-note text-muted">
 						<div className="inline-flex items-center gap-[6px]">
-							<dt className="text-faint">model · thinking</dt>
+							<dt className="text-faint">model · effort</dt>
 							<dd className="m-0 font-mono text-fact text-ink">{modelLine(node)}</dd>
 						</div>
 						<div className="inline-flex items-center gap-[6px]">
@@ -265,6 +418,47 @@ export function NodePanel({
 								{node.actions.map((action) => (
 									<li key={action} data-node-action="" className="flex min-h-7 items-center gap-2">
 										<span className="font-mono text-fact">{action}</span>
+									</li>
+								))}
+							</ul>
+						</section>
+					)}
+					{produces.length === 0 && consumes.length === 0 ? null : (
+						<section aria-label="Produces and consumes" className="mt-[22px] flex flex-wrap gap-x-8 gap-y-3">
+							{produces.length === 0 ? null : (
+								<div>
+									<h2 className="m-0 text-row-title font-semibold text-ink">Produces</h2>
+									<ul className="m-0 mt-2 list-none p-0 text-note text-ink">
+										{produces.map((artefact) => (
+											<li key={artefact.name} data-node-produces="" className="flex min-h-7 flex-wrap items-center gap-x-2">
+												<span className="font-mono text-fact">{artefact.name} · {artefact.kind}</span>
+												<span className="text-muted">{artefact.description}</span>
+											</li>
+										))}
+									</ul>
+								</div>
+							)}
+							{consumes.length === 0 ? null : (
+								<div>
+									<h2 className="m-0 text-row-title font-semibold text-ink">Consumes</h2>
+									<ul className="m-0 mt-2 list-none p-0 text-note text-ink">
+										{consumes.map((name) => (
+											<li key={name} data-node-consumes="" className="flex min-h-7 items-center gap-2">
+												<span className="font-mono text-fact">{name}</span>
+											</li>
+										))}
+									</ul>
+								</div>
+							)}
+						</section>
+					)}
+					{handoffs.length === 0 ? null : (
+						<section aria-label="Handoffs" className="mt-[22px]">
+							<h2 className="m-0 text-row-title font-semibold text-ink">Handoffs</h2>
+							<ul className="m-0 mt-2 list-none p-0 text-note text-ink">
+								{handoffs.map((handoff) => (
+									<li key={handoff.id} data-node-handoff={handoff.deliveredTo === undefined ? "stored" : "delivered"} className="flex min-h-7 items-center gap-2">
+										<span className="font-mono text-fact">{handoffLineOf(record, node, handoff, now)}</span>
 									</li>
 								))}
 							</ul>

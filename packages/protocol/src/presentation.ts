@@ -27,6 +27,13 @@ export type ContextNavigationRow = {
   readonly state?: LifeState
   /** Session represented by this row, independent of its destination. Desk keys remain opaque. */
   readonly sessionId?: string
+  /** A context this row stands for — one a session owns. Placed by its
+   *  author, the context's own row is not drawn again, and this row wears
+   *  the context's state. */
+  readonly contextId?: string
+  /** The row this one nests under, by id; absent, a session row's lineage
+   *  is the roster's and any other row stands at the top. */
+  readonly parent?: string
   readonly target: { readonly session: string } | { readonly desk: string }
 }
 

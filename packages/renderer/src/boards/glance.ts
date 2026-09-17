@@ -61,12 +61,15 @@ export type Glance = {
 /** A session's glance — or, for a session the snapshot no longer holds,
  *  the last name seen for it (no name when never seen) and `gone`. `place`
  *  is the title of the session-owned context the session sits in, when it
- *  sits in one: the eyebrow says where the session is. */
+ *  sits in one: the eyebrow says where the session is — unless the shape
+ *  it is linked to already says so (`within`, the shape's own text): a
+ *  box titled Review does not print `working · Review` inside itself. */
 export const glanceOf = (
   sessionId: string,
   session: TendBoardSession | undefined,
   lastKnownName: string | undefined,
   place?: string,
+  within?: string,
 ): Glance => {
   if (session === undefined) {
     const name = lastKnownName ?? ""
@@ -85,10 +88,14 @@ export const glanceOf = (
     beneath: `${name} · ${word}`,
     word,
     ...(hand === undefined || hand.length === 0 ? {} : { hand }),
-    eyebrow: place === undefined || place.length === 0 ? word : `${word} · ${place}`,
+    eyebrow: placeSaid(place, within) ? word : `${word} · ${place}`,
     gone: false,
   }
 }
+
+/** Nothing to add to the word: no place, or a place the shape's own text already names. */
+const placeSaid = (place: string | undefined, within: string | undefined): place is undefined =>
+  place === undefined || place.length === 0 || place.trim() === within?.trim()
 
 /** Mono at the glance's size is about this wide per character. */
 export const GLANCE_CHAR_PX = 6.3

@@ -1915,7 +1915,7 @@ export function BoardCanvas({
     if (shape.link === undefined) return undefined
     const linked = resolveSession?.(shape.link.session)
     if (linked !== undefined) remember(linked)
-    const glance = glanceOf(shape.link.session, linked, names.current.get(shape.link.session), ownedPlaceOf(shape.link.session))
+    const glance = glanceOf(shape.link.session, linked, names.current.get(shape.link.session), ownedPlaceOf(shape.link.session), "text" in shape ? shape.text : undefined)
     const subtitle = linked === undefined ? subtitles.current.get(shape.link.session) : linked.subtitle
     return subtitle === undefined ? glance : { ...glance, subtitle }
   }

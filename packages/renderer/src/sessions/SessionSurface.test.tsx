@@ -480,9 +480,11 @@ describe("the transcript", () => {
       },
     )
     const card = await waitFor(() => view.container.querySelector("[data-subagent='rank the boxes']") as HTMLElement)
-    /* At rest: the chip says the state, the goal, the model chip, the age,
-       the last line in sans — no steer line, no small view (G22b). */
-    expect(card.querySelector("[data-state-chip='working']")?.textContent).toBe("working")
+    /* At rest: the dot alone says working (the word is on its desk, v4 §4),
+       the goal, the model chip, the age, the last line in sans — no steer
+       line, no small view (G22b). */
+    expect(card.querySelector("[data-state-chip]")).toBeNull()
+    expect(card.querySelector("[data-state='working']")).not.toBeNull()
     expect(within(card).getByText("rank the boxes")).toBeDefined()
     expect(within(card).getByText("Ranked separately")).toBeDefined()
     expect(within(card).getByText("Kimi K3")).toBeDefined()

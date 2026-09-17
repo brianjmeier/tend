@@ -547,13 +547,16 @@ describe("the desk", () => {
     expect([...doors.querySelectorAll("[role=menuitem]")].map((row) => row.textContent)).toEqual([
       "File…⌘P",
       "BoardB",
+      "Plan",
       "Web…⌘L",
       "Terminal⌘T",
     ])
     /* The board is already here, so its row says so rather than opening a
-       second one; the two regions that do not exist name what owns them. */
+       second one; the plan says this Worker has no workflow; the two
+       regions that do not exist name what owns them. */
     const rowFor = (label: string) => [...doors.querySelectorAll("[role=menuitem]")].find((row) => (row.textContent ?? "").startsWith(label)) as HTMLElement
     expect(rowFor("Board").getAttribute("title")).toBe("Open the board · B")
+    expect(rowFor("Plan").getAttribute("title")).toContain("no workflow")
     expect(rowFor("Web…").getAttribute("title")).toContain("SS-03")
     expect(rowFor("Terminal").getAttribute("title")).toContain("no terminal surface")
   })

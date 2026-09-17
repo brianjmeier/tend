@@ -46,6 +46,7 @@ export type DeskArrangement = {
 export const REGION_SHARE: Readonly<Record<string, number>> = {
   files: 6,
   board: 4,
+  plan: 4,
   chat: 3,
 }
 
@@ -106,14 +107,13 @@ const sizesOf = (value: unknown): Record<string, number> => {
 /** The word a dropped region is named by. A key this build has never heard
  *  of is printed as itself — inventing a name for it would be pretending to
  *  know what it was. */
-const nameOf = (key: string): string =>
-  key === "files"
-    ? "The file region"
-    : key === "board"
-      ? "The board"
-      : key === "chat"
-        ? "The conversation"
-        : `The "${key}" region`
+const REGION_NAME: Readonly<Record<string, string>> = {
+  files: "The file region",
+  board: "The board",
+  plan: "The plan",
+  chat: "The conversation",
+}
+const nameOf = (key: string): string => REGION_NAME[key] ?? `The "${key}" region`
 
 /** Where a region stands in the row. The order is the desk's, not the
  *  memory's and not the hand's: the file region at the left edge, the board
@@ -122,7 +122,7 @@ const nameOf = (key: string): string =>
  *  "CodeMirror | Board | Chat"; backlog/desk/design.html draws the file
  *  region left of the board and the conversation a column on the right).
  *  A region no rank names stands between the board and the conversation. */
-const RANK: Readonly<Record<string, number>> = { files: 0, board: 1, chat: 3 }
+const RANK: Readonly<Record<string, number>> = { files: 0, board: 1, plan: 2, chat: 3 }
 const rankOf = (key: string): number => RANK[key] ?? 2
 
 /** The regions in the order the desk stands them. No build has let a person

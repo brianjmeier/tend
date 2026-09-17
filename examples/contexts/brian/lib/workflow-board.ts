@@ -11,10 +11,18 @@
 //     Workers drew; an untaken board arrow is not touched. A taken arrow
 //     keeps its text.
 //  5. Workers never writes text Brian typed, positions or sizes, and never
-//     removes a shape it did not add.
+//     removes a shape it did not add. Its OWN shapes — the frame around the
+//     nodes and the owner card beside it (v4 §3) — it may move or remove,
+//     and never adds back once Brian removed them (`record.frame`,
+//     `record.ownerCard` say `"removed"`; a shape gone from the board with
+//     the record still naming it is Brian's removal, left alone).
+//  2, amended (v4 §2): at `define`, an arrow with no text of Brian's on a
+//     `spawn` or `send` edge gets its via as text; a `move` arrow stays bare;
+//     a taken arrow keeps its text.
 import type { BoardOp, BoardReadBoard, Tend } from "tend";
 
-import { sessionHash, type Traversal, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
+import { edgeVia, workflowName } from "./workflow-plan";
+import { sessionHash, standingIn, type Traversal, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
 type Board = Extract<BoardReadBoard, { shapes: unknown }>;
 export type BoardShape = Board["shapes"][number];
@@ -62,10 +70,108 @@ const nodeOps = (node: WorkflowNode, shape: BoardShape): BoardOp[] => {
 	];
 };
 
+/** Rule 2, amended: the via as an arrow's text when Brian left it none and the crossing is not a plain move. */
+const viaTextOps = (edge: WorkflowEdge, shape: BoardShape): BoardOp[] => {
+	const via = edgeVia(edge);
+	const text = "text" in shape ? shape.text : undefined;
+	return via === "move" || (text !== undefined && text.length > 0) ? [] : [{ op: "set", id: edge.shape, fields: { text: via } }];
+};
+
 const edgeOps = (record: WorkflowRecord, edge: WorkflowEdge, from: WorkflowNode, to: WorkflowNode, shape: BoardShape | undefined): BoardOp[] => {
 	if (shape === undefined) return edge.drawn === "workers" ? [{ op: "add", shape: workersArrow(record, from, to, edge.text ?? "went") }] : [];
 	const colour = edgeColour(edge);
-	return colour === null || colourOf(shape) === colour ? [] : [{ op: "set", id: edge.shape, fields: { color: colour } }];
+	return [
+		...(colour === null || colourOf(shape) === colour ? [] : [{ op: "set" as const, id: edge.shape, fields: { color: colour } }]),
+		...viaTextOps(edge, shape),
+	];
+};
+
+/* ————— Workers' own shapes: the frame and the owner card (v4 §3) ————— */
+
+type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+
+export const frameShapeId = (record: Pick<WorkflowRecord, "owner">): string => `wf-${sessionHash(record.owner)}-frame`;
+/** The frame's caption: a text at its top-left corner — a rect centres its own text, under the boxes. */
+export const captionShapeId = (record: Pick<WorkflowRecord, "owner">): string => `wf-${sessionHash(record.owner)}-caption`;
+export const ownerShapeId = (record: Pick<WorkflowRecord, "owner">): string => `wf-${sessionHash(record.owner)}-owner`;
+
+/** The room the frame leaves around the node boxes, and where the owner card stands. */
+export const FRAME_PAD = 28;
+export const OWNER_CARD = { w: 168, h: 56, gap: 24 } as const;
+
+const isBox = (shape: BoardShape): shape is BoardShape & Box => "w" in shape && "h" in shape && "x" in shape && "y" in shape;
+
+/** The node boxes' union plus padding; null when no node box is on the board. */
+export const frameBounds = (record: WorkflowRecord, board: Board): Box | null => {
+	const boxes = record.nodes.flatMap((node) => {
+		const shape = board.shapes.find((candidate) => candidate.id === node.shape);
+		return shape !== undefined && isBox(shape) ? [shape] : [];
+	});
+	if (boxes.length === 0) return null;
+	const left = Math.min(...boxes.map((box) => box.x)) - FRAME_PAD;
+	const top = Math.min(...boxes.map((box) => box.y)) - FRAME_PAD;
+	const right = Math.max(...boxes.map((box) => box.x + box.w)) + FRAME_PAD;
+	const bottom = Math.max(...boxes.map((box) => box.y + box.h)) + FRAME_PAD;
+	return { x: left, y: top, w: right - left, h: bottom - top };
+};
+
+export const frameShape = (record: WorkflowRecord, bounds: Box): BoardShape => ({ id: frameShapeId(record), kind: "rect", ...bounds, color: "muted" });
+
+/** Where the caption stands inside the frame. */
+export const CAPTION_INSET = { x: 12, y: 6 } as const;
+export const captionAt = (frame: Box): { readonly x: number; readonly y: number } => ({ x: frame.x + CAPTION_INSET.x, y: frame.y + CAPTION_INSET.y });
+export const captionShape = (record: WorkflowRecord, frame: Box): BoardShape => ({ id: captionShapeId(record), kind: "text", ...captionAt(frame), text: workflowName(record), color: "muted", size: "s" });
+
+/** The owner card's place: beside the frame, under its left edge — where a desk's board still shows it. */
+export const ownerBox = (frame: Box): Box => ({ x: frame.x, y: frame.y + frame.h + OWNER_CARD.gap, w: OWNER_CARD.w, h: OWNER_CARD.h });
+
+export const ownerShape = (record: WorkflowRecord, frame: Box): BoardShape => ({ id: ownerShapeId(record), kind: "rect", ...ownerBox(frame), text: "owner", color: "muted" });
+
+const sameBox = (a: Box, b: Box): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+/** The frame and its caption: added behind everything at first, re-fitted
+ *  to the boxes on every draw, never added back once removed. */
+export const frameOps = (record: WorkflowRecord, board: Board): BoardOp[] => {
+	if (record.frame === "removed") return [];
+	const bounds = frameBounds(record, board);
+	if (bounds === null) return [];
+	const existing = board.shapes.find((shape) => shape.id === frameShapeId(record));
+	if (existing === undefined) {
+		if (record.frame !== undefined) return [];
+		return [
+			{ op: "add", shape: frameShape(record, bounds), at: 0 },
+			{ op: "add", shape: captionShape(record, bounds), at: 1 },
+		];
+	}
+	const caption = board.shapes.find((shape) => shape.id === captionShapeId(record));
+	const at = captionAt(bounds);
+	const captionStands = caption !== undefined && "x" in caption && caption.x === at.x && caption.y === at.y && "text" in caption && caption.text === workflowName(record);
+	return [
+		...(isBox(existing) && sameBox(existing, bounds) ? [] : [{ op: "set" as const, id: existing.id, fields: { ...bounds } }]),
+		...(caption === undefined || captionStands ? [] : [{ op: "set" as const, id: caption.id, fields: { ...at, text: workflowName(record) } }]),
+	];
+};
+
+/** The owner card: beside the frame, linked to the owner while it is home
+ *  — standing in a node, the node's box carries the link (a session links
+ *  at most one shape). */
+export const ownerOps = (record: WorkflowRecord, board: Board): BoardOp[] => {
+	if (record.ownerCard === "removed") return [];
+	const bounds = frameBounds(record, board);
+	if (bounds === null) return [];
+	const existing = board.shapes.find((shape) => shape.id === ownerShapeId(record));
+	const home = standingIn(record, record.owner) === null;
+	if (existing === undefined) {
+		if (record.ownerCard !== undefined) return [];
+		return [
+			{ op: "add", shape: ownerShape(record, bounds) },
+			...(home ? [{ op: "link" as const, id: ownerShapeId(record), session: record.owner }] : []),
+		];
+	}
+	return [
+		...(home && existing.link?.session !== record.owner ? [{ op: "link" as const, id: existing.id, session: record.owner }] : []),
+		...(!home && existing.link !== undefined ? [{ op: "unlink" as const, id: existing.id }] : []),
+	];
 };
 
 /** The ops that bring the board to what the record says, and nothing more:
@@ -85,6 +191,11 @@ export const workflowOps = (record: WorkflowRecord, board: Board): BoardOp[] => 
 		}),
 	];
 };
+
+/** The unit's own shapes, as ops: the frame around the nodes and the owner
+ *  card beside it (v4 §3). Not yet in `workflowOps`: `define` wires them
+ *  in when the record carries `frame` and `ownerCard`. */
+export const unitOps = (record: WorkflowRecord, board: Board): BoardOp[] => [...frameOps(record, board), ...ownerOps(record, board)];
 
 /** Rule 5's other half: a shape that stops being a node loses only what Workers gave it. */
 export const releaseOps = (shapes: readonly string[], board: Board): BoardOp[] =>
