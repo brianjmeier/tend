@@ -23,6 +23,8 @@ import type { WorkerRegion } from "./context"
 import type { WorkerCard, WorkerSummary } from "./controller"
 import { NO_FILES } from "./lib/worker-desk"
 import type { DeskReveal } from "./lib/desk-types"
+import type { WorkflowRecord } from "./lib/workflow-record"
+import { workflowKey } from "./lib/workflow-panel"
 import { IDLE_DAYS } from "./view-model-rows"
 
 afterEach(cleanup)
@@ -654,6 +656,148 @@ describe("a Worker that said it is done", () => {
       </TendViewProvider>,
     )
     expect(view.queryByRole("status")).toBeNull()
+  })
+})
+
+/* ————— a Worker's workflow: the strip at the head, the node panel ————— */
+
+const reviewer = session("c-review", "reviewer", "running")
+const workflow = (over: Partial<WorkflowRecord["nodes"][number]> = {}): WorkflowRecord => ({
+  owner: fix.id,
+  board: "proof",
+  nodes: [
+    { id: "research", contextId: `wf-abc-research`, title: "Research", directory: "/w/research", shape: "b1", prompt: "Read the brief.\nName the files.", actions: [], digest: "d1", activated: { fingerprint: "f", digest: "d1", revision: 1 }, occupants: [], passed: [{ session: fix.id, model: "anthropic/opus", thinkingLevel: "high", enteredAt: new Date(Date.now() - 40 * 60_000).toISOString(), leftAt: new Date(Date.now() - 20 * 60_000).toISOString(), outcome: "three files named", messageRevisionAt: { entered: 4, left: 9 } }] },
+    { id: "build", contextId: `wf-abc-build`, title: "Build", directory: "/w/build", shape: "b2", prompt: "Build what research named.", model: "moonshot/Kimi K3", thinkingLevel: "xhigh", actions: ["runTests"], digest: "d2", activated: { fingerprint: "f", digest: "d2", revision: 1 }, occupants: [reviewer.id], passed: [
+      { session: bare.id, enteredAt: new Date(Date.now() - 30 * 60_000).toISOString(), leftAt: new Date(Date.now() - 10 * 60_000).toISOString(), outcome: "failed: tests red", messageRevisionAt: { entered: 2, left: 7 } },
+      { session: reviewer.id, enteredAt: new Date(Date.now() - 5 * 60_000).toISOString(), messageRevisionAt: { entered: 12 } },
+    ], ...over },
+    { id: "review", contextId: `wf-abc-review`, title: "Review", directory: "/w/review", shape: "b3", prompt: "Review the diff.", actions: [], digest: "d3", activated: null, occupants: [], passed: [] },
+  ],
+  edges: [{ from: "research", to: "build", shape: "a1", drawn: "board", taken: [{ session: fix.id, at: new Date().toISOString() }] }],
+})
+const workflowDraw = (over: Partial<WorkflowRecord["nodes"][number]> = {}) => draw({ workflows: [workflow(over)] })
+
+describe("a Worker's workflow on its desk", () => {
+  test("the strip heads the owner's conversation — one line per node, dot · word · title · occupants — and a line opens the node's panel; a Worker without a workflow has no strip", () => {
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const d = daemon()
+    const view = render(<Desk {...deskProps(fix.id, d, opened)} draw={workflowDraw()} sessions={[fix, bare, reviewer]} Conversation={HeadConversation} />)
+    const strip = view.getByRole("group", { name: "Workflow · 3" })
+    const lines = [...strip.querySelectorAll("[data-desk-workflow-node]")]
+    expect(lines.map((line) => [line.getAttribute("data-desk-workflow-node"), line.textContent])).toEqual([
+      ["done", "doneResearch"],
+      ["working", "workingBuild1 in"],
+      ["pending", "pendingReview"],
+    ])
+    fireEvent.click(within(strip).getByRole("button", { name: "working Build 1 in" }))
+    expect(opened).toEqual([{ key: workflowKey("wf-abc-build"), how: undefined }])
+    const quiet = render(<Desk {...deskProps(bare.id, d)} draw={workflowDraw()} Conversation={HeadConversation} />)
+    expect(quiet.container.querySelector("[data-desk-workflow]")).toBeNull()
+  })
+
+  test("the node panel: title with `ephemeral · worker`, the eyebrow word, the prompt verbatim in mono, model · thinking, the declared actions, the stays occupant first each opening its session, the outcomes", () => {
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const sessions: Array<{ id: string; how: string }> = []
+    const d = daemon()
+    const stage = { ...stageOf(opened, sessions, workflowKey("wf-abc-build")) }
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <Desk {...deskProps(workflowKey("wf-abc-build"), d)} stage={stage} draw={workflowDraw()} sessions={[fix, bare, reviewer]} />
+      </TendViewProvider>,
+    )
+    const panel = view.container.querySelector(`[data-desk="${workflowKey("wf-abc-build")}"]`) as HTMLElement
+    expect(panel.getAttribute("data-node-state")).toBe("working")
+    expect(within(panel).getByRole("heading", { level: 1 }).textContent).toBe("Buildephemeral · Fix the wheel focus ring")
+    expect(panel.querySelector("[data-state-word]")!.textContent).toBe("working")
+    expect(panel.querySelector("[data-node-prompt]")!.textContent).toBe("Build what research named.")
+    expect(panel.querySelector("[data-node-facts]")!.textContent).toContain("moonshot/Kimi K3 · xhigh")
+    expect([...panel.querySelectorAll("[data-node-action]")].map((action) => action.textContent)).toEqual(["runTests"])
+    const stays = [...panel.querySelectorAll("[data-node-stay]")]
+    expect(stays.map((stay) => [stay.getAttribute("data-node-stay"), stay.textContent])).toEqual([
+      ["working", "workingreviewer5m → standing"],
+      ["failed", "failedDragged in from elsewhere30m → 10m"],
+    ])
+    fireEvent.click(stays[0]!)
+    expect(sessions).toEqual([{ id: reviewer.id, how: "replace" }])
+    expect([...panel.querySelectorAll("[data-node-outcome]")].map((line) => line.textContent)).toEqual(["Dragged in from elsewherefailed: tests red"])
+  })
+
+  test("Promote is the lead press with a glyph: it opens an inline name · summary field, ⏎ calls promote with the node, the name, the summary and the Worker; a refusal stays on the panel; a staged promotion holds the press", async () => {
+    const d = daemon()
+    const calls: Array<Record<string, unknown>> = []
+    const dispatch = async (action: string, input: object): Promise<object> => {
+      calls.push({ action, ...input })
+      if (action === "promote" && (input as { summary: string }).summary === "no") throw new Error("Brian refused the last one.")
+      return { askId: "ask:1" }
+    }
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <Desk {...deskProps(workflowKey("wf-abc-build"), d)} dispatch={dispatch} draw={workflowDraw()} sessions={[fix, bare, reviewer]} />
+      </TendViewProvider>,
+    )
+    const lead = view.container.querySelector("[data-node-lead]") as HTMLElement
+    const press = within(lead).getByRole("button", { name: "Promote" })
+    expect(press.querySelector("svg")).not.toBeNull()
+    fireEvent.click(press)
+    const field = lead.querySelector("[data-promote-field]") as HTMLElement
+    expect((within(field).getByLabelText("Context name") as HTMLInputElement).value).toBe("build")
+    const summary = within(field).getByLabelText("Why it should stay") as HTMLInputElement
+    expect((within(field).getByRole("button", { name: "Promote" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.input(summary, { target: { value: "no" } })
+    fireEvent.keyDown(summary, { key: "Enter" })
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("Brian refused the last one."))
+    fireEvent.input(within(field).getByLabelText("Context name"), { target: { value: "builder" } })
+    fireEvent.input(summary, { target: { value: "Builds whatever research names." } })
+    fireEvent.click(within(field).getByRole("button", { name: "Promote" }))
+    await waitFor(() => expect(calls).toEqual([
+      { action: "promote", node: "build", name: "build", summary: "no", session: fix.id },
+      { action: "promote", node: "build", name: "builder", summary: "Builds whatever research names.", session: fix.id },
+    ]))
+    await waitFor(() => expect(lead.querySelector("[data-promote-field]")).toBeNull())
+
+    const staged = render(
+      <TendViewProvider runtime={runtime}>
+        <Desk {...deskProps(workflowKey("wf-abc-build"), d)} draw={workflowDraw({ promotion: { askId: "ask:1", name: "builder", directory: "/w/build-promoted", sourceDigest: "s", manifest: { files: [] } as never, stagedAt: new Date().toISOString() } })} sessions={[fix, bare, reviewer]} />
+      </TendViewProvider>,
+    )
+    const stagedLead = staged.container.querySelector("[data-node-lead]") as HTMLElement
+    expect((within(stagedLead).getByRole("button", { name: "Promote" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(stagedLead.textContent).toContain('Staged as "builder"')
+  })
+
+  test("⋯ holds Open board and Close — no Enter; Open board is the shell's own hand on the owner's board; a node the record no longer holds folds", () => {
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const boards: Array<[string, string]> = []
+    const affordances = { openBoard: (session: { id: string }, boardId: string) => boards.push([session.id, boardId]) } as unknown as NonNullable<TendViewRuntime["affordances"]>
+    const view = render(
+      <TendViewProvider runtime={{ ...runtime, affordances }}>
+        <Desk {...deskProps(workflowKey("wf-abc-build"), daemon(), opened)} draw={workflowDraw()} sessions={[fix, bare, reviewer]} />
+      </TendViewProvider>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "More" }))
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open board", "Close"])
+    fireEvent.click(view.getByRole("menuitem", { name: "Open board" }))
+    expect(boards).toEqual([[fix.id, "proof"]])
+    fireEvent.click(view.getByRole("button", { name: "Open beside" }))
+    expect(opened).toEqual([{ key: workflowKey("wf-abc-build"), how: "beside" }])
+
+    const gone = render(
+      <TendViewProvider runtime={runtime}>
+        <Desk {...deskProps(workflowKey("wf-abc-promoted"), daemon(), opened)} draw={workflowDraw()} sessions={[fix, bare, reviewer]} />
+      </TendViewProvider>,
+    )
+    expect(gone.getByText(/This node is no longer in its Worker's workflow/)).toBeDefined()
+  })
+
+  test("the presentation lists each node under Workflow nodes — its title over `ephemeral · Worker` — targeting its panel, so the tab is titled and ⌘K reaches it", () => {
+    const presented = present({ draw: workflowDraw(), sessions: [fix, bare, reviewer] })
+    const nodes = presented.search?.find((section) => section.label === "Workflow nodes")?.rows ?? []
+    expect(nodes.map((row) => [row.title, row.subtitle, row.state, row.word, row.target])).toEqual([
+      ["Research", "ephemeral · Fix the wheel focus ring", "settled", "done", { desk: workflowKey("wf-abc-research") }],
+      ["Build", "ephemeral · Fix the wheel focus ring · 1 in", "working", "working", { desk: workflowKey("wf-abc-build") }],
+      ["Review", "ephemeral · Fix the wheel focus ring", "resting", "pending", { desk: workflowKey("wf-abc-review") }],
+    ])
+    expect(presented.navigation?.rows.some((row) => row.id.startsWith("workflow:"))).toBe(false)
   })
 })
 

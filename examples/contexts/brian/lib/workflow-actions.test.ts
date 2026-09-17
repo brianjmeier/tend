@@ -325,6 +325,18 @@ test("promote copies the tree with contextId ← name and owned: false behind a 
 	expect(f.loads).toHaveLength(1);
 });
 
+test("Brian's press on the node panel promotes too: the input names the Worker, which must stand in Workers; the ask is from that Worker, as when it calls itself", async () => {
+	const f = fixture(twoStages());
+	await f.actions.define.run(f.tend, defined() as never, home(OWNER, SUB));
+	await f.actions.lock.run(f.tend, {} as never, home(OWNER, SUB));
+	await expect(f.actions.promote.run(f.tend, { node: "build", name: "review", summary: "x" } as never, you)).rejects.toThrow("names its Worker");
+	await expect(f.actions.promote.run(f.tend, { node: "build", name: "review", summary: "x", session: "sess-stranger" } as never, you)).rejects.toThrow("is not in Workers");
+	const staged = (await f.actions.promote.run(f.tend, { node: "build", name: "review", summary: "Builds anything.", session: OWNER } as never, you)) as { askId: string };
+	expect(staged).toMatchObject({ askId: "ask:1", node: "build", name: "review" });
+	expect(f.asks.find("ask:1")).toMatchObject({ from: { kind: "session", id: OWNER }, to: { kind: "you" }, kind: "confirm", answer: null });
+	expect((await f.records.read(OWNER))!.nodes[1]!.promotion).toMatchObject({ askId: "ask:1", name: "review" });
+});
+
 test("delegate into a node refuses frontline, needs a running node, and from inside a node draws the spawned arrow once; a landed Worker is entered on the tick its session is here; dismiss of a session standing in a node goes home, is recorded, then archives", async () => {
 	const entries: RosterEntry[] = [subWorker()];
 	const f = fixture(twoStages(), entries);

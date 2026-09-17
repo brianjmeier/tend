@@ -40,6 +40,7 @@ import { AskAnswer } from "./lib/ask-answer";
 import { CLONE_RETENTION, retentionOf, type CloneRetention } from "./lib/clone-retention";
 import { clip } from "./lib/text";
 import { WorkerDesk, type DeskSession } from "./lib/worker-desk";
+import { recordOf, WorkflowDesk, WorkflowStrip, workflowOfKey } from "./lib/workflow-panel";
 import { workerIntakeProfile } from "./intake-profile";
 import { presentProfileWorkers, scopeProfileWorkers } from "./profile-visibility";
 
@@ -1036,16 +1037,47 @@ export const present = (props: Parameters<typeof presentProfileWorkers>[0]) => p
 export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const { draw, sessions } = scopeProfileWorkers(props.draw, props.sessions);
 	const files = draw?.files ?? {};
+	/* A session's name for the workflow's rows: the board's, else the roster's goal, else the id. */
+	const nameOf = (id: string): string => {
+		const onBoard = sessions.find((candidate) => candidate.id === id);
+		if (onBoard !== undefined && onBoard.displayName.length > 0) return onBoard.displayName;
+		return draw?.workers.find((candidate) => candidate.sessionId === id)?.goal ?? id;
+	};
+	/* A node of a Worker's workflow (workflows design v3 §4): the panel, not a session's desk. */
+	if (workflowOfKey(props.staged) !== null) {
+		return (
+			<WorkflowDesk
+				workflows={draw?.workflows}
+				sessions={sessions}
+				staged={props.staged}
+				names={nameOf}
+				dispatch={props.dispatch}
+				stage={props.stage}
+				fold={(message) => (
+					<EmptyState icon="shapes" verb={<Press kind="quiet" size="sm" icon="x" onClick={props.stage.close}>Back to the board</Press>}>
+						{message}
+					</EmptyState>
+				)}
+			/>
+		);
+	}
 	const crumb = (session: DeskSession): string => {
 		const entry = files[session.id];
 		return `Worker · ${session.machine}${entry === undefined ? "" : ` · ${entry.label}`}`;
 	};
-	/* The Worker's own word that it is done leads its conversation: what
-	   becomes of it is Brian's call, made here. */
+	/* What is read before the words: the Worker's workflow — one line per
+	   node, each opening its panel — and its own word that it is done, whose
+	   answer is Brian's call, made here. */
 	const head = (session: DeskSession) => {
 		const worker = draw?.workers.find((candidate) => candidate.sessionId === session.id);
-		if (worker?.done === undefined) return undefined;
-		return <DoneAsk sessionId={session.id} done={worker.done} dispatch={props.dispatch} />;
+		const workflow = recordOf(draw?.workflows, session.id);
+		if (worker?.done === undefined && workflow === null) return undefined;
+		return (
+			<>
+				{workflow === null ? null : <WorkflowStrip record={workflow} stage={props.stage} />}
+				{worker?.done === undefined ? null : <DoneAsk sessionId={session.id} done={worker.done} dispatch={props.dispatch} />}
+			</>
+		);
 	};
 	return <WorkerDesk {...props} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} />;
 }

@@ -73,6 +73,7 @@ export const promoteInput = {
 	node: { type: "string" as const, description: "The node that turned out generic." },
 	name: { type: "string" as const, description: "The permanent context's name and id: lowercase letters, digits, hyphens." },
 	summary: { type: "string" as const, description: "One sentence for Brian: what the context does and why it should stay." },
+	session: { type: "string" as const, optional: true, description: "The Worker whose node it is — only when Brian presses Promote on the node's panel; a Worker names itself by calling." },
 } as const;
 export const landPromotionInput = {
 	askId: { type: "string" as const, description: "The ask promote returned, once Brian's answer reached you as mail." },
@@ -80,7 +81,7 @@ export const landPromotionInput = {
 
 export type DefineInput = { board: string; nodes: { id: string; shape: string; prompt: string; model?: string; thinkingLevel?: string; actions?: string }[] };
 export type EnterInput = { node: string; session?: string };
-export type PromoteInput = { node: string; name: string; summary: string };
+export type PromoteInput = { node: string; name: string; summary: string; session?: string };
 export type LandPromotionInput = { askId: string };
 
 export type WorkflowActionsOptions = {
@@ -108,6 +109,15 @@ const ownerOf = (ctx: ActionProps): string => {
 	const owner = agentOf(ctx);
 	if (!ctx.sessions.some((session) => session.id === owner)) throw new Error("Your session is not in Workers; leave your node first.");
 	return owner;
+};
+
+/** The Worker a promotion is of: the caller, or — under Brian's press on the
+ *  node's panel — the Worker the panel names, standing in Workers. */
+const promotingOwnerOf = (ctx: ActionProps, named: string | undefined): string => {
+	if (callerOf(ctx.caller).kind === "agent") return ownerOf(ctx);
+	if (named === undefined) throw new Error("Promote from a node's panel names its Worker; a Worker names itself by calling.");
+	if (!ctx.sessions.some((session) => session.id === named)) throw new Error(`Session "${named}" is not in Workers: it stands in a node, or has left.`);
+	return named;
 };
 
 const isRunning = (node: WorkflowNode): boolean => node.activated !== null && node.activated.digest === node.digest;
@@ -362,7 +372,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 		access: "context",
 		input: promoteInput,
 		run: async (tend: Tend<Region, Card>, input: PromoteInput, ctx: ActionProps) => {
-			const owner = ownerOf(ctx);
+			const owner = promotingOwnerOf(ctx, input.session);
 			const record = await records.held(owner);
 			const node = requireNode(record, input.node);
 			if (!CONTEXT_NAME.test(input.name)) throw new Error(`"${input.name}" is not a context name: lowercase letters, digits and hyphens, starting with a letter.`);

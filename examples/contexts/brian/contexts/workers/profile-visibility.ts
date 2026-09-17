@@ -4,6 +4,8 @@ import { clip } from "./lib/text";
 import { presentWorkers } from "./presentation";
 import { workersScreen, type ScreenSession } from "./view-model";
 import { ageOf, dotOf, topRowsOf, type WorkerRow } from "./view-model-rows";
+import { nodeLife, workflowKey } from "./lib/workflow-panel";
+import type { WorkflowRecord } from "./lib/workflow-record";
 
 /** How much of a row's hand line ⌘K's sub carries (CK-03). */
 const SEARCH_LINE_LIMIT = 72;
@@ -69,7 +71,33 @@ export function presentProfileWorkers(
 			   child's ask is amber in the tree too (review 2.4). */
 			rows: placed.map((row) => ({ id: row.sessionId, sessionId: row.sessionId, title: row.name, state: dotOf(row), target: { desk: sessionKey(row.sessionId) } })),
 		},
-		/* ⌘K's rows say their state and age (CK-03); the sidebar's stay short. */
-		search: [{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) }],
+		/* ⌘K's rows say their state and age (CK-03); the sidebar's stay short.
+		   A workflow's nodes are rows too — the node's title over
+		   `ephemeral · Worker` — so a node panel's tab is titled and ⌘K
+		   reaches it; the sidebar leaves them
+		   to the shell, which nests the owned contexts under their Worker. */
+		search: [
+			{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) },
+			...workflowSearchRows((draw as { workflows?: readonly WorkflowRecord[] } | null)?.workflows, placed),
+		],
 	};
 }
+
+const workflowSearchRows = (workflows: readonly WorkflowRecord[] | undefined, placed: readonly (WorkerRow & { sessionId: string })[]): { label: string; rows: ContextSearchRow[] }[] => {
+	const rows = (workflows ?? []).flatMap((record) => {
+		const owner = placed.find((row) => row.sessionId === record.owner)?.name ?? record.owner;
+		return record.nodes.map((node): ContextSearchRow => {
+			const life = nodeLife(node);
+			return {
+				id: workflowKey(node.contextId),
+				title: node.title,
+				state: life.dot,
+				word: life.word,
+				subtitle: `ephemeral · ${owner}${node.occupants.length === 0 ? "" : ` · ${node.occupants.length} in`}`,
+				keywords: [node.id, node.contextId, ...(node.model === undefined ? [] : [node.model])],
+				target: { desk: workflowKey(node.contextId) },
+			};
+		});
+	});
+	return rows.length === 0 ? [] : [{ label: "Workflow nodes", rows }];
+};

@@ -34,6 +34,7 @@ import type {
   DeskReveal,
 } from "../../../examples/contexts/brian/lib/desk-types"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/contexts/brian/contexts/backlog/presentation"
+import type { PassedEntry, WorkflowNode, WorkflowRecord } from "../../../examples/contexts/brian/lib/workflow-record"
 import type { PrsDrawLike } from "../../../examples/contexts/brian/contexts/prs/presentation"
 import type { Row as PrRow } from "../../../examples/contexts/brian/contexts/prs/view"
 
@@ -1137,6 +1138,163 @@ const ownedContexts: readonly TendBoardContext[] = [
   { ...context("build", "Build", []), ownerSessionId: "w-extract" },
 ]
 
+/* ————— workflows of session-owned contexts (workflows design v3 §4) ————— */
+
+/* The Extract Worker's workflow: three nodes it defined off three boxes on
+   its board — Research → Build → Review — as the record Workers projects
+   onto `draw.workflows` and the board the record is drawn onto (rules 1–5 of
+   lib/workflow-board.ts). Four moments, each a state: `workflow-defined`
+   (drawn, nothing active), `workflow-locked` (active, the Worker itself in
+   Build, the Research → Build arrow taken and green), `workflow-traversed`
+   (a sub-worker spawned into Review along an amber `spawned` arrow Workers
+   drew; two occupants in Build), `workflow-promote` (the Build node's panel
+   open beside the desk, Promote as the lead press). The Workers context
+   wears Brian's view (fixture-views/brian-workers.js) so the desk carries
+   the strip and the panel; the node contexts stand as owned contexts under
+   the Worker's row. `layout=w1workflow` opens the desk with its board;
+   `layout=w2node` the node panel beside it.
+
+   One snapshot, one moment: the record says the Worker stands in Build, and
+   the harness keeps ITS session in Workers so its desk still draws — live,
+   the session would be in the node's context and the Workers desk would
+   fold, which is the gap the panel's builder reported. The sub-workers
+   stand where the record says. */
+const WF_OWNER = "w-extract"
+/* sessionHash("w-extract") — lib/workflow-record.ts; the harness has no node:crypto. */
+const WF_HASH = "7e99cda9"
+const wfContextId = (node: string): string => `wf-${WF_HASH}-${node}`
+const wfMinutes = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
+const wfStay = (session: string, entered: number, left: number | null, outcome?: string, model?: string): PassedEntry => ({
+  session,
+  ...(model === undefined ? {} : { model, thinkingLevel: "high" }),
+  enteredAt: wfMinutes(entered),
+  ...(left === null ? {} : { leftAt: wfMinutes(left) }),
+  ...(outcome === undefined ? {} : { outcome }),
+  messageRevisionAt: { entered: 4 + entered, ...(left === null ? {} : { left: 4 + left }) },
+})
+const wfNode = (id: string, title: string, shape: string, prompt: string, over: Partial<WorkflowNode> = {}): WorkflowNode => ({
+  id,
+  contextId: wfContextId(id),
+  title,
+  directory: `/home/brian/.local/state/tend/workflows/${WF_OWNER}/${id}`,
+  shape,
+  prompt,
+  actions: [],
+  digest: `sha256:${id}`,
+  activated: null,
+  occupants: [],
+  passed: [],
+  ...over,
+})
+const WF_ACTIVE = (id: string): WorkflowNode["activated"] => ({ fingerprint: `fp-${id}`, digest: `sha256:${id}`, revision: 1 })
+const WF_PROMPTS = {
+  research: "Read the brief and the ticket. Name every file the change touches and why, one line each; stop when the list is whole. Do not edit.",
+  build: "Build exactly what Research named. Tests first where a test can fail; run the suite before you leave. Leave with an outcome: what landed, or `failed: <why>`.",
+  review: "Review the diff against the brief as a staff engineer would: correctness first, then what a reader would trip on. Report to the owner; leave with one line.",
+} as const
+type WorkflowMoment = "defined" | "locked" | "traversed"
+const wfRecord = (moment: WorkflowMoment): WorkflowRecord => {
+  const active = moment !== "defined"
+  const research = wfNode("research", "Research", "b1", WF_PROMPTS.research, {
+    ...(active ? { activated: WF_ACTIVE("research"), passed: [wfStay(WF_OWNER, 38, 21, "four files named; the race is in focus.ts", "moonshot/Kimi K3")] } : {}),
+  })
+  const build = wfNode("build", "Build", "b2", WF_PROMPTS.build, {
+    model: "anthropic/claude-opus-5",
+    thinkingLevel: "high",
+    actions: ["runTests"],
+    ...(active ? { activated: WF_ACTIVE("build"), occupants: moment === "traversed" ? [WF_OWNER, "c-rank"] : [WF_OWNER], passed: [wfStay(WF_OWNER, 21, null, undefined, "moonshot/Kimi K3"), ...(moment === "traversed" ? [wfStay("c-rank", 9, null)] : [])] } : {}),
+  })
+  const review = wfNode("review", "Review", "b3", WF_PROMPTS.review, {
+    model: "moonshot/Kimi K3",
+    thinkingLevel: "xhigh",
+    ...(active ? { activated: WF_ACTIVE("review") } : {}),
+    ...(moment === "traversed" ? { occupants: ["c-review"], passed: [wfStay("c-review", 6, null)] } : {}),
+  })
+  return {
+    owner: WF_OWNER,
+    board: "proof",
+    nodes: [research, build, review],
+    edges: [
+      { from: "research", to: "build", shape: "a1", drawn: "board", taken: active ? [{ session: WF_OWNER, at: wfMinutes(21) }] : [] },
+      ...(moment === "traversed" ? [{ from: "build", to: "review", shape: `wf-${WF_HASH}-build-review`, drawn: "workers" as const, text: "spawned" as const, taken: [{ session: "c-review", at: wfMinutes(6) }] }] : []),
+    ],
+  }
+}
+/* The Worker's board as the record leaves it: the three boxes Brian drew
+   with the one arrow between the first two, coloured and linked by rule;
+   the spawned arrow is the one Workers added. */
+const wfBoard = (moment: WorkflowMoment): NonNullable<TendBoardContext["sessions"][number]["conversation"]>["boards"] => {
+  const active = moment !== "defined"
+  const shapes: BoardRecord["shapes"] = [
+    { id: "b1", kind: "rect", x: 68, y: 200, w: 200, h: 96, text: "Research", color: active ? "green" : "muted" },
+    { id: "b2", kind: "rect", x: 340, y: 200, w: 200, h: 96, text: "Build", color: active ? "accent" : "muted", ...(active ? { link: { session: WF_OWNER } } : {}) },
+    { id: "b3", kind: "rect", x: 612, y: 200, w: 200, h: 96, text: "Review", color: moment === "traversed" ? "accent" : "muted", ...(moment === "traversed" ? { link: { session: "c-review" } } : {}) },
+    { id: "a1", kind: "arrow", from: "b1", to: "b2", route: "auto", ...(active ? { color: "green" } : {}) },
+    ...(moment === "traversed" ? [{ id: `wf-${WF_HASH}-build-review`, kind: "arrow" as const, from: "b2", to: "b3", route: "auto" as const, text: "spawned", color: "amber" as const }] : []),
+    { id: "t1", kind: "text", x: 70, y: 330, text: "research → build → review; review reports to the owner", color: "muted" },
+  ]
+  return { proof: { name: "workflow", revision: 3, selection: [], selectedBy: "user", shapes } }
+}
+/* The desk the Worker left: its board beside its conversation, so the
+   boxes and the strip stand in one frame. */
+const WF_DESK = '{"v":1,"opened":["board","chat"],"sizes":{"board":5,"chat":4},"tucked":[]}'
+const workflowContexts = (moment: WorkflowMoment): readonly TendBoardContext[] => {
+  const record = wfRecord(moment)
+  const traversed = moment === "traversed"
+  const workers = s2SubagentContexts.find((entry) => entry.id === "workers")!
+  const draw = workers.draw as { readonly workers: readonly unknown[] }
+  const reviewer = { slot: "slot-review", sessionId: "c-review", role: "background", origin: "agent", supervisor: WF_OWNER, root: "slot-extract", depth: 1, goal: "review the diff", state: "running", createdAt: wfMinutes(6) }
+  const reviewerSession = s2Session("c-review", "review the diff", "running", {
+    ...since(6),
+    subtitle: "Kimi K3 · xhigh",
+    conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "reading the diff against the brief" },
+  })
+  /* Standing in Build wears Build's model; the sub-worker in Review wears Review's. */
+  const wearing = (session: TendBoardContext["sessions"][number]): TendBoardContext["sessions"][number] => {
+    if (session.id !== WF_OWNER || session.conversation === undefined) return session
+    return {
+      ...session,
+      desk: WF_DESK,
+      conversation: {
+        ...session.conversation,
+        boards: wfBoard(moment),
+        ...(moment === "defined" ? {} : { model: "anthropic/claude-opus-5", thinkingLevel: "high", statusLine: traversed ? "building the notifier; two sub-workers out" : "building what research named" }),
+      },
+    }
+  }
+  /* Standing in a node is standing in its context: the rank worker, spawned
+     into Build, is Build's session now, not Workers'. */
+  const inBuild = (session: TendBoardContext["sessions"][number]): boolean => traversed && session.id === "c-rank"
+  const standingIn = (node: WorkflowNode): TendBoardContext["sessions"] => {
+    if (!traversed) return []
+    if (node.id === "review") return [reviewerSession]
+    if (node.id === "build") return workers.sessions.filter(inBuild)
+    return []
+  }
+  return [
+    {
+      ...workers,
+      sessions: workers.sessions.filter((session) => !inBuild(session)).map(wearing),
+      draw: {
+        ...(draw as object),
+        files: { [WF_OWNER]: { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } },
+        workers: traversed ? [...draw.workers, reviewer] : draw.workers,
+        workflows: [record],
+      },
+      ...fixtureView("brian-workers"),
+    },
+    ...s2SubagentContexts.filter((entry) => entry.id !== "workers"),
+    ...(moment === "defined"
+      ? []
+      : record.nodes.map((node) => ({
+          ...context(node.contextId, node.title, standingIn(node)),
+          ownerSessionId: WF_OWNER,
+        }))),
+  ]
+}
+/** The desk key of the Build node's panel (`layout=w2node`). */
+export const WORKFLOW_NODE_DESK = `workflow:${wfContextId("build")}`
+
 /* WB-04 (X4 Board cards): the drawn sheet with a file range pinned beside
    the first box and an arrow from the box to the card — the card wears its
    path:from–to and machine · root, never the bytes. The note moves down
@@ -2178,6 +2336,14 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Session-owned contexts under the Extract Worker (`layout=s2board`). */
   "owned-contexts": ready(ownedContexts, "light", s2Pins),
   "owned-contexts-dark": ready(ownedContexts, "dark", s2Pins),
+  /* Workflows of session-owned contexts: the Extract Worker's three nodes
+     at four moments (`layout=w1workflow` the desk with its board; `w2node`
+     the Build node's panel beside it). */
+  "workflow-defined": ready(workflowContexts("defined"), "light", s2Pins),
+  "workflow-locked": ready(workflowContexts("locked"), "light", s2Pins),
+  "workflow-locked-dark": ready(workflowContexts("locked"), "dark", s2Pins),
+  "workflow-traversed": ready(workflowContexts("traversed"), "light", s2Pins),
+  "workflow-promote": ready(workflowContexts("traversed"), "light", s2Pins),
   /* WB-04: `layout=s2board` (the pinned file range beside the first box)
      and `layout=m5sheet` on the phone. */
   "evidence-cards": ready(evidenceCardContexts, "light", s2Pins),
@@ -2357,7 +2523,20 @@ const workersDeskClientOptions: FakeTendClientOptions = {
   dispatchAction: filesDispatcher({ contextId: "workers", root: WORKERS_DESK_ROOT }),
 }
 
+/* The workflow states' daemon: the desk's files, and a `promote` that stages
+   an ask so the panel's press settles. */
+const workflowClientOptions: FakeTendClientOptions = {
+  ...workersDeskClientOptions,
+  dispatchAction: async (contextId, action, input) =>
+    action === "promote" ? { askId: "ask:1", node: "build", name: "build", files: 5, digest: "3f9a2c1" } : workersDeskClientOptions.dispatchAction!(contextId, action, input),
+}
+
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
+  "workflow-defined": workflowClientOptions,
+  "workflow-locked": workflowClientOptions,
+  "workflow-locked-dark": workflowClientOptions,
+  "workflow-traversed": workflowClientOptions,
+  "workflow-promote": workflowClientOptions,
   "smart-search": { fetchViewBundle: fetchFixtureView },
   "smart-search-dark": { fetchViewBundle: fetchFixtureView },
   "prs-market": { fetchViewBundle: fetchFixtureView },
