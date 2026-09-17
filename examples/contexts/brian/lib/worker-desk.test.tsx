@@ -1713,7 +1713,7 @@ describe("carrying a card to the board (DK-04)", () => {
   })
 
   /* DK-12. Brian, on main: pressing an agent's card raised "The file machine
-     does not match this context's machine (brian_theoai_ai@dev-brian)" — the
+     does not match this context's machine (brian@dev-brian)" — the
      backend's sentence about machine identity, where the true statement is
      that the file is not here. The desk says the true one now, and never
      asks for a read it knows will be refused. */

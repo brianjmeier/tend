@@ -4,7 +4,7 @@
  * its name alone. Pure; the wire's strings go in.
  */
 
-/** `brian_theoai@dev-brian` → `dev-brian`: the pin's spelling (ledger 46). */
+/** `brian@dev-brian` → `dev-brian`: the pin's spelling (ledger 46). */
 export const shortMachine = (machine: string): string => {
   const at = machine.lastIndexOf("@")
   return at === -1 ? machine : machine.slice(at + 1)

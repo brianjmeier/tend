@@ -11,7 +11,7 @@ Success: [Scoped completion proof and evidence gate](../../success.md#ticket-com
 ## Motivation
 
 Brian, 2026-09-11, on seeing *"Could not open the file: The file machine does not match this
-context's machine (brian_theoai_ai@dev-brian)"* from pressing an agent's card:
+context's machine (brian@dev-brian)"* from pressing an agent's card:
 
 > I think the issue is the tool relies too much on the agent there. We should let the agent decide
 > the machine and we should fix with better tool output that if the agent points to a file that's
@@ -129,7 +129,7 @@ What each layer can honestly answer:
 - **The daemon, in `board.patch`'s answer: the machine.** It knows the session's machine, so it can
   say that a card names a machine this session is not on — and that the person therefore cannot
   open it from here. This is EXACTLY the reported failure (`dev-brian` against
-  `brian_theoai_ai@dev-brian`).
+  `brian@dev-brian`).
 - **The agent, with its own tools: the path.** An agent writing a card has a shell in the
   workspace. It knows whether a path is on disk far better than Tend does, and needs no round trip
   to find out. The skill tells it to look before it points.

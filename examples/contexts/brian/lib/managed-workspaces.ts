@@ -23,11 +23,11 @@ import {
 
 export const REPOSITORIES = Object.freeze({
 	monorepo: Object.freeze({
-		origin: "git@github.com:get-theo-ai/monorepo.git",
+		origin: "git@github.com:example-org/monorepo.git",
 		defaultBranch: "main",
 	}),
 	"ai-sharing": Object.freeze({
-		origin: "git@github.com:get-theo-ai/ai-sharing.git",
+		origin: "git@github.com:example-org/ai-sharing.git",
 		defaultBranch: "main",
 	}),
 	michiadas: Object.freeze({

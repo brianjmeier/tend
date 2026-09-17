@@ -305,7 +305,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
           <div className="flex w-[760px] flex-col overflow-hidden rounded-card border border-line bg-paper">
             <PageHeader
               title="Pull requests"
-              sub="get-theo-ai/monorepo · 11 open · fixing on · reviewing off"
+              sub="example-org/monorepo · 11 open · fixing on · reviewing off"
               state={{
                 state: "broken",
                 word: "view crashed",
@@ -335,7 +335,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
             </PageHeader>
             <PageHeader
               title="Pull requests"
-              sub="get-theo-ai/monorepo"
+              sub="example-org/monorepo"
               state={{
                 state: "broken",
                 word: "Build failed · dev-brian",

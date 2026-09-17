@@ -12,7 +12,7 @@ Spec: [SDK generality](../spec.md)
 `packages/protocol/src/wire-vocabulary.ts:58` and is applied in the daemon
 (`sessions/inbox.ts:122-132`) and the renderer (`sessions/names.ts:23-30`):
 Tend core parses Brian's `worker:<slot> · goal` naming to print the goal.
-`names.ts:9-13` reasons about `brian_theoai@dev-brian`. The tool descriptions
+`names.ts:9-13` reasons about `brian@dev-brian`. The tool descriptions
 in `TEND_TOOL_DEFINITIONS` (`index.ts:421, 898, 953`) and
 `boards/board-geometry.ts:339` use `{"context": "prs", "board": "pr:3075"}`
 as the example every agent reads.

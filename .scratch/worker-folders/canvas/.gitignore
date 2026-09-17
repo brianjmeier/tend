@@ -1,6 +1,0 @@
-# The artboards and the seeded canvas are generated (gen_folders.ts) and the
-# canvas itself lives as a published Artifact — the design/ directory beside
-# the handoff generators ignores its own the same way.
-*.dc.html
-worker-folders.html
-shots/

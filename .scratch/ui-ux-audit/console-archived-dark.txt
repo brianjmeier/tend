@@ -1,2 +1,0 @@
-### Result
-- [Console](.playwright-cli/console-2026-08-21T16-07-18-637Z.log)

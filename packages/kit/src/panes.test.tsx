@@ -156,7 +156,7 @@ describe("the header state slot", () => {
 
   test("the page header stands the slot at its right, before the page's own verbs", () => {
     render(
-      <PageHeader title="Pull requests" sub="get-theo-ai/monorepo · 11 open" state={{ state: "broken", word: "build failed", sentence: "team.view.tsx:88 — Cannot find name 'PrFact'", actions: [{ label: "Reload", onPress: () => {} }] }}>
+      <PageHeader title="Pull requests" sub="example-org/monorepo · 11 open" state={{ state: "broken", word: "build failed", sentence: "team.view.tsx:88 — Cannot find name 'PrFact'", actions: [{ label: "Reload", onPress: () => {} }] }}>
         <button type="button">More</button>
       </PageHeader>,
     )

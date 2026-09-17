@@ -77,7 +77,7 @@ export function phone_home(t: Palette) {
     return phone_frame(t, body);
 }
 export function phone_prs(t: Palette) {
-    let bar = phone_bar(t, "Pull requests", "Home", `${tbtn(t, "refresh")}${tbtn(t, "dots")}`, "get-theo-ai/monorepo · 25 open · fixing on · reviewing off");
+    let bar = phone_bar(t, "Pull requests", "Home", `${tbtn(t, "refresh")}${tbtn(t, "dots")}`, "example-org/monorepo · 25 open · fixing on · reviewing off");
     let plate = (l: string, n: string | number) => `<div style="display:flex; align-items:center; gap:8px; height:36px; padding:0 16px; margin-top:6px; font-size:12px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:${t["muted"]};">${l}<span style="font-family:${MONO}; font-weight:400; letter-spacing:0; text-transform:none; color:${t["faint"]};">${n}</span></div>`;
     let ok = [ci_mark(t, true), ""] as const;
     let bad = [ci_mark(t, false), ""] as const;

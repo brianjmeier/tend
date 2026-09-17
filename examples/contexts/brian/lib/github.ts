@@ -19,7 +19,7 @@ import {
  * and the point read behind every call to action.
  */
 
-export const repository = "get-theo-ai/monorepo";
+export const repository = "example-org/monorepo";
 
 export type CheckSummary = {
 	state: "passing" | "running" | "failing";

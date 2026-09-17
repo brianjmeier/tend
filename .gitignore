@@ -34,3 +34,6 @@ packages/kit/motion/leaf-loader.rawr
 
 # Workflow agent worktrees (tooling-owned, throwaway)
 .claude/worktrees/
+
+# Working notes and evidence stay on the machine that wrote them.
+.scratch/

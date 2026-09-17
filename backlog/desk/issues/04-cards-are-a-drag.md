@@ -322,12 +322,12 @@ to change which file stood in it. The two new probes press a card with the regio
 board). Both were run against the unfixed source first and both failed there.
 
 **The other half is not fixed, and it is a decision.** Brian also saw: *"Could not open the file:
-The file machine does not match this context's machine (brian_theoai_ai@dev-brian)"*. The card
+The file machine does not match this context's machine (brian@dev-brian)"*. The card
 press is the only `openFile` caller that passes a machine taken from DATA rather than from
 `session.machine`, and `desk-backend.ts` refuses any explicit machine that is not the session's.
 Cards the desk makes itself stamp `shown.machine`, which came from the session, so they always
 match — but a card an AGENT writes carries whatever the agent put in it, and if that is not
-character-identical (`dev-brian` against `brian_theoai_ai@dev-brian`) the read is refused. That is
+character-identical (`dev-brian` against `brian@dev-brian`) the read is refused. That is
 exactly the reported case: agent-written cards.
 
 I offered two answers — refuse clearly, or ignore the card's machine — and **Brian took neither**:

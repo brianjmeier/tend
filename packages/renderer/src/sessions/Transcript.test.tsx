@@ -114,7 +114,7 @@ describe("addresses in a person's own words", () => {
         entry={{
           kind: "user",
           key: "u1",
-          text: "look at https://linear.app/get-theo-ai/issue/THE-5077 — **not bold**",
+          text: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**",
           imageCount: 0,
           local: false,
           entryId: null,
@@ -123,10 +123,10 @@ describe("addresses in a person's own words", () => {
     )
 
     const link = view.getByRole("link", {
-      name: "https://linear.app/get-theo-ai/issue/THE-5077",
+      name: "https://linear.app/example-org/issue/EX-5077",
     })
     expect(fireEvent.click(link)).toBe(false)
-    expect(opened).toEqual(["https://linear.app/get-theo-ai/issue/THE-5077"])
+    expect(opened).toEqual(["https://linear.app/example-org/issue/EX-5077"])
     expect(view.container.querySelector("strong")).toBeNull()
     expect(view.container.textContent).toContain("**not bold**")
   })

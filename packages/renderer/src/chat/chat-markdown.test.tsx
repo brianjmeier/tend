@@ -358,7 +358,7 @@ describe("markdown autolinks", () => {
     const opened: string[] = []
     installExternalLinkPort({ open: async (href) => void opened.push(href) })
     const url =
-      "https://linear.app/get-theo-ai/issue/THE-5077/gc-intake-one-image-heavy-binder-pdf-trips-the-per-run-visual-evidence"
+      "https://linear.app/example-org/issue/EX-5077/an-image-heavy-binder-pdf-trips-the-visual-evidence"
     const view = render(<Markdown text={`The ticket is ${url} and it is open.`} />)
 
     const link = view.getByRole("link", { name: url })
@@ -502,14 +502,14 @@ describe("markdown autolinks", () => {
 
   test("an explicit Markdown link keeps one anchor, never a nested one", () => {
     const view = render(
-      <Markdown text="[THE-5077](https://linear.app/get-theo-ai/issue/THE-5077) is the ticket" />,
+      <Markdown text="[EX-5077](https://linear.app/example-org/issue/EX-5077) is the ticket" />,
     )
 
     expect(anchors(view)).toHaveLength(1)
-    expect(anchors(view)[0]?.textContent).toBe("THE-5077")
+    expect(anchors(view)[0]?.textContent).toBe("EX-5077")
     expect(anchors(view)[0]?.querySelector("a")).toBeNull()
     expect(anchors(view)[0]?.getAttribute("href")).toBe(
-      "https://linear.app/get-theo-ai/issue/THE-5077",
+      "https://linear.app/example-org/issue/EX-5077",
     )
   })
 
@@ -611,10 +611,10 @@ describe("markdown autolinks", () => {
       "https://linear.app/get-th",
     )
 
-    view.rerender(<Markdown text="Ticket https://linear.app/get-theo-ai/issue/THE-5077 opened" />)
+    view.rerender(<Markdown text="Ticket https://linear.app/example-org/issue/EX-5077 opened" />)
     expect(
-      view.getByRole("link", { name: "https://linear.app/get-theo-ai/issue/THE-5077" }).getAttribute("href"),
-    ).toBe("https://linear.app/get-theo-ai/issue/THE-5077")
+      view.getByRole("link", { name: "https://linear.app/example-org/issue/EX-5077" }).getAttribute("href"),
+    ).toBe("https://linear.app/example-org/issue/EX-5077")
     expect(anchors(view)).toHaveLength(1)
   })
 

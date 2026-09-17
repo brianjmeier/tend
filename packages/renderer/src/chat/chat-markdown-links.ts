@@ -115,8 +115,8 @@ export const resolveChatLink = (
 
 /* ————— autolinking: prose that is already an address —————
  *
- * A model writes `https://linear.app/…/THE-5077` in a sentence far more often
- * than it authors `[THE-5077](…)`, and a person pastes one. Recognition is
+ * A model writes `https://linear.app/…/EX-5077` in a sentence far more often
+ * than it authors `[EX-5077](…)`, and a person pastes one. Recognition is
  * generic — a scheme, a `www.`, a host under a known public suffix — and the
  * URL parser is the judge: whatever it refuses stays prose. What survives is
  * handed to the SAME doors an authored link uses, so nothing new can be

@@ -359,7 +359,7 @@ export const S2_DRAWS = {
         "region": "fixing",
         "rowKind": "fix",
         "pr": 3268,
-        "url": "https://github.com/get-theo-ai/monorepo/pull/3268",
+        "url": "https://github.com/example-org/monorepo/pull/3268",
         "title": "fix(dashboard): select deep-linked comment card",
         "head": {
           "author": "brianjmeier",
@@ -443,7 +443,7 @@ export const S2_DRAWS = {
         "region": "yours",
         "rowKind": "yours",
         "pr": 3119,
-        "url": "https://github.com/get-theo-ai/monorepo/pull/3119",
+        "url": "https://github.com/example-org/monorepo/pull/3119",
         "title": "docs(arch): ADR-053 — notification system",
         "head": {
           "author": "brianjmeier",
@@ -564,7 +564,7 @@ export const S2_DRAWS = {
         "region": "yours",
         "rowKind": "yours",
         "pr": 3075,
-        "url": "https://github.com/get-theo-ai/monorepo/pull/3075",
+        "url": "https://github.com/example-org/monorepo/pull/3075",
         "title": "feat(db): establish workspace document registry foundation",
         "head": {
           "author": "brianjmeier",
@@ -680,7 +680,7 @@ export const S2_DRAWS = {
         "region": "yours",
         "rowKind": "yours",
         "pr": 3131,
-        "url": "https://github.com/get-theo-ai/monorepo/pull/3131",
+        "url": "https://github.com/example-org/monorepo/pull/3131",
         "title": "feat(db): registry migrations + RLS on top of #3075",
         "head": {
           "author": "brianjmeier",
@@ -791,7 +791,7 @@ export const S2_DRAWS = {
         "region": "yours",
         "rowKind": "yours",
         "pr": 3080,
-        "url": "https://github.com/get-theo-ai/monorepo/pull/3080",
+        "url": "https://github.com/example-org/monorepo/pull/3080",
         "title": "ci: canary OpenCode on sandbox Vertex identity",
         "head": {
           "author": "brianjmeier",
@@ -902,7 +902,7 @@ export const S2_DRAWS = {
         "region": "yours",
         "rowKind": "yours",
         "pr": 3307,
-        "url": "https://github.com/get-theo-ai/monorepo/pull/3307",
+        "url": "https://github.com/example-org/monorepo/pull/3307",
         "title": "fix(dashboard): harden mention composer selection",
         "head": {
           "author": "brianjmeier",
@@ -1015,7 +1015,7 @@ export const S2_DRAWS = {
         "region": "market",
         "rowKind": "market",
         "pr": 3220,
-        "url": "https://github.com/get-theo-ai/monorepo/pull/3220",
+        "url": "https://github.com/example-org/monorepo/pull/3220",
         "title": "feat(auth): add reset-email deliverability diagnostics",
         "head": {
           "author": "alanpog",
@@ -1089,7 +1089,7 @@ export const S2_DRAWS = {
         "region": "market",
         "rowKind": "market",
         "pr": 3303,
-        "url": "https://github.com/get-theo-ai/monorepo/pull/3303",
+        "url": "https://github.com/example-org/monorepo/pull/3303",
         "title": "feat(devservers): least-privilege sandbox-secret access",
         "head": {
           "author": "tiago",
@@ -1165,7 +1165,7 @@ export const S2_DRAWS = {
         "region": "market",
         "rowKind": "market",
         "pr": 3312,
-        "url": "https://github.com/get-theo-ai/monorepo/pull/3312",
+        "url": "https://github.com/example-org/monorepo/pull/3312",
         "title": "spike: live tiles",
         "head": {
           "author": "alanpog",
@@ -1223,7 +1223,7 @@ export const S2_DRAWS = {
         "region": "yours",
         "rowKind": "yours",
         "pr": 3311,
-        "url": "https://github.com/get-theo-ai/monorepo/pull/3311",
+        "url": "https://github.com/example-org/monorepo/pull/3311",
         "title": "wip: phone drawer",
         "head": {
           "author": "brianjmeier",
@@ -1305,7 +1305,7 @@ export const S2_DRAWS = {
         "region": "yours",
         "rowKind": "yours",
         "pr": 3310,
-        "url": "https://github.com/get-theo-ai/monorepo/pull/3310",
+        "url": "https://github.com/example-org/monorepo/pull/3310",
         "title": "wip: board links B",
         "head": {
           "author": "brianjmeier",
@@ -1391,7 +1391,7 @@ export const S2_DRAWS = {
       "fixing": true
     },
     "reviewPublication": "agent-choice",
-    "repository": "get-theo-ai/monorepo",
+    "repository": "example-org/monorepo",
     "inbox": []
   }
 } as const

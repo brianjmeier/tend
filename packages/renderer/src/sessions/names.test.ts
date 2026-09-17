@@ -4,7 +4,7 @@ import { shortMachine, shortModel } from "./names"
 
 describe("the short spellings", () => {
   test("a machine prints its host, never the user", () => {
-    expect(shortMachine("brian_theoai@dev-brian")).toBe("dev-brian")
+    expect(shortMachine("brian@dev-brian")).toBe("dev-brian")
     expect(shortMachine("local")).toBe("local")
   })
 

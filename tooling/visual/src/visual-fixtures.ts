@@ -187,7 +187,7 @@ const s2MarketRow = (
   return {
     ...base,
     pr,
-    url: `https://github.com/get-theo-ai/monorepo/pull/${pr}`,
+    url: `https://github.com/example-org/monorepo/pull/${pr}`,
     title,
     head: { author, initials: author.slice(0, 2).toUpperCase(), waitingHours },
     glance: { ...base.glance, word, verb: press, verbVisible: group === "asked" || group === "re-review" },
@@ -1174,7 +1174,7 @@ const s2TerminalContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =
     : {
         ...entry,
         sessions: [
-          { ...session("sh-zsh", "zsh · ~/dev/michiadas"), machine: "brian_theoai@dev-brian", ...since(12) },
+          { ...session("sh-zsh", "zsh · ~/dev/michiadas"), machine: "brian@dev-brian", ...since(12) },
         ],
       },
 )
@@ -1720,7 +1720,7 @@ const prGates = (tones: readonly [PrGateTone, PrGateTone, PrGateTone, PrGateTone
   { id: "land", tone: tones[3], facts: [LAND_FACT[tones[3]]] },
 ]
 const prRow = (over: Partial<PrRow> & Pick<PrRow, "number" | "title" | "plate" | "headline">): PrRow => ({
-  url: `https://github.com/get-theo-ai/monorepo/pull/${over.number}`, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
+  url: `https://github.com/example-org/monorepo/pull/${over.number}`, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
   isMine: true, isDraft: false, isMuted: false, landing: null, pending: null, waits: [], actionError: null, saidAt: 0, waitingHours: 3, parent: null, alsoAsked: [],
   laterGroup: null, headlineTone: "none", headlineGate: null, press: null, next: null, then: [], gates: prGates(["ok", "none", "ok", "none"]),
   question: null, draft: null, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
@@ -1741,7 +1741,7 @@ const prsLanesDraw: PrsDrawLike & { readonly inbox: readonly unknown[] } = {
     prRow({ number: 5150, title: "fix(pl): bellwether export loses the plaintiff's county", author: "kaio", isMine: false, plate: "later", laterGroup: "with-author", headline: "not asked", whyNot: { fix: ["not yours"], review: ["not asked"] }, waitingHours: 40 }),
   ],
   switches: { fixing: "on", reviewing: "on" },
-  repository: "get-theo-ai/monorepo",
+  repository: "example-org/monorepo",
   readAge: 2 * 60_000,
   restingUntil: null,
   inbox: [],
