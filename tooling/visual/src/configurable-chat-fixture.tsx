@@ -67,6 +67,21 @@ export function ConfigurableChatFixture() {
       reconnect() { for (const listener of listeners) listener.onClosed() },
       compact() { status = "compacting"; publish() },
       widgets() { widgets = [{ key: "above", placement: "aboveEditor", lines: ["Extension text above the composer"] }, { key: "below", placement: "belowEditor", lines: Array.from({ length: 15 }, (_, i) => `Complete widget line ${i + 1}`) }]; publish() },
+      piTasks() { ready = true; widgets = [
+        { key: "tasks", placement: "aboveEditor", lines: [
+          "Tasks (5 pending)",
+          "◉ active Slice 3: processing_unit_documents linkage seam (org-mismatch rejection) + pipeline linkage tests",
+          "◉ active Slice 4 (as fits): PL attribution document-ID cutover in write-field-attribution flattening",
+          "○ queued Final: glossary check, full gates (tests/check-types/lint), push branch, open DRAFT PR",
+          "… +2 more (/session-tasks)",
+        ] },
+        { key: "event-bus", placement: "aboveEditor", lines: [
+          "12:14:01 task:task-fba85881-1ca8-4394-850e-7d4025c8197d:added",
+          "12:14:01 task:task-d04e0854-8fe7-4e6b-bf2d-8e4370a79079:delivered",
+          "12:31:40 task:task-3fa21bb3-a367-44a1-92c3-b6e540bf17e4:completed",
+          "13:12:30 job:job-9c899ce0:running",
+        ] },
+      ]; publish() },
       clearWidgets() { widgets = []; publish() },
       epoch() { epoch++; widgets = []; for (const listener of listeners) listener.onLine({ kind: "hello", epoch }); publish() },
     }
@@ -85,6 +100,7 @@ export function ConfigurableChatFixture() {
       <Press size="sm" onClick={held.reconnect}>Reconnect</Press>
       <Press size="sm" onClick={held.compact}>Compact</Press>
       <Press size="sm" onClick={held.widgets}>Show widgets</Press>
+      <Press size="sm" onClick={held.piTasks}>Show pi tasks</Press>
       <Press size="sm" onClick={held.clearWidgets}>Clear widgets</Press>
       <Press size="sm" onClick={held.epoch}>New epoch</Press>
     </div>
