@@ -507,7 +507,7 @@ describe("the transcript", () => {
     expect(delegated.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  test("widgets stand BESIDE a standing deck in one strip, not under it; without a deck they keep their own place", async () => {
+  test("widgets stand BESIDE a standing deck in one strip, to its LEFT, not under it; without a deck they keep their own place", async () => {
     const draw = { workers: [
       { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
       { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
@@ -526,6 +526,7 @@ describe("the transcript", () => {
     const deck = view.container.querySelector("[data-subagent-deck]") as HTMLElement
     const strip = deck.parentElement as HTMLElement
     expect(strip.contains(widget)).toBe(true)
+    expect(widget.compareDocumentPosition(deck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(strip.className).toContain("@xl:grid-cols-2")
     expect(strip.className).not.toContain("phone:px-4")
     const leaf = view.container.querySelector("[data-tail-loader]") as HTMLElement
