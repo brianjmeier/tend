@@ -100,6 +100,8 @@ export type WorkflowEdge = {
 	/** Absent reads as `move`, no handoff. */
 	readonly via?: EdgeVia;
 	readonly handoff?: EdgeHandoff;
+	/** Stays that left `from` without handing over what this edge declares: the panel's `declared · not handed over`. */
+	readonly unhanded?: readonly { readonly session: string; readonly at: string }[];
 };
 
 export type WorkflowRecord = {
@@ -132,6 +134,8 @@ export const workflowRecordPath = (owner: string, environment?: Readonly<Record<
 /** Where an owner's node trees are written: `workflows/<owner>/<node>`, no dot-names on the way down. */
 export const workflowTreesRoot = (owner: string, environment?: Readonly<Record<string, string | undefined>>): string => join(workflowsRoot(environment), ownerKey(owner));
 export const nodeDirectory = (owner: string, node: string, environment?: Readonly<Record<string, string | undefined>>): string => join(workflowTreesRoot(owner, environment), node);
+/** Where an owner's handoff bodies are kept: `workflows/<owner>/handoffs/<id>/` — beside the node trees, so Brian can open what flowed after the sessions are gone. */
+export const HANDOFFS_DIRECTORY = "handoffs";
 
 const decodeFile = (path: string) => ({
 	decode: (value: unknown): File | null => {
@@ -205,6 +209,7 @@ export const workflowRecords = (options: { root?: string; now?: () => string } =
 		path,
 		trees,
 		nodeDirectory: (owner: string, node: string): string => join(trees(owner), node),
+		handoffs: (owner: string): string => join(trees(owner), HANDOFFS_DIRECTORY),
 		read,
 		write,
 		/** The record as it stands, or a refusal naming what is missing. */

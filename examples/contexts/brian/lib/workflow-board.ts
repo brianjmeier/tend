@@ -22,7 +22,7 @@
 import type { BoardOp, BoardReadBoard, Tend } from "tend";
 
 import { edgeVia, workflowName } from "./workflow-plan";
-import { sessionHash, standingIn, type Traversal, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
+import { sessionHash, standingIn, type OwnShape, type Traversal, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
 type Board = Extract<BoardReadBoard, { shapes: unknown }>;
 export type BoardShape = Board["shapes"][number];
@@ -193,9 +193,23 @@ export const workflowOps = (record: WorkflowRecord, board: Board): BoardOp[] => 
 };
 
 /** The unit's own shapes, as ops: the frame around the nodes and the owner
- *  card beside it (v4 §3). Not yet in `workflowOps`: `define` wires them
- *  in when the record carries `frame` and `ownerCard`. */
+ *  card beside it (v4 §3); `drawWorkflow` draws them with the nodes. */
 export const unitOps = (record: WorkflowRecord, board: Board): BoardOp[] => [...frameOps(record, board), ...ownerOps(record, board)];
+
+/** What the record should say of its own shapes once `ops` landed on `board`:
+ *  a shape the draw added is named; one the record names that the board no
+ *  longer holds was Brian's removal, and stays `"removed"`. */
+export const ownShapesAfter = (record: WorkflowRecord, board: Board, ops: readonly BoardOp[]): Pick<WorkflowRecord, "frame" | "ownerCard"> => {
+	const after = (held: OwnShape | undefined, id: string): OwnShape | undefined => {
+		if (held === "removed") return held;
+		if (ops.some((op) => op.op === "add" && op.shape.id === id)) return { shape: id };
+		if (held !== undefined && !board.shapes.some((shape) => shape.id === id)) return "removed";
+		return held;
+	};
+	const frame = after(record.frame, frameShapeId(record));
+	const ownerCard = after(record.ownerCard, ownerShapeId(record));
+	return { ...(frame === undefined ? {} : { frame }), ...(ownerCard === undefined ? {} : { ownerCard }) };
+};
 
 /** Rule 5's other half: a shape that stops being a node loses only what Workers gave it. */
 export const releaseOps = (shapes: readonly string[], board: Board): BoardOp[] =>
@@ -216,10 +230,10 @@ export const readWorkflowBoard = async (tend: Pick<Tend, "board">, record: Pick<
 	return board;
 };
 
-/** Read the owner's board and patch it to the record. */
-export const drawWorkflow = async (tend: Pick<Tend, "board">, record: WorkflowRecord, released: readonly string[] = []): Promise<BoardOp[]> => {
+/** Read the owner's board and patch it to the record: nodes, edges, and the unit's own shapes. */
+export const drawWorkflow = async (tend: Pick<Tend, "board">, record: WorkflowRecord, released: readonly string[] = []): Promise<{ ops: BoardOp[]; board: Board }> => {
 	const board = await readWorkflowBoard(tend, record);
-	const ops = [...releaseOps(released, board), ...workflowOps(record, board)];
+	const ops = [...releaseOps(released, board), ...workflowOps(record, board), ...unitOps(record, board)];
 	if (ops.length > 0) await tend.board.patch({ session: record.owner, board: record.board, ops });
-	return ops;
+	return { ops, board };
 };

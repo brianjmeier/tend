@@ -22,7 +22,7 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { ageOf, Icon, IconButton, Menu, Press, sessionKey, StateDot, useDismiss, useNow, useSessionAffordances, type IconName, type LifeState, type RegionStage, type SessionAffordances } from "tend/kit"
 
 import { messageOf } from "./errors"
-import { edgeVia, workflowName } from "./workflow-plan"
+import { edgeVia, handoffSection, workflowName } from "./workflow-plan"
 import type { EdgeVia, Handoff, PassedEntry, WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record"
 
 const PREFIX = "workflow:"
@@ -154,8 +154,8 @@ const arrivalsInto = (record: WorkflowRecord, node: WorkflowNode): readonly { re
 	})
 
 /** What a session sees on arrival (v4 §1): the prompt, then one section per
- *  handoff that lands in it — the body's place held by `<body>`, the files'
- *  by `<paths>`. Null when nothing lands in the prompt. */
+ *  handoff that lands in it (R3.2: fenced, the description first) — the body's
+ *  place held by `<body>`, the files' by `<paths>`. Null when nothing lands in the prompt. */
 export const arrivalText = (record: WorkflowRecord, node: WorkflowNode): string | null => {
 	const arrivals = arrivalsInto(record, node)
 	if (arrivals.length === 0) return null
@@ -163,7 +163,7 @@ export const arrivalText = (record: WorkflowRecord, node: WorkflowNode): string 
 		const handoff = edge.handoff!
 		const artefact = from.produces?.find((candidate) => candidate.name === handoff.name)
 		const body = handoff.inject === "workspace" ? `Files: <paths>, written at ${handoff.path ?? "<path>"}` : "<body>"
-		return [`## From ${from.title}: ${handoff.name}`, ...(artefact === undefined ? [] : [artefact.description]), body].join("\n")
+		return handoffSection({ name: handoff.name, from: from.id, description: artefact?.description ?? "", body })
 	})
 	return [node.prompt, ...sections].join("\n\n")
 }

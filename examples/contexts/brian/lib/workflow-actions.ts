@@ -15,11 +15,14 @@ import { digestTree, readDraft, writeDraft, type ContextDraftFile } from "./cont
 import { boundedProse } from "./durable-file";
 import { messageOf, quietly } from "./errors";
 import { parseModelRoute } from "./model-route";
-import { requestsRoot, type Inbox } from "./requests";
+import { requestsRoot, type Inbox, type Request } from "./requests";
 import { modelName } from "./worker-diagnostics";
-import type { RosterEntry, WorkerRole } from "./worker-roster";
-import { drawWorkflow, readWorkflowBoard, workersArrow, type BoardShape } from "./workflow-board";
-import { KIT_VERBS, LEFT, TRAVERSED, nodeTreeFiles, type LeftLine, type NodeFile, type TraversedLine } from "./workflow-node";
+import type { WorkspaceChoice } from "./worker-delegation";
+import type { RosterEntry, WorkerRole, WorkerWorkspace } from "./worker-roster";
+import { captionShapeId, drawWorkflow, frameShapeId, ownerShapeId, ownShapesAfter, readWorkflowBoard, workersArrow, type BoardShape } from "./workflow-board";
+import { filesLine, handoffId, handoffStore, ledgerEntry, type Delivered, type GivenHandoff, type HandoffStore, type StoredHandoff } from "./workflow-handoff";
+import { HANDED, KIT_VERBS, LEFT, TRAVERSED, nodeTreeFiles, type HandedLine, type LeftLine, type NodeFile, type TraversedLine } from "./workflow-node";
+import { edgeVia, handoffSection, handoffSentences } from "./workflow-plan";
 import {
 	entered,
 	hasPassed,
@@ -31,6 +34,10 @@ import {
 	standingIn,
 	withNode,
 	workflowRecords,
+	type Artefact,
+	type EdgeHandoff,
+	type EdgeVia,
+	type Handoff,
 	type PassedEntry,
 	type WorkflowEdge,
 	type WorkflowNode,
@@ -48,8 +55,17 @@ type Worn = { readonly model?: string; readonly thinkingLevel?: string };
 /** The sessions standing here, as an action or the Worker controller sees them. */
 type Standing = { readonly sessions: readonly { readonly id: string; readonly conversation?: { readonly revision: number } }[] };
 
+const artefactInput = {
+	type: "object" as const,
+	properties: {
+		name: { type: "string" as const, description: "The artefact's name, as edges and consumes refer to it." },
+		kind: { type: "string" as const, enum: ["text", "file", "files"], description: "A text handed over inline, one file, or a set of files." },
+		description: { type: "string" as const, description: "One line: what it is — the first line of the section the target reads." },
+	},
+} as const;
 export const defineInput = {
 	board: { type: "string" as const, description: "Your board holding the stage boxes." },
+	name: { type: "string" as const, optional: true, description: "The workflow's name when the board sheet has none." },
 	nodes: {
 		type: "array" as const,
 		description: "One entry per box, at most twelve. A box's label becomes the node's title; `prompt` is the stage's standing brief, never this task's specifics.",
@@ -60,8 +76,33 @@ export const defineInput = {
 				shape: { type: "string" as const, description: "The box's id on the board." },
 				prompt: { type: "string" as const, description: "What any session does in this node, written so it still reads right promoted." },
 				model: { type: "string" as const, optional: true, description: "An exact provider/model id from `models`." },
-				thinkingLevel: { type: "string" as const, optional: true },
+				thinkingLevel: { type: "string" as const, optional: true, description: "The node's effort." },
 				actions: { type: "string" as const, optional: true, description: "A TypeScript module exporting default { name: { description, input, run } } — only when the node needs a tool of its own." },
+				produces: { type: "array" as const, optional: true, description: "The artefacts a session here hands on.", items: artefactInput },
+				consumes: { type: "array" as const, optional: true, description: "Names a sibling hands over on an edge into this node; the task brief is not an artefact.", items: { type: "string" as const } },
+			},
+		},
+	},
+	edges: {
+		type: "array" as const,
+		optional: true,
+		description: "What each arrow means: who traverses (move: the session moves on; spawn: a sub-worker is delegated into the target; send: a message reaches whoever stands there) and what flows. An arrow not listed is a plain move with no handoff. The arrow makes the edge; this annotates it.",
+		items: {
+			type: "object" as const,
+			properties: {
+				from: { type: "string" as const, description: "The node the arrow leaves." },
+				to: { type: "string" as const, description: "The node it reaches." },
+				via: { type: "string" as const, enum: ["move", "spawn", "send"] },
+				handoff: {
+					type: "object" as const,
+					optional: true,
+					description: "The artefact this edge carries: a name `from` produces and `to` consumes, and how it lands — in the target's prompt as a fenced section, as mail after the prompt, or as files in the target's checkout at `path`.",
+					properties: {
+						name: { type: "string" as const },
+						inject: { type: "string" as const, enum: ["prompt", "mail", "workspace"] },
+						path: { type: "string" as const, optional: true, description: "For workspace: where the files land, relative to the target's checkout." },
+					},
+				},
 			},
 		},
 	},
@@ -81,7 +122,9 @@ export const landPromotionInput = {
 	askId: { type: "string" as const, description: "The ask promote returned, once Brian's answer reached you as mail." },
 } as const;
 
-export type DefineInput = { board: string; nodes: { id: string; shape: string; prompt: string; model?: string; thinkingLevel?: string; actions?: string }[] };
+export type DefineNodeInput = { id: string; shape: string; prompt: string; model?: string; thinkingLevel?: string; actions?: string; produces?: Artefact[]; consumes?: string[] };
+export type DefineEdgeInput = { from: string; to: string; via: EdgeVia; handoff?: EdgeHandoff };
+export type DefineInput = { board: string; name?: string; nodes: DefineNodeInput[]; edges?: DefineEdgeInput[] };
 export type EnterInput = { node: string; session?: string };
 export type PromoteInput = { node: string; name: string; summary: string; session?: string };
 export type LandPromotionInput = { askId: string };
@@ -188,6 +231,148 @@ const withEdge = (record: WorkflowRecord, from: WorkflowNode, to: WorkflowNode, 
 	return { ...record, edges: standing === undefined ? [...record.edges, walked] : record.edges.map((candidate) => (candidate === standing ? walked : candidate)) };
 };
 
+type Arrow = Extract<BoardShape, { kind: "arrow" }> & { from: string; to: string };
+
+const pairOf = (from: string, to: string): string => `${from} → ${to}`;
+
+/** The arrows' order, or the first loop they close (decision D: loops are refused). */
+const cycleOf = (ids: readonly string[], arrows: readonly { from: string; to: string }[]): string[] | null => {
+	const next = new Map(ids.map((id) => [id, arrows.filter((arrow) => arrow.from === id).map((arrow) => arrow.to)]));
+	const state = new Map<string, "open" | "done">();
+	const walk = (id: string, trail: string[]): string[] | null => {
+		if (state.get(id) === "done") return null;
+		if (state.get(id) === "open") return [...trail.slice(trail.indexOf(id)), id];
+		state.set(id, "open");
+		for (const to of next.get(id) ?? []) {
+			const loop = walk(to, [...trail, id]);
+			if (loop !== null) return loop;
+		}
+		state.set(id, "done");
+		return null;
+	};
+	for (const id of ids) {
+		const loop = walk(id, []);
+		if (loop !== null) return loop;
+	}
+	return null;
+};
+
+const producesOf = (node: Pick<WorkflowNode, "produces">): readonly Artefact[] => node.produces ?? [];
+const artefactOf = (node: Pick<WorkflowNode, "id" | "produces">, name: string): Artefact | null => producesOf(node).find((artefact) => artefact.name === name) ?? null;
+
+/** The plan checks, in order (v4 §1, R3.3–5): the edges the record carries, and what is worth a warning. */
+const planEdges = (input: { board: string; edges?: readonly DefineEdgeInput[] }, nodes: readonly WorkflowNode[], arrows: readonly Arrow[], previous: WorkflowRecord): { edges: WorkflowEdge[]; warnings: string[] } => {
+	const byId = new Map(nodes.map((node) => [node.id, node]));
+	const byShape = new Map(nodes.map((node) => [node.shape, node]));
+	const arrowPairs = new Map<string, Arrow>();
+	for (const arrow of arrows) {
+		const key = pairOf(byShape.get(arrow.from)!.id, byShape.get(arrow.to)!.id);
+		const standing = arrowPairs.get(key);
+		if (standing !== undefined) throw new Error(`Two arrows join ${key} (${standing.id}, ${arrow.id}); one arrow per pair — remove one.`);
+		arrowPairs.set(key, arrow);
+	}
+	const joined = [...arrowPairs.values()].map((arrow) => ({ from: byShape.get(arrow.from)!.id, to: byShape.get(arrow.to)!.id, shape: arrow.id }));
+	const loop = cycleOf([...byId.keys()], joined);
+	if (loop !== null) throw new Error(`The arrows loop: ${loop.join(" → ")}. A workflow runs forward; remove an arrow (loops are refused).`);
+	const listed = new Map<string, DefineEdgeInput>();
+	for (const entry of input.edges ?? []) {
+		const from = byId.get(entry.from);
+		const to = byId.get(entry.to);
+		if (from === undefined || to === undefined) throw new Error(`edges names node "${from === undefined ? entry.from : entry.to}", which is not in nodes.`);
+		const key = pairOf(from.id, to.id);
+		if (listed.has(key)) throw new Error(`edges lists ${key} twice.`);
+		if (!arrowPairs.has(key)) {
+			if (arrowPairs.has(pairOf(to.id, from.id))) throw new Error(`edges entry ${key} runs against the arrow, which is drawn ${pairOf(to.id, from.id)}; reverse the entry or the arrow.`);
+			throw new Error(`No arrow joins ${key} on board "${input.board}"; draw it first.`);
+		}
+		listed.set(key, entry);
+		const handoff = entry.handoff;
+		if (handoff === undefined) continue;
+		const artefact = artefactOf(from, handoff.name);
+		if (artefact === null) throw new Error(`edge ${key} hands over "${handoff.name}", which node "${from.id}" does not produce; list it under ${from.id}'s produces.`);
+		if (!(to.consumes ?? []).includes(handoff.name)) throw new Error(`edge ${key} hands over "${handoff.name}", which node "${to.id}" does not consume; list it under ${to.id}'s consumes.`);
+		if (handoff.inject === "workspace" && artefact.kind === "text") throw new Error(`handoff "${handoff.name}" is a text; inject: "workspace" needs a file or files — use prompt or mail.`);
+		if (handoff.inject === "workspace" && (handoff.path === undefined || handoff.path.trim() === "")) throw new Error(`handoff "${handoff.name}" is injected into the workspace; give the edge's handoff a path, relative to the target's checkout.`);
+	}
+	const incoming = (node: WorkflowNode) => joined.filter((edge) => edge.to === node.id);
+	for (const node of nodes) {
+		if (incoming(node).length === 0) continue;
+		for (const name of node.consumes ?? []) {
+			const handed = incoming(node).some((edge) => listed.get(pairOf(edge.from, edge.to))?.handoff?.name === name);
+			if (!handed) throw new Error(`Node "${node.id}" consumes "${name}", but no edge into it hands that over; declare it on an edge's handoff, or drop it from consumes.`);
+		}
+	}
+	const warnings = nodes.flatMap((node) =>
+		producesOf(node)
+			.filter((artefact) => ![...listed.values()].some((entry) => entry.from === node.id && entry.handoff?.name === artefact.name))
+			.map((artefact) => `Node "${node.id}" produces "${artefact.name}", which no edge carries.`),
+	);
+	const edges = joined.map((edge): WorkflowEdge => {
+		const kept = previous.edges.find((candidate) => candidate.from === edge.from && candidate.to === edge.to);
+		const entry = listed.get(pairOf(edge.from, edge.to));
+		const planned: WorkflowEdge = {
+			from: edge.from,
+			to: edge.to,
+			shape: edge.shape,
+			drawn: "board",
+			taken: kept?.taken ?? [],
+			...(kept?.unhanded === undefined ? {} : { unhanded: kept.unhanded }),
+			...(entry === undefined ? {} : { via: entry.via }),
+			...(entry?.handoff === undefined ? {} : { handoff: entry.handoff }),
+		};
+		const occupied = byId.get(edge.from)!.occupants;
+		const changed = kept !== undefined && (edgeVia(kept) !== edgeVia(planned) || JSON.stringify(kept.handoff ?? null) !== JSON.stringify(planned.handoff ?? null));
+		if (changed && occupied.length > 0) throw new Error(`Edge ${pairOf(edge.from, edge.to)} changes while ${occupied.join(", ")} stand(s) in "${edge.from}"; wait for them to leave.`);
+		return planned;
+	});
+	return { edges, warnings };
+};
+
+/** The ledger with one entry, by id: a link settled twice stands once. */
+const withHandoff = (record: WorkflowRecord, entry: Handoff): WorkflowRecord => ({
+	...record,
+	handoffs: [...(record.handoffs ?? []).filter((candidate) => candidate.id !== entry.id), entry],
+});
+
+/** A stay closed in `node`: every outgoing edge whose declared handoff the session did not produce during it is marked (`declared · not handed over`). */
+const withUnhanded = (record: WorkflowRecord, node: string, session: string, at: string): WorkflowRecord => {
+	const stay = [...(nodeOf(record, node)?.passed ?? [])].reverse().find((entry) => entry.session === session && entry.leftAt === at);
+	const since = stay === undefined ? 0 : Date.parse(stay.enteredAt);
+	return {
+		...record,
+		edges: record.edges.map((edge) => {
+			if (edge.from !== node || edge.handoff === undefined) return edge;
+			const handed = (record.handoffs ?? []).some((handoff) => handoff.edge.from === edge.from && handoff.edge.to === edge.to && handoff.producedBy === session && Date.parse(handoff.at) >= since);
+			return handed ? edge : { ...edge, unhanded: [...(edge.unhanded ?? []), { session, at }] };
+		}),
+	};
+};
+
+/** Mail that reached a node after its recipient left is `late` (R3 risk): the stay closed at `at` before the delivery. */
+const withLateMail = (record: WorkflowRecord, node: string, session: string, at: string): WorkflowRecord => ({
+	...record,
+	handoffs: (record.handoffs ?? []).map((handoff) =>
+		handoff.edge.to === node && handoff.deliveredTo?.session === session && handoff.deliveredTo.how === "mail" && Date.parse(handoff.deliveredTo.at) > Date.parse(at)
+			? { ...handoff, deliveredTo: { ...handoff.deliveredTo, how: "late" } }
+			: handoff,
+	),
+});
+
+/** The section a target reads for a stored handoff; files name where they stand. */
+const sectionOf = (stored: StoredHandoff, where: string): string =>
+	handoffSection({ name: stored.name, from: stored.edge.from, description: stored.description, body: stored.body ?? filesLine(stored.paths ?? [], where) });
+
+const isIsolated = (workspace: WorkerWorkspace | undefined): workspace is Extract<WorkerWorkspace, { mode: "isolated" }> => workspace?.mode === "isolated";
+
+/** The copies' paths, or null when the checkout would not take them. */
+const copyQuietly = (store: HandoffStore, id: string, checkout: string, path: string): string[] | null => {
+	try {
+		return store.copyInto(id, checkout, path);
+	} catch {
+		return null;
+	}
+};
+
 export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) => {
 	const records = options.records ?? workflowRecords();
 	const now = options.now ?? records.now;
@@ -207,13 +392,25 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 			contextId: sibling.contextId, title: sibling.title, prompt: sibling.prompt, actions: sibling.actions,
 			...(sibling.model === undefined ? {} : { model: sibling.model }),
 			...(sibling.thinkingLevel === undefined ? {} : { thinkingLevel: sibling.thinkingLevel }),
+			...(sibling.produces === undefined ? {} : { produces: sibling.produces }),
 		}])),
+		edges: record.edges.map((edge) => ({ from: edge.from, to: edge.to, via: edgeVia(edge), ...(edge.handoff === undefined ? {} : { handoff: edge.handoff }) })),
 		inbox: inboxDirectory,
 		record: records.path(record.owner),
+		handoffs: records.handoffs(record.owner),
 		owned: promoted === null,
 	});
 
-	const draw = (tend: Tend<Region, Card>, record: WorkflowRecord, released: readonly string[] = []) => quietly(drawWorkflow(tend, record, released));
+	const storeOf = (owner: string): HandoffStore => handoffStore(records.handoffs(owner));
+
+	/** Draw the record, then remember which of Workers' own shapes the draw added and which Brian removed (rule 5). */
+	const draw = async (tend: Tend<Region, Card>, record: WorkflowRecord, released: readonly string[] = []): Promise<WorkflowRecord> => {
+		const drawn = await quietly(drawWorkflow(tend, record, released));
+		if (drawn === undefined) return record;
+		const own = ownShapesAfter(record, drawn.board, drawn.ops);
+		if (own.frame === record.frame && own.ownerCard === record.ownerCard) return record;
+		return records.update(record.owner, (held) => ({ ...held, ...own }));
+	};
 
 	/** The owned copy let go after a promotion; the daemon's refusal, when it has one, so the result can say the copy still stands. */
 	const releaseRefusal = async (tend: Tend<Region, Card>, node: WorkflowNode): Promise<string | null> => {
@@ -269,13 +466,16 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 			if (occupied !== undefined) throw new Error(`Node "${occupied.id}" has ${occupied.occupants.length} session(s) standing in it (${occupied.occupants.join(", ")}); leave them first.`);
 			const board = await readWorkflowBoard(tend, { owner, board: boardId });
 			const shapes = new Map(board.shapes.map((shape) => [shape.id, shape]));
+			const ownShapes = new Set([frameShapeId({ owner }), captionShapeId({ owner }), ownerShapeId({ owner })]);
 			const drafted = input.nodes.map((node): WorkflowNode & { actionsSource?: string } => {
+				if (ownShapes.has(node.shape)) throw new Error(`Shape "${node.shape}" is the workflow's own frame or owner card, not a stage; draw a box for node "${node.id}".`);
 				const shape = shapes.get(node.shape);
 				if (shape === undefined || !BOX_KINDS.has(shape.kind)) throw new Error(`Shape "${node.shape}" is not a box on board "${boardId}"; draw it first.`);
 				const title = ("text" in shape ? shape.text : undefined)?.trim() ?? "";
 				if (title === "") throw new Error(`The box "${node.shape}" has no label; give it one — it becomes node "${node.id}"'s title.`);
 				const actions = node.actions?.trim();
 				if (actions !== undefined && Buffer.byteLength(actions, "utf8") > ACTIONS_BYTES) throw new Error(`Node "${node.id}"'s actions module exceeds ${ACTIONS_BYTES} bytes.`);
+				const produces = (node.produces ?? []).map((artefact): Artefact => ({ name: boundedProse(artefact.name, "artefact name", 60), kind: artefact.kind, description: boundedProse(artefact.description, `artefact "${artefact.name}" description`, 400) }));
 				const kept = nodeOf(previous, node.id);
 				return {
 					id: node.id,
@@ -287,6 +487,8 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 					...(node.thinkingLevel === undefined ? {} : { thinkingLevel: boundedProse(node.thinkingLevel, "thinking level", 80) }),
 					prompt: boundedProse(node.prompt, "prompt", PROMPT_CHARS),
 					actions: actionNamesOf(actions),
+					...(produces.length === 0 ? {} : { produces }),
+					...(node.consumes === undefined || node.consumes.length === 0 ? {} : { consumes: node.consumes.map((name) => boundedProse(name, "consumed name", 60)) }),
 					digest: "",
 					activated: kept?.activated ?? null,
 					occupants: kept?.occupants ?? [],
@@ -294,7 +496,21 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 					...(actions === undefined || actions === "" ? {} : { actionsSource: actions }),
 				};
 			});
-			const standing: WorkflowRecord = { owner, board: boardId, nodes: drafted.map(({ actionsSource: _, ...node }) => node), edges: [] };
+			const byShape = new Map(drafted.map((node) => [node.shape, node]));
+			const isBetweenNodes = (shape: BoardShape): shape is Arrow =>
+				shape.kind === "arrow" && typeof shape.from === "string" && typeof shape.to === "string" && byShape.has(shape.from) && byShape.has(shape.to);
+			const plan = planEdges(input, drafted, board.shapes.filter(isBetweenNodes), previous);
+			const isWorkersEdgeStillBetweenNodes = (edge: WorkflowEdge): boolean => edge.drawn === "workers" && ids.has(edge.from) && ids.has(edge.to) && !plan.edges.some((planned) => planned.from === edge.from && planned.to === edge.to);
+			const edges = [...plan.edges, ...previous.edges.filter(isWorkersEdgeStillBetweenNodes)];
+			const name = board.name?.trim() || input.name?.trim() || previous.name;
+			const standing: WorkflowRecord = {
+				...previous,
+				owner,
+				board: boardId,
+				...(name === undefined || name === "" ? {} : { name: boundedProse(name, "workflow name", 80) }),
+				nodes: drafted.map(({ actionsSource: _, ...node }) => node),
+				edges,
+			};
 			const written: string[] = [];
 			const nodes: WorkflowNode[] = [];
 			for (const node of drafted) {
@@ -312,26 +528,16 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 				if (node.activated !== null) await tend.contexts.release({ contextId: node.contextId });
 				await rm(node.directory, { recursive: true, force: true });
 			}
-			const byShape = new Map(nodes.map((node) => [node.shape, node]));
-			const isBetweenNodes = (shape: BoardShape): shape is Extract<BoardShape, { kind: "arrow" }> =>
-				shape.kind === "arrow" && typeof shape.from === "string" && typeof shape.to === "string" && byShape.has(shape.from) && byShape.has(shape.to);
-			const isFirstOfPair = (edge: WorkflowEdge, index: number, all: readonly WorkflowEdge[]): boolean => all.findIndex((candidate) => candidate.from === edge.from && candidate.to === edge.to) === index;
-			const boardEdges = board.shapes.filter(isBetweenNodes).map((arrow): WorkflowEdge => {
-				const from = byShape.get(arrow.from as string)!;
-				const to = byShape.get(arrow.to as string)!;
-				const kept = previous.edges.find((edge) => edge.from === from.id && edge.to === to.id);
-				return { from: from.id, to: to.id, shape: arrow.id, drawn: "board", taken: kept?.taken ?? [] };
-			}).filter(isFirstOfPair);
-			const isWorkersEdgeStillBetweenNodes = (edge: WorkflowEdge): boolean => edge.drawn === "workers" && ids.has(edge.from) && ids.has(edge.to);
-			const edges = [...boardEdges, ...previous.edges.filter(isWorkersEdgeStillBetweenNodes)].filter(isFirstOfPair);
-			const record = await records.write({ owner, board: boardId, nodes, edges });
+			const record = await records.write({ ...standing, nodes });
 			const replacedShapes = previous.nodes.filter((node) => node.shape !== nodeOf(record, node.id)?.shape).map((node) => node.shape);
 			await draw(tend, record, replacedShapes);
 			return {
-				nodes: record.nodes.map((node) => ({ id: node.id, title: node.title, contextId: node.contextId, running: isRunning(node), written: written.includes(node.id) })),
-				edges: record.edges.map((edge) => ({ from: edge.from, to: edge.to })),
+				name: record.name ?? null,
+				nodes: record.nodes.map((node) => ({ id: node.id, title: node.title, contextId: node.contextId, running: isRunning(node), written: written.includes(node.id), produces: producesOf(node).map((artefact) => artefact.name), consumes: node.consumes ?? [] })),
+				edges: record.edges.map((edge) => ({ from: edge.from, to: edge.to, via: edgeVia(edge), ...(edge.handoff === undefined ? {} : { handoff: edge.handoff }) })),
 				removed: removed.map((node) => node.id),
-				next: "Call lock {} to activate the nodes, then enter { node }.",
+				warnings: plan.warnings,
+				next: "Tell Brian in one sentence what changed; the plan is what he reads before lock. Then call lock {} to activate the nodes, and enter { node }.",
 			};
 		},
 	};
@@ -446,35 +652,104 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 		},
 	};
 
-	/** `delegate { node }`: the node the launch rides into, or nothing; a frontline Worker is refused. */
-	const delegating = async (tend: Tend<Region, Card>, ctx: ActionProps, input: { role: WorkerRole; node?: string }): Promise<{ node?: string }> => {
-		if (input.node === undefined) return {};
+	/** A newly stored handoff, linked into the ledger at once; the inbox line that follows finds it standing. */
+	const linkHandoff = async (owner: string, stored: StoredHandoff): Promise<WorkflowRecord> => records.update(owner, (held) => withHandoff(held, ledgerEntry(stored)));
+
+	/** The section a spawned sub-worker's brief carries: files land at the edge's path in its checkout, the rest is inline. */
+	const briefSection = (owner: string, stored: StoredHandoff): string => sectionOf(stored, stored.inject === "workspace" && stored.path !== undefined ? stored.path : join(storeOf(owner).directory(stored.id), "files"));
+
+	type Delegating = { role: WorkerRole; node?: string; goal?: string; workspace?: WorkspaceChoice; handoff?: GivenHandoff };
+
+	/** `delegate { node, handoff? }`: the node the launch rides into and the artefact it carries — refused when the edge from the caller's node declares one and none is given, or one is given that no edge declares; from home, `handoff: { name }` names the latest a `leave` stored. */
+	const delegating = async (tend: Tend<Region, Card>, ctx: ActionProps, input: Delegating): Promise<{ node?: string; goal?: string; handoff?: string }> => {
+		if (input.node === undefined) {
+			if (input.handoff !== undefined) throw new Error("A handoff rides a delegate into a node: pass node as well.");
+			return {};
+		}
 		if (input.role !== "background") throw new Error("Everything sent into a node is background: a frontline Worker cannot be delegated into one.");
 		const caller = agentOf(ctx);
 		const record = (await records.all()).find((candidate) => standingIn(candidate, caller) !== null) ?? (await records.held(caller));
 		const node = requireRunning(requireNode(record, input.node));
 		const from = standingIn(record, caller);
-		if (from !== null && from.id !== node.id) await draw(tend, await records.write(withEdge(record, from, node, "spawned", null)));
-		return { node: node.id };
+		const store = storeOf(record.owner);
+		const given = input.handoff;
+		const at = now();
+		const isSharedTarget = input.workspace !== undefined && input.workspace.mode !== "isolated";
+		let stored: StoredHandoff | null = null;
+		if (from !== null && from.id !== node.id) {
+			const edge = record.edges.find((candidate) => candidate.from === from.id && candidate.to === node.id);
+			const declared = edge?.handoff;
+			if (declared === undefined && given !== undefined) throw new Error(handoffSentences.undeclared(from.id, node.id, given.name, undefined));
+			if (declared !== undefined) {
+				if (given === undefined) throw new Error(handoffSentences.missing(from.id, node.id, declared.name));
+				if (given.name !== declared.name) throw new Error(handoffSentences.undeclared(from.id, node.id, given.name, declared.name));
+				if (declared.inject === "workspace" && isSharedTarget) throw new Error(handoffSentences.shared(declared.name));
+				const artefact = artefactOf(from, declared.name);
+				if (artefact === null) throw new Error(`Node "${from.id}" does not produce "${declared.name}"; define it under produces first.`);
+				stored = store.write({ id: handoffId(now), edge: { from: from.id, to: node.id }, artefact, inject: declared.inject, ...(declared.path === undefined ? {} : { path: declared.path }), producedBy: caller, at, given });
+			}
+			await draw(tend, await records.write(withEdge(record, from, node, "spawned", null)));
+		} else if (given !== undefined) {
+			const isNamedOnly = given.text === undefined && (given.paths === undefined || given.paths.length === 0);
+			const incoming = record.edges.filter((candidate) => candidate.to === node.id && candidate.handoff?.name === given.name);
+			if (isNamedOnly) {
+				const kept = store.all().filter((candidate) => candidate.name === given.name && candidate.edge.to === node.id && candidate.deliveredTo === undefined && candidate.target === undefined && candidate.reserved === undefined).at(-1);
+				if (kept === undefined) throw new Error(`No stored handoff "${given.name}" waits for node "${node.id}": leave the producing node with handoff: { name: "${given.name}", text } first, or pass text or paths here.`);
+				stored = kept;
+			} else {
+				if (incoming.length !== 1) throw new Error(incoming.length === 0 ? `No edge into "${node.id}" hands over "${given.name}"; define one with edges: [{ from, to: "${node.id}", via: "spawn", handoff }].` : `${incoming.length} edges into "${node.id}" hand over "${given.name}" (${incoming.map((edge) => edge.from).join(", ")}); enter the producing node and delegate from there.`);
+				const edge = incoming[0]!;
+				const producer = requireNode(record, edge.from);
+				const artefact = artefactOf(producer, given.name);
+				if (artefact === null) throw new Error(`Node "${producer.id}" does not produce "${given.name}"; define it under produces first.`);
+				stored = store.write({ id: handoffId(now), edge: { from: edge.from, to: node.id }, artefact, inject: edge.handoff!.inject, ...(edge.handoff!.path === undefined ? {} : { path: edge.handoff!.path }), producedBy: caller, at, given });
+			}
+			if (stored.inject === "workspace" && isSharedTarget) throw new Error(handoffSentences.shared(stored.name));
+		}
+		if (stored === null) return { node: node.id };
+		store.reserve(stored.id);
+		await linkHandoff(record.owner, stored);
+		const goal = input.goal === undefined || stored.inject === "mail" ? input.goal : `${input.goal}\n\n${briefSection(record.owner, stored)}`;
+		return { node: node.id, ...(goal === undefined ? {} : { goal }), handoff: stored.id };
 	};
 
 	/** The record a launched Worker's node lives in: its supervisor's own, or one the supervisor passed through. */
 	const recordFor = (all: readonly WorkflowRecord[], supervisor: string, node: string): WorkflowRecord | undefined =>
 		all.find((candidate) => nodeOf(candidate, node) !== null && (candidate.owner === supervisor || hasPassed(candidate, supervisor)));
 
-	/** Launched Workers whose recipe names a node they have not passed through, standing here: each entered once. */
+	/** The artefact a landed launch carries reaches its session before it enters (R3.9): files into an isolated checkout at the edge's path, a mail section otherwise; a shared or foreign checkout is never written — the stored path is mailed instead. */
+	const deliverOnLanding = async (tend: Tend<Region, Card>, owner: string, id: string, session: string, workspace: WorkerWorkspace | undefined): Promise<void> => {
+		const store = storeOf(owner);
+		const stored = store.read(id);
+		if (stored === null || stored.deliveredTo !== undefined) return;
+		let how: Delivered["how"] = stored.inject;
+		if (stored.inject === "mail") await tend.sessions.send({ id: session, body: sectionOf(stored, join(store.directory(id), "files")) });
+		if (stored.inject === "workspace") {
+			const copied = isIsolated(workspace) && stored.path !== undefined ? copyQuietly(store, id, workspace.cwd, stored.path) : null;
+			if (copied === null) {
+				how = "mail";
+				await tend.sessions.send({ id: session, body: sectionOf(stored, join(store.directory(id), "files")) });
+			}
+		}
+		const delivered = store.deliver(id, { session, at: now(), how });
+		if (delivered !== null) await records.update(owner, (held) => withHandoff(held, ledgerEntry(delivered)));
+	};
+
+	/** Launched Workers whose recipe names a node they have not passed through, standing here: each entered once, its handoff delivered first. */
 	const enterArrivals = async (tend: Tend<Region, Card>, ctx: Standing, entries: readonly RosterEntry[], isHere: (id: string) => boolean): Promise<string[]> => {
 		const all = await records.all();
 		const arrivals = entries.flatMap((entry) => {
-			const target = entry.recipe?.node ?? entry.launch?.node;
+			const launch = entry.recipe ?? entry.launch;
+			const target = launch?.node;
 			if (target === undefined || entry.sessionId === undefined || entry.archived === true || entry.supervisor === null || !isHere(entry.sessionId)) return [];
 			const record = recordFor(all, entry.supervisor, target);
 			const node = record === undefined ? null : nodeOf(record, target);
 			if (record === undefined || node === null || hasPassed(record, entry.sessionId) || !isRunning(node)) return [];
-			return [{ owner: record.owner, node, session: entry.sessionId }];
+			return [{ owner: record.owner, node, session: entry.sessionId, handoff: launch?.handoff, workspace: entry.workspace }];
 		});
 		const landed: string[] = [];
 		for (const arrival of arrivals) {
+			if (arrival.handoff !== undefined) await quietly(deliverOnLanding(tend, arrival.owner, arrival.handoff, arrival.session, arrival.workspace));
 			const fresh = await records.read(arrival.owner);
 			if (fresh !== null) {
 				await quietly(enterSession(tend, ctx, fresh, arrival.node, arrival.session));
@@ -492,35 +767,82 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 	const landed = async (tend: Tend<Region, Card>, ctx: Standing, launched: { sessionId: string }): Promise<string[]> =>
 		enterArrivals(tend, ctx, (await options.roster.entries()).filter((entry) => entry.sessionId === launched.sessionId), () => true);
 
-	/** The kit's lines in Workers' inbox: each traversal recorded and drawn, then forgotten. */
+	/** The ledger entry for a handoff the kit stored, read off its directory; nothing when the directory is gone. */
+	const storedEntry = (owner: string, id: string | undefined): Handoff | null => {
+		if (id === undefined) return null;
+		const stored = storeOf(owner).read(id);
+		return stored === null ? null : ledgerEntry(stored);
+	};
+
+	/** A stay closed: the handoff it carried linked, what it owed and did not hand over marked, mail that reached it too late marked. */
+	const closeStay = (record: WorkflowRecord, node: string, session: string, at: string, carried: Handoff | null): WorkflowRecord =>
+		withLateMail(withUnhanded(carried === null ? record : withHandoff(record, carried), node, session, at), node, session, at);
+
+	/** Deliveries the kit recorded on disk since the ledger last looked (a move's mail handed at arrival). */
+	const syncDeliveries = (record: WorkflowRecord): WorkflowRecord => {
+		const store = storeOf(record.owner);
+		return {
+			...record,
+			handoffs: (record.handoffs ?? []).map((handoff) => {
+				if (handoff.deliveredTo !== undefined) return handoff;
+				const stored = store.read(handoff.id);
+				return stored?.deliveredTo === undefined ? handoff : { ...handoff, deliveredTo: stored.deliveredTo };
+			}),
+		};
+	};
+
+	type Line = { kind: typeof TRAVERSED; request: Request<TraversedLine> } | { kind: typeof LEFT; request: Request<LeftLine> } | { kind: typeof HANDED; request: Request<HandedLine> };
+
+	/** The kit's lines in Workers' inbox, oldest first: each traversal, exit and handing recorded in the record and its ledger, drawn, then forgotten. */
 	const settleInbox = async (tend: Tend<Region, Card>, inbox: Inbox): Promise<number> => {
-		let settled = 0;
-		for (const request of inbox.pending<TraversedLine>(TRAVERSED)) {
-			const line = request.input;
-			const record = await records.read(line.owner);
-			const from = record === null ? null : nodeOf(record, line.from);
-			const to = record === null ? null : nodeOf(record, line.to);
-			if (record !== null && from !== null && to !== null) {
-				const walked = withEdge(record, from, to, "went", { session: line.session, at: line.at });
-				const moved = withNode(withNode(walked, from.id, (node) => left(node, line.session, line.at, line.revision, undefined)), to.id, (node) =>
-					entered(node, { session: line.session, ...line.restore, enteredAt: line.at, messageRevisionAt: { entered: line.revision ?? 0 } }));
-				await draw(tend, await records.write(moved));
+		const lines: Line[] = [
+			...inbox.pending<TraversedLine>(TRAVERSED).map((request): Line => ({ kind: TRAVERSED, request })),
+			...inbox.pending<LeftLine>(LEFT).map((request): Line => ({ kind: LEFT, request })),
+			...inbox.pending<HandedLine>(HANDED).map((request): Line => ({ kind: HANDED, request })),
+		].sort((a, b) => a.request.openedAt.localeCompare(b.request.openedAt) || a.request.id.localeCompare(b.request.id));
+		const touched = new Set<string>();
+		for (const line of lines) {
+			const record = await records.read(line.request.input.owner);
+			if (record !== null) {
+				touched.add(record.owner);
+				const settled = settleLine(record, line);
+				if (settled !== null) await draw(tend, await records.write(settled));
 			}
-			inbox.settle(request.id, { result: {} });
-			inbox.forget(request.id);
-			settled += 1;
+			inbox.settle(line.request.id, { result: {} });
+			inbox.forget(line.request.id);
 		}
-		for (const request of inbox.pending<LeftLine>(LEFT)) {
-			const line = request.input;
-			const record = await records.read(line.owner);
-			if (record !== null && nodeOf(record, line.node) !== null) {
-				await draw(tend, await records.write(withNode(record, line.node, (node) => left(node, line.session, line.at, line.revision, line.outcome))));
-			}
-			inbox.settle(request.id, { result: {} });
-			inbox.forget(request.id);
-			settled += 1;
+		for (const record of await records.all()) {
+			const synced = syncDeliveries(record);
+			if (JSON.stringify(synced.handoffs) !== JSON.stringify(record.handoffs)) await records.write(synced);
 		}
-		return settled;
+		return lines.length;
+	};
+
+	const settleLine = (record: WorkflowRecord, line: Line): WorkflowRecord | null => {
+		if (line.kind === TRAVERSED) {
+			const input = line.request.input;
+			const from = nodeOf(record, input.from);
+			const to = nodeOf(record, input.to);
+			if (from === null || to === null) return null;
+			const walked = withEdge(record, from, to, "went", { session: input.session, at: input.at });
+			const moved = withNode(withNode(walked, from.id, (node) => left(node, input.session, input.at, input.revision, undefined)), to.id, (node) =>
+				entered(node, { session: input.session, ...input.restore, enteredAt: input.at, messageRevisionAt: { entered: input.revision ?? 0 } }));
+			return closeStay(moved, from.id, input.session, input.at, storedEntry(record.owner, input.handoff));
+		}
+		if (line.kind === LEFT) {
+			const input = line.request.input;
+			if (nodeOf(record, input.node) === null) return null;
+			const gone = withNode(record, input.node, (node) => left(node, input.session, input.at, input.revision, input.outcome));
+			return closeStay(gone, input.node, input.session, input.at, storedEntry(record.owner, input.handoff));
+		}
+		const input = line.request.input;
+		const to = nodeOf(record, input.to);
+		const stored = storeOf(record.owner).read(input.handoff);
+		if (to === null || nodeOf(record, input.from) === null || stored === null) return null;
+		return input.recipients.reduce((held, recipient, index) => {
+			const how: Delivered["how"] = to.occupants.includes(recipient) ? "mail" : "late";
+			return withHandoff(held, { ...ledgerEntry(stored, index === 0 ? stored.id : `${stored.id}-${index + 1}`), deliveredTo: { session: recipient, at: input.at, how } });
+		}, record);
 	};
 
 	/** `dismiss` of a rostered session standing in a node: home first (the owner rule), then the ordinary archive, so Workers' lifecycle hook fires. Null when the session stands in no node. */
@@ -534,8 +856,9 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 		const caller = callerOf(ctx.caller);
 		if (caller.kind === "agent" && (entry.role !== "background" || entry.supervisor !== caller.sessionId)) throw new Error("A Worker supervisor can dismiss only its own direct background child.");
 		const node = standingIn(record, sessionId)!;
+		const at = now();
 		await tend.sessions.move(sessionId, options.home);
-		await draw(tend, await records.update(record.owner, (held) => withNode(held, node.id, (current) => left(current, sessionId, now(), undefined, "dismissed"))));
+		await draw(tend, await records.update(record.owner, (held) => closeStay(withNode(held, node.id, (current) => left(current, sessionId, at, undefined, "dismissed")), node.id, sessionId, at, null)));
 		await tend.sessions.archive(sessionId);
 		return { slot: entry.slot, sessionId, role: entry.role };
 	};

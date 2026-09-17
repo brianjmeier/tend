@@ -18,8 +18,10 @@ describe("the workflows skill", () => {
 		const context = createWorkersContext(createWorkflowProfile());
 		for (const verb of ["define", "lock", "enter", "promote", "landPromotion", "delegate"]) expect(context.actions).toHaveProperty(verb);
 		for (const verb of ["next", "leave", "report"]) expect(context.actions).not.toHaveProperty(verb);
-		for (const phrase of ["`enter { node }` moves you in", "`lock {}`", "Everything you\n   send into a node is `background`", "`promote` is called from Workers", "A box's label is its node's\n   title", "call `landPromotion { askId }`"]) expect(workflowGuidance).toContain(phrase);
+		for (const phrase of ["`enter { node }` moves you in", "`lock {}`", "Everything you send\n   into a node is `background`", "`promote` is called from Workers", "A box's label is its node's\n   title", "call `landPromotion { askId }`", "`hand { to, handoff }`", "Never `report` an\n   artefact", "the task brief is not an artefact", "say in one sentence what changed"]) expect(workflowGuidance).toContain(phrase);
 		expect(Object.keys(context.machine.agent?.files ?? {})).toContain("brian-worker-workflows.md");
 		expect((context.actions!.delegate!.input as Record<string, unknown>)).toHaveProperty("node");
+		expect((context.actions!.delegate!.input as Record<string, unknown>)).toHaveProperty("handoff");
+		for (const field of ["edges", "name"]) expect(context.actions!.define!.input as Record<string, unknown>).toHaveProperty(field);
 	});
 });

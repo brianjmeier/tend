@@ -136,6 +136,16 @@ const delegateInput = (profile: WorkflowProfile) =>
 			optional: true,
 			description: "A node of your workflow to spawn the Worker straight into (background only): it is entered the moment its session lands. See the brian-worker-workflows skill.",
 		},
+		handoff: {
+			type: "object",
+			optional: true,
+			description: "With node: the artefact the edge into it declares — { name, text } for a text, { name, paths } for files (absolute paths); from Workers, { name } alone names the latest one you stored with leave. Refused when the edge declares none, or declares one and this is missing.",
+			properties: {
+				name: { type: "string" },
+				text: { type: "string", optional: true },
+				paths: { type: "array", optional: true, items: { type: "string" } },
+			},
+		},
 		refs: {
 			type: "array",
 			optional: true,
@@ -664,10 +674,10 @@ export const createWorkersContext = (
 					input: InferActionInput<ReturnType<typeof delegateInput>>,
 					ctx: ActionProps,
 				) => {
-					const sent = await workflows.delegating(tend, ctx, { role: input.role, ...opt("node", input.node) });
+					const sent = await workflows.delegating(tend, ctx, { role: input.role, goal: input.goal, ...opt("node", input.node), ...opt("workspace", workspaceChoice(input.workspace)), ...opt("handoff", input.handoff) });
 					return workerController.enqueue(tend, ctx, {
 						role: input.role,
-						goal: input.goal,
+						goal: sent.goal ?? input.goal,
 						origin: originOf(ctx.caller),
 						...opt("workspace", workspaceChoice(input.workspace)),
 						...opt("model", input.model),
@@ -676,6 +686,7 @@ export const createWorkersContext = (
 						...opt("link", input.link),
 						...opt("refs", input.refs),
 						...opt("node", sent.node),
+						...opt("handoff", sent.handoff),
 					});
 				},
 			},

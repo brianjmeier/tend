@@ -8,7 +8,9 @@
 // the strings: they are template literals.
 import type { MachineDeclaration } from "tend";
 
-/** What one node knows of another: enough for `next` to configure and answer. */
+import type { Artefact, EdgeHandoff, EdgeVia } from "./workflow-record";
+
+/** What one node knows of another: enough for `next` to configure and answer, and what it produces for a handoff's section. */
 export type NodeSibling = {
 	readonly contextId: string;
 	readonly title: string;
@@ -16,7 +18,11 @@ export type NodeSibling = {
 	readonly model?: string;
 	readonly thinkingLevel?: string;
 	readonly actions: readonly string[];
+	readonly produces?: readonly Artefact[];
 };
+
+/** An edge as the kit reads it: who traverses and what flows (v4 §1). */
+export type NodeEdge = { readonly from: string; readonly to: string; readonly via: EdgeVia; readonly handoff?: EdgeHandoff };
 
 /** `node.json`, as `define` writes it and the kit reads it. */
 export type NodeFile = {
@@ -30,15 +36,19 @@ export type NodeFile = {
 	readonly owner: string;
 	readonly home: string;
 	readonly siblings: Readonly<Record<string, NodeSibling>>;
-	/** Workers' request inbox directory, where `traversed` and `left` lines land. */
+	/** Every edge of the workflow, so `next`, `leave` and `hand` know what an edge declares. */
+	readonly edges: readonly NodeEdge[];
+	/** Workers' request inbox directory, where `traversed`, `left` and `handed` lines land. */
 	readonly inbox: string;
-	/** The owner's workflow record, read for what `leave` restores. */
+	/** The owner's workflow record, read for what `leave` restores and who stands where. */
 	readonly record: string;
+	/** `workflows/<owner>/handoffs`: where the kit stores an artefact before it moves (R3.1). */
+	readonly handoffs: string;
 	/** False once promoted: no `next`, no `leave`, no owner to report to. */
 	readonly owned: boolean;
 };
 
-export const KIT_VERBS: readonly string[] = ["next", "leave", "report"];
+export const KIT_VERBS: readonly string[] = ["next", "leave", "report", "hand"];
 
 /** The inbox line the kit writes when a session moves to a sibling. */
 export type TraversedLine = {
@@ -49,6 +59,8 @@ export type TraversedLine = {
 	readonly at: string;
 	readonly restore: { readonly model?: string; readonly thinkingLevel?: string };
 	readonly revision?: number;
+	/** The stored handoff that rode along, by id. */
+	readonly handoff?: string;
 };
 
 /** The inbox line the kit writes when a session goes home. */
@@ -59,25 +71,53 @@ export type LeftLine = {
 	readonly outcome?: string;
 	readonly at: string;
 	readonly revision?: number;
+	/** An artefact stored on the way out, for a spawn the Worker names from home. */
+	readonly handoff?: string;
+};
+
+/** The inbox line the kit writes when `hand` mailed an artefact to a sibling's occupants. */
+export type HandedLine = {
+	readonly owner: string;
+	readonly from: string;
+	readonly to: string;
+	readonly session: string;
+	readonly handoff: string;
+	readonly recipients: readonly string[];
+	readonly at: string;
 };
 
 export const TRAVERSED = "traversed";
 export const LEFT = "left";
+export const HANDED = "handed";
 
 /** The tree's `lib/workflow-node.ts`. */
-export const WORKFLOW_NODE_KIT_SOURCE = `import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+export const WORKFLOW_NODE_KIT_SOURCE = `import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { defineContext, type ActionProps, type ActionSection, type MachineDeclaration, type Tend } from "tend";
 
-export type NodeSibling = { contextId: string; title: string; prompt: string; model?: string; thinkingLevel?: string; actions: string[] };
+export type Artefact = { name: string; kind: "text" | "file" | "files"; description: string };
+export type NodeSibling = { contextId: string; title: string; prompt: string; model?: string; thinkingLevel?: string; actions: string[]; produces?: Artefact[] };
+export type EdgeHandoff = { name: string; inject: "prompt" | "mail" | "workspace"; path?: string };
+export type NodeEdge = { from: string; to: string; via: "move" | "spawn" | "send"; handoff?: EdgeHandoff };
 export type NodeFile = {
 	id: string; contextId: string; title: string; prompt: string; model?: string; thinkingLevel?: string;
-	owner: string; home: string; siblings: Record<string, NodeSibling>; inbox: string; record: string; owned: boolean;
+	owner: string; home: string; siblings: Record<string, NodeSibling>; edges: NodeEdge[]; inbox: string; record: string; handoffs: string; owned: boolean;
 };
 type Wear = { model?: string; thinkingLevel?: string };
 type Handle = Tend<unknown, unknown>;
+type Given = { name: string; text?: string; paths?: string[] };
+type Delivered = { session: string; at: string; how: string };
+type Stored = {
+	id: string; edge: { from: string; to: string }; name: string; kind: Artefact["kind"]; description: string; inject: EdgeHandoff["inject"]; path?: string;
+	producedBy: string; at: string; body?: string; paths?: string[]; target?: string; deliveredTo?: Delivered;
+};
 
-const KIT_VERBS = ["next", "leave", "report"];
+const KIT_VERBS = ["next", "leave", "report", "hand"];
+const TEXT_CHARS = 8000;
+const FILES = 32;
+const BYTES = 1024 * 1024;
+const PER_EDGE = 8;
+let sequence = 0;
 
 const routeOf = (route: string): { provider: string; modelId: string } => {
 	const slash = route.indexOf("/");
@@ -100,18 +140,21 @@ const revisionOf = (ctx: ActionProps, id: string): number | undefined => ctx.ses
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** What the stay began with, read off the owner's record; nothing when the record cannot say. */
-const restoreOf = (node: NodeFile, session: string): Wear => {
+const recordNodes = (node: NodeFile): Record<string, unknown>[] => {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(readFileSync(node.record, "utf8"));
 	} catch {
-		return {};
+		return [];
 	}
 	const workflow = isRecord(parsed) && isRecord(parsed.workflow) ? parsed.workflow : null;
-	const nodes = workflow !== null && Array.isArray(workflow.nodes) ? workflow.nodes : [];
-	const here = nodes.find((candidate) => isRecord(candidate) && candidate.id === node.id);
-	const passed = isRecord(here) && Array.isArray(here.passed) ? here.passed : [];
+	return workflow !== null && Array.isArray(workflow.nodes) ? workflow.nodes.filter(isRecord) : [];
+};
+
+/** What the stay began with, read off the owner's record; nothing when the record cannot say. */
+const restoreOf = (node: NodeFile, session: string): Wear => {
+	const here = recordNodes(node).find((candidate) => candidate.id === node.id);
+	const passed = here !== undefined && Array.isArray(here.passed) ? here.passed : [];
 	const stay = [...passed].reverse().find((entry) => isRecord(entry) && entry.session === session && entry.leftAt === undefined);
 	if (!isRecord(stay)) return {};
 	return {
@@ -120,8 +163,14 @@ const restoreOf = (node: NodeFile, session: string): Wear => {
 	};
 };
 
+/** Who stands in a sibling, as the owner's record has it. */
+const occupantsOf = (node: NodeFile, sibling: string): string[] => {
+	const there = recordNodes(node).find((candidate) => candidate.id === sibling);
+	return there !== undefined && Array.isArray(there.occupants) ? there.occupants.filter((id): id is string => typeof id === "string") : [];
+};
+
 /** One line in Workers' inbox (lib/requests' file shape), written whole then renamed into place. */
-const mail = (node: NodeFile, kind: "traversed" | "left", input: unknown): string => {
+const mail = (node: NodeFile, kind: "traversed" | "left" | "handed", input: unknown): string => {
 	mkdirSync(node.inbox, { recursive: true });
 	const id = node.contextId + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 	const line = { id, kind, from: node.contextId, to: node.home, input, openedAt: new Date().toISOString(), outcome: { state: "pending" } };
@@ -135,45 +184,171 @@ const catalogueOf = (sibling: NodeSibling): string[] => [...KIT_VERBS, ...siblin
 
 const siblingsOf = (node: NodeFile): string[] => Object.keys(node.siblings).filter((id) => id !== node.id);
 
+const siblingOf = (node: NodeFile, id: string): NodeSibling => {
+	const sibling = node.siblings[id];
+	if (sibling === undefined || id === node.id) throw new Error('No sibling node "' + id + '" here; the nodes are ' + siblingsOf(node).join(", ") + ".");
+	return sibling;
+};
+
+/* ————— the handoff: stored under the owner's handoffs directory BEFORE any move (R3.1) ————— */
+
+const edgeTo = (node: NodeFile, to: string): NodeEdge | undefined => node.edges.find((edge) => edge.from === node.id && edge.to === to);
+
+const producedHere = (node: NodeFile, name: string): Artefact => {
+	const artefact = (node.siblings[node.id]?.produces ?? []).find((candidate) => candidate.name === name);
+	if (artefact === undefined) throw new Error('node ' + node.id + ' does not produce "' + name + '"; define it under produces first.');
+	return artefact;
+};
+
+/** The edge's declaration against what was given: what flows, or nothing; a mismatch either way is refused (v4 §1). */
+const carriedOf = (node: NodeFile, to: string, given: Given | undefined): { artefact: Artefact; handoff: EdgeHandoff } | null => {
+	const declared = edgeTo(node, to)?.handoff;
+	if (declared === undefined) {
+		if (given !== undefined) throw new Error('edge ' + node.id + ' → ' + to + ' declares no handoff "' + given.name + '"; it hands over nothing — define the edge with a handoff first.');
+		return null;
+	}
+	if (given === undefined) throw new Error('edge ' + node.id + ' → ' + to + ' hands over "' + declared.name + '"; pass handoff: { name: "' + declared.name + '", text } (or paths for a file).');
+	if (given.name !== declared.name) throw new Error('edge ' + node.id + ' → ' + to + ' declares no handoff "' + given.name + '"; it hands over "' + declared.name + '".');
+	return { artefact: producedHere(node, declared.name), handoff: declared };
+};
+
+const checkGiven = (given: Given, artefact: Artefact): { body?: string; files?: string[] } => {
+	const text = given.text?.trim();
+	const paths = given.paths ?? [];
+	if (artefact.kind === "text") {
+		if (text === undefined || text === "") throw new Error('handoff "' + artefact.name + '" is a text: pass text.');
+		if (paths.length > 0) throw new Error('handoff "' + artefact.name + '" is a text, not files: drop paths.');
+		if (text.length > TEXT_CHARS) throw new Error('handoff "' + artefact.name + '" is ' + text.length + ' characters; a text hands over at most ' + TEXT_CHARS + '. Write the rest to a file and hand that over as files.');
+		return { body: text };
+	}
+	if (paths.length === 0) throw new Error('handoff "' + artefact.name + '" is ' + (artefact.kind === "file" ? "a file" : "files") + ': pass paths.');
+	if (artefact.kind === "file" && paths.length !== 1) throw new Error('handoff "' + artefact.name + '" is one file; ' + paths.length + ' paths were given.');
+	if (paths.length > FILES) throw new Error('handoff "' + artefact.name + '" names ' + paths.length + ' paths; at most ' + FILES + ' flow.');
+	const names = new Set<string>();
+	let bytes = 0;
+	for (const path of paths) {
+		if (!path.startsWith("/")) throw new Error('handoff path "' + path + '" is not absolute.');
+		if (!existsSync(path) || !statSync(path).isFile()) throw new Error('handoff path "' + path + '" is not a file.');
+		const name = basename(path);
+		if (names.has(name)) throw new Error('two handoff files are named "' + name + '"; hand them over under distinct names.');
+		names.add(name);
+		bytes += statSync(path).size;
+	}
+	if (bytes > BYTES) throw new Error('handoff "' + artefact.name + '" is ' + bytes + ' bytes; at most ' + BYTES + ' flow. Hand over a path instead.');
+	return { files: paths };
+};
+
+const storedFile = (node: NodeFile, id: string): string => join(node.handoffs, id, "handoff.json");
+
+const readStored = (node: NodeFile, id: string): Stored | null => (existsSync(storedFile(node, id)) ? (JSON.parse(readFileSync(storedFile(node, id), "utf8")) as Stored) : null);
+
+const allStored = (node: NodeFile): Stored[] =>
+	(existsSync(node.handoffs) ? readdirSync(node.handoffs) : [])
+		.flatMap((id) => { const stored = readStored(node, id); return stored === null ? [] : [stored]; })
+		.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+
+const saveStored = (node: NodeFile, stored: Stored): Stored => {
+	mkdirSync(join(node.handoffs, stored.id), { recursive: true });
+	const temporary = storedFile(node, stored.id) + ".tmp-" + process.pid;
+	writeFileSync(temporary, JSON.stringify(stored, null, "\\t") + "\\n");
+	renameSync(temporary, storedFile(node, stored.id));
+	return stored;
+};
+
+type StoreInput = { to: string; artefact: Artefact; handoff: EdgeHandoff; given: Given; producedBy: string; at: string; target?: string; deliveredTo?: Delivered };
+
+/** Checked, copied, written whole; the edge keeps its last eight. */
+const store = (node: NodeFile, input: StoreInput): Stored => {
+	const checked = checkGiven(input.given, input.artefact);
+	const id = "hd-" + Date.parse(input.at).toString(36) + "-" + (sequence += 1).toString(36).padStart(4, "0") + "-" + Math.random().toString(36).slice(2, 8);
+	const directory = join(node.handoffs, id);
+	mkdirSync(directory, { recursive: true });
+	if (checked.body !== undefined) writeFileSync(join(directory, "body.txt"), checked.body);
+	for (const path of checked.files ?? []) {
+		mkdirSync(join(directory, "files"), { recursive: true });
+		copyFileSync(path, join(directory, "files", basename(path)));
+	}
+	const stored = saveStored(node, {
+		id, edge: { from: node.id, to: input.to }, name: input.artefact.name, kind: input.artefact.kind, description: input.artefact.description,
+		inject: input.handoff.inject, ...(input.handoff.path === undefined ? {} : { path: input.handoff.path }), producedBy: input.producedBy, at: input.at,
+		...(checked.body === undefined ? {} : { body: checked.body }), ...(checked.files === undefined ? {} : { paths: checked.files.map((path) => basename(path)) }),
+		...(input.target === undefined ? {} : { target: input.target }), ...(input.deliveredTo === undefined ? {} : { deliveredTo: input.deliveredTo }),
+	});
+	const standing = allStored(node).filter((candidate) => candidate.edge.from === node.id && candidate.edge.to === input.to);
+	for (const old of standing.slice(0, Math.max(0, standing.length - PER_EDGE))) rmSync(join(node.handoffs, old.id), { recursive: true, force: true });
+	return stored;
+};
+
+const deliver = (node: NodeFile, id: string, deliveredTo: Delivered): void => {
+	const stored = readStored(node, id);
+	if (stored !== null && stored.deliveredTo === undefined) saveStored(node, { ...stored, deliveredTo });
+};
+
+/** The section a prompt or a mail carries (R3.2): fenced, the description first; files name where their copies stand. */
+const sectionOf = (node: NodeFile, stored: Stored): string => {
+	const body = stored.body !== undefined ? stored.body : "Files: " + (stored.paths ?? []).join(", ") + ", written at " + join(node.handoffs, stored.id, "files");
+	return '<handoff name="' + stored.name + '" from="' + stored.edge.from + '">\\n' + stored.description + "\\n" + body + "\\n</handoff>";
+};
+
+/** Mail addressed to this session that arrival still owes: a move's handoff injected as mail. */
+const owedMail = (node: NodeFile, session: string): Stored[] =>
+	allStored(node).filter((stored) => stored.target === session && stored.edge.to === node.id && stored.inject === "mail" && stored.deliveredTo === undefined);
+
+const handoffInput = { type: "object", optional: true, description: "What this edge hands over, when it declares a handoff: { name, text } for a text, { name, paths } for a file or files (absolute paths).", properties: { name: { type: "string" }, text: { type: "string", optional: true }, paths: { type: "array", optional: true, items: { type: "string" } } } } as const;
+
 export const defineNode = (node: NodeFile, machine: MachineDeclaration, actions: Record<string, ActionSection<unknown, unknown>> = {}) => {
 	const next: ActionSection<unknown, unknown> = {
-		description: "Move yourself to a sibling node of this workflow, keeping this conversation. Configures your model and thinking to the node's and answers its prompt, model, thinking and the verbs you hold there — act on that, do not wait for mail. Workers hears of the move and draws it.",
+		description: "Move yourself to a sibling node of this workflow, keeping this conversation. Configures your model and thinking to the node's and answers its prompt — with the handoff's section when the edge injects into the prompt — model, thinking and the verbs you hold there: act on that, do not wait for mail. An edge that declares a handoff needs one; one that declares none takes none. Workers hears of the move and draws it.",
 		access: "context",
-		input: { node: { type: "string", description: "The sibling node's id, as define named it." } },
-		run: async (tend: Handle, input: { node: string }, ctx: ActionProps) => {
+		input: { node: { type: "string", description: "The sibling node's id, as define named it." }, handoff: handoffInput },
+		run: async (tend: Handle, input: { node: string; handoff?: Given }, ctx: ActionProps) => {
 			const session = callerOf(ctx);
-			const target = node.siblings[input.node];
-			if (target === undefined || input.node === node.id) throw new Error('No sibling node "' + input.node + '" here; the nodes are ' + siblingsOf(node).join(", ") + ".");
+			const target = siblingOf(node, input.node);
+			const carried = carriedOf(node, input.node, input.handoff);
 			const restore = restoreOf(node, session);
 			const revision = revisionOf(ctx, session);
+			const at = new Date().toISOString();
+			const stored = carried === null ? null : store(node, {
+				to: input.node, artefact: carried.artefact, handoff: carried.handoff, given: input.handoff!, producedBy: session, at, target: session,
+				...(carried.handoff.inject === "mail" ? {} : { deliveredTo: { session, at, how: carried.handoff.inject } }),
+			});
 			await wear(tend, session, { model: target.model ?? restore.model, thinkingLevel: target.thinkingLevel ?? restore.thinkingLevel });
 			try {
 				await tend.sessions.move(session, target.contextId);
 			} catch (error) {
 				await wear(tend, session, { model: node.model ?? restore.model, thinkingLevel: node.thinkingLevel ?? restore.thinkingLevel }).catch(() => undefined);
+				if (stored !== null) rmSync(join(node.handoffs, stored.id), { recursive: true, force: true });
 				throw error;
 			}
-			mail(node, "traversed", { owner: node.owner, from: node.id, to: input.node, session, at: new Date().toISOString(), restore, ...(revision === undefined ? {} : { revision }) });
-			return { node: input.node, title: target.title, prompt: target.prompt, model: target.model ?? restore.model ?? null, thinkingLevel: target.thinkingLevel ?? restore.thinkingLevel ?? null, catalogue: catalogueOf(target) };
+			mail(node, "traversed", { owner: node.owner, from: node.id, to: input.node, session, at, restore, ...(revision === undefined ? {} : { revision }), ...(stored === null ? {} : { handoff: stored.id }) });
+			const prompt = stored === null || stored.inject === "mail" ? target.prompt : target.prompt + "\\n\\n" + sectionOf(node, stored);
+			return { node: input.node, title: target.title, prompt, model: target.model ?? restore.model ?? null, thinkingLevel: target.thinkingLevel ?? restore.thinkingLevel ?? null, catalogue: catalogueOf(target), ...(stored === null ? {} : { handoff: stored.id }) };
 		},
 	};
 	const leave: ActionSection<unknown, unknown> = {
-		description: "Go home to Workers with the model and thinking you entered the workflow with, saying in a word or two how this node went (an outcome starting with 'failed' marks the node so). Your Workers verbs return with you.",
+		description: "Go home to Workers with the model and thinking you entered the workflow with, saying in a word or two how this node went (an outcome starting with 'failed' marks the node so). A handoff given here is stored without traversing: from Workers, delegate { node, handoff: { name } } sends a sub-worker in with it. Your Workers verbs return with you.",
 		access: "context",
-		input: { outcome: { type: "string", optional: true, description: "One line: what this node produced, or why it failed." } },
-		run: async (tend: Handle, input: { outcome?: string }, ctx: ActionProps) => {
+		input: { outcome: { type: "string", optional: true, description: "One line: what this node produced, or why it failed." }, handoff: handoffInput },
+		run: async (tend: Handle, input: { outcome?: string; handoff?: Given }, ctx: ActionProps) => {
 			const session = callerOf(ctx);
+			const at = new Date().toISOString();
+			let stored: Stored | null = null;
+			if (input.handoff !== undefined) {
+				const edge = node.edges.find((candidate) => candidate.from === node.id && candidate.handoff?.name === input.handoff!.name);
+				if (edge === undefined) throw new Error('no edge from ' + node.id + ' hands over "' + input.handoff.name + '"; its edges declare ' + (node.edges.filter((candidate) => candidate.from === node.id && candidate.handoff !== undefined).map((candidate) => '"' + candidate.handoff!.name + '" → ' + candidate.to).join(', ') || 'nothing') + '.');
+				stored = store(node, { to: edge.to, artefact: producedHere(node, input.handoff.name), handoff: edge.handoff!, given: input.handoff, producedBy: session, at });
+			}
 			const restore = restoreOf(node, session);
 			const revision = revisionOf(ctx, session);
 			await wear(tend, session, restore);
 			await tend.sessions.move(session, node.home);
 			const outcome = input.outcome?.trim();
-			mail(node, "left", { owner: node.owner, node: node.id, session, at: new Date().toISOString(), ...(outcome === undefined || outcome === "" ? {} : { outcome: outcome.slice(0, 200) }), ...(revision === undefined ? {} : { revision }) });
-			return { home: node.home, restored: { model: restore.model ?? null, thinkingLevel: restore.thinkingLevel ?? null } };
+			mail(node, "left", { owner: node.owner, node: node.id, session, at, ...(outcome === undefined || outcome === "" ? {} : { outcome: outcome.slice(0, 200) }), ...(revision === undefined ? {} : { revision }), ...(stored === null ? {} : { handoff: stored.id }) });
+			return { home: node.home, restored: { model: restore.model ?? null, thinkingLevel: restore.thinkingLevel ?? null }, ...(stored === null ? {} : { handoff: stored.id }) };
 		},
 	};
 	const report: ActionSection<unknown, unknown> = {
-		description: "One sentence to the Worker that owns this workflow, delivered as mail.",
+		description: "One sentence to the Worker that owns this workflow, delivered as mail. Never an artefact: hand gives a sibling's occupant what the edge declared.",
 		access: "context",
 		input: { summary: { type: "string", description: "What happened here, in one sentence." } },
 		run: async (tend: Handle, input: { summary: string }, ctx: ActionProps) => {
@@ -182,6 +357,24 @@ export const defineNode = (node: NodeFile, machine: MachineDeclaration, actions:
 			if (summary === "") throw new Error("Say what happened, in a sentence.");
 			await tend.sessions.send({ id: node.owner, body: "[workflow " + node.id + "] " + session + ": " + summary.slice(0, 2000) });
 			return { reported: true };
+		},
+	};
+	const hand: ActionSection<unknown, unknown> = {
+		description: "Give the artefact this edge declares to every session standing in a sibling node, as mail headed [handoff <name> · <from> → <to>], staying where you are (the edge's via is send). Refused when nobody stands there.",
+		access: "context",
+		input: { to: { type: "string", description: "The sibling node whose occupants receive it." }, handoff: { ...handoffInput, optional: false } },
+		run: async (tend: Handle, input: { to: string; handoff: Given }, ctx: ActionProps) => {
+			const session = callerOf(ctx);
+			siblingOf(node, input.to);
+			const carried = carriedOf(node, input.to, input.handoff)!;
+			const recipients = occupantsOf(node, input.to);
+			if (recipients.length === 0) throw new Error("hand needs a standing session in " + input.to + " — enter one or delegate into it first, or redefine the edge as spawn.");
+			const at = new Date().toISOString();
+			const stored = store(node, { to: input.to, artefact: carried.artefact, handoff: carried.handoff, given: input.handoff, producedBy: session, at, deliveredTo: { session: recipients[0]!, at, how: "mail" } });
+			const body = "[handoff " + stored.name + " · " + node.id + " → " + input.to + "]\\n" + sectionOf(node, stored);
+			for (const recipient of recipients) await tend.sessions.send({ id: recipient, body });
+			mail(node, "handed", { owner: node.owner, from: node.id, to: input.to, session, handoff: stored.id, recipients, at });
+			return { handed: stored.id, to: input.to, recipients };
 		},
 	};
 	return defineContext<unknown, unknown>({
@@ -193,9 +386,13 @@ export const defineNode = (node: NodeFile, machine: MachineDeclaration, actions:
 			run: async (tend: Handle, session: { id: string }) => {
 				await wear(tend, session.id, { model: node.model, thinkingLevel: node.thinkingLevel });
 				await tend.sessions.send({ id: session.id, body: node.prompt });
+				for (const owed of owedMail(node, session.id)) {
+					await tend.sessions.send({ id: session.id, body: sectionOf(node, owed) });
+					deliver(node, owed.id, { session: session.id, at: new Date().toISOString(), how: "mail" });
+				}
 			},
 		},
-		actions: { ...actions, ...(node.owned ? { next, leave, report } : {}) },
+		actions: { ...actions, ...(node.owned ? { next, leave, report, hand } : {}) },
 	});
 };
 `;

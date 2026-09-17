@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { local, type ActionProps, type BoardOp, type ContextLoadInput, type ContextLoadReceipt, type Tend } from "tend";
@@ -13,7 +13,8 @@ import { requests } from "./requests";
 import { createWorkerDelegation } from "./worker-delegation";
 import type { RosterEntry } from "./worker-roster";
 import { workflowActions } from "./workflow-actions";
-import { arrowShapeId, type BoardShape } from "./workflow-board";
+import { arrowShapeId, captionShapeId, frameShapeId, ownerShapeId, type BoardShape } from "./workflow-board";
+import { handoffStore } from "./workflow-handoff";
 import { nodeContextId, workflowRecords } from "./workflow-record";
 
 const temps: string[] = [];
@@ -49,6 +50,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 			spawn: async (input: unknown) => { calls.push({ verb: "spawn", input }); return { id: "sess-landed" }; },
 			draw: async () => {},
 			move: async (id: string, contextId: string) => { calls.push({ verb: "move", input: { id, contextId } }); },
+			send: async (input: unknown) => { calls.push({ verb: "send", input }); },
 			archive: async (id: string) => { calls.push({ verb: "archive", input: { id } }); },
 			transcript: async () => ({ items: [], model: { provider: "anthropic", id: "claude-opus-5", name: "Opus 5" }, thinkingLevel: "medium", revision: 3 }),
 		},
@@ -84,7 +86,7 @@ const fixture = (shapes: BoardShape[], entries: RosterEntry[] = [subWorker()]) =
 	return { ...faked, records, asks, actions, restarted, inbox, state };
 };
 
-const twoStages = (): BoardShape[] => [box("b1", "Research"), box("b2", "Build"), box("b3", undefined), arrow("a1", "b1", "b2"), arrow("a2", "b2", "b1"), { id: "t1", kind: "text", x: 0, y: 0, text: "Plan" }];
+const twoStages = (): BoardShape[] => [box("b1", "Research"), box("b2", "Build", { x: 200 }), box("b3", undefined), arrow("a1", "b1", "b2"), { id: "t1", kind: "text", x: 0, y: 0, text: "Plan" }];
 const defined = (over: Partial<{ research: object; build: object }> = {}) => ({
 	board: "plan",
 	nodes: [
@@ -102,30 +104,39 @@ test("define writes one tree per box that passes the draft fence, titles from th
 	await expect(f.actions.define.run(f.tend, { board: "plan", nodes: [{ id: "a", shape: "t1", prompt: "x" }] } as never, home(OWNER))).rejects.toThrow("is not a box");
 	await expect(f.actions.define.run(f.tend, { board: "plan", nodes: [{ id: "a", shape: "b1", prompt: "x" }, { id: "b", shape: "b1", prompt: "y" }] } as never, home(OWNER))).rejects.toThrow("named by two nodes");
 
-	const first = (await f.actions.define.run(f.tend, defined() as never, home(OWNER))) as { nodes: { id: string; title: string; contextId: string; running: boolean; written: boolean }[]; edges: unknown[]; next: string };
+	const first = (await f.actions.define.run(f.tend, defined() as never, home(OWNER))) as { nodes: { id: string; title: string; contextId: string; running: boolean; written: boolean; produces: string[]; consumes: string[] }[]; edges: unknown[]; warnings: string[]; next: string };
 	expect(first.nodes).toEqual([
-		{ id: "research", title: "Research", contextId: nodeContextId(OWNER, "research"), running: false, written: true },
-		{ id: "build", title: "Build", contextId: nodeContextId(OWNER, "build"), running: false, written: true },
+		{ id: "research", title: "Research", contextId: nodeContextId(OWNER, "research"), running: false, written: true, produces: [], consumes: [] },
+		{ id: "build", title: "Build", contextId: nodeContextId(OWNER, "build"), running: false, written: true, produces: [], consumes: [] },
 	]);
-	expect(first.edges).toEqual([{ from: "research", to: "build" }, { from: "build", to: "research" }]);
+	expect(first.edges).toEqual([{ from: "research", to: "build", via: "move" }]);
+	expect(first.warnings).toEqual([]);
 	expect(first.next).toContain("lock {}");
 	const record = (await f.records.read(OWNER))!;
 	expect(record.board).toBe("plan");
+	expect(record.name).toBeUndefined();
 	expect(record.nodes[0]).toMatchObject({ title: "Research", shape: "b1", model: "litellm/openai/us/gpt-5.6-sol", thinkingLevel: "high", activated: null, occupants: [], passed: [] });
-	expect(record.edges).toEqual([
-		{ from: "research", to: "build", shape: "a1", drawn: "board", taken: [] },
-		{ from: "build", to: "research", shape: "a2", drawn: "board", taken: [] },
-	]);
+	expect(record.edges).toEqual([{ from: "research", to: "build", shape: "a1", drawn: "board", taken: [] }]);
 	for (const node of record.nodes) {
 		const draft = await readDraft(node.directory);
 		expect(draft.sourceDigest).toBe(node.digest);
 		expect(draft.manifest.files.map((file) => file.path)).toEqual(["lib/node-machine.ts", "lib/workflow-node.ts", "node.json", "tend.context.ts", "tend.view.tsx"]);
 		const nodeFile = JSON.parse(readFileSync(join(node.directory, "node.json"), "utf8"));
-		expect(nodeFile).toMatchObject({ id: node.id, contextId: node.contextId, title: node.title, owner: OWNER, home: "workers", owned: true, inbox: join(f.state, "tend", "requests", "workers"), record: f.records.path(OWNER) });
+		expect(nodeFile).toMatchObject({ id: node.id, contextId: node.contextId, title: node.title, owner: OWNER, home: "workers", owned: true, inbox: join(f.state, "tend", "requests", "workers"), record: f.records.path(OWNER), handoffs: f.records.handoffs(OWNER) });
 		expect(Object.keys(nodeFile.siblings)).toEqual(["research", "build"]);
+		expect(nodeFile.edges).toEqual([{ from: "research", to: "build", via: "move" }]);
 	}
-	expect(f.patches).toEqual([[{ op: "set", id: "b1", fields: { color: "muted" } }, { op: "set", id: "b2", fields: { color: "muted" } }]]);
+	/* The nodes muted, then the unit's own shapes: the frame behind everything with its caption, the owner card linked to the owner at home (v4 §3). */
+	expect(f.patches).toEqual([[
+		{ op: "set", id: "b1", fields: { color: "muted" } },
+		{ op: "set", id: "b2", fields: { color: "muted" } },
+		{ op: "add", at: 0, shape: { id: frameShapeId(record), kind: "rect", x: -28, y: -28, w: 376, h: 104, color: "muted" } },
+		{ op: "add", at: 1, shape: { id: captionShapeId(record), kind: "text", x: -16, y: -22, text: "workflow", color: "muted", size: "s" } },
+		{ op: "add", shape: { id: ownerShapeId(record), kind: "rect", x: -28, y: 100, w: 168, h: 56, text: "owner", color: "muted" } },
+		{ op: "link", id: ownerShapeId(record), session: OWNER },
+	]]);
 	expect(f.shapes.find((shape) => shape.id === "b1")).toMatchObject({ text: "Research", color: "muted" });
+	expect(await f.records.read(OWNER)).toMatchObject({ frame: { shape: frameShapeId(record) }, ownerCard: { shape: ownerShapeId(record) } });
 
 	/* The same definition again writes nothing and draws nothing. */
 	const again = (await f.actions.define.run(f.tend, defined() as never, home(OWNER))) as { nodes: { written: boolean }[] };
@@ -205,7 +216,7 @@ test("enter records what the session wore and its revision, wears the node's mod
 	const answered = await f.actions.enter.run(f.tend, { node: "research" } as never, home(OWNER, SUB));
 	expect(answered).toEqual({
 		node: "research", title: "Research", contextId: nodeContextId(OWNER, "research"), prompt: "Read the code and name the seams.",
-		model: "litellm/openai/us/gpt-5.6-sol", thinkingLevel: "high", catalogue: ["next", "leave", "report", "delegate", "requestTunnel", "releaseTunnel"],
+		model: "litellm/openai/us/gpt-5.6-sol", thinkingLevel: "high", catalogue: ["next", "leave", "report", "hand", "delegate", "requestTunnel", "releaseTunnel"],
 	});
 	expect(f.calls).toEqual([
 		{ verb: "configure", input: { id: OWNER, model: { provider: "litellm", modelId: "openai/us/gpt-5.6-sol" } } },
@@ -215,7 +226,8 @@ test("enter records what the session wore and its revision, wears the node's mod
 	const research = (await f.records.read(OWNER))!.nodes[0]!;
 	expect(research.occupants).toEqual([OWNER]);
 	expect(research.passed).toEqual([{ session: OWNER, model: "anthropic/claude-opus-5", thinkingLevel: "medium", enteredAt: "2026-09-17T10:00:00.000Z", messageRevisionAt: { entered: 5 } }]);
-	expect(f.patches).toEqual([[{ op: "set", id: "b1", fields: { color: "accent" } }, { op: "link", id: "b1", session: OWNER }]]);
+	/* The owner stands in a node: the box carries its link, the owner card lets go (a session links at most one shape). */
+	expect(f.patches).toEqual([[{ op: "set", id: "b1", fields: { color: "accent" } }, { op: "link", id: "b1", session: OWNER }, { op: "unlink", id: ownerShapeId({ owner: OWNER }) }]]);
 
 	await expect(f.actions.enter.run(f.tend, { node: "build" } as never, { ...home(SUB), caller: { kind: "agent", sessionId: OWNER } })).rejects.toThrow("not in Workers; leave your node first");
 	await expect(f.actions.enter.run(f.tend, { node: "build", session: "sess-stranger" } as never, home(OWNER, SUB))).rejects.toThrow("enter moves you, or a background sub-worker you delegated");
@@ -271,7 +283,7 @@ test("the inbox's traversed and left lines: passed closes and opens with the res
 	await f.actions.settleInbox(f.tend, f.inbox);
 	record = (await f.records.read(OWNER))!;
 	const drawn = arrowShapeId(record, "build", "review");
-	expect(record.edges[2]).toEqual({ from: "build", to: "review", shape: drawn, drawn: "workers", text: "went", taken: [{ session: OWNER, at: "2026-09-17T10:06:00.000Z" }] });
+	expect(record.edges[1]).toEqual({ from: "build", to: "review", shape: drawn, drawn: "workers", text: "went", taken: [{ session: OWNER, at: "2026-09-17T10:06:00.000Z" }] });
 	expect(f.patches[0]).toContainEqual({ op: "add", shape: { id: drawn, kind: "arrow", from: "b2", to: "b5", route: "auto", text: "went", color: "amber" } });
 	line("traversed", { owner: OWNER, from: "review", to: "build", session: OWNER, at: "t", restore: {} }, "line-3");
 	line("traversed", { owner: OWNER, from: "build", to: "review", session: OWNER, at: "t2", restore: {} }, "line-4");
@@ -279,7 +291,7 @@ test("the inbox's traversed and left lines: passed closes and opens with the res
 	record = (await f.records.read(OWNER))!;
 	expect(record.edges.filter((edge) => edge.from === "build" && edge.to === "review")).toHaveLength(1);
 	expect(record.edges.find((edge) => edge.from === "build" && edge.to === "review")!.taken).toHaveLength(2);
-	expect(f.shapes.filter((shape) => shape.kind === "arrow")).toHaveLength(4);
+	expect(f.shapes.filter((shape) => shape.kind === "arrow")).toHaveLength(3);
 	f.patches.splice(0);
 
 	line("left", { owner: OWNER, node: "review", session: OWNER, outcome: "failed: tests red", at: "2026-09-17T10:09:00.000Z", revision: 11 }, "line-5");
@@ -288,7 +300,8 @@ test("the inbox's traversed and left lines: passed closes and opens with the res
 	record = (await f.records.read(OWNER))!;
 	expect(record.nodes[2]!.occupants).toEqual([]);
 	expect(record.nodes[2]!.passed.at(-1)).toMatchObject({ leftAt: "2026-09-17T10:09:00.000Z", outcome: "failed: tests red", messageRevisionAt: { left: 11 } });
-	expect(f.patches).toEqual([[{ op: "set", id: "b5", fields: { color: "brick" } }, { op: "unlink", id: "b5" }]]);
+	/* Home again, the owner card takes the link back. */
+	expect(f.patches).toEqual([[{ op: "set", id: "b5", fields: { color: "brick" } }, { op: "unlink", id: "b5" }, { op: "link", id: ownerShapeId(record), session: OWNER }]]);
 	expect(f.shapes.find((shape) => shape.id === "b2")).toMatchObject({ color: "green" });
 	expect(f.shapes.find((shape) => shape.id === "b1")).toMatchObject({ text: "Research", x: 0, w: 120 });
 });
@@ -375,13 +388,13 @@ test("delegate into a node refuses frontline, needs a running node, and from ins
 	await f.actions.define.run(f.tend, defined() as never, home(OWNER, SUB));
 	await f.actions.lock.run(f.tend, {} as never, home(OWNER, SUB));
 	expect(await f.actions.delegating(f.tend, home(OWNER), { role: "background", node: "build" })).toEqual({ node: "build" });
-	expect((await f.records.read(OWNER))!.edges).toHaveLength(2);
+	expect((await f.records.read(OWNER))!.edges).toHaveLength(1);
 
 	/* The owner stands in research and delegates into build: the pair has a board arrow, so nothing is added; into itself, nothing either. */
 	await f.actions.enter.run(f.tend, { node: "research" } as never, home(OWNER, SUB));
 	const inResearch: ActionProps = { ...home(), id: nodeContextId(OWNER, "research"), sessions: [session(OWNER)], caller: { kind: "agent", sessionId: OWNER } };
 	expect(await f.actions.delegating(f.tend, inResearch, { role: "background", node: "build" })).toEqual({ node: "build" });
-	expect((await f.records.read(OWNER))!.edges).toHaveLength(2);
+	expect((await f.records.read(OWNER))!.edges).toHaveLength(1);
 	f.shapes.push(box("b5", "Review"));
 	await f.records.update(OWNER, (held) => ({ ...held, nodes: [...held.nodes, { ...held.nodes[1]!, id: "review", contextId: nodeContextId(OWNER, "review"), shape: "b5", title: "Review", occupants: [], passed: [] }] }));
 	f.patches.splice(0);
@@ -460,4 +473,267 @@ test("delegate { node } through the controller: the landing hook enters the laun
 	expect(await restarted.land(f.tend, home(OWNER, SUB, "sess-missed"), entries)).toEqual(["sess-missed"]);
 	expect(f.calls.filter((call) => call.verb === "move")).toEqual([{ verb: "move", input: { id: "sess-missed", contextId: nodeContextId(OWNER, "build") } }]);
 	expect((await f.records.read(OWNER))!.nodes[1]!.occupants).toEqual(["sess-missed"]);
+});
+
+/* ————— the plan (v4 §1, R3.3–5), the frame (v4 §3, R3.8), the artefact carried (R3.1–2, R3.9), the ledger ————— */
+
+const bare = (id: string, from: string, to: string): BoardShape => ({ id, kind: "arrow", from, to });
+const threeStages = (): BoardShape[] => [box("b1", "Research"), box("b2", "Build", { x: 200 }), box("b5", "Review", { x: 400 }), arrow("a1", "b1", "b2"), bare("a2", "b2", "b5")];
+type Plan = { board: string; name?: string; nodes: Record<string, unknown>[]; edges?: Record<string, unknown>[] };
+const planned = (over: Partial<Plan> = {}): Plan => ({
+	board: "plan",
+	nodes: [
+		{ id: "research", shape: "b1", prompt: "Read the code and name the seams.", produces: [{ name: "findings", kind: "text", description: "The seams, one line each." }], consumes: ["ticket"] },
+		{ id: "build", shape: "b2", prompt: "Build what the research named.", consumes: ["findings"], produces: [{ name: "diff", kind: "file", description: "The patch." }] },
+		{ id: "review", shape: "b5", prompt: "Review the diff.", consumes: ["diff"] },
+	],
+	edges: [
+		{ from: "research", to: "build", via: "move", handoff: { name: "findings", inject: "prompt" } },
+		{ from: "build", to: "review", via: "spawn", handoff: { name: "diff", inject: "workspace", path: ".tend/handoff/diff.patch" } },
+	],
+	...over,
+});
+const withNodes = (plan: Plan, change: (node: Record<string, unknown>) => Record<string, unknown>): Plan => ({ ...plan, nodes: plan.nodes.map(change) });
+
+test("define's plan checks, by name and in order: no arrow (draw it first), reversed against the arrow, two arrows on a pair, a loop, a handoff the source does not produce, one the target does not consume, a consumed name nothing hands over — the entry node exempt —, workspace on a text, workspace without a path, the frame named as a node; a produced artefact nothing carries is a warning; the record carries via and handoff, an unlisted arrow is a bare move, the name is the sheet's", async () => {
+	const f = fixture(threeStages());
+	const define = (plan: Plan) => f.actions.define.run(f.tend, plan as never, home(OWNER));
+	await expect(define(planned({ edges: [{ from: "research", to: "review", via: "move" }] }))).rejects.toThrow('No arrow joins research → review on board "plan"; draw it first.');
+	await expect(define(planned({ edges: [{ from: "build", to: "research", via: "move" }] }))).rejects.toThrow("edges entry build → research runs against the arrow, which is drawn research → build; reverse the entry or the arrow.");
+	await expect(define(planned({ edges: [{ from: "research", to: "build", via: "move" }, { from: "research", to: "build", via: "spawn" }] }))).rejects.toThrow("edges lists research → build twice.");
+	await expect(define(planned({ edges: [{ from: "research", to: "nope", via: "move" }] }))).rejects.toThrow('edges names node "nope", which is not in nodes.');
+	f.shapes.push(bare("a3", "b1", "b2"));
+	await expect(define(planned())).rejects.toThrow("Two arrows join research → build (a1, a3); one arrow per pair — remove one.");
+	f.shapes.pop();
+	f.shapes.push(bare("a4", "b5", "b1"));
+	await expect(define(planned())).rejects.toThrow("The arrows loop: research → build → review → research. A workflow runs forward; remove an arrow (loops are refused).");
+	f.shapes.pop();
+	await expect(define(planned({ edges: [{ from: "research", to: "build", via: "move", handoff: { name: "notes", inject: "prompt" } }] }))).rejects.toThrow('edge research → build hands over "notes", which node "research" does not produce; list it under research\'s produces.');
+	await expect(define(withNodes(planned(), (node) => (node.id === "build" ? { ...node, consumes: [] } : node)))).rejects.toThrow('edge research → build hands over "findings", which node "build" does not consume; list it under build\'s consumes.');
+	await expect(define(planned({ edges: [planned().edges![0]!] }))).rejects.toThrow('Node "review" consumes "diff", but no edge into it hands that over; declare it on an edge\'s handoff, or drop it from consumes.');
+	await expect(define(planned({ edges: [{ from: "research", to: "build", via: "move", handoff: { name: "findings", inject: "workspace", path: "x" } }, planned().edges![1]!] }))).rejects.toThrow('handoff "findings" is a text; inject: "workspace" needs a file or files — use prompt or mail.');
+	await expect(define(planned({ edges: [planned().edges![0]!, { from: "build", to: "review", via: "spawn", handoff: { name: "diff", inject: "workspace" } }] }))).rejects.toThrow('handoff "diff" is injected into the workspace; give the edge\'s handoff a path, relative to the target\'s checkout.');
+	expect(await f.records.read(OWNER)).toBeNull();
+
+	const defined = (await define(withNodes(planned({ name: "grooming" }), (node) => (node.id === "research" ? { ...node, produces: [...(node.produces as unknown[]), { name: "notes", kind: "text", description: "Asides." }] } : node)))) as { name: string; edges: unknown[]; warnings: string[] };
+	expect(defined.name).toBe("grooming");
+	expect(defined.warnings).toEqual(['Node "research" produces "notes", which no edge carries.']);
+	expect(defined.edges).toEqual([
+		{ from: "research", to: "build", via: "move", handoff: { name: "findings", inject: "prompt" } },
+		{ from: "build", to: "review", via: "spawn", handoff: { name: "diff", inject: "workspace", path: ".tend/handoff/diff.patch" } },
+	]);
+	const record = (await f.records.read(OWNER))!;
+	expect(record.name).toBe("grooming");
+	expect(record.nodes[0]).toMatchObject({ produces: [{ name: "findings", kind: "text", description: "The seams, one line each." }, { name: "notes", kind: "text", description: "Asides." }], consumes: ["ticket"] });
+	expect(record.edges[1]).toMatchObject({ shape: "a2", drawn: "board", via: "spawn", handoff: { name: "diff", inject: "workspace", path: ".tend/handoff/diff.patch" } });
+	/* Rule 2 amended: the bare spawn arrow wears its via; Brian's "then" on the move arrow stands. */
+	expect(f.shapes.find((shape) => shape.id === "a2")).toMatchObject({ text: "spawn" });
+	expect(f.shapes.find((shape) => shape.id === "a1")).toMatchObject({ text: "then" });
+	const nodeFile = JSON.parse(readFileSync(join(record.nodes[1]!.directory, "node.json"), "utf8")) as { edges: unknown[]; siblings: Record<string, { produces?: unknown[] }> };
+	expect(nodeFile.edges).toEqual(defined.edges);
+	expect(nodeFile.siblings.build!.produces).toEqual([{ name: "diff", kind: "file", description: "The patch." }]);
+
+	/* The frame is Workers' own: a node may not name it. An unlisted arrow reads as a plain move. */
+	await expect(define(withNodes(planned(), (node) => (node.id === "review" ? { ...node, shape: frameShapeId(record) } : node)))).rejects.toThrow(`Shape "${frameShapeId(record)}" is the workflow's own frame or owner card, not a stage; draw a box for node "review".`);
+	const plain = (await define(withNodes(planned({ edges: [] }), (node) => ({ ...node, consumes: node.id === "research" ? ["ticket"] : [] })))) as { edges: unknown[] };
+	expect(plain.edges).toEqual([{ from: "research", to: "build", via: "move" }, { from: "build", to: "review", via: "move" }]);
+	expect((await f.records.read(OWNER))!.edges.every((edge) => edge.via === undefined && edge.handoff === undefined)).toBe(true);
+	/* The sheet's name wins over define's. */
+	f.tend.board.read = (async (input: { session: string; board: string }) => ({ boards: { [input.board]: { name: "Sprint grooming", revision: 9, shapes: [...f.shapes] } }, owner: { session: input.session } })) as never;
+	expect(((await define(planned({ name: "grooming" }))) as { name: string }).name).toBe("Sprint grooming");
+	/* An edge whose from is occupied does not change under the occupant. */
+	await f.records.update(OWNER, (held) => ({ ...held, nodes: held.nodes.map((node) => (node.id === "research" ? { ...node, occupants: [SUB] } : node)) }));
+	await expect(define(planned({ edges: [{ from: "research", to: "build", via: "move", handoff: { name: "findings", inject: "mail" } }, planned().edges![1]!] }))).rejects.toThrow('Edge research → build changes while sess-sub stand(s) in "research"; wait for them to leave.');
+});
+
+test("the frame and the owner card: drawn once at define, re-fitted when Brian moves a box, never re-added once he removed them; the record says removed", async () => {
+	const f = fixture(threeStages());
+	await f.actions.define.run(f.tend, planned() as never, home(OWNER));
+	const record = (await f.records.read(OWNER))!;
+	const frame = () => f.shapes.find((shape) => shape.id === frameShapeId(record)) as unknown as { x: number; y: number; w: number; h: number } | undefined;
+	expect(frame()).toMatchObject({ x: -28, y: -28, w: 576, h: 104 });
+	expect(record).toMatchObject({ frame: { shape: frameShapeId(record) }, ownerCard: { shape: ownerShapeId(record) } });
+	expect(f.shapes.filter((shape) => shape.id === frameShapeId(record))).toHaveLength(1);
+	f.patches.splice(0);
+
+	/* Brian drags Review right: the frame follows on the next define; nothing else of his moves. */
+	f.shapes.splice(0, f.shapes.length, ...f.shapes.map((shape) => (shape.id === "b5" ? ({ ...shape, x: 700 } as BoardShape) : shape)));
+	await f.actions.define.run(f.tend, planned() as never, home(OWNER));
+	expect(frame()).toMatchObject({ x: -28, y: -28, w: 876, h: 104 });
+	expect(f.patches.flat()).toEqual([
+		{ op: "set", id: frameShapeId(record), fields: { x: -28, y: -28, w: 876, h: 104 } },
+	]);
+	expect(f.shapes.find((shape) => shape.id === "b5")).toMatchObject({ x: 700, text: "Review" });
+	expect(f.shapes.filter((shape) => shape.id === frameShapeId(record))).toHaveLength(1);
+
+	/* Brian removes the frame and the owner card: the next draws add nothing back, and the record says so. */
+	f.shapes.splice(0, f.shapes.length, ...f.shapes.filter((shape) => ![frameShapeId(record), captionShapeId(record), ownerShapeId(record)].includes(shape.id)));
+	f.patches.splice(0);
+	await f.actions.define.run(f.tend, planned() as never, home(OWNER));
+	expect(f.patches.flat().filter((op) => op.op === "add")).toEqual([]);
+	expect(await f.records.read(OWNER)).toMatchObject({ frame: "removed", ownerCard: "removed" });
+	await f.actions.lock.run(f.tend, {} as never, home(OWNER));
+	await f.actions.enter.run(f.tend, { node: "research" } as never, home(OWNER));
+	expect(f.shapes.some((shape) => shape.id === frameShapeId(record) || shape.id === ownerShapeId(record))).toBe(false);
+});
+
+const handoffsOf = (f: ReturnType<typeof fixture>) => {
+	const root = f.records.handoffs(OWNER);
+	return { root, ids: () => (existsSync(root) ? readdirSync(root).sort() : []), read: (id: string) => JSON.parse(readFileSync(join(root, id, "handoff.json"), "utf8")) as Record<string, unknown> };
+};
+const inNode = (node: string, ...ids: string[]): ActionProps => ({ ...home(), id: nodeContextId(OWNER, node), sessions: ids.map((id) => session(id)), caller: { kind: "agent", sessionId: OWNER } });
+
+test("delegate { node, handoff } from inside a node: refused when the edge declares one and none is given, or an undeclared one; refused into a shared workspace when it lands there; given, stored and linked into the ledger, the brief carries the fenced section for prompt and workspace (naming the path), not for mail; from home, { name } alone takes the latest one a leave stored, or is refused", async () => {
+	const f = fixture(threeStages());
+	await f.actions.define.run(f.tend, planned() as never, home(OWNER, SUB));
+	await f.actions.lock.run(f.tend, {} as never, home(OWNER, SUB));
+	await f.actions.enter.run(f.tend, { node: "research" } as never, home(OWNER, SUB));
+	const store = handoffsOf(f);
+	const delegating = (ctx: ActionProps, input: Record<string, unknown>) => f.actions.delegating(f.tend, ctx, { role: "background", goal: "Build it", ...input } as never);
+
+	await expect(delegating(home(OWNER), { handoff: { name: "findings", text: "x" } })).rejects.toThrow("A handoff rides a delegate into a node: pass node as well.");
+	await expect(delegating(inNode("research", OWNER), { node: "build" })).rejects.toThrow('edge research → build hands over "findings"; pass handoff: { name: "findings", text } (or paths for a file).');
+	await expect(delegating(inNode("research", OWNER), { node: "build", handoff: { name: "diff", text: "x" } })).rejects.toThrow('edge research → build declares no handoff "diff"; it hands over "findings".');
+	await expect(delegating(inNode("research", OWNER), { node: "review", handoff: { name: "findings", text: "x" } })).rejects.toThrow('edge research → review declares no handoff "findings"; it hands over nothing — define the edge with a handoff first.');
+	expect(store.ids()).toEqual([]);
+
+	const sent = (await delegating(inNode("research", OWNER), { node: "build", handoff: { name: "findings", text: "two seams" } })) as { node: string; goal: string; handoff: string };
+	expect(sent.node).toBe("build");
+	expect(sent.goal).toBe('Build it\n\n<handoff name="findings" from="research">\nThe seams, one line each.\ntwo seams\n</handoff>');
+	expect(store.ids()).toEqual([sent.handoff]);
+	expect(store.read(sent.handoff)).toMatchObject({ edge: { from: "research", to: "build" }, name: "findings", body: "two seams", producedBy: OWNER, inject: "prompt" });
+	expect((await f.records.read(OWNER))!.handoffs).toEqual([{ id: sent.handoff, edge: { from: "research", to: "build" }, name: "findings", kind: "text", producedBy: OWNER, at: "2026-09-17T10:00:00.000Z", body: "two seams" }]);
+
+	/* Files into the workspace: the brief names the edge's path; a shared checkout is refused (R3.9). */
+	const patch = join(f.state, "diff.patch");
+	writeFileSync(patch, "--- a\n");
+	await f.records.update(OWNER, (held) => ({ ...held, nodes: held.nodes.map((node) => ({ ...node, occupants: node.id === "build" ? [OWNER] : [] })) }));
+	await expect(delegating(inNode("build", OWNER), { node: "review", workspace: { mode: "shared" }, handoff: { name: "diff", paths: [patch] } })).rejects.toThrow(`handoff "diff" lands in the workspace, and a shared checkout is Brian's: delegate with an isolated workspace, or redefine the edge's inject as prompt or mail.`);
+	const spawned = (await delegating(inNode("build", OWNER), { node: "review", workspace: { mode: "isolated" }, handoff: { name: "diff", paths: [patch] } })) as { goal: string; handoff: string };
+	expect(spawned.goal).toBe('Build it\n\n<handoff name="diff" from="build">\nThe patch.\nFiles: diff.patch, written at .tend/handoff/diff.patch\n</handoff>');
+	expect(existsSync(join(store.root, spawned.handoff, "files", "diff.patch"))).toBe(true);
+
+	/* Mail: the brief stays bare; the section reaches the sub-worker when it lands. */
+	await f.records.update(OWNER, (held) => ({ ...held, edges: held.edges.map((edge) => (edge.from === "research" ? { ...edge, handoff: { name: "findings", inject: "mail" as const } } : edge)), nodes: held.nodes.map((node) => ({ ...node, occupants: node.id === "research" ? [OWNER] : [] })) }));
+	const mailed = (await delegating(inNode("research", OWNER), { node: "build", handoff: { name: "findings", text: "by mail" } })) as { goal: string };
+	expect(mailed.goal).toBe("Build it");
+
+	/* From home, by name: the latest a leave stored for that node; nothing stored is refused; content from home rides the one edge that declares it. */
+	await f.records.update(OWNER, (held) => ({ ...held, nodes: held.nodes.map((node) => ({ ...node, occupants: [] })) }));
+	await expect(delegating(home(OWNER), { node: "review", handoff: { name: "diff" } })).rejects.toThrow('No stored handoff "diff" waits for node "review": leave the producing node with handoff: { name: "diff", text } first, or pass text or paths here.');
+	/* One a launch already took is not offered again; one a leave stored (no target, unreserved) is — once. */
+	await expect(delegating(home(OWNER), { node: "build", handoff: { name: "findings" } })).rejects.toThrow('No stored handoff "findings" waits for node "build"');
+	const left = handoffStore(store.root).write({ id: "hd-left", edge: { from: "research", to: "build" }, artefact: { name: "findings", kind: "text", description: "The seams, one line each." }, inject: "mail", producedBy: OWNER, at: "2026-09-17T10:20:00.000Z", given: { name: "findings", text: "left behind" } });
+	const named = (await delegating(home(OWNER), { node: "build", handoff: { name: "findings" } })) as { handoff: string; goal: string };
+	expect(named.handoff).toBe(left.id);
+	expect(named.goal).toBe("Build it");
+	expect(store.read(left.id)).toMatchObject({ reserved: true });
+	await expect(delegating(home(OWNER), { node: "build", handoff: { name: "findings" } })).rejects.toThrow('No stored handoff "findings" waits for node "build"');
+	const fromHome = (await delegating(home(OWNER), { node: "review", handoff: { name: "diff", paths: [patch] } })) as { handoff: string; goal: string };
+	expect(store.read(fromHome.handoff)).toMatchObject({ edge: { from: "build", to: "review" }, producedBy: OWNER });
+	await expect(delegating(home(OWNER), { node: "review", handoff: { name: "findings", text: "x" } })).rejects.toThrow('No edge into "review" hands over "findings"');
+});
+
+test("landing: the artefact reaches the launched session before it enters — files copied into its isolated checkout at the edge's path; a shared checkout is never written, the stored path is mailed instead; mail inject sends the section; the ledger records deliveredTo with how", async () => {
+	const entries: RosterEntry[] = [subWorker()];
+	const f = fixture(threeStages(), entries);
+	await f.actions.define.run(f.tend, planned() as never, home(OWNER, SUB));
+	await f.actions.lock.run(f.tend, {} as never, home(OWNER, SUB));
+	await f.actions.enter.run(f.tend, { node: "build" } as never, home(OWNER, SUB));
+	const store = handoffsOf(f);
+	const patch = join(f.state, "diff.patch");
+	writeFileSync(patch, "--- a\n+++ b\n");
+	const spawned = (await f.actions.delegating(f.tend, inNode("build", OWNER), { role: "background", goal: "Review it", node: "review", handoff: { name: "diff", paths: [patch] } } as never)) as { handoff: string };
+
+	const clone = join(f.state, "clone-isolated");
+	entries.push({ slot: "slot-rev", role: "background", origin: { kind: "session", sessionId: OWNER }, supervisor: OWNER, root: "slot-owner", goal: "Review it", sessionId: "sess-rev", launch: { workspace: { mode: "isolated", repository: "monorepo", branch: "main" }, node: "review", handoff: spawned.handoff }, workspace: { mode: "isolated", cwd: clone, repository: "monorepo", branch: "main" } });
+	let copiedAtMove = false;
+	const move = f.tend.sessions.move;
+	f.tend.sessions.move = async (id: string, contextId: string) => { copiedAtMove = existsSync(join(clone, ".tend/handoff/diff.patch")); return move(id, contextId); };
+	expect(await f.actions.landed(f.tend, home(OWNER, SUB, "sess-rev"), { sessionId: "sess-rev" })).toEqual(["sess-rev"]);
+	expect(copiedAtMove).toBe(true);
+	expect(readFileSync(join(clone, ".tend/handoff/diff.patch"), "utf8")).toBe("--- a\n+++ b\n");
+	expect(store.read(spawned.handoff)).toMatchObject({ deliveredTo: { session: "sess-rev", how: "workspace" } });
+	expect((await f.records.read(OWNER))!.handoffs!.find((handoff) => handoff.id === spawned.handoff)).toMatchObject({ paths: ["diff.patch"], deliveredTo: { session: "sess-rev", at: "2026-09-17T10:00:00.000Z", how: "workspace" } });
+	expect(f.calls.filter((call) => call.verb === "send")).toEqual([]);
+	f.tend.sessions.move = move;
+
+	/* A shared checkout: nothing lands in it; the section names the stored files and goes as mail. */
+	await f.records.update(OWNER, (held) => ({ ...held, nodes: held.nodes.map((node) => (node.id === "review" ? { ...node, occupants: [], passed: [] } : node)) }));
+	const again = (await f.actions.delegating(f.tend, inNode("build", OWNER), { role: "background", goal: "Review it", node: "review", handoff: { name: "diff", paths: [patch] } } as never)) as { handoff: string };
+	entries.push({ slot: "slot-shared", role: "background", origin: { kind: "session", sessionId: OWNER }, supervisor: OWNER, root: "slot-owner", goal: "Review it", sessionId: "sess-shared", launch: { workspace: { mode: "shared", repository: "monorepo", branch: "main" }, node: "review", handoff: again.handoff }, workspace: { mode: "shared", cwd: join(f.state, "brians-checkout") } });
+	f.calls.splice(0);
+	expect(await f.actions.landed(f.tend, home(OWNER, SUB, "sess-shared"), { sessionId: "sess-shared" })).toEqual(["sess-shared"]);
+	expect(existsSync(join(f.state, "brians-checkout"))).toBe(false);
+	expect(f.calls.filter((call) => call.verb === "send")).toEqual([{ verb: "send", input: { id: "sess-shared", body: `<handoff name="diff" from="build">\nThe patch.\nFiles: diff.patch, written at ${join(store.root, again.handoff, "files")}\n</handoff>` } }]);
+	expect(store.read(again.handoff)).toMatchObject({ deliveredTo: { session: "sess-shared", how: "mail" } });
+
+	/* Mail inject: the brief was bare, the section arrives on landing. */
+	await f.records.update(OWNER, (held) => ({ ...held, edges: held.edges.map((edge) => (edge.from === "research" ? { ...edge, handoff: { name: "findings", inject: "mail" as const } } : edge)), nodes: held.nodes.map((node) => ({ ...node, occupants: node.id === "research" ? [OWNER] : [] })) }));
+	const mailed = (await f.actions.delegating(f.tend, inNode("research", OWNER), { role: "background", goal: "Build it", node: "build", handoff: { name: "findings", text: "the seams" } } as never)) as { handoff: string };
+	entries.push({ slot: "slot-mail", role: "background", origin: { kind: "session", sessionId: OWNER }, supervisor: OWNER, root: "slot-owner", goal: "Build it", sessionId: "sess-mail", launch: { workspace: { mode: "isolated", repository: "monorepo", branch: "main" }, node: "build", handoff: mailed.handoff } });
+	f.calls.splice(0);
+	await f.actions.landed(f.tend, home(OWNER, SUB, "sess-mail"), { sessionId: "sess-mail" });
+	expect(f.calls.filter((call) => call.verb === "send")).toEqual([{ verb: "send", input: { id: "sess-mail", body: '<handoff name="findings" from="research">\nThe seams, one line each.\nthe seams\n</handoff>' } }]);
+	expect((await f.records.read(OWNER))!.handoffs!.find((handoff) => handoff.id === mailed.handoff)).toMatchObject({ deliveredTo: { session: "sess-mail", how: "mail" } });
+});
+
+test("the ledger from the inbox: a traversed line's handoff is linked as the kit stored it; a handed line records one delivery per recipient, late for one who had left; a left line marks mail that landed after the exit late and an edge whose declared handoff the stay never produced as not handed over; deliveries the kit wrote on disk are synced", async () => {
+	const f = fixture(threeStages());
+	await f.actions.define.run(f.tend, planned({ edges: [...planned().edges!] }) as never, home(OWNER, SUB));
+	await f.records.update(OWNER, (held) => ({ ...held, edges: held.edges.map((edge) => (edge.from === "build" ? { ...edge, via: "send" as const, handoff: { name: "diff", inject: "mail" as const } } : edge)) }));
+	await f.actions.lock.run(f.tend, {} as never, home(OWNER, SUB));
+	await f.actions.enter.run(f.tend, { node: "research" } as never, home(OWNER, SUB));
+	await f.actions.enter.run(f.tend, { node: "review", session: SUB } as never, home(OWNER, SUB));
+	const store = handoffStore(f.records.handoffs(OWNER));
+	const artefact = { name: "findings", kind: "text" as const, description: "The seams, one line each." };
+	const line = (kind: string, input: unknown, id: string) => f.inbox.open(kind, input, { id, from: nodeContextId(OWNER, "research") });
+
+	/* The kit stored it before moving; the line only links it. */
+	const carried = store.write({ id: "hd-1", edge: { from: "research", to: "build" }, artefact, inject: "prompt", producedBy: OWNER, at: "2026-09-17T10:04:00.000Z", given: { name: "findings", text: "two seams" }, target: OWNER, deliveredTo: { session: OWNER, at: "2026-09-17T10:04:00.000Z", how: "prompt" } });
+	line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:05:00.000Z", restore: {}, handoff: carried.id }, "line-1");
+	expect(await f.actions.settleInbox(f.tend, f.inbox)).toBe(1);
+	let record = (await f.records.read(OWNER))!;
+	expect(record.handoffs).toEqual([{ id: "hd-1", edge: { from: "research", to: "build" }, name: "findings", kind: "text", producedBy: OWNER, at: "2026-09-17T10:04:00.000Z", body: "two seams", deliveredTo: { session: OWNER, at: "2026-09-17T10:04:00.000Z", how: "prompt" } }]);
+	expect(record.edges[0]!.unhanded).toBeUndefined();
+
+	/* hand from build to review's two occupants, one of whom had already left: late. */
+	const handed = store.write({ id: "hd-2", edge: { from: "build", to: "review" }, artefact: { name: "diff", kind: "text", description: "The patch." }, inject: "mail", producedBy: OWNER, at: "2026-09-17T10:06:00.000Z", given: { name: "diff", text: "--- a" }, deliveredTo: { session: SUB, at: "2026-09-17T10:06:00.000Z", how: "mail" } });
+	line("handed", { owner: OWNER, from: "build", to: "review", session: OWNER, handoff: handed.id, recipients: [SUB, "sess-gone"], at: "2026-09-17T10:06:00.000Z" }, "line-2");
+	await f.actions.settleInbox(f.tend, f.inbox);
+	record = (await f.records.read(OWNER))!;
+	expect(record.handoffs!.slice(1)).toEqual([
+		{ id: "hd-2", edge: { from: "build", to: "review" }, name: "diff", kind: "text", producedBy: OWNER, at: "2026-09-17T10:06:00.000Z", body: "--- a", deliveredTo: { session: SUB, at: "2026-09-17T10:06:00.000Z", how: "mail" } },
+		{ id: "hd-2-2", edge: { from: "build", to: "review" }, name: "diff", kind: "text", producedBy: OWNER, at: "2026-09-17T10:06:00.000Z", body: "--- a", deliveredTo: { session: "sess-gone", at: "2026-09-17T10:06:00.000Z", how: "late" } },
+	]);
+
+	/* The reviewer left before the mail was sent: late. The owner leaves build having handed over: nothing unhanded; the reviewer leaves review, whose edges declare nothing. */
+	line("left", { owner: OWNER, node: "review", session: SUB, at: "2026-09-17T10:05:30.000Z", outcome: "done" }, "line-3");
+	await f.actions.settleInbox(f.tend, f.inbox);
+	record = (await f.records.read(OWNER))!;
+	expect(record.handoffs![1]!.deliveredTo).toEqual({ session: SUB, at: "2026-09-17T10:06:00.000Z", how: "late" });
+	line("left", { owner: OWNER, node: "build", session: OWNER, at: "2026-09-17T10:07:00.000Z" }, "line-4");
+	await f.actions.settleInbox(f.tend, f.inbox);
+	record = (await f.records.read(OWNER))!;
+	expect(record.edges[1]!.unhanded).toBeUndefined();
+
+	/* A second stay in research (from 10:08) leaves by next without the declared findings: the edge says so. */
+	await f.actions.enter.run(f.tend, { node: "research" } as never, home(OWNER, SUB));
+	await f.records.update(OWNER, (held) => ({ ...held, nodes: held.nodes.map((node) => (node.id === "research" ? { ...node, passed: node.passed.map((entry) => (entry.leftAt === undefined ? { ...entry, enteredAt: "2026-09-17T10:08:00.000Z" } : entry)) } : node)) }));
+	line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:09:00.000Z", restore: {} }, "line-5");
+	await f.actions.settleInbox(f.tend, f.inbox);
+	record = (await f.records.read(OWNER))!;
+	expect(record.edges[0]!.unhanded).toEqual([{ session: OWNER, at: "2026-09-17T10:09:00.000Z" }]);
+	expect(record.edges[0]!.taken).toHaveLength(2);
+
+	/* A delivery the kit wrote on disk after the ledger linked the entry is synced on the next sweep. */
+	const owed = store.write({ id: "hd-3", edge: { from: "research", to: "build" }, artefact, inject: "mail", producedBy: OWNER, at: "2026-09-17T10:10:00.000Z", given: { name: "findings", text: "by mail" }, target: OWNER });
+	line("traversed", { owner: OWNER, from: "build", to: "research", session: OWNER, at: "2026-09-17T10:10:00.000Z", restore: {} }, "line-6");
+	line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:11:00.000Z", restore: {}, handoff: owed.id }, "line-7");
+	await f.actions.settleInbox(f.tend, f.inbox);
+	expect((await f.records.read(OWNER))!.handoffs!.at(-1)).toMatchObject({ id: "hd-3" });
+	expect((await f.records.read(OWNER))!.handoffs!.at(-1)!.deliveredTo).toBeUndefined();
+	store.deliver("hd-3", { session: OWNER, at: "2026-09-17T10:11:05.000Z", how: "mail" });
+	expect(await f.actions.settleInbox(f.tend, f.inbox)).toBe(0);
+	expect((await f.records.read(OWNER))!.handoffs!.at(-1)!.deliveredTo).toEqual({ session: OWNER, at: "2026-09-17T10:11:05.000Z", how: "mail" });
 });

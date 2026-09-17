@@ -708,9 +708,9 @@ describe("a Worker's workflow on its desk", () => {
     expect(view.container.querySelector("[data-desk-workflow]")).toBeNull()
     fireEvent.click(within(nodes[1] as HTMLElement).getByRole("button", { name: "Open the prompt" }))
     expect(nodes[1]!.querySelector("[data-plan-prompt]")!.textContent).toBe("Build what research named.")
-    expect(nodes[1]!.querySelector("[data-plan-arrival] pre")!.textContent).toBe("Build what research named.\n\n## From Research: findings\nThe files the change touches, one line each.\n<body>")
+    expect(nodes[1]!.querySelector("[data-plan-arrival] pre")!.textContent).toBe('Build what research named.\n\n<handoff name="findings" from="research">\nThe files the change touches, one line each.\n<body>\n</handoff>')
     fireEvent.click(within(nodes[2] as HTMLElement).getByRole("button", { name: "Open the prompt" }))
-    expect(nodes[2]!.querySelector("[data-plan-arrival] pre")!.textContent).toContain("## From Build: diff\nThe patch.\nFiles: <paths>, written at .tend/handoff/diff.patch")
+    expect(nodes[2]!.querySelector("[data-plan-arrival] pre")!.textContent).toContain('<handoff name="diff" from="build">\nThe patch.\nFiles: <paths>, written at .tend/handoff/diff.patch\n</handoff>')
     fireEvent.click(nodes[1]!.querySelector("[data-plan-node-open]") as HTMLElement)
     expect(opened).toEqual([{ key: workflowKey("wf-abc-build"), how: undefined }])
     const edges = [...plan.querySelectorAll("[data-plan-edge]")]
