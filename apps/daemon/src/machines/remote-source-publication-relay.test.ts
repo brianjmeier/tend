@@ -41,10 +41,11 @@ test("the managed relay settles durable origin custody after a lost acknowledgem
   await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
   const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority })
   origin.wireAuthorityGate(run => run([]))
+  origin.wirePublishedGeneration(async () => generation)
   const directory = join(setup.root, "source"); await mkdir(directory)
   await writeFile(join(directory, "tend.context.ts"), sourceBytes[0]!.bytes)
   const loadInput = { ...input, source: { ...input.source, directory } }
-  const concurrent = await Promise.allSettled([origin.load("author", generation, loadInput, { assertLive() {} }), origin.load("author", generation, loadInput, { assertLive() {} })])
+  const concurrent = await Promise.allSettled([origin.load("author", loadInput, { assertLive() {} }), origin.load("author", loadInput, { assertLive() {} })])
   for (const result of concurrent) {
     expect(result.status).toBe("rejected")
     if (result.status === "rejected") expect(result.reason).toBeInstanceOf(ContextLoadPendingError)
@@ -72,11 +73,11 @@ test("the managed relay settles durable origin custody after a lost acknowledgem
   await relay.pollOnce()
   expect(publications).toBe(1)
   const refused = { ...loadInput, requestId: "refused" }
-  await expect(origin.load("author", generation, refused, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
+  await expect(origin.load("author", refused, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
   await relay.pollOnce()
   await rm(directory, { recursive: true })
-  expect(await origin.load("author", generation, loadInput, { assertLive() {} })).toEqual(receipt)
-  await expect(origin.load("author", generation, refused, { assertLive() {} })).rejects.toThrow("expected context source changed")
+  expect(await origin.load("author", loadInput, { assertLive() {} })).toEqual(receipt)
+  await expect(origin.load("author", refused, { assertLive() {} })).rejects.toThrow("expected context source changed")
 })
 
 test("a failed poll pass is reported to the daemon and latched, and the next pass still runs", async () => {
@@ -310,7 +311,8 @@ test("offline origin load durably admits intended bytes and replays after source
   await writeFile(join(directory, "tend.context.ts"), sourceBytes[0]!.bytes)
   const requestInput = { ...input, source: { ...input.source, directory } }
   const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority })
-  await expect(origin.load("author", generation, requestInput, { assertLive() {} })).rejects.toThrow("pending")
+  origin.wirePublishedGeneration(async () => generation)
+  await expect(origin.load("author", requestInput, { assertLive() {} })).rejects.toThrow("pending")
   await rm(directory, { recursive: true })
   const listing = await origin.dispatch("list", provision.credential, {}) as { key: string }[]
   expect(listing).toHaveLength(1)
@@ -319,9 +321,10 @@ test("offline origin load durably admits intended bytes and replays after source
   await devbox.runtime.dispose()
   const next = await setup.open(setup.devbox, peer)
   const resumed = await openSourcePublicationOrigin({ runtime: next.runtime, stateDirectory: setup.devbox, machineId: peer, authority: next.authority })
-  await expect(resumed.load("author", generation, requestInput, { assertLive() {} })).rejects.toThrow("pending")
+  resumed.wirePublishedGeneration(async () => generation)
+  await expect(resumed.load("author", requestInput, { assertLive() {} })).rejects.toThrow("pending")
   expect(await resumed.dispatch("read", provision.credential, { key: retained.request.key })).toEqual(retained)
-  await expect(resumed.load("author", generation, { ...requestInput, destinationName: "changed" }, { assertLive() {} })).rejects.toThrow("different input")
+  await expect(resumed.load("author", { ...requestInput, destinationName: "changed" }, { assertLive() {} })).rejects.toThrow("different input")
   await expect(resumed.dispatch("read", { ownerId: provision.grant.ownerId }, { key: retained.request.key })).rejects.toThrow()
 })
 
@@ -333,6 +336,7 @@ test("source changes against the intended manifest refuse before origin admissio
   await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
   const directory = join(setup.root, "changed"); await mkdir(directory); await writeFile(join(directory, "tend.context.ts"), "different bytes")
   const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority })
-  await expect(origin.load("author", generation, { ...input, source: { ...input.source, directory } }, { assertLive() {} })).rejects.toThrow()
+  origin.wirePublishedGeneration(async () => generation)
+  await expect(origin.load("author", { ...input, source: { ...input.source, directory } }, { assertLive() {} })).rejects.toThrow()
   expect(await readdir(join(setup.devbox, "source-publications"))).toEqual([])
 })

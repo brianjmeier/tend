@@ -401,8 +401,8 @@ const boot = bootDaemonWithRollback({
       sessions,
       machineId,
       remoteContexts,
-      loadContext: (contextId, input, lease, generation) => {
-        if (publicationOrigin) return publicationOrigin.load(contextId, generation, input, lease)
+      loadContext: (contextId, input, lease) => {
+        if (publicationOrigin) return publicationOrigin.load(contextId, input, lease)
         if (!contextLoads) return Promise.reject(new Error("Context loading is unavailable during startup."))
         return contextLoads.load({ kind: "context", contextId }, input, lease)
       },
@@ -441,6 +441,7 @@ const boot = bootDaemonWithRollback({
     if (remoteHosting !== undefined) {
       runtime.own(() => remoteHosting.stop())
       publicationOrigin?.wireAuthorityGate(remoteHosting.withPublicationAuthorityGate!)
+      publicationOrigin?.wirePublishedGeneration(remoteHosting.publishedGeneration)
     }
 
     /* Hosting IS the port (§6): move legality, arrivals and the session

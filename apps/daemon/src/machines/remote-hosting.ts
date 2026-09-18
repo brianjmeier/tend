@@ -92,6 +92,10 @@ export type RemoteHostingController = {
    *  before any sync carried one. With files, the manifest's files read from
    *  the active tree and checked against their hashes. */
   source(contextId: string, options?: { readonly files?: true }): Promise<(SyncedContextSource & { files?: readonly { readonly path: string; readonly contents: string }[] }) | undefined>
+  /** The generation the owner issued and this host accepted at activation —
+   *  the active manifest's fingerprint — for a context the hosting declares
+   *  on this machine; undefined before activation completed or after removal. */
+  publishedGeneration(contextId: string): Promise<string | undefined>
   withPublicationAuthorityGate?<Result>(run: (references: readonly { contextId: string; generation: string }[]) => Promise<Result>): Promise<Result>
   stop(): Promise<void>
 }
@@ -1294,5 +1298,18 @@ export const startRemoteHostingController = (options: {
       return { ...shipped, files }
     })
 
-  return { ready, sync, activate, source, withPublicationAuthorityGate, stop }
+  /* A source-publication grant names the owner's generation; the hosting's
+     own version fingerprint hashes physical paths and never equals it, so a
+     hosted context's load must be admitted under the manifest's fingerprint. */
+  const publishedGeneration = (contextId: string): Promise<string | undefined> =>
+    serialized(async () => {
+      if (!contextName.test(contextId)) throw refused()
+      const manifest = await readManifest(locations(contextId).active, uid)
+      if (manifest === undefined || manifest.removed === true || manifest.activatedRevision === undefined) return undefined
+      const isDeclaredHere = manifest.machineId === options.machineId && manifest.contextId === contextId &&
+        options.hosting.declaredFacts(contextId)?.machine === options.machineId
+      return isDeclaredHere ? manifest.fingerprint : undefined
+    })
+
+  return { ready, sync, activate, source, publishedGeneration, withPublicationAuthorityGate, stop }
 }

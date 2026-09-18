@@ -504,7 +504,7 @@ export const startContextHosting = (options: {
   contextsRoot: string
   stateDirectory: string
   writer: StateWriter
-  loadContext?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextLoadInput, lease: import("../sessions/tend-handle").MutationLease, generation: string) => Promise<import("../../../../packages/tend/src/index").ContextLoadReceipt>
+  loadContext?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextLoadInput, lease: import("../sessions/tend-handle").MutationLease) => Promise<import("../../../../packages/tend/src/index").ContextLoadReceipt>
   /** `tend.contexts.source` for hosted context code: the owner answers from
    *  its root, a hosting daemon from what the owner last shipped it. */
   readContextSource?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextSourceInput) => Promise<import("../../../../packages/tend/src/index").ContextSourceReceipt>
@@ -700,7 +700,7 @@ export const startContextHosting = (options: {
         lease.assertLive()
         const active = activationOf(config.id)
         if (!active || active.config !== config) throw new Error("The originating context activation changed.")
-        return options.loadContext!(config.id, input, lease, active.versionFingerprint)
+        return options.loadContext!(config.id, input, lease)
       },
       readContextSource: options.readContextSource === undefined || isOwned ? undefined : input => options.readContextSource!(config.id, input),
       hostContext: isOwned ? undefined : (input, lease) => hostOwned(config.id, input, lease),
