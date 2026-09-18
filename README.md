@@ -1,5 +1,23 @@
 # Tend
 
+> **Alpha — actively changing, breaking changes expected.**
+>
+> - The public alpha has no compatibility promise between builds: the daemon,
+>   SDK, wire and context authoring surface all move, and a context written
+>   against one alpha may need edits for the next.
+> - The main value proposition is still being discussed. Expect drastic
+>   changes — nothing here is stable, including the shape of the product.
+> - **Remote Linux machines (devboxes)** are the least-tested part of the
+>   tree. Everything under `machine: ssh(...)` — provisioning, the hosting
+>   daemon, its cutover between builds — may break between alphas. The goal
+>   is that a new version installs with no manual work; today you may still
+>   have to do something by hand. That is tracked by
+>   [REL-04 — update Tend without manually replacing the app](backlog/releases/issues/04-app-updates.md)
+>   (the remote-daemon half is REL-03, not yet on `main`).
+> - `main` is never rewritten, and Brian is the only person who pushes to it
+>   for now. Everyone else — people and agents alike — opens a pull request. See
+>   [Contributing](#contributing).
+
 **A UI for the workflows you write.** You write a workflow as trusted
 TypeScript — a context — and Tend gives it a place on screen: contexts hold the
 sessions they control, sessions move between them, and the work stays visible,
@@ -16,32 +34,145 @@ draw, your context code can draw, and the other way round.
 The current alpha is `TEND_BUILD_ID` in
 `packages/protocol/src/wire-vocabulary.ts`, and a build matches its daemon and
 SDK exactly (see [Versions](#versions-and-installing-an-older-build)). The
-earlier `0.1.x` development builds precede this reset; this is an actively
-evolving alpha with no compatibility promise between builds. To install a
-release and reach a first session, read
-[Getting started](docs/getting-started.md).
+earlier `0.1.x` development builds precede this reset.
 
-Tend supports local daily-driver use: the native app starts one durable TypeScript daemon, discovers
-trusted context directories, renders their views and sessions, and carries the
-same scoped SDK to context code, the app, and agents.
+Tend supports local daily-driver use on macOS: the native app starts one
+durable TypeScript daemon, discovers trusted context directories, renders their
+views and sessions, and carries the same scoped SDK to context code, the app,
+and agents. Linux desktop, remote Linux hosting and the phone app exist and
+work, with the caveats in the banner above.
 
-The source is organized by runtime and ownership:
+## How it fits together
 
-- `apps/daemon/src/` — state, context hosting, sessions, conversations, machines,
-  transport, phone gateway, and agent adapters, grouped by feature.
-- `apps/desktop/` and `apps/mobile/` — separate entries, build configurations,
-  and platform adapters for the shared renderer.
-- `packages/renderer/`, `packages/kit/`, `packages/protocol/`, `packages/boards/`,
-  `packages/tend/` — shared UI, components, wire contracts, board model, and SDK.
-- `native/tend-shell/` — one native crate with desktop-only daemon supervision
-  and a shared sealed connection for desktop, Android, and iOS.
-- `apps/cli/`, `apps/relay/`, `apps/site/` — separate executable/deployment roots.
-- `tooling/`, `tests/acceptance/`, `examples/` — development tools, cross-feature
-  tests, and copy-owned workflow templates. Unit tests stay beside their code.
+One sentence per layer; the full picture — modules, seams, sources of truth,
+failure invariants — is [`docs/architecture.md`](docs/architecture.md), and the
+product contract it implements is [`docs/rebuild-plan.md`](docs/rebuild-plan.md).
 
-The product contract is [`docs/rebuild-plan.md`](docs/rebuild-plan.md). The
-implemented architecture and main user flows are in
-[`docs/architecture.md`](docs/architecture.md).
+```
+   your context code (trusted TypeScript)          agents (pi sessions)
+              │  Tend SDK                                 │  same SDK, as tools
+              ▼                                           ▼
+   ┌──────────────────────────────────────────────────────────────────┐
+   │  daemon  (apps/daemon, Bun + Effect)  — one per user, long-lived │
+   │  state · context hosting · sessions · machines · phone gateway   │
+   └───────────────┬──────────────────────────────┬───────────────────┘
+                   │ wire (packages/protocol)      │ ssh + provisioning
+                   ▼                               ▼
+   ┌───────────────────────────┐        ┌──────────────────────────┐
+   │ native shell (Rust/Tauri) │        │ hosting daemon on a      │
+   │ desktop · Android · iOS   │        │ remote Linux machine     │
+   │  └ webview: renderer+kit  │        │ (same build as the app)  │
+   └───────────────────────────┘        └──────────────────────────┘
+```
+
+- **Context code** — your workflow, installed and trusted. It runs inside the
+  daemon and speaks the SDK (`packages/tend/`). Tend interprets nothing it is
+  handed: draws are opaque, and no workflow concept earns a core code path.
+- **Daemon** (`apps/daemon/`) — one long-lived process per user. Owns state,
+  hosts contexts, runs sessions in a terminal multiplexer, reaches remote
+  machines, and serves the phone gateway. Effect lives here and only here.
+- **Native shell** (`native/tend-shell/`) — one Rust crate. On the desktop it
+  supervises the daemon and owns windows, settings and updates; on every
+  platform it holds the sealed connection to a daemon.
+- **Renderer and kit** (`packages/renderer/`, `packages/kit/`) — React over
+  plain daemon view models, shared by the desktop and mobile webviews, holding
+  only ephemeral state. `apps/desktop/` and `apps/mobile/` are the platform
+  entries and adapters around it.
+- **Contracts** (`packages/protocol/`, `packages/boards/`) — the wire
+  vocabulary and the pure board model both ends agree on.
+- **Remote machines** — a context may run on a Linux host over SSH; the
+  reading daemon on your Mac provisions a hosting daemon there at the app's
+  exact build and keeps it converged. Alpha-grade; see the banner.
+- **Phone** — the mobile app is a window onto a home daemon, through a
+  sealed line direct on the LAN or via a relay. Details in
+  [Tend on phones and tablets](#tend-on-phones-and-tablets).
+
+The tree follows those layers, plus `apps/cli/`, `apps/relay/`, `apps/site/`
+(separate executable/deployment roots) and `tooling/`, `tests/acceptance/`,
+`examples/` (build tools, cross-feature tests, copy-owned workflow templates).
+Unit tests stay beside their code. The directory map with extension guidance is
+[`docs/architecture.md` §8](docs/architecture.md#8-directory-map-and-extension-guidance).
+
+## Getting started (using Tend)
+
+[`docs/getting-started.md`](docs/getting-started.md) takes you from a release
+download to a first context and a first session. The short version:
+
+1. **Install a release** — `v0.0.1-alpha.N` on GitHub: a signed DMG for macOS,
+   `.deb` / `.rpm` / AppImage for Linux. Until the first tagged release is
+   public, build from a checkout instead (below).
+2. **Install what Tend does not carry** — an agent program (`pi` on your
+   `PATH`, current release) and a terminal multiplexer (`zellij` ≥ 0.44.1 or
+   `tmux`). The multiplexer goes on whichever machine runs sessions.
+3. **Open Tend** and choose **New context…**. The shipped Context builder
+   writes a context directory for you and activates it as soon as it compiles;
+   spawn its first session from the action the context declares.
+4. Optionally add a **remote Linux machine** (`machine: ssh({ host, terminal })`)
+   or pair a **phone** (Settings › Connections). Both are alpha-grade.
+
+## Developing
+
+Use Bun 1.4.2 or newer when running the daemon from a checkout or compiling
+sidecars (`release.yml` pins the same version); mobile terminal attachments
+require its PTY support, and `tooling/build/build-sidecar.ts` refuses an older
+Bun before producing artifacts. A packaged app carries its own runtime and needs
+no Bun on the desktop. The Rust side needs a stable toolchain and the Tauri
+prerequisites for your platform.
+
+```sh
+bun install --frozen-lockfile
+bun run dev                        # the renderer on :5173
+bun run tauri:dev                  # the whole app
+bun run tauri:build                # the packaged macOS app
+```
+
+Gates — run them locally before opening a PR. CI does not run the unit
+suites today (`.github/workflows/` holds the release, fault-harness and
+streaming-performance jobs), so a green PR is your run of these:
+
+```sh
+bun test                  # from the root
+bun run check-types       # core + ui + examples
+bun run build
+bun run build:mobile
+bun run build:sidecar
+bun run check-deps        # dependency direction + runtime cycles + runtime ownership
+bun run check-runtime     # daemon owners take scopes from the one runtime
+cd native/tend-shell && cargo test --locked && cargo check --locked
+```
+
+The visual harness needs no daemon — it renders from fixtures. Open
+`visual.html?state=<name>` against `bun run dev`; the states live in
+`tooling/visual/src/visual-fixtures.ts`.
+
+Where to read before changing things:
+
+- [AGENTS.md](AGENTS.md) — the working contract for anyone (or any agent) in
+  this tree: the architecture rules, what never goes in core, how tests run.
+- [`docs/rebuild-plan.md`](docs/rebuild-plan.md) — the product contract; read
+  it before planning anything.
+- [`docs/architecture.md`](docs/architecture.md) — the implemented runtime.
+- [`docs/releases.md`](docs/releases.md) — cutting a release and the updater.
+- `backlog/` — tickets, one Markdown file each, grouped by area; the index is
+  [`backlog/README.md`](backlog/README.md). Work is tracked there, not in an
+  external tracker.
+
+### Contributing
+
+- **`main` is never rewritten.** PRs land as ordinary merges; history is
+  rewritten only when strictly necessary, and never casually. No force
+  pushes.
+- **Brian pushes to `main`; everyone else opens a pull request.** That
+  includes agents — Brian sometimes has agents open PRs so their work can be
+  checked, and sometimes commits directly himself. If you are not Brian, a PR
+  is the way in.
+- **Commit messages follow the log.** `feat(scope):`, `fix(scope):`, `docs:`,
+  `chore:` — with a body that says what changed and why, not a summary of the
+  diff. `git log` shows the house style.
+- **Keep the gates green** and add or update the test beside the code you
+  touch; the suite runs as plain `bun test` and a missing suite must not pass.
+- Docs that describe a decision (`docs/`, ADRs under `docs/adr/`, the ticket
+  in `backlog/`) change in the same PR as the code they describe.
 
 ## Tend on phones and tablets
 
@@ -145,38 +276,6 @@ public version decreases. The overrides live in the native Android/iOS Tauri
 configuration files. For future releases, bump both build counters together;
 to distribute older source in place, package it with a fresh higher build
 counter and the same signing identity. Do not uninstall to reset the counter.
-
-## Running it
-
-Use Bun 1.4.2 or newer when running the daemon from a checkout or compiling
-sidecars (`release.yml` pins the same version); mobile terminal attachments
-require its PTY support, and `tooling/build/build-sidecar.ts` refuses an older
-Bun before producing artifacts. A packaged app carries its own runtime and needs
-no Bun on the desktop.
-
-```sh
-bun install --frozen-lockfile
-bun run dev                        # the renderer on :5173
-bun run tauri:dev                  # the whole app
-bun run tauri:build                # the packaged macOS app
-```
-
-Gates:
-
-```sh
-bun test                  # from the root
-bun run check-types       # core + ui + examples
-bun run build
-bun run build:mobile
-bun run build:sidecar
-bun run check-deps        # dependency direction + runtime cycles + runtime ownership
-bun run check-runtime     # daemon owners take scopes from the one runtime
-cd native/tend-shell && cargo test --locked && cargo check --locked
-```
-
-The visual harness needs no daemon — it renders from fixtures. Open
-`visual.html?state=<name>` against `bun run dev`; the states live in
-`tooling/visual/src/visual-fixtures.ts`.
 
 ## Terminal interaction
 

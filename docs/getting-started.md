@@ -58,6 +58,11 @@ systemd manager (`loginctl enable-linger <user>` if sessions must survive
 logout), and the multiplexer the context named. Launch supports Linux x64
 hosts; ARM64 hosts are deferred.
 
+This is the least-tested path in the alpha. A new Tend version is meant to
+update the remote daemon with no manual work, but that is not proven yet:
+after upgrading the app you may have to intervene on the host by hand. The
+work is tracked by [REL-04](../backlog/releases/issues/04-app-updates.md).
+
 ## 5. The phone
 
 The mobile app renders a daemon you pair it with; it hosts nothing itself.
