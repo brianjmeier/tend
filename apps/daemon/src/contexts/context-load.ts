@@ -1,8 +1,8 @@
 /** The public load operation. Journal admissions are its only durable inventory. */
 import { lstat, mkdir, readdir, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { decodeTendToolInput, type ContextChangeAuthor, type ContextHistoryInput, type ContextHistoryReceipt, type ContextLoadInput, type ContextLoadReceipt, type ContextSourceInput, type ContextSourceReceipt } from "../../../../packages/tend/src/index"
-import type { ContextChangeLog, StampedContextChange } from "./context-change-log"
+import { decodeTendToolInput, type ContextChangeAuthor, type ContextLoadInput, type ContextLoadReceipt, type ContextSourceInput, type ContextSourceReceipt } from "../../../../packages/tend/src/index"
+import { contextChangeAuthorOf, stampContextChange, type ContextChangeLog, type StampedContextChange } from "./context-change-log"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { MutationLease } from "../sessions/tend-handle"
 import { syncOwnerDirectory } from "../state/owner-file"
@@ -17,10 +17,8 @@ import { publicationHash, validatePublicationCapture, type PublicationRequest } 
 /** Who is loading: the user over the socket, or trusted context code — running
  *  for the session whose action called it when the host knows one. */
 export type ContextLoadOrigin = { readonly kind: "user" } | { readonly kind: "context"; readonly contextId: string; readonly actor?: ContextChangeAuthor }
-const authorOf = (origin: ContextLoadOrigin): ContextChangeAuthor => {
-  if (origin.kind === "user") return { kind: "user" }
-  return origin.actor === undefined ? { kind: "context", id: origin.contextId } : origin.actor
-}
+const authorOf = (origin: ContextLoadOrigin): ContextChangeAuthor =>
+  origin.kind === "user" ? { kind: "user" } : contextChangeAuthorOf(origin.contextId, origin.actor)
 export class ContextLoadPendingError extends Error {}
 export class ContextLoadRefusedError extends Error {
   constructor(message: string, readonly code: "conflict" | "unsupported" | "invalid-source" = "conflict") { super(message) }
@@ -200,7 +198,7 @@ export const createContextLoadService = (options: {
   const stampedChange = (origin: ContextLoadOrigin, input: ContextLoadInput, publication?: PublicationRequest): StampedContextChange | undefined => {
     if (publication !== undefined) return publication.input.change
     if (input.change === undefined) return undefined
-    return { subject: input.change.subject, body: input.change.body === undefined ? "" : input.change.body, author: authorOf(origin) }
+    return stampContextChange(input.change, authorOf(origin))
   }
   const executeLoad = async (origin: ContextLoadOrigin, raw: ContextLoadInput, lease?: MutationLease, publication?: PublicationRequest, suppliedCapture?: CapturedContextSource): Promise<ContextLoadReceipt> => {
     if (origin.kind !== "user" && origin.kind !== "context") throw new Error("Only the user and trusted context code can load contexts.")
@@ -306,17 +304,9 @@ export const createContextLoadService = (options: {
       ...(input.files === true ? { files: inspection.source.files } : {}),
       ...(latestChange === undefined ? {} : { latestChange }) }
   }
-  /** The change log, newest first. Not journaled — it changes nothing. */
-  const history = async (raw: unknown): Promise<ContextHistoryReceipt> => {
-    const input = decodeTendToolInput("contexts.history", raw) as ContextHistoryInput
-    assertOpen()
-    if (!options.changes) throw new Error("The context change log is unavailable on this daemon.")
-    return { contextId: input.contextId, changes: await options.changes.history(input.contextId, input.limit) }
-  }
   return {
     load: (origin: ContextLoadOrigin, input: ContextLoadInput, lease?: MutationLease) => executeLoad(origin, input, lease),
     source,
-    history,
     loadPublication: async (peerMachineId: string, raw: unknown, capture?: CapturedContextSource): Promise<ContextLoadReceipt> => {
       if (!options.verifyPublication) throw new Error("Publication authority is unavailable.")
       const publication = options.verifyPublication(peerMachineId, raw)

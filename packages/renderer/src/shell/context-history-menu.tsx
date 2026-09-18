@@ -5,7 +5,7 @@
  * model menu's clothes; the page owns the read and the refusal.
  */
 
-import { useState, type Ref } from "react"
+import { useState } from "react"
 
 import { cx, FOCUS_RING } from "../../../kit/src/index"
 import type { TendContextChange } from "../../../protocol/src/client"
@@ -32,20 +32,18 @@ export const changeDate = (at: string): string => {
 const FILE_MARK = { added: "+", changed: "~", removed: "−" } as const
 
 export function ContextHistoryMenu({
-  ref,
   changes,
-  loading,
 }: {
-  readonly ref?: Ref<HTMLDivElement>
-  readonly changes: readonly TendContextChange[]
-  readonly loading: boolean
+  /** Null until the daemon has answered. */
+  readonly changes: readonly TendContextChange[] | null
 }) {
   const [open, setOpen] = useState<string | null>(null)
-  const emptyReason = loading ? "Reading the history…" : "No in-place change yet"
+  const rows = changes === null ? [] : changes
+  const emptyReason = changes === null ? "Reading the history…" : "No in-place change yet"
   return (
-    <div ref={ref} role="menu" aria-label="History" data-context-history className="max-h-[60vh] w-[360px] overflow-y-auto rounded-menu bg-surface p-1 shadow-pop">
-      {changes.length === 0 ? <div className="px-[10px] py-2 text-ui text-muted">{emptyReason}</div> : null}
-      {changes.map((change) => {
+    <div role="menu" aria-label="History" data-context-history className="max-h-[60vh] w-[360px] overflow-y-auto rounded-menu bg-surface p-1 shadow-pop">
+      {rows.length === 0 ? <div className="px-[10px] py-2 text-ui text-muted">{emptyReason}</div> : null}
+      {rows.map((change) => {
         const expanded = open === change.requestId
         return (
           <div key={change.requestId} data-context-change={change.requestId}>

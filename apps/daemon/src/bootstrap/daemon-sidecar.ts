@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url"
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startContextHosting } from "../contexts/context-hosting"
 import { createContextLoadService } from "../contexts/context-load"
-import { createContextChangeLog } from "../contexts/context-change-log"
+import { answerContextHistory, createContextChangeLog } from "../contexts/context-change-log"
 import { openSourcePublicationAuthority, openSourcePublicationOrigin, createSourcePublicationRelay } from "../machines/remote-source-publication-relay"
 import { collectContextTransferSnapshot } from "../contexts/context-discovery"
 import { claimDaemonLock } from "./daemon-lock"
@@ -80,7 +80,7 @@ import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeTendToolInput, type ContextHistoryInput, type ContextSourceInput } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, type ContextSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 
 /* The process-level owner of every defect nobody caught, installed before
@@ -397,10 +397,7 @@ const boot = bootDaemonWithRollback({
     /* The change log (WC-08): the owner writes it as a replacement or reload
        activates; a hosting daemon adopts what the owner ships with host.sync. */
     const contextChanges = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
-    const readContextHistory = (input: unknown) => {
-      const decoded = decodeTendToolInput("contexts.history", input) as ContextHistoryInput
-      return contextChanges.history(decoded.contextId, decoded.limit).then(changes => ({ contextId: decoded.contextId, changes }))
-    }
+    const readContextHistory = (input: unknown) => answerContextHistory(contextChanges, input)
     const hosting = startContextHosting({
       runtime,
       contextsRoot,

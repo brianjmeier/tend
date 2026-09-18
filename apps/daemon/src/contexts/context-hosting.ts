@@ -608,9 +608,9 @@ export const startContextHosting = (options: {
     })
   /** Who an action runs for, as a change log entry names it: the user, or
    *  the authenticated session on the machine the board records for it. */
-  const actorOf = (caller: ActionCaller, config: ContextConfig): ContextChangeAuthor => {
+  const actorOf = (caller: ActionCaller, props: ContextProps): ContextChangeAuthor => {
     if (caller.kind === "user") return { kind: "user" }
-    const session = contextProps(config)().sessions.find(candidate => candidate.id === caller.sessionId)
+    const session = props.sessions.find(candidate => candidate.id === caller.sessionId)
     return { kind: "session", id: caller.sessionId, machine: session === undefined ? machineId : session.machine }
   }
   const contextProps = (config: ContextConfig) => (): ContextProps => {
@@ -953,10 +953,11 @@ export const startContextHosting = (options: {
       )
     }
     const decoded = validateActionInput(action.input, input ?? {})
+    const props = contextProps(activation.config)()
     const result = await action.run(
-      activation.handleFor(actorOf(caller, activation.config)),
+      activation.handleFor(actorOf(caller, props)),
       decoded as never,
-      { ...contextProps(activation.config)(), caller },
+      { ...props, caller },
     )
     /* A JSON result (§6): normalized by the same walk a draw takes, so a
        value JSON cannot carry refuses with its path named. */

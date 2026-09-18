@@ -6,6 +6,7 @@ import { Effect, Either, Queue } from "effect"
 import { decodeTendToolInput, type ContextChangeAuthor, type ContextLoadInput, type ContextLoadReceipt } from "../../../../packages/tend/src/index"
 import type { MutationLease } from "../sessions/tend-handle"
 import { ContextLoadPendingError, ContextLoadRefusedError } from "../contexts/context-load"
+import { contextChangeAuthorOf, stampContextChange } from "../contexts/context-change-log"
 import { captureContextSource } from "../contexts/context-source-snapshot"
 import { openContextSourcePublications, SourcePublicationPendingError } from "../contexts/context-source-publications"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
@@ -252,8 +253,7 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
     const generation = await admittedGeneration(contextId)
     const provision = options.authority.received(contextId, generation)
     const decoded = decodeTendToolInput("contexts.load", raw) as ContextLoadInput
-    const author: ContextChangeAuthor = actor === undefined ? { kind: "context", id: contextId } : actor
-    const input = decoded.change === undefined ? decoded : { ...decoded, change: { subject: decoded.change.subject, body: decoded.change.body === undefined ? "" : decoded.change.body, author } }
+    const input = decoded.change === undefined ? decoded : { ...decoded, change: stampContextChange(decoded.change, contextChangeAuthorOf(contextId, actor)) }
     const credential = {}; credentials.set(credential, { grant: provision.grant, lease })
     try {
       const request = await custody.admit(credential, input)

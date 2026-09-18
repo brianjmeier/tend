@@ -14,7 +14,7 @@ import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter } from "../state/state-writer"
 import { startContextHosting, type ContextHost } from "./context-hosting"
 import { createContextLoadService, ContextLoadPendingError } from "./context-load"
-import { createContextChangeLog } from "./context-change-log"
+import { answerContextHistory, createContextChangeLog } from "./context-change-log"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import type { ContextLoadInput } from "../../../../packages/tend/src/index"
 import { openSourcePublicationAuthority } from "../machines/remote-source-publication-relay"
@@ -342,12 +342,12 @@ test("a replacement leaves a git-styled record: contexts.history answers it newe
   const { setup, owner, original, input } = await replacementWorld()
   const { change: _, ...withoutChange } = input
   await expect(owner.loads.load(user, withoutChange)).rejects.toThrow(/change message/)
-  expect(await owner.loads.history({ contextId: "loaded" })).toEqual({ contextId: "loaded", changes: [] })
+  expect(await answerContextHistory(owner.changes, { contextId: "loaded" })).toEqual({ contextId: "loaded", changes: [] })
   const replaced = await owner.loads.load(user, input)
   const entry = { at: expect.any(String), requestId: "replacement", contextId: "loaded", from: original.sourceDigest, to: replaced.sourceDigest,
     files: { added: [], changed: ["tend.context.ts"], removed: [], omitted: 0 }, author: { kind: "user" as const }, subject: change.subject, body: change.body }
   expect(replaced.change).toEqual(entry)
-  expect(await owner.loads.history({ contextId: "loaded" })).toEqual({ contextId: "loaded", changes: [entry] })
+  expect(await answerContextHistory(owner.changes, { contextId: "loaded" })).toEqual({ contextId: "loaded", changes: [entry] })
   expect((await owner.loads.source({ contextId: "loaded" })).latestChange).toEqual(entry)
   expect(await owner.loads.load(user, input)).toEqual(replaced)
   await writeFile(join(setup.contextsRoot, "destination", "notes.md"), "reloaded by hand\n")
@@ -355,17 +355,17 @@ test("a replacement leaves a git-styled record: contexts.history answers it newe
   await owner.hosting.tick()
   await owner.hosting.reload("loaded")
   expect(await owner.hosting.invokeAction("loaded", "version", {})).toBe("reloaded")
-  const history = await owner.loads.history({ contextId: "loaded" })
+  const history = await answerContextHistory(owner.changes, { contextId: "loaded" })
   expect(history.changes.map(({ requestId, ...rest }) => ({ ...rest, requestId: requestId.replace(/^reload-.*/, "reload") }))).toEqual([
     { ...entry, requestId: "reload", from: replaced.sourceDigest, to: expect.stringMatching(/^[0-9a-f]{64}$/), author: { kind: "user" }, subject: "Reloaded from disk", body: "",
       files: { added: ["notes.md"], changed: ["tend.context.ts"], removed: [], omitted: 0 } },
     entry,
   ])
   expect(history.changes[0]!.to).not.toBe(replaced.sourceDigest)
-  expect((await owner.loads.history({ contextId: "loaded", limit: 1 })).changes).toHaveLength(1)
+  expect((await answerContextHistory(owner.changes, { contextId: "loaded", limit: 1 })).changes).toHaveLength(1)
   await owner.runtime.dispose()
   const next = await setup.open()
-  expect((await next.loads.history({ contextId: "loaded" })).changes).toHaveLength(2)
+  expect((await answerContextHistory(next.changes, { contextId: "loaded" })).changes).toHaveLength(2)
 }, 30_000)
 
 test("contexts.load activates local source and replays before recapture even after restart", async () => {

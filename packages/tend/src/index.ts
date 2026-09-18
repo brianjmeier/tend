@@ -1413,12 +1413,12 @@ export const decodeTendToolInput = (
     const source = decoded.source as Record<string, unknown>
     if (source.machine !== "local" && source.expectedManifest === undefined) throw new Error("Remote context source requires source.expectedManifest describing the intended bytes.")
     const operation = decoded.operation as Record<string, unknown>
-    const change = decoded.change as Record<string, unknown> | undefined
-    if (operation.kind === "replace" && (change === undefined || typeof change.subject !== "string" || change.subject.trim().length === 0)) {
+    const change = decoded.change as ContextChangeMessage | undefined
+    if (operation.kind === "replace" && (change === undefined || change.subject.trim().length === 0)) {
       throw new Error("A context replacement carries a change message: a subject of 1–72 characters saying what the change does, and a body saying why and what was tested.")
     }
-    if (change !== undefined && /[\r\n]/.test(String(change.subject))) throw new Error("A change subject is one line of at most 72 characters; the why goes in the body.")
-    if (change !== undefined && typeof change.body === "string" && new TextEncoder().encode(change.body).byteLength > 4096) throw new Error("A change body is at most 4096 bytes.")
+    if (change !== undefined && /[\r\n]/.test(change.subject)) throw new Error("A change subject is one line of at most 72 characters; the why goes in the body.")
+    if (change !== undefined && change.body !== undefined && new TextEncoder().encode(change.body).byteLength > 4096) throw new Error("A change body is at most 4096 bytes.")
     if (operation.kind === "create" && change !== undefined) throw new Error("A context creation carries no change message.")
   }
   if (name === "contexts.history" && decoded.limit !== undefined && (!Number.isSafeInteger(decoded.limit) || (decoded.limit as number) < 1)) {

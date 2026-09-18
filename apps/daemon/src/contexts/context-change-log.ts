@@ -13,7 +13,7 @@
  */
 import { mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
-import type { ContextChange, ContextChangeAuthor, ContextChangeFiles, ContextLoadManifest } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, type ContextChange, type ContextChangeAuthor, type ContextChangeFiles, type ContextChangeMessage, type ContextHistoryInput, type ContextHistoryReceipt, type ContextLoadManifest } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createSerialWorker } from "../runtime/serial-worker"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
@@ -67,6 +67,11 @@ const pathList = (value: unknown, what: string): readonly string[] => {
   if (!Array.isArray(value) || value.length > contextChangeLimits.listedPaths) return invalid(`${what} is not a bounded path list`)
   return Object.freeze(value.map(path => text(path, what, 4096)))
 }
+const subjectLine = (value: unknown): string => {
+  const subject = text(value, "subject", contextChangeLimits.subjectCharacters * 4)
+  if (subject.trim().length === 0 || subject.length > contextChangeLimits.subjectCharacters || /[\r\n]/.test(subject)) return invalid("subject is not one line of at most 72 characters")
+  return subject
+}
 
 export const decodeContextChangeAuthor = (value: unknown): ContextChangeAuthor => {
   const author = record(value, "author")
@@ -92,10 +97,16 @@ export type StampedContextChange = { readonly subject: string; readonly body: st
 export const decodeStampedContextChange = (value: unknown): StampedContextChange => {
   const change = record(value, "change")
   if (Object.keys(change).length !== 3) return invalid("the change carries the wrong keys")
-  const subject = text(change.subject, "subject", contextChangeLimits.subjectCharacters * 4)
-  if (subject.trim().length === 0 || subject.length > contextChangeLimits.subjectCharacters || /[\r\n]/.test(subject)) return invalid("subject is not one line of at most 72 characters")
-  return Object.freeze({ subject, body: text(change.body, "body", contextChangeLimits.bodyBytes), author: decodeContextChangeAuthor(change.author) })
+  return Object.freeze({ subject: subjectLine(change.subject), body: text(change.body, "body", contextChangeLimits.bodyBytes), author: decodeContextChangeAuthor(change.author) })
 }
+
+export const stampContextChange = (message: ContextChangeMessage, author: ContextChangeAuthor): StampedContextChange =>
+  ({ subject: message.subject, body: message.body === undefined ? "" : message.body, author })
+
+/** Who a load from context code is authored as: the caller its action ran
+ *  for when the host knows one, the context itself otherwise. */
+export const contextChangeAuthorOf = (contextId: string, actor: ContextChangeAuthor | undefined): ContextChangeAuthor =>
+  actor === undefined ? { kind: "context", id: contextId } : actor
 
 const digestOrNull = (value: unknown, what: string): string | null => {
   if (value === null) return null
@@ -115,14 +126,12 @@ export const decodeContextChange = (value: unknown): ContextChange => {
   if (!CONTEXT_ID.test(String(entry.contextId))) return invalid("contextId is malformed")
   const files = record(entry.files, "files")
   if (Object.keys(files).length !== 4 || !Number.isSafeInteger(files.omitted) || (files.omitted as number) < 0) return invalid("files is malformed")
-  const subject = text(entry.subject, "subject", contextChangeLimits.subjectCharacters * 4)
-  if (subject.trim().length === 0 || subject.length > contextChangeLimits.subjectCharacters || /[\r\n]/.test(subject)) return invalid("subject is not one line of at most 72 characters")
   return Object.freeze({
     at, requestId, contextId: entry.contextId as string,
     from: digestOrNull(entry.from, "from"), to: digestOrNull(entry.to, "to"),
     files: Object.freeze({ added: pathList(files.added, "files.added"), changed: pathList(files.changed, "files.changed"), removed: pathList(files.removed, "files.removed"), omitted: files.omitted as number }),
     author: decodeContextChangeAuthor(entry.author),
-    subject, body: text(entry.body, "body", contextChangeLimits.bodyBytes),
+    subject: subjectLine(entry.subject), body: text(entry.body, "body", contextChangeLimits.bodyBytes),
   })
 }
 
@@ -268,4 +277,10 @@ export const createContextChangeLog = (options: { scope: DaemonScope; stateDirec
       await write(adopted)
     }),
   }
+}
+
+/** `contexts.history` as the wire asks it, answered from the log. */
+export const answerContextHistory = async (log: ContextChangeLog, raw: unknown): Promise<ContextHistoryReceipt> => {
+  const input = decodeTendToolInput("contexts.history", raw) as ContextHistoryInput
+  return { contextId: input.contextId, changes: await log.history(input.contextId, input.limit) }
 }

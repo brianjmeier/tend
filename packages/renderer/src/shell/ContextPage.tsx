@@ -155,27 +155,21 @@ export function ContextPage({
     }
   }, [menu, liveSessionId, client, onRefuse])
 
-  /* The change log is read as the History opens; a refusal reaches the
-     shell's refuse hand and the list stays empty with its reason. */
-  const [history, setHistory] = useState<readonly TendContextChange[]>([])
-  const [historyLoading, setHistoryLoading] = useState(false)
+  /* The change log is read as the History opens (null until the daemon
+     answers); a refusal reaches the shell's refuse hand and the list stays
+     empty with its reason. */
+  const [history, setHistory] = useState<readonly TendContextChange[] | null>(null)
   useEffect(() => {
-    if (menu !== "history") {
-      setHistory([])
-      setHistoryLoading(false)
-      return
-    }
+    setHistory(null)
+    if (menu !== "history") return
     let cancelled = false
-    setHistoryLoading(true)
     void client.contextHistory(context.id).then(
       (changes) => {
-        if (cancelled) return
-        setHistory(changes)
-        setHistoryLoading(false)
+        if (!cancelled) setHistory(changes)
       },
       (error: unknown) => {
         if (cancelled) return
-        setHistoryLoading(false)
+        setHistory([])
         onRefuse(error)
       },
     )
@@ -246,7 +240,7 @@ export function ContextPage({
           <div ref={menuRef} className="absolute right-2 top-11 z-[3]">
             {{
               open: <Menu items={items} width={236} title={{ icon: "git", label: context.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) }} />,
-              history: <ContextHistoryMenu changes={history} loading={historyLoading} />,
+              history: <ContextHistoryMenu changes={history} />,
               model: (
                 <ModelMenu
                   rows={models}
