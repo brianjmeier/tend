@@ -1,0 +1,72 @@
+# WC-07 — A hosted Worker's `landReplacement` is refused by the publication authority
+
+ID: WC-07
+Status: ready-for-agent
+Type: bug
+Priority: unprioritized
+Created: 2026-09-17
+Blocked by: none
+Spec: [Workers collaboration](../spec.md)
+Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+
+## Problem
+
+The first live run of the replacement flow (WC-05, 2026-09-17, a Kimi K3
+Worker on dev-brian, alpha.38) went `contextSource` → draft → `replaceContext`
+(ask `b6b9c930`, 154 files, `324a530bae3e → e798c542280f`) → Brian's press →
+`landReplacement`, and the daemon answered:
+
+    The source publication authority was refused.
+
+Deterministic: identical on three retries (19:54 Z during a channel flap, then
+20:2x and 20:45 Z on a quiet channel). No publication was admitted — the
+remote's `state/source-publications/` stayed empty — so the refusal is before
+custody. Nothing is logged on either daemon: `refused()` in
+`remote-source-publication-authority.ts` and `remote-source-publication-relay.ts`
+carries no reason, and the RPC returns only the sentence.
+
+## What was ruled out
+
+- Ledgers agree. Mac `issued` ordinal 80 = (`workers`, `5962298857005181143`),
+  dev-brian `received` holds it; after the Workers tree changed the owner
+  issued (`workers`, `15230958263537575855`) and dev-brian received it too.
+  Peers, credentials and peer files match (`authorizeOwner` should pass).
+- Not the hand activation. Workers had been activated on dev-brian's own
+  socket without a `publication` provision (`activatedViewStatus` absent); a
+  real Workers change re-activated it through the owner with its provision.
+  Same refusal.
+- Not the tree. `openSourcePublicationOrigin(...).load("workers", generation,
+  <the exact landReplacement input>)` against the rsynced draft admits fine
+  in a fresh two-authority world ("pending on its configuration owner" — the
+  relay hand-off). `apps/daemon/src/machines/wc05-repro.test.ts` on this
+  branch is that reproduction; it does not fail.
+- Not a leftover `.tmp` in the authority state; no ENOSPC since 18:21 Z.
+
+Remaining candidates, none confirmed: `authority.received(contextId,
+generation)` reading a generation string that is not the manifest fingerprint
+on a hosting daemon (`active.versionFingerprint` for a restored pin); the
+origin's `authorizeOrigin` credential map; the capture identity re-check.
+
+## Outcome
+
+- Every `refused()` in the publication authority and relay names the check
+  it failed, at least in the refusing daemon's log (the sentence on the wire
+  may stay generic). A refusal is diagnosable from `daemon.log` alone.
+- The live case is reproduced against dev-brian's real ledgers (replay them
+  in-process as the alpha.27 recovery did) and fixed, and a test pins a
+  hosted Worker's `contexts.load` end to end: peer daemon, provisioned
+  activation, origin admit, relay settle.
+- The WC-05 draft lands through `landReplacement` from the devbox, as the
+  ADR intends.
+
+## Evidence
+
+- Worker session `sess-72a5981c-73f4` on dev-brian; draft at
+  `~/.local/state/tend/context-drafts/sess-72a5981c-73f4/prs`.
+- Mac `daemon.log` 19:54–19:56 Z: `host.activate` channel timeouts, relay
+  passes failing then "recovered after 7 failed pass(es)".
+- The draft was landed from the owner's machine instead (see WC-05).
+
+## Comments
+
+2026-09-17 — Filed from the WC-05 live run.
