@@ -3,6 +3,7 @@ import { posix } from "node:path"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { ContextLoadReceipt } from "../../../../packages/tend/src/index"
 import { decodeContextSourceManifest, decodeCapturedContextSource, type ContextSourceManifest, type CapturedContextSource } from "../contexts/context-source-snapshot"
+import { decodeStampedContextChange, type StampedContextChange } from "../contexts/context-change-log"
 
 export type PublicationBinding = {
   readonly ownerId: string
@@ -21,6 +22,8 @@ export type PublicationInput = {
   readonly source: { readonly machine: string; readonly directory: string; readonly expectedManifest: ContextSourceManifest }
   readonly destinationName: string
   readonly operation: { readonly kind: "create" } | { readonly kind: "replace"; readonly expectedContextId: string; readonly expectedSourceDigest: string }
+  /** A replacement's commit message, its author stamped by the daemon that saw the caller. */
+  readonly change?: StampedContextChange
 }
 export type PublicationRequest = {
   readonly version: 1
@@ -79,7 +82,8 @@ export const decodePublicationGrant = (value: unknown): PublicationGrant => {
     destinationScope: Object.freeze({ kind: "contexts-root-children" as const }), operations: Object.freeze([...record.operations].sort()) as PublicationGrant["operations"] })
 }
 export const decodePublicationInput = (value: unknown, grant: PublicationGrant): PublicationInput => {
-  const record = exact(value, ["requestId", "source", "destinationName", "operation"])
+  const carriesChange = typeof value === "object" && value !== null && Object.hasOwn(value, "change")
+  const record = exact(value, carriesChange ? ["requestId", "source", "destinationName", "operation", "change"] : ["requestId", "source", "destinationName", "operation"])
   const source = exact(record.source, ["machine", "directory", "expectedManifest"]), directory = path(source.directory)
   const relative = posix.relative(grant.sourceRoot, directory), name = destination(record.destinationName)
   if (source.machine !== grant.peerMachineId || relative === ".." || relative.startsWith("../")) return invalid()
@@ -87,9 +91,11 @@ export const decodePublicationInput = (value: unknown, grant: PublicationGrant):
   const kind = (record.operation as Record<string, unknown>).kind
   if (kind !== "create" && kind !== "replace" || !grant.operations.includes(kind)) return invalid()
   const operation = exact(record.operation, kind === "create" ? ["kind"] : ["kind", "expectedContextId", "expectedSourceDigest"])
+  if ((kind === "replace") !== carriesChange) return invalid()
   return Object.freeze({ requestId: identifier(record.requestId), source: Object.freeze({ machine: grant.peerMachineId, directory,
     expectedManifest: decodeContextSourceManifest(source.expectedManifest) }), destinationName: name,
-    operation: Object.freeze(kind === "create" ? { kind } : { kind, expectedContextId: identifier(operation.expectedContextId, 80), expectedSourceDigest: publicationDigest(operation.expectedSourceDigest) }) })
+    operation: Object.freeze(kind === "create" ? { kind } : { kind, expectedContextId: identifier(operation.expectedContextId, 80), expectedSourceDigest: publicationDigest(operation.expectedSourceDigest) }),
+    ...(carriesChange ? { change: decodeStampedContextChange(record.change) } : {}) })
 }
 export const publicationKey = (grant: PublicationGrant, requestId: string): string => publicationHash({
   ownerId: grant.ownerId, grantId: grant.grantId, peerMachineId: grant.peerMachineId, contextId: grant.contextId, generation: grant.generation, requestId,

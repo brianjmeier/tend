@@ -1,11 +1,14 @@
 import type { LoopHost } from "./loop-host"
 import { createManagedWorkScope } from "./managed-work"
 import { makeTendHandle, retiredActivationError } from "../sessions/tend-handle"
-import type { Tend } from "../../../../packages/tend/src/index"
+import type { ContextChangeAuthor, Tend } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 
 export type ContextActivationLifetime = {
   readonly handle: Tend
+  /** The same activation's handle, running for the caller an action was
+   *  invoked by — what a `contexts.load` from that action is authored as. */
+  handleFor(actor: ContextChangeAuthor): Tend
   /** Install only in the writer's synchronous publication handoff. */
   install(): void
   /** Start the prepared loop after the committed activation pin is saved. */
@@ -24,6 +27,7 @@ export const prepareContextActivation = (options: {
   inbox?: Parameters<typeof makeTendHandle>[0]["inbox"]
   loadContext?: Parameters<typeof makeTendHandle>[0]["loadContext"]
   readContextSource?: Parameters<typeof makeTendHandle>[0]["readContextSource"]
+  readContextHistory?: Parameters<typeof makeTendHandle>[0]["readContextHistory"]
   hostContext?: Parameters<typeof makeTendHandle>[0]["hostContext"]
   releaseContext?: Parameters<typeof makeTendHandle>[0]["releaseContext"]
   owned?: Parameters<typeof makeTendHandle>[0]["owned"]
@@ -32,19 +36,22 @@ export const prepareContextActivation = (options: {
   let installed = false
   const scope = options.scope.child()
   const managedWork = createManagedWorkScope({ scope, retirementError: retiredActivationError(options.contextId) })
-  const handle = makeTendHandle({
+  const handleFor = (actor?: ContextChangeAuthor): Tend => makeTendHandle({
     contextId: options.contextId,
     writer: options.writer,
     sessionVerbs: options.sessionVerbs,
     inbox: options.inbox,
     loadContext: options.loadContext,
     readContextSource: options.readContextSource,
+    readContextHistory: options.readContextHistory,
     hostContext: options.hostContext,
     releaseContext: options.releaseContext,
     owned: options.owned,
     revoked: () => !installed || !scope.accepting,
     managedWork,
+    actor,
   })
+  const handle = handleFor()
   let loop: ReturnType<NonNullable<typeof options.prepareLoop>> | undefined
   let start: (() => void) | undefined
   try {
@@ -59,6 +66,7 @@ export const prepareContextActivation = (options: {
   }
   return {
     handle,
+    handleFor,
     install: () => { installed = true },
     start: () => { if (installed && scope.accepting) start?.() },
     // scope.close() is memoized before any teardown can reenter retire(), so

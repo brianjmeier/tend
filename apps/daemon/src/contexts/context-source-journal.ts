@@ -505,6 +505,7 @@ export const openContextSourceJournal = async (options: {
           expectedContextId: admitted.input.operation.expectedContextId, expectedSource: original,
           preparedSource: staged, preparedDirectory: join(stagePath, staged.name), publishSource,
           ...(recovering ? { recovery: { layout: pair.layout } } : {}),
+          ...(admitted.input.change === undefined ? {} : { change: { ...admitted.input.change, requestId: admitted.requestId } }),
           generation: { ...progress.generation, config: prepared.config, contextSource: Buffer.from(prepared.controllerSource, "base64"), view: prepared.view } })
         if ("status" in result) {
           if (inspectReplacement(progress, capture, admitted.input.operation.expectedSourceDigest).layout !== "unchanged") throw new Error("A refused replacement has uncertain publication evidence.")

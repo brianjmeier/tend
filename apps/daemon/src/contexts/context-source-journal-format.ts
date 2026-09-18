@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { isAbsolute, normalize, relative } from "node:path"
 import type { ContextConfig } from "../../../../packages/tend/src/index"
+import { decodeStampedContextChange, type StampedContextChange } from "./context-change-log"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeCapturedContextSource, decodeContextSourceManifest, type CapturedContextSource, type ContextSourceManifest } from "./context-source-snapshot"
 import type { RecordedSourceTree, SourceDirectoryIdentity } from "./context-source-filesystem"
@@ -21,6 +22,8 @@ export type NormalizedPublicationInput = {
   readonly destinationName: string
   readonly sourceDigest: string
   readonly operation: { readonly kind: "create" } | { readonly kind: "replace"; readonly expectedContextId: string; readonly expectedSourceDigest: string }
+  /** The commit message a replacement carries, its author stamped by the daemon that saw the caller. */
+  readonly change?: StampedContextChange
 }
 export type PreparedFacts = {
   readonly id: string
@@ -89,8 +92,10 @@ export const input = (v: unknown, scope: ScopeAuthority): NormalizedPublicationI
   const rel = relative(scope.sourceRoot, directory)
   if (source.machineId !== scope.sourceMachineId || rel === ".." || rel.startsWith("../") || isAbsolute(rel) || !scope.allowedOperations.includes(operation.kind as "create" | "replace")) return invalid()
   const selected = operation.kind === "create" ? { kind: "create" as const } : operation.kind === "replace" ? { kind: "replace" as const, expectedContextId: identifier(operation.expectedContextId), expectedSourceDigest: digest(operation.expectedSourceDigest) } : invalid()
+  if ((selected.kind === "replace") !== (o.change !== undefined)) return invalid()
   return Object.freeze({ source: Object.freeze({ machineId: scope.sourceMachineId, directory,
-    ...(source.expectedManifest === undefined ? {} : { expectedManifest: decodeContextSourceManifest(source.expectedManifest) }) }), destinationName: filename(o.destinationName), sourceDigest: digest(o.sourceDigest), operation: Object.freeze(selected) })
+    ...(source.expectedManifest === undefined ? {} : { expectedManifest: decodeContextSourceManifest(source.expectedManifest) }) }), destinationName: filename(o.destinationName), sourceDigest: digest(o.sourceDigest), operation: Object.freeze(selected),
+    ...(o.change === undefined ? {} : { change: decodeStampedContextChange(o.change) }) })
 }
 export const admission = (v: unknown): Admission => {
   const o = object(v); if (o.version !== 1) return invalid()
@@ -100,7 +105,8 @@ export const admission = (v: unknown): Admission => {
   if (scope.publication) {
     const request = scope.publication
     if (o.requestId !== `publication-${request.key}` || normalized.source.directory !== request.input.source.directory ||
-        normalized.destinationName !== request.input.destinationName || hash(normalized.operation) !== hash(request.input.operation)) return invalid()
+        normalized.destinationName !== request.input.destinationName || hash(normalized.operation) !== hash(request.input.operation) ||
+        hash(normalized.change === undefined ? null : normalized.change) !== hash(request.input.change === undefined ? null : request.input.change)) return invalid()
     validatePublicationCapture(request, capture)
   }
   return Object.freeze({ version: 1, authority: scope, requestId: identifier(o.requestId), input: normalized, inputDigest, capture })

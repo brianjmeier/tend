@@ -1,4 +1,6 @@
 import type { ReplacementRejection, ReplacementRejectionReason } from "./context-source-journal-format"
+import type { ContextChangeLog, StampedContextChange } from "./context-change-log"
+import type { ContextChange, ContextChangeAuthor } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 /**
  * Hosting (§2): a daemon discovering, running, supervising, and
@@ -35,6 +37,7 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  * replaces only its own kinds, so nobody erases anybody's narration.
  */
 
+import { randomUUID } from "node:crypto"
 import { lstat, readFile, realpath, stat } from "node:fs/promises"
 import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join } from "node:path"
@@ -281,6 +284,8 @@ export type PreparedContextReplacement = Omit<PreparedContextCreate, "reservatio
   readonly publishSource: () => RecordedSourceTree
   /** Journal-only recovery after it has reconciled the durable exchange intent. */
   readonly recovery?: { readonly layout: "unchanged" | "exchanged" }
+  /** The commit message the admission carried, its author stamped by the daemon that saw the caller. */
+  readonly change?: StampedContextChange & { readonly requestId: string }
 }
 
 export type ActionTool = {
@@ -360,6 +365,8 @@ export type RemoteContextDelegate = {
      *  name when it asks for a replacement; absent when the tree is not
      *  publishable (a symlink inside it). */
     readonly source?: { readonly destinationName: string; readonly sourceDigest: string; readonly manifest: CapturedContextSource["manifest"] }
+    /** The owner's change log for the context, so the hosting daemon answers `contexts.history`. */
+    readonly history?: readonly ContextChange[]
   }, beforeSync?: () => Promise<void | boolean>): Promise<void>
   removeContext(contextId: string): Promise<boolean>
   releaseContext(contextId: string): Promise<void>
@@ -504,10 +511,17 @@ export const startContextHosting = (options: {
   contextsRoot: string
   stateDirectory: string
   writer: StateWriter
-  loadContext?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextLoadInput, lease: import("../sessions/tend-handle").MutationLease) => Promise<import("../../../../packages/tend/src/index").ContextLoadReceipt>
+  /** `tend.contexts.load` for hosted context code; `actor` is the caller the
+   *  action ran for, when the load came through one. */
+  loadContext?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextLoadInput, lease: import("../sessions/tend-handle").MutationLease, actor?: ContextChangeAuthor) => Promise<import("../../../../packages/tend/src/index").ContextLoadReceipt>
   /** `tend.contexts.source` for hosted context code: the owner answers from
    *  its root, a hosting daemon from what the owner last shipped it. */
   readContextSource?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextSourceInput) => Promise<import("../../../../packages/tend/src/index").ContextSourceReceipt>
+  /** `tend.contexts.history` for hosted context code. */
+  readContextHistory?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextHistoryInput) => Promise<import("../../../../packages/tend/src/index").ContextHistoryReceipt>
+  /** The per-context change log (WC-08): a replacement or a reload that
+   *  activates writes one entry here in the same step. */
+  changes?: ContextChangeLog
   /** `local` for discovery on the user's computer; a canonical user@hostname
    *  when this daemon is hosting directories synced to that machine. */
   machineId?: string
@@ -592,6 +606,13 @@ export const startContextHosting = (options: {
       const host = startLoopHost(loopOptions)
       return { host, prepareStart: () => host.start }
     })
+  /** Who an action runs for, as a change log entry names it: the user, or
+   *  the authenticated session on the machine the board records for it. */
+  const actorOf = (caller: ActionCaller, config: ContextConfig): ContextChangeAuthor => {
+    if (caller.kind === "user") return { kind: "user" }
+    const session = contextProps(config)().sessions.find(candidate => candidate.id === caller.sessionId)
+    return { kind: "session", id: caller.sessionId, machine: session === undefined ? machineId : session.machine }
+  }
   const contextProps = (config: ContextConfig) => (): ContextProps => {
     const record = writer
       .current()
@@ -696,13 +717,14 @@ export const startContextHosting = (options: {
       contextId: config.id,
       writer,
       inbox: config.inbox,
-      loadContext: options.loadContext === undefined || isOwned ? undefined : (input, lease) => {
+      loadContext: options.loadContext === undefined || isOwned ? undefined : (input, lease, actor) => {
         lease.assertLive()
         const active = activationOf(config.id)
         if (!active || active.config !== config) throw new Error("The originating context activation changed.")
-        return options.loadContext!(config.id, input, lease)
+        return options.loadContext!(config.id, input, lease, actor)
       },
       readContextSource: options.readContextSource === undefined || isOwned ? undefined : input => options.readContextSource!(config.id, input),
+      readContextHistory: options.readContextHistory === undefined || isOwned ? undefined : input => options.readContextHistory!(config.id, input),
       hostContext: isOwned ? undefined : (input, lease) => hostOwned(config.id, input, lease),
       releaseContext: isOwned ? undefined : (input, lease) => releaseOwned(config.id, input, lease),
       owned: isOwned,
@@ -932,7 +954,7 @@ export const startContextHosting = (options: {
     }
     const decoded = validateActionInput(action.input, input ?? {})
     const result = await action.run(
-      activation.handle,
+      activation.handleFor(actorOf(caller, activation.config)),
       decoded as never,
       { ...contextProps(activation.config)(), caller },
     )
@@ -2069,6 +2091,7 @@ export const startContextHosting = (options: {
             terminalId: evaluatedConfig.machine.terminal.id,
             fingerprint: fingerprint.whole,
             ...shippedSourceOf(state, fingerprint.whole),
+            ...await shippedHistoryOf(evaluatedConfig.id),
           }, state.activation === undefined && !retiresRemote ? undefined : async () => {
             // Collection has proved the transfer before this irreversible
             // handoff; remote authority cannot publish before it completes.
@@ -2576,7 +2599,7 @@ export const startContextHosting = (options: {
           state.remote = true; state.delegatedContextId = generation.config.id
           await options.remoteContexts!.syncContext({ directoryName, directory: destination, contextId: generation.config.id,
             title: generation.config.title, host: generation.config.machine.host, terminalId: generation.config.machine.terminal.id, fingerprint: actual.whole,
-            ...shippedSourceOf(state, actual.whole) })
+            ...shippedSourceOf(state, actual.whole), ...await shippedHistoryOf(generation.config.id) })
           assertOpen(); assertDestination(record); assertReservation()
           const key = permittedReservation!.claim.requestKey
           const receipt = await options.remoteContexts!.publicationReceipt!(generation.config.id, actual.whole, `publication-${key}`)
@@ -2651,6 +2674,25 @@ export const startContextHosting = (options: {
     } catch (error) {
       return { status: "unavailable", reason: `the source at ${join(root, directoryName)} is not publishable: ${messageOf(error)}` }
     }
+  }
+  /** A Reload from the app or `host.reload` is the user's in-place change:
+   *  the entry is authored by the user, says so, and carries the file delta
+   *  against the tree the log last saw activated. No message is demanded of
+   *  a person. A tree the owner cannot read as a source still records the
+   *  reload, with the reason in the body and no `to` digest. */
+  const recordReload = async (contextId: string, directoryName: string): Promise<void> => {
+    if (options.changes === undefined) return
+    const inspected = readSourceTree(directoryName)
+    const to = inspected.status === "ready" ? { sourceDigest: inspected.source.sourceDigest, manifest: inspected.source.manifest } : null
+    await options.changes.record({ contextId, requestId: `reload-${randomUUID()}`, author: { kind: "user" },
+      subject: "Reloaded from disk", body: inspected.status === "ready" ? "" : `The tree could not be read as a source: ${inspected.reason}.`,
+      from: await options.changes.reading(contextId), to })
+  }
+  /** The change log rides beside every sync, so a hosting daemon answers the same history; a replacement's own entry follows with the next sync, since it is written once the generation activates. */
+  const shippedHistoryOf = async (contextId: string): Promise<{ history?: readonly ContextChange[] }> => {
+    if (options.changes === undefined) return {}
+    const history = await options.changes.history(contextId)
+    return history.length === 0 ? {} : { history }
   }
   /** What a hosting daemon is told about the tree it receives: the reading at this fingerprint, taken once; a tree that would not read is read again next time. */
   const shippedSourceOf = (state: DirectoryState, fingerprint: string): { source?: ShippedSource } => {
@@ -2981,6 +3023,18 @@ export const startContextHosting = (options: {
       expected.parentIdentity.device, expected.parentIdentity.inode, expected.treeIdentity.device, expected.treeIdentity.inode,
       oldSource.sourceDigest, expected.directories, parentIdentity.device, parentIdentity.inode, source.sourceDigest,
       generation.config.id, generation.buildId, generation.fingerprints.whole, generation.fingerprints.activation])
+    /* The change log entry is written once the activation stands, under the
+       id now running; a recovery that answers the retained receipt records
+       the same entry, so a log write lost after activation is repaired on
+       the retry the pending error asks for. */
+    const change = input.change === undefined ? undefined : structuredClone(input.change)
+    const recorded = async <Receipt extends ContextReloadReceipt>(receipt: Receipt): Promise<Receipt> => {
+      if (options.changes === undefined || change === undefined) return receipt
+      await options.changes.record({ contextId: generation.config.id, requestId: change.requestId, author: change.author,
+        subject: change.subject, body: change.body,
+        from: { sourceDigest: oldSource.sourceDigest, manifest: oldSource.manifest }, to: { sourceDigest: source.sourceDigest, manifest: source.manifest } })
+      return receipt
+    }
     const refuse = (detail: string): never => { throw new Error(`The prepared context cannot be replaced: ${detail}.`) }
     let canReject = false
     let refusal: { error: Error; reason: ReplacementRejectionReason } | undefined
@@ -3014,7 +3068,7 @@ export const startContextHosting = (options: {
           if (typeof result.machine !== "string" || result.machine === "local" || !["absent", "built", "failed"].includes(result.viewStatus as string)) return refuse("the retained remote witness is invalid")
           retainedReceipt = { ...retainedReceipt, machine: result.machine, viewStatus: result.viewStatus as "absent" | "built" | "failed" }
         }
-        if (recovery === undefined) return retainedReceipt
+        if (recovery === undefined) return recorded(retainedReceipt)
       }
       canReject = prior === undefined && recovery?.layout !== "exchanged"
       const priorState = directories.get(directoryName)
@@ -3105,7 +3159,7 @@ export const startContextHosting = (options: {
           await persistActivatedPins([{ state: existing, ready: { versionFingerprint: actual.whole, activationFingerprint: actual.activation,
             config: oldActivation.config, contextSource: oldActivation.contextSource } }])
           assertClaims(); inspectCanonical(canonicalRecord, canonicalSource); assertPrepared()
-          if (retainedReceipt !== undefined) return retainedReceipt
+          if (retainedReceipt !== undefined) return recorded(retainedReceipt)
         }
         let receipt!: ContextReloadReceipt
         await writer.write(document => {
@@ -3113,7 +3167,7 @@ export const startContextHosting = (options: {
           receipt = { fingerprint: actual.whole, revision: document.revision + 1 }
           return withAtomicReloadReceipt(document, key, receipt, binding)
         })
-        return receipt
+        return recorded(receipt)
       }
       const previous = { fingerprint: existing.fingerprint, evaluated: existing.evaluated, ready: existing.ready,
         views: existing.views, failed: existing.failed, discoveryFailed: existing.discoveryFailed,
@@ -3159,7 +3213,7 @@ export const startContextHosting = (options: {
           const machine = generation.config.machine
           if (machine.transport !== "ssh") return refuse("the declared execution host changed")
           await options.remoteContexts!.syncContext({ directoryName, directory: existing.directory, contextId: generation.config.id,
-            title: generation.config.title, host: machine.host, terminalId: machine.terminal.id, fingerprint: actual.whole })
+            title: generation.config.title, host: machine.host, terminalId: machine.terminal.id, fingerprint: actual.whole, ...await shippedHistoryOf(generation.config.id) })
           assertPublished()
           const activated = await options.remoteContexts!.publicationReceipt!(generation.config.id, actual.whole, `publication-${requestKey}`)
           assertPublished()
@@ -3167,7 +3221,7 @@ export const startContextHosting = (options: {
               !["absent", "built", "failed"].includes(activated.viewStatus)) refuse("the execution host returned an invalid receipt")
           if (retainedReceipt && JSON.stringify(retainedReceipt) !== JSON.stringify(activated)) refuse("the retained execution receipt changed")
           await writer.write(document => { assertPublished(); return withAtomicReloadReceipt(document, key, activated, binding) })
-          return activated
+          return recorded(activated)
         }
         if (oldRemote) {
           await options.remoteContexts!.retirePublication!(oldRemote.contextId)
@@ -3184,7 +3238,7 @@ export const startContextHosting = (options: {
           if (!sameIdentity(record.treeIdentity, preparedSource.treeIdentity)) refuse("publication returned another prepared tree")
           inspectCanonical(record, source)
         }, { invocationId: key, binding, fingerprint: actual.whole, receipt: retainedReceipt })
-        return published.receipt!
+        return recorded(published.receipt!)
       } catch (error) {
         if (existing.activation === oldActivation && oldActivation?.versionFingerprint !== ready.versionFingerprint) {
           Object.assign(existing, previous)
@@ -3301,6 +3355,7 @@ export const startContextHosting = (options: {
         ) {
           throw reloadRefusal(contextId)
         }
+        await recordReload(installed.config.id, target.state.name)
         return published.receipt ?? {
           fingerprint: installed.versionFingerprint,
           revision: published.document.revision,

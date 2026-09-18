@@ -47,6 +47,9 @@ import type {
   ContextLoadInput,
   ContextLoadReceipt,
   ContextReleaseInput,
+  ContextChangeAuthor,
+  ContextHistoryInput,
+  ContextHistoryReceipt,
   ContextSourceInput,
   ContextSourceReceipt,
   Launch,
@@ -304,8 +307,12 @@ export const makeTendHandle = (options: {
   revoked?: () => boolean
   managedWork?: ManagedWorkScope
   inbox?: ContextConfig["inbox"]
-  loadContext?: (input: ContextLoadInput, lease: MutationLease) => Promise<ContextLoadReceipt>
+  /** `actor` is who this handle runs for when an action invoked it (§6): the
+   *  caller the daemon authenticated, never anything the input said. */
+  loadContext?: (input: ContextLoadInput, lease: MutationLease, actor?: ContextChangeAuthor) => Promise<ContextLoadReceipt>
   readContextSource?: (input: ContextSourceInput) => Promise<ContextSourceReceipt>
+  readContextHistory?: (input: ContextHistoryInput) => Promise<ContextHistoryReceipt>
+  actor?: ContextChangeAuthor
   /** `tend.contexts.host` for trusted context code; absent on an owned
    *  handle, so an owned context hosts nothing of its own. */
   hostContext?: (input: ContextHostInput, lease: MutationLease) => Promise<ContextHostReceipt>
@@ -379,13 +386,19 @@ export const makeTendHandle = (options: {
         assertLive()
         assertReach()
         if (!options.loadContext) throw new Error("Context loading is unavailable on this daemon.")
-        return options.loadContext(input, lease)
+        return options.loadContext(input, lease, options.actor)
       },
       source: async input => {
         assertLive()
         assertReach()
         if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
         return options.readContextSource(input)
+      },
+      history: async input => {
+        assertLive()
+        assertReach()
+        if (!options.readContextHistory) throw new Error("Context history is unavailable on this daemon.")
+        return options.readContextHistory(input)
       },
       host: async input => {
         assertLive()

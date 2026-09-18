@@ -191,7 +191,8 @@ test("canonical recovery finishes a rename interrupted before parent sync", asyn
 test("canonical create refuses replacement input without admitting a request", async () => {
   const setup = await canonicalWorld(), owner = await setup.open()
   await expect(owner.journal.create(owner.journal.scope, "replace", { ...setup.input,
-    operation: { kind: "replace", expectedContextId: "captured", expectedSourceDigest: setup.source.sourceDigest } }, setup.source)).rejects.toThrow("Only canonical creation")
+    operation: { kind: "replace", expectedContextId: "captured", expectedSourceDigest: setup.source.sourceDigest },
+    change: { subject: "Replace it", body: "", author: { kind: "user" } } }, setup.source)).rejects.toThrow("Only canonical creation")
   expect(await readdir(setup.options.journalDirectory)).toEqual([])
   expect(owner.preparations()).toBe(0)
 }, 30_000)
@@ -507,7 +508,8 @@ const replacementWorld = async (overrides: Parameters<Awaited<ReturnType<typeof 
   const created = await owner.journal.create(owner.journal.scope, "original", setup.input, setup.source)
   if (created.status !== "completed") throw created
   const input = { ...setup.input, sourceDigest: replacement.sourceDigest,
-    operation: { kind: "replace" as const, expectedContextId: "captured", expectedSourceDigest: setup.source.sourceDigest } }
+    operation: { kind: "replace" as const, expectedContextId: "captured", expectedSourceDigest: setup.source.sourceDigest },
+    change: { subject: "Replace the captured tree", body: "Why: the journal test exchanges it.", author: { kind: "user" as const } } }
   return { setup, owner, replacement, input }
 }
 

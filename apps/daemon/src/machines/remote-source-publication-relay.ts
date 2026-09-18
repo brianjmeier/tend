@@ -3,7 +3,7 @@ import { lstat } from "node:fs/promises"
 import { join } from "node:path"
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { Effect, Either, Queue } from "effect"
-import { decodeTendToolInput, type ContextLoadReceipt } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, type ContextChangeAuthor, type ContextLoadInput, type ContextLoadReceipt } from "../../../../packages/tend/src/index"
 import type { MutationLease } from "../sessions/tend-handle"
 import { ContextLoadPendingError, ContextLoadRefusedError } from "../contexts/context-load"
 import { captureContextSource } from "../contexts/context-source-snapshot"
@@ -243,12 +243,17 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
     if (generation === undefined) return refused(`no published generation for ${contextId}`)
     return generation
   }
-  const load = async (contextId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">): Promise<ContextLoadReceipt> => {
+  /** `actor` is the caller this daemon authenticated; it is stamped into the
+   *  publication as the change's author, so the owner records who pressed
+   *  on the devbox rather than what the input said. */
+  const load = async (contextId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">, actor?: ContextChangeAuthor): Promise<ContextLoadReceipt> => {
     if (stopped) throw new ContextLoadPendingError("Source publication is shutting down; retry the same request ID.")
     lease.assertLive()
     const generation = await admittedGeneration(contextId)
     const provision = options.authority.received(contextId, generation)
-    const input = decodeTendToolInput("contexts.load", raw)
+    const decoded = decodeTendToolInput("contexts.load", raw) as ContextLoadInput
+    const author: ContextChangeAuthor = actor === undefined ? { kind: "context", id: contextId } : actor
+    const input = decoded.change === undefined ? decoded : { ...decoded, change: { subject: decoded.change.subject, body: decoded.change.body === undefined ? "" : decoded.change.body, author } }
     const credential = {}; credentials.set(credential, { grant: provision.grant, lease })
     try {
       const request = await custody.admit(credential, input)
@@ -289,8 +294,8 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
     report(`[tend] a source-publications.${method} request from the configuration owner failed:`, error)
   }
   return {
-    load: (contextId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">): Promise<ContextLoadReceipt> =>
-      load(contextId, raw, lease).catch((error: unknown) => {
+    load: (contextId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">, actor?: ContextChangeAuthor): Promise<ContextLoadReceipt> =>
+      load(contextId, raw, lease, actor).catch((error: unknown) => {
         if (!(error instanceof ContextLoadPendingError)) report(`[tend] a context load from the hosted context "${contextId}" was refused:`, error)
         throw error
       }),

@@ -788,7 +788,7 @@ test("contexts.host and contexts.release reach their daemon owner with the handl
     await expect(bare.contexts.host(input)).rejects.toThrow("Context hosting is unavailable on this daemon.")
     await expect(bare.contexts.release({ contextId: "wf-review" })).rejects.toThrow("Context release is unavailable on this daemon.")
     /* An owned handle refuses every contexts.* verb with its reach, whatever it was wired with. */
-    for (const verb of [owned.contexts.host(input), owned.contexts.release({ contextId: "wf-review" }), owned.contexts.load({} as never), owned.contexts.source({} as never)]) {
+    for (const verb of [owned.contexts.host(input), owned.contexts.release({ contextId: "wf-review" }), owned.contexts.load({} as never), owned.contexts.source({} as never), owned.contexts.history({} as never)]) {
       await expect(verb).rejects.toThrow("A session-owned context has no contexts.* verbs; its owner hosts, loads and releases for it.")
     }
   } finally { await writer.close() }

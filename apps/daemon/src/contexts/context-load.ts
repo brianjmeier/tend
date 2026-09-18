@@ -1,7 +1,8 @@
 /** The public load operation. Journal admissions are its only durable inventory. */
 import { lstat, mkdir, readdir, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { decodeTendToolInput, type ContextLoadInput, type ContextLoadReceipt, type ContextSourceInput, type ContextSourceReceipt } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, type ContextChangeAuthor, type ContextHistoryInput, type ContextHistoryReceipt, type ContextLoadInput, type ContextLoadReceipt, type ContextSourceInput, type ContextSourceReceipt } from "../../../../packages/tend/src/index"
+import type { ContextChangeLog, StampedContextChange } from "./context-change-log"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { MutationLease } from "../sessions/tend-handle"
 import { syncOwnerDirectory } from "../state/owner-file"
@@ -13,7 +14,13 @@ import { openContextSourceJournal, readContextSourceJournalAdmissions, type Cont
 import * as format from "./context-source-journal-format"
 import { publicationHash, validatePublicationCapture, type PublicationRequest } from "../machines/remote-source-publication-protocol"
 
-export type ContextLoadOrigin = { readonly kind: "user" } | { readonly kind: "context"; readonly contextId: string }
+/** Who is loading: the user over the socket, or trusted context code — running
+ *  for the session whose action called it when the host knows one. */
+export type ContextLoadOrigin = { readonly kind: "user" } | { readonly kind: "context"; readonly contextId: string; readonly actor?: ContextChangeAuthor }
+const authorOf = (origin: ContextLoadOrigin): ContextChangeAuthor => {
+  if (origin.kind === "user") return { kind: "user" }
+  return origin.actor === undefined ? { kind: "context", id: origin.contextId } : origin.actor
+}
 export class ContextLoadPendingError extends Error {}
 export class ContextLoadRefusedError extends Error {
   constructor(message: string, readonly code: "conflict" | "unsupported" | "invalid-source" = "conflict") { super(message) }
@@ -38,6 +45,8 @@ export const createContextLoadService = (options: {
   verifyPublication?: (peerMachineId: string, raw: unknown) => PublicationRequest
   /** Enabled only when hosting has the managed remote coordinator. */
   remoteExecution?: boolean
+  /** The per-context change log hosting writes as a replacement activates; `contexts.history` reads it. */
+  changes?: ContextChangeLog
 }) => {
   let root: string
   const limits: Limits = { records: format.journalLimits.records, decodedBytes: format.journalLimits.decodedBytes, totalAdmissionBytes: format.journalLimits.totalAdmissionBytes }
@@ -166,7 +175,7 @@ export const createContextLoadService = (options: {
       return captured.source
     } finally { directory.close() }
   })
-  const resultReceipt = (result: CreationResult | ReplacementResult, input: ContextLoadInput): ContextLoadReceipt => {
+  const resultReceipt = async (result: CreationResult | ReplacementResult, input: ContextLoadInput): Promise<ContextLoadReceipt> => {
     if (result.status === "rejected") throw new ContextLoadRefusedError(`Context load ${input.requestId} was refused: ${result.reason}.`)
     if (result.status === "pending") {
       if (result.error instanceof UnsupportedContextLoad) throw result.error
@@ -175,9 +184,23 @@ export const createContextLoadService = (options: {
     }
     const { receipt } = result, remote = receipt.facts.machine.transport === "ssh"
     if (remote && (!receipt.activation.machine || receipt.activation.machine === "local" || !receipt.activation.viewStatus)) throw new ContextLoadPendingError("The declared execution host receipt is missing; retry the same request ID.")
+    const change = receipt.kind === "canonical-replace" && options.changes ? await options.changes.find(receipt.facts.id, input.requestId) : undefined
     return { requestId: receipt.requestId, contextId: receipt.facts.id, sourceDigest: receipt.sourceDigest,
       destinationName: receipt.tree.name, activation: { machine: remote ? receipt.activation.machine! : "local", fingerprint: receipt.activation.fingerprint,
-        revision: receipt.activation.revision }, viewStatus: remote ? receipt.activation.viewStatus! : receipt.facts.viewStatus }
+        revision: receipt.activation.revision }, viewStatus: remote ? receipt.activation.viewStatus! : receipt.facts.viewStatus,
+      ...(change === undefined ? {} : { change }) }
+  }
+  /** The words of a change, without its author: a replay of one request by
+   *  another principal recovers the same admission, and the record keeps who
+   *  first landed it. */
+  const messageOf = (change: StampedContextChange | undefined) => change === undefined ? null : { subject: change.subject, body: change.body }
+  /** The message a replacement carries into its admission: the caller's
+   *  subject and body, the author the daemon knows. A publication arrives
+   *  already stamped by the daemon that saw its caller. */
+  const stampedChange = (origin: ContextLoadOrigin, input: ContextLoadInput, publication?: PublicationRequest): StampedContextChange | undefined => {
+    if (publication !== undefined) return publication.input.change
+    if (input.change === undefined) return undefined
+    return { subject: input.change.subject, body: input.change.body === undefined ? "" : input.change.body, author: authorOf(origin) }
   }
   const executeLoad = async (origin: ContextLoadOrigin, raw: ContextLoadInput, lease?: MutationLease, publication?: PublicationRequest, suppliedCapture?: CapturedContextSource): Promise<ContextLoadReceipt> => {
     if (origin.kind !== "user" && origin.kind !== "context") throw new Error("Only the user and trusted context code can load contexts.")
@@ -192,6 +215,7 @@ export const createContextLoadService = (options: {
     const operation = input.operation.kind === "create" ? input.operation : {
       kind: "replace" as const, expectedContextId: format.identifier(input.operation.expectedContextId), expectedSourceDigest: format.digest(input.operation.expectedSourceDigest),
     }
+    const change = stampedChange(origin, input, publication)
     format.identifier(input.requestId); format.canonicalPath(input.source.directory)
     if (input.destinationName.toLowerCase().endsWith(".bak")) throw new Error("The context destination name is invalid.")
     assertOpen()
@@ -206,7 +230,8 @@ export const createContextLoadService = (options: {
         if (format.hash(prior.authority.publication ?? null) !== format.hash(publication ?? null)) throw new Error("The context load request ID was already admitted with different input.")
         if (!publication && format.hash(prior.input.source.expectedManifest ?? null) !== format.hash(input.source.expectedManifest ?? null)) throw new Error("The context load request ID was already admitted with different input.")
         if (origin.kind === "context" && prior.authority.originScope !== origin.contextId) throw new Error("The context load request belongs to another context or the user.")
-        if (prior.input.source.machineId !== input.source.machine || prior.input.source.directory !== input.source.directory || prior.input.destinationName !== input.destinationName || format.hash(prior.input.operation) !== format.hash(operation)) throw new Error("The context load request ID was already admitted with different input.")
+        if (prior.input.source.machineId !== input.source.machine || prior.input.source.directory !== input.source.directory || prior.input.destinationName !== input.destinationName || format.hash(prior.input.operation) !== format.hash(operation) ||
+            format.hash(messageOf(prior.input.change)) !== format.hash(messageOf(change))) throw new Error("The context load request ID was already admitted with different input.")
         try { await entry.journal.reconcile() }
         catch (error) { throw new ContextLoadPendingError(`Context load recovery is pending: ${error instanceof Error ? error.message : String(error)}`) }
       } else {
@@ -227,7 +252,7 @@ export const createContextLoadService = (options: {
         const authority = format.authority({ scopeId: folder, originScope: origin.kind === "user" ? null : origin.contextId,
           sourceMachineId: input.source.machine, sourceRoot: input.source.directory, destinationRoot: { directory: contextsRoot, identity: destinationIdentity }, allowedOperations: [operation.kind], ...(publication === undefined ? {} : { publication }) })
         const normalized = format.input({ source: { machineId: input.source.machine, directory: input.source.directory,
-          ...(!publication && input.source.expectedManifest ? { expectedManifest: input.source.expectedManifest } : {}) }, destinationName: input.destinationName, sourceDigest: source.sourceDigest, operation }, authority)
+          ...(!publication && input.source.expectedManifest ? { expectedManifest: input.source.expectedManifest } : {}) }, destinationName: input.destinationName, sourceDigest: source.sourceDigest, operation, ...(change === undefined ? {} : { change }) }, authority)
         const admitted = format.admission({ version: 1, authority, requestId: input.requestId, input: normalized, inputDigest: format.hash(normalized), capture: source })
         const { capture: _, ...admission } = admitted
         const summary = { admission, encodedBytes: Buffer.byteLength(JSON.stringify(admitted)), decodedBytes: source.manifest.files.reduce((sum, file) => sum + file.byteLength, 0) }
@@ -259,7 +284,7 @@ export const createContextLoadService = (options: {
       } catch (error) {
         throw new ContextLoadPendingError(`Context load durability is pending: ${error instanceof Error ? error.message : String(error)}`)
       }
-      return resultReceipt(result, input)
+      return await resultReceipt(result, input)
     })()
     active = run.then(() => {}, () => {})
     try { return await run } finally { active = undefined }
@@ -275,18 +300,29 @@ export const createContextLoadService = (options: {
     assertOpen()
     const inspection = await options.hosting.inspectSource({ contextId: input.contextId })
     if (inspection.status === "unavailable") throw new Error(`The source of context "${input.contextId}" cannot be read: ${inspection.reason}.`)
+    const [latestChange] = options.changes ? await options.changes.history(input.contextId, 1) : []
     return { contextId: input.contextId, destinationName: inspection.directoryName,
       sourceDigest: inspection.source.sourceDigest, manifest: inspection.source.manifest,
-      ...(input.files === true ? { files: inspection.source.files } : {}) }
+      ...(input.files === true ? { files: inspection.source.files } : {}),
+      ...(latestChange === undefined ? {} : { latestChange }) }
+  }
+  /** The change log, newest first. Not journaled — it changes nothing. */
+  const history = async (raw: unknown): Promise<ContextHistoryReceipt> => {
+    const input = decodeTendToolInput("contexts.history", raw) as ContextHistoryInput
+    assertOpen()
+    if (!options.changes) throw new Error("The context change log is unavailable on this daemon.")
+    return { contextId: input.contextId, changes: await options.changes.history(input.contextId, input.limit) }
   }
   return {
     load: (origin: ContextLoadOrigin, input: ContextLoadInput, lease?: MutationLease) => executeLoad(origin, input, lease),
     source,
+    history,
     loadPublication: async (peerMachineId: string, raw: unknown, capture?: CapturedContextSource): Promise<ContextLoadReceipt> => {
       if (!options.verifyPublication) throw new Error("Publication authority is unavailable.")
       const publication = options.verifyPublication(peerMachineId, raw)
+      const { change, ...intended } = publication.input
       const receipt = await executeLoad({ kind: "context", contextId: publication.grant.contextId },
-        { ...publication.input, requestId: `publication-${publication.key}` }, undefined, publication, capture)
+        { ...intended, requestId: `publication-${publication.key}`, ...(change === undefined ? {} : { change: { subject: change.subject, body: change.body } }) }, undefined, publication, capture)
       return { ...receipt, requestId: publication.input.requestId }
     },
     withPublicationAuthorityGate: async <T>(run: (grantIds: readonly string[]) => Promise<T>): Promise<T> => {

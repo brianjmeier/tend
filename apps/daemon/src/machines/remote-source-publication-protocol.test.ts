@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { createContextSourceManifest } from "../contexts/context-source-snapshot"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
-import { createPublicationRequest, decodePublicationAuthorityProof, decodePublicationAuthorityProofReply, decodePublicationGrant, decodePublicationSettlement, publicationAuthorityProofReply, publicationHash, type PublicationSettlement } from "./remote-source-publication-protocol"
+import { createPublicationRequest, decodePublicationAuthorityProof, decodePublicationAuthorityProofReply, decodePublicationGrant, decodePublicationRequest, decodePublicationSettlement, publicationAuthorityProofReply, publicationHash, type PublicationSettlement } from "./remote-source-publication-protocol"
 import * as journal from "../contexts/context-source-journal-format"
 
 const bytes = [{ path: "tend.context.ts", bytes: Buffer.from("export default {}") }]
@@ -54,6 +54,16 @@ test("compact authority proof replies reconstruct the exact full proof within th
   ]) expect(() => decodePublicationAuthorityProofReply(changed, request)).toThrow()
 })
 
+test("a replacement's stamped change rides the publication whole and is bound into its digest", () => {
+  const change = { subject: "Allow a self review before undrafting", body: "Why: the handoff undrafted too early.", author: { kind: "session" as const, id: "wf-1", machine: "brian@devbox" } }
+  const replace = { ...input, operation: { kind: "replace", expectedContextId: "workers", expectedSourceDigest: "a".repeat(64) }, change }
+  const request = createPublicationRequest(grant, replace, source)
+  expect(request.input.change).toEqual(change)
+  expect(decodePublicationRequest(JSON.parse(JSON.stringify(request))).input.change).toEqual(change)
+  expect(() => decodePublicationRequest({ ...request, input: { ...request.input, change: { ...change, subject: "Another subject" } } })).toThrow()
+  expect(createPublicationRequest(grant, { ...replace, change: { ...change, body: "Other body" } }, source).inputDigest).not.toBe(request.inputDigest)
+})
+
 test("publication input cannot exceed its verified grant or replace intended bytes", () => {
   const request = createPublicationRequest(grant, input, source)
   expect(request.sourceDigest).toBe(source.sourceDigest)
@@ -62,6 +72,9 @@ test("publication input cannot exceed its verified grant or replace intended byt
     { ...input, source: { ...input.source, directory: "/outside" } },
     { ...input, destinationName: "nested/child" },
     { ...input, operation: { kind: "replace" } },
+    { ...input, operation: { kind: "replace", expectedContextId: "workers", expectedSourceDigest: "a".repeat(64) } },
+    { ...input, change: { subject: "A create carries no message", body: "", author: { kind: "user" } } },
+    { ...input, operation: { kind: "replace", expectedContextId: "workers", expectedSourceDigest: "a".repeat(64) }, change: { subject: "No author", body: "" } },
     { ...input, source: { ...input.source, expectedManifest: { ...source.manifest, files: [{ ...source.manifest.files[0], sha256: "f".repeat(64) }] } } },
   ]) expect(() => createPublicationRequest(grant, invalid, source)).toThrow()
 })
