@@ -189,19 +189,23 @@ kit's `hand` and `report`, not `message`); anyone else — a frontline peer it
 delegated, a stranger, itself — is refused with the addressable sessions named.
 The user may address any session on the board. The workflow kit's `hand` takes
 the same `delivery` (the node tree imports nothing from this lib, so the kit
-carries the table again — `steer` revives each occupant, the daemon's no-op on
-a live one, then prompts with `mode: "steer"` — and the `handed` line records
-the choice for the ledger — `delivered · mail` or `delivered · steer`). `report`
-in a node stays mail: one sentence to the owner is never a redirect.
+carries the words again) and the `handed` line records the choice for the
+ledger (`delivered · mail`; a line carrying a word the ledger does not know
+reads as mail). `report` in a node stays mail: one sentence to the owner is
+never a redirect.
 
 Mail crosses contexts; a prompt does not. The daemon's `sessions.prompt` and
 `sessions.revive` answer a context only for its own sessions
-(`session-host.ts`: "a context prompts only its own sessions"), so today
-`steer` lands on a sub-Worker or a supervisor standing in Workers, and is
-refused by that reason for a session standing in a workflow node (another
-context) — from Workers' `message` and from the kit's `hand` alike. `queue`
-reaches every addressee. Opening steer across a workflow's contexts needs a
-door on the daemon like `move`'s `governsThroughOwner`; it is not built.
+(`session-host.ts`: "a context prompts only its own sessions"), and every node
+is its own context, so today `steer` lands on a sub-Worker or a supervisor
+standing in Workers and nowhere else. The kit's `hand` refuses it before
+anything is stored, with `NODE_STEER_REFUSAL` (lib/workflow-node.ts) naming
+queue as the choice that lands; `hand` stores the handoff, mails every
+occupant, then marks it delivered. Workers' `message` to a session standing in
+a workflow node says the same in its description and, when steer is chosen
+anyway, meets the daemon's refusal. `queue` reaches every addressee. Opening
+steer across a workflow's contexts needs a door on the daemon like `move`'s
+`governsThroughOwner`; it is not built.
 
 ## Done: the Worker's word, Brian's call
 

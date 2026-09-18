@@ -90,6 +90,10 @@ script wearing boxes. One prompt is no workflow.
    wait for a natural pause. \`"steer"\` interrupts its running turn after the
    current tool call and redirects it now (a resting one is revived and
    takes it as its next turn): only to stop or redirect work in flight.
+   Steer does not cross a workflow's node contexts yet: a sibling's
+   occupant is another context's session, so \`hand\` refuses it and
+   \`message\` to a session standing in your workflow takes only queue;
+   from home, steer your sub-workers and supervisor.
    Never reach a session with \`sessions.send\` or \`sessions.prompt\`
    yourself; the verbs carry the choice.
 8. **Say what happened.** One sentence per traversal. The board shows the

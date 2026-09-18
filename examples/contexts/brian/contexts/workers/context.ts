@@ -672,7 +672,7 @@ export const createWorkersContext = (
 			},
 			message: {
 				description:
-					"Send words to another session — one of your sub-Workers, your supervisor, or a session standing in the workflow you own; the user may address any session here. Name the delivery every time, there is no default: queue lands as mail the recipient reads at its next turn boundary (a resting one is woken) — reports, answers, findings, anything that can wait for a natural pause; steer interrupts its running turn after the current tool call and redirects it now (a resting one is revived and takes it as its next turn) — only to stop or redirect work in flight. Never call sessions.send or sessions.prompt for this.",
+					"Send words to another session — one of your sub-Workers, your supervisor, or a session standing in the workflow you own; the user may address any session here. Name the delivery every time, there is no default: queue lands as mail the recipient reads at its next turn boundary (a resting one is woken) — reports, answers, findings, anything that can wait for a natural pause; steer interrupts its running turn after the current tool call and redirects it now (a resting one is revived and takes it as its next turn) — only to stop or redirect work in flight. steer reaches your sub-Workers and supervisor here; a session standing in a workflow node is another context's today and takes only queue. Never call sessions.send or sessions.prompt for this.",
 				access: "context",
 				input: messageInput,
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: MessageInput, ctx: ActionProps) => {

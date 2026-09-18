@@ -8,8 +8,12 @@
 // the strings: they are template literals.
 import type { MachineDeclaration } from "tend";
 
-import { DELIVERIES, DELIVERY_DESCRIPTION, DELIVERY_REFUSAL, HOW_OF_DELIVERY, type Delivery } from "./message-delivery";
+import { DELIVERIES, DELIVERY_DESCRIPTION, DELIVERY_REFUSAL, type Delivery } from "./message-delivery";
 import type { Artefact, EdgeHandoff, EdgeVia } from "./workflow-record";
+
+/** Why a node's `hand` refuses steer: the daemon prompts and revives only a context's own sessions (session-host.ts, "a context prompts only its own sessions"), and every node is its own context. Said where the agent reads it, and thrown before anything is stored. */
+export const NODE_STEER_REFUSAL =
+	'steer does not cross a workflow\'s node contexts yet — a sibling\'s occupant is another context\'s session, which the daemon prompts only for its own context; choose "queue", which reaches it as mail.';
 
 /** What one node knows of another: enough for `next` to configure and answer, and what it produces for a handoff's section. */
 export type NodeSibling = {
@@ -152,15 +156,8 @@ const deliveryOf = (value: unknown): Delivery => {
 	if (!isDelivery(value)) throw new Error(DELIVERY_REFUSAL);
 	return value;
 };
-/* A prompt needs a live process, so steer revives first, the way lib/message-delivery does; a sibling's occupant is off this node's board, and reviving an alive session is the daemon's no-op. */
-const DELIVER: Record<Delivery, (tend: Handle, to: string, body: string) => Promise<unknown>> = {
-	queue: (tend, to, body) => tend.sessions.send({ id: to, body }),
-	steer: async (tend, to, body) => {
-		await tend.sessions.revive(to);
-		await tend.sessions.prompt({ id: to, message: body, mode: "steer" });
-	},
-};
-const HOW_OF_DELIVERY: Record<Delivery, string> = ${JSON.stringify(HOW_OF_DELIVERY)};
+/* Mail crosses contexts; a prompt does not — the daemon revives and prompts only a context's own sessions, and a sibling's occupant is another node context's. Until the daemon opens that door, a node's hand mails. */
+const NODE_STEER_REFUSAL = ${JSON.stringify(NODE_STEER_REFUSAL)};
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -384,20 +381,22 @@ export const defineNode = (node: NodeFile, machine: MachineDeclaration, actions:
 		},
 	};
 	const hand: ActionSection<unknown, unknown> = {
-		description: "Give the artefact this edge declares to every session standing in a sibling node, headed [handoff <name> · <from> → <to>], staying where you are (the edge's via is send). Name the delivery every time, there is no default: queue lands as mail read at the recipient's next turn boundary; steer interrupts its running turn after the current tool call and redirects it now. Refused when nobody stands there. Never call sessions.send or sessions.prompt for this.",
+		description: "Give the artefact this edge declares to every session standing in a sibling node, headed [handoff <name> · <from> → <to>], staying where you are (the edge's via is send). Name the delivery every time, there is no default: queue lands as mail read at the recipient's next turn boundary. steer is refused from a node today — a sibling's occupant is another context's session, and a prompt does not cross contexts — so choose queue. Refused when nobody stands there. Never call sessions.send or sessions.prompt for this.",
 		access: "context",
-		input: { to: { type: "string", description: "The sibling node whose occupants receive it." }, handoff: { ...handoffInput, optional: false }, delivery: { type: "string", enum: [...DELIVERIES], description: DELIVERY_DESCRIPTION } },
+		input: { to: { type: "string", description: "The sibling node whose occupants receive it." }, handoff: { ...handoffInput, optional: false }, delivery: { type: "string", enum: [...DELIVERIES], description: DELIVERY_DESCRIPTION + " From a node, " + NODE_STEER_REFUSAL } },
 		run: async (tend: Handle, input: { to: string; handoff: Given; delivery: string }, ctx: ActionProps) => {
 			const session = callerOf(ctx);
 			const delivery = deliveryOf(input.delivery);
+			if (delivery === "steer") throw new Error(NODE_STEER_REFUSAL);
 			siblingOf(node, input.to);
 			const carried = carriedOf(node, input.to, input.handoff)!;
 			const recipients = occupantsOf(node, input.to);
 			if (recipients.length === 0) throw new Error("hand needs a standing session in " + input.to + " — enter one or delegate into it first, or redefine the edge as spawn.");
 			const at = new Date().toISOString();
-			const stored = store(node, { to: input.to, artefact: carried.artefact, handoff: carried.handoff, given: input.handoff, producedBy: session, at, deliveredTo: { session: recipients[0]!, at, how: HOW_OF_DELIVERY[delivery] } });
+			const stored = store(node, { to: input.to, artefact: carried.artefact, handoff: carried.handoff, given: input.handoff, producedBy: session, at });
 			const body = "[handoff " + stored.name + " · " + node.id + " → " + input.to + "]\\n" + sectionOf(node, stored);
-			for (const recipient of recipients) await DELIVER[delivery](tend, recipient, body);
+			for (const recipient of recipients) await tend.sessions.send({ id: recipient, body });
+			deliver(node, stored.id, { session: recipients[0]!, at, how: "mail" });
 			mail(node, "handed", { owner: node.owner, from: node.id, to: input.to, session, handoff: stored.id, recipients, delivery, at });
 			return { handed: stored.id, to: input.to, recipients, delivery };
 		},

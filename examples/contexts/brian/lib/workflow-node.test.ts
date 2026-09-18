@@ -8,7 +8,7 @@ import { zellij } from "tend/terminals";
 import { readDraft } from "./context-replacement";
 import { devboxPi } from "./devbox-agent";
 import { requests } from "./requests";
-import { nodeMachineSource, nodeTreeFiles, type NodeFile } from "./workflow-node";
+import { NODE_STEER_REFUSAL, nodeMachineSource, nodeTreeFiles, type NodeFile } from "./workflow-node";
 import { nodeContextId, workflowRecords, type WorkflowRecord } from "./workflow-record";
 
 const temps: string[] = [];
@@ -276,7 +276,7 @@ test("inject mail: next answers the bare prompt and the target's arrival sends t
 	expect(calls.filter((call) => call.verb === "send")).toHaveLength(1);
 });
 
-test("hand names its delivery every time — none or an unknown one is refused with both choices and nothing is stored or sent; queue mails the section under [handoff <name> · <from> → <to>] to every occupant of the target, steer revives each occupant then prompts it with mode steer — a resting occupant's revive is real, a live one's the daemon's no-op — and the handed line is written after; the store and the handed line carry the choice; refused when nobody stands there, when the edge declares no such handoff, and for a non-sibling; report keeps its [workflow <node>] header; leave stores a declared artefact without traversing and refuses an unknown name", async () => {
+test("hand names its delivery every time — none or an unknown one is refused with both choices and nothing is stored or sent; queue mails the section under [handoff <name> · <from> → <to>] to every occupant of the target and the handed line is written after, the store marked delivered once the sends landed; steer is refused before anything is stored, with the reason that a prompt does not cross node contexts and queue is the choice; a refused send leaves the store unmarked and no line; refused when nobody stands there, when the edge declares no such handoff, and for a non-sibling; report keeps its [workflow <node>] header; leave stores a declared artefact without traversing and refuses an unknown name", async () => {
 	const root = temp();
 	const research = planned(root);
 	const directory = join(root, "workflows", owner, "research");
@@ -307,37 +307,19 @@ test("hand names its delivery every time — none or an unknown one is refused w
 	expect(inbox.pending<Record<string, unknown>>("handed")[0]!.input).toMatchObject({ owner, from: "research", to: "review", session: owner, handoff: handed.handed, recipients: [REVIEWER, "sess-rev-2"], delivery: "queue" });
 	calls.splice(0);
 
-	/* Steer: the same words interrupt the occupants' running turns — revive first, as lib/message-delivery does, then the daemon's steer, never a follow-up — and the ledger says so. */
-	const steered = (await config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "stop: the parser moved" }, delivery: "steer" } as never, ctx)) as { handed: string; delivery: string };
-	const steeredBody = '[handoff notes · research → review]\n<handoff name="notes" from="research">\nSide notes.\nstop: the parser moved\n</handoff>';
-	expect(calls).toEqual([
-		{ verb: "revive", input: REVIEWER },
-		{ verb: "prompt", input: { id: REVIEWER, message: steeredBody, mode: "steer" } },
-		{ verb: "revive", input: "sess-rev-2" },
-		{ verb: "prompt", input: { id: "sess-rev-2", message: steeredBody, mode: "steer" } },
-	]);
-	expect(store.read(steered.handed)).toMatchObject({ deliveredTo: { session: REVIEWER, how: "steer" } });
-	const handedLines = inbox.pending<Record<string, unknown>>("handed").map((line) => line.input);
-	expect(handedLines).toHaveLength(2);
-	expect(handedLines.find((line) => line.handoff === steered.handed)).toMatchObject({ delivery: "steer", recipients: [REVIEWER, "sess-rev-2"] });
-	calls.splice(0);
+	/* Steer: a sibling's occupant is another context's session and the daemon prompts only its own, so the kit refuses it before anything is stored or sent, naming queue; the input's description says so where the agent reads. */
+	expect((config.actions!.hand!.input as Record<string, { description: string }>).delivery!.description).toContain(NODE_STEER_REFUSAL);
+	await expect(config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "stop: the parser moved" }, delivery: "steer" } as never, ctx)).rejects.toThrow(NODE_STEER_REFUSAL);
+	expect(calls).toEqual([]);
+	expect(store.ids()).toEqual([handed.handed]);
+	expect(inbox.pending("handed")).toHaveLength(1);
 
-	/* A resting occupant: the daemon refuses a prompt to it until it is revived, and hand still lands the words and writes its line. */
-	const revived = new Set<string>();
-	const resting = {
-		sessions: {
-			revive: async (id: string) => { revived.add(id); },
-			prompt: async (input: { id: string }) => {
-				if (!revived.has(input.id)) throw new Error("The session is not running.");
-				calls.push({ verb: "prompt", input });
-			},
-		},
-	} as unknown as Tend<unknown, unknown>;
-	const woken = (await config.actions!.hand!.run(resting, { to: "review", handoff: { name: "notes", text: "stop: the parser moved" }, delivery: "steer" } as never, ctx)) as { handed: string };
-	expect(revived).toEqual(new Set([REVIEWER, "sess-rev-2"]));
-	expect(calls.map((call) => (call.input as { id: string }).id)).toEqual([REVIEWER, "sess-rev-2"]);
-	expect(inbox.pending<Record<string, unknown>>("handed").map((line) => line.input).find((line) => line.handoff === woken.handed)).toMatchObject({ delivery: "steer" });
-	calls.splice(0);
+	/* A send the daemon refuses leaves the handoff stored but never marked delivered, and no handed line. */
+	const refusing = { sessions: { send: async () => { throw new Error("The session does not exist."); } } } as unknown as Tend<unknown, unknown>;
+	await expect(config.actions!.hand!.run(refusing, { to: "review", handoff: { name: "notes", text: "x" }, delivery: "queue" } as never, ctx)).rejects.toThrow("The session does not exist.");
+	const undelivered = store.ids().find((id) => id !== handed.handed)!;
+	expect(store.read(undelivered).deliveredTo).toBeUndefined();
+	expect(inbox.pending("handed")).toHaveLength(1);
 
 	await records.update(owner, (held) => ({ ...held, nodes: held.nodes.map((node) => (node.id === "review" ? { ...node, occupants: [] } : node)) }));
 	await expect(config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "x" }, delivery: "queue" } as never, ctx)).rejects.toThrow("hand needs a standing session in review — enter one or delegate into it first, or redefine the edge as spawn.");

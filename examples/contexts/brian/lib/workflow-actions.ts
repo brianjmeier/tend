@@ -15,7 +15,7 @@ import { digestTree, draftOf, readDraft, writeDraft, type ContextDraftFile } fro
 import { boundedProse } from "./durable-file";
 import { opt } from "./decode";
 import { messageOf, quietly } from "./errors";
-import { HOW_OF_DELIVERY } from "./message-delivery";
+import { HOW_OF_DELIVERY, isDelivery } from "./message-delivery";
 import { parseModelRoute } from "./model-route";
 import { requestsRoot, type Inbox, type Request } from "./requests";
 import { modelName } from "./worker-diagnostics";
@@ -189,8 +189,8 @@ const actionNamesOf = (source: string | undefined): string[] =>
 
 const revisionOf = (ctx: Standing, id: string): number => ctx.sessions.find((session) => session.id === id)?.conversation?.revision ?? 0;
 
-/** What a handed line's delivery reads as on the ledger; a line from a kit that knew no choice mailed. */
-const howOfHanded = (delivery: HandedLine["delivery"]): Delivered["how"] => (delivery === undefined ? "mail" : HOW_OF_DELIVERY[delivery]);
+/** What a handed line's delivery reads as on the ledger; a line from a kit that knew no choice, or one carrying a word this kit does not, mailed. */
+const howOfHanded = (delivery: HandedLine["delivery"]): Delivered["how"] => (isDelivery(delivery) ? HOW_OF_DELIVERY[delivery] : "mail");
 
 const wear = async (tend: Tend<unknown, unknown>, id: string, worn: Worn): Promise<void> => {
 	if (worn.model !== undefined) {
