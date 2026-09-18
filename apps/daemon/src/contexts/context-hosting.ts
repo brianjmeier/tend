@@ -172,6 +172,11 @@ const isOwnedContextRecord = (value: unknown): value is OwnedContextRecord =>
   typeof (value as { owner?: { session?: unknown } }).owner?.session === "string" &&
   isContextId((value as { owner?: { contextId?: unknown } }).owner?.contextId)
 
+/** The ownership ledger records a source directory as the owner spelled it — through the contexts root's symlink, on this setup — while the hosting speaks in real paths; the same directory under two spellings is the same owner. */
+const isSameDirectory = (left: string, right: string): boolean => {
+  const real = (path: string): string => { try { return realpathSync(path) } catch { return path } }
+  return left === right || real(left) === real(right)
+}
 const sameIdentity = (left: SourceDirectoryIdentity, right: SourceDirectoryIdentity): boolean =>
   left.device === right.device && left.inode === right.inode
 
@@ -2643,7 +2648,7 @@ export const startContextHosting = (options: {
       if (sourceReservations.has(directoryName)) throw new Error("The source destination is already reserved.")
       const remoteOwner = options.remoteContexts?.publicationOwnershipForSource?.(directoryName)
       if (directories.get(directoryName)?.activation?.config.id !== expectedContextId && remoteOwner?.contextId !== expectedContextId) return { status: "rejected", reason: "expected-context" }
-      if (remoteOwner && remoteOwner.sourceDirectory !== join(realpathSync(contextsRoot), directoryName)) return { status: "rejected", reason: "ownership" }
+      if (remoteOwner && !isSameDirectory(remoteOwner.sourceDirectory, join(realpathSync(contextsRoot), directoryName))) return { status: "rejected", reason: "ownership" }
       if (!remoteOwner && (options.remoteContexts?.ownershipForSource(directoryName) !== undefined || durableOwnershipClaims.some(claim => claim.sourceName === directoryName))) return { status: "rejected", reason: "ownership" }
       const parent = filesystem.openRoot(realpathSync(contextsRoot))
       try {
@@ -3079,7 +3084,7 @@ export const startContextHosting = (options: {
         directory: join(realpathSync(contextsRoot), directoryName), entryPath: join(realpathSync(contextsRoot), directoryName, CONTEXT_ENTRY_FILENAME), pinInspected: true }
       const oldActivation = existing.activation
       const oldRemote = options.remoteContexts?.publicationOwnershipForSource?.(directoryName)
-      if (oldRemote && (oldRemote.sourceDirectory !== existing.directory || !options.remoteContexts?.retirePublication)) reject("ownership", "the previous execution host cannot be retired")
+      if (oldRemote && (!isSameDirectory(oldRemote.sourceDirectory, existing.directory) || !options.remoteContexts?.retirePublication)) reject("ownership", "the previous execution host cannot be retired")
       if (oldActivation?.config.id !== expectedContextId &&
           oldRemote?.contextId !== expectedContextId &&
           !(recovery?.layout === "exchanged" && oldRemote?.contextId === generation.config.id && oldRemote.fingerprint === generation.fingerprints.whole) &&

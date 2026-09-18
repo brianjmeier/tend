@@ -982,6 +982,26 @@ test("replacement recovery refuses changed displaced source despite a retained a
 }, 30_000)
 
 
+test("replacement preflight knows a remote owner by the directory, not its spelling: the ledger's path through a symlinked contexts root is this destination, a sibling is not", async () => {
+  let owner: { sourceDirectory: string } | undefined
+  const remote: RemoteContextDelegate = { ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    publicationOwnershipForSource: () => owner === undefined ? undefined : { contextId: "generation", sourceDirectory: owner.sourceDirectory, machineId: "brian@dev.internal", fingerprint: "1" },
+    syncContext: async () => {}, removeContext: async () => true, releaseContext: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+  }
+  const setup = await installWorld(sourceFiles, "local", remote)
+  await setup.host.installPreparedCreate(setup.input)
+  const linkedRoot = join(setup.paths.root, "contexts-through-a-link")
+  await symlink(setup.paths.contextsRoot, linkedRoot)
+  const destination = setup.filesystem.openDirectory(setup.parent, "destination")
+  const expectedSourceDigest = setup.filesystem.inspectTree(destination).source.sourceDigest; destination.close()
+  const input = { directoryName: "destination", expectedContextId: "generation", expectedSourceDigest,
+    expectedParentIdentity: setup.input.expectedParentIdentity, filesystem: setup.filesystem }
+  owner = { sourceDirectory: join(linkedRoot, "destination") }
+  expect(await setup.host.preflightReplacement(input)).toEqual({ status: "ready" })
+  owner = { sourceDirectory: join(linkedRoot, "competitor") }
+  expect(await setup.host.preflightReplacement(input)).toEqual({ status: "rejected", reason: "ownership" })
+}, 30_000)
+
 test("replacement preflight rejects mismatched expectations without publication or exclusion", async () => {
   const setup = await replacementWorld()
   await setup.host.releaseSourcePublication(setup.replacement.reservation.owner, setup.replacement.reservation.handle)

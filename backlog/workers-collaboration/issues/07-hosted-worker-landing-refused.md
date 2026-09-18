@@ -115,3 +115,19 @@ relay settling the publication so the next load returns the receipt. Still
 owed live: the WC-05 draft landing through `landReplacement` from the devbox
 after the next install; the `register-owner` bursts in the Mac log are a
 separate transport lead this fix does not touch.
+
+2026-09-18 (alpha.39 live) — Third live run, first past the authority: Worker
+`sess-af640e37-9c18` staged `workers` (ask `e17ed69f`, 149 files,
+`e41856cb → 8ef79caf`, subject "Document the change record for in-place
+context replacement"); Brian pressed; the hosting authority admitted the
+publication under the owner's generation (#258) and the relay carried it to
+the Mac, where the owner's replacement preflight answered
+`Context load publication-dd7276ae… was refused: ownership.` Mechanism: the
+ownership ledger records the source directory as the owner spelled it —
+`~/.config/tend/contexts/workers`, through the setup's symlink — while
+`preflightReplacement` compares it as a string against
+`realpathSync(contextsRoot)/workers`, the ai-sharing path; two spellings of one
+directory read as two owners. Fixed by comparing owner directories by real
+path (`isSameDirectory`, preflight and install), pinned by a test with a
+symlinked contexts root. Ships as alpha.40.
+
