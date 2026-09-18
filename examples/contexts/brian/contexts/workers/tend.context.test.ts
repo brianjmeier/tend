@@ -296,9 +296,9 @@ test("cleanUp of a Worker whose sub-worker stands in one of its nodes: both come
 
 /* ————— message: one verb to another session, the delivery the sender's every time ————— */
 
-const DELIVERY_REFUSAL = 'Choose the delivery: "queue" (mail, read at the recipient\'s next turn boundary or on waking — reports, answers, findings) or "steer" (a follow-up prompt into the running conversation now — only to stop or redirect work in flight). There is no default.'
+const DELIVERY_REFUSAL = 'Choose the delivery: "queue" (mail, read at the recipient\'s next turn boundary or on waking — reports, answers, findings) or "steer" (interrupts the running turn after its current tool call — only to stop or redirect work in flight). There is no default.'
 
-test("message: a Worker reaches its sub-Workers, its supervisor and the sessions standing in its workflow, by session id or roster slot, and names the delivery every time — queue is mail (a resting recipient revived first), steer a follow-up prompt into the running conversation; no delivery, an unknown one, a stranger, itself and an empty body are refused by reason; the user reaches any session on the board", async () => {
+test("message: a Worker reaches its sub-Workers, its supervisor and the sessions standing in the workflow it owns, by session id or roster slot, and names the delivery every time — queue is mail (a resting recipient revived first), steer the daemon's interrupting prompt, mode steer and never followUp (a resting recipient revived first); no delivery, an unknown one, a stranger, itself and an empty body are refused by reason; the user reaches any session on the board", async () => {
   const f = await fixture()
   expect(f.context.actions?.message?.access).toBe("context")
   expect((f.context.actions!.message!.input as Record<string, { enum?: string[]; description: string }>).delivery).toMatchObject({ enum: ["queue", "steer"] })
@@ -331,25 +331,30 @@ test("message: a Worker reaches its sub-Workers, its supervisor and the sessions
   expect(f.mail).toEqual([{ id: sub.id, body: "Findings: two seams." }])
   expect(f.kit.get(sub.id).revives).toBe(0)
   expect(f.kit.get(sub.id).prompts).toEqual([])
-  /* Steer from the sub-Worker to its supervisor: a follow-up prompt into the running conversation, never mail. */
+  /* Steer from the sub-Worker to its supervisor: the daemon's steer into the running turn — never mail, never a follow-up. */
   expect(await f.invoke("message", { to: f.isolated.id, body: "Stop: the parser moved under you.", delivery: "steer" }, { kind: "agent", sessionId: sub.id })).toEqual({ to: f.isolated.id, delivery: "steer" })
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Stop: the parser moved under you.", mode: "followUp" }])
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Stop: the parser moved under you.", mode: "steer" }])
+  expect(f.kit.get(f.isolated.id).revives).toBe(0)
   expect(f.mail).toHaveLength(1)
   /* A session standing in the Worker's workflow is addressable though another Worker delegated it. */
   await f.invoke("message", { to: inNode.id, body: "The diff is on the branch.", delivery: "queue" }, asIso)
   expect(f.mail.at(-1)).toEqual({ id: inNode.id, body: "The diff is on the branch." })
-  /* A resting recipient is revived before its mail. */
+  /* A resting recipient is revived before its mail, and before a steer — which is then its next turn. */
   f.kit.rest(sub.id)
   await f.invoke("message", { to: sub.id, body: "One more thing.", delivery: "queue" }, asIso)
   expect(f.kit.get(sub.id).revives).toBe(1)
   expect(f.mail.at(-1)).toEqual({ id: sub.id, body: "One more thing." })
+  f.kit.rest(sub.id)
+  await f.invoke("message", { to: sub.id, body: "Stop.", delivery: "steer" }, asIso)
+  expect(f.kit.get(sub.id).revives).toBe(2)
+  expect(f.kit.get(sub.id).prompts).toEqual([{ message: "Stop.", mode: "steer" }])
   /* A peer is a stranger; the refusal names who may be addressed and why. Itself is nobody's recipient. */
-  await expect(f.invoke("message", { to: f.shared.id, body: "Hi.", delivery: "queue" }, asIso)).rejects.toThrow(`"${f.shared.id}" is not one of the sessions you may address — your sub-Workers, your supervisor and the sessions standing in your workflow: ${sub.id} (your sub-Worker), ${inNode.id} (standing in your workflow).`)
+  await expect(f.invoke("message", { to: f.shared.id, body: "Hi.", delivery: "queue" }, asIso)).rejects.toThrow(`"${f.shared.id}" is not one of the sessions you may address — your sub-Workers, your supervisor and the sessions standing in the workflow you own: ${sub.id} (your sub-Worker), ${inNode.id} (standing in your workflow).`)
   await expect(f.invoke("message", { to: "iso", body: "Hi.", delivery: "queue" }, asIso)).rejects.toThrow("you are its sender")
   await expect(f.invoke("message", { to: sub.id, body: "Hi.", delivery: "queue" }, { kind: "agent", sessionId: f.unrostered.id })).rejects.toThrow("none stand right now")
   /* The user reaches any session on the board, and nobody off it. */
   await f.invoke("message", { to: f.foreign.id, body: "From Brian.", delivery: "steer" })
-  expect(f.kit.get(f.foreign.id).prompts).toEqual([{ message: "From Brian.", mode: "followUp" }])
+  expect(f.kit.get(f.foreign.id).prompts).toEqual([{ message: "From Brian.", mode: "steer" }])
   await expect(f.invoke("message", { to: "sess-nowhere", body: "Hi.", delivery: "queue" })).rejects.toThrow('No session "sess-nowhere" is on this board.')
 })
 

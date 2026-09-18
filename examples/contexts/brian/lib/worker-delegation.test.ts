@@ -245,7 +245,7 @@ test("a supervised Worker's brief names the one message verb and the choice it m
 	expect(supervised).toContain("never sessions.send or sessions.prompt")
 	expect(supervised).toContain("there is no default")
 	expect(supervised).toContain('"queue" is mail read at the recipient\'s next turn boundary')
-	expect(supervised).toContain('"steer" enters its running conversation now and redirects the turn — only to stop or redirect work in flight')
+	expect(supervised).toContain('"steer" interrupts its running turn after the current tool call and redirects it now — only to stop or redirect work in flight')
 	expect(supervised).toContain('A terminal report is "queue".')
 	expect(workerBrief({ goal: "Fix the thing." })).not.toContain("actions.workers.message")
 })

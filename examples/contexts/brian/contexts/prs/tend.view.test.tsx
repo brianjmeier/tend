@@ -17,7 +17,7 @@
 import { setScreenWidth } from "./lib/test-dom";
 
 import { afterEach, describe, expect, jest, test } from "bun:test";
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
 
 import { sessionKey, TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
 

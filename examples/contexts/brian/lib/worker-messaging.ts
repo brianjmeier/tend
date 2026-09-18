@@ -1,7 +1,9 @@
 // worker-messaging.ts — who a Worker may address with Workers' `message`
 // verb, read off the two records that know its relations: the roster (its
-// direct sub-Workers and its supervisor) and its workflow record (whoever
-// stands in its nodes). The person addresses any session on the board.
+// direct sub-Workers and its supervisor) and the record of the workflow it
+// owns (whoever stands in its nodes — the relation runs one way: a session
+// standing in a node holds the kit's `hand` and `report`, not `message`).
+// The person addresses any session on the board.
 import type { Caller } from "./caller";
 import { deliveryInput } from "./message-delivery";
 import type { RosterEntry } from "./worker-roster";
@@ -39,7 +41,6 @@ const supervisorOf = (caller: string, entries: readonly Standing[]): Addressee[]
 const isFirstOfItsSession = (addressee: Addressee, index: number, all: readonly Addressee[]): boolean =>
 	all.findIndex((candidate) => candidate.sessionId === addressee.sessionId) === index;
 
-/** Every session a Worker may address, each with the relation that admits it. */
 export const addressableOf = (caller: string, entries: readonly RosterEntry[], standing: readonly string[]): Addressee[] => {
 	const rostered = entries.filter(isStanding);
 	const subWorkers: Addressee[] = rostered.filter((entry) => isSubWorkerOf(entry, caller)).map((entry) => ({ sessionId: entry.sessionId, relation: "your sub-Worker" }));
@@ -47,7 +48,6 @@ export const addressableOf = (caller: string, entries: readonly RosterEntry[], s
 	return [...supervisorOf(caller, rostered), ...subWorkers, ...siblings].filter(isFirstOfItsSession);
 };
 
-/** The session `to` names: a roster slot's session, else the id itself. */
 const sessionNamed = (to: string, entries: readonly RosterEntry[]): string => {
 	const rostered = entries.filter(isStanding).find((entry) => entry.slot === to || entry.sessionId === to);
 	return rostered === undefined ? to : rostered.sessionId;
@@ -61,12 +61,6 @@ const isAliveOn = (sessions: readonly BoardSession[], sessionId: string): boolea
 	return onBoard === undefined ? true : onBoard.alive;
 };
 
-/**
- * The recipient a message reaches, or the refusal that says who may be
- * addressed. A Worker reaches its direct sub-Workers, its supervisor and
- * the sessions standing in its workflow — never itself, never a stranger.
- * The person reaches any session on the board.
- */
 export const recipientOf = (input: {
 	readonly to: string;
 	readonly caller: Caller;
@@ -84,7 +78,7 @@ export const recipientOf = (input: {
 	if (!addressable.some((addressee) => addressee.sessionId === sessionId)) {
 		const named = addressable.map((addressee) => `${addressee.sessionId} (${addressee.relation})`).join(", ");
 		const standing = named === "" ? "; none stand right now" : `: ${named}`;
-		throw new Error(`"${input.to}" is not one of the sessions you may address — your sub-Workers, your supervisor and the sessions standing in your workflow${standing}.`);
+		throw new Error(`"${input.to}" is not one of the sessions you may address — your sub-Workers, your supervisor and the sessions standing in the workflow you own${standing}.`);
 	}
 	return { sessionId, isAlive: isAliveOn(input.sessions, sessionId) };
 };

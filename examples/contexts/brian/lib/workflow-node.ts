@@ -152,9 +152,13 @@ const deliveryOf = (value: unknown): Delivery => {
 	if (!isDelivery(value)) throw new Error(DELIVERY_REFUSAL);
 	return value;
 };
+/* A prompt needs a live process, so steer revives first, the way lib/message-delivery does; a sibling's occupant is off this node's board, and reviving an alive session is the daemon's no-op. */
 const DELIVER: Record<Delivery, (tend: Handle, to: string, body: string) => Promise<unknown>> = {
 	queue: (tend, to, body) => tend.sessions.send({ id: to, body }),
-	steer: (tend, to, body) => tend.sessions.prompt({ id: to, message: body, mode: "followUp" }),
+	steer: async (tend, to, body) => {
+		await tend.sessions.revive(to);
+		await tend.sessions.prompt({ id: to, message: body, mode: "steer" });
+	},
 };
 const HOW_OF_DELIVERY: Record<Delivery, string> = ${JSON.stringify(HOW_OF_DELIVERY)};
 
@@ -380,7 +384,7 @@ export const defineNode = (node: NodeFile, machine: MachineDeclaration, actions:
 		},
 	};
 	const hand: ActionSection<unknown, unknown> = {
-		description: "Give the artefact this edge declares to every session standing in a sibling node, headed [handoff <name> · <from> → <to>], staying where you are (the edge's via is send). Name the delivery every time, there is no default: queue lands as mail read at the recipient's next turn boundary; steer enters its running conversation now and redirects the turn. Refused when nobody stands there. Never call sessions.send or sessions.prompt for this.",
+		description: "Give the artefact this edge declares to every session standing in a sibling node, headed [handoff <name> · <from> → <to>], staying where you are (the edge's via is send). Name the delivery every time, there is no default: queue lands as mail read at the recipient's next turn boundary; steer interrupts its running turn after the current tool call and redirects it now. Refused when nobody stands there. Never call sessions.send or sessions.prompt for this.",
 		access: "context",
 		input: { to: { type: "string", description: "The sibling node whose occupants receive it." }, handoff: { ...handoffInput, optional: false }, delivery: { type: "string", enum: [...DELIVERIES], description: DELIVERY_DESCRIPTION } },
 		run: async (tend: Handle, input: { to: string; handoff: Given; delivery: string }, ctx: ActionProps) => {

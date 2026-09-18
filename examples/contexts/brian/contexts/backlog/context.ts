@@ -191,7 +191,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
       },
       send: (session, body) =>
         session.running
-          ? promptSessionContinuation(current().tend.sessions, { id: session.id, message: body, revive: false })
+          ? promptSessionContinuation(current().tend.sessions, { id: session.id, message: body, revive: false, mode: "followUp" })
           : sendSessionContinuation(current().tend.sessions, { id: session.id, body, revive: true }),
       stop: (session) => current().tend.sessions.archive(session.id),
       retire: async (session) => {

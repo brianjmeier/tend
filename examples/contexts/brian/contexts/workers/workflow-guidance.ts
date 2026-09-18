@@ -87,10 +87,11 @@ script wearing boxes. One prompt is no workflow.
    of you when you speak to a sub-worker or your supervisor from home.
    \`"queue"\` lands as mail the recipient reads at its next turn boundary
    (a resting one is woken): reports, answers, findings, anything that can
-   wait for a natural pause. \`"steer"\` enters its running conversation now
-   as a follow-up prompt and redirects the current turn: only to stop or
-   redirect work in flight. Never reach a session with \`sessions.send\` or
-   \`sessions.prompt\` yourself; the verbs carry the choice.
+   wait for a natural pause. \`"steer"\` interrupts its running turn after the
+   current tool call and redirects it now (a resting one is revived and
+   takes it as its next turn): only to stop or redirect work in flight.
+   Never reach a session with \`sessions.send\` or \`sessions.prompt\`
+   yourself; the verbs carry the choice.
 8. **Say what happened.** One sentence per traversal. The board shows the
    rest: an arrow you drew and took turns green; a move you did not draw is
    drawn for you, labelled \`went\` or \`spawned\`; a \`spawn\` or \`send\` arrow

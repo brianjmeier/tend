@@ -57,7 +57,7 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
   /** Words to a session already standing — the brief again to the run's worker, a message to a discussion: prompted while its turn runs; mailed and revived when it rests or came back from the archive — the same seam prs and the Backlog speak through. */
   const tell = (tend: RetrospectiveTend, ctx: ContextProps, provided: ProvidedSession, words: string): Promise<void> =>
     provided.how === "found" && isWorking(ctx, provided.id)
-      ? promptSessionContinuation(tend.sessions, { id: provided.id, message: words, revive: false })
+      ? promptSessionContinuation(tend.sessions, { id: provided.id, message: words, revive: false, mode: "followUp" })
       : sendSessionContinuation(tend.sessions, { id: provided.id, body: words, revive: true })
 
   let state: State | null = null

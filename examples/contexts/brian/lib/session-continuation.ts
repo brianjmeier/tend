@@ -27,15 +27,21 @@ export const sendSessionContinuation = async (
 	if (input.revive) await sessions.revive(input.id);
 };
 
+/** How the prompt lands on a turn in flight (tend's ConversationPromptInput):
+ * `steer` interrupts it after the current tool call, `followUp` waits for it
+ * to end. Either accepts a turn that started since the caller's read,
+ * avoiding a failed plain prompt followed by a potentially duplicate retry;
+ * on a settled session both are its next turn. */
+export type PromptMode = "steer" | "followUp";
+
 /** Conversation prompts require a live process: revive a stopped session
- * first. followUp also accepts a turn that started since the caller's read,
- * avoiding a failed plain prompt followed by a potentially duplicate retry. */
+ * first. */
 export const promptSessionContinuation = async (
 	sessions: SessionReviver & {
-		prompt(input: { id: string; message: string; mode: "followUp" }): Promise<unknown>;
+		prompt(input: { id: string; message: string; mode: PromptMode }): Promise<unknown>;
 	},
-	input: Continuation & { message: string },
+	input: Continuation & { message: string; mode: PromptMode },
 ): Promise<void> => {
 	if (input.revive) await sessions.revive(input.id);
-	await sessions.prompt({ id: input.id, message: input.message, mode: "followUp" });
+	await sessions.prompt({ id: input.id, message: input.message, mode: input.mode });
 };

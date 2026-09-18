@@ -205,7 +205,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			},
 			send: (session, body) =>
 				session.running
-					? promptSessionContinuation(current().tend.sessions, { id: session.id, message: body, revive: false })
+					? promptSessionContinuation(current().tend.sessions, { id: session.id, message: body, revive: false, mode: "followUp" })
 					: sendSessionContinuation(current().tend.sessions, { id: session.id, body, revive: true }),
 			stop: (session) => current().tend.sessions.archive(session.id),
 			/* A merged PR's worker leaves with its clone: the work is on GitHub, and a clone nobody can reach is only weight. */

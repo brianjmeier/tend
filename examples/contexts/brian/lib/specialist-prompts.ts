@@ -6,7 +6,7 @@ export const MONITOR_REMINDER =
 /** The one way words reach another session (lib/message-delivery): the
  *  verb, and the choice it never makes for the sender. */
 export const MESSAGE_REMINDER =
-	'Every message to your supervisor or a sub-Worker goes through actions.workers.message { to, body, delivery } — never sessions.send or sessions.prompt. Choose delivery every time, there is no default: "queue" is mail read at the recipient\'s next turn boundary (a report, an answer, findings — anything that can wait for a natural pause); "steer" enters its running conversation now and redirects the turn — only to stop or redirect work in flight. A terminal report is "queue".';
+	'Every message to your supervisor or a sub-Worker goes through actions.workers.message { to, body, delivery } — never sessions.send or sessions.prompt. Choose delivery every time, there is no default: "queue" is mail read at the recipient\'s next turn boundary (a report, an answer, findings — anything that can wait for a natural pause); "steer" interrupts its running turn after the current tool call and redirects it now — only to stop or redirect work in flight. A terminal report is "queue".';
 
 /** The goal and the facts a Worker cannot discover for itself. */
 export const workerBrief = ({ goal, supervisor }: { goal: string; supervisor?: string }): string =>

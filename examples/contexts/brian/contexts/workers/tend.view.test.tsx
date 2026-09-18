@@ -13,7 +13,7 @@
 import { setScreenWidth } from "./lib/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
 import { sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
@@ -26,9 +26,6 @@ import type { DeskReveal } from "./lib/desk-types"
 import type { WorkflowRecord } from "./lib/workflow-record"
 import { planKey, workflowKey } from "./lib/workflow-panel"
 import { IDLE_DAYS } from "./view-model-rows"
-
-/** The kit's slide-out, the last slice of a Suggestion's stand (packages/kit/src/overlays.tsx). */
-const SUGGESTION_LEAVE_MS = 160
 
 afterEach(cleanup)
 
@@ -651,10 +648,13 @@ describe("a Worker that said it is done", () => {
     expect(view.queryByRole("button", { name: /Retained clones/ })).toBeNull()
     fireEvent.click(within(offer).getByRole("button", { name: "Clean up" }))
     await waitFor(() => expect(d.of("cleanUp").map((call) => call.input)).toEqual([{ sessionId: fix.id }]))
-    /* The card leaves behind the press — its slide out is a real timer the
-       kit owns, so the wait is a real one under act; the same word, drawn
-       again, raises nothing: Brian already had it. */
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, SUGGESTION_LEAVE_MS + 40)))
+    /* The card leaves behind the press, after the kit's slide-out. Waited on
+       by the element's removal, not on `expect(queryByRole).toBeNull()`
+       polls: bun spends about a second formatting a happy-dom element for
+       each failed expectation, which starved waitFor's 50 ms polls past its
+       timeout. The same word, drawn again, raises nothing: Brian already
+       had it. */
+    await waitForElementToBeRemoved(offer)
     expect(view.queryByRole("status")).toBeNull()
     view.rerender(
       <TendViewProvider runtime={runtime}>

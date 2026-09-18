@@ -55,6 +55,7 @@ const fakeTend = () => {
 			configure: async (input: unknown) => { calls.push({ verb: "configure", input }); },
 			move: async (id: string, contextId: string) => { calls.push({ verb: "move", input: { id, contextId } }); },
 			send: async (input: unknown) => { calls.push({ verb: "send", input }); },
+			revive: async (id: string) => { calls.push({ verb: "revive", input: id }); },
 			prompt: async (input: unknown) => { calls.push({ verb: "prompt", input }); },
 		},
 	} as unknown as Tend<unknown, unknown>;
@@ -275,7 +276,7 @@ test("inject mail: next answers the bare prompt and the target's arrival sends t
 	expect(calls.filter((call) => call.verb === "send")).toHaveLength(1);
 });
 
-test("hand names its delivery every time — none or an unknown one is refused with both choices and nothing is stored or sent; queue mails the section under [handoff <name> · <from> → <to>] to every occupant of the target, steer prompts it as a follow-up; the store and the handed line carry the choice; refused when nobody stands there, when the edge declares no such handoff, and for a non-sibling; report keeps its [workflow <node>] header; leave stores a declared artefact without traversing and refuses an unknown name", async () => {
+test("hand names its delivery every time — none or an unknown one is refused with both choices and nothing is stored or sent; queue mails the section under [handoff <name> · <from> → <to>] to every occupant of the target, steer revives each occupant then prompts it with mode steer — a resting occupant's revive is real, a live one's the daemon's no-op — and the handed line is written after; the store and the handed line carry the choice; refused when nobody stands there, when the edge declares no such handoff, and for a non-sibling; report keeps its [workflow <node>] header; leave stores a declared artefact without traversing and refuses an unknown name", async () => {
 	const root = temp();
 	const research = planned(root);
 	const directory = join(root, "workflows", owner, "research");
@@ -291,7 +292,7 @@ test("hand names its delivery every time — none or an unknown one is refused w
 	expect((config.actions!.hand!.input as Record<string, { enum?: string[]; description: string }>).delivery).toMatchObject({ enum: ["queue", "steer"] });
 	expect((config.actions!.hand!.input as Record<string, { description: string }>).delivery!.description).toContain("no default");
 	for (const delivery of [undefined, "mail", "prompt"]) {
-		await expect(config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "x" }, delivery } as never, ctx)).rejects.toThrow('Choose the delivery: "queue" (mail, read at the recipient\'s next turn boundary or on waking — reports, answers, findings) or "steer" (a follow-up prompt into the running conversation now — only to stop or redirect work in flight). There is no default.');
+		await expect(config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "x" }, delivery } as never, ctx)).rejects.toThrow('Choose the delivery: "queue" (mail, read at the recipient\'s next turn boundary or on waking — reports, answers, findings) or "steer" (interrupts the running turn after its current tool call — only to stop or redirect work in flight). There is no default.');
 	}
 	expect(calls).toEqual([]);
 	expect(existsSync(store.handoffs)).toBe(false);
@@ -306,14 +307,36 @@ test("hand names its delivery every time — none or an unknown one is refused w
 	expect(inbox.pending<Record<string, unknown>>("handed")[0]!.input).toMatchObject({ owner, from: "research", to: "review", session: owner, handoff: handed.handed, recipients: [REVIEWER, "sess-rev-2"], delivery: "queue" });
 	calls.splice(0);
 
-	/* Steer: the same words enter the occupants' running conversations as a follow-up, and the ledger says so. */
+	/* Steer: the same words interrupt the occupants' running turns — revive first, as lib/message-delivery does, then the daemon's steer, never a follow-up — and the ledger says so. */
 	const steered = (await config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "stop: the parser moved" }, delivery: "steer" } as never, ctx)) as { handed: string; delivery: string };
 	const steeredBody = '[handoff notes · research → review]\n<handoff name="notes" from="research">\nSide notes.\nstop: the parser moved\n</handoff>';
-	expect(calls).toEqual([{ verb: "prompt", input: { id: REVIEWER, message: steeredBody, mode: "followUp" } }, { verb: "prompt", input: { id: "sess-rev-2", message: steeredBody, mode: "followUp" } }]);
+	expect(calls).toEqual([
+		{ verb: "revive", input: REVIEWER },
+		{ verb: "prompt", input: { id: REVIEWER, message: steeredBody, mode: "steer" } },
+		{ verb: "revive", input: "sess-rev-2" },
+		{ verb: "prompt", input: { id: "sess-rev-2", message: steeredBody, mode: "steer" } },
+	]);
 	expect(store.read(steered.handed)).toMatchObject({ deliveredTo: { session: REVIEWER, how: "steer" } });
 	const handedLines = inbox.pending<Record<string, unknown>>("handed").map((line) => line.input);
 	expect(handedLines).toHaveLength(2);
 	expect(handedLines.find((line) => line.handoff === steered.handed)).toMatchObject({ delivery: "steer", recipients: [REVIEWER, "sess-rev-2"] });
+	calls.splice(0);
+
+	/* A resting occupant: the daemon refuses a prompt to it until it is revived, and hand still lands the words and writes its line. */
+	const revived = new Set<string>();
+	const resting = {
+		sessions: {
+			revive: async (id: string) => { revived.add(id); },
+			prompt: async (input: { id: string }) => {
+				if (!revived.has(input.id)) throw new Error("The session is not running.");
+				calls.push({ verb: "prompt", input });
+			},
+		},
+	} as unknown as Tend<unknown, unknown>;
+	const woken = (await config.actions!.hand!.run(resting, { to: "review", handoff: { name: "notes", text: "stop: the parser moved" }, delivery: "steer" } as never, ctx)) as { handed: string };
+	expect(revived).toEqual(new Set([REVIEWER, "sess-rev-2"]));
+	expect(calls.map((call) => (call.input as { id: string }).id)).toEqual([REVIEWER, "sess-rev-2"]);
+	expect(inbox.pending<Record<string, unknown>>("handed").map((line) => line.input).find((line) => line.handoff === woken.handed)).toMatchObject({ delivery: "steer" });
 	calls.splice(0);
 
 	await records.update(owner, (held) => ({ ...held, nodes: held.nodes.map((node) => (node.id === "review" ? { ...node, occupants: [] } : node)) }));

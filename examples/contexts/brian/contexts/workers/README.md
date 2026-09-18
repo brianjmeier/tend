@@ -173,21 +173,35 @@ the sender must choose, and the tool explains the difference):
 - `"queue"` — delivered as mail; the recipient reads it at its next turn
   boundary, and a resting one is woken (`sendSessionContinuation`). For anything
   that can wait for a natural pause: reports, answers, findings.
-- `"steer"` — enters the recipient's running conversation now as a follow-up
-  prompt and redirects the current turn (`promptSessionContinuation`, mode
-  `followUp`). Only to stop or redirect work in flight.
+- `"steer"` — interrupts the recipient's running turn after its current tool
+  call and redirects it now: the daemon's `sessions.prompt` with `mode:
+  "steer"` (`promptSessionContinuation`), never `followUp`, which the SDK
+  defines as queued for when the run is done — that would be `queue` minus the
+  mail's durable commit. A resting recipient is revived first and takes it as
+  its next turn. Only to stop or redirect work in flight.
 
 A missing or unknown delivery is refused with a reason that repeats both
 choices. A Worker may address only its own direct background sub-Workers
 (roster: `role: background`, `supervisor` = the caller), its supervisor, and the
-sessions standing in its workflow's nodes (its workflow record's occupants);
-anyone else — a frontline peer it delegated, a stranger, itself — is refused
-with the addressable sessions named. The user may address any session on the
-board. The workflow kit's `hand` takes the same `delivery` (the node tree
-imports nothing from this lib, so the kit carries the table again, word for
-word, and the `handed` line records the choice for the ledger — `delivered ·
-mail` or `delivered · steer`). `report` in a node stays mail: one sentence to the
-owner is never a redirect.
+sessions standing in the workflow it owns (its own workflow record's
+occupants — the relation runs one way: a session standing in a node holds the
+kit's `hand` and `report`, not `message`); anyone else — a frontline peer it
+delegated, a stranger, itself — is refused with the addressable sessions named.
+The user may address any session on the board. The workflow kit's `hand` takes
+the same `delivery` (the node tree imports nothing from this lib, so the kit
+carries the table again — `steer` revives each occupant, the daemon's no-op on
+a live one, then prompts with `mode: "steer"` — and the `handed` line records
+the choice for the ledger — `delivered · mail` or `delivered · steer`). `report`
+in a node stays mail: one sentence to the owner is never a redirect.
+
+Mail crosses contexts; a prompt does not. The daemon's `sessions.prompt` and
+`sessions.revive` answer a context only for its own sessions
+(`session-host.ts`: "a context prompts only its own sessions"), so today
+`steer` lands on a sub-Worker or a supervisor standing in Workers, and is
+refused by that reason for a session standing in a workflow node (another
+context) — from Workers' `message` and from the kit's `hand` alike. `queue`
+reaches every addressee. Opening steer across a workflow's contexts needs a
+door on the daemon like `move`'s `governsThroughOwner`; it is not built.
 
 ## Done: the Worker's word, Brian's call
 
