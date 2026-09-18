@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**93 open tickets of 105 ticket files** (recounted 2026-09-16: 12 done — EFF-01–03, LD-06, CH-07 and CS-01–07; AG-01 and WC-01 excluded; DK-03/04/06/07/10–12 and WB-02/03 read "built" in their files and await closing). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**95 open tickets of 107 ticket files** (recounted 2026-09-16, WC-09 and WC-10 added 2026-09-18: 12 done — EFF-01–03, LD-06, CH-07 and CS-01–07; AG-01 and WC-01 excluded; DK-03/04/06/07/10–12 and WB-02/03 read "built" in their files and await closing). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -277,6 +277,8 @@ artboard.
 | [WC-06 — A context draft's tests run before the press](workers-collaboration/issues/06-draft-tests-run-somewhere.md) | feature | ready-for-agent |
 | [WC-07 — A hosted Worker's landReplacement is refused by the publication authority](workers-collaboration/issues/07-hosted-worker-landing-refused.md) | bug | ready-for-agent |
 | [WC-08 — Every in-place context change carries a commit message and leaves a git-styled record](workers-collaboration/issues/08-context-change-record.md) | feature | ready-for-agent |
+| [WC-09 — A Worker standing in a workflow node is away, not departed: sub-workers keep their supervisor and their node](workers-collaboration/issues/09-workflows-on-sub-workers.md) | bug | ready-for-agent |
+| [WC-10 — A Worker gone between the glance and the read is a departure, not a naming failure on Workers' frame](workers-collaboration/issues/10-departed-worker-naming-frame.md) | bug | ready-for-agent |
 
 ## Inbox: human requests and replies
 

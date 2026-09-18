@@ -28,7 +28,12 @@ script wearing boxes. One prompt is no workflow.
    boxes with a 1–3 word label and arrows for the order you intend; the
    \`board-drawing\` skill applies. Nothing runs yet. Brian may move or rename
    boxes — read the board again before step 2. A box's label is its node's
-   title.
+   title. A box is a stage still to be done, a place any session could stand
+   in — not a status card. Work already finished is a sentence in chat, never
+   a box; a label carries no commit, ticket, tick or \`(me)\`; a box nobody
+   will stand in is not a node. The same board may hold your other drawings
+   — findings, a status map under \`board-drawing\` — beside the stages, never
+   inside their frame.
 2. **\`define { nodes, edges, board }\`.** One entry per box: \`id\`, \`shape\` (the
    box's id), \`prompt\`, optional \`model\`/\`thinkingLevel\` (exact ids from
    \`models\`; the level is the node's effort), optional \`actions\` (a module of
