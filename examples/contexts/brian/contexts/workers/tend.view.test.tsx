@@ -27,6 +27,9 @@ import type { WorkflowRecord } from "./lib/workflow-record"
 import { planKey, workflowKey } from "./lib/workflow-panel"
 import { IDLE_DAYS } from "./view-model-rows"
 
+/** The kit's slide-out, the last slice of a Suggestion's stand (packages/kit/src/overlays.tsx). */
+const SUGGESTION_LEAVE_MS = 160
+
 afterEach(cleanup)
 
 const machine = "brian@dev.internal"
@@ -648,8 +651,11 @@ describe("a Worker that said it is done", () => {
     expect(view.queryByRole("button", { name: /Retained clones/ })).toBeNull()
     fireEvent.click(within(offer).getByRole("button", { name: "Clean up" }))
     await waitFor(() => expect(d.of("cleanUp").map((call) => call.input)).toEqual([{ sessionId: fix.id }]))
-    /* The card leaves behind the press; the same word, drawn again, raises nothing: Brian already had it. */
-    await waitFor(() => expect(view.queryByRole("status")).toBeNull())
+    /* The card leaves behind the press — its slide out is a real timer the
+       kit owns, so the wait is a real one under act; the same word, drawn
+       again, raises nothing: Brian already had it. */
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, SUGGESTION_LEAVE_MS + 40)))
+    expect(view.queryByRole("status")).toBeNull()
     view.rerender(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={doneDraw(42)} sessions={[fix, bare]} frame={null} dispatch={dispatch} stage={stageOf([], [])} />
