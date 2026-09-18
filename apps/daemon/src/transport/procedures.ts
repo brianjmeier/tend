@@ -14,6 +14,7 @@ import { callerOf } from "./caller"
 import type { Procedure, ProcedureCaller } from "./daemon-server"
 import { ProcedureInfrastructureFailure, objectProcedure } from "./daemon-server"
 import { ContextLoadPendingError } from "../contexts/context-load"
+import { decodeShippedContextHistory } from "../contexts/context-change-log"
 import { decodePublicationProvision } from "../machines/remote-source-publication-protocol"
 import type { PhoneGateway } from "../phone/phone-gateway"
 import type {
@@ -43,6 +44,7 @@ import {
   type ConversationTranscriptInput,
   type ConversationSpawnDetails,
   type ContextLoadInput,
+  type ContextHistoryReceipt,
   type ContextLoadReceipt,
   type ContextSourceReceipt,
   type Launch,
@@ -216,6 +218,7 @@ export const buildProcedures = (options: {
   sessions: SessionHost
   loadContext?: (input: ContextLoadInput) => Promise<ContextLoadReceipt>
   readContextSource?: (input: unknown) => Promise<ContextSourceReceipt>
+  readContextHistory?: (input: unknown) => Promise<ContextHistoryReceipt>
   machineFiles?: Pick<MachineFileStore, "upload" | "discard">
   drawContext(contextId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
@@ -430,6 +433,11 @@ export const buildProcedures = (options: {
       requireUser(execution)
       if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
       return options.readContextSource(input)
+    },
+    "contexts.history": async (input, execution) => {
+      requireUser(execution)
+      if (!options.readContextHistory) throw new Error("Context history is unavailable on this daemon.")
+      return options.readContextHistory(input)
     },
   } satisfies Record<TendReadName, Procedure>
 
@@ -685,6 +693,7 @@ export const buildProcedures = (options: {
               "transferDigest",
               "files",
               "source",
+              "history",
             ],
       )
       const identity = {
@@ -721,6 +730,7 @@ export const buildProcedures = (options: {
         ...identity,
         files,
         ...(body.source === undefined ? {} : { source: body.source as HostSyncInput["source"] }),
+        ...(body.history === undefined ? {} : { history: decodeShippedContextHistory(body.history, identity.contextId) }),
       }
       if (options.remoteHosting === undefined) {
         speakably('The procedure "host.sync" does not exist.')

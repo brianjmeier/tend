@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url"
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startContextHosting } from "../contexts/context-hosting"
 import { createContextLoadService } from "../contexts/context-load"
+import { createContextChangeLog } from "../contexts/context-change-log"
 import { openSourcePublicationAuthority, openSourcePublicationOrigin, createSourcePublicationRelay } from "../machines/remote-source-publication-relay"
 import { collectContextTransferSnapshot } from "../contexts/context-discovery"
 import { claimDaemonLock } from "./daemon-lock"
@@ -79,7 +80,7 @@ import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeTendToolInput, type ContextSourceInput } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, type ContextHistoryInput, type ContextSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 
 /* The process-level owner of every defect nobody caught, installed before
@@ -393,6 +394,13 @@ const boot = bootDaemonWithRollback({
     }
 
     let contextLoads: ReturnType<typeof createContextLoadService> | undefined
+    /* The change log (WC-08): the owner writes it as a replacement or reload
+       activates; a hosting daemon adopts what the owner ships with host.sync. */
+    const contextChanges = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
+    const readContextHistory = (input: unknown) => {
+      const decoded = decodeTendToolInput("contexts.history", input) as ContextHistoryInput
+      return contextChanges.history(decoded.contextId, decoded.limit).then(changes => ({ contextId: decoded.contextId, changes }))
+    }
     const hosting = startContextHosting({
       runtime,
       contextsRoot,
@@ -401,11 +409,13 @@ const boot = bootDaemonWithRollback({
       sessions,
       machineId,
       remoteContexts,
-      loadContext: (contextId, input, lease) => {
-        if (publicationOrigin) return publicationOrigin.load(contextId, input, lease)
+      changes: contextChanges,
+      loadContext: (contextId, input, lease, actor) => {
+        if (publicationOrigin) return publicationOrigin.load(contextId, input, lease, actor)
         if (!contextLoads) return Promise.reject(new Error("Context loading is unavailable during startup."))
-        return contextLoads.load({ kind: "context", contextId }, input, lease)
+        return contextLoads.load({ kind: "context", contextId, ...(actor === undefined ? {} : { actor }) }, input, lease)
       },
+      readContextHistory: (_contextId, input) => readContextHistory(input),
       /* The owner reads its root; a hosting daemon answers from what the
          owner shipped with the tree. */
       readContextSource: async (_contextId, input) => {
@@ -422,7 +432,7 @@ const boot = bootDaemonWithRollback({
         : { pollIntervalMs: 0 }),
     })
     runtime.own(() => hosting.stop(), machineId === "local" ? "services" : "hosting")
-    if (machineId === "local") contextLoads = createContextLoadService({ runtime, contextsRoot, stateDirectory, hosting,
+    if (machineId === "local") contextLoads = createContextLoadService({ runtime, contextsRoot, stateDirectory, hosting, changes: contextChanges,
       verifyPublication: publicationAuthority.verify, remoteExecution: remoteContexts !== undefined })
     const publicationRelay = remoteContexts && contextLoads ? createSourcePublicationRelay({ runtime, authority: publicationAuthority,
       machines: remoteContexts, loads: contextLoads }) : undefined
@@ -436,6 +446,7 @@ const boot = bootDaemonWithRollback({
             machineId,
             hosting,
             writer,
+            changes: contextChanges,
             acceptPublication: publicationAuthority.accept,
           })
     if (remoteHosting !== undefined) {
@@ -522,6 +533,7 @@ const boot = bootDaemonWithRollback({
         if (!contextLoads) return Promise.reject(new Error("Context source reading is unavailable on this daemon."))
         return contextLoads.source(input)
       },
+      readContextHistory,
       inbox,
       composer,
       machineFiles,

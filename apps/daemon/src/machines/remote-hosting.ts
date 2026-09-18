@@ -30,7 +30,8 @@ import { filename } from "../contexts/context-source-journal-format"
 import { decodeContextSourceManifest } from "../contexts/context-source-snapshot"
 import type { StateWriter } from "../state/state-writer"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
-import type { ContextLoadManifest } from "../../../../packages/tend/src/index"
+import type { ContextChange, ContextLoadManifest } from "../../../../packages/tend/src/index"
+import type { ContextChangeLog } from "../contexts/context-change-log"
 
 /** The owner's reading of the context's source, shipped beside the transfer
  *  so a hosted context can name it when it asks for a replacement: the
@@ -57,9 +58,11 @@ export type HostSyncInput = HostSyncIdentity &
           readonly contents: string
         }[]
         readonly source?: SyncedContextSource
+        /** The owner's change log for this context, newest first, decoded by the wire. */
+        readonly history?: readonly ContextChange[]
         readonly removed?: never
       }
-    | { readonly removed: true; readonly files?: never; readonly source?: never }
+    | { readonly removed: true; readonly files?: never; readonly source?: never; readonly history?: never }
   )
 
 export type HostActivateInput = {
@@ -428,6 +431,8 @@ export const startRemoteHostingController = (options: {
   writer: StateWriter
   uid?: number
   syncManifestDirectory?: (directory: string) => Promise<void>
+  /** Where the owner's shipped history lands, so `contexts.history` answers here too. */
+  changes?: ContextChangeLog
   acceptPublication?: (provision: PublicationProvision, expected: HostActivateInput) => Promise<void>
 }): RemoteHostingController => {
   const writeManifestAtomically = (directory: string, manifest: HostManifest) =>
@@ -826,6 +831,13 @@ export const startRemoteHostingController = (options: {
       decodeIdentity(input, options.machineId)
       const removed = input.removed === true
       if (input.source !== undefined && (removed || !isSyncedContextSource(input.source))) throw refused()
+      if (input.history !== undefined && removed) throw refused()
+      /* The history is the owner's word about its own log; it lands whole,
+         beside the transfer, never inside the manifest and its size cap. */
+      const adoptHistory = async () => {
+        if (input.history === undefined || options.changes === undefined) return
+        await options.changes.receive(input.contextId, input.history)
+      }
       const decoded: Array<{ parts: string[]; bytes: Uint8Array }> = []
       let decodedBytes = 0
       if (!removed) {
@@ -921,6 +933,7 @@ export const startRemoteHostingController = (options: {
         if (input.source !== undefined && activeManifest!.source === undefined) {
           await writeManifestAtomically(active, { ...activeManifest!, source: input.source })
         }
+        await adoptHistory()
         return {
           fingerprint: input.fingerprint,
           transferDigest: input.transferDigest,
@@ -965,6 +978,7 @@ export const startRemoteHostingController = (options: {
         await writeManifestAtomically(incoming, manifest)
         await discardStaged()
         await moveGeneration(incoming, stagingRoot, staged, stagingRoot)
+        await adoptHistory()
       } catch (error) {
         await rm(incoming, { recursive: true, force: true })
         if (codeOf(error) === "EEXIST") {

@@ -31,6 +31,7 @@ import { basename, dirname, join } from "node:path"
 
 import { startContextHosting, type ContextHost } from "../contexts/context-hosting"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { contextChangeLimits, createContextChangeLog } from "../contexts/context-change-log"
 import { startRemoteHostingController } from "./remote-hosting"
 import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
@@ -82,6 +83,7 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
     pollIntervalMs: 0,
   })
   sessions.wireHosting(host)
+  const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
   const controller = startRemoteHostingController({ runtime,
     stateDirectory,
     contextsRoot,
@@ -89,9 +91,10 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
     hosting: host,
     writer,
     syncManifestDirectory,
+    changes,
   })
   running.push({ root, host, writer })
-  return { root, stateDirectory, contextsRoot, writer, host, controller, machineId }
+  return { root, stateDirectory, contextsRoot, writer, host, controller, machineId, changes }
 }
 
 /** A second controller over the same durable world, as after a daemon restart. */
@@ -1300,10 +1303,25 @@ test("a context the size of a shipped one — two hundred files, the owner's rea
   const shipped = { destinationName: "workers", sourceDigest: "b".repeat(64),
     manifest: { version: 1 as const, files: files.map((file) => { const bytes = Buffer.from(file.contents, "base64"); return { path: file.path, byteLength: bytes.byteLength, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex") } }) } }
   expect(JSON.stringify(shipped).length).toBeGreaterThan(8_192)
-  await world.controller.sync({ ...input, source: shipped })
+  /* The owner's change log rides beside the tree: a full window of entries,
+     each naming a shipped-size delta, lands in the hosting daemon's log and
+     never in the manifest. */
+  const history = Array.from({ length: contextChangeLimits.recent + 1 }, (_, index) => ({
+    at: new Date(Date.UTC(2026, 8, 18, 12, 0, 0) - index * 60_000).toISOString(), requestId: `replace-${index}`, contextId: "workers",
+    from: "a".repeat(64), to: "b".repeat(64), files: { added: [], changed: names.slice(0, contextChangeLimits.listedPaths), removed: [], omitted: names.length - contextChangeLimits.listedPaths },
+    author: index % 2 === 0 ? { kind: "session" as const, id: "wf-1", machine: "brian@dev.internal" } : { kind: "user" as const },
+    subject: `Change ${index}`, body: "Why: the shared modules moved.\nTested: bun test lib" }))
+  expect(JSON.stringify(history).length).toBeGreaterThan(1_000_000)
+  await world.controller.sync({ ...input, source: shipped, history })
   await world.controller.activate(activationInput(input))
   expect(await world.controller.source(input.contextId)).toEqual(shipped)
+  expect(await world.changes.history(input.contextId)).toEqual(history)
   expect(await restart(world).source(input.contextId)).toEqual(shipped)
+  const shorter = history.slice(0, 3)
+  await world.controller.sync({ ...input, source: shipped, history: shorter })
+  expect(await world.changes.history(input.contextId)).toEqual(shorter)
+  await expect(world.controller.sync({ machineId: input.machineId, contextId: input.contextId, fingerprint: input.fingerprint,
+    transferDigest: digestEncodedContextTransferFiles([]), removed: true, history: shorter } as never)).rejects.toThrow("The hosted context transfer was refused.")
 }, 30_000)
 
 test("a transfer's carried shared-ui copy lands under .tend-ui; every other dot path is still refused", async () => {

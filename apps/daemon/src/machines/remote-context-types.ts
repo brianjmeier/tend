@@ -2,7 +2,7 @@ import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import type { SyncedContextSource } from "./remote-hosting"
 import type { BuildSkew } from "../../../../packages/protocol/src/build-version"
 import type { RemoteSnapshotMachine } from "../state/snapshot-merge"
-import type { AttachCommand } from "../../../../packages/tend/src/index"
+import type { AttachCommand, ContextChange } from "../../../../packages/tend/src/index"
 
 export type RemoteMachineHandle = {
   readonly id: string
@@ -32,6 +32,9 @@ export type RemoteContextInput = {
    *  when it asks for a replacement. Absent for a tree the owner cannot
    *  publish. */
   readonly source?: SyncedContextSource
+  /** The owner's change log for the context, newest first, so the hosting
+   *  daemon answers `contexts.history` too. */
+  readonly history?: readonly ContextChange[]
 }
 
 export type HostedContext = RemoteContextInput & {
