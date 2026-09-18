@@ -174,3 +174,32 @@ describe("the user's hand on contexts.load (CB-01)", () => {
     await expect(ports.loadContext(request)).rejects.toThrow(/malformed context load receipt/)
   })
 })
+
+describe("contexts.history from the page", () => {
+  const change = {
+    at: "2026-09-18T09:12:00.000Z", requestId: "replace-2", contextId: "prs", from: "a".repeat(64), to: "b".repeat(64),
+    files: { added: ["lib/review-retry.ts"], changed: ["context.ts"], removed: [], omitted: 0 },
+    author: { kind: "session" as const, id: "wf-review", machine: "brian@dev-brian" }, subject: "Retry a review the agent seat refused", body: "Why: the seat refused once.",
+  }
+
+  test("asks the daemon for one context and decodes the entries it answers", async () => {
+    const calls: { name: string; body: unknown }[] = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return { contextId: "prs", changes: [change, { ...change, requestId: "reload-1", from: null, author: { kind: "user" }, subject: "Reloaded from disk", body: "" }] }
+    })
+    const history = await ports.contextHistory("prs")
+    expect(history.map((entry) => entry.requestId)).toEqual(["replace-2", "reload-1"])
+    expect(history[0]).toEqual(change)
+    expect(history[1]?.author).toEqual({ kind: "user" })
+    expect(calls).toEqual([{ name: "contexts.history", body: { contextId: "prs" } }])
+  })
+
+  test("refuses a malformed entry rather than drawing it", async () => {
+    for (const bad of [{ ...change, author: { kind: "session", id: "s" } }, { ...change, files: { added: [1], changed: [], removed: [], omitted: 0 } }, { ...change, subject: 4 }]) {
+      const ports = wireVerbs(async () => ({ contextId: "prs", changes: [bad] }))
+      await expect(ports.contextHistory("prs")).rejects.toThrow(/malformed context change/)
+    }
+    await expect(wireVerbs(async () => ({ contextId: "prs" })).contextHistory("prs")).rejects.toThrow(/malformed context history/)
+  })
+})

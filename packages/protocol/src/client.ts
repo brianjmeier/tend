@@ -497,6 +497,21 @@ export interface TendContextLoadReceipt {
   readonly viewStatus: "absent" | "built" | "failed"
 }
 
+/** One entry of a context's change log (WC-08): who changed it in place,
+ *  when, between which digests, which files, and the commit message the
+ *  change carried — `contexts.history`, newest first. */
+export interface TendContextChange {
+  readonly at: string
+  readonly requestId: string
+  readonly contextId: string
+  readonly from: string | null
+  readonly to: string | null
+  readonly files: { readonly added: readonly string[]; readonly changed: readonly string[]; readonly removed: readonly string[]; readonly omitted: number }
+  readonly author: { readonly kind: "session"; readonly id: string; readonly machine: string } | { readonly kind: "user" } | { readonly kind: "context"; readonly id: string }
+  readonly subject: string
+  readonly body: string
+}
+
 /** The user's hand on the session verbs (§5) — same routes as everyone. */
 export interface TendSessionVerbsPort {
   readonly kill: (id: string) => Promise<void>
@@ -687,6 +702,8 @@ export interface TendClientPort {
    *  activate it — `contexts.load`, the user's hand (CB-01). Rejects with
    *  the daemon's speakable refusal. */
   readonly loadContext: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
+  /** A context's change log, newest first — `contexts.history`. */
+  readonly contextHistory: (contextId: string) => Promise<readonly TendContextChange[]>
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
   /** Files already copied into their destination machine's Tend store. */
@@ -728,6 +745,7 @@ export interface FakeTendClientOptions {
   ) => Promise<TendReloadReceipt>
   readonly releaseContext?: (contextId: string) => Promise<void>
   readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
+  readonly contextHistory?: (contextId: string) => Promise<readonly TendContextChange[]>
   readonly configureContext?: (
     contextId: string,
     change: { readonly model: TendModelRef | null },
@@ -948,6 +966,7 @@ export const createFakeTendClient = (
     reloadContext: options.reloadContext ?? noDaemon,
     releaseContext: options.releaseContext ?? noDaemon,
     loadContext: options.loadContext ?? noDaemon,
+    contextHistory: options.contextHistory ?? noDaemon,
     configureContext: options.configureContext ?? noDaemon,
     patchBoard: options.patchBoard ?? noDaemon,
     boardArchive: options.boardArchive ?? boardArchiveUnavailable,

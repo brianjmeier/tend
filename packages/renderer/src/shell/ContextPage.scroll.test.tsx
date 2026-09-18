@@ -26,7 +26,7 @@ const context = (id: string): TendBoardContext => ({
   frame: null,
 })
 
-const verbs = { release: () => {}, reload: () => {}, archiveResting: () => {}, openPage: () => {}, closeTab: () => {} }
+const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveResting: () => {}, openPage: () => {}, closeTab: () => {} }
 
 const page = (id: string, rows: number) => (
   <ContextPage

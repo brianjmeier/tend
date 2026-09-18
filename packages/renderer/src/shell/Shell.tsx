@@ -870,6 +870,7 @@ export function Shell({
     defaultModel: () => openTab(pageTab(context.id)),
     release: () => void onRelease(context.id).catch(refuse),
     reload: () => onReload([context.id]),
+    history: () => openTab(pageTab(context.id)),
     archiveResting: () => archiveResting(context),
     openPage: () => openTab(pageTab(context.id)),
     closeTab: () => closeTab(pageTab(context.id)),

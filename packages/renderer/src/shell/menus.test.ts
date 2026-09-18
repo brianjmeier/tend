@@ -28,6 +28,7 @@ const contextVerbs = (): ContextMenuVerbs => ({
   defaultModel: () => {},
   release: () => {},
   reload: () => {},
+  history: () => {},
   archiveResting: () => {},
   openPage: () => {},
   closeTab: () => {},
@@ -71,16 +72,16 @@ describe("the session's ⋯", () => {
 })
 
 describe("the context's ⋯", () => {
-  test("generic from the page: Default model · Archive all resting · Close tab — never a Machine fact row (verbs only)", () => {
+  test("generic from the page: Default model · History · Archive all resting · Close tab — never a Machine fact row (verbs only)", () => {
     const items = contextMenuItems(
       { from: "page", defaultModel: "Kimi K3 · xhigh", machine: "dev-brian", pending: false, resting: 1 },
       contextVerbs(),
     )
     expect(items.map((item) => item.label)).toEqual([
-      "Default model", "Archive all resting", "Close tab",
+      "Default model", "History", "Archive all resting", "Close tab",
     ])
     expect(items[0]?.fact).toBe("Kimi K3 · xhigh")
-    expect(items[1]?.fact).toBe("1")
+    expect(items[2]?.fact).toBe("1")
   })
 
   test("from the sidebar the last slot is Open page; pending adds Reload; no path verbs (ledger 106)", () => {

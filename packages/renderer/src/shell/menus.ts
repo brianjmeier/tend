@@ -189,6 +189,8 @@ export type ContextMenuVerbs = {
   readonly defaultModel: () => void
   readonly release: () => void
   readonly reload: () => void
+  /** The context's change log (WC-08): every in-place change, git-styled. */
+  readonly history: () => void
   readonly archiveResting: () => void
   readonly openPage: () => void
   readonly closeTab: () => void
@@ -219,6 +221,8 @@ export const contextMenuItems = (
       ]),
   ...(facts.authored ?? []),
   ...(facts.pending ? [{ label: "Reload context", fact: "outdated", onSelect: verbs.reload }] : []),
+  /* The page has room for the list; the sidebar's menu is a column of verbs. */
+  ...(facts.from === "page" ? [{ label: "History", onSelect: verbs.history }] : []),
   {
     label: "Archive all resting",
     fact: String(facts.resting),

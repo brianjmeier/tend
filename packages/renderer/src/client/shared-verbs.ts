@@ -14,6 +14,7 @@ import { decodeSessionRefs } from "../../../protocol/src/decode"
 import type {
   TendBoardViewerFace,
   TendArchiveListing,
+  TendContextChange,
   TendContextLoadReceipt,
   TendArchivedSession,
   TendArchivedBoard,
@@ -92,6 +93,39 @@ const decodeContextLoadReceipt = (value: unknown): TendContextLoadReceipt => {
     activation: { machine: value.activation.machine, fingerprint: value.activation.fingerprint, revision: value.activation.revision },
     viewStatus: value.viewStatus,
   }
+}
+
+const isStringList = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((item) => typeof item === "string")
+const isChangeAuthor = (value: unknown): value is TendContextChange["author"] =>
+  isObject(value) && ((value.kind === "user") || (value.kind === "session" && typeof value.id === "string" && typeof value.machine === "string") || (value.kind === "context" && typeof value.id === "string"))
+const decodeContextChange = (value: unknown): TendContextChange => {
+  if (
+    !isObject(value) ||
+    typeof value.at !== "string" ||
+    typeof value.requestId !== "string" ||
+    typeof value.contextId !== "string" ||
+    (value.from !== null && typeof value.from !== "string") ||
+    (value.to !== null && typeof value.to !== "string") ||
+    !isObject(value.files) ||
+    !isStringList(value.files.added) ||
+    !isStringList(value.files.changed) ||
+    !isStringList(value.files.removed) ||
+    typeof value.files.omitted !== "number" ||
+    !isChangeAuthor(value.author) ||
+    typeof value.subject !== "string" ||
+    typeof value.body !== "string"
+  ) {
+    throw new Error("The daemon answered a malformed context change.")
+  }
+  return {
+    at: value.at, requestId: value.requestId, contextId: value.contextId, from: value.from, to: value.to,
+    files: { added: value.files.added, changed: value.files.changed, removed: value.files.removed, omitted: value.files.omitted },
+    author: value.author, subject: value.subject, body: value.body,
+  }
+}
+const decodeContextHistory = (value: unknown): readonly TendContextChange[] => {
+  if (!isObject(value) || !Array.isArray(value.changes)) throw new Error("The daemon answered a malformed context history.")
+  return value.changes.map(decodeContextChange)
 }
 
 const decodeDeleteArchivedResult = (value: unknown): TendDeleteArchivedResult => {
@@ -233,6 +267,7 @@ export type ChatVerbs = Omit<TendChatPort, "subscribe">
 export interface ProcedurePorts {
   readonly releaseContext: TendClientPort["releaseContext"]
   readonly loadContext: TendClientPort["loadContext"]
+  readonly contextHistory: TendClientPort["contextHistory"]
   readonly configureContext: TendClientPort["configureContext"]
   readonly patchBoard: TendClientPort["patchBoard"]
   readonly boardArchive: TendClientPort["boardArchive"]
@@ -259,6 +294,7 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     /* The request rides whole — the daemon's schema is the arbiter — and
        only the facts the page acts on come back decoded (CB-01). */
     loadContext: async (request) => decodeContextLoadReceipt(await call("contexts.load", request)),
+    contextHistory: async (contextId) => decodeContextHistory(await call("contexts.history", { contextId })),
     configureContext: async (contextId, change) => {
       await call("contexts.configure", { contextId, model: change.model })
     },

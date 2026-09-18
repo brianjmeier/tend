@@ -4,7 +4,7 @@ import { usePresentationMenu } from "./presentation-menu"
  * header — name · subtitle facts · the view's verbs and + (portalled from
  * RegionActions / RegionIntake) · ⋯ — over the context's view. The ⋯ is the
  * GENERIC menu (S2ContextsMenu): Default model (the composer's model menu
- * with ★ → contexts.configure) · Machine · Reload context when pending ·
+ * with ★ → contexts.configure) · Machine · Reload context when pending · History (the change log, WC-08) ·
  * Archive all resting (confirms with the count) · Reveal in Finder / Copy
  * path · Close tab; authored presentation adds its own actions. The page scrolls; plates stick (the view's).
  */
@@ -12,7 +12,8 @@ import { usePresentationMenu } from "./presentation-menu"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
 
 import { IconButton, Menu, PageHeader, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
-import type { TendBoardContext, TendBoardMachinePin, TendBoardSession, TendClientPort } from "../../../protocol/src/client"
+import type { TendBoardContext, TendBoardMachinePin, TendBoardSession, TendClientPort, TendContextChange } from "../../../protocol/src/client"
+import { ContextHistoryMenu } from "./context-history-menu"
 import { ModelMenu } from "../sessions/model-menu"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
@@ -112,8 +113,8 @@ export function ContextPage({
   readonly inset?: boolean
   /** The daemon's hands the ⋯ speaks through: the model list (off a live
    *  session's agent), the context default, the context's actions. */
-  readonly client: Pick<TendClientPort, "chat" | "configureContext" | "dispatchAction">
-  readonly verbs: Omit<ContextMenuVerbs, "defaultModel">
+  readonly client: Pick<TendClientPort, "chat" | "configureContext" | "dispatchAction" | "contextHistory">
+  readonly verbs: Omit<ContextMenuVerbs, "defaultModel" | "history">
   readonly onRefuse: (error: unknown) => void
   /** The frame slot's verb (Reload while a version waits, Retry otherwise). */
   readonly onRetry?: () => void
@@ -122,7 +123,7 @@ export function ContextPage({
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null)
   const scroll = usePageScrollMemory(context.id)
-  const [menu, setMenu] = useState<"closed" | "open" | "model">("closed")
+  const [menu, setMenu] = useState<"closed" | "open" | "model" | "history">("closed")
   const menuRef = useRef<HTMLDivElement | null>(null)
   const inside = useCallback(
     (target: EventTarget | null) => target instanceof Node && (menuRef.current?.contains(target) ?? false),
@@ -154,6 +155,35 @@ export function ContextPage({
     }
   }, [menu, liveSessionId, client, onRefuse])
 
+  /* The change log is read as the History opens; a refusal reaches the
+     shell's refuse hand and the list stays empty with its reason. */
+  const [history, setHistory] = useState<readonly TendContextChange[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  useEffect(() => {
+    if (menu !== "history") {
+      setHistory([])
+      setHistoryLoading(false)
+      return
+    }
+    let cancelled = false
+    setHistoryLoading(true)
+    void client.contextHistory(context.id).then(
+      (changes) => {
+        if (cancelled) return
+        setHistory(changes)
+        setHistoryLoading(false)
+      },
+      (error: unknown) => {
+        if (cancelled) return
+        setHistoryLoading(false)
+        onRefuse(error)
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [menu, context.id, client, onRefuse])
+
   const subtitle = useMemo(() => subtitleOf(context, pin?.pinned), [context, pin?.pinned])
   const adrift = pin !== undefined && pin.declared !== null && pin.declared !== pin.pinned
   const resting = restingSessionsOf(context).length
@@ -172,8 +202,9 @@ export function ContextPage({
     },
     {
       ...closingVerbs(verbs, close),
-      /* The submenu keeps the menu: the model rows take its place. */
+      /* The submenus keep the menu: the model rows, or the history, take its place. */
       defaultModel: () => setMenu("model"),
+      history: () => setMenu("history"),
 
     },
   )
@@ -213,25 +244,27 @@ export function ContextPage({
         <IconButton name="dots" label="Context menu" size={phone ? 20 : 15} box={phone ? 44 : 28} active={menu !== "closed"} onClick={() => setMenu((held) => (held === "closed" ? "open" : "closed"))} />
         {menu === "closed" ? null : (
           <div ref={menuRef} className="absolute right-2 top-11 z-[3]">
-            {menu === "open" ? (
-              <Menu items={items} width={236} title={{ icon: "git", label: context.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) }} />
-            ) : (
-              <ModelMenu
-                rows={models}
-                current={null}
-                defaultKey={defaultKey}
-                onChoose={(choice) => {
-                  close()
-                  void client.configureContext(context.id, { model: { provider: choice.provider, modelId: choice.id } }).catch(onRefuse)
-                }}
-                onDefault={(choice) => {
-                  close()
-                  void client
-                    .configureContext(context.id, { model: choice === null ? null : { provider: choice.provider, modelId: choice.id } })
-                    .catch(onRefuse)
-                }}
-              />
-            )}
+            {{
+              open: <Menu items={items} width={236} title={{ icon: "git", label: context.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) }} />,
+              history: <ContextHistoryMenu changes={history} loading={historyLoading} />,
+              model: (
+                <ModelMenu
+                  rows={models}
+                  current={null}
+                  defaultKey={defaultKey}
+                  onChoose={(choice) => {
+                    close()
+                    void client.configureContext(context.id, { model: { provider: choice.provider, modelId: choice.id } }).catch(onRefuse)
+                  }}
+                  onDefault={(choice) => {
+                    close()
+                    void client
+                      .configureContext(context.id, { model: choice === null ? null : { provider: choice.provider, modelId: choice.id } })
+                      .catch(onRefuse)
+                  }}
+                />
+              ),
+            }[menu]}
           </div>
         )}
       </PageHeader>
