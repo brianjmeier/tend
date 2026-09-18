@@ -40,16 +40,19 @@ export type GitHubFacts = {
 
 export type Who = { me: string; reviewBot: string; now: number }
 
-/** My last review as GitHub tells it: the head it was made at and its state — a change request while mine stands, an approval where my last verdict is that review, a comment past it. Null where I never reviewed. */
+/** My last review as GitHub tells it, the verdict outranking a comment past it: a change request while mine stands, else my approval at the head I gave it, else a comment at its head. Null where I never reviewed. */
 export type MyReview = { head: Head; state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" }
-const hasMyChangeRequestStanding = (gh: GitHubFacts, me: string) => gh.changesRequestedAtHeadBy.includes(me) || gh.changesRequestedAtOlderHeadBy.includes(me)
+export const hasMyChangeRequestStanding = (gh: GitHubFacts, me: string) => gh.changesRequestedAtHeadBy.includes(me) || gh.changesRequestedAtOlderHeadBy.includes(me)
 const stateOfMyLastReview = (gh: GitHubFacts, me: string): MyReview["state"] => {
   if (hasMyChangeRequestStanding(gh, me)) return "CHANGES_REQUESTED"
-  if (gh.myLastVerdictAt === gh.myLastReviewAt) return "APPROVED"
+  if (gh.myLastVerdictAt !== null) return "APPROVED"
   return "COMMENTED"
 }
-export const myLastReviewOf = (gh: GitHubFacts, me: string): MyReview | null =>
-  gh.myLastReviewAt === null ? null : { head: gh.myLastReviewAt, state: stateOfMyLastReview(gh, me) }
+export const myLastReviewOf = (gh: GitHubFacts, me: string): MyReview | null => {
+  if (gh.myLastReviewAt === null) return null
+  const head = gh.myLastVerdictAt === null ? gh.myLastReviewAt : gh.myLastVerdictAt
+  return { head, state: stateOfMyLastReview(gh, me) }
+}
 
 // GitHub prices the read by the counts asked for, not the rows that come back, and the price is linear: two pages of 25 cost what one of 50 does (~105 points of the hour's 5000; measured 2026-09-14, 44 open PRs) — but each answers in half the time, under GitHub's ten-second wall that a page of 50 grazed. The threads are nearly the whole price and every gate reads them, so they stay whole.
 export const PULLS_QUERY = `

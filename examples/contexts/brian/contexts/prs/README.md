@@ -202,9 +202,10 @@ a capitalized state word where it stands as a state (`Reviewed · Approved`,
 `Review ready · Changes requested`), lowercase inside a sentence (`you
 approved at abc1234`). Tend's own verdict rides on the landing
 (`landing.verdict`) so the Landed row says it after the draft is gone; a
-verdict of mine GitHub knows is read off the facts — a change request while
-mine stands, an approval where my last verdict is my last review, a comment
-past it.
+verdict of mine GitHub knows is read off the facts, the verdict outranking a
+comment past it — a change request while mine stands, else my approval at the
+head I gave it (`you approved at abc1234` even where I commented at a later
+head), else a comment at its head.
 
 What a review thread asks of the author: a human's thread is owed while the
 reviewer had the last word; a thread opened inside an approval is a note; a

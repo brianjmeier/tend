@@ -1,6 +1,6 @@
 // rules.ts — the spec: every reason a PR is or is not picked, as a named question that carries its reason. Imports facts, memory, lib/lanes.
 
-import { CLAIM_TTL_MS, threadsAwaitingAuthor } from "./facts"
+import { CLAIM_TTL_MS, hasMyChangeRequestStanding, threadsAwaitingAuthor } from "./facts"
 import { memoryRules } from "./lib/lanes/lane"
 import { hasGivenUp as hasGivenUpAt, hasLandedAt, isMutedAt } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/lanes/rules"
@@ -27,7 +27,7 @@ export const isClaimedByUs = (pr: PullRequest, me: string) => isClaimAlive(pr) &
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
 /** My change request stands on the PR, at this head or an older one: GitHub's decision stays CHANGES_REQUESTED, short of no approval, until I look again — so a push by the author wants my review as much as an ask does. */
-export const hasMyChangeRequest = (pr: PullRequest, me: string) => (pr.gh.changesRequestedAtHeadBy.includes(me) || pr.gh.changesRequestedAtOlderHeadBy.includes(me)) && pr.gh.myLastVerdictAt !== null
+export const hasMyChangeRequest = (pr: PullRequest, me: string) => hasMyChangeRequestStanding(pr.gh, me) && pr.gh.myLastVerdictAt !== null
 /** CI turned red at the head the fixer pushed: a fix is owed there once more, until the fixer's next word at that head. */
 const isRedAtPushedHead = (pr: PullRequest) => pr.gh.isCiFailing && hasLandedAt(pr.memory, pr.gh.head, "fix")
 

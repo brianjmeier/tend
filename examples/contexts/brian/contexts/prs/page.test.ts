@@ -76,6 +76,11 @@ describe("others' PRs file by what Brian owes them", () => {
 		expect(seenPr(world({ number: 3395, myReviewAt: OLDER, head: "b".repeat(40), isApprovalShort: true }), 3395).headline).toBe("re-review due · you commented at aaaaaaa · head moved");
 	});
 
+	test("an approval followed by a comment at a later head is still the approval that no longer covers the head: the row names the approval and the head it was given at, not the comment", () => {
+		const approvedThenCommented = seenPr(world({ number: 3396, myReviewAt: "b".repeat(40), myVerdictAt: OLDER, head: "c".repeat(40), isApprovalShort: true }), 3396);
+		expect(approvedThenCommented).toMatchObject({ plate: "needsYou", press: "Review", headline: "re-review due · you approved at aaaaaaa · head moved" });
+	});
+
 	test("asked again after a review of an older head, the ask leads and Review stands on the row", () => {
 		const askedAgain = seenPr(world({ number: 3500, myReviewAt: OLDER, head: "c".repeat(40), requestedReviewers: [ME] }), 3500);
 		expect(askedAgain).toMatchObject({ plate: "needsYou", press: "Review", headline: "asked you" });

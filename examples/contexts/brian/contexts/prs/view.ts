@@ -178,7 +178,6 @@ const landedHeadline = (word: string, pr: PullRequest) => [word, ...verdictHeadl
 const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
 const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
 const hasReviewLanded: Holds = (pr, me) => !isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
-// Where the lane's leading refusal is my review at this head, the row says the verdict GitHub has for it; a head the review lane handled with nothing to post keeps the rule's reason.
 const reviewedAtHeadReason = (pr: PullRequest, me: string) => {
   const review = myLastReviewOf(pr.gh, me)
   return review === null || review.head !== pr.gh.head ? isNotReviewedAtHead.reason : `${VERDICT_REASON[review.state]} at this head`
