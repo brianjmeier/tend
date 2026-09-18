@@ -493,6 +493,8 @@ const stackOf = (repository: string): PrsDraw => drawOf({ now: NOW, repository, 
 ] });
 /** The row's own Draft switch: its line comes before the lines nested under it. */
 const draftSwitchOf = (view: ReturnType<typeof render>, number: number) => within(view.container.querySelector(`[data-pr="${number}"]`) as HTMLElement).getAllByRole("switch", { name: "Convert to draft" })[0]!;
+/* Polled as a boolean: a failed `toBeNull()` on a happy-dom element spends over a second printing it, starving the timer the card leaves on. */
+const hasOfferGone = (view: ReturnType<typeof render>) => view.queryByRole("status") === null;
 
 describe("drafting the base of a stack", () => {
 	afterEach(() => jest.useRealTimers());
@@ -508,7 +510,7 @@ describe("drafting the base of a stack", () => {
 		expect(press.querySelector("svg")).not.toBeNull();
 		fireEvent.click(press);
 		/* The press runs at once; the card slides out behind it. */
-		await waitFor(() => expect(view.queryByRole("status")).toBeNull());
+		await waitFor(() => expect(hasOfferGone(view)).toBe(true));
 		await waitFor(() => expect(calls).toEqual([
 			{ action: "set-draft", input: { pr: 3394, draft: true } },
 			{ action: "set-draft", input: { pr: 3402, draft: true } },
@@ -530,7 +532,7 @@ describe("drafting the base of a stack", () => {
 		const view = pageOf(stackOf("acme/stack-refused"), async () => { throw new Error("GitHub said the PR is already queued"); });
 		fireEvent.click(draftSwitchOf(view, 3394));
 		expect(view.getByRole("status").textContent).toContain("stacked on #3394");
-		await waitFor(() => expect(view.queryByRole("status")).toBeNull());
+		await waitFor(() => expect(hasOfferGone(view)).toBe(true));
 		expect(draftSwitchOf(view, 3394).getAttribute("aria-checked")).toBe("false");
 	});
 
