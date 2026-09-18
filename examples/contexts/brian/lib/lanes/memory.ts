@@ -13,8 +13,8 @@ export type Ref = { kind: string; id: string; url?: string }
 /** The rail: nothing starts by itself · the lane starts on its own, and its worker decides whether the work lands or holds. A press is `on` for that one subject. */
 export type Mode = "off" | "on"
 
-/** The agent's word on its finished work: whether it landed or held for a person's eyes, and the one specific sentence why. */
-export type Landing = { land: boolean; why: string }
+/** The agent's word on its finished work: whether it landed or held for a person's eyes, and the one specific sentence why. `verdict`: the judgment the work carries where the lane's work is one — a review's APPROVE or REQUEST_CHANGES — so the row says what landed, not only that it did. */
+export type Landing = { land: boolean; why: string; verdict?: string }
 /** A landing as the memory keeps it: which lane's worker said it and at which stamp. A landed word stays on the row until the next stamp; a held one until Push, Post or Open. */
 export type Landed<L extends string = string> = Landing & { by: L; stamp: Stamp }
 

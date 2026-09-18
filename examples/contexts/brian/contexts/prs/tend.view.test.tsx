@@ -342,7 +342,7 @@ describe("the Pull requests page", () => {
 		const rereview = pageOf(drawOf({ now: NOW, prs: [{ number: 3394, myReviewAt: "a".repeat(40), head: "b".repeat(40), isApprovalShort: true }] }));
 		const stale = plateOf(rereview, "needsYou").querySelector('[data-pr="3394"]') as HTMLElement;
 		expect(within(stale).getByText("re-review due").className).toContain("text-ink");
-		expect(within(stale).getByText("you reviewed aaaaaaa").className).toContain("text-muted");
+		expect(within(stale).getByText("you commented at aaaaaaa").className).toContain("text-muted");
 		expect(within(stale).getByText("head moved").className).toContain("text-muted");
 		/* A worker's question is an ask, not a failure: amber, the question muted after it. */
 		const asking = pageOf(drawOf({ now: NOW, prs: [mine(3394, { waitingHours: 2, remembered: { fix: { state: "question", question: "keep both columns?" } } })] }));
@@ -721,10 +721,10 @@ describe("the desk speaks the worker's word on his own PR (land or hold)", () =>
 		expect(deskOf(landingWorld({ ci: "failing" })).container.querySelector("[data-worker-word]")).toBeNull();
 	});
 
-	test("a review posted at this head leads a market PR's desk with `Reviewed` and the reason", () => {
-		const view = deskOf(drawOf({ now: NOW, prs: [{ number: 3462, author: "reviewer-beta", requestedReviewers: [ME], waitingHours: 31, remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } }] }), "3462");
+	test("a review posted at this head leads a market PR's desk with `Reviewed`, the verdict and the reason", () => {
+		const view = deskOf(drawOf({ now: NOW, prs: [{ number: 3462, author: "reviewer-beta", requestedReviewers: [ME], waitingHours: 31, remembered: { landing: { by: "review", land: true, why: "one finding, already addressed", verdict: "APPROVE" } } }] }), "3462");
 		const lead = view.container.querySelector("[data-lead]") as HTMLElement;
-		expect(lead.textContent).toBe("Reviewed1d ago · one finding, already addressedMuteReview");
+		expect(lead.textContent).toBe("Reviewed1d ago · Approved · one finding, already addressedMuteReview");
 		expect(view.container.querySelector("[data-worker-word]")).toBeNull();
 	});
 });

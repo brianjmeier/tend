@@ -107,7 +107,7 @@ export type Remembered = {
 	/** A worker of ours pushed, reviewed or found nothing to do at this head. */
 	isHandledAtHead?: boolean;
 	/** The worker's last word on landing at this head: it pushed or posted (landed) or held its work for Brian, and why. */
-	landing?: { by: "fix" | "review"; land: boolean; why: string };
+	landing?: { by: "fix" | "review"; land: boolean; why: string; verdict?: "APPROVE" | "REQUEST_CHANGES" };
 	/** The worker's last report was filed in a shape Tend could not read, and why: `needs \`land\``. */
 	refusal?: string;
 };
@@ -178,7 +178,8 @@ export type Memory = {
 	draft: { head: string; event: string } | null;
 	instructions: string[];
 	isMuted: boolean;
-	landing: { land: boolean; why: string } | null;
+	/** The worker's last word on landing: whether it landed, why, and the verdict where the work was a review. */
+	landing: { land: boolean; why: string; verdict: string | null } | null;
 	/** The head the worker last failed or quit at; null while none did. */
 	failedAt: string | null;
 };

@@ -162,7 +162,7 @@ export const nudgeLane: Lane = {
 
 export const lanes: Lane[] = [fixLane, reviewLane, nudgeLane, cleanupLane]
 
-// The worker's report is its word on landing. A push is its act on GitHub, told to us by the report, and landed; a fix it held is committed and not pushed — handled at this head, so nothing restarts, until Push. A review it lands is posted as filed; one it holds waits as a draft for Post. No switch is read: the rail says whether a lane starts, never what its worker may finish.
+// The worker's report is its word on landing. A push is its act on GitHub, told to us by the report, and landed; a fix it held is committed and not pushed — handled at this head, so nothing restarts, until Push. A review it lands is posted as filed; one it holds waits as a draft for Post — either way its verdict rides on the landing, so the row says what was posted once the draft is gone. No switch is read: the rail says whether a lane starts, never what its worker may finish.
 export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneName>, io: Io): Promise<Outcome> => {
   const session = { ...filed.session, running: false }
   switch (report.kind) {
@@ -172,9 +172,10 @@ export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneN
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane }
     case "failed":   return { kind: "failed", session, stamp: pr.gh.head }
     case "reviewed": {
-      if (!report.land) return { kind: "drafted", session, stamp: report.head, draft: report, landing: { land: false, why: report.why } }
+      const landing = { land: report.land, why: report.why, verdict: report.verdict }
+      if (!report.land) return { kind: "drafted", session, stamp: report.head, draft: report, landing }
       await postReview(pr, report, io)
-      return { kind: "handled", session, stamp: report.head, by: "review", landing: { land: true, why: report.why } }
+      return { kind: "handled", session, stamp: report.head, by: "review", landing }
     }
   }
 }

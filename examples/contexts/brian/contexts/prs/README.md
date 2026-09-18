@@ -179,7 +179,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 | the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
 | a worker is on it | Working | Stop | `fixing` / `reviewing` |
 | the fixer held its commit | Needs you | Push | `Fix ready · held: touches the deadline migration` |
-| the reviewer held its review | Needs you | Post | `Review ready · held: first time reviewing this author` |
+| the reviewer held its review | Needs you | Post | `Review ready · Approved · held: first time reviewing this author` / `Review ready · Changes requested · held: it blocks a reviewer` |
 | the worker failed twice at this head | Needs you | Fix / Review | `failed twice at this head` |
 | mine, muted | Muted (collapsed) | Unmute | `muted · yours to finish` |
 | mine, a draft | Your drafts | Ready for review | `draft` |
@@ -188,14 +188,23 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 | mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` (until CI turns red there: the fixer is woken once more, and its `nothing` takes the word off the row) |
 | mine, ready to arm | Yours | Auto merge | `ready — turn auto merge on` |
 | mine, otherwise | Yours | — | the Next |
-| theirs, the reviewer posted at this head | Landed | — | `Reviewed · one finding, already addressed` |
+| theirs, the reviewer posted at this head | Landed | — | `Reviewed · Approved · one finding, already addressed` / `Reviewed · Changes requested · the migration drops a column` (a landing from before verdicts were kept says the reason alone) |
 | theirs, muted at this head | Muted (collapsed) | Unmute | `muted` |
 | theirs, asked me | Needs you | Review | `asked you` |
-| theirs, I reviewed an older head and it is short of an approval | Needs you | Review | `re-review due · you reviewed abc1234 · head moved` |
+| theirs, I reviewed an older head and it is short of an approval | Needs you | Review | `re-review due · you approved at abc1234 · head moved` / `you commented at abc1234` where that review was a comment |
 | theirs, I requested changes at an older head and the author pushed | Needs you | Review | `re-review due · you requested changes at abc1234 · head moved` |
 | theirs, I reviewed an older head and it is approved anyway | Later | — | `approved without you` |
 | theirs, CI green and wanting an approval, never reviewed by me | Volunteers | — | nothing |
-| theirs, otherwise | Later | — | why not: `CI not green`, `not asked`, `reviewed at this head`, `draft` |
+| theirs, otherwise | Later | — | why not: `CI not green`, `not asked`, `draft`; my review at this head says its verdict — `approved at this head`, `requested changes at this head`, `commented at this head` — and a head the reviewer found nothing to post at stays `reviewed at this head` |
+
+A row that says a review happened says its verdict too (Brian, 2026-09-18):
+a capitalized state word where it stands as a state (`Reviewed · Approved`,
+`Review ready · Changes requested`), lowercase inside a sentence (`you
+approved at abc1234`). Tend's own verdict rides on the landing
+(`landing.verdict`) so the Landed row says it after the draft is gone; a
+verdict of mine GitHub knows is read off the facts — a change request while
+mine stands, an approval where my last verdict is my last review, a comment
+past it.
 
 What a review thread asks of the author: a human's thread is owed while the
 reviewer had the last word; a thread opened inside an approval is a note; a

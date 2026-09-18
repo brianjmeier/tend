@@ -16,7 +16,7 @@ const mine = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ nu
 
 /* One PR per obligation, in the order the plates read. */
 const asked3473: Pull = { number: 3473, requestedReviewers: [ME], waitingHours: 3473 };
-const stale3394: Pull = { number: 3394, myReviewAt: OLDER, head: "b".repeat(40), isApprovalShort: true, waitingHours: 3394 };
+const stale3394: Pull = { number: 3394, myReviewAt: OLDER, myVerdictAt: OLDER, head: "b".repeat(40), isApprovalShort: true, waitingHours: 3394 };
 const volunteers3303: Pull = { number: 3303, isApprovalShort: true, waitingHours: 3303 };
 const waiting3220: Pull = { number: 3220, requestedReviewers: ["reviewer-beta"], ci: "running", waitingHours: 3220 };
 const author3467: Pull = { number: 3467, ci: "green", isApproved: true, waitingHours: 3467 };
@@ -62,17 +62,18 @@ describe("others' PRs file by what Brian owes them", () => {
 		]);
 	});
 
-	test("the headline says why the row is where it is: the ask, the review that no longer covers the head, the approval that landed without him, or what keeps it from a review", () => {
+	test("the headline says why the row is where it is: the ask, the approval that no longer covers the head — a comment-only review says so — the approval that landed without him, or what keeps it from a review", () => {
 		const headlines = Object.fromEntries(seen(market).map((row) => [row.number, row.headline]));
 		expect(headlines).toEqual({
 			3473: "asked you",
-			3394: "re-review due · you reviewed aaaaaaa · head moved",
+			3394: "re-review due · you approved at aaaaaaa · head moved",
 			3303: "",
 			3220: "CI not green",
 			3467: "not asked",
 			3380: "approved without you",
 		});
 		expect(seenPr(world({ number: 3600, isDraft: true }), 3600).headline).toBe("draft");
+		expect(seenPr(world({ number: 3395, myReviewAt: OLDER, head: "b".repeat(40), isApprovalShort: true }), 3395).headline).toBe("re-review due · you commented at aaaaaaa · head moved");
 	});
 
 	test("asked again after a review of an older head, the ask leads and Review stands on the row", () => {
@@ -80,16 +81,20 @@ describe("others' PRs file by what Brian owes them", () => {
 		expect(askedAgain).toMatchObject({ plate: "needsYou", press: "Review", headline: "asked you" });
 	});
 
-	test("a PR he requested changes on is a re-review due once the author pushes, the headline naming the head he asked at — GitHub shows no approval short while his change request stands; at that head still, it waits with the author", () => {
+	test("a PR he requested changes on is a re-review due once the author pushes, the headline naming the head he asked at — GitHub shows no approval short while his change request stands; at that head still, it waits with the author, the row saying what he asked", () => {
 		const pushedSince = seenPr(world({ number: 3510, changesRequestedAtOlderHeadBy: [ME], myReviewAt: OLDER, myVerdictAt: OLDER, head: "c".repeat(40) }), 3510);
 		expect(pushedSince).toMatchObject({ plate: "needsYou", press: "Review", headline: "re-review due · you requested changes at aaaaaaa · head moved", tone: "warn", headlineGate: "review" });
 		const stillThere = seenPr(world({ number: 3511, changesRequestedBy: [ME], myReviewAt: "c".repeat(40), myVerdictAt: "c".repeat(40), head: "c".repeat(40) }), 3511);
-		expect(stillThere).toMatchObject({ plate: "later", later: "with-author", headline: "reviewed at this head", press: null });
+		expect(stillThere).toMatchObject({ plate: "later", later: "with-author", headline: "requested changes at this head", press: null });
 	});
 
-	test("a PR Brian reviewed at this very head asks nothing more of him", () => {
+	test("a PR Brian reviewed at this very head asks nothing more of him, the row saying his verdict: a comment, an approval; a head the reviewer found nothing to post at keeps the rule's reason", () => {
 		const reviewed = seenPr(world({ number: 3500, myReviewAt: "c".repeat(40), head: "c".repeat(40), isApprovalShort: true }), 3500);
-		expect(reviewed).toMatchObject({ plate: "later", headline: "reviewed at this head" });
+		expect(reviewed).toMatchObject({ plate: "later", headline: "commented at this head" });
+		const approved = seenPr(world({ number: 3501, myReviewAt: "c".repeat(40), myVerdictAt: "c".repeat(40), head: "c".repeat(40), isApprovalShort: true }), 3501);
+		expect(approved).toMatchObject({ plate: "later", headline: "approved at this head" });
+		const handled = seenPr(world({ number: 3502, head: "c".repeat(40), isApprovalShort: true, remembered: { isHandledAtHead: true } }), 3502);
+		expect(handled).toMatchObject({ plate: "later", headline: "reviewed at this head" });
 	});
 
 	test("a stack is shown under its most urgent member: a with-author root whose child asked Brian stands under Needs you, the child inside it", () => {
@@ -165,9 +170,11 @@ describe("a muted PR", () => {
 });
 
 describe("a review Tend drafted", () => {
-	test("waits under Needs you for Post, the reviewer's reason for holding it on the row", () => {
+	test("waits under Needs you for Post, the verdict and the reviewer's reason for holding it on the row", () => {
 		const drafted = seenPr(world({ number: 3462, remembered: { draft: { event: "APPROVE", findings: 2, why: "first time reviewing this author" } } }), 3462);
-		expect(drafted).toMatchObject({ plate: "needsYou", headline: "Review ready · held: first time reviewing this author", tone: "warn", press: "Post", landing: { land: false, why: "first time reviewing this author" } });
+		expect(drafted).toMatchObject({ plate: "needsYou", headline: "Review ready · Approved · held: first time reviewing this author", tone: "warn", press: "Post", landing: { land: false, why: "first time reviewing this author" } });
+		const blocking = seenPr(world({ number: 3463, remembered: { draft: { event: "REQUEST_CHANGES", why: "it blocks a reviewer" } } }), 3463);
+		expect(blocking).toMatchObject({ plate: "needsYou", headline: "Review ready · Changes requested · held: it blocks a reviewer", press: "Post" });
 	});
 
 	test("a review still running is Working, with Stop on the row", () => {
@@ -184,15 +191,19 @@ describe("the worker's word on landing", () => {
 		expect(pushed).toMatchObject({ plate: "landed", headline: "Pushed · one-line version bump, tests green", tone: "ok", press: null });
 	});
 
-	test("a review posted at this head stands under Landed with its reason; an older head's landing says nothing", () => {
-		const reviewed = seenPr(world({ number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } }), 3462);
-		expect(reviewed).toMatchObject({ plate: "landed", headline: "Reviewed · one finding, already addressed", tone: "ok", press: null });
+	test("a review posted at this head stands under Landed with its verdict and its reason — a landing from before verdicts were kept says the reason alone; an older head's landing says nothing", () => {
+		const reviewed = seenPr(world({ number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding, already addressed", verdict: "APPROVE" } } }), 3462);
+		expect(reviewed).toMatchObject({ plate: "landed", headline: "Reviewed · Approved · one finding, already addressed", tone: "ok", press: null });
+		const asked = seenPr(world({ number: 3463, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "the migration drops a column", verdict: "REQUEST_CHANGES" } } }), 3463);
+		expect(asked).toMatchObject({ plate: "landed", headline: "Reviewed · Changes requested · the migration drops a column" });
+		const older = seenPr(world({ number: 3464, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } }), 3464);
+		expect(older).toMatchObject({ plate: "landed", headline: "Reviewed · one finding, already addressed" });
 		expect(page(world(asked3473, { number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding" } } })).landed).toEqual([3462]);
 	});
 
 	test("a held fix and a held review are the Inbox's", () => {
 		const inbox = inboxOf(world(mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches auth" } } }), { number: 3462, remembered: { draft: { event: "APPROVE", why: "first time" } } }));
-		expect(inbox.map((item) => [item.id, item.what])).toEqual([["pr:3260", "Fix ready · held: touches auth"], ["pr:3462", "Review ready · held: first time"]]);
+		expect(inbox.map((item) => [item.id, item.what])).toEqual([["pr:3260", "Fix ready · held: touches auth"], ["pr:3462", "Review ready · Approved · held: first time"]]);
 	});
 });
 

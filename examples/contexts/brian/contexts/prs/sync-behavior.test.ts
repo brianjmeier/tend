@@ -91,7 +91,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
 })
 
 // The rail was off · ask · auto until 2026-09-15, and a PR could carry Brian's watch; prs.json version 3 spelled both. Version 4 is off · on, the worker's own judgment in place of the leash.
-test("a prs.json from the three-stop rail reads ask and auto as on, drops the watch and the waiting proposal, keeps the rest, and reads a drafted review of its as held with no reason — the row says Review ready alone; a newer file is refused", async () => {
+test("a prs.json from the three-stop rail reads ask and auto as on, drops the watch and the waiting proposal, keeps the rest, and reads a drafted review of its as held with no reason — the row says Review ready and the verdict, no held clause; a newer file is refused", async () => {
   const onDisk = new Map<string, string>()
   const ioOf = (text: string): Io => ({
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "b", capacity: 5, statePath: "prs.json" },
@@ -114,7 +114,7 @@ test("a prs.json from the three-stop rail reads ask and auto as on, drops the wa
   expect(store.read().memories.get(7)).toEqual({ ...EMPTY_MEMORY, mutedAt: "*", handled: { fix: "h1" } })
   const held = store.read().memories.get(8)!
   expect(held.draft).toEqual({ kind: "reviewed", head: headOf(8), summary: "one nit", verdict: "REQUEST_CHANGES", findings: ["the nit"], land: false, why: "" })
-  expect(rowOf({ gh: factsOf({ number: 8 }, { prs: [] }), memory: held, parent: null }, DEV, store.read().switches, 100)).toMatchObject({ plate: "needsYou", press: "post", headline: "Review ready" })
+  expect(rowOf({ gh: factsOf({ number: 8 }, { prs: [] }), memory: held, parent: null }, DEV, store.read().switches, 100)).toMatchObject({ plate: "needsYou", press: "post", headline: "Review ready · Changes requested" })
   await store.actions.setSwitch("fixing", "off")
   expect(JSON.parse(onDisk.get("prs.json")!)).toMatchObject({ version: 4, switches: { fixing: "off", reviewing: "on" } })
   await expect(makeStore(ioOf(JSON.stringify({ version: 5, switches: {}, memories: {} }))).load()).rejects.toThrow("prs.json is version 5; this build reads 4")

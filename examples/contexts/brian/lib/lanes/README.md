@@ -19,9 +19,10 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   that lane reads the subject as pressed — two lanes may share one subject),
   the stamp each workerless lane last `acted` at, when Tend last changed the
   subject on the source (`actedAt`), and the worker's last word on
-  `landing` its work — `{by, stamp, land, why}`: whether it landed or held
-  for a person's eyes, and one specific sentence why, kept so a row says the
-  reason and never a setting (`hasLandedAt` · `isHeldAt`), when the last
+  `landing` its work — `{by, stamp, land, why, verdict?}`: whether it landed or held
+  for a person's eyes, one specific sentence why, and the verdict where the
+  lane's work is a judgment (a review's APPROVE), kept so a row says the
+  reason and the verdict and never a setting (`hasLandedAt` · `isHeldAt`), when the last
   report was read (`reportedAt`: the moment a row's word is from) and a
   report the context could not read (`refusal`: `{why, at}`, written by
   `refused`, taken off by `heard` — the next report read — or a press or

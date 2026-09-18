@@ -1,8 +1,8 @@
 // view.ts — a PR's situation, and the one record the page draws from it. Imports facts, memory, rules, lanes.
 
-import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./facts"
+import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview } from "./facts"
 import { fixLane, reviewLane, type Lane } from "./lanes"
-import { currentSession, hasLandedAt, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches } from "./memory"
+import { currentSession, hasLandedAt, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches, type Verdict } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
 import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, stops, waits, type Holds } from "./rules"
 
@@ -162,18 +162,35 @@ const waitsOf = (pr: PullRequest, me: string): string[] => {
 }
 const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
 
-/** The worker's reason after the state word, never a setting: `Fix ready · held: touches the deadline migration`, `Pushed · one-line bump, tests green`. A draft from before reasons were kept is `Review ready` alone. */
+// A row that says a review happened says its verdict too (Brian, 2026-09-18): a capitalized state word where it stands as a state — `Reviewed · Approved`, `Review ready · Changes requested` — and lowercase inside a sentence — `you approved at abc1234`, `requested changes at this head`.
+const STATE_OF_VERDICT: Readonly<Record<Verdict, MyReview["state"]>> = { APPROVE: "APPROVED", REQUEST_CHANGES: "CHANGES_REQUESTED" }
+const VERDICT_HEADLINE: Readonly<Record<MyReview["state"], string>> = { APPROVED: "Approved", CHANGES_REQUESTED: "Changes requested", COMMENTED: "Commented" }
+const VERDICT_REASON: Readonly<Record<MyReview["state"], string>> = { APPROVED: "approved", CHANGES_REQUESTED: "requested changes", COMMENTED: "commented" }
+const isVerdict = (verdict: string | undefined): verdict is Verdict => verdict !== undefined && verdict in STATE_OF_VERDICT
+/** The verdict's state word; none for a landing from before verdicts were kept. */
+const verdictHeadlineOf = (verdict: string | undefined): string[] => (isVerdict(verdict) ? [VERDICT_HEADLINE[STATE_OF_VERDICT[verdict]]] : [])
+const draftVerdictOf = (pr: PullRequest): string[] => (pr.memory.draft === null ? [] : verdictHeadlineOf(pr.memory.draft.verdict))
+
+/** The worker's reason after the state word, never a setting: `Fix ready · held: touches the deadline migration`, `Pushed · one-line bump, tests green`. A draft from before reasons were kept is `Review ready · Approved` alone. */
 const heldHeadline = (word: string, pr: PullRequest) => heldWordOf(word, wordOf(pr.memory))
-const landedHeadline = (word: string, pr: PullRequest) => `${word} · ${wordOf(pr.memory).why}`
+const draftHeadline = (pr: PullRequest) => heldHeadline(["Review ready", ...draftVerdictOf(pr)].join(" · "), pr)
+const landedHeadline = (word: string, pr: PullRequest) => [word, ...verdictHeadlineOf(wordOf(pr.memory).verdict), wordOf(pr.memory).why].join(" · ")
 const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
 const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
 const hasReviewLanded: Holds = (pr, me) => !isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
-const reviewSkipReason = (pr: PullRequest, me: string) => leadingRefusal(reviewLane.rules, pr, me).reason
+// Where the lane's leading refusal is my review at this head, the row says the verdict GitHub has for it; a head the review lane handled with nothing to post keeps the rule's reason.
+const reviewedAtHeadReason = (pr: PullRequest, me: string) => {
+  const review = myLastReviewOf(pr.gh, me)
+  return review === null || review.head !== pr.gh.head ? isNotReviewedAtHead.reason : `${VERDICT_REASON[review.state]} at this head`
+}
+const reviewSkipReason = (pr: PullRequest, me: string) => {
+  const refusal = leadingRefusal(reviewLane.rules, pr, me)
+  return refusal.name === isNotReviewedAtHead.name ? reviewedAtHeadReason(pr, me) : refusal.reason
+}
 const rereviewHeadline = (pr: PullRequest, me: string) => {
-  const { myLastVerdictAt, myLastReviewAt } = pr.gh
-  if (hasMyChangeRequest(pr, me) && myLastVerdictAt !== null) return `re-review due · you requested changes at ${short(myLastVerdictAt)} · head moved`
-  if (myLastReviewAt !== null) return `re-review due · you reviewed ${short(myLastReviewAt)} · head moved`
-  return "re-review due · head moved"
+  const review = myLastReviewOf(pr.gh, me)
+  if (review === null) return "re-review due · head moved"
+  return `re-review due · you ${VERDICT_REASON[review.state]} at ${short(review.head)} · head moved`
 }
 const claimFacts = (pr: PullRequest, me: string): string[] => (isClaimedByAnother(pr, me) ? [`@${pr.gh.reviewClaim!.by}'s agent is reviewing`] : [])
 const claimedHeadline = (pr: PullRequest, me: string) => claimFacts(pr, me).join()
@@ -192,7 +209,7 @@ export const SITUATIONS: Situation[] = [
   { holds: asksYou,      plate: "needsYou",   press: "answer",    headline: (pr) => `asks you · ${pr.memory.question}`,                    tone: "warn" },
   { holds: isWorking,    plate: "working",    press: "stop",      headline: (pr, me) => (isMine.holds(pr, me) ? "fixing" : "reviewing"), tone: "ok" },
   { holds: isFixHeld,    plate: "needsYou",   press: "push",      headline: (pr) => heldHeadline("Fix ready", pr),                      tone: "warn" },
-  { holds: hasDraft,     plate: "needsYou",   press: "post",      headline: (pr) => heldHeadline("Review ready", pr),                   tone: "warn" },
+  { holds: hasDraft,     plate: "needsYou",   press: "post",      headline: draftHeadline,                                              tone: "warn" },
   { holds: gaveUpOnMineRefused, plate: "later",    press: null,   headline: gaveUpHeadline(fixLane),                                    tone: "bad" },
   { holds: gaveUpOnMine, plate: "needsYou",   press: "fix",       headline: () => GAVE_UP,                                              tone: "bad" },
   { holds: gaveUpOnTheirsRefused, plate: "later",  press: null, headline: gaveUpHeadline(reviewLane),                                 tone: "bad" },
