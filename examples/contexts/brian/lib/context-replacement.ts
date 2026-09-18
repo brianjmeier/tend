@@ -276,6 +276,8 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			const staged = await record.find(input.askId);
 			if (staged === null || staged.sessionId !== sessionId) throw new Error(`No staged replacement of yours for ask "${input.askId}".`);
 			if (staged.landed !== null) return staged.landed;
+			/* A record written before WC-08 carries no message; the daemon's refusal would blame the Worker's input. */
+			if (staged.message === undefined) throw new Error("This replacement was staged before commit messages were required; stage it again with replaceContext.");
 			confirmedAsk(options.asks, staged.askId, { again: "stage the replacement", refused: `the replacement of ${staged.contextId}`, fresh: "draft" });
 			const draft = await readDraft(staged.directory);
 			if (draft.sourceDigest !== staged.sourceDigest) throw new Error(`The draft at ${staged.directory} changed since Brian saw it (${shortDigest(staged.sourceDigest)} → ${shortDigest(draft.sourceDigest)}). Stage it again.`);

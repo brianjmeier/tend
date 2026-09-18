@@ -1,5 +1,5 @@
 import type { ReplacementRejection, ReplacementRejectionReason } from "./context-source-journal-format"
-import type { ContextChangeLog, StampedContextChange } from "./context-change-log"
+import { shippableContextHistory, type ContextChangeLog, type StampedContextChange } from "./context-change-log"
 import type { ContextChange, ContextChangeAuthor } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 /**
@@ -2691,7 +2691,7 @@ export const startContextHosting = (options: {
   /** The change log rides beside every sync, so a hosting daemon answers the same history; a replacement's own entry follows with the next sync, since it is written once the generation activates. */
   const shippedHistoryOf = async (contextId: string): Promise<{ history?: readonly ContextChange[] }> => {
     if (options.changes === undefined) return {}
-    const history = await options.changes.history(contextId)
+    const history = shippableContextHistory(await options.changes.history(contextId))
     return history.length === 0 ? {} : { history }
   }
   /** What a hosting daemon is told about the tree it receives: the reading at this fingerprint, taken once; a tree that would not read is read again next time. */

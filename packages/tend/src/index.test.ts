@@ -49,6 +49,10 @@ test("a replace demands a commit subject of at most 72 characters; a create refu
   expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "" } })).toThrow(/subject/)
   expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "s".repeat(73) } })).toThrow(/subject/)
   expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "Fine", author: { kind: "user" } } })).toThrow(/author/)
+  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "Two\nlines" } })).toThrow(/one line of at most 72 characters/)
+  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "Carriage\rreturn" } })).toThrow(/one line of at most 72 characters/)
+  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "Fine", body: "é".repeat(4096) } })).toThrow(/body is at most 4096 bytes/)
+  expect(decodeTendToolInput("contexts.load", { ...replace, change: { subject: "Fine", body: "b".repeat(4096) } })).toMatchObject({ change: { subject: "Fine", body: "b".repeat(4096) } })
   expect(decodeTendToolInput("contexts.load", { ...replace, change: { subject: "s".repeat(72) } })).toMatchObject({ change: { subject: "s".repeat(72) } })
   const create = { ...replace, requestId: "create", operation: { kind: "create" } }
   expect(decodeTendToolInput("contexts.load", create)).toEqual(create)

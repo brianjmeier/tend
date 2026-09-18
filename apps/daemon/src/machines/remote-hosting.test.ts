@@ -1324,6 +1324,21 @@ test("a context the size of a shipped one — two hundred files, the owner's rea
     transferDigest: digestEncodedContextTransferFiles([]), removed: true, history: shorter } as never)).rejects.toThrow("The hosted context transfer was refused.")
 }, 30_000)
 
+test("a history the host cannot write refuses the transfer before the tree lands: the same sync through a working log stages it and adopts the history", async () => {
+  const world = await openWorld()
+  const input = syncInput(world.machineId, "fp-history", "Remote workers")
+  const history = [{ at: "2026-09-18T12:00:00.000Z", requestId: "replace-1", contextId: "workers", from: "a".repeat(64), to: "b".repeat(64),
+    files: { added: [], changed: ["tend.context.ts"], removed: [], omitted: 0 }, author: { kind: "user" as const }, subject: "Change one", body: "" }]
+  const failing = startRemoteHostingController({ runtime, stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot, machineId: world.machineId,
+    hosting: world.host, writer: world.writer, changes: { ...world.changes, receive: async () => { throw new Error("the log's disk is full") } } })
+  await expect(failing.sync({ ...input, history })).rejects.toThrow("The hosted context transfer was refused.")
+  expect(await world.changes.history(input.contextId)).toEqual([])
+  await world.controller.sync({ ...input, history })
+  expect(await world.changes.history(input.contextId)).toEqual(history)
+  await world.controller.activate(activationInput(input))
+  expect(world.writer.current().contexts[0]?.title).toBe("Remote workers")
+})
+
 test("a transfer's carried shared-ui copy lands under .tend-ui; every other dot path is still refused", async () => {
   const world = await openWorld()
   const button = Buffer.from(`export const Button = () => "carried"`).toString("base64")

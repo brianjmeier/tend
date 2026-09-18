@@ -977,8 +977,10 @@ export const startRemoteHostingController = (options: {
         }
         await writeManifestAtomically(incoming, manifest)
         await discardStaged()
-        await moveGeneration(incoming, stagingRoot, staged, stagingRoot)
+        /* Adopted while the tree is still invisible: a log the host cannot
+           write refuses a transfer that has not landed, never one that has. */
         await adoptHistory()
+        await moveGeneration(incoming, stagingRoot, staged, stagingRoot)
       } catch (error) {
         await rm(incoming, { recursive: true, force: true })
         if (codeOf(error) === "EEXIST") {

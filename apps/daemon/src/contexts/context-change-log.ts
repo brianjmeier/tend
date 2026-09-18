@@ -136,6 +136,21 @@ export const decodeShippedContextHistory = (value: unknown, contextId: string): 
   return Object.freeze(changes)
 }
 
+/** The owner's history as it fits on the wire: the oldest entries leave
+ *  until the list weighs at most `shippedBytes`, the first entry staying
+ *  last as the log keeps it. The owner never ships what the host refuses. */
+export const shippableContextHistory = (changes: readonly ContextChange[]): readonly ContextChange[] => {
+  if (changes.length < 2) return changes
+  const weights = changes.map(change => Buffer.byteLength(JSON.stringify(change)))
+  let total = weights.reduce((sum, weight) => sum + weight + 1, 1)
+  let recent = changes.length - 1
+  while (recent > 0 && total > contextChangeLimits.shippedBytes) {
+    recent -= 1
+    total -= weights[recent]! + 1
+  }
+  return Object.freeze([...changes.slice(0, recent), changes.at(-1)!])
+}
+
 /** `git diff --stat` between two manifests: paths only in `to` were added,
  *  paths only in `from` removed, paths whose hash moved changed. Each list
  *  is bounded; what did not fit is counted in `omitted`. */

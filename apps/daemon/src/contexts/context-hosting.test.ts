@@ -41,6 +41,8 @@ import type { Procedure } from "../transport/daemon-server"
 import { collectContextTransferSnapshot, makeDirectoryFingerprinter } from "./context-discovery"
 import { startLoopHost } from "./loop-host"
 import * as sourceFilesystemModule from "./context-source-filesystem"
+import { contextChangeLimits, createContextChangeLog, decodeShippedContextHistory, type ContextChangeLog } from "./context-change-log"
+import type { ContextChange } from "../../../../packages/tend/src/index"
 import {
   createRemoteContextCoordinator,
   type RemoteMachineGateway,
@@ -89,7 +91,7 @@ const openWorld = async (extra: Pick<Parameters<typeof startContextHosting>[0], 
   return { contextsRoot, stateDirectory, writer, host, sessions }
 }
 
-const openGatedWorld = async (remoteContexts?: Parameters<typeof startContextHosting>[0]["remoteContexts"]) => {
+const openGatedWorld = async (remoteContexts?: Parameters<typeof startContextHosting>[0]["remoteContexts"], changes?: ContextChangeLog) => {
   const root = await mkdtemp(join(tmpdir(), "tend-hosting-queued-"))
   const contextsRoot = join(root, "contexts")
   const stateDirectory = join(root, "state")
@@ -128,10 +130,12 @@ const openGatedWorld = async (remoteContexts?: Parameters<typeof startContextHos
     writer,
     pollIntervalMs: 0,
     remoteContexts,
+    changes,
   })
   running.push({ host, writer })
   return {
     contextsRoot,
+    stateDirectory,
     writer,
     host,
     holdNextWrite: () => {
@@ -456,6 +460,34 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
   expect(treeReads).toBeGreaterThan(readsAfterFirstTick)
   expect(shipped.find(s => s.directoryName === "plain")?.source?.sourceDigest).not.toBe(firstDigest)
   counting.mockRestore()
+})
+
+test("the sync carries the context's change log bounded to what a hosting daemon accepts: a log past the wire cap ships its newest entries and its first, decodable on the other side", async () => {
+  const shipped: Array<{ directoryName: string; history?: readonly ContextChange[] }> = []
+  const stateDirectory = join(await mkdtemp(join(tmpdir(), "tend-hosting-changes-")), "state")
+  const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
+  const paths = (prefix: string) => Array.from({ length: contextChangeLimits.listedPaths }, (_, index) => `${prefix}/shared-module-with-a-long-descriptive-name-${String(index).padStart(3, "0")}.ts`)
+  const manifestOf = (prefix: string, sha: string) => ({ version: 1 as const, files: [...paths(prefix), "tend.context.ts"].map(path => ({ path, byteLength: 1, sha256: sha.repeat(64) })) })
+  for (let index = 0; index < contextChangeLimits.recent + 1; index++) {
+    await changes.record({ contextId: "plain", requestId: `replace-${index}`, author: { kind: "session", id: "wf-1", machine: "local" }, subject: `Change ${index}`, body: "w".repeat(contextChangeLimits.bodyBytes),
+      from: { sourceDigest: "a".repeat(64), manifest: manifestOf("before", "a") }, to: { sourceDigest: "b".repeat(64), manifest: manifestOf("after", "b") } })
+  }
+  const log = await changes.history("plain")
+  expect(Buffer.byteLength(JSON.stringify(log))).toBeGreaterThan(contextChangeLimits.shippedBytes)
+  const world = await openGatedWorld({
+    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    syncContext: async input => { shipped.push({ directoryName: input.directoryName, ...(input.history ? { history: input.history } : {}) }) },
+    releaseContext: async () => {}, removeContext: async () => true,
+    setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+  }, changes)
+  await writeContextDirectory(world.contextsRoot, "plain", sshContextSource("plain", "Plain", "isolated"))
+  await world.host.tick()
+  const history = shipped.find(s => s.directoryName === "plain")!.history!
+  expect(history.length).toBeLessThan(log.length)
+  expect(Buffer.byteLength(JSON.stringify(history))).toBeLessThanOrEqual(contextChangeLimits.shippedBytes)
+  expect(history.slice(0, -1)).toEqual(log.slice(0, history.length - 1))
+  expect(history.at(-1)).toEqual(log.at(-1))
+  expect(decodeShippedContextHistory(JSON.parse(JSON.stringify(history)), "plain")).toEqual(history)
 })
 
 test("a failed first remote preparation remains identifiable and retries without a restart", async () => {

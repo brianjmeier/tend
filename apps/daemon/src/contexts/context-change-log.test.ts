@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { contextChangeFiles, contextChangeLimits, createContextChangeLog, decodeShippedContextHistory } from "./context-change-log"
+import { contextChangeFiles, contextChangeLimits, createContextChangeLog, decodeShippedContextHistory, shippableContextHistory } from "./context-change-log"
 
 const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = []
 afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose(); for (const root of roots.splice(0)) await rm(root, { recursive: true }) })
@@ -76,4 +76,23 @@ test("a hosting daemon adopts the owner's shipped history whole and refuses one 
   expect(() => decodeShippedContextHistory(shipped, "prs")).toThrow(/another context/)
   expect(() => decodeShippedContextHistory([{ ...shipped[0], subject: "x".repeat(73) }], "workers")).toThrow(/72 characters/)
   expect(() => decodeShippedContextHistory([{ ...shipped[0], author: { kind: "session", id: "s", machine: "m", extra: true } }], "workers")).toThrow(/author/)
+})
+
+test("the owner ships only what the host accepts: a full window of entries within every per-entry bound outweighs the wire cap, so the oldest leave and the first entry stays last", () => {
+  const paths = (prefix: string) => Array.from({ length: contextChangeLimits.listedPaths }, (_, index) => `${prefix}/shared-module-with-a-long-descriptive-name-${String(index).padStart(3, "0")}.ts`)
+  const history = Array.from({ length: contextChangeLimits.recent + 1 }, (_, index) => ({
+    at: new Date(Date.UTC(2026, 8, 18, 12, 0, 0) - index * 60_000).toISOString(), requestId: `replace-${index}`, contextId: "workers",
+    from: "a".repeat(64), to: "b".repeat(64), files: { added: paths("added"), changed: paths("changed"), removed: paths("removed"), omitted: 3 },
+    author: session, subject: `Change ${index}`, body: "w".repeat(contextChangeLimits.bodyBytes),
+  }))
+  expect(Buffer.byteLength(JSON.stringify(history))).toBeGreaterThan(contextChangeLimits.shippedBytes)
+  expect(() => decodeShippedContextHistory(history, "workers")).toThrow(/too large/)
+  const shipped = shippableContextHistory(history)
+  expect(Buffer.byteLength(JSON.stringify(shipped))).toBeLessThanOrEqual(contextChangeLimits.shippedBytes)
+  expect(Buffer.byteLength(JSON.stringify([...shipped.slice(0, -1), history[shipped.length - 1], shipped.at(-1)]))).toBeGreaterThan(contextChangeLimits.shippedBytes)
+  expect(shipped.length).toBeLessThan(history.length)
+  expect(shipped.slice(0, -1)).toEqual(history.slice(0, shipped.length - 1))
+  expect(shipped.at(-1)).toEqual(history.at(-1))
+  expect(decodeShippedContextHistory(shipped, "workers")).toEqual(shipped)
+  expect(shippableContextHistory(history.slice(0, 3))).toEqual(history.slice(0, 3))
 })

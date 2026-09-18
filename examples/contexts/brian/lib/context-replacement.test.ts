@@ -115,4 +115,8 @@ test("contextSource copies the owner's source into a draft; replaceContext refus
 	asks.settle(second.askId, { by: { kind: "you" }, value: null, confirmed: false });
 	await expect(actions.landReplacement.run(tend, { askId: second.askId } as never, worker)).rejects.toThrow("Brian refused the replacement of workers");
 	expect(loads).toHaveLength(1);
+
+	await record.stage({ askId: "ask:legacy", sessionId: "sess-1", contextId: "workers", destinationName: "workers", directory, expectedSourceDigest: ownerDigest, sourceDigest: draft.sourceDigest, manifest: draft.manifest } as never);
+	await expect(actions.landReplacement.run(tend, { askId: "ask:legacy" } as never, worker)).rejects.toThrow("staged before commit messages were required; stage it again with replaceContext");
+	expect(loads).toHaveLength(1);
 });
