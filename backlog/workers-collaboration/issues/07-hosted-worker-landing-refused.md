@@ -1,7 +1,7 @@
 # WC-07 — A hosted Worker's `landReplacement` is refused by the publication authority
 
 ID: WC-07
-Status: ready-for-agent
+Status: ready-for-human
 Type: bug
 Priority: unprioritized
 Created: 2026-09-17
@@ -84,3 +84,33 @@ reason is what the authority answers. Check the timestamps of the WC-05
 refusal against these bursts, and have the authority log which check refused
 — owner unregistered, machine unknown, digest mismatch — before anything else.
 
+2026-09-18 — Mechanism, from the code and the dev-brian evidence (workers
+manifest and received grant both `1955758345671806542`, hosting active
+`7369251762795041684`, `.tend-host.json` without `activatedViewStatus`): a
+hosted Worker's `landReplacement` reached `publicationOrigin.load` with the
+hosting's own `versionFingerprint` for `workers`, and `authority.received`
+looked for a grant under it — but a grant names the owner's whole fingerprint
+of the tree it shipped, and the host's whole fingerprint of the same bytes
+hashes physical paths (`targetIdentity(realPath)`), so the Mac's `workers`,
+whose `lib -> ../../lib` resolves to `../../lib/…` there and `lib/…` on the
+devbox, can never agree with the devbox's, while `prs`, self-contained since
+the WC-05 draft landed, coincidentally does (its `activatedViewStatus` is
+written for the same reason). The authority gate already knew this
+(`remote-hosting.ts withPublicationAuthorityGate` keys its references on the
+manifest fingerprint, with the comment saying why); the load seam did not, so
+the hosting's activation never "drifted" — the two names are different hash
+domains, and the drift is by construction, not a stale reload. Fixed on
+`fix/wc07-hosted-landing-refused`: `remoteHosting.publishedGeneration(contextId)`
+answers the active manifest's fingerprint for a context activated and
+declared on this machine, the origin resolves the grant through it
+(`wirePublishedGeneration`, beside `wireAuthorityGate`) and no longer accepts a
+generation from its caller, every `refused()` in the authority and relay names
+its check ("The source publication authority was refused: no received grant
+for workers@7369251762795041684."), and the origin reports a refused load and a
+changed dispatch failure to the daemon log;
+`apps/daemon/src/machines/wc05-repro.test.ts` pins a provisioned activation
+whose hosting fingerprint differs from the accepted grant's generation and
+whose load is still admitted. Still owed live: the WC-05 draft landing through
+`landReplacement` from the devbox after the next install, and a relay-settle
+leg on the test; the `register-owner` bursts in the Mac log are a separate
+transport lead this fix does not touch.
