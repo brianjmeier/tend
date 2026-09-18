@@ -57,7 +57,8 @@ const hostedWorld = async () => {
   const draftBytes = Buffer.from("export default { id: 'prs' }")
   await writeFile(join(draft, "tend.context.ts"), draftBytes)
   const loadInput = { requestId: "replace-b6b9c930", source: { machine: peer, directory: draft, expectedManifest: createContextSourceManifest([{ path: "tend.context.ts", bytes: draftBytes }]) },
-    destinationName: "prs", operation: { kind: "replace" as const, expectedContextId: "prs", expectedSourceDigest: "3".repeat(64) } }
+    destinationName: "prs", operation: { kind: "replace" as const, expectedContextId: "prs", expectedSourceDigest: "3".repeat(64) },
+    change: { subject: "Self-review a Worker's draft PR before PRs undrafts it", body: "The first live replacement (WC-05)." } }
   return { owner, authority, hosting, controller, origin, refusals, transfer, loadInput, draftBytes, macRuntime }
 }
 

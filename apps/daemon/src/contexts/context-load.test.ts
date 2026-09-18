@@ -114,7 +114,7 @@ const world = async () => {
     let loads!: ReturnType<typeof createContextLoadService>
     const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
     const hosting = startContextHosting({ runtime, writer, contextsRoot: extra.contextsRoot ?? contextsRoot, stateDirectory, pollIntervalMs: 0, changes,
-      loadContext: (contextId, input, lease, _generation, actor) => loads.load({ kind: "context", contextId, ...(actor === undefined ? {} : { actor }) }, input, lease) })
+      loadContext: (contextId, input, lease, actor) => loads.load({ kind: "context", contextId, ...(actor === undefined ? {} : { actor }) }, input, lease) })
     runtime.own(() => hosting.stop())
     loads = createContextLoadService({ runtime, stateDirectory, contextsRoot, hosting: host?.(hosting) ?? hosting, changes, ...extra })
     await reconcileDaemonBeforeServing({ sourcePublications: loads, hosting, remoteHosting: undefined,
