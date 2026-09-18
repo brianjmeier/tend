@@ -7,7 +7,7 @@
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import type { ActionProps, ActionSection, ContextLoadManifest, ContextLoadReceipt, Tend } from "tend";
+import type { ActionProps, ActionSection, ContextChangeMessage, ContextLoadManifest, ContextLoadReceipt, Tend } from "tend";
 
 import { confirmedAsk, requestIdOf, shortDigest, type Ask, type Party } from "./asks";
 import { callerOf } from "./caller";
@@ -28,6 +28,8 @@ export type StagedReplacement = {
 	readonly expectedSourceDigest: string;
 	readonly sourceDigest: string;
 	readonly manifest: ContextLoadManifest;
+	/** The commit message the Worker wrote for it; the daemon records it beside the landing (WC-08). */
+	readonly message: ContextChangeMessage;
 	readonly stagedAt: string;
 	readonly landed: ContextLoadReceipt | null;
 };
@@ -38,6 +40,8 @@ const EMPTY: File = { version: VERSION, replacements: [] };
 const NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
 const CONTEXT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 const MAXIMUM_FILES = 4096;
+const SUBJECT_CHARACTERS = 72;
+const BODY_BYTES = 4096;
 const MAXIMUM_BYTES = 64 * 1024 * 1024;
 
 export const replacementsPath = (environment: Readonly<Record<string, string | undefined>> = process.env): string =>
@@ -168,15 +172,41 @@ export const contextSourceInput = {
 export const replaceContextInput = {
 	contextId: { type: "string" as const, description: "The running context the draft replaces." },
 	directory: { type: "string" as const, optional: true, description: "The draft to publish; defaults to the copy contextSource made for this context." },
-	summary: { type: "string" as const, description: "One sentence for Brian: what the change does and why. It is the question he answers." },
+	message: {
+		type: "object" as const,
+		description: "The commit message for the change, as you would write it for git: it is what Brian presses on and what the context's history keeps.",
+		properties: {
+			subject: { type: "string" as const, description: "One line in the imperative, at most 72 characters: what the change does." },
+			body: { type: "string" as const, optional: true, description: "Why the change is made and what you tested; blank lines between paragraphs." },
+		},
+	},
 } as const;
 export const landReplacementInput = {
 	askId: { type: "string" as const, description: "The ask replaceContext returned, once Brian's answer reached you as mail." },
 } as const;
 
 export type ContextSourceInput = { contextId: string };
-export type ReplaceContextInput = { contextId: string; directory?: string; summary: string };
+export type ReplaceContextInput = { contextId: string; directory?: string; message: ContextChangeMessage };
 export type LandReplacementInput = { askId: string };
+
+/** The ask Brian presses: the subject is the question, the body and the
+ *  tree's numbers follow it. */
+export const replacementQuestion = (contextId: string, message: ContextChangeMessage, tree: { files: number; from: string; to: string }): string => {
+	const body = message.body === undefined ? "" : `\n\n${message.body}`;
+	return `Replace context ${contextId}: ${message.subject}?${body}\n\n${tree.files} files, ${shortDigest(tree.from)} → ${shortDigest(tree.to)}; Tend builds it first and refuses a tree that does not compile.`;
+};
+
+/** The message as the daemon will accept it: a one-line subject of at most
+ *  72 characters, a body of at most 4 KB, both trimmed. */
+export const commitMessageOf = (message: ContextChangeMessage): ContextChangeMessage => {
+	const subject = message.subject.trim();
+	if (subject.length === 0 || subject.length > SUBJECT_CHARACTERS || /[\r\n]/.test(subject)) {
+		throw new Error(`The message subject is one line of at most ${SUBJECT_CHARACTERS} characters, in the imperative — what the change does.`);
+	}
+	const body = message.body === undefined ? "" : message.body.trim();
+	if (Buffer.byteLength(body) > BODY_BYTES) throw new Error(`The message body is at most ${BODY_BYTES} bytes.`);
+	return body.length === 0 ? { subject } : { subject, body };
+};
 
 export type ReplacementActionsOptions = {
 	record?: ReturnType<typeof replacementsRecord>;
@@ -215,25 +245,24 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 	};
 	const replaceContext: ActionSection<Region, Card> = {
 		description:
-			"Stage your draft as a replacement of the running context and ask Brian for the one press that lands it. Reads the draft as the daemon will (no symlinks, no dot-names), refuses an unchanged draft, then opens a confirm ask on your row with your summary. End your turn; his answer reaches you as mail — then call landReplacement with the askId. Nothing changes until he allows it.",
+			"Stage your draft as a replacement of the running context and ask Brian for the one press that lands it. Reads the draft as the daemon will (no symlinks, no dot-names), refuses an unchanged draft, then opens a confirm ask on your row with your commit message: the subject is what he presses on, the body is one click away. End your turn; his answer reaches you as mail — then call landReplacement with the askId. Nothing changes until he allows it; when it lands, the daemon records the message beside the change in the context's history.",
 		access: "context",
 		input: replaceContextInput,
 		run: async (tend: Tend<Region, Card>, input: ReplaceContextInput, ctx: ActionProps) => {
 			const { sessionId } = agentOf(ctx);
 			if (!CONTEXT_ID.test(input.contextId)) throw new Error(`"${input.contextId}" is not a context id.`);
-			const summary = input.summary.trim();
-			if (summary.length === 0 || summary.length > 400) throw new Error("The summary is one sentence of at most 400 characters.");
+			const message = commitMessageOf(input.message);
 			const directory = insideDrafts(input.directory ?? draftDirectory(sessionId, input.contextId, options.environment), sessionId, options.environment);
 			const current = await tend.contexts.source({ contextId: input.contextId });
 			const draft = await readDraft(directory);
 			if (draft.sourceDigest === current.sourceDigest) throw new Error(`The draft at ${directory} is the running source, unchanged (${shortDigest(current.sourceDigest)}). Edit it first.`);
 			const askId = askIdFor();
 			const from: Party = { kind: "session", id: sessionId };
-			const question = `Replace context ${input.contextId} with this Worker's draft? ${summary} (${draft.manifest.files.length} files, ${shortDigest(current.sourceDigest)} → ${shortDigest(draft.sourceDigest)}; Tend builds it first and refuses a tree that does not compile.)`;
+			const question = replacementQuestion(input.contextId, message, { files: draft.manifest.files.length, from: current.sourceDigest, to: draft.sourceDigest });
 			options.asks.open({ id: askId, from, about: { kind: "context", id: input.contextId }, to: { kind: "you" }, question, kind: "confirm", options: [] });
 			const staged = await record.stage({ askId, sessionId, contextId: input.contextId, destinationName: current.destinationName, directory,
-				expectedSourceDigest: current.sourceDigest, sourceDigest: draft.sourceDigest, manifest: draft.manifest });
-			return { askId: staged.askId, contextId: staged.contextId, directory, files: draft.manifest.files.length, from: shortDigest(current.sourceDigest), to: shortDigest(draft.sourceDigest),
+				expectedSourceDigest: current.sourceDigest, sourceDigest: draft.sourceDigest, manifest: draft.manifest, message });
+			return { askId: staged.askId, contextId: staged.contextId, directory, files: draft.manifest.files.length, from: shortDigest(current.sourceDigest), to: shortDigest(draft.sourceDigest), subject: message.subject,
 				next: "End your turn. When Brian's answer arrives as mail, call landReplacement with this askId." };
 		},
 	};
@@ -255,6 +284,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 				source: { machine: ctx.machine, directory: staged.directory, expectedManifest: staged.manifest },
 				destinationName: staged.destinationName,
 				operation: { kind: "replace", expectedContextId: staged.contextId, expectedSourceDigest: staged.expectedSourceDigest },
+				change: staged.message,
 			});
 			await record.land(staged.askId, receipt);
 			return receipt;

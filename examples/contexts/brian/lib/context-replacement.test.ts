@@ -73,15 +73,21 @@ test("contextSource copies the owner's source into a draft; replaceContext refus
 	expect(copied).toEqual({ contextId: "workers", destinationName: "workers", sourceDigest: ownerDigest, directory, files: 2 });
 	expect((await readDraft(directory)).sourceDigest).toBe(ownerDigest);
 
-	await expect(actions.replaceContext.run(tend, { contextId: "workers", summary: "Nothing yet." } as never, worker)).rejects.toThrow("is the running source, unchanged");
+	const message = { subject: "Run the self review before undrafting", body: "Why: the handoff undrafted before the review ran.\n\nTested: bun test lib/handoff.test.ts" };
+	await expect(actions.replaceContext.run(tend, { contextId: "workers", message } as never, worker)).rejects.toThrow("is the running source, unchanged");
 	writeFileSync(join(directory, "tend.context.ts"), entry("two"));
 	const draft = await readDraft(directory);
-	await expect(actions.replaceContext.run(tend, { contextId: "workers", directory: state, summary: "Elsewhere." } as never, worker)).rejects.toThrow("is not one of this Worker's drafts");
-	const staged = (await actions.replaceContext.run(tend, { contextId: "workers", summary: "Self review runs before undrafting." } as never, worker)) as { askId: string; next: string };
+	await expect(actions.replaceContext.run(tend, { contextId: "workers", directory: state, message } as never, worker)).rejects.toThrow("is not one of this Worker's drafts");
+	await expect(actions.replaceContext.run(tend, { contextId: "workers", message: { subject: "   " } } as never, worker)).rejects.toThrow("one line of at most 72 characters");
+	await expect(actions.replaceContext.run(tend, { contextId: "workers", message: { subject: "s".repeat(73) } } as never, worker)).rejects.toThrow("one line of at most 72 characters");
+	await expect(actions.replaceContext.run(tend, { contextId: "workers", message: { subject: "Two\nlines" } } as never, worker)).rejects.toThrow("one line of at most 72 characters");
+	const staged = (await actions.replaceContext.run(tend, { contextId: "workers", message: { ...message, subject: `  ${message.subject}  ` } } as never, worker)) as { askId: string; next: string; subject: string };
 	expect(staged.askId).toBe("ask:1");
+	expect(staged.subject).toBe(message.subject);
+	expect((await record.find("ask:1"))!.message).toEqual(message);
 	const ask = asks.find("ask:1") as Ask;
 	expect(ask).toMatchObject({ from: { kind: "session", id: "sess-1" }, to: { kind: "you" }, about: { kind: "context", id: "workers" }, kind: "confirm", answer: null });
-	expect(ask.question).toContain("Self review runs before undrafting.");
+	expect(ask.question.startsWith(`Replace context workers: ${message.subject}?\n\n${message.body}\n\n`)).toBe(true);
 	expect(ask.question).toContain(`${ownerDigest.slice(0, 12)} → ${draft.sourceDigest.slice(0, 12)}`);
 
 	await expect(actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker)).rejects.toThrow("still open");
@@ -99,11 +105,13 @@ test("contextSource copies the owner's source into a draft; replaceContext refus
 		source: { machine: "brian@dev", directory, expectedManifest: draft.manifest },
 		destinationName: "workers",
 		operation: { kind: "replace", expectedContextId: "workers", expectedSourceDigest: ownerDigest },
+		change: message,
 	}]);
 	expect(await actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker)).toEqual(landed);
 	expect(loads).toHaveLength(1);
 
-	const second = (await actions.replaceContext.run(tend, { contextId: "workers", summary: "Again." } as never, worker)) as { askId: string };
+	const second = (await actions.replaceContext.run(tend, { contextId: "workers", message: { subject: "Try again" } } as never, worker)) as { askId: string };
+	expect((await record.find(second.askId))!.message).toEqual({ subject: "Try again" });
 	asks.settle(second.askId, { by: { kind: "you" }, value: null, confirmed: false });
 	await expect(actions.landReplacement.run(tend, { askId: second.askId } as never, worker)).rejects.toThrow("Brian refused the replacement of workers");
 	expect(loads).toHaveLength(1);

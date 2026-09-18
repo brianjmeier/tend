@@ -36,15 +36,24 @@ it.
    against the landed source — and never shim or extract the SDK to run them;
    \`landReplacement\` builds the tree and refuses one that does not compile,
    so a compile error comes back as the action's refusal.
-3. **\`replaceContext { contextId, summary }\`** — stages the draft and opens
-   a confirm ask on your row with your one-sentence summary; it is the
-   question Brian answers. It refuses an unchanged draft. End your turn: his
-   answer reaches you as mail, \`Brian answered your ask ask:… — Answer: …\`.
+3. **\`replaceContext { contextId, message }\`** — stages the draft and opens
+   a confirm ask on your row. \`message\` is a commit message, written as you
+   would write one for git: \`subject\` is one line in the imperative, at most
+   72 characters, saying what the change does (\`Run the self review before
+   undrafting\`); \`body\` says why the change is made and what you tested,
+   in paragraphs. The subject is what Brian presses on; the body is one
+   click away; both are recorded beside the change in the context's history
+   once it lands, so write them for the engineer reading \`git log\` next
+   month. It refuses an unchanged draft and an empty or multi-line subject.
+   End your turn: his answer reaches you as mail, \`Brian answered your ask
+   ask:… — Answer: …\`.
 4. **\`landReplacement { askId }\`** — once the mail says he confirmed, land
    it. The daemon builds the tree and activates it; a tree that does not
    compile is refused and the running context stays. The receipt names the
-   new digest and activation. If the mail says he refused, say so and stop;
-   a new attempt is a new draft and a new ask.
+   new digest and activation, and the change log entry it wrote — your
+   message, the digests, the files added, changed and removed, and you as
+   the author. If the mail says he refused, say so and stop; a new attempt
+   is a new draft and a new ask.
 
 ## What to say
 
