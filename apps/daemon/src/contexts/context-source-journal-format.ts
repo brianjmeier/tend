@@ -92,7 +92,8 @@ export const input = (v: unknown, scope: ScopeAuthority): NormalizedPublicationI
   const rel = relative(scope.sourceRoot, directory)
   if (source.machineId !== scope.sourceMachineId || rel === ".." || rel.startsWith("../") || isAbsolute(rel) || !scope.allowedOperations.includes(operation.kind as "create" | "replace")) return invalid()
   const selected = operation.kind === "create" ? { kind: "create" as const } : operation.kind === "replace" ? { kind: "replace" as const, expectedContextId: identifier(operation.expectedContextId), expectedSourceDigest: digest(operation.expectedSourceDigest) } : invalid()
-  if ((selected.kind === "replace") !== (o.change !== undefined)) return invalid()
+  /* A replacement admitted before change messages existed carries none; the SDK decoder demands one of new input. */
+  if (selected.kind === "create" && o.change !== undefined) return invalid()
   return Object.freeze({ source: Object.freeze({ machineId: scope.sourceMachineId, directory,
     ...(source.expectedManifest === undefined ? {} : { expectedManifest: decodeContextSourceManifest(source.expectedManifest) }) }), destinationName: filename(o.destinationName), sourceDigest: digest(o.sourceDigest), operation: Object.freeze(selected),
     ...(o.change === undefined ? {} : { change: decodeStampedContextChange(o.change) }) })

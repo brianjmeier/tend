@@ -368,6 +368,28 @@ test("a replacement leaves a git-styled record: contexts.history answers it newe
   expect((await answerContextHistory(next.changes, { contextId: "loaded" })).changes).toHaveLength(2)
 }, 30_000)
 
+test("a replacement admitted before change messages existed still opens the load service: its journal decodes without a change and the request replays", async () => {
+  const { setup, owner, input } = await replacementWorld()
+  const replaced = await owner.loads.load(user, input)
+  await owner.runtime.dispose()
+  const journal = join(setup.stateDirectory, "context-loads", createHash("sha256").update(JSON.stringify(input.requestId)).digest("hex"), "journal")
+  const names = await readdir(journal)
+  const admissionName = names.find(name => name.startsWith("admission-"))!, progressName = names.find(name => name.startsWith("progress-"))!
+  const admitted = JSON.parse(await readFile(join(journal, admissionName), "utf8"))
+  expect(admitted.input.change).toBeDefined()
+  const { change: _, ...before } = admitted.input
+  const inputDigest = createHash("sha256").update(JSON.stringify(before)).digest("hex")
+  await writeFile(join(journal, admissionName), JSON.stringify({ ...admitted, input: before, inputDigest }))
+  const progress = JSON.parse(await readFile(join(journal, progressName), "utf8"))
+  await writeFile(join(journal, progressName), JSON.stringify({ ...progress, inputDigest }))
+  await rm(join(setup.stateDirectory, "context-changes"), { recursive: true })
+  const next = await setup.open()
+  expect(await next.hosting.invokeAction("loaded", "version", {})).toBe("replacement")
+  const { change: __, ...receipt } = replaced
+  expect(await next.loads.load(user, input)).toEqual(receipt)
+  expect(await answerContextHistory(next.changes, { contextId: "loaded" })).toEqual({ contextId: "loaded", changes: [] })
+}, 30_000)
+
 test("contexts.load activates local source and replays before recapture even after restart", async () => {
   const setup = await world(), first = await setup.open()
   const receipt = await first.loads.load(user, setup.input)

@@ -74,16 +74,17 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
     socketPath: join(stateDirectory, "tend.sock"),
     machineId,
   })
+  const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
   const host = startContextHosting({ runtime,
     contextsRoot,
     stateDirectory,
     writer,
     sessions,
     machineId,
+    changes,
     pollIntervalMs: 0,
   })
   sessions.wireHosting(host)
-  const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
   const controller = startRemoteHostingController({ runtime,
     stateDirectory,
     contextsRoot,
@@ -1337,6 +1338,13 @@ test("a history the host cannot write refuses the transfer before the tree lands
   expect(await world.changes.history(input.contextId)).toEqual(history)
   await world.controller.activate(activationInput(input))
   expect(world.writer.current().contexts[0]?.title).toBe("Remote workers")
+  /* The activation reloaded the hosted tree; only the owner records a reload,
+     so the hosting daemon's log is still exactly what the owner shipped. */
+  const next = syncInput(world.machineId, "fp-history-two", "Remote workers again")
+  await world.controller.sync({ ...next, history })
+  await world.controller.activate(activationInput(next))
+  expect(world.writer.current().contexts[0]?.title).toBe("Remote workers again")
+  expect(await world.changes.history(input.contextId)).toEqual(history)
 })
 
 test("a transfer's carried shared-ui copy lands under .tend-ui; every other dot path is still refused", async () => {

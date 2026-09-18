@@ -2680,9 +2680,11 @@ export const startContextHosting = (options: {
    *  the entry is authored by the user, says so, and carries the file delta
    *  against the tree the log last saw activated. No message is demanded of
    *  a person. A tree the owner cannot read as a source still records the
-   *  reload, with the reason in the body and no `to` digest. */
+   *  reload, with the reason in the body and no `to` digest. Only the owner
+   *  writes it: a hosting daemon's log is what the owner ships with each
+   *  sync, and a local entry there would be rebuilt away by the next. */
   const recordReload = async (contextId: string, directoryName: string): Promise<void> => {
-    if (options.changes === undefined) return
+    if (options.changes === undefined || machineId !== "local") return
     const inspected = readSourceTree(directoryName)
     const to = inspected.status === "ready" ? { sourceDigest: inspected.source.sourceDigest, manifest: inspected.source.manifest } : null
     await options.changes.record({ contextId, requestId: `reload-${randomUUID()}`, author: { kind: "user" },

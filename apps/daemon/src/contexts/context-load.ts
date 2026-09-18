@@ -190,8 +190,10 @@ export const createContextLoadService = (options: {
   }
   /** The words of a change, without its author: a replay of one request by
    *  another principal recovers the same admission, and the record keeps who
-   *  first landed it. */
+   *  first landed it. A replacement admitted before change messages existed
+   *  recorded none, so any message replays it. */
   const messageOf = (change: StampedContextChange | undefined) => change === undefined ? null : { subject: change.subject, body: change.body }
+  const sameMessage = (prior: StampedContextChange | undefined, next: StampedContextChange | undefined) => prior === undefined || format.hash(messageOf(prior)) === format.hash(messageOf(next))
   /** The message a replacement carries into its admission: the caller's
    *  subject and body, the author the daemon knows. A publication arrives
    *  already stamped by the daemon that saw its caller. */
@@ -229,7 +231,7 @@ export const createContextLoadService = (options: {
         if (!publication && format.hash(prior.input.source.expectedManifest ?? null) !== format.hash(input.source.expectedManifest ?? null)) throw new Error("The context load request ID was already admitted with different input.")
         if (origin.kind === "context" && prior.authority.originScope !== origin.contextId) throw new Error("The context load request belongs to another context or the user.")
         if (prior.input.source.machineId !== input.source.machine || prior.input.source.directory !== input.source.directory || prior.input.destinationName !== input.destinationName || format.hash(prior.input.operation) !== format.hash(operation) ||
-            format.hash(messageOf(prior.input.change)) !== format.hash(messageOf(change))) throw new Error("The context load request ID was already admitted with different input.")
+            !sameMessage(prior.input.change, change)) throw new Error("The context load request ID was already admitted with different input.")
         try { await entry.journal.reconcile() }
         catch (error) { throw new ContextLoadPendingError(`Context load recovery is pending: ${error instanceof Error ? error.message : String(error)}`) }
       } else {

@@ -91,11 +91,14 @@ export const decodePublicationInput = (value: unknown, grant: PublicationGrant):
   const kind = (record.operation as Record<string, unknown>).kind
   if (kind !== "create" && kind !== "replace" || !grant.operations.includes(kind)) return invalid()
   const operation = exact(record.operation, kind === "create" ? ["kind"] : ["kind", "expectedContextId", "expectedSourceDigest"])
-  if ((kind === "replace") !== carriesChange) return invalid()
+  /* A replacement stored before change messages existed carries none; the SDK decoder demands one of new input. */
+  if (kind === "create" && carriesChange) return invalid()
+  const change = carriesChange ? decodeStampedContextChange(record.change) : undefined
+  if (change !== undefined && change.author.kind === "session" && change.author.machine !== grant.peerMachineId) return invalid()
   return Object.freeze({ requestId: identifier(record.requestId), source: Object.freeze({ machine: grant.peerMachineId, directory,
     expectedManifest: decodeContextSourceManifest(source.expectedManifest) }), destinationName: name,
     operation: Object.freeze(kind === "create" ? { kind } : { kind, expectedContextId: identifier(operation.expectedContextId, 80), expectedSourceDigest: publicationDigest(operation.expectedSourceDigest) }),
-    ...(carriesChange ? { change: decodeStampedContextChange(record.change) } : {}) })
+    ...(change === undefined ? {} : { change }) })
 }
 export const publicationKey = (grant: PublicationGrant, requestId: string): string => publicationHash({
   ownerId: grant.ownerId, grantId: grant.grantId, peerMachineId: grant.peerMachineId, contextId: grant.contextId, generation: grant.generation, requestId,

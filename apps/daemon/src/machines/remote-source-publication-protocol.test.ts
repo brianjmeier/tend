@@ -64,6 +64,20 @@ test("a replacement's stamped change rides the publication whole and is bound in
   expect(createPublicationRequest(grant, { ...replace, change: { ...change, body: "Other body" } }, source).inputDigest).not.toBe(request.inputDigest)
 })
 
+test("a session author is bound to the grant's peer machine: a change naming another machine is refused", () => {
+  const replace = { ...input, operation: { kind: "replace", expectedContextId: "workers", expectedSourceDigest: "a".repeat(64) } }
+  const elsewhere = { subject: "Allow a self review", body: "", author: { kind: "session" as const, id: "wf-1", machine: "brian@elsewhere" } }
+  expect(() => createPublicationRequest(grant, { ...replace, change: elsewhere }, source)).toThrow()
+  expect(createPublicationRequest(grant, { ...replace, change: { ...elsewhere, author: { kind: "user" } } }, source).input.change?.author).toEqual({ kind: "user" })
+})
+
+test("a replacement stored before change messages existed still decodes without one, while a create never carries one", () => {
+  const replace = { ...input, operation: { kind: "replace", expectedContextId: "workers", expectedSourceDigest: "a".repeat(64) } }
+  const request = createPublicationRequest(grant, replace, source)
+  expect(request.input.change).toBeUndefined()
+  expect(decodePublicationRequest(JSON.parse(JSON.stringify(request)))).toEqual(request)
+})
+
 test("publication input cannot exceed its verified grant or replace intended bytes", () => {
   const request = createPublicationRequest(grant, input, source)
   expect(request.sourceDigest).toBe(source.sourceDigest)
@@ -72,7 +86,6 @@ test("publication input cannot exceed its verified grant or replace intended byt
     { ...input, source: { ...input.source, directory: "/outside" } },
     { ...input, destinationName: "nested/child" },
     { ...input, operation: { kind: "replace" } },
-    { ...input, operation: { kind: "replace", expectedContextId: "workers", expectedSourceDigest: "a".repeat(64) } },
     { ...input, change: { subject: "A create carries no message", body: "", author: { kind: "user" } } },
     { ...input, operation: { kind: "replace", expectedContextId: "workers", expectedSourceDigest: "a".repeat(64) }, change: { subject: "No author", body: "" } },
     { ...input, source: { ...input.source, expectedManifest: { ...source.manifest, files: [{ ...source.manifest.files[0], sha256: "f".repeat(64) }] } } },
