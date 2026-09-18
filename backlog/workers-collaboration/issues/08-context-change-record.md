@@ -92,3 +92,37 @@ agent that uses the tool."
 2026-09-18 — Opened from Brian's ask after the second live replacement. The
 review procedure and the `replacements.ts` reader exist and work without this;
 they are what the record makes unnecessary.
+
+2026-09-18 — Built end to end on `feat/wc08-context-change-record`. SDK:
+`ContextLoadInput.change { subject, body? }` (required for a replace, refused
+on a create; the decoder is the daemon's refusal), `ContextChange`,
+`contexts.history`, `ContextLoadReceipt.change`,
+`ContextSourceReceipt.latestChange`. Daemon: `context-change-log.ts` — one
+bounded private file per context (`context-changes/<id>.json`, first + last
+200; entries bound subject 72 chars, body 4 KB, 128 listed paths per list
+with an `omitted` count), written by `installPreparedReplacement` at each
+activating return (the recovery path answering the retained receipt records
+the same entry, so a log write lost after activation is repaired on the
+retry), and by `reload` for the user's Reload / `host.reload` with the delta
+against the tree the log last saw. The author is stamped where the daemon
+knows the caller: `invokeAction` hands the action a handle bound to its
+caller (`handleFor`), so a Worker's `landReplacement` records
+`{ kind: "session", id, machine }`; a user over the socket records
+`{ kind: "user" }`; a load from a context's loop records
+`{ kind: "context", id }` (an author kind the ticket did not name — the daemon
+records what it knows rather than refusing loop-initiated loads). A devbox
+Worker's publication carries the stamped change inside `PublicationInput`
+and its digest. The owner ships the log beside every `host.sync` (`history`,
+decoded and bounded on the wire, landing in the hosting daemon's own log —
+never in the manifest and its size cap; pinned against the 200-file
+shipped-size tree). Userland: `replaceContext { contextId, message }`
+replaces `summary`; the ask reads `Replace context <id>: <subject>?` with
+the body under it; the skill tells the Worker to write it as a commit
+message. App: *History* under the context page's ⋯ opens a list in the model
+menu's clothes — `date · author · subject · +a ~c −r`, a row opens to the
+body and files (`context-history-menu.tsx`). Open: a remote replacement's own
+entry reaches its devbox with the *next* sync, since the entry is written
+only once the generation activates and the sync precedes that; the
+`tend-replacement-review` procedure (criterion 4) is in ai-sharing and is not
+touched here — it can now take the subject and body from
+`contexts.history` verbatim.

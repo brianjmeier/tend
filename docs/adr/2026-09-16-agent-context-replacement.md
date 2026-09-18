@@ -60,5 +60,20 @@ move was to guess — a hunt for the repository on GitHub.
 - A replacement landed by an agent leaves the owner's contexts root changed
   on disk. Where that root is a checkout (the setup mirror), someone commits
   it; that step is outside the daemon and named in the Worker's report.
+- Every in-place change leaves a git-styled record (WC-08, 2026-09-18). A
+  `replace` carries a commit message — `change: { subject, body }`, the
+  subject one imperative line of at most 72 characters — and is refused
+  without one; the daemon stamps the author from the caller it
+  authenticated (the session an action ran for, the user, a context's own
+  code), never from the input. As the generation activates, the owner
+  appends one entry to `context-changes/<contextId>.json` under the state
+  directory — when, who, `from → to` digest, the files added/changed/removed
+  from the two manifests, subject and body — bounded to the first entry and
+  the last 200. A Reload from the app or `host.reload` records the user with
+  the subject `Reloaded from disk` and the file delta; no message is
+  demanded of a person. `contexts.history { contextId }` answers the log
+  newest first, `contexts.source` carries the latest entry, and the owner
+  ships the log beside every `host.sync` so a hosting daemon answers the
+  same history. The app lists it under the context's ⋯ as *History*.
 - Creating a context from an agent, and loading a source from a machine other
   than the one the fronting context runs on, stay refused.
