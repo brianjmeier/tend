@@ -163,18 +163,20 @@ const waitsOf = (pr: PullRequest, me: string): string[] => {
 const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
 
 // A row that says a review happened says its verdict too (Brian, 2026-09-18): a capitalized state word where it stands as a state — `Reviewed · Approved`, `Review ready · Changes requested` — and lowercase inside a sentence — `you approved at abc1234`, `requested changes at this head`.
-const STATE_OF_VERDICT: Readonly<Record<Verdict, MyReview["state"]>> = { APPROVE: "APPROVED", REQUEST_CHANGES: "CHANGES_REQUESTED" }
-const VERDICT_HEADLINE: Readonly<Record<MyReview["state"], string>> = { APPROVED: "Approved", CHANGES_REQUESTED: "Changes requested", COMMENTED: "Commented" }
+const VERDICT_HEADLINE: Readonly<Record<Verdict, string>> = { APPROVE: "Approved", REQUEST_CHANGES: "Changes requested" }
 const VERDICT_REASON: Readonly<Record<MyReview["state"], string>> = { APPROVED: "approved", CHANGES_REQUESTED: "requested changes", COMMENTED: "commented" }
-const isVerdict = (verdict: string | undefined): verdict is Verdict => verdict !== undefined && verdict in STATE_OF_VERDICT
+const isVerdict = (verdict: string | undefined): verdict is Verdict => verdict !== undefined && verdict in VERDICT_HEADLINE
 /** The verdict's state word; none for a landing from before verdicts were kept. */
-const verdictHeadlineOf = (verdict: string | undefined): string[] => (isVerdict(verdict) ? [VERDICT_HEADLINE[STATE_OF_VERDICT[verdict]]] : [])
+const verdictHeadlineOf = (verdict: string | undefined): string[] => (isVerdict(verdict) ? [VERDICT_HEADLINE[verdict]] : [])
 const draftVerdictOf = (pr: PullRequest): string[] => (pr.memory.draft === null ? [] : verdictHeadlineOf(pr.memory.draft.verdict))
 
 /** The worker's reason after the state word, never a setting: `Fix ready · held: touches the deadline migration`, `Pushed · one-line bump, tests green`. A draft from before reasons were kept is `Review ready · Approved` alone. */
 const heldHeadline = (word: string, pr: PullRequest) => heldWordOf(word, wordOf(pr.memory))
 const draftHeadline = (pr: PullRequest) => heldHeadline(["Review ready", ...draftVerdictOf(pr)].join(" · "), pr)
-const landedHeadline = (word: string, pr: PullRequest) => [word, ...verdictHeadlineOf(wordOf(pr.memory).verdict), wordOf(pr.memory).why].join(" · ")
+const landedHeadline = (word: string, pr: PullRequest) => {
+  const landing = wordOf(pr.memory)
+  return [word, ...verdictHeadlineOf(landing.verdict), landing.why].join(" · ")
+}
 const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
 const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
 const hasReviewLanded: Holds = (pr, me) => !isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
