@@ -100,6 +100,8 @@ describe("others' PRs file by what Brian owes them", () => {
 		expect(approved).toMatchObject({ plate: "later", headline: "approved at this head" });
 		const handled = seenPr(world({ number: 3502, head: "c".repeat(40), isApprovalShort: true, remembered: { isHandledAtHead: true } }), 3502);
 		expect(handled).toMatchObject({ plate: "later", headline: "reviewed at this head" });
+		const approvedOlderCommentedHere = seenPr(world({ number: 3503, myReviewAt: "c".repeat(40), myVerdictAt: OLDER, head: "c".repeat(40), isApprovalShort: true }), 3503);
+		expect(approvedOlderCommentedHere).toMatchObject({ plate: "later", headline: "commented at this head" });
 	});
 
 	test("a stack is shown under its most urgent member: a with-author root whose child asked Brian stands under Needs you, the child inside it", () => {

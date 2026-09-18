@@ -178,9 +178,12 @@ const landedHeadline = (word: string, pr: PullRequest) => [word, ...verdictHeadl
 const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
 const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
 const hasReviewLanded: Holds = (pr, me) => !isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
+// A verdict given at an older head does not reach this one: my review here was a comment.
 const reviewedAtHeadReason = (pr: PullRequest, me: string) => {
   const review = myLastReviewOf(pr.gh, me)
-  return review === null || review.head !== pr.gh.head ? isNotReviewedAtHead.reason : `${VERDICT_REASON[review.state]} at this head`
+  if (review === null || pr.gh.myLastReviewAt !== pr.gh.head) return isNotReviewedAtHead.reason
+  const state = review.head === pr.gh.head ? review.state : "COMMENTED"
+  return `${VERDICT_REASON[state]} at this head`
 }
 const reviewSkipReason = (pr: PullRequest, me: string) => {
   const refusal = leadingRefusal(reviewLane.rules, pr, me)
