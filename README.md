@@ -98,9 +98,11 @@ Unit tests stay beside their code. The directory map with extension guidance is
 [`docs/getting-started.md`](docs/getting-started.md) takes you from a release
 download to a first context and a first session. The short version:
 
-1. **Install a release** — `v0.0.1-alpha.N` on GitHub: a signed DMG for macOS,
-   `.deb` / `.rpm` / AppImage for Linux. Until the first tagged release is
-   public, build from a checkout instead (below).
+1. **Install a release** — `v0.0.1-alpha.N` on this repository's GitHub
+   releases: a signed DMG for macOS, `.deb` / `.rpm` / AppImage for Linux.
+   The repository is private and you are here by invitation, so the release
+   page is behind your GitHub login; if no tagged release is up yet, build
+   from a checkout instead (below).
 2. **Install what Tend does not carry** — an agent program (`pi` on your
    `PATH`, current release) and a terminal multiplexer (`zellij` ≥ 0.44.1 or
    `tmux`). The multiplexer goes on whichever machine runs sessions.
@@ -153,9 +155,36 @@ Where to read before changing things:
   it before planning anything.
 - [`docs/architecture.md`](docs/architecture.md) — the implemented runtime.
 - [`docs/releases.md`](docs/releases.md) — cutting a release and the updater.
-- `backlog/` — tickets, one Markdown file each, grouped by area; the index is
-  [`backlog/README.md`](backlog/README.md). Work is tracked there, not in an
-  external tracker.
+- `backlog/` — the tickets; see [Backlog](#backlog) below.
+
+### Backlog
+
+Tickets live in the repository, not in an external tracker: `backlog/` is
+the issue tracker, and [`backlog/README.md`](backlog/README.md) is its index.
+The conventions are short and mechanical
+([`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md)):
+
+- **One directory per feature**, `backlog/<feature>/`, with an optional
+  `spec.md` that keeps the context and `issues/NN-slug.md` for each ticket,
+  numbered from `01`. Never a combined tickets file.
+- **A ticket is a Markdown file with a header**: `ID:` (`CS-08`, `REL-04`,
+  …), `Status:`, `Type:` (`task` · `bug` · `feature` · `research`),
+  `Created:`, and optional `Priority:`, `Blocked by:`, `Spec:`. Then the
+  problem, the outcome, acceptance criteria as checkboxes, and decisions.
+- **Status is the triage state**
+  ([`docs/agents/triage-labels.md`](docs/agents/triage-labels.md)):
+  `needs-triage` (Brian has not scoped it), `needs-info` (waiting on Brian),
+  `ready-for-agent` (fully specified, an agent can take it unattended),
+  `ready-for-human`, `in-progress`, `built — evidence below` (landed on
+  `main`, awaiting Brian's close), `done`, `wontfix`.
+- **Discussion appends to the file** under `## Comments` (or `## Evidence
+  and comments`), dated. Closing a ticket sets `Status: done` and records the
+  result there; a ticket's row in the index changes with it.
+- **Filing a ticket is a PR** that adds the file *and* its row in the feature
+  table of `backlog/README.md` — a file without an index row is not filed.
+  Code that closes or changes a ticket updates it in the same PR.
+- [`backlog/launch-priorities.md`](backlog/launch-priorities.md) ranks what
+  is closest to launch; pick from there if you want something that matters.
 
 ### Contributing
 
@@ -268,7 +297,16 @@ For an intentional downgrade, quit Tend, back up the app and consistent daemon
 state/configuration, and install the selected matching app bundle. Its startup
 reconciles local and remote daemons to that build. Keep the matching backup:
 an arbitrary historical binary is not guaranteed to understand data written by
-a later schema. There is no release-feed updater or automatic "latest" selector.
+a later schema.
+
+The desktop app also carries an **in-app updater** (macOS and Linux, from
+REL-04): it checks a signed `latest.json` on the rolling `updates` GitHub
+release, verifies the artifact against the public key committed in
+`tauri.conf.json`, and only a finished install asks for the restart. While
+the repository is private no installed build can reach that channel, so
+Settings reports that the build has no update channel and a new alpha is
+installed by hand as above. The remote-daemon half of the same story is
+REL-03. Details in [`docs/releases.md`](docs/releases.md#in-app-updates).
 
 Mobile packaging uses numeric version `0.0.1` and independent build **1105**:
 Android `versionCode` and iOS `CFBundleVersion` keep increasing even when the
