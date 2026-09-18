@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 
+import { workerBrief } from "./specialist-prompts"
 import { createWorkerDelegation, type WorkerTend } from "./worker-delegation"
 
 test("automatic naming sends a name-only identity so the session subtitle is preserved", async () => {
@@ -235,4 +236,16 @@ test("onLanded is told once per fresh spawn, with the session and slot, once the
 	await delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Plain", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/plain" } })
 	expect(told).toHaveLength(1)
 	expect(spawned).toHaveLength(2)
+})
+
+test("a supervised Worker's brief names the one message verb and the choice it must make — queue for its terminal report, steer only to redirect work in flight — and forbids sessions.send and sessions.prompt; an unsupervised brief carries neither", () => {
+	const supervised = workerBrief({ goal: "Fix the thing.", supervisor: "sess-boss" })
+	expect(supervised).toContain("Supervisor session: sess-boss.")
+	expect(supervised).toContain("actions.workers.message { to, body, delivery }")
+	expect(supervised).toContain("never sessions.send or sessions.prompt")
+	expect(supervised).toContain("there is no default")
+	expect(supervised).toContain('"queue" is mail read at the recipient\'s next turn boundary')
+	expect(supervised).toContain('"steer" enters its running conversation now and redirects the turn — only to stop or redirect work in flight')
+	expect(supervised).toContain('A terminal report is "queue".')
+	expect(workerBrief({ goal: "Fix the thing." })).not.toContain("actions.workers.message")
 })

@@ -11,7 +11,7 @@ import { basename, join } from "node:path";
 
 import { isRecord, opt } from "./decode";
 import { loadDurableFileSync, saveDurableFileSync } from "./durable-file";
-import type { Artefact, ArtefactKind, Handoff, HandoffInject } from "./workflow-record";
+import type { Artefact, ArtefactKind, Handoff, HandoffHow, HandoffInject } from "./workflow-record";
 
 export const HANDOFF_TEXT_CHARS = 8000;
 export const HANDOFF_FILES = 32;
@@ -24,7 +24,7 @@ export const HANDOFF_FILES_DIRECTORY = "files";
 /** What a carrying verb is given. */
 export type GivenHandoff = { readonly name: string; readonly text?: string; readonly paths?: readonly string[] };
 
-export type Delivered = { readonly session: string; readonly at: string; readonly how: HandoffInject | "late" };
+export type Delivered = { readonly session: string; readonly at: string; readonly how: HandoffHow };
 
 /** `handoff.json`: the ledger entry's source of truth, plus whom it is addressed to. */
 export type StoredHandoff = {

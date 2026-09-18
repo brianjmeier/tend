@@ -8,6 +8,7 @@
 // the strings: they are template literals.
 import type { MachineDeclaration } from "tend";
 
+import { DELIVERIES, DELIVERY_DESCRIPTION, DELIVERY_REFUSAL, HOW_OF_DELIVERY, type Delivery } from "./message-delivery";
 import type { Artefact, EdgeHandoff, EdgeVia } from "./workflow-record";
 
 /** What one node knows of another: enough for `next` to configure and answer, and what it produces for a handoff's section. */
@@ -83,6 +84,9 @@ export type HandedLine = {
 	readonly session: string;
 	readonly handoff: string;
 	readonly recipients: readonly string[];
+	/** How the sender chose to reach them (lib/message-delivery); a line an
+	 *  older kit wrote has none, and that kit only ever mailed. */
+	readonly delivery?: Delivery;
 	readonly at: string;
 };
 
@@ -113,6 +117,10 @@ type Stored = {
 };
 
 const KIT_VERBS = ["next", "leave", "report", "hand"];
+type Delivery = ${DELIVERIES.map((delivery) => JSON.stringify(delivery)).join(" | ")};
+const DELIVERIES: readonly Delivery[] = ${JSON.stringify(DELIVERIES)};
+const DELIVERY_DESCRIPTION = ${JSON.stringify(DELIVERY_DESCRIPTION)};
+const DELIVERY_REFUSAL = ${JSON.stringify(DELIVERY_REFUSAL)};
 const TEXT_CHARS = 8000;
 const FILES = 32;
 const BYTES = 1024 * 1024;
@@ -137,6 +145,18 @@ const callerOf = (ctx: ActionProps): string => {
 };
 
 const revisionOf = (ctx: ActionProps, id: string): number | undefined => ctx.sessions.find((session) => session.id === id)?.conversation?.revision;
+
+/* The tree imports nothing from the Worker's lib, so this is lib/message-delivery's table said again: the sender's choice, never defaulted. */
+const isDelivery = (value: unknown): value is Delivery => DELIVERIES.includes(value as Delivery);
+const deliveryOf = (value: unknown): Delivery => {
+	if (!isDelivery(value)) throw new Error(DELIVERY_REFUSAL);
+	return value;
+};
+const DELIVER: Record<Delivery, (tend: Handle, to: string, body: string) => Promise<unknown>> = {
+	queue: (tend, to, body) => tend.sessions.send({ id: to, body }),
+	steer: (tend, to, body) => tend.sessions.prompt({ id: to, message: body, mode: "followUp" }),
+};
+const HOW_OF_DELIVERY: Record<Delivery, string> = ${JSON.stringify(HOW_OF_DELIVERY)};
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -360,21 +380,22 @@ export const defineNode = (node: NodeFile, machine: MachineDeclaration, actions:
 		},
 	};
 	const hand: ActionSection<unknown, unknown> = {
-		description: "Give the artefact this edge declares to every session standing in a sibling node, as mail headed [handoff <name> · <from> → <to>], staying where you are (the edge's via is send). Refused when nobody stands there.",
+		description: "Give the artefact this edge declares to every session standing in a sibling node, headed [handoff <name> · <from> → <to>], staying where you are (the edge's via is send). Name the delivery every time, there is no default: queue lands as mail read at the recipient's next turn boundary; steer enters its running conversation now and redirects the turn. Refused when nobody stands there. Never call sessions.send or sessions.prompt for this.",
 		access: "context",
-		input: { to: { type: "string", description: "The sibling node whose occupants receive it." }, handoff: { ...handoffInput, optional: false } },
-		run: async (tend: Handle, input: { to: string; handoff: Given }, ctx: ActionProps) => {
+		input: { to: { type: "string", description: "The sibling node whose occupants receive it." }, handoff: { ...handoffInput, optional: false }, delivery: { type: "string", enum: [...DELIVERIES], description: DELIVERY_DESCRIPTION } },
+		run: async (tend: Handle, input: { to: string; handoff: Given; delivery: string }, ctx: ActionProps) => {
 			const session = callerOf(ctx);
+			const delivery = deliveryOf(input.delivery);
 			siblingOf(node, input.to);
 			const carried = carriedOf(node, input.to, input.handoff)!;
 			const recipients = occupantsOf(node, input.to);
 			if (recipients.length === 0) throw new Error("hand needs a standing session in " + input.to + " — enter one or delegate into it first, or redefine the edge as spawn.");
 			const at = new Date().toISOString();
-			const stored = store(node, { to: input.to, artefact: carried.artefact, handoff: carried.handoff, given: input.handoff, producedBy: session, at, deliveredTo: { session: recipients[0]!, at, how: "mail" } });
+			const stored = store(node, { to: input.to, artefact: carried.artefact, handoff: carried.handoff, given: input.handoff, producedBy: session, at, deliveredTo: { session: recipients[0]!, at, how: HOW_OF_DELIVERY[delivery] } });
 			const body = "[handoff " + stored.name + " · " + node.id + " → " + input.to + "]\\n" + sectionOf(node, stored);
-			for (const recipient of recipients) await tend.sessions.send({ id: recipient, body });
-			mail(node, "handed", { owner: node.owner, from: node.id, to: input.to, session, handoff: stored.id, recipients, at });
-			return { handed: stored.id, to: input.to, recipients };
+			for (const recipient of recipients) await DELIVER[delivery](tend, recipient, body);
+			mail(node, "handed", { owner: node.owner, from: node.id, to: input.to, session, handoff: stored.id, recipients, delivery, at });
+			return { handed: stored.id, to: input.to, recipients, delivery };
 		},
 	};
 	return defineContext<unknown, unknown>({

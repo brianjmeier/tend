@@ -9,8 +9,10 @@ import { requests } from "./lib/requests";
 import { callerOf } from "./lib/caller";
 import { originOf } from "./lib/caller";
 import { opt } from "./lib/decode";
+import { boundedProse } from "./lib/durable-file";
 import { quietly } from "./lib/errors";
 import { createManagedCommandRunner } from "./lib/managed-command";
+import { deliverMessage, deliveryOf } from "./lib/message-delivery";
 import { createMonitorActions } from "./lib/monitor-actions";
 import { monitorsChip, type MonitorFacts } from "./lib/monitor-facts";
 import { createMonitorRunner } from "./lib/monitor-runner";
@@ -23,6 +25,7 @@ import { asksRecord } from "./lib/asks-record";
 import { replacementActions } from "./lib/context-replacement";
 import { workflowActions } from "./lib/workflow-actions";
 import type { WorkflowRecord } from "./lib/workflow-record";
+import { messageInput, recipientOf, type MessageInput } from "./lib/worker-messaging";
 import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { inboxRowsOf } from "./lib/asks-rows";
@@ -205,6 +208,9 @@ const inspectInput = {
 		description: "Inspect every Worker in one tree.",
 	},
 } as const;
+
+/** A message is at most what a handoff text is; the rest goes in a file. */
+const MESSAGE_CHARS = 8000;
 
 const doneInput = {
 	summary: { type: "string", description: "What was done, in one sentence: what landed and where." },
@@ -659,15 +665,30 @@ export const createWorkersContext = (
 			...boardActions,
 			done: {
 				description:
-					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one. Then end your turn and wait. Brian is offered to clean this session up — archive it and delete its clone, local work included — or keeps it to babysit the PR, or replaces it with a fresh session on the PR. Never kill yourself; never call this before the work is really on GitHub and nothing in the clone is still needed.",
+					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready after its self-review, never you). Then end your turn and wait. Brian is offered to clean this session up — archive it and delete its clone, local work included — or keeps it to babysit the PR, or replaces it with a fresh session on the PR. Never kill yourself; never call this before the work is really on GitHub and nothing in the clone is still needed.",
 				input: doneInput,
 				run: (tend, input: InferActionInput<typeof doneInput>, ctx) => workerController.done(ctx, input, originOf(ctx.caller)).then(async (said) => {
 					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
 					return said;
 				}),
 			},
+			message: {
+				description:
+					"Send words to another session — one of your sub-Workers, your supervisor, or a session standing in your workflow; the user may address any session here. Name the delivery every time, there is no default: queue lands as mail the recipient reads at its next turn boundary (a resting one is woken) — reports, answers, findings, anything that can wait for a natural pause; steer enters its running conversation now as a follow-up prompt and redirects the current turn — only to stop or redirect work in flight. Never call sessions.send or sessions.prompt for this.",
+				access: "context",
+				input: messageInput,
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: MessageInput, ctx: ActionProps) => {
+					const delivery = deliveryOf(input.delivery);
+					const body = boundedProse(input.body, "message", MESSAGE_CHARS);
+					const caller = callerOf(ctx.caller);
+					const standing = caller.kind === "agent" ? await workflows.standingUnder(caller.sessionId) : [];
+					const recipient = recipientOf({ to: input.to, caller, entries: await roster.entries(), standing, sessions: ctx.sessions });
+					await deliverMessage(tend.sessions, { to: recipient.sessionId, body, delivery, isAlive: recipient.isAlive });
+					return { to: recipient.sessionId, delivery };
+				},
+			},
 			babysit: {
-				description: "After opening your own PR, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
+				description: "After opening your own PR as a draft, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. The PR stays a draft: PRs' self-review lane reviews it and marks it ready — never run `gh pr ready` or mark it ready yourself. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
 				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) => {
 					const babysitter = babysitterOf(callerOf(ctx.caller), input.sessionId);

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { local, ssh, type ActionProps, type ContextConfig, type Tend } from "tend";
@@ -55,6 +55,7 @@ const fakeTend = () => {
 			configure: async (input: unknown) => { calls.push({ verb: "configure", input }); },
 			move: async (id: string, contextId: string) => { calls.push({ verb: "move", input: { id, contextId } }); },
 			send: async (input: unknown) => { calls.push({ verb: "send", input }); },
+			prompt: async (input: unknown) => { calls.push({ verb: "prompt", input }); },
 		},
 	} as unknown as Tend<unknown, unknown>;
 	return { tend, calls };
@@ -274,7 +275,7 @@ test("inject mail: next answers the bare prompt and the target's arrival sends t
 	expect(calls.filter((call) => call.verb === "send")).toHaveLength(1);
 });
 
-test("hand mails the section under [handoff <name> · <from> → <to>] to every occupant of the target, stores it delivered, writes a handed line; refused when nobody stands there, when the edge declares no such handoff, and for a non-sibling; report keeps its [workflow <node>] header; leave stores a declared artefact without traversing and refuses an unknown name", async () => {
+test("hand names its delivery every time — none or an unknown one is refused with both choices and nothing is stored or sent; queue mails the section under [handoff <name> · <from> → <to>] to every occupant of the target, steer prompts it as a follow-up; the store and the handed line carry the choice; refused when nobody stands there, when the edge declares no such handoff, and for a non-sibling; report keeps its [workflow <node>] header; leave stores a declared artefact without traversing and refuses an unknown name", async () => {
 	const root = temp();
 	const research = planned(root);
 	const directory = join(root, "workflows", owner, "research");
@@ -287,18 +288,36 @@ test("hand mails the section under [handoff <name> · <from> → <to>] to every 
 	const store = storedIn(root);
 	const inbox = requests("workers", { root: join(root, "requests") });
 
-	await expect(config.actions!.hand!.run(tend, { to: "build", handoff: { name: "notes", text: "x" } } as never, ctx)).rejects.toThrow('edge research → build declares no handoff "notes"; it hands over "findings".');
-	await expect(config.actions!.hand!.run(tend, { to: "nowhere", handoff: { name: "notes", text: "x" } } as never, ctx)).rejects.toThrow('No sibling node "nowhere"');
-	const handed = (await config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "watch the parser" } } as never, ctx)) as { handed: string; recipients: string[] };
+	expect((config.actions!.hand!.input as Record<string, { enum?: string[]; description: string }>).delivery).toMatchObject({ enum: ["queue", "steer"] });
+	expect((config.actions!.hand!.input as Record<string, { description: string }>).delivery!.description).toContain("no default");
+	for (const delivery of [undefined, "mail", "prompt"]) {
+		await expect(config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "x" }, delivery } as never, ctx)).rejects.toThrow('Choose the delivery: "queue" (mail, read at the recipient\'s next turn boundary or on waking — reports, answers, findings) or "steer" (a follow-up prompt into the running conversation now — only to stop or redirect work in flight). There is no default.');
+	}
+	expect(calls).toEqual([]);
+	expect(existsSync(store.handoffs)).toBe(false);
+	await expect(config.actions!.hand!.run(tend, { to: "build", handoff: { name: "notes", text: "x" }, delivery: "queue" } as never, ctx)).rejects.toThrow('edge research → build declares no handoff "notes"; it hands over "findings".');
+	await expect(config.actions!.hand!.run(tend, { to: "nowhere", handoff: { name: "notes", text: "x" }, delivery: "queue" } as never, ctx)).rejects.toThrow('No sibling node "nowhere"');
+	const handed = (await config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "watch the parser" }, delivery: "queue" } as never, ctx)) as { handed: string; recipients: string[]; delivery: string };
 	expect(handed.recipients).toEqual([REVIEWER, "sess-rev-2"]);
+	expect(handed.delivery).toBe("queue");
 	const body = '[handoff notes · research → review]\n<handoff name="notes" from="research">\nSide notes.\nwatch the parser\n</handoff>';
 	expect(calls).toEqual([{ verb: "send", input: { id: REVIEWER, body } }, { verb: "send", input: { id: "sess-rev-2", body } }]);
 	expect(store.read(handed.handed)).toMatchObject({ edge: { from: "research", to: "review" }, name: "notes", inject: "mail", deliveredTo: { session: REVIEWER, how: "mail" } });
-	expect(inbox.pending<Record<string, unknown>>("handed")[0]!.input).toMatchObject({ owner, from: "research", to: "review", session: owner, handoff: handed.handed, recipients: [REVIEWER, "sess-rev-2"] });
+	expect(inbox.pending<Record<string, unknown>>("handed")[0]!.input).toMatchObject({ owner, from: "research", to: "review", session: owner, handoff: handed.handed, recipients: [REVIEWER, "sess-rev-2"], delivery: "queue" });
+	calls.splice(0);
+
+	/* Steer: the same words enter the occupants' running conversations as a follow-up, and the ledger says so. */
+	const steered = (await config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "stop: the parser moved" }, delivery: "steer" } as never, ctx)) as { handed: string; delivery: string };
+	const steeredBody = '[handoff notes · research → review]\n<handoff name="notes" from="research">\nSide notes.\nstop: the parser moved\n</handoff>';
+	expect(calls).toEqual([{ verb: "prompt", input: { id: REVIEWER, message: steeredBody, mode: "followUp" } }, { verb: "prompt", input: { id: "sess-rev-2", message: steeredBody, mode: "followUp" } }]);
+	expect(store.read(steered.handed)).toMatchObject({ deliveredTo: { session: REVIEWER, how: "steer" } });
+	const handedLines = inbox.pending<Record<string, unknown>>("handed").map((line) => line.input);
+	expect(handedLines).toHaveLength(2);
+	expect(handedLines.find((line) => line.handoff === steered.handed)).toMatchObject({ delivery: "steer", recipients: [REVIEWER, "sess-rev-2"] });
 	calls.splice(0);
 
 	await records.update(owner, (held) => ({ ...held, nodes: held.nodes.map((node) => (node.id === "review" ? { ...node, occupants: [] } : node)) }));
-	await expect(config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "x" } } as never, ctx)).rejects.toThrow("hand needs a standing session in review — enter one or delegate into it first, or redefine the edge as spawn.");
+	await expect(config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "x" }, delivery: "queue" } as never, ctx)).rejects.toThrow("hand needs a standing session in review — enter one or delegate into it first, or redefine the edge as spawn.");
 	expect(calls).toEqual([]);
 
 	await config.actions!.report!.run(tend, { summary: "Two seams found." } as never, ctx);

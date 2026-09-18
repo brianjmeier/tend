@@ -32,7 +32,8 @@ public `sessions.messages`, because a context's session props carry no mail.
 
 Every delegated Worker starts with its goal and, when supervised, the
 supervisor's session id—the one fact it cannot discover for itself. Before it
-rests, it sends that supervisor exactly one terminal report: a result on
+rests, it sends that supervisor exactly one terminal report — through
+`message` with `delivery: "queue"` — a result on
 success, or a reason on failure. The report itself is the completion signal;
 the controller does not add redundant success mail. A startup failure, crash,
 or rest without a report is recorded durably and the controller sends the
@@ -161,6 +162,33 @@ All sessions launch Brian's normal Pi setup inside the repository's Nix
 development shell with `--workflow-profile tend`. The default repository is
 `example-org/monorepo`; `ai-sharing` is the other allowed repository.
 
+## Messages between sessions: one verb, the delivery chosen every time
+
+A Worker speaks to another session through `message { to, body, delivery }`
+(`lib/worker-messaging.ts`, `lib/message-delivery.ts`) and nothing else — never
+the daemon's `sessions.send` or `sessions.prompt` directly. `to` is a session id
+or a roster slot. `delivery` is required and has no default (Brian, 2026-09-18:
+the sender must choose, and the tool explains the difference):
+
+- `"queue"` — delivered as mail; the recipient reads it at its next turn
+  boundary, and a resting one is woken (`sendSessionContinuation`). For anything
+  that can wait for a natural pause: reports, answers, findings.
+- `"steer"` — enters the recipient's running conversation now as a follow-up
+  prompt and redirects the current turn (`promptSessionContinuation`, mode
+  `followUp`). Only to stop or redirect work in flight.
+
+A missing or unknown delivery is refused with a reason that repeats both
+choices. A Worker may address only its own direct background sub-Workers
+(roster: `role: background`, `supervisor` = the caller), its supervisor, and the
+sessions standing in its workflow's nodes (its workflow record's occupants);
+anyone else — a frontline peer it delegated, a stranger, itself — is refused
+with the addressable sessions named. The user may address any session on the
+board. The workflow kit's `hand` takes the same `delivery` (the node tree
+imports nothing from this lib, so the kit carries the table again, word for
+word, and the `handed` line records the choice for the ledger — `delivered ·
+mail` or `delivered · steer`). `report` in a node stays mail: one sentence to the
+owner is never a redirect.
+
 ## Done: the Worker's word, Brian's call
 
 A Worker does not end itself. When its work is finished — pushed, the PR
@@ -178,7 +206,11 @@ deletes its clone and its background subworkers' clones, local work included
 With a PR, **Babysit #42 here** hands this very session to the PRs context —
 compacted, moved, watching the PR from the same checkout — through the same
 `babysit` handoff a Worker may request itself, which the user may now call by
-naming the session. Once the request is accepted the session wears the PR as
+naming the session. The PR a Worker opens is a **draft**, and it hands it over
+as one (WC-05, `backlog/workers-collaboration/issues/05-self-review-before-undraft.md`):
+PRs' self-review lane reviews it and flips it ready; the Worker never runs
+`gh pr ready` or marks its own PR ready. The `babysit` and `done` descriptions
+and the Backlog's build brief all say so. Once the request is accepted the session wears the PR as
 a ref (`#42`, its GitHub page, PRs' desk) beside whatever it already wore —
 set here, through this context's own handle, never by the agent. For a fresh session on the PR there is no third press:
 clean up here, press Fix on the PR in Pull Requests, and the PRs context

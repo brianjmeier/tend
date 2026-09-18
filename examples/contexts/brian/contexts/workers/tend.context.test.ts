@@ -248,8 +248,11 @@ test("a builder the Backlog asked for through Workers' inbox is launched by the 
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "context")).toHaveLength(1)
 })
 
-test("a Worker that hands its PR to babysitting wears the PR from then on: `#212` with its page and PRs' desk, beside what it already wore", async () => {
+test("a Worker that hands its PR to babysitting wears the PR from then on: `#212` with its page and PRs' desk, beside what it already wore; the verb tells it the PR is a draft PRs marks ready, never itself (WC-05)", async () => {
   const f = await fixture()
+  expect(f.context.actions?.babysit?.description).toContain("After opening your own PR as a draft")
+  expect(f.context.actions?.babysit?.description).toContain("The PR stays a draft: PRs' self-review lane reviews it and marks it ready — never run `gh pr ready` or mark it ready yourself.")
+  expect(f.context.actions?.done?.description).toContain("opened as a draft; PRs marks it ready after its self-review, never you")
   await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }] })
   /* The handoff itself needs a PR GitHub answers for; what is proven here is the ref, which rides only once the request is accepted. */
   await expect(f.invoke("babysit", { pr: 212 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow()
@@ -289,6 +292,65 @@ test("cleanUp of a Worker whose sub-worker stands in one of its nodes: both come
   const entries = await f.roster.entries()
   expect(entries.filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["iso", "sub"])
   expect(await workflowRecords().read(f.isolated.id)).toBeNull()
+})
+
+/* ————— message: one verb to another session, the delivery the sender's every time ————— */
+
+const DELIVERY_REFUSAL = 'Choose the delivery: "queue" (mail, read at the recipient\'s next turn boundary or on waking — reports, answers, findings) or "steer" (a follow-up prompt into the running conversation now — only to stop or redirect work in flight). There is no default.'
+
+test("message: a Worker reaches its sub-Workers, its supervisor and the sessions standing in its workflow, by session id or roster slot, and names the delivery every time — queue is mail (a resting recipient revived first), steer a follow-up prompt into the running conversation; no delivery, an unknown one, a stranger, itself and an empty body are refused by reason; the user reaches any session on the board", async () => {
+  const f = await fixture()
+  expect(f.context.actions?.message?.access).toBe("context")
+  expect((f.context.actions!.message!.input as Record<string, { enum?: string[]; description: string }>).delivery).toMatchObject({ enum: ["queue", "steer"] })
+  expect((f.context.actions!.message!.input as Record<string, { description: string }>).delivery!.description).toContain("no default")
+  const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
+  const inNode = await f.kit.sessions.spawn({ displayName: "worker:node · Build it", conversation: {} })
+  await f.roster.mutate((entries) => ({
+    entries: [
+      ...entries,
+      { slot: "sub", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: "review it", sessionId: sub.id, workspace: { mode: "isolated", cwd: "/nowhere/sub", repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" },
+      { slot: "node", role: "background", origin: { kind: "session", sessionId: f.shared.id }, supervisor: f.shared.id, root: "shr", goal: "build it", sessionId: inNode.id, workspace: { mode: "isolated", cwd: "/nowhere/node", repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" },
+    ],
+    result: undefined,
+  }))
+  await workflowRecords().write({
+    owner: f.isolated.id, board: "plan",
+    nodes: [{ id: "build", contextId: nodeContextId(f.isolated.id, "build"), title: "Build", directory: "/nowhere", shape: "b1", prompt: "Build it.", actions: [], digest: "d1", activated: { digest: "d1", fingerprint: "fp", revision: 1 }, occupants: [inNode.id], passed: [{ session: inNode.id, enteredAt: "2026-09-17T10:00:00.000Z", messageRevisionAt: { entered: 0 } }] }],
+    edges: [],
+  })
+  const asIso = { kind: "agent", sessionId: f.isolated.id } as const
+  /* The choice is mandatory: nothing goes without it, and the refusal repeats both. */
+  for (const delivery of [undefined, "mail", "prompt", "followUp"]) {
+    await expect(f.invoke("message", { to: sub.id, body: "Stop.", delivery }, asIso)).rejects.toThrow(DELIVERY_REFUSAL)
+  }
+  await expect(f.invoke("message", { to: sub.id, body: "  ", delivery: "queue" }, asIso)).rejects.toThrow("message must be between 1 and 8000")
+  expect(f.mail).toEqual([])
+  expect(f.kit.get(sub.id).prompts).toEqual([])
+  /* Queue to a sub-Worker, by slot: mail, no revive of a live lane. */
+  expect(await f.invoke("message", { to: "sub", body: "Findings: two seams.", delivery: "queue" }, asIso)).toEqual({ to: sub.id, delivery: "queue" })
+  expect(f.mail).toEqual([{ id: sub.id, body: "Findings: two seams." }])
+  expect(f.kit.get(sub.id).revives).toBe(0)
+  expect(f.kit.get(sub.id).prompts).toEqual([])
+  /* Steer from the sub-Worker to its supervisor: a follow-up prompt into the running conversation, never mail. */
+  expect(await f.invoke("message", { to: f.isolated.id, body: "Stop: the parser moved under you.", delivery: "steer" }, { kind: "agent", sessionId: sub.id })).toEqual({ to: f.isolated.id, delivery: "steer" })
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Stop: the parser moved under you.", mode: "followUp" }])
+  expect(f.mail).toHaveLength(1)
+  /* A session standing in the Worker's workflow is addressable though another Worker delegated it. */
+  await f.invoke("message", { to: inNode.id, body: "The diff is on the branch.", delivery: "queue" }, asIso)
+  expect(f.mail.at(-1)).toEqual({ id: inNode.id, body: "The diff is on the branch." })
+  /* A resting recipient is revived before its mail. */
+  f.kit.rest(sub.id)
+  await f.invoke("message", { to: sub.id, body: "One more thing.", delivery: "queue" }, asIso)
+  expect(f.kit.get(sub.id).revives).toBe(1)
+  expect(f.mail.at(-1)).toEqual({ id: sub.id, body: "One more thing." })
+  /* A peer is a stranger; the refusal names who may be addressed and why. Itself is nobody's recipient. */
+  await expect(f.invoke("message", { to: f.shared.id, body: "Hi.", delivery: "queue" }, asIso)).rejects.toThrow(`"${f.shared.id}" is not one of the sessions you may address — your sub-Workers, your supervisor and the sessions standing in your workflow: ${sub.id} (your sub-Worker), ${inNode.id} (standing in your workflow).`)
+  await expect(f.invoke("message", { to: "iso", body: "Hi.", delivery: "queue" }, asIso)).rejects.toThrow("you are its sender")
+  await expect(f.invoke("message", { to: sub.id, body: "Hi.", delivery: "queue" }, { kind: "agent", sessionId: f.unrostered.id })).rejects.toThrow("none stand right now")
+  /* The user reaches any session on the board, and nobody off it. */
+  await f.invoke("message", { to: f.foreign.id, body: "From Brian.", delivery: "steer" })
+  expect(f.kit.get(f.foreign.id).prompts).toEqual([{ message: "From Brian.", mode: "followUp" }])
+  await expect(f.invoke("message", { to: "sess-nowhere", body: "Hi.", delivery: "queue" })).rejects.toThrow('No session "sess-nowhere" is on this board.')
 })
 
 test("a workflow verb redraws the region the moment it answers, so the record is on the page before the next tick; the source verbs answer bare", async () => {

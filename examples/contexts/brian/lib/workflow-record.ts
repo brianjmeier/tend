@@ -50,6 +50,8 @@ export type Artefact = { readonly name: string; readonly kind: ArtefactKind; rea
  *  session already standing there (`send`). */
 export type EdgeVia = "move" | "spawn" | "send";
 export type HandoffInject = "prompt" | "mail" | "workspace";
+/** How a handoff reached a session: where it was injected, `steer` when `hand` steered it in, `late` when it was mailed to a session that had left. */
+export type HandoffHow = HandoffInject | "steer" | "late";
 export type EdgeHandoff = { readonly name: string; readonly inject: HandoffInject; readonly path?: string };
 
 /** An artefact that actually flowed along an edge. */
@@ -62,7 +64,7 @@ export type Handoff = {
 	readonly at: string;
 	readonly body?: string;
 	readonly paths?: readonly string[];
-	readonly deliveredTo?: { readonly session: string; readonly at: string; readonly how: HandoffInject | "late" };
+	readonly deliveredTo?: { readonly session: string; readonly at: string; readonly how: HandoffHow };
 };
 
 /** A shape Workers added for the workflow, or Brian's word that it stays gone. */

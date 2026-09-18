@@ -63,7 +63,7 @@ script wearing boxes. One prompt is no workflow.
 5. **Move, spawn, send.** \`enter { node }\` moves you in and answers the node's
    prompt, model and thinking in its result — act on that, do not wait for
    mail. Your \`tend\` catalogue is now the node's: \`next { node, handoff? }\`,
-   \`leave { outcome?, handoff? }\`, \`hand { to, handoff }\`, \`report { summary }\`,
+   \`leave { outcome?, handoff? }\`, \`hand { to, handoff, delivery }\`, \`report { summary }\`,
    plus \`delegate\`. Workers' verbs are out of reach until you leave;
    \`promote\` is called from Workers, after leaving. \`enter { node, session }\`
    moves a background sub-worker; \`delegate { …, node, handoff? }\` spawns one
@@ -76,13 +76,22 @@ script wearing boxes. One prompt is no workflow.
    handoff needs one — \`handoff: { name, text }\` for a text, \`{ name, paths }\`
    (absolute) for files — and is refused without it; an edge that declares
    none takes none. A text is at most 8 000 characters, files at most 32
-   paths and 1 MiB. \`hand\` mails every occupant of the target and is refused
-   when nobody stands there: enter one or delegate into it first, or redefine
-   the edge as \`spawn\`. \`report\` tells the Worker one sentence; \`hand\` gives
-   a sibling's occupant the artefact the edge declared. Never \`report\` an
-   artefact. A stay that leaves without handing over what its edge declares
-   shows on the panel as \`declared · not handed over\`.
-7. **Say what happened.** One sentence per traversal. The board shows the
+   paths and 1 MiB. \`hand\` reaches every occupant of the target and is
+   refused when nobody stands there: enter one or delegate into it first, or
+   redefine the edge as \`spawn\`. \`report\` tells the Worker one sentence, as
+   mail; \`hand\` gives a sibling's occupant the artefact the edge declared.
+   Never \`report\` an artefact. A stay that leaves without handing over what
+   its edge declares shows on the panel as \`declared · not handed over\`.
+7. **Choose the delivery, every time.** \`hand\` takes \`delivery\` and has no
+   default — the same choice Workers' \`message { to, body, delivery }\` asks
+   of you when you speak to a sub-worker or your supervisor from home.
+   \`"queue"\` lands as mail the recipient reads at its next turn boundary
+   (a resting one is woken): reports, answers, findings, anything that can
+   wait for a natural pause. \`"steer"\` enters its running conversation now
+   as a follow-up prompt and redirects the current turn: only to stop or
+   redirect work in flight. Never reach a session with \`sessions.send\` or
+   \`sessions.prompt\` yourself; the verbs carry the choice.
+8. **Say what happened.** One sentence per traversal. The board shows the
    rest: an arrow you drew and took turns green; a move you did not draw is
    drawn for you, labelled \`went\` or \`spawned\`; a \`spawn\` or \`send\` arrow
    Brian left bare wears its via; a node with an outcome turns green, a

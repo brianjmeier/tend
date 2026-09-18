@@ -727,6 +727,15 @@ test("the ledger from the inbox: a traversed line's handoff is linked as the kit
 		{ id: "hd-2", edge: { from: "build", to: "review" }, name: "diff", kind: "text", producedBy: OWNER, at: "2026-09-17T10:06:00.000Z", body: "--- a", deliveredTo: { session: SUB, at: "2026-09-17T10:06:00.000Z", how: "mail" } },
 		{ id: "hd-2-2", edge: { from: "build", to: "review" }, name: "diff", kind: "text", producedBy: OWNER, at: "2026-09-17T10:06:00.000Z", body: "--- a", deliveredTo: { session: "sess-gone", at: "2026-09-17T10:06:00.000Z", how: "late" } },
 	]);
+	/* A steered hand: the ledger says steer for the occupant, late for one who had left; a line with no delivery — an older kit's — read as mail above. */
+	const steered = store.write({ id: "hd-2s", edge: { from: "build", to: "review" }, artefact: { name: "diff", kind: "text", description: "The patch." }, inject: "mail", producedBy: OWNER, at: "2026-09-17T10:06:30.000Z", given: { name: "diff", text: "--- b" }, deliveredTo: { session: SUB, at: "2026-09-17T10:06:30.000Z", how: "steer" } });
+	line("handed", { owner: OWNER, from: "build", to: "review", session: OWNER, handoff: steered.id, recipients: [SUB, "sess-gone"], delivery: "steer", at: "2026-09-17T10:06:30.000Z" }, "line-2s");
+	await f.actions.settleInbox(f.tend, f.inbox);
+	record = (await f.records.read(OWNER))!;
+	expect(record.handoffs!.slice(3).map((handoff) => handoff.deliveredTo)).toEqual([
+		{ session: SUB, at: "2026-09-17T10:06:30.000Z", how: "steer" },
+		{ session: "sess-gone", at: "2026-09-17T10:06:30.000Z", how: "late" },
+	]);
 
 	/* The reviewer left before the mail was sent: late. The owner leaves build having handed over: nothing unhanded; the reviewer leaves review, whose edges declare nothing. */
 	line("left", { owner: OWNER, node: "review", session: SUB, at: "2026-09-17T10:05:30.000Z", outcome: "done" }, "line-3");
