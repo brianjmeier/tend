@@ -10,7 +10,7 @@ import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../me
 import { flatten, pageOf, PLATES } from "../page"
 import { withParents } from "../store"
 import { inboxOf as inboxRowsOf, rowOf, type Press, type Row } from "../view"
-import { DEV, headOf, loginOf, ME, NOW, type InboxSeen, type Plate, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
+import { DEV, headOf, loginOf, ME, myVerdictStateOf, NOW, type InboxSeen, type Plate, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
 const HOUR_MS = 3_600_000
@@ -55,7 +55,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     approvalsShort: pull.isApprovalShort ? 1 : 0,
     lastCommitBy: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev),
     myLastReviewAt: pull.myReviewAt ?? null,
-    myLastVerdictAt: pull.myVerdictAt ?? null,
+    myLastVerdict: pull.myVerdictAt === undefined ? null : { head: pull.myVerdictAt, state: myVerdictStateOf(pull) },
     isApproved: pull.isApproved ?? false,
     isAutoMergeOn: pull.isAutoMergeOn ?? false,
     isQueued: pull.isQueued ?? false,

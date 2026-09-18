@@ -13,7 +13,7 @@ import { GitHubRateLimited, makeStore } from "../store"
 import { inboxOf } from "../view"
 import { BASE_HEAD, seenRows } from "./board"
 import type { LedgerRecord } from "../lib/ledger"
-import { DEV, headOf, loginOf, NOW, type Happened, type InboxSeen, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
+import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type InboxSeen, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
 const MINUTE_MS = 60_000
@@ -53,7 +53,7 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
     reviewRequests: { nodes: (pull.requestedReviewers ?? []).map((login) => ({ requestedReviewer: { login: loginOf(login, dev) } })) },
     commits: { nodes: [{ commit: { committedDate: iso(committedAt), statusCheckRollup: ci === "unknown" ? null : { state: ROLLUP[ci] }, author: { user: { login: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev) } } } }] },
     myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }] },
-    myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt } }] },
+    myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt }, state: myVerdictStateOf(pull) }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
     latestReviews: { nodes: [
       ...changeRequestsOf(pull.changesRequestedBy, head, dev),

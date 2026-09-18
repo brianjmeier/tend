@@ -150,7 +150,7 @@ const isLeftToYou: Holds    = (pr, me) => isMine.holds(pr, me) && doesOweFix.hol
 const canLand: Holds        = (pr, me) => isMine.holds(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
 const isTheirsToReview: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.holds(pr, me) && isNotReviewedAtHead.holds(pr, me)
 const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isAsked(pr, me)
-const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && (pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr, me))
+const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && (pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
 const isApprovedWithoutMe: Holds = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && pr.gh.isApproved
 const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isNotAdr.holds(pr, me) && isCiGreenToReview.holds(pr, me) && isReviewWanted.holds(pr, me)
 const isAnotherAgentsToVolunteerFor: Holds = (pr, me) => canVolunteer(pr, me) && isClaimedByAnother(pr, me)
@@ -165,7 +165,7 @@ const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.p
 // A row that says a review happened says its verdict too (Brian, 2026-09-18): a capitalized state word where it stands as a state — `Reviewed · Approved`, `Review ready · Changes requested` — and lowercase inside a sentence — `you approved at abc1234`, `requested changes at this head`.
 const VERDICT_HEADLINE: Readonly<Record<Verdict, string>> = { APPROVE: "Approved", REQUEST_CHANGES: "Changes requested" }
 const VERDICT_REASON: Readonly<Record<MyReview["state"], string>> = { APPROVED: "approved", CHANGES_REQUESTED: "requested changes", COMMENTED: "commented" }
-const isVerdict = (verdict: string | undefined): verdict is Verdict => verdict !== undefined && verdict in VERDICT_HEADLINE
+const isVerdict = (verdict: string | undefined): verdict is Verdict => verdict === "APPROVE" || verdict === "REQUEST_CHANGES"
 /** The verdict's state word; none for a landing from before verdicts were kept. */
 const verdictHeadlineOf = (verdict: string | undefined): string[] => (isVerdict(verdict) ? [VERDICT_HEADLINE[verdict]] : [])
 const draftVerdictOf = (pr: PullRequest): string[] => (pr.memory.draft === null ? [] : verdictHeadlineOf(pr.memory.draft.verdict))
@@ -181,18 +181,18 @@ const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory,
 const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
 const hasReviewLanded: Holds = (pr, me) => !isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
 // A verdict given at an older head does not reach this one: my review here was a comment.
-const reviewedAtHeadReason = (pr: PullRequest, me: string) => {
-  const review = myLastReviewOf(pr.gh, me)
+const reviewedAtHeadReason = (pr: PullRequest) => {
+  const review = myLastReviewOf(pr.gh)
   if (review === null || pr.gh.myLastReviewAt !== pr.gh.head) return isNotReviewedAtHead.reason
   const state = review.head === pr.gh.head ? review.state : "COMMENTED"
   return `${VERDICT_REASON[state]} at this head`
 }
 const reviewSkipReason = (pr: PullRequest, me: string) => {
   const refusal = leadingRefusal(reviewLane.rules, pr, me)
-  return refusal.name === isNotReviewedAtHead.name ? reviewedAtHeadReason(pr, me) : refusal.reason
+  return refusal.name === isNotReviewedAtHead.name ? reviewedAtHeadReason(pr) : refusal.reason
 }
-const rereviewHeadline = (pr: PullRequest, me: string) => {
-  const review = myLastReviewOf(pr.gh, me)
+const rereviewHeadline = (pr: PullRequest) => {
+  const review = myLastReviewOf(pr.gh)
   if (review === null) return "re-review due · head moved"
   return `re-review due · you ${VERDICT_REASON[review.state]} at ${short(review.head)} · head moved`
 }

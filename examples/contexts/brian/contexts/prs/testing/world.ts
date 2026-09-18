@@ -52,6 +52,8 @@ export type Pull = {
 	myReviewAt?: string;
 	/** The head of Brian's last approval or change request; a review that only commented is no verdict. */
 	myVerdictAt?: string;
+	/** Which verdict it was — a change request where his stands in `changesRequestedBy` / `changesRequestedAtOlderHeadBy`, else an approval, unless said otherwise. */
+	myVerdict?: "APPROVED" | "CHANGES_REQUESTED";
 	/** An agent's claim comment on the review: whose, how old, whether it was closed — by a close comment, or by its review landing at that head after the claim (a review from before it closes nothing) — whether it was for an older head. */
 	reviewClaim?: { by: string; agent?: string; hoursAgo?: number; isClosed?: boolean; closedBy?: string; atOlderHead?: boolean; isReviewed?: boolean; wasReviewedBeforeClaim?: boolean };
 	/** A comment asking Brian to look again: by the author, `@brian re-review`, after his last review — unless said otherwise. */
@@ -130,6 +132,8 @@ export const DEV = "brian";
 
 export const headOf = (number: number): string => `${number}deadbeef`.padEnd(40, "0");
 export const loginOf = (name: string, dev: string): string => (name === ME ? dev : name);
+const hasMyChangeRequest = (pull: WorldPull): boolean => [...(pull.changesRequestedBy ?? []), ...(pull.changesRequestedAtOlderHeadBy ?? [])].includes(ME);
+export const myVerdictStateOf = (pull: WorldPull): NonNullable<WorldPull["myVerdict"]> => pull.myVerdict ?? (hasMyChangeRequest(pull) ? "CHANGES_REQUESTED" : "APPROVED");
 
 /** A row as Brian sees it. */
 export type Seen = {

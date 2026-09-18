@@ -24,8 +24,8 @@ export type GitHubFacts = {
   approvalsShort: number
   lastCommitBy: string
   myLastReviewAt: Head | null
-  /** The head of Brian's last approval or change request — a reply in a thread is a review too, but not a verdict. */
-  myLastVerdictAt: Head | null
+  /** Brian's last approval or change request, at the head he gave it — a reply in a thread is a review too, but not a verdict. */
+  myLastVerdict: MyVerdict | null
   isApproved: boolean
   isAutoMergeOn: boolean
   isQueued: boolean
@@ -40,18 +40,14 @@ export type GitHubFacts = {
 
 export type Who = { me: string; reviewBot: string; now: number }
 
-/** My last review as GitHub tells it, the verdict outranking a comment past it: a change request while mine stands, else my approval at the head I gave it, else a comment at its head. Null where I never reviewed. */
-export type MyReview = { head: Head; state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" }
-export const hasMyChangeRequestStanding = (gh: GitHubFacts, me: string) => gh.changesRequestedAtHeadBy.includes(me) || gh.changesRequestedAtOlderHeadBy.includes(me)
-const stateOfMyLastReview = (gh: GitHubFacts, me: string): MyReview["state"] => {
-  if (hasMyChangeRequestStanding(gh, me)) return "CHANGES_REQUESTED"
-  if (gh.myLastVerdictAt !== null) return "APPROVED"
-  return "COMMENTED"
-}
-export const myLastReviewOf = (gh: GitHubFacts, me: string): MyReview | null => {
+export type VerdictState = "APPROVED" | "CHANGES_REQUESTED"
+export type MyVerdict = { head: Head; state: VerdictState }
+/** My last review as GitHub tells it, the verdict outranking a comment past it: my last approval or change request at the head I gave it, else a comment at its head. Null where I never reviewed. */
+export type MyReview = { head: Head; state: VerdictState | "COMMENTED" }
+export const myLastReviewOf = (gh: GitHubFacts): MyReview | null => {
   if (gh.myLastReviewAt === null) return null
-  const head = gh.myLastVerdictAt === null ? gh.myLastReviewAt : gh.myLastVerdictAt
-  return { head, state: stateOfMyLastReview(gh, me) }
+  if (gh.myLastVerdict === null) return { head: gh.myLastReviewAt, state: "COMMENTED" }
+  return gh.myLastVerdict
 }
 
 // GitHub prices the read by the counts asked for, not the rows that come back, and the price is linear: two pages of 25 cost what one of 50 does (~105 points of the hour's 5000; measured 2026-09-14, 44 open PRs) — but each answers in half the time, under GitHub's ten-second wall that a page of 50 grazed. The threads are nearly the whole price and every gate reads them, so they stay whole.
@@ -72,7 +68,7 @@ export const PULLS_QUERY = `
           reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
           commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } author { user { login } } } } }
           myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } submittedAt } }
-          myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } } }
+          myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } state } }
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
           latestReviews(first: 20) { nodes { author { login } state commit { oid } submittedAt } }
           comments(last: 10) { nodes { author { login } body createdAt } }
@@ -97,7 +93,7 @@ export type PullNode = {
   reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] }
   commits: { nodes: { commit: { committedDate: string; statusCheckRollup: { state: RollupState } | null; author: { user: { login: string } | null } } }[] }
   myReviews: { nodes: { commit: { oid: string } | null; submittedAt: string | null }[] }
-  myVerdicts: { nodes: { commit: { oid: string } | null }[] }
+  myVerdicts: { nodes: { commit: { oid: string } | null; state: VerdictState }[] }
   botReviews: { nodes: { commit: { oid: string } | null }[] }
   latestReviews: { nodes: { author: { login: string } | null; state: ReviewState; commit: { oid: string } | null; submittedAt: string | null }[] }
   comments: { nodes: { author: { login: string }; body: string; createdAt: string }[] }
@@ -135,7 +131,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     requestedReviewers: node.reviewRequests.nodes.flatMap((request) => loginOf(request.requestedReviewer)),
     lastCommitBy: commit?.author.user?.login ?? "",
     myLastReviewAt: node.myReviews.nodes[0]?.commit?.oid ?? null,
-    myLastVerdictAt: node.myVerdicts.nodes[0]?.commit?.oid ?? null,
+    myLastVerdict: myVerdictOf(node.myVerdicts.nodes[0]),
     isApproved: node.reviewDecision === "APPROVED",
     isAutoMergeOn: node.autoMergeRequest !== null,
     isQueued: node.mergeQueueEntry !== null,
@@ -194,6 +190,8 @@ const severityOf = (body: string): Severity => {
 }
 
 const loginOf = (reviewer: { login?: string } | null): string[] => (reviewer?.login ? [reviewer.login] : [])
+type VerdictNode = PullNode["myVerdicts"]["nodes"][number]
+const myVerdictOf = (node: VerdictNode | undefined): MyVerdict | null => (node === undefined || node.commit === null ? null : { head: node.commit.oid, state: node.state })
 
 const dequeuedReasonOf = (event: QueueEvent | undefined, entry: unknown, committedAt: string | undefined): string | null => {
   if (event?.__typename !== "RemovedFromMergeQueueEvent" || entry !== null || committedAt === undefined) return null
@@ -204,7 +202,7 @@ const dequeuedReasonOf = (event: QueueEvent | undefined, entry: unknown, committ
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? { ...NO_FACTS }), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdictAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false }
 
 // A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
 // signal, not the author's, so "unresolved" alone never means "not handled".

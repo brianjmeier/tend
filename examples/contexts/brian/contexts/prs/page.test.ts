@@ -93,6 +93,13 @@ describe("others' PRs file by what Brian owes them", () => {
 		expect(stillThere).toMatchObject({ plate: "later", later: "with-author", headline: "requested changes at this head", press: null });
 	});
 
+	test("a change request followed by a plain comment is still the change request — GitHub's latest review per user says COMMENTED, the verdict says what he asked: at this head it waits with the author, and once the author pushes it is a re-review due", () => {
+		const answeredAfterAsking = seenPr(world({ number: 3512, myReviewAt: "c".repeat(40), myVerdictAt: "c".repeat(40), myVerdict: "CHANGES_REQUESTED", head: "c".repeat(40) }), 3512);
+		expect(answeredAfterAsking).toMatchObject({ plate: "later", headline: "requested changes at this head" });
+		const pushedPast = seenPr(world({ number: 3513, myReviewAt: OLDER, myVerdictAt: OLDER, myVerdict: "CHANGES_REQUESTED", head: "c".repeat(40) }), 3513);
+		expect(pushedPast).toMatchObject({ plate: "needsYou", press: "Review", headline: "re-review due · you requested changes at aaaaaaa · head moved" });
+	});
+
 	test("a PR Brian reviewed at this very head asks nothing more of him, the row saying his verdict: a comment, an approval; a head the reviewer found nothing to post at keeps the rule's reason", () => {
 		const reviewed = seenPr(world({ number: 3500, myReviewAt: "c".repeat(40), head: "c".repeat(40), isApprovalShort: true }), 3500);
 		expect(reviewed).toMatchObject({ plate: "later", headline: "commented at this head" });
