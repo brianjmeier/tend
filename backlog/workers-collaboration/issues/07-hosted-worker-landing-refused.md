@@ -70,3 +70,17 @@ origin's `authorizeOrigin` credential map; the capture identity re-check.
 ## Comments
 
 2026-09-17 — Filed from the WC-05 live run.
+
+2026-09-18 — A lead from the owner's `daemon.log` (Mac, alpha.38): the source
+publication relay's `register-owner` call to dev-brian fails in bursts —
+`machine brian_theoai_ai@dev-brian request to /v1/source-publications/register-owner
+failed: Was there a typo in the url or port?` (77 lines between 09-17 08:57Z
+and 09-18 03:01Z, each burst ending in "the source publication relay recovered
+after N failed pass(es)"), and once `Remote context ownership is busy;
+publication recovery will retry`. The hosting daemon's authority admits a
+publication only for a registered owner; if the Worker's `landReplacement`
+arrives between a failed registration and the recovery, `refused()` with no
+reason is what the authority answers. Check the timestamps of the WC-05
+refusal against these bursts, and have the authority log which check refused
+— owner unregistered, machine unknown, digest mismatch — before anything else.
+

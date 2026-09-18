@@ -1,0 +1,94 @@
+# WC-08 — Every in-place context change carries a commit message and leaves a git-styled record
+
+ID: WC-08
+Status: ready-for-agent
+Type: feature
+Priority: unprioritized
+Created: 2026-09-18
+Blocked by: none
+Spec: [Workers collaboration](../spec.md)
+Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+
+## Problem
+
+A context is replaced in place (`contexts.load` with `operation.kind:
+"replace"`, ADR 2026-09-16) and the daemon keeps only what the operation
+needed: a request id, two digests, an activation. The Worker's one-sentence
+`summary` lives in the ask Brian answered, and answered asks leave the Workers
+board. What the change was, who made it and why is therefore reconstructed
+after the fact — from a Worker's transcript, from `git diff` on the owner's
+checkout, from memory. The first two live runs (WC-05 on 2026-09-17; the PRs
+review-retry safeguard on 2026-09-18) both needed that reconstruction, and the
+review procedure written for them (`tend-replacement-review`, ai-sharing
+`brian-setup/tend/scripts/replacements.ts`) spends most of its steps recovering
+intent the agent had in hand when it pressed.
+
+Brian, 2026-09-18: "every time a context is changed in place, we should have a
+record of the change git styled, and we should demand a commit message from the
+agent that uses the tool."
+
+## Outcome
+
+1. **A commit message is demanded from the agent.** `replaceContext` takes a
+   `message` — a subject line (imperative, ≤ 72 characters) and a body that
+   says what changed and why — in place of the bare `summary`. The daemon's
+   `ContextLoadInput` carries it as `change: { subject, body, author }` and a
+   `replace` without a subject is refused with the reason. The ask Brian
+   presses shows the subject; the body is one click away.
+2. **The daemon keeps a git-styled log per context.** Every in-place change —
+   an agent's `landReplacement`, a user's Reload, a `host.reload` — appends one
+   entry: when, `from → to` digest, the files added/changed/removed (from the
+   two manifests), who (`{ kind: "session", id, machine }` or `{ kind: "user" }`),
+   subject and body (a user's reload records `Reloaded from disk` and the file
+   delta; no message is demanded from a person). `contexts.history { contextId }`
+   answers it newest first; the app shows it under the context's menu as
+   *History*, one row per change like `git log --stat`.
+3. **The record is the review's input.** `contexts.source` answers the latest
+   entry beside the digest, so a Worker drafting sees what last changed;
+   `tend-replacement-review` takes its commit subject and body from the entry
+   verbatim and adds a reviewer trailer, so the ai-sharing history and the
+   daemon's history say the same thing about the same change.
+
+## Shape
+
+- `packages/tend/src/index.ts`: `ContextLoadInput.change`, `ContextChange`
+  (the log entry), `contexts.history`; `ContextLoadReceipt` returns the entry
+  it wrote.
+- Daemon: the change log is a durable per-context file beside the ownership
+  ledger (`context-changes/<contextId>.jsonl`, bounded — keep the last N and
+  the first), written inside the same commit as the activation so a log entry
+  never names a generation that did not activate. A hosting daemon receives
+  the entry with `host.sync` so `contexts.history` answers on a devbox too.
+- Userland (`lib/context-replacement.ts`): `replaceContextInput.message`
+  replaces `summary`; `StagedReplacement` records it; the skill
+  `brian-worker-tend-changes` tells the Worker to write it as it would a
+  commit message — subject in the imperative, body with the why and what it
+  tested. The Workers board shows the subject on the ask row.
+- App: a *History* entry in the context menu; rows `date · author · subject ·
+  +a ~c −r`; a row opens the body and the file list.
+
+## Acceptance criteria
+
+- [ ] `replaceContext` without a message, or with an empty subject, is refused
+  with the reason; a valid one shows the subject in Brian's ask.
+- [ ] After a landing, `contexts.history { contextId }` answers an entry with
+  the session, machine, digests, file delta, subject and body; after a Reload
+  from the app it answers an entry authored by the user with the file delta.
+- [ ] The entry is visible in the app under the context's History.
+- [ ] `tend-replacement-review` commits with the entry's subject and body; the
+  ai-sharing commit and the daemon's entry name the same digests.
+- [ ] A hosting daemon answers the same history for a context it hosts.
+
+## Open questions
+
+- Whether a `create` also demands a message (a Worker cannot create a context
+  today; the user's create could record `Created from <directory>`).
+- Whether the owner, when its contexts root is a checkout, should commit the
+  change itself with that message — the ADR keeps the commit outside the
+  daemon; this ticket keeps that and makes the review's commit mechanical.
+
+## Comments
+
+2026-09-18 — Opened from Brian's ask after the second live replacement. The
+review procedure and the `replacements.ts` reader exist and work without this;
+they are what the record makes unnecessary.
