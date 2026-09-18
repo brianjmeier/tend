@@ -24,7 +24,7 @@ import { loopFailureBackoff } from "../runtime/backoff-schedules"
 import { openSourcePublicationAuthority } from "./remote-source-publication-authority"
 export { openSourcePublicationAuthority } from "./remote-source-publication-authority"
 
-const refused = (): never => { throw new Error("The source publication authority was refused.") }
+const refused = (check: string): never => { throw new Error(`The source publication authority was refused: ${check}.`) }
 
 /** Pulls only over already managed channels; the canonical journal owns every publication. */
 export const createSourcePublicationRelay = (options: {
@@ -71,16 +71,16 @@ export const createSourcePublicationRelay = (options: {
           connectedClients.set(peerMachineId, client)
           const rpc = (method: string, input: Record<string, unknown>, maximumResponseBytes = 128 * 1024) => client.rpc(`source-publications.${method}`, input,
             { signal: abort.signal, publicationCredential: owner.credential, maximumResponseBytes })
-          if (client.registerPublicationOwner === undefined) return refused()
+          if (client.registerPublicationOwner === undefined) return refused(`the channel to ${peerMachineId} cannot register a publication owner`)
           const registered = decodePublicationOwnerRegistrationAck(await client.registerPublicationOwner({ version: 1, ownerId: owner.ownerId, machineId: peerMachineId, credential: owner.credential }, { signal: abort.signal }))
-          if (registered.ownerId !== owner.ownerId || registered.machineId !== peerMachineId) return refused()
+          if (registered.ownerId !== owner.ownerId || registered.machineId !== peerMachineId) return refused(`${peerMachineId} acknowledged another owner or machine`)
           const reconcile = async () => {
-            if (!options.machines.withPublicationAuthorityGate || !options.loads.withPublicationAuthorityGate) return refused()
+            if (!options.machines.withPublicationAuthorityGate || !options.loads.withPublicationAuthorityGate) return refused("the authority gate is not wired on both sides")
             if (!options.authority.peerMachineIds().includes(peerMachineId) && options.authority.pending()?.machineId !== peerMachineId) return
             const remoteReferences = await rpc("references", {})
             if (!remoteReferences || typeof remoteReferences !== "object" || Array.isArray(remoteReferences) ||
-                Object.keys(remoteReferences).sort().join(",") !== "digest,version" || (remoteReferences as { version?: unknown }).version !== 1) return refused()
-            if (!options.machines.publicationAuthorityReferenceDigest || !options.loads.publicationAuthorityReferenceDigest) return refused()
+                Object.keys(remoteReferences).sort().join(",") !== "digest,version" || (remoteReferences as { version?: unknown }).version !== 1) return refused(`the references reply from ${peerMachineId} has an unexpected shape`)
+            if (!options.machines.publicationAuthorityReferenceDigest || !options.loads.publicationAuthorityReferenceDigest) return refused("the reference digests are not wired on both sides")
             const machineReferences = options.machines.publicationAuthorityReferenceDigest(peerMachineId)
             const loadReferences = options.loads.publicationAuthorityReferenceDigest()
             const remoteReferenceDigest = publicationDigest((remoteReferences as { digest?: unknown }).digest)
@@ -102,23 +102,23 @@ export const createSourcePublicationRelay = (options: {
           // transaction commits, so replay it before reading or verifying work.
           await reconcile()
           const list = await rpc("list", {})
-          if (!Array.isArray(list) || list.length > publicationLimits.records) return refused()
+          if (!Array.isArray(list) || list.length > publicationLimits.records) return refused(`the publication list from ${peerMachineId} is not a bounded array`)
           const seen = new Set<string>()
           for (const item of list) {
             if (!scope.accepting) break
             if (!item || typeof item !== "object" || Array.isArray(item) ||
-                Object.keys(item).sort().join(",") !== "inputDigest,key,requestId,sourceDigest,status") return refused()
+                Object.keys(item).sort().join(",") !== "inputDigest,key,requestId,sourceDigest,status") return refused(`a publication listing from ${peerMachineId} has an unexpected shape`)
             const key = publicationDigest(item.key)
             publicationDigest(item.inputDigest); publicationDigest(item.sourceDigest)
-            if (seen.has(key) || (item.status !== "pending" && item.status !== "settled")) return refused()
+            if (seen.has(key) || (item.status !== "pending" && item.status !== "settled")) return refused(`a publication listing from ${peerMachineId} repeats a key or names an unknown status`)
             seen.add(key)
             if (item.status === "settled") continue
             const raw = await rpc("read", { key }, publicationLimits.requestBytes)
-            if (!raw || typeof raw !== "object" || Array.isArray(raw)) return refused()
+            if (!raw || typeof raw !== "object" || Array.isArray(raw)) return refused(`the publication read from ${peerMachineId} is not an object`)
             const payload = raw as Record<string, unknown>, request = options.authority.verify(peerMachineId, payload.request)
-            if (request.key !== key || request.inputDigest !== item.inputDigest || request.sourceDigest !== item.sourceDigest || request.input.requestId !== item.requestId) return refused()
+            if (request.key !== key || request.inputDigest !== item.inputDigest || request.sourceDigest !== item.sourceDigest || request.input.requestId !== item.requestId) return refused(`the publication read from ${peerMachineId} disagrees with its listing`)
             if (payload.settlement !== undefined) { decodePublicationSettlement(payload.settlement, request); continue }
-            if (Object.keys(payload).sort().join(",") !== "capture,request") return refused()
+            if (Object.keys(payload).sort().join(",") !== "capture,request") return refused(`the publication read from ${peerMachineId} has an unexpected shape`)
             const capture = validatePublicationCapture(request, payload.capture)
             if (!scope.accepting) break
             let outcome: import("./remote-source-publication-protocol").PublicationOutcome
@@ -130,7 +130,7 @@ export const createSourcePublicationRelay = (options: {
             const settlement = decodePublicationSettlement({ version: 1, key, inputDigest: request.inputDigest, outcome }, request)
             if (!scope.accepting) break
             const answer = decodePublicationSettlement(await rpc("settle", { key, settlement }), request)
-            if (publicationHash(answer) !== publicationHash(settlement)) return refused()
+            if (publicationHash(answer) !== publicationHash(settlement)) return refused(`${peerMachineId} settled a different outcome than the one sent`)
           }
           if (list.some(item => item && typeof item === "object" && (item as { status?: unknown }).status === "pending")) reconciliationTriggers.delete(peerMachineId)
           await reconcile()
@@ -199,17 +199,26 @@ export const createSourcePublicationRelay = (options: {
 }
 
 
-export const openSourcePublicationOrigin = async (options: { runtime: DaemonRuntime; stateDirectory: string; machineId: string; authority: Awaited<ReturnType<typeof openSourcePublicationAuthority>> }) => {
-  if (options.machineId === "local") return refused()
+/** Where a hosted context learns which generation the owner issued for it. */
+export type PublishedGenerationResolver = (contextId: string) => Promise<string | undefined>
+type PublicationDispatchMethod = "list" | "read" | "settle" | "references" | "reconcile-authority"
+
+export const openSourcePublicationOrigin = async (options: { runtime: DaemonRuntime; stateDirectory: string; machineId: string; authority: Awaited<ReturnType<typeof openSourcePublicationAuthority>>
+  /** Where a refusal at this boundary is spoken; the daemon log. */
+  report?: (message: string, error: unknown) => void }) => {
+  if (options.machineId === "local") return refused("the configuration owner is no publication origin")
   const filesystem = openContextSourceFilesystem()
+  const report = reporterOf(options.report)
   const credentials = new WeakMap<object, { grant: PublicationProvision["grant"]; lease: Pick<MutationLease, "assertLive"> }>()
   let authorityGate: undefined | (<T>(run: (references: readonly { contextId: string; generation: string }[]) => Promise<T>) => Promise<T>)
+  let publishedGeneration: PublishedGenerationResolver | undefined
+  let spokenDispatchFailure: string | undefined
   let stopped = false
   options.runtime.own(() => { stopped = true; filesystem.close() })
   const custody = await openContextSourcePublications({ runtime: options.runtime, directory: join(options.stateDirectory, "source-publications"),
     authorizeOrigin: async credential => {
       const origin = credential && typeof credential === "object" ? credentials.get(credential) : undefined
-      return origin ?? refused()
+      return origin ?? refused("the origin credential is not one this daemon issued")
     },
     authorizeOwner: options.authority.authorizeOwner,
     capture: async (_grant, input) => {
@@ -217,53 +226,84 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
       try {
         const identity = filesystem.identity(directory), captured = captureContextSource(filesystem, directory, input.source.expectedManifest)
         const standing = filesystem.openRoot(input.source.directory)
-        try { if (publicationHash(filesystem.identity(standing)) !== publicationHash(identity)) return refused() }
+        try { if (publicationHash(filesystem.identity(standing)) !== publicationHash(identity)) return refused("the source directory changed identity during capture") }
         finally { standing.close() }
         return captured
       } finally { directory.close() }
     },
   })
+  /* A grant binds (owner, peer machine, context, generation) where the
+     generation is the owner's fingerprint of the tree it shipped — the one the
+     host manifest carries. The hosting's own version fingerprint hashes
+     physical paths (a symlinked lib resolves differently on each machine), so
+     it is never a grant's generation; WC-07 was the load asking under it. */
+  const admittedGeneration = async (contextId: string): Promise<string> => {
+    if (publishedGeneration === undefined) return refused(`no published generation resolver is wired for ${contextId}`)
+    const generation = await publishedGeneration(contextId)
+    if (generation === undefined) return refused(`no published generation for ${contextId}`)
+    return generation
+  }
+  const load = async (contextId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">): Promise<ContextLoadReceipt> => {
+    if (stopped) throw new ContextLoadPendingError("Source publication is shutting down; retry the same request ID.")
+    lease.assertLive()
+    const generation = await admittedGeneration(contextId)
+    const provision = options.authority.received(contextId, generation)
+    const input = decodeTendToolInput("contexts.load", raw)
+    const credential = {}; credentials.set(credential, { grant: provision.grant, lease })
+    try {
+      const request = await custody.admit(credential, input)
+      const answer = await custody.read(provision.credential, request.key)
+      if (!answer.settlement) throw new ContextLoadPendingError(`Context load ${request.input.requestId} is pending on its configuration owner. Retry the same request ID.`)
+      const result = answer.settlement.outcome
+      if (result.status === "rejected") throw new Error(`Context load ${request.input.requestId} was refused: ${result.message}`)
+      return result.receipt
+    } catch (error) {
+      if (error instanceof SourcePublicationPendingError) throw new ContextLoadPendingError(error.message)
+      throw error
+    } finally { credentials.delete(credential) }
+  }
+  const dispatch = async (method: PublicationDispatchMethod, credential: unknown, raw: unknown): Promise<unknown> => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return refused(`the ${method} input is not an object`)
+    if (method === "references" || method === "reconcile-authority") {
+      if (!authorityGate || (method === "reconcile-authority" && Object.keys(raw as object).length === 0)) return refused("the authority gate is not wired, or the reconciliation is empty")
+      if (method === "references" && Object.keys(raw as object).length !== 0) return refused("a references call carries input")
+      return custody.withPublicationAuthorityGate(credential, (authenticated, custodyReferences) => authorityGate!(async hostingReferences => {
+        const hostingGrantIds = options.authority.receivedGrantIdsForReferences(authenticated, credential, hostingReferences)
+        const custodyGrantIds = options.authority.receivedGrantIdsFor(authenticated, credential, custodyReferences)
+        if (method === "references") return { version: 1, digest: publicationHash([...new Set([...custodyGrantIds, ...hostingGrantIds])].sort()) }
+        const proof = await options.authority.prove(raw, [...new Set([...custodyGrantIds, ...hostingGrantIds])], authenticated, credential)
+        return publicationAuthorityProofReply(proof)
+      }))
+    }
+    const input = raw as Record<string, unknown>, keys = method === "list" ? [] : method === "read" ? ["key"] : ["key", "settlement"]
+    if (Object.keys(input).length !== keys.length || keys.some(key => !Object.hasOwn(input, key))) return refused(`the ${method} input has an unexpected shape`)
+    if (method === "list") return custody.list(credential)
+    const key = publicationDigest(input.key)
+    return method === "read" ? custody.read(credential, key) : custody.settle(credential, key, input.settlement)
+  }
+  const isPending = (error: unknown): boolean => error instanceof ContextLoadPendingError
+  const speakDispatchFailureWhenItsReasonChanges = (method: string, error: unknown) => {
+    const message = messageOf(error)
+    if (message === spokenDispatchFailure) return
+    spokenDispatchFailure = message
+    report(`[tend] a source-publications.${method} request from the configuration owner failed:`, error)
+  }
   return {
-    load: async (contextId: string, generation: string, raw: unknown, lease: Pick<MutationLease, "assertLive">): Promise<ContextLoadReceipt> => {
-      if (stopped) throw new ContextLoadPendingError("Source publication is shutting down; retry the same request ID.")
-      lease.assertLive()
-      const provision = options.authority.received(contextId, generation)
-      const input = decodeTendToolInput("contexts.load", raw)
-      const credential = {}; credentials.set(credential, { grant: provision.grant, lease })
-      try {
-        const request = await custody.admit(credential, input)
-        const answer = await custody.read(provision.credential, request.key)
-        if (!answer.settlement) throw new ContextLoadPendingError(`Context load ${request.input.requestId} is pending on its configuration owner. Retry the same request ID.`)
-        const result = answer.settlement.outcome
-        if (result.status === "rejected") throw new Error(`Context load ${request.input.requestId} was refused: ${result.message}`)
-        return result.receipt
-      } catch (error) {
-        if (error instanceof SourcePublicationPendingError) throw new ContextLoadPendingError(error.message)
+    load: (contextId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">): Promise<ContextLoadReceipt> =>
+      load(contextId, raw, lease).catch((error: unknown) => {
+        if (!isPending(error)) report(`[tend] a context load from the hosted context "${contextId}" was refused:`, error)
         throw error
-      } finally { credentials.delete(credential) }
-    },
+      }),
     wireAuthorityGate: (gate: typeof authorityGate) => {
       if (authorityGate || !gate) throw new Error("Publication authority reconciliation was already wired or is unavailable.")
       authorityGate = gate
     },
-    dispatch: async (method: "list" | "read" | "settle" | "references" | "reconcile-authority", credential: unknown, raw: unknown): Promise<unknown> => {
-      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return refused()
-      if (method === "references" || method === "reconcile-authority") {
-        if (!authorityGate || (method === "reconcile-authority" && Object.keys(raw as object).length === 0)) return refused()
-        if (method === "references" && Object.keys(raw as object).length !== 0) return refused()
-        return custody.withPublicationAuthorityGate(credential, (authenticated, custodyReferences) => authorityGate!(async hostingReferences => {
-          const hostingGrantIds = options.authority.receivedGrantIdsForReferences(authenticated, credential, hostingReferences)
-          const custodyGrantIds = options.authority.receivedGrantIdsFor(authenticated, credential, custodyReferences)
-          if (method === "references") return { version: 1, digest: publicationHash([...new Set([...custodyGrantIds, ...hostingGrantIds])].sort()) }
-          const proof = await options.authority.prove(raw, [...new Set([...custodyGrantIds, ...hostingGrantIds])], authenticated, credential)
-          return publicationAuthorityProofReply(proof)
-        }))
-      }
-      const input = raw as Record<string, unknown>, keys = method === "list" ? [] : method === "read" ? ["key"] : ["key", "settlement"]
-      if (Object.keys(input).length !== keys.length || keys.some(key => !Object.hasOwn(input, key))) return refused()
-      if (method === "list") return custody.list(credential)
-      const key = publicationDigest(input.key)
-      return method === "read" ? custody.read(credential, key) : custody.settle(credential, key, input.settlement)
+    wirePublishedGeneration: (resolve: PublishedGenerationResolver | undefined) => {
+      if (publishedGeneration || !resolve) throw new Error("The published generation resolver was already wired or is unavailable.")
+      publishedGeneration = resolve
     },
+    dispatch: (method: PublicationDispatchMethod, credential: unknown, raw: unknown): Promise<unknown> =>
+      dispatch(method, credential, raw).then(answer => { spokenDispatchFailure = undefined; return answer },
+        (error: unknown) => { speakDispatchFailureWhenItsReasonChanges(method, error); throw error }),
   }
 }
