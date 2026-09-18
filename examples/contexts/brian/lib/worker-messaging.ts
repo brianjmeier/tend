@@ -6,6 +6,7 @@
 // The person addresses any session on the board.
 import type { Caller } from "./caller";
 import { deliveryInput } from "./message-delivery";
+import { isLive } from "./monitor-runner";
 import type { RosterEntry } from "./worker-roster";
 
 export type Addressee = {
@@ -27,8 +28,7 @@ export type MessageInput = { readonly to: string; readonly body: string; readonl
 
 type Standing = RosterEntry & { sessionId: string };
 
-const isStanding = (entry: RosterEntry): entry is Standing =>
-	entry.sessionId !== undefined && entry.archived !== true && entry.departed !== true;
+const isStanding = (entry: RosterEntry): entry is Standing => entry.sessionId !== undefined && isLive(entry);
 
 const isSubWorkerOf = (entry: RosterEntry, caller: string): boolean => entry.role === "background" && entry.supervisor === caller;
 
@@ -53,14 +53,6 @@ const sessionNamed = (to: string, entries: readonly RosterEntry[]): string => {
 	return rostered === undefined ? to : rostered.sessionId;
 };
 
-/** A session the board does not show — one standing in a node — is taken as
- *  live: mail wakes it on its own, and a steer it cannot take is the daemon's
- *  refusal. */
-const isAliveOn = (sessions: readonly BoardSession[], sessionId: string): boolean => {
-	const onBoard = sessions.find((session) => session.id === sessionId);
-	return onBoard === undefined ? true : onBoard.alive;
-};
-
 export const recipientOf = (input: {
 	readonly to: string;
 	readonly caller: Caller;
@@ -69,9 +61,10 @@ export const recipientOf = (input: {
 	readonly sessions: readonly BoardSession[];
 }): Recipient => {
 	const sessionId = sessionNamed(input.to, input.entries);
+	const onBoard = input.sessions.find((session) => session.id === sessionId);
 	if (input.caller.kind === "user") {
-		if (!input.sessions.some((session) => session.id === sessionId)) throw new Error(`No session "${input.to}" is on this board.`);
-		return { sessionId, isAlive: isAliveOn(input.sessions, sessionId) };
+		if (onBoard === undefined) throw new Error(`No session "${input.to}" is on this board.`);
+		return { sessionId, isAlive: onBoard.alive };
 	}
 	if (sessionId === input.caller.sessionId) throw new Error("A message is for another session; you are its sender.");
 	const addressable = addressableOf(input.caller.sessionId, input.entries, input.standing);
@@ -80,5 +73,6 @@ export const recipientOf = (input: {
 		const standing = named === "" ? "; none stand right now" : `: ${named}`;
 		throw new Error(`"${input.to}" is not one of the sessions you may address — your sub-Workers, your supervisor and the sessions standing in the workflow you own${standing}.`);
 	}
-	return { sessionId, isAlive: isAliveOn(input.sessions, sessionId) };
+	/* A session the board does not show — one standing in a node — is taken as live: mail wakes it on its own, and a steer it cannot take is the daemon's refusal. */
+	return { sessionId, isAlive: onBoard === undefined ? true : onBoard.alive };
 };

@@ -24,6 +24,7 @@ import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
 import { replacementActions } from "./lib/context-replacement";
 import { workflowActions } from "./lib/workflow-actions";
+import { HANDOFF_TEXT_CHARS } from "./lib/workflow-handoff";
 import type { WorkflowRecord } from "./lib/workflow-record";
 import { messageInput, recipientOf, type MessageInput } from "./lib/worker-messaging";
 import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
@@ -208,9 +209,6 @@ const inspectInput = {
 		description: "Inspect every Worker in one tree.",
 	},
 } as const;
-
-/** A message is at most what a handoff text is; the rest goes in a file. */
-const MESSAGE_CHARS = 8000;
 
 const doneInput = {
 	summary: { type: "string", description: "What was done, in one sentence: what landed and where." },
@@ -679,10 +677,10 @@ export const createWorkersContext = (
 				input: messageInput,
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: MessageInput, ctx: ActionProps) => {
 					const delivery = deliveryOf(input.delivery);
-					const body = boundedProse(input.body, "message", MESSAGE_CHARS);
+					const body = boundedProse(input.body, "message", HANDOFF_TEXT_CHARS);
 					const caller = callerOf(ctx.caller);
-					const standing = caller.kind === "agent" ? await workflows.standingUnder(caller.sessionId) : [];
-					const recipient = recipientOf({ to: input.to, caller, entries: await roster.entries(), standing, sessions: ctx.sessions });
+					const [entries, standing] = await Promise.all([roster.entries(), caller.kind === "agent" ? workflows.standingUnder(caller.sessionId) : []]);
+					const recipient = recipientOf({ to: input.to, caller, entries, standing, sessions: ctx.sessions });
 					await deliverMessage(tend.sessions, { to: recipient.sessionId, body, delivery, isAlive: recipient.isAlive });
 					return { to: recipient.sessionId, delivery };
 				},
