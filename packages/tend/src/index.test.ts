@@ -33,11 +33,34 @@ const minimalConfig = () => ({
 
 test("the context-load catalogue validates the expected replacement identity", () => {
   const input = { requestId: "replace", source: { machine: "local", directory: "/authoring" }, destinationName: "destination",
-    operation: { kind: "replace", expectedContextId: "old-context", expectedSourceDigest: "a".repeat(64) } }
+    operation: { kind: "replace", expectedContextId: "old-context", expectedSourceDigest: "a".repeat(64) },
+    change: { subject: "Allow a self review before undrafting", body: "Why: the handoff undrafted too early.\nTested: bun test handoff.test.ts" } }
   expect(decodeTendToolInput("contexts.load", input)).toEqual(input)
   for (const expectedContextId of ["_invalid", "with space", "a".repeat(81)]) {
     expect(() => decodeTendToolInput("contexts.load", { ...input, operation: { ...input.operation, expectedContextId } })).toThrow("expectedContextId")
   }
+})
+
+test("a replace demands a commit subject of at most 72 characters; a create refuses a change message", () => {
+  const replace = { requestId: "replace", source: { machine: "local", directory: "/authoring" }, destinationName: "destination",
+    operation: { kind: "replace", expectedContextId: "old-context", expectedSourceDigest: "a".repeat(64) } }
+  expect(() => decodeTendToolInput("contexts.load", replace)).toThrow(/change message/)
+  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "   " } })).toThrow(/change message/)
+  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "" } })).toThrow(/subject/)
+  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "s".repeat(73) } })).toThrow(/subject/)
+  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "Fine", author: { kind: "user" } } })).toThrow(/author/)
+  expect(decodeTendToolInput("contexts.load", { ...replace, change: { subject: "s".repeat(72) } })).toMatchObject({ change: { subject: "s".repeat(72) } })
+  const create = { ...replace, requestId: "create", operation: { kind: "create" } }
+  expect(decodeTendToolInput("contexts.load", create)).toEqual(create)
+  expect(() => decodeTendToolInput("contexts.load", { ...create, change: { subject: "Create it" } })).toThrow(/creation carries no change message/)
+})
+
+test("contexts.history takes a context id and a positive integer limit", () => {
+  expect(decodeTendToolInput("contexts.history", { contextId: "workers" })).toEqual({ contextId: "workers" })
+  expect(decodeTendToolInput("contexts.history", { contextId: "workers", limit: 5 })).toEqual({ contextId: "workers", limit: 5 })
+  expect(() => decodeTendToolInput("contexts.history", { contextId: "workers", limit: 0 })).toThrow(/positive integer/)
+  expect(() => decodeTendToolInput("contexts.history", { contextId: "workers", limit: 1.5 })).toThrow(/positive integer/)
+  expect(() => decodeTendToolInput("contexts.history", { contextId: "not an id!" })).toThrow(/contextId/)
 })
 
 test("remote context loading requires the intended manifest and preserves local input compatibility", () => {
@@ -106,6 +129,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "sessions.messages",
     "sessions.await",
     "contexts.source",
+    "contexts.history",
     "contexts.load",
   ])
   expect(new Set(names).size).toBe(names.length)
@@ -120,7 +144,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is twenty writes and six reads, each wearing its kind", () => {
+test("the catalogue is twenty writes and seven reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
@@ -137,6 +161,7 @@ test("the catalogue is twenty writes and six reads, each wearing its kind", () =
     "sessions.messages",
     "sessions.await",
     "contexts.source",
+    "contexts.history",
   ])
 })
 

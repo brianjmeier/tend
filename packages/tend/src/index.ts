@@ -269,6 +269,49 @@ export type ContextLoadManifest = {
   readonly files: readonly { readonly path: string; readonly byteLength: number; readonly sha256: string }[]
 }
 
+/** The commit message a replacement carries: a subject in the imperative
+ *  (at most 72 characters) and a body saying what changed, why, and what
+ *  was tested. Required for `operation.kind: "replace"`; the daemon refuses
+ *  a replace without one. */
+export type ContextChangeMessage = { subject: string; body?: string }
+
+/** Who changed a context, as the daemon knew the caller — never what the
+ *  input claimed: a session whose action landed it, the user over the
+ *  socket, or a context's own trusted code. */
+export type ContextChangeAuthor =
+  | { kind: "session"; id: string; machine: string }
+  | { kind: "user" }
+  | { kind: "context"; id: string }
+
+/** The files a change touched, derived from the two manifests. Each list is
+ *  bounded; `omitted` counts the paths that did not fit. */
+export type ContextChangeFiles = {
+  added: readonly string[]
+  changed: readonly string[]
+  removed: readonly string[]
+  omitted: number
+}
+
+/** One entry of a context's git-styled change log: every in-place change —
+ *  an agent's landed replacement, a Reload from the app, a `host.reload` —
+ *  leaves one. `from` is null before the daemon had a reading of the tree;
+ *  `to` is null when the tree it activated could not be read as a source. */
+export type ContextChange = {
+  at: string
+  requestId: string
+  contextId: string
+  from: string | null
+  to: string | null
+  files: ContextChangeFiles
+  author: ContextChangeAuthor
+  subject: string
+  body: string
+}
+
+export type ContextHistoryInput = { contextId: string; /** At most this many entries, newest first; the daemon's bound otherwise. */ limit?: number }
+
+export type ContextHistoryReceipt = { contextId: string; changes: readonly ContextChange[] }
+
 export type ContextLoadInput = {
   /** Stable operation identity; reuse it to recover the original captured source. */
   requestId: string
@@ -276,6 +319,8 @@ export type ContextLoadInput = {
   destinationName: string
   /** Replacement requires the expected canonical source identity and digest. */
   operation: { kind: "create" } | { kind: "replace"; expectedContextId: string; expectedSourceDigest: string }
+  /** The commit message; required for a replace, refused on a create. */
+  change?: ContextChangeMessage
 }
 
 export type ContextLoadReceipt = {
@@ -285,6 +330,8 @@ export type ContextLoadReceipt = {
   destinationName: string
   activation: { machine: string; fingerprint: string; revision: number }
   viewStatus: "absent" | "built" | "failed"
+  /** The change log entry a replacement wrote. */
+  change?: ContextChange
 }
 
 export type ContextSourceInput = { contextId: string; /** Also return every file's bytes, base64. */ files?: boolean }
@@ -319,6 +366,8 @@ export type ContextSourceReceipt = {
   manifest: ContextLoadManifest
   /** Present when asked for: the manifest's files, contents base64. */
   files?: readonly { readonly path: string; readonly contents: string }[]
+  /** What last changed this context in place, when the daemon has a record. */
+  latestChange?: ContextChange
 }
 
 /**
@@ -346,6 +395,10 @@ export interface Tend<Region = unknown, Card = unknown> {
      * `expectedSourceDigest`. A source the owner cannot publish (a symlink
      * inside it, a dot-file) is refused with the reason. */
     source(input: ContextSourceInput): Promise<ContextSourceReceipt>
+    /** Read: a context's change log, newest first — one entry per in-place
+     * change with its author, digests, file delta, subject and body. A
+     * hosting daemon answers what the owner shipped it. */
+    history(input: ContextHistoryInput): Promise<ContextHistoryReceipt>
     /** Trusted context code only — no wire verb, no agent tool. Host an
      * ordinary context tree from a directory outside the contexts root,
      * owned by a session; it lives until released or its owner leaves the
@@ -636,6 +689,7 @@ export type TendReadName =
   | "sessions.agentInfo"
   | "board.read"
   | "contexts.source"
+  | "contexts.history"
 
 /** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
@@ -1244,13 +1298,30 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
+    name: "contexts.history",
+    kind: "read",
+    description: "Read a context's change log, newest first: one entry per in-place change with when, who (the session, the user), the digests it moved between, the files added/changed/removed, and the commit message the change carried.",
+    input: {
+      type: "object", additionalProperties: false,
+      required: ["contextId"],
+      properties: {
+        contextId: { type: "string", minLength: 1, maxLength: 80, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+        limit: { type: "number" },
+      },
+    },
+  },
+  {
     name: "contexts.load",
     kind: "verb",
-    description: "Publish a context source directory under an explicit destination name and activate its declared machine. Remote source requires source.expectedManifest describing the intended bytes. Replacement requires the expected canonical context ID and source digest. Reuse requestId for recovery.",
+    description: "Publish a context source directory under an explicit destination name and activate its declared machine. Remote source requires source.expectedManifest describing the intended bytes. Replacement requires the expected canonical context ID and source digest, and a change message: a commit subject (imperative, at most 72 characters) and a body saying what changed, why, and what was tested. Reuse requestId for recovery.",
     input: {
       type: "object", additionalProperties: false,
       required: ["requestId", "source", "destinationName", "operation"],
       properties: {
+        change: { type: "object", additionalProperties: false, required: ["subject"], properties: {
+          subject: { type: "string", minLength: 1, maxLength: 72 },
+          body: { type: "string", maxLength: 4096 },
+        } },
         requestId: { type: "string", minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" },
         source: { type: "object", additionalProperties: false, required: ["machine", "directory"], properties: {
           machine: { type: "string", minLength: 1, maxLength: 512 }, directory: { type: "string", minLength: 1, maxLength: 4096 },
@@ -1341,6 +1412,15 @@ export const decodeTendToolInput = (
   if (name === "contexts.load") {
     const source = decoded.source as Record<string, unknown>
     if (source.machine !== "local" && source.expectedManifest === undefined) throw new Error("Remote context source requires source.expectedManifest describing the intended bytes.")
+    const operation = decoded.operation as Record<string, unknown>
+    const change = decoded.change as Record<string, unknown> | undefined
+    if (operation.kind === "replace" && (change === undefined || typeof change.subject !== "string" || change.subject.trim().length === 0)) {
+      throw new Error("A context replacement carries a change message: a subject of 1–72 characters saying what the change does, and a body saying why and what was tested.")
+    }
+    if (operation.kind === "create" && change !== undefined) throw new Error("A context creation carries no change message.")
+  }
+  if (name === "contexts.history" && decoded.limit !== undefined && (!Number.isSafeInteger(decoded.limit) || (decoded.limit as number) < 1)) {
+    throw new Error("A history limit is a positive integer.")
   }
   if (name === "sessions.transcript") {
     const mode = decoded.read ?? "recent"
