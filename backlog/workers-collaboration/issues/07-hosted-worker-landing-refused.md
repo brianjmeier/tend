@@ -108,9 +108,10 @@ generation from its caller, every `refused()` in the authority and relay names
 its check ("The source publication authority was refused: no received grant
 for workers@7369251762795041684."), and the origin reports a refused load and a
 changed dispatch failure to the daemon log;
-`apps/daemon/src/machines/wc05-repro.test.ts` pins a provisioned activation
-whose hosting fingerprint differs from the accepted grant's generation and
-whose load is still admitted. Still owed live: the WC-05 draft landing through
-`landReplacement` from the devbox after the next install, and a relay-settle
-leg on the test; the `register-owner` bursts in the Mac log are a separate
-transport lead this fix does not touch.
+`apps/daemon/src/machines/wc05-repro.test.ts` pins the end-to-end leg the
+Outcome names — peer daemon, provisioned activation whose hosting fingerprint
+differs from the accepted grant's generation, origin admit, and the owner's
+relay settling the publication so the next load returns the receipt. Still
+owed live: the WC-05 draft landing through `landReplacement` from the devbox
+after the next install; the `register-owner` bursts in the Mac log are a
+separate transport lead this fix does not touch.

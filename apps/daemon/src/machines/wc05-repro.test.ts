@@ -10,12 +10,10 @@ import { ContextLoadPendingError } from "../contexts/context-load"
 import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter } from "../state/state-writer"
 import { startRemoteHostingController } from "./remote-hosting"
-import { openSourcePublicationAuthority, openSourcePublicationOrigin } from "./remote-source-publication-relay"
+import { createSourcePublicationRelay, openSourcePublicationAuthority, openSourcePublicationOrigin } from "./remote-source-publication-relay"
+import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 
 const peer = "brian@dev.internal"
-/* The owner's whole fingerprint of the Workers tree it shipped: a symlinked
-   lib hashes as `../../lib/…` there and as `lib/…` on the host, so the host's
-   own fingerprint of the same bytes never equals it. */
 const ownerGeneration = "1955758345671806542"
 const hostedSource = `
 import { defineContext, ssh, type Terminal } from "tend"
@@ -59,7 +57,27 @@ const hostedWorld = async () => {
   await writeFile(join(draft, "tend.context.ts"), draftBytes)
   const loadInput = { requestId: "replace-b6b9c930", source: { machine: peer, directory: draft, expectedManifest: createContextSourceManifest([{ path: "tend.context.ts", bytes: draftBytes }]) },
     destinationName: "prs", operation: { kind: "replace" as const, expectedContextId: "prs", expectedSourceDigest: "3".repeat(64) } }
-  return { owner, authority, hosting, controller, origin, refusals, transfer, loadInput }
+  return { owner, authority, hosting, controller, origin, refusals, transfer, loadInput, draftBytes, macRuntime }
+}
+
+const ownerRelay = (world: Awaited<ReturnType<typeof hostedWorld>>) => {
+  const client: DaemonChannelClient = { registerPublicationOwner: async value => ({ version: 1, ownerId: value.ownerId, machineId: value.machineId }),
+    rpc: (name, data, options) => world.origin.dispatch(name.slice("source-publications.".length) as never, options?.publicationCredential, data),
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const published = [{ contextId: "workers", generation: ownerGeneration }]
+  const draftDigest = digestEncodedContextTransferFiles([{ path: "tend.context.ts", contents: world.draftBytes.toString("base64") }])
+  const receiptOf = (requestId: string) => ({ requestId, contextId: "prs", sourceDigest: draftDigest, destinationName: "prs",
+    activation: { machine: "local", fingerprint: "e798c542280f", revision: 2 }, viewStatus: "built" as const })
+  const settled: string[] = []
+  const relay = createSourcePublicationRelay({ runtime: world.macRuntime, authority: world.owner,
+    machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => ownerGeneration, withPublicationAuthorityGate: (_machine, run) => run(published) },
+    loads: { loadPublication: async (machine, raw) => {
+      const request = world.owner.verify(machine, raw)
+      settled.push(request.input.requestId)
+      return receiptOf(request.input.requestId)
+    }, publicationAuthorityReferenceDigest: () => "none", withPublicationAuthorityGate: run => run([]) },
+    pollIntervalMs: 0 })
+  return { relay, settled, receiptOf }
 }
 
 const lease = { assertLive() {} }
@@ -83,6 +101,11 @@ test("a hosted context's contexts.load is admitted under the generation the owne
   const admitted = world.origin.load("workers", world.loadInput, lease)
   await expect(admitted).rejects.toBeInstanceOf(ContextLoadPendingError)
   await expect(admitted).rejects.toThrow("pending on its configuration owner")
+
+  const owner = ownerRelay(world)
+  await owner.relay.pollOnce()
+  expect(owner.settled).toEqual([world.loadInput.requestId])
+  expect(await world.origin.load("workers", world.loadInput, lease)).toEqual(owner.receiptOf(world.loadInput.requestId))
   expect(world.refusals).toEqual([])
 })
 

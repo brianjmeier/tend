@@ -1298,12 +1298,9 @@ export const startRemoteHostingController = (options: {
       return { ...shipped, files }
     })
 
-  /* A source-publication grant names the owner's generation; the hosting's
-     own version fingerprint hashes physical paths and never equals it, so a
-     hosted context's load must be admitted under the manifest's fingerprint. */
   const publishedGeneration = (contextId: string): Promise<string | undefined> =>
     serialized(async () => {
-      if (!contextName.test(contextId)) throw refused()
+      if (!contextName.test(contextId)) return undefined
       const manifest = await readManifest(locations(contextId).active, uid)
       if (manifest === undefined || manifest.removed === true || manifest.activatedRevision === undefined) return undefined
       const isDeclaredHere = manifest.machineId === options.machineId && manifest.contextId === contextId &&

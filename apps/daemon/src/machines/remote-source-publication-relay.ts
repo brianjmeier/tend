@@ -202,6 +202,8 @@ export const createSourcePublicationRelay = (options: {
 /** Where a hosted context learns which generation the owner issued for it. */
 export type PublishedGenerationResolver = (contextId: string) => Promise<string | undefined>
 type PublicationDispatchMethod = "list" | "read" | "settle" | "references" | "reconcile-authority"
+type PublicationCustodyMethod = Exclude<PublicationDispatchMethod, "references" | "reconcile-authority">
+const custodyInputKeys: Record<PublicationCustodyMethod, readonly string[]> = { list: [], read: ["key"], settle: ["key", "settlement"] }
 
 export const openSourcePublicationOrigin = async (options: { runtime: DaemonRuntime; stateDirectory: string; machineId: string; authority: Awaited<ReturnType<typeof openSourcePublicationAuthority>>
   /** Where a refusal at this boundary is spoken; the daemon log. */
@@ -275,7 +277,7 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
         return publicationAuthorityProofReply(proof)
       }))
     }
-    const input = raw as Record<string, unknown>, keys = method === "list" ? [] : method === "read" ? ["key"] : ["key", "settlement"]
+    const input = raw as Record<string, unknown>, keys = custodyInputKeys[method]
     if (Object.keys(input).length !== keys.length || keys.some(key => !Object.hasOwn(input, key))) return refused(`the ${method} input has an unexpected shape`)
     if (method === "list") return custody.list(credential)
     const key = publicationDigest(input.key)
