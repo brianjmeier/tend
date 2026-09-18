@@ -15,7 +15,7 @@ import {
 } from "./remote-source-publication-protocol"
 
 const liveOwners = new Set<string>(), maximumBytes = 1024 * 1024, maximumPeerBytes = 128 * 1024, maximumPendingBytes = 256 * 1024, maximumGrants = 256, maximumPeers = 256
-const refused = (check: string): never => { throw new Error(`The source publication authority was refused: ${check}.`) }
+export const refused = (check: string): never => { throw new Error(`The source publication authority was refused: ${check}.`) }
 const ownerIdentifier = (value: unknown): string => {
   if (typeof value !== "string" || Buffer.byteLength(value) > 128 || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value)) return refused("an owner identifier is malformed")
   return value

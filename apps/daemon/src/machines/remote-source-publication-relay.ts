@@ -18,13 +18,11 @@ import { writeOwnerFile } from "../state/owner-file"
 import { decodePublicationOwnerRegistrationAck, decodePublicationSettlement, publicationAuthorityProofReply, publicationDigest, publicationHash, publicationLimits, validatePublicationCapture,
   type PublicationProvision } from "./remote-source-publication-protocol"
 import { decodePublicationAuthorityProofReply } from "./remote-source-publication-protocol"
-import { reporterOf } from "../runtime/report"
+import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { loopFailureBackoff } from "../runtime/backoff-schedules"
-import { openSourcePublicationAuthority } from "./remote-source-publication-authority"
+import { openSourcePublicationAuthority, refused } from "./remote-source-publication-authority"
 export { openSourcePublicationAuthority } from "./remote-source-publication-authority"
-
-const refused = (check: string): never => { throw new Error(`The source publication authority was refused: ${check}.`) }
 
 /** Pulls only over already managed channels; the canonical journal owns every publication. */
 export const createSourcePublicationRelay = (options: {
@@ -207,7 +205,7 @@ const custodyInputKeys: Record<PublicationCustodyMethod, readonly string[]> = { 
 
 export const openSourcePublicationOrigin = async (options: { runtime: DaemonRuntime; stateDirectory: string; machineId: string; authority: Awaited<ReturnType<typeof openSourcePublicationAuthority>>
   /** Where a refusal at this boundary is spoken; the daemon log. */
-  report?: (message: string, error: unknown) => void }) => {
+  report?: Report }) => {
   if (options.machineId === "local") return refused("the configuration owner is no publication origin")
   const filesystem = openContextSourceFilesystem()
   const report = reporterOf(options.report)
@@ -272,8 +270,9 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
       return custody.withPublicationAuthorityGate(credential, (authenticated, custodyReferences) => authorityGate!(async hostingReferences => {
         const hostingGrantIds = options.authority.receivedGrantIdsForReferences(authenticated, credential, hostingReferences)
         const custodyGrantIds = options.authority.receivedGrantIdsFor(authenticated, credential, custodyReferences)
-        if (method === "references") return { version: 1, digest: publicationHash([...new Set([...custodyGrantIds, ...hostingGrantIds])].sort()) }
-        const proof = await options.authority.prove(raw, [...new Set([...custodyGrantIds, ...hostingGrantIds])], authenticated, credential)
+        const grantIds = [...new Set([...custodyGrantIds, ...hostingGrantIds])]
+        if (method === "references") return { version: 1, digest: publicationHash(grantIds.sort()) }
+        const proof = await options.authority.prove(raw, grantIds, authenticated, credential)
         return publicationAuthorityProofReply(proof)
       }))
     }
@@ -283,7 +282,6 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
     const key = publicationDigest(input.key)
     return method === "read" ? custody.read(credential, key) : custody.settle(credential, key, input.settlement)
   }
-  const isPending = (error: unknown): boolean => error instanceof ContextLoadPendingError
   const speakDispatchFailureWhenItsReasonChanges = (method: string, error: unknown) => {
     const message = messageOf(error)
     if (message === spokenDispatchFailure) return
@@ -293,15 +291,15 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
   return {
     load: (contextId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">): Promise<ContextLoadReceipt> =>
       load(contextId, raw, lease).catch((error: unknown) => {
-        if (!isPending(error)) report(`[tend] a context load from the hosted context "${contextId}" was refused:`, error)
+        if (!(error instanceof ContextLoadPendingError)) report(`[tend] a context load from the hosted context "${contextId}" was refused:`, error)
         throw error
       }),
     wireAuthorityGate: (gate: typeof authorityGate) => {
       if (authorityGate || !gate) throw new Error("Publication authority reconciliation was already wired or is unavailable.")
       authorityGate = gate
     },
-    wirePublishedGeneration: (resolve: PublishedGenerationResolver | undefined) => {
-      if (publishedGeneration || !resolve) throw new Error("The published generation resolver was already wired or is unavailable.")
+    wirePublishedGeneration: (resolve: PublishedGenerationResolver) => {
+      if (publishedGeneration) throw new Error("The published generation resolver was already wired.")
       publishedGeneration = resolve
     },
     dispatch: (method: PublicationDispatchMethod, credential: unknown, raw: unknown): Promise<unknown> =>

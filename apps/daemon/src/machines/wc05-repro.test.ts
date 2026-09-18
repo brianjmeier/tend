@@ -12,6 +12,7 @@ import { openStateWriter } from "../state/state-writer"
 import { startRemoteHostingController } from "./remote-hosting"
 import { createSourcePublicationRelay, openSourcePublicationAuthority, openSourcePublicationOrigin } from "./remote-source-publication-relay"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
+import { messageOf } from "../../../../packages/protocol/src/errors"
 
 const peer = "brian@dev.internal"
 const ownerGeneration = "1955758345671806542"
@@ -47,7 +48,7 @@ const hostedWorld = async () => {
   const controller = startRemoteHostingController({ runtime: devboxRuntime, stateDirectory, contextsRoot, machineId: peer, hosting, writer, acceptPublication: authority.accept })
   const refusals: string[] = []
   const origin = await openSourcePublicationOrigin({ runtime: devboxRuntime, stateDirectory: devbox, machineId: peer, authority,
-    report: (message, error) => { refusals.push(`${message} ${error instanceof Error ? error.message : String(error)}`) } })
+    report: (message, error) => { refusals.push(`${message} ${messageOf(error)}`) } })
   origin.wireAuthorityGate(controller.withPublicationAuthorityGate!)
   origin.wirePublishedGeneration(controller.publishedGeneration)
   const files = [{ path: "tend.context.ts", contents: Buffer.from(hostedSource).toString("base64") }]
