@@ -14,8 +14,8 @@
 >   have to do something by hand. That is tracked by
 >   [REL-04 — update Tend without manually replacing the app](backlog/releases/issues/04-app-updates.md)
 >   (the remote-daemon half is REL-03, not yet on `main`).
-> - `main` is linear and never rewritten, and Brian is the only person who can
->   push to it (a ruleset enforces both). Everyone else — people and agents alike — opens a pull request. See
+> - `main` is linear and never rewritten, and every change to it is a PR that
+>   Brian approved (a ruleset enforces both). Everyone else — people and agents alike — opens a pull request. See
 >   [Contributing](#contributing).
 
 **A UI for the workflows you write.** You write a workflow as trusted
@@ -190,8 +190,9 @@ The conventions are short and mechanical
 
 - **`main` is linear and never rewritten.** PRs land by rebase or squash —
   merge commits are off — and history is rewritten only when strictly
-  necessary. A repository ruleset enforces this: only the admin can push to
-  `main`, and no one can force-push or delete it.
+  necessary. A repository ruleset enforces this: every change to `main`
+  comes through a PR that Brian has approved (`CODEOWNERS`), and no one can
+  force-push or delete it.
 - **Brian pushes to `main`; everyone else opens a pull request.** That
   includes agents — Brian sometimes has agents open PRs so their work can be
   checked, and sometimes commits directly himself. If you are not Brian, a PR
