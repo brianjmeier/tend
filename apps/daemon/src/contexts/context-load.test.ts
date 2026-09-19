@@ -13,7 +13,7 @@ import { buildProcedures } from "../transport/procedures"
 import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter } from "../state/state-writer"
 import { startContextHosting, type ContextHost } from "./context-hosting"
-import { createContextLoadService, ContextLoadPendingError } from "./context-load"
+import { ContextLoadRefusedError, createContextLoadService, ContextLoadPendingError } from "./context-load"
 import { answerContextHistory, createContextChangeLog } from "./context-change-log"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import type { ContextLoadInput } from "../../../../packages/tend/src/index"
@@ -220,8 +220,10 @@ test.each(["old identity", "old digest", "controller", "view"] as const)("contex
   if (failure === "view") await writeFile(join(setup.source, "tend.view.tsx"), "export default function View(){return <div>}")
   const refused = await owner.loads.load(user, input).then(() => undefined, error => error)
   expect(refused).toBeInstanceOf(Error)
-  if (failure === "old identity" || failure === "old digest") expect(refused).not.toBeInstanceOf(ContextLoadPendingError)
-  else expect(refused).toBeInstanceOf(ContextLoadPendingError)
+  // A controller that does not compile is refused for good: the bytes are the digest's, and a retry would hang the caller on the same answer.
+  if (failure === "controller") { expect(refused).toBeInstanceOf(ContextLoadRefusedError); expect((refused as Error).message).toContain("The source does not build:") }
+  else if (failure === "view") expect(refused).toBeInstanceOf(ContextLoadPendingError)
+  else expect(refused).not.toBeInstanceOf(ContextLoadPendingError)
   expect(await owner.hosting.invokeAction("loaded", "version", {})).toBe("loaded")
   expect(await readFile(join(canonical, "tend.context.ts"), "utf8")).toBe(original)
   expect((await lstat(canonical)).ino).toBe(identity.ino)
@@ -641,6 +643,18 @@ test.each(["create", "replace"] as const)("an RPC retry with the same invocation
   expect(await owner.hosting.invokeAction("loaded", "version", {})).toBe(operation === "create" ? "loaded" : "replacement")
 }, 30_000)
 
+
+test("a tree that reaches outside itself is refused, not left pending: the view's alias import names the file and the reason, and the journal keeps no admission to retry", async () => {
+  const setup = await world()
+  await writeFile(join(setup.source, "tend.view.tsx"), 'import { Body } from "@ui/conversation-pi"\nexport default function View(){return <Body/>}')
+  const owner = await setup.open()
+  const refused = await owner.loads.load(user, setup.input).catch((error: unknown) => error)
+  expect(refused).toBeInstanceOf(ContextLoadRefusedError)
+  expect((refused as ContextLoadRefusedError).code).toBe("invalid-source")
+  expect((refused as Error).message).toContain('The source does not build: The captured source cannot resolve "@ui/conversation-pi": only captured relative files and framework modules are available.')
+  expect(await readdir(setup.contextsRoot)).toEqual([])
+  expect(owner.writer.current().contexts).toEqual([])
+})
 
 test("contexts.load refuses SSH execution without publishing a canonical source", async () => {
   const setup = await world()

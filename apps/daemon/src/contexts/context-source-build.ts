@@ -1,6 +1,8 @@
 /** Strict build-time inputs for a captured source generation. Runtime I/O in
  * trusted controller code is unchanged; this is not an evaluation sandbox. */
 import { isBuiltin } from "node:module"
+import { CapturedSourceBuildFailure } from "./context-discovery-worker-protocol"
+export { CapturedSourceBuildFailure }
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { join, posix } from "node:path"
 import type { ContextConfig } from "../../../../packages/tend/src/index"
@@ -77,7 +79,8 @@ export const buildCapturedContextSourceInProcess = async (input: CapturedContext
     // inputs prevent implicit package/tsconfig lookup in surrounding trees.
     await writeFile(join(directory, "package.json"), '{"type":"module"}', { mode: 0o600 })
     await writeFile(join(directory, "tsconfig.json"), '{"compilerOptions":{"jsx":"react-jsx"}}', { mode: 0o600 })
-    return await compileCaptured(source, directory + "/")
+    try { return await compileCaptured(source, directory + "/") }
+    catch (error) { throw new CapturedSourceBuildFailure(error instanceof Error ? error.message : String(error)) }
   } finally { await rm(directory, { recursive: true }) }
 }
 

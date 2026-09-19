@@ -146,3 +146,15 @@ the same request ID") and retried every ~20 s forever in the owner's
 reason so the Worker hears it; and the Worker's `landReplacement` sees only
 "pending" while the reason sits in the owner's log.
 
+2026-09-19 — Both daemon follow-ups fixed (alpha.41): a captured tree that
+does not compile — a resolver refusal or a compile error — is a terminal
+refusal of the load (`The source does not build: …`, code `invalid-source`),
+carried across the build worker's process boundary as `terminal`, so the
+publication settles as rejected and the Worker hears the reason instead of
+"pending" forever; and one publication the owner still has pending no longer
+holds the rest of the peer's list — the relay's pass moves on and reports it.
+Pinned in context-load.test.ts and remote-source-publication-relay.test.ts.
+The fifth live run (ask `b5f7748e`, on the self-contained Workers tree) was
+held behind the fourth's unbuildable publication by exactly that head-of-line
+block; the Worker's `landReplacement` call sat open the whole time.
+

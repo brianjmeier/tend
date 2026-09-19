@@ -3,6 +3,7 @@ import { dirname, isAbsolute } from "node:path"
 
 import { buildContextSourceInProcess } from "./context-build"
 import { buildCapturedContextSourceInProcess } from "./context-source-build"
+import { CapturedSourceBuildFailure } from "./context-discovery-worker-protocol"
 import { decodeCapturedContextSource } from "./context-source-snapshot"
 import {
   collectContextTransferSnapshotInProcess,
@@ -96,7 +97,7 @@ export const runContextDiscoveryWorker = async (
       response = { ok: true, value: fingerprints }
     }
   } catch (error) {
-    response = { ok: false, message: messageOf(error) }
+    response = error instanceof CapturedSourceBuildFailure ? { ok: false, message: messageOf(error), terminal: true } : { ok: false, message: messageOf(error) }
   }
   /* The refusal travels back in the response; it is also said here, on the
      stderr the daemon lends this worker, so it lands in daemon.log. */

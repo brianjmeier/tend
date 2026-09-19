@@ -21,6 +21,10 @@ export type ContextDiscoveryWorkerRequest =
       readonly entryPath: string
     }
 
+/** A captured tree that does not compile: its bytes are fixed by the digest, so no retry changes the answer. */
+export class CapturedSourceBuildFailure extends Error {}
+
 export type ContextDiscoveryWorkerResponse =
   | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false; readonly message: string }
+  /** `terminal`: the bytes themselves failed — a compile or resolution error a retry cannot change. */
+  | { readonly ok: false; readonly message: string; readonly terminal?: true }

@@ -123,6 +123,8 @@ export const createSourcePublicationRelay = (options: {
             let outcome: import("./remote-source-publication-protocol").PublicationOutcome
             try { outcome = { status: "completed", receipt: await options.loads.loadPublication(peerMachineId, request, capture) } }
             catch (error) {
+              // One publication still pending leaves the rest of the list to this pass; the pass still reports it.
+              if (error instanceof ContextLoadPendingError) { errors.push(error); continue }
               if (!(error instanceof ContextLoadRefusedError)) throw error
               outcome = { status: "rejected", code: error.code, message: error.message.slice(0, 4096) }
             }

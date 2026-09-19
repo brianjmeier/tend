@@ -7,7 +7,7 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { MutationLease } from "../sessions/tend-handle"
 import { syncOwnerDirectory } from "../state/owner-file"
 import type { ContextHost } from "./context-hosting"
-import { prepareCapturedContextSource } from "./context-source-build"
+import { CapturedSourceBuildFailure, prepareCapturedContextSource } from "./context-source-build"
 import { openContextSourceFilesystem } from "./context-source-filesystem"
 import type { CapturedContextSource } from "./context-source-snapshot"
 import { openContextSourceJournal, readContextSourceJournalAdmissions, type ContextSourceAdmissionSummary, type CreationResult, type ReplacementResult } from "./context-source-journal"
@@ -93,7 +93,12 @@ export const createContextLoadService = (options: {
     runtime: options.runtime, authority, hosting: options.hosting,
     journalDirectory: join(requestDirectory(id), "journal"), stageDirectory: join(requestDirectory(id), "stages"), write: options.write,
     prepare: async input => {
-      const prepared = await (options.prepare ?? prepareCapturedContextSource)(input)
+      let prepared
+      try { prepared = await (options.prepare ?? prepareCapturedContextSource)(input) }
+      catch (error) {
+        if (error instanceof CapturedSourceBuildFailure) throw new ContextLoadRefusedError(`The source does not build: ${error.message}`, "invalid-source")
+        throw error
+      }
       if (prepared.config.machine.transport !== "local" && !options.remoteExecution) throw new UnsupportedContextLoad("Remote context execution requires its managed hosting coordinator.")
       return prepared
     },
@@ -176,7 +181,7 @@ export const createContextLoadService = (options: {
   const resultReceipt = async (result: CreationResult | ReplacementResult, input: ContextLoadInput): Promise<ContextLoadReceipt> => {
     if (result.status === "rejected") throw new ContextLoadRefusedError(`Context load ${input.requestId} was refused: ${result.reason}.`)
     if (result.status === "pending") {
-      if (result.error instanceof UnsupportedContextLoad) throw result.error
+      if (result.error instanceof ContextLoadRefusedError) throw result.error
       const detail = result.error instanceof Error ? result.error.message : result.reason
       throw new ContextLoadPendingError(`Context load ${input.requestId} is pending: ${detail}. Retry the same request ID.`)
     }

@@ -2,11 +2,12 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { isAbsolute, join } from "node:path"
 
-import { Effect } from "effect"
+import { Cause, Effect, Runtime } from "effect"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 
 import { useBoundedSubprocess, SubprocessExceededBudget } from "../runtime/disposable-subprocess"
 import {
+  CapturedSourceBuildFailure,
   CONTEXT_DISCOVERY_WORKER_FLAG,
   SIDECAR_ENTRY_SYMBOL_KEY,
   SIDECAR_EXTERNAL_BUNDLE_SYMBOL_KEY,
@@ -71,7 +72,7 @@ const decodeResponse = (value: unknown): ContextDiscoveryWorkerResponse => {
     typeof value.message === "string" &&
     value.message.length > 0
   ) {
-    return { ok: false, message: value.message }
+    return "terminal" in value && value.terminal === true ? { ok: false, message: value.message, terminal: true } : { ok: false, message: value.message }
   }
   throw new Error("The context discovery worker returned an invalid response.")
 }
@@ -147,7 +148,7 @@ const workerJob = (
       return yield* Effect.fail(workerResponseInvalid())
     }
     const response = decodeResponse(parsed)
-    if (!response.ok) return yield* Effect.fail(new Error(response.message))
+    if (!response.ok) return yield* Effect.fail(response.terminal === true ? new CapturedSourceBuildFailure(response.message) : new Error(response.message))
     return response.value
     /* The outer scope owns the scratch directory: its release runs when the
        whole job settles, however it settles. The subprocess bracket inside
@@ -161,10 +162,14 @@ const workerJob = (
  * scratch directory are managed as one bracket (`useBoundedSubprocess`); a
  * wedged worker is killed and spoken about, never parked on.
  */
+/** The failure as the job raised it — a caller tells a terminal build failure from a lost worker by its class, which the fiber's own wrapper would hide. */
+const raised = (error: unknown): unknown =>
+  Runtime.isFiberFailure(error) ? Cause.squash(error[Runtime.FiberFailureCauseId]) : error
+
 export const invokeContextDiscoveryWorker = (
   request: ContextDiscoveryWorkerRequest,
   options: { readonly runtime: DaemonRuntime; readonly timeoutMs?: number },
 ): Promise<unknown> =>
   options.runtime.runPromise(
     workerJob(request, options.timeoutMs ?? DEFAULT_WORKER_TIMEOUT_MS),
-  )
+  ).catch((error: unknown) => { throw raised(error) })

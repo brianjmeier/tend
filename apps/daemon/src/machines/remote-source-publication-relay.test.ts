@@ -85,6 +85,38 @@ test("the managed relay settles durable origin custody after a lost acknowledgem
   expect(refusals).toEqual([`[tend] a context load from the hosted context "author" was refused: Context load refused was refused: The expected context source changed.`])
 })
 
+test("one publication the owner still has pending does not hold the rest of the peer's list: the later one settles in the same pass, and the pass still reports the pending one", async () => {
+  const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
+  const provision = await mac.authority.issue(peer, "author", generation)
+  await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
+  const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority, report })
+  origin.wireAuthorityGate(run => run([]))
+  origin.wirePublishedGeneration(async () => generation)
+  const directory = join(setup.root, "source"); await mkdir(directory)
+  await writeFile(join(directory, "tend.context.ts"), sourceBytes[0]!.bytes)
+  const stuck = { ...input, requestId: "stuck", source: { ...input.source, directory } }
+  const later = { ...input, requestId: "later", source: { ...input.source, directory } }
+  await expect(origin.load("author", stuck, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
+  await expect(origin.load("author", later, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
+  const receipt = { requestId: "later", contextId: "child", sourceDigest: capture.sourceDigest, destinationName: input.destinationName,
+    activation: { machine: peer, fingerprint: "b".repeat(64), revision: 84 }, viewStatus: "built" as const }
+  const client: DaemonChannelClient = { registerPublicationOwner, rpc: async (name, data, options) =>
+    origin.dispatch(name.slice("source-publications.".length) as "list" | "read" | "settle", options?.publicationCredential, data),
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const relay = createSourcePublicationRelay({ runtime: mac.runtime, authority: mac.authority,
+    machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
+    loads: { loadPublication: async (machine, raw) => {
+      const request = mac.authority.verify(machine, raw)
+      if (request.input.requestId === "stuck") throw new ContextLoadPendingError("Context load stuck is pending: the owner is still building it. Retry the same request ID.")
+      return receipt
+    }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
+    pollIntervalMs: 0 })
+  await expect(relay.pollOnce()).rejects.toThrow("Context load stuck is pending")
+  expect(await origin.load("author", later, { assertLive() {} })).toEqual(receipt)
+  await expect(origin.load("author", stuck, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
+  await rm(directory, { recursive: true })
+})
+
 test("a failed poll pass is reported to the daemon and latched, and the next pass still runs", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local")
   let passes = 0
