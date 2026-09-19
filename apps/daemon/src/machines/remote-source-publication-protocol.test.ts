@@ -110,6 +110,20 @@ test("terminal acknowledgement binds the exact request and canonical publication
   expect(() => decodePublicationSettlement({ ...settlement, outcome: { ...settlement.outcome, receipt: { ...settlement.outcome.receipt, sourceDigest: "f".repeat(64) } } }, request)).toThrow()
 })
 
+test("a completed receipt carries the change entry the owner wrote, whole, and a malformed one is refused — the first devbox landing settled nothing until it did", () => {
+  const request = createPublicationRequest(grant, input, source)
+  const change = { at: "2026-09-19T01:35:11.968Z", requestId: "publication-" + "8".repeat(64), contextId: "workers", from: "3".repeat(64), to: "8".repeat(64),
+    files: { added: [], changed: ["README.md"], removed: [], omitted: 0 }, author: { kind: "session", id: "sess-af640e37-9c18", machine: "brian@devbox" },
+    subject: "Document the change record for in-place context replacement", body: "WC-08 made every in-place replacement carry a commit message." }
+  const settlement = { version: 1, key: request.key, inputDigest: request.inputDigest, outcome: { status: "completed", receipt: {
+    requestId: "request", contextId: "workers", sourceDigest: source.sourceDigest, destinationName: "new-context",
+    activation: { machine: "brian@devbox", fingerprint: "b".repeat(64), revision: 7 }, viewStatus: "built", change,
+  } } } satisfies PublicationSettlement
+  expect(decodePublicationSettlement(settlement, request)).toEqual(settlement)
+  expect(() => decodePublicationSettlement({ ...settlement, outcome: { ...settlement.outcome, receipt: { ...settlement.outcome.receipt, change: { ...change, subject: "" } } } }, request)).toThrow()
+  expect(() => decodePublicationSettlement({ ...settlement, outcome: { ...settlement.outcome, receipt: { ...settlement.outcome.receipt, extra: 1 } } }, request)).toThrow()
+})
+
 test("a daemon-issued child namespace permits a new name but no scope substitution", () => {
   const { destinationScope: _, ...binding } = grant
   const scoped = { ...binding, destinationScope: { kind: "contexts-root-children" } }

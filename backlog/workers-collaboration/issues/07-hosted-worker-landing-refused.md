@@ -158,3 +158,19 @@ The fifth live run (ask `b5f7748e`, on the self-contained Workers tree) was
 held behind the fourth's unbuildable publication by exactly that head-of-line
 block; the Worker's `landReplacement` call sat open the whole time.
 
+2026-09-19 01:35Z — **The first devbox landing.** On alpha.41 the owner
+rejected the stale unbuildable publication, built the fifth run's tree and
+activated it: `workers 395b50c2 → 82ea8258`, `contexts.history` entry
+`publication-878ed16f` authored by `sess-af640e37-9c18` on dev-brian with the
+Worker's subject and body; the owner's checkout carried the README change and
+it is committed as ai-sharing `52f7b1bf8` with that message. One last defect
+on the way back: the completed settlement carries the receipt, and the receipt
+now carries the change entry (WC-08), which the publication protocol's exact
+key check refused — "The source publication protocol value is invalid" on
+every relay pass — so the host never learned the outcome and the Worker's
+`landReplacement` never returned. Fixed in alpha.42: the settlement decoder
+takes the entry (whole, validated) and the relay drops it from the wire only
+when the settlement would exceed its 16 KB cap. The acceptance criterion on
+WC-05 — a Worker lands its own change through the flow — is met once the
+Worker hears the receipt.
+

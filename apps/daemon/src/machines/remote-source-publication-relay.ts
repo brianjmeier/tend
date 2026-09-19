@@ -25,6 +25,13 @@ import { loopFailureBackoff } from "../runtime/backoff-schedules"
 import { openSourcePublicationAuthority, refused } from "./remote-source-publication-authority"
 export { openSourcePublicationAuthority } from "./remote-source-publication-authority"
 
+/** A completed receipt's change entry rides the settlement while it fits the wire's cap; a delta too long to fit stays in the owner's log, and the receipt says so by carrying none. */
+const withinSettlementBytes = (outcome: import("./remote-source-publication-protocol").PublicationOutcome): import("./remote-source-publication-protocol").PublicationOutcome => {
+  if (outcome.status !== "completed" || outcome.receipt.change === undefined || Buffer.byteLength(JSON.stringify(outcome)) <= publicationLimits.settlementBytes - 1024) return outcome
+  const { change: _change, ...receipt } = outcome.receipt
+  return { status: "completed", receipt }
+}
+
 /** Pulls only over already managed channels; the canonical journal owns every publication. */
 export const createSourcePublicationRelay = (options: {
   runtime: DaemonRuntime
@@ -128,7 +135,7 @@ export const createSourcePublicationRelay = (options: {
               if (!(error instanceof ContextLoadRefusedError)) throw error
               outcome = { status: "rejected", code: error.code, message: error.message.slice(0, 4096) }
             }
-            const settlement = decodePublicationSettlement({ version: 1, key, inputDigest: request.inputDigest, outcome }, request)
+            const settlement = decodePublicationSettlement({ version: 1, key, inputDigest: request.inputDigest, outcome: withinSettlementBytes(outcome) }, request)
             if (!scope.accepting) break
             const answer = decodePublicationSettlement(await rpc("settle", { key, settlement }), request)
             if (publicationHash(answer) !== publicationHash(settlement)) return refused(`${peerMachineId} settled a different outcome than the one sent`)

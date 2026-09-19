@@ -3,7 +3,7 @@ import { posix } from "node:path"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { ContextLoadReceipt } from "../../../../packages/tend/src/index"
 import { decodeContextSourceManifest, decodeCapturedContextSource, type ContextSourceManifest, type CapturedContextSource } from "../contexts/context-source-snapshot"
-import { decodeStampedContextChange, type StampedContextChange } from "../contexts/context-change-log"
+import { decodeContextChange, decodeStampedContextChange, type StampedContextChange } from "../contexts/context-change-log"
 
 export type PublicationBinding = {
   readonly ownerId: string
@@ -43,6 +43,13 @@ const exact = (value: unknown, keys: readonly string[]) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return invalid()
   const record = value as Record<string, unknown>
   if (Object.keys(record).length !== keys.length || keys.some(key => !Object.hasOwn(record, key))) return invalid()
+  return record
+}
+const exactWithOptional = (value: unknown, keys: readonly string[], optional: readonly string[]) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return invalid()
+  const record = value as Record<string, unknown>
+  const present = Object.keys(record)
+  if (keys.some(key => !Object.hasOwn(record, key)) || present.some(key => !keys.includes(key) && !optional.includes(key))) return invalid()
   return record
 }
 const text = (value: unknown, maximum: number): string => {
@@ -131,13 +138,15 @@ export const decodePublicationSettlement = (value: unknown, request: Publication
     if (rejected.code !== "conflict" && rejected.code !== "unsupported" && rejected.code !== "invalid-source") return invalid()
     outcome = Object.freeze({ status, code: rejected.code, message: text(rejected.message, 4096) })
   } else if (status === "completed") {
-    const completed = exact(record.outcome, ["status", "receipt"]), receipt = exact(completed.receipt, ["requestId", "contextId", "sourceDigest", "destinationName", "activation", "viewStatus"])
+    const completed = exact(record.outcome, ["status", "receipt"]), receipt = exactWithOptional(completed.receipt, ["requestId", "contextId", "sourceDigest", "destinationName", "activation", "viewStatus"], ["change"])
     const activation = exact(receipt.activation, ["machine", "fingerprint", "revision"])
+    // The receipt's change entry rides the settlement when the owner wrote one (WC-08); a settlement from before the record carries none.
+    const change = receipt.change === undefined ? {} : { change: decodeContextChange(receipt.change) }
     if (receipt.requestId !== request.input.requestId || receipt.sourceDigest !== request.sourceDigest || receipt.destinationName !== request.input.destinationName ||
         !Number.isSafeInteger(activation.revision) || (activation.revision as number) < 1 ||
         receipt.viewStatus !== "absent" && receipt.viewStatus !== "built" && receipt.viewStatus !== "failed") return invalid()
     outcome = Object.freeze({ status, receipt: Object.freeze({ requestId: request.input.requestId, contextId: identifier(receipt.contextId, 80), sourceDigest: request.sourceDigest,
-      destinationName: request.input.destinationName, activation: Object.freeze({ machine: text(activation.machine, 512), fingerprint: fingerprint(activation.fingerprint), revision: activation.revision as number }), viewStatus: receipt.viewStatus }) })
+      destinationName: request.input.destinationName, activation: Object.freeze({ machine: text(activation.machine, 512), fingerprint: fingerprint(activation.fingerprint), revision: activation.revision as number }), viewStatus: receipt.viewStatus, ...change }) })
   } else return invalid()
   return Object.freeze({ version: 1, key: request.key, inputDigest: request.inputDigest, outcome })
 }
