@@ -1,4 +1,4 @@
-import { PiConversationToolBody } from "@ui/conversation-pi"
+import { PiConversationToolBody } from "./conversation-pi"
 import { FileCueBody } from "./lib/desk-cue-renderer"
 import type { ConversationToolBodyProps } from "tend/kit"
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";

@@ -131,3 +131,18 @@ directory read as two owners. Fixed by comparing owner directories by real
 path (`isSameDirectory`, preflight and install), pinned by a test with a
 symlinked contexts root. Ships as alpha.40.
 
+2026-09-18 (alpha.40 live) — Fourth run, past the owner's preflight: the
+restaged `workers` publication (ask `f3a532df`) was admitted, relayed and
+preflighted; the owner's build of the captured tree then failed — `The
+captured source cannot resolve "@ui/conversation-pi": only captured relative
+files and framework modules are available` — because the Workers view
+imported one file through the setup's `@ui/*` alias, from outside the context
+directory, and a publication is a closed tree. Fixed in the setup: the file
+lives inside `contexts/workers/` and is imported relatively (ADR decision 2,
+the same rule that materialised `lib`). Two things for the daemon, not fixed
+here: a build failure of a published tree is reported as *pending* ("Retry
+the same request ID") and retried every ~20 s forever in the owner's
+`daemon.log`, where it is terminal and should reject the publication with the
+reason so the Worker hears it; and the Worker's `landReplacement` sees only
+"pending" while the reason sits in the owner's log.
+

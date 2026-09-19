@@ -1,5 +1,5 @@
-/** Brian-owned droppable copy of examples/ui/conversation-pi.tsx.
- * Selected through this configuration root's @ui alias so transfer carries it. */
+/** The Pi conversation tool body the Workers view draws; it lives inside the context so a publication of the tree carries it (ADR 2026-09-16: a context is a closed set of bytes).
+ */
 import { useState, type ReactNode } from "react"
 import { Press, type ConversationToolBodyProps, type ConversationToolDiffProps } from "tend/kit"
 
