@@ -1,5 +1,5 @@
 import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Banner, Chip, controlKey, type Controls, cx, EmptyState, Plate, Press, RegionActions, type RegionProps, StateWord, useControls } from "tend/kit";
+import { Banner, Chip, controlKey, type Controls, cx, EmptyState, Plate, Press, RegionActions, type RegionProps, StateWord, Tip, useControls } from "tend/kit";
 
 import { DiscussionWord, EYEBROW, SeverityChip } from "./marks";
 import { dateWordOf, proposalMarkdown, QUESTION_WORD, RUN_DETAIL, RUN_DOT, runWordOf } from "./presentation";
@@ -82,10 +82,10 @@ function FindingLine({ finding, stage }: { readonly finding: DrawnFinding; reado
 			}}
 		>
 			<SeverityChip severity={finding.severity} />
-			<Chip title={QUESTION_WORD[finding.question]}>Q{finding.question}</Chip>
-			<span data-subject="" className="min-w-0 truncate font-mono text-fact text-ink" title={finding.subject}>{finding.subject}</span>
-			<span data-what="" className="min-w-0 truncate text-row-title text-ink" title={finding.what}>{finding.what}</span>
-			<span data-since="" className="min-w-0 truncate text-meta text-muted" title={finding.since}>{finding.since}</span>
+			<Tip text={QUESTION_WORD[finding.question]}><Chip>Q{finding.question}</Chip></Tip>
+			<Tip text={finding.subject}><span data-subject="" className="min-w-0 truncate font-mono text-fact text-ink">{finding.subject}</span></Tip>
+			<Tip text={finding.what}><span data-what="" className="min-w-0 truncate text-row-title text-ink">{finding.what}</span></Tip>
+			<Tip text={finding.since}><span data-since="" className="min-w-0 truncate text-meta text-muted">{finding.since}</span></Tip>
 			<span className="min-w-0"><DiscussionWord discussion={finding.discussion} /></span>
 		</div>
 	);

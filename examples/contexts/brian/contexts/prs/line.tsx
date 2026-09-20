@@ -1,7 +1,7 @@
 // line.tsx — one PR on one 40px line: dot · #id · title · [N stacked] · Next · gate bar · age · acts, every column but the title fixed so nothing moves between rows or under the pointer (PR lane density, 2026-09-14); the refusal under it on the same columns; stacks folded as children. Imports presentation, page, view, verbs, PrFilters.
 
 import { useRef, useState, type ReactNode } from "react";
-import { type AgeTone, controlKey, type Controls, cx, Icon, IconButton, LandingBar, type LifeState, Link, Loader, Menu, type RegionProps, StateDot, Switch, useDismiss, useRuntime } from "tend/kit";
+import { type AgeTone, controlKey, type Controls, cx, Icon, IconButton, LandingBar, type LifeState, Link, Loader, Menu, type RegionProps, StateDot, Switch, Tip, useDismiss, useRuntime } from "tend/kit";
 
 import { countOf as countOfTree } from "./lib/lanes/tree";
 import type { Node } from "./page";
@@ -127,7 +127,7 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
 					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
 				</span>
-				<span data-next="" title={row.headline} className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.next)}>
+				<Tip text={row.headline}><span data-next="" className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.next)}>
 					{row.pending ? (
 						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> {row.headline}</span>
 					) : (
@@ -137,7 +137,7 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 							<span className="truncate">{factsOf(row)}</span>
 						</>
 					)}
-				</span>
+				</span></Tip>
 				<span className="@max-[1100px]/prs:hidden">{row.isMine ? <LandingBar size="table" steps={row.gates.map((gate) => gate.tone)} title={barLabelOf(row.gates)} /> : null}</span>
 				<span className={cx("text-right font-mono text-fact tabular-nums", AGE_TONE[ageToneOf(row)], NARROW.age)}>{ageOf(row)}</span>
 				<span data-acts="" className={cx("flex items-center justify-between self-center", ACTS_W, NARROW.acts)} onClick={(event) => event.stopPropagation()}>

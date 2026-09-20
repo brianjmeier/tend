@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { type Carry, cx, type Controls, DropLine, Grip, Icon, IconButton, Link, Loader, Menu, StateDot, useDismiss } from "tend/kit";
+import { type Carry, cx, type Controls, DropLine, Grip, Icon, IconButton, Link, Loader, Menu, StateDot, Tip, useDismiss } from "tend/kit";
 
 import { dotClassOf, PriorityGlyph, RefChip } from "./marks";
 import type { Node } from "./page";
@@ -144,13 +144,13 @@ export function Line({ node, depth, controls, stage, hands, folds, onFold, keys,
 					{pr === null ? null : <span data-refs="" className={cx("ml-2 flex-none", NARROW.refs)} onClick={(event) => event.stopPropagation()}><RefChip reference={pr} onOpen={() => hands.openPr(row)} /></span>}
 				</span>
 				<span className={cx("truncate text-meta text-muted", NARROW.project)}>{row.project ?? ""}</span>
-				<span data-headline="" title={statusTitleOf(row)} className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.headline)}>
+				<Tip text={statusTitleOf(row)}><span data-headline="" className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.headline)}>
 					{row.pending ? (
 						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> Pending {row.pending}</span>
 					) : (
 						<span className="truncate">{factsOf(row)}</span>
 					)}
-				</span>
+				</span></Tip>
 				<span className={cx("text-right font-mono text-fact tabular-nums text-faint", NARROW.age)}>{ageOf(row.ageHours) ?? ""}</span>
 				<span data-lead="" className={cx("flex items-center", NARROW.lead)} onClick={(event) => event.stopPropagation()}>{leadPress}</span>
 				<span ref={menuRoot} className={cx("relative flex items-center", NARROW.menu)} onClick={(event) => event.stopPropagation()}>

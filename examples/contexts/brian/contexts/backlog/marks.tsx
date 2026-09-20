@@ -1,4 +1,4 @@
-import { Chip } from "tend/kit";
+import { Chip, Tip } from "tend/kit";
 
 import { PRIORITY_WORD, type DrawnRow, type Ref } from "./presentation";
 import type { Priority } from "./sources/contract";
@@ -45,8 +45,10 @@ export function PriorityGlyph({ priority }: { readonly priority: Priority }) {
 /** The #PR chip: the pull request the builder opened, opening its desk in Pull requests — beside on ⌘. */
 export function RefChip({ reference, onOpen }: { readonly reference: Ref; readonly onOpen: (how?: "beside") => void }) {
 	return (
-		<button type="button" data-ref-chip={reference.id} title={reference.url ?? reference.id} className="inline-flex cursor-pointer border-0 bg-transparent p-0" onClick={(event) => { event.stopPropagation(); onOpen(event.metaKey ? "beside" : undefined); }}>
-			<Chip tone="accent">{reference.id}</Chip>
-		</button>
+		<Tip text={reference.url === undefined ? reference.id : reference.url}>
+			<button type="button" data-ref-chip={reference.id} className="inline-flex cursor-pointer border-0 bg-transparent p-0" onClick={(event) => { event.stopPropagation(); onOpen(event.metaKey ? "beside" : undefined); }}>
+				<Chip tone="accent">{reference.id}</Chip>
+			</button>
+		</Tip>
 	);
 }
