@@ -1,0 +1,155 @@
+# CA-05 — A context's sections are born or refuse in their own words
+
+ID: CA-05
+Status: needs-triage
+Type: task
+Priority: unprioritized
+Blocked by: none
+Spec: [Easier context authoring](../spec.md)
+Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+
+## Problem
+
+`packages/tend/src/context-config.ts` refuses a config through ~26
+`if (…) speakably("…")` pairs spread over `defineContext` and five
+`expect*Section` helpers. The helpers are named for the mechanism
+(`expectLoopSection`), return nothing, and `defineContext` freezes the input it
+was handed rather than the parts it admitted. A reader asking "what is a loop?"
+reads a checker, not a loop.
+
+A first draft of this ticket proposed a generic interpreter — `Rule = { holds,
+reason }`, `Section = { expect(value, where) }`, a `Record<key, Section>` table
+walked by a loop. Brian refused it: the walker "has no semantics; we want
+semantics in our objects and functions." An adversarial review (2026-09-20)
+then showed it could not work as written either: six pinned sentences carry
+the value (`got ${JSON.stringify(every)}`, `The action name "${name}"`, `Only
+one action can be primary — got "a", "b"`, the `validateInputSchema` message,
+every `does not know the key "x"`), so `reason: string` fails; the walker turns
+`defineContext(undefined)` into a `TypeError`; and the tests pin exactly one
+refusal order (`commands` before the generic unknown-key sentence) — the `if`s
+were never the smell, the missing names were.
+
+## Outcome
+
+Each section is a domain object that is born or refuses its own malformation
+in its own sentence, and returns what it admitted. `defineContext` composes
+births. No `Rule`, no `Section`, no `expect(value, where)`.
+
+```ts
+const loopOf = <R, C>(declared: unknown): LoopSection<R, C> => {
+  if (!isNonNullObject(declared)) speakably("loop must be an object: { every, run }.")
+  refuseUnknownKeys(declared, LOOP_KEYS, "loop")
+  parseEvery(declared.every)
+  if (typeof declared.run !== "function") speakably("loop needs its run(tend, ctx) closure.")
+  return declared as LoopSection<R, C>
+}
+
+const actionNamed = <R, C>(name: string, declared: unknown): ActionSection<R, C>
+  // today's expectActionSection body, returning the action
+
+const actionsOf = <R, C>(declared: unknown): Record<string, ActionSection<R, C>> => {
+  if (!isNonNullObject(declared)) speakably("actions must be an object of named actions.")
+  const actions = Object.fromEntries(
+    Object.entries(declared).map(([name, action]) => [name, actionNamed<R, C>(name, action)]),
+  )
+  const primaries = Object.entries(actions)
+    .filter(([, action]) => action.primary === true)
+    .map(([name]) => `"${name}"`)
+  if (primaries.length > 1) speakably(`Only one action can be primary — got ${primaries.join(", ")}.`)
+  return actions
+}
+
+const identityOf = (config: Record<string, unknown>): ContextIdentity
+  // the commands migration sentence, unknown keys, id, title, icon, machine
+
+const absentOr = <T>(declared: unknown, born: (declared: unknown) => T): T | undefined =>
+  declared === undefined ? undefined : born(declared)
+
+export const defineContext = <R = unknown, C = unknown>(
+  config: ContextConfig<R, C>,
+): ContextConfig<R, C> => {
+  if (!isNonNullObject(config)) speakably("defineContext needs a configuration object.")
+  const identity = identityOf(config)
+  const inbox = absentOr(config.inbox, inboxOf)
+  const loop = absentOr(config.loop, loopOf<R, C>)
+  const actions = absentOr(config.actions, actionsOf<R, C>)
+  const arrival = absentOr(config.arrival, arrivalOf<R, C>)
+  const sessionLifecycle = absentOr(config.sessionLifecycle, sessionLifecycleOf<R, C>)
+  return Object.freeze({ ...identity, inbox, loop, actions, arrival, sessionLifecycle })
+}
+```
+
+Returning the born parts is the honest step: the config *is* what was
+admitted. `index.test.ts` 548 (`toBeUndefined`) and 638 (`.toBe(inbox)`)
+both survive it; absent sections must stay absent, not `undefined`-valued
+keys (spread only the present ones, or strip `undefined` once).
+
+Compile-time completeness is one line, not a table:
+`const CONFIG_KEYS = [...] as const satisfies readonly (keyof ContextConfig)[]`
+plus a `Record<keyof ContextConfig, true>` sentinel — a new `ContextConfig`
+key without a birth fails to compile.
+
+The tool decoder is a separate question. `decodeTendToolInput`'s three
+`if (name === …)` (`catalogue.ts`) are the one place a per-case datum is
+honest: `expect?: (decoded) => void` on the `TendToolDefinition` entry, read
+by the loop `procedures.ts:452` already runs. `decodeToolNode`'s ten
+path-string sentences (`action-schema.ts`) already have their mechanism —
+`schema.description` is preferred as the refusal — but moving them onto the
+nodes changes the served JSON Schema (descriptions reach agents). That needs
+Brian's ruling: byte-identical wire, or descriptions on the wire. Until ruled,
+leave the ladders.
+
+## Acceptance criteria
+
+- [ ] `context-config.ts` has `loopOf`, `actionNamed`, `actionsOf`,
+  `arrivalOf`, `sessionLifecycleOf`, `identityOf` (names may improve; each is
+  named for what it births, not for checking), each returning the typed
+  section it admitted; `defineContext` is the composition above and returns
+  the born parts.
+- [ ] Every sentence in `packages/tend/src/index.test.ts`'s `defineContext`
+  and `machines` blocks is byte-identical; the pinned order (`commands`
+  before the generic unknown-key refusal) holds. The one order that may move
+  is inbox-before-machine (nothing pins it) — say so in the commit.
+- [ ] `CONFIG_KEYS` is typed against `keyof ContextConfig` so a new key
+  without a birth fails `check-types`.
+- [ ] `decodeTendToolInput` has no `if (name === …)`; the three validators
+  are `expect` on their catalogue entries; served schemas unchanged
+  (`tendToolInputSchema` output compared before/after).
+- [ ] Daemon sites that are genuinely data-on-the-case become `Record` reads
+  with zero text change: `session-host.ts` 1199–1205 and 1275 (the four
+  participles, nested ternaries twice — one `Record<SessionRemovalReason |
+  "restore", string>` serves both), `conversation-pages.ts` 369–372 (one
+  placeholder per control field), `session-boards.ts` 166 (why-not clause per
+  key). Left as `if`s because they depend on input, not on a name:
+  `remote-routing.ts` deadlines (fix its nested ternary with a small
+  `forwardDeadlineFor(name, input)`), `pi-extension.ts`, `session-boards.ts`
+  903, `connection-state.ts` (already an exhaustive switch).
+- [ ] Report lines before/after honestly; this ticket does not promise fewer.
+- [ ] Verification: `bun test packages/tend`, `apps/daemon/src/{contexts,
+  transport,sessions,machines}`, `bun run check-types`, `check-deps`.
+
+## Implementation guidance
+
+- Think like Hernán Wilkinson: an object is a model of the domain; it refuses
+  to be born malformed, in its own words; names say what the thing *is*
+  (`loopOf`, `actionNamed`), not what mechanism it is (`expect`, `Section`,
+  `Rule`); a generic `expect(value, where)` is the "no semantics" smell.
+  Drive it with the existing tests one birth at a time.
+- House rules: no explanatory comments, no nested ternaries, no `continue`,
+  booleans named as questions, null objects over `??`/`?.` chains.
+- Do not widen accepted input or change any sentence; the `WeakSet` machine
+  brand (2026-09-20) and `isContextId` in `wire-vocabulary` are what
+  `identityOf` calls. `parseEvery` stays a function (the daemon calls it).
+- One commit per step: births in `context-config.ts`; `decodeTendToolInput
+  .expect`; each daemon table.
+
+## Comments
+
+- 2026-09-20 — filed from the three-pass `/simplify` over the SDK (the passes
+  split `index.ts` into `handle`/`catalogue`/`machines`/`context-config`/
+  `refusals` and left the `if` ladders as the next shape to remove). First
+  draft (a `Rule`/`Section` interpreter) refused by Brian — "has no
+  semantics" — and by Fable's adversarial review; rewritten to births that
+  return what they admit. Open ruling for Brian: may the tool decoder's
+  bespoke sentences become node `description`s (descriptions reach agents on
+  the wire), or must the served schema stay byte-identical?

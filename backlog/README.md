@@ -219,6 +219,7 @@ tools and author guidance for humans and the Context Builder agent.
 | [CA-02 — Ship editable examples that fit Tend across surfaces](context-authoring/issues/02-editable-examples.md) | task | ready-for-agent |
 | [CA-03 — Preview arbitrary contexts across layouts and states](context-authoring/issues/03-context-preview.md) | task | ready-for-agent |
 | [CA-04 — Teach and verify context authoring for humans and agents](context-authoring/issues/04-authoring-guidance.md) | task | ready-for-agent |
+| [CA-05 — A context's sections are born or refuse in their own words](context-authoring/issues/05-rules-not-ifs.md) | task | needs-triage |
 
 ## Context Builder
 
