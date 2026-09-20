@@ -132,7 +132,7 @@ final class PairingSmoke: XCTestCase {
     }
 
     private func assertEmptyHome(_ app: XCUIApplication, formFactor: String, phase: String) {
-        XCTAssertTrue(app.staticTexts["No contexts yet"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["No stations yet"].firstMatch.waitForExistence(timeout: 30))
         XCTAssertFalse(app.textFields["Pairing code"].exists)
         if formFactor == "tablet" {
             let sidebar = app.buttons["Sidebar"].firstMatch

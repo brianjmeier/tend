@@ -1,9 +1,9 @@
 /**
- * Settings › Machines and Settings › Contexts (TDA-17 / TDA-18): the
+ * Settings › Machines and Settings › Stations (TDA-17 / TDA-18): the
  * Machines tab lists machines, each with its state and the contexts on it,
  * and Release stands beside the context it moves with the sentence saying
  * so; the Contexts tab lists every discovered context with its standing and
- * the verbs that exist — and carries the one 'New context…' affordance
+ * the verbs that exist — and carries the one 'New station…' affordance
  * (CB-01): the offer to install the shipped Context builder as a copy
  * through the daemon's `contexts.load`, and the builder's page once it
  * stands. Rendered through the page against the fake client, read as a
@@ -87,7 +87,7 @@ const pins: readonly TendBoardMachinePin[] = [
 type Calls = { readonly reloaded: string[]; readonly released: string[]; readonly opened: string[]; readonly loaded: TendContextLoadRequest[] }
 
 const mount = (
-  section: "machines" | "contexts" | "keyboard",
+  section: "machines" | "stations" | "keyboard",
   facts: {
     readonly contexts?: readonly TendBoardStation[]
     readonly pins?: readonly TendBoardMachinePin[]
@@ -97,7 +97,7 @@ const mount = (
     readonly initialSources?: TendInitialSources
     /** The daemon's answer to `contexts.load`; every request is recorded in `calls.loaded` first. */
     readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
-    /** Where the page keeps the New context… record; absent, the window's local storage. */
+    /** Where the page keeps the New station… record; absent, the window's local storage. */
     readonly storage?: Storage
   } = {},
 ) => {
@@ -163,8 +163,8 @@ describe("saving (ledger 240 #4)", () => {
       />,
     )
     fireEvent.click(view.getByRole("radio", { name: /dark/i }))
-    fireEvent.click(view.getByRole("button", { name: "Contexts" }))
-    const field = view.getByLabelText("Contexts directory")
+    fireEvent.click(view.getByRole("button", { name: "Stations" }))
+    const field = view.getByLabelText("Stations directory")
     fireEvent.input(field, { target: { value: "/Users/sample/work/contexts" } })
     fireEvent.blur(field)
 
@@ -226,7 +226,7 @@ describe("Machines (TDA-17)", () => {
     /* No health word on a machine row — the wire has none to print. */
     for (const machine of machines) expect(machine.firstElementChild?.textContent).not.toMatch(/connected|unreachable|reconnecting|provisioning|unknown/)
     const devBrian = within(machines[0]!)
-    expect(devBrian.getByText("2 contexts")).toBeDefined()
+    expect(devBrian.getByText("2 stations")).toBeDefined()
     expect(devBrian.getByText("Workers")).toBeDefined()
     expect(devBrian.getByText("Pull requests")).toBeDefined()
     const standings = [...view.container.querySelectorAll<HTMLElement>("[data-machine-context]")].map((row) => [row.dataset.machineContext, row.dataset.contextStanding])
@@ -245,7 +245,7 @@ describe("Machines (TDA-17)", () => {
       pins: [pins[0]!, { contextId: "gone-ctx", pinned: "local", declared: "local" }, { contextId: "vanished", pinned: "local", declared: "local" }],
     })
     const local = view.container.querySelector("[data-machine-row='local']") as HTMLElement
-    expect(local.firstElementChild?.textContent).toBe("local2 contexts")
+    expect(local.firstElementChild?.textContent).toBe("local2 stations")
     const gone = within(local.querySelector("[data-machine-context='gone-ctx']") as HTMLElement)
     expect(gone.getByText("unreachable")).toBeDefined()
     expect(gone.getByText("No directory declares gone-ctx; its sessions are kept.")).toBeDefined()
@@ -325,8 +325,8 @@ describe("Contexts (TDA-18)", () => {
   })
 
   test("every discovered context is a row under the directory field: name · machine · standing · Open, and Reload only while a version waits", () => {
-    const { view, calls } = mount("contexts")
-    expect(view.getByLabelText("Contexts directory")).toBeDefined()
+    const { view, calls } = mount("stations")
+    expect(view.getByLabelText("Stations directory")).toBeDefined()
     const rows = [...view.container.querySelectorAll<HTMLElement>("[data-context-row]")]
     expect(rows.map((row) => row.dataset.contextRow)).toEqual(["workers", "prs", "planner", "remote"])
     expect(rows.map((row) => row.dataset.contextStanding)).toEqual(["active", "outdated", "build failed", "reconnecting"])
@@ -345,7 +345,7 @@ describe("Contexts (TDA-18)", () => {
   })
 
   test("a reload in flight takes its Reload away and says reloading", () => {
-    const { view } = mount("contexts", { reloading: new Set(["prs"]) })
+    const { view } = mount("stations", { reloading: new Set(["prs"]) })
     expect(view.queryByRole("button", { name: "Reload Pull requests" })).toBeNull()
     expect(view.container.querySelector("[data-context-row='prs']")?.getAttribute("data-context-standing")).toBe("reloading")
   })
@@ -361,17 +361,17 @@ describe("Contexts (TDA-18)", () => {
     viewStatus: "absent",
   })
   const newContext = (view: ReturnType<typeof mount>["view"]) => {
-    const section = view.container.querySelector("[data-new-context]") as HTMLElement
+    const section = view.container.querySelector("[data-new-station]") as HTMLElement
     return {
       section,
-      press: within(section).getByRole("button", { name: "New context…" }) as HTMLButtonElement,
+      press: within(section).getByRole("button", { name: "New station…" }) as HTMLButtonElement,
       name: (directory: string) => fireEvent.input(within(section).getByRole("combobox", { name: "Shipped template" }), { target: { value: directory } }),
     }
   }
 
   test("incomplete initial setup stays visible and choosing packaged source only fills the explicit copy field", async () => {
     const directory = "/Applications/Tend.app/Contents/Resources/tend-context-sources/context-builder"
-    const { view, calls } = mount("contexts", {
+    const { view, calls } = mount("stations", {
       contexts: [],
       initialSources: {
         available: [{ name: "Context builder", directory }],
@@ -394,13 +394,13 @@ describe("Contexts (TDA-18)", () => {
 
   test("packaged source availability does not replace a pending copy or resurrect a removed context", async () => {
     const pendingDirectory = "/Users/sample/my-context-source"
-    const first = mount("contexts", { contexts: [], loadContext: async () => { throw new Error("unconfirmed") } })
+    const first = mount("stations", { contexts: [], loadContext: async () => { throw new Error("unconfirmed") } })
     const firstCopy = newContext(first.view)
     firstCopy.name(pendingDirectory)
     fireEvent.click(firstCopy.press)
     await waitFor(() => expect(first.view.getByText("unconfirmed")).not.toBeNull())
     first.view.unmount()
-    const { view, calls } = mount("contexts", {
+    const { view, calls } = mount("stations", {
       contexts: [],
       initialSources: { available: [{ name: "Context builder", directory: "/package/context-builder" }], outcome: { status: "complete" } },
       loadContext: async () => receipt(),
@@ -410,13 +410,13 @@ describe("Contexts (TDA-18)", () => {
   })
 
   test("preparation instructions are read-only, quote package paths, and retain a pending load", async () => {
-    const first = mount("contexts", { contexts: [], loadContext: async () => { throw new Error("unconfirmed") } })
+    const first = mount("stations", { contexts: [], loadContext: async () => { throw new Error("unconfirmed") } })
     const prior = newContext(first.view)
     prior.name("/Users/sample/prepared/context-builder")
     fireEvent.click(prior.press)
     await waitFor(() => expect(first.view.getByText("unconfirmed")).not.toBeNull())
     first.view.unmount()
-    const { view, calls } = mount("contexts", {
+    const { view, calls } = mount("stations", {
       contexts: [],
       initialSources: {
         available: [],
@@ -433,16 +433,16 @@ describe("Contexts (TDA-18)", () => {
   })
 
   test("a phone without native source metadata keeps the explicit host source field", () => {
-    const { view, calls } = mount("contexts", { contexts: [], phone: true })
+    const { view, calls } = mount("stations", { contexts: [], phone: true })
     expect(view.queryByRole("button", { name: /Use .* source/ })).toBeNull()
     expect(newContext(view).press.disabled).toBe(true)
     expect(calls.loaded).toEqual([])
   })
 
-  test("New context… offers the shipped builder as a copy into the contexts directory: the offer names the destination, the field asks where the template is — Tend does not know — and the press waits for it (CB-01)", () => {
-    const { view, calls } = mount("contexts")
+  test("New station… offers the shipped builder as a copy into the contexts directory: the offer names the destination, the field asks where the template is — Tend does not know — and the press waits for it (CB-01)", () => {
+    const { view, calls } = mount("stations")
     const { section, press, name } = newContext(view)
-    expect(section.dataset.newContext).toBe("absent")
+    expect(section.dataset.newStation).toBe("absent")
     expect(press.disabled).toBe(true)
     /* The offer names the destination under the configured directory. */
     const offer = newContextOffer("/Users/sample/.config/tend/contexts")
@@ -452,8 +452,8 @@ describe("Contexts (TDA-18)", () => {
     expect(section.textContent).toContain(offer)
     expect(section.textContent).toContain(NEW_CONTEXT_TEMPLATE)
     expect(within(section).getByRole("link", { name: "docs" }).getAttribute("href")).toBe(DOCS_HREF)
-    /* No 'Add a context…' twin, no heading: the words are printed text. */
-    expect(view.queryByRole("button", { name: "Add a context…" })).toBeNull()
+    /* No 'Add a station…' twin, no heading: the words are printed text. */
+    expect(view.queryByRole("button", { name: "Add a station…" })).toBeNull()
     expect(section.querySelector("h1, h2, h3")).toBeNull()
     /* Naming the template arms the press; nothing is copied until it is pressed. */
     name(TEMPLATE)
@@ -468,7 +468,7 @@ describe("Contexts (TDA-18)", () => {
   })
 
   test("the press copies through contexts.load — local source, the builder's name, create, a trailing slash trimmed — and opens the page the receipt names", async () => {
-    const { view, calls } = mount("contexts", { loadContext: () => Promise.resolve(receipt()) })
+    const { view, calls } = mount("stations", { loadContext: () => Promise.resolve(receipt()) })
     const { press, name } = newContext(view)
     name(`${TEMPLATE}/`)
     fireEvent.click(press)
@@ -485,7 +485,7 @@ describe("Contexts (TDA-18)", () => {
 
   test("a refusal is a banner row with the daemon's sentence and Retry (h8): the same request id again for the same directory, a fresh one once the directory changes", async () => {
     let attempt = 0
-    const { view, calls } = mount("contexts", {
+    const { view, calls } = mount("stations", {
       loadContext: () => {
         attempt += 1
         return attempt < 3
@@ -525,7 +525,7 @@ describe("Contexts (TDA-18)", () => {
     window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
     const requestIds: string[] = []
     const attempt = () =>
-      mount("contexts", {
+      mount("stations", {
         loadContext: async (request) => {
           requestIds.push(request.requestId)
           throw new Error("The daemon could not confirm publication; retry the same request.")
@@ -580,7 +580,7 @@ describe("Contexts (TDA-18)", () => {
         held.set(key, value)
       },
     }
-    const { view, calls } = mount("contexts", { loadContext: async () => receipt(), storage })
+    const { view, calls } = mount("stations", { loadContext: async () => receipt(), storage })
     const { section, press, name } = newContext(view)
     name(TEMPLATE)
     fireEvent.click(press)
@@ -609,7 +609,7 @@ describe("Contexts (TDA-18)", () => {
     window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
     const requests: Array<{ requestId: string; directory: string }> = []
     const attempt = () =>
-      mount("contexts", {
+      mount("stations", {
         loadContext: async (request) => {
           requests.push({ requestId: request.requestId, directory: request.source.directory })
           throw new Error("The daemon could not confirm publication; retry the same request.")
@@ -664,7 +664,7 @@ describe("Contexts (TDA-18)", () => {
   })
 
   test("a relative path is refused in words before the daemon sees it", () => {
-    const { view, calls } = mount("contexts", { loadContext: () => Promise.resolve(receipt()) })
+    const { view, calls } = mount("stations", { loadContext: () => Promise.resolve(receipt()) })
     const { section, press, name } = newContext(view)
     name("examples/contexts/context-builder")
     fireEvent.click(press)
@@ -672,13 +672,13 @@ describe("Contexts (TDA-18)", () => {
     expect(calls.loaded).toEqual([])
   })
 
-  test("once the shipped builder is discovered, New context… opens its page — the same press, live — and the section says so", () => {
+  test("once the shipped builder is discovered, New station… opens its page — the same press, live — and the section says so", () => {
     const builder = context(BUILDER_CONTEXT_ID, "Context builder", {
       actions: [{ name: "start", title: "Start builder…", primary: true, takesInput: true }],
     })
-    const { view, calls } = mount("contexts", { contexts: [...contexts, builder] })
+    const { view, calls } = mount("stations", { contexts: [...contexts, builder] })
     const { section, press } = newContext(view)
-    expect(section.dataset.newContext).toBe("installed")
+    expect(section.dataset.newStation).toBe("installed")
     expect(press.disabled).toBe(false)
     fireEvent.click(press)
     expect(calls.opened).toEqual([BUILDER_CONTEXT_ID])
@@ -689,16 +689,16 @@ describe("Contexts (TDA-18)", () => {
   })
 
   test("no contexts: the list says so, and the offer stays where it was", () => {
-    const { view } = mount("contexts", { contexts: [], pins: [] })
-    expect(within(view.container.querySelector("[data-discovered-contexts]") as HTMLElement).getByText("No contexts yet")).toBeDefined()
+    const { view } = mount("stations", { contexts: [], pins: [] })
+    expect(within(view.container.querySelector("[data-discovered-contexts]") as HTMLElement).getByText("No stations yet")).toBeDefined()
     const { section, press } = newContext(view)
-    expect(section.dataset.newContext).toBe("absent")
+    expect(section.dataset.newStation).toBe("absent")
     expect(press.disabled).toBe(true)
   })
 
   test("the phone reads the same rows at touch height", () => {
     setScreenWidth(390)
-    const { view, calls } = mount("contexts", { phone: true })
+    const { view, calls } = mount("stations", { phone: true })
     const row = view.container.querySelector("[data-context-row='workers'] > div") as HTMLElement
     expect(row.className).toContain("min-h-11")
     fireEvent.click(within(row).getByRole("button", { name: "Open Workers" }))

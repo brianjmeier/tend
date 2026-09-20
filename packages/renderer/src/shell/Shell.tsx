@@ -534,7 +534,7 @@ export function Shell({
   /* The resting stage's 'Open a context ⌄' (TDA-04): the existing contexts. */
   const [openMenu, setOpenMenu] = useState(false)
   /* The section Settings opens on (the sidebar's machines press; ⌘K's
-     'Add a context…' lands on Contexts). */
+     'Add a station…' lands on Contexts). */
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
   /* Shells whose attachment failed (G8, ledger 247). */
   const [lostTerminals, setLostTerminals] = useState<ReadonlySet<string>>(new Set())
@@ -943,13 +943,13 @@ export function Shell({
     setSettingsSection(section)
     openTab(phone ? settingsTab(section) : SETTINGS_TAB, "replace", at)
   }
-  /* The one 'New context…' affordance (CB-01): the shipped Context
-     builder's page once it is discovered; else Settings › Contexts, where
+  /* The one 'New station…' affordance (CB-01): the shipped Context
+     builder's page once it is discovered; else Settings › Stations, where
      installing it is offered. ⌘K's row, the empty stage's verb and the
      phone's empty Home all land here. */
   const newContext = (at?: readonly number[]) => {
     if (builderInstalled(contexts)) openTab(pageTab(BUILDER_CONTEXT_ID), "replace", at)
-    else openSettingsAt("contexts", at)
+    else openSettingsAt("stations", at)
   }
 
   /* ————— ⌘K ————— */
@@ -1560,7 +1560,7 @@ export function Shell({
       openTab(SETTINGS_TAB)
     },
     onMachines: () => openSettingsAt("machines"),
-    /* The phone's empty Home (TDA-04, CB-01): the one New context… hand. */
+    /* The phone's empty Home (TDA-04, CB-01): the one New station… hand. */
     onAddContext: () => newContext(),
     onRow: openRow,
     onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
@@ -1923,7 +1923,7 @@ export function Shell({
         ) : tree === null ? (
           /* The resting stage (TDA-04, FixEmptyStage): verbs that are true.
              No contexts: nothing here opens, so the one press is New
-             context… (CB-01) — Settings › Contexts, where installing the
+             context… (CB-01) — Settings › Stations, where installing the
              shipped builder is offered; the press itself adds nothing.
              Otherwise 'Home layout' restores the saved panes and 'Open …'
              opens an existing context — the one directly, many from a menu.
@@ -1935,15 +1935,15 @@ export function Shell({
                 icon="leaf"
                 verb={
                   <Press kind="primary" size={pressSize} icon="plus" onClick={() => newContext()}>
-                    New context…
+                    New station…
                   </Press>
                 }
               >
-                No contexts yet
+                No stations yet
               </EmptyState>
             </div>
           ) : (
-            <div className="relative flex flex-1 flex-col items-center justify-center gap-3" data-resting-stage="contexts">
+            <div className="relative flex flex-1 flex-col items-center justify-center gap-3" data-resting-stage="stations">
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <Press kind="primary" size={pressSize} icon="home" onClick={goHome}>
                   Home layout

@@ -99,7 +99,7 @@ describe("⌘K's index", () => {
     /* The PR is Brian's call: it answers from Needs you, and from there alone (L1). */
     expect(labels(paletteSections("3075", world()))).toEqual({ "Needs you": ["#3075 workspace document registry"] })
     expect(labels(paletteSections("notification", world()))).toEqual({ Plans: ["THE-4816 Notification architecture"] })
-    expect(paletteSections("workers", world()).map((section) => section.label)).toEqual(["Contexts", "Actions", "Sessions"])
+    expect(paletteSections("workers", world()).map((section) => section.label)).toEqual(["Stations", "Actions", "Sessions"])
     expect(paletteSections("3075", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:prs/3075" })
     expect(paletteSections("assess", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:workers/session:w2" })
   })
@@ -111,18 +111,18 @@ describe("⌘K's index", () => {
     })
     const here = world({ contexts: [world().contexts[0]!, prs, ...world().contexts.slice(2)] })
     /* 'workers': the Workers context, not last behind its verb and its sessions. */
-    expect(paletteSections("workers", here).map((section) => section.label)).toEqual(["Contexts", "Actions", "Sessions"])
+    expect(paletteSections("workers", here).map((section) => section.label)).toEqual(["Stations", "Actions", "Sessions"])
     /* 'pull requests': the context (its title IS the query), then Actions
        (Refresh pull requests names it), then the PR list that only answers
        by its context's name. */
     const pulls = paletteSections("pull requests", here)
     /* Needs you stands ahead of the ranking (L1): the one PR the list
        held is Brian's call, so it answers from there and the list is empty. */
-    expect(pulls.map((section) => section.label)).toEqual(["Needs you", "Contexts", "Actions"])
+    expect(pulls.map((section) => section.label)).toEqual(["Needs you", "Stations", "Actions"])
     expect(pulls[1]?.rows[0]?.label).toBe("Pull requests")
     expect(pulls[2]?.rows[0]?.label).toBe("Refresh pull requests")
     /* A prefix of the title ranks the same way. */
-    expect(paletteSections("pull req", here).map((section) => section.label)).toEqual(["Needs you", "Contexts", "Actions"])
+    expect(paletteSections("pull req", here).map((section) => section.label)).toEqual(["Needs you", "Stations", "Actions"])
     /* Nothing typed keeps the fixed order, Actions first after Needs you (the Home tab at rest). */
     expect(paletteSections("", here).map((section) => section.label).slice(0, 2)).toEqual(["Needs you", "Actions"])
     /* A word only sessions answer to is still Sessions, alone. */
@@ -133,10 +133,10 @@ describe("⌘K's index", () => {
     expect(paletteSections("zzz", world())).toEqual([])
   })
 
-  test("the verbs h2 lists are there: New worker…, Add a context…, Reload contexts, Restore from archive, Settings", () => {
+  test("the verbs h2 lists are there: New worker…, Add a station…, Reload contexts, Restore from archive, Settings", () => {
     const actions = paletteSections("", world({ pending: 2 })).find((section) => section.label === "Actions")?.rows.map((row) => row.label)
     expect(actions).toEqual(
-      expect.arrayContaining(["New worker…", "Open shell…", "New plan…", "Add a context…", "Reload contexts", "Restore from archive", "Settings"]),
+      expect.arrayContaining(["New worker…", "Open shell…", "New plan…", "Add a station…", "Reload contexts", "Restore from archive", "Settings"]),
     )
     /* Twelve rows a section (page 1): in this four-context world the
        untyped list is full and Documentation, last, waits for its word. */
@@ -149,23 +149,23 @@ describe("⌘K's index", () => {
     expect(addVerbOf({ id: "toolwrights", title: "Toolwrights" })).toBe("New session…")
   })
 
-  test("rows that reach outside the panes say where they go (TDA-04): Add a context… names Settings › Contexts, Documentation opens the docs", () => {
+  test("rows that reach outside the panes say where they go (TDA-04): Add a station… names Settings › Stations, Documentation opens the docs", () => {
     const [add] = paletteSections("add a context", world())[0]!.rows
-    expect(add).toMatchObject({ label: "Add a context…", sub: "Settings › Contexts", run: { kind: "add-context" } })
+    expect(add).toMatchObject({ label: "Add a station…", sub: "Settings › Stations", run: { kind: "add-context" } })
     /* 'create', 'new context' and 'builder' find it too. */
-    expect(paletteSections("create", world())[0]?.rows.map((row) => row.label)).toContain("Add a context…")
-    expect(paletteSections("builder", world())[0]?.rows.map((row) => row.label)).toContain("Add a context…")
+    expect(paletteSections("create", world())[0]?.rows.map((row) => row.label)).toContain("Add a station…")
+    expect(paletteSections("builder", world())[0]?.rows.map((row) => row.label)).toContain("Add a station…")
     const [docs] = paletteSections("docs", world())[0]!.rows
     expect(docs).toMatchObject({ label: "Documentation", run: { kind: "docs" } })
     expect(DOCS_HREF.startsWith("https://")).toBe(true)
   })
 
-  test("once the shipped Context builder is discovered, Add a context… says it opens the builder (CB-01) — the same row, the same run", () => {
+  test("once the shipped Context builder is discovered, Add a station… says it opens the builder (CB-01) — the same row, the same run", () => {
     const builder = context(BUILDER_CONTEXT_ID, "Context builder", [], {
       actions: [{ name: "start", title: "Start builder…", primary: true, takesInput: true }],
     })
     const [add] = paletteSections("add a context", world({ contexts: [...world().contexts, builder] }))[0]!.rows
-    expect(add).toMatchObject({ label: "Add a context…", sub: "the Context builder", run: { kind: "add-context" } })
+    expect(add).toMatchObject({ label: "Add a station…", sub: "the Station builder", run: { kind: "add-context" } })
     expect(BUILDER_CONTEXT_ID).toBe("context-builder")
   })
 
@@ -180,7 +180,7 @@ describe("⌘K's index", () => {
   })
 
   test("a context row counts its sessions in the right number", () => {
-    const rows = paletteSections("", world({ contexts: [context("workers", "Workers", [session("w1", "One")]), context("shells", "Shells")] })).find((section) => section.label === "Contexts")!.rows
+    const rows = paletteSections("", world({ contexts: [context("workers", "Workers", [session("w1", "One")]), context("shells", "Shells")] })).find((section) => section.label === "Stations")!.rows
     expect(rows.map((row) => row.sub)).toEqual(["1 session", "0 sessions"])
   })
 
@@ -188,13 +188,13 @@ describe("⌘K's index", () => {
     const owned = (id: string, title: string, owner: string): TendBoardStation =>
       ({ ...context(id, title, [session("c-1", "reviewer")]), ownerSessionId: owner })
     const contexts = [context("workers", "Workers", [session("w-extract", "Extract")]), owned("review", "Review", "w-extract"), owned("stray", "Stray", "w-gone")]
-    const rows = paletteSections("", world({ contexts })).find((section) => section.label === "Contexts")!.rows
+    const rows = paletteSections("", world({ contexts })).find((section) => section.label === "Stations")!.rows
     expect(rows.map((row) => [row.label, row.sub, row.run])).toEqual([
       ["Workers", "1 session", { kind: "open", tab: "workers" }],
       ["Extract › Review", "1 session", { kind: "open", tab: "review" }],
     ])
     /* Typed, the owner's name finds it. */
-    const typed = paletteSections("Extract", world({ contexts })).find((section) => section.label === "Contexts")!.rows
+    const typed = paletteSections("Extract", world({ contexts })).find((section) => section.label === "Stations")!.rows
     expect(typed.map((row) => row.label)).toEqual(["Extract › Review"])
     /* Its sessions name the same source; a stray's keep the bare title. */
     const sessions = paletteSections("", world({ contexts })).find((section) => section.label === "Sessions")!.rows
@@ -362,6 +362,6 @@ describe("Needs you (L1)", () => {
   test("is no section at all while nothing needs Brian", () => {
     const quiet = { ...context("workers", "Workers", [session("b2", "Building")]), presentation: { navigation: { label: "Workers", rows: [{ id: "b2", title: "Building", state: "working" as const, target: { session: "b2" } }] } } }
     const sections = paletteSections("", world({ contexts: [quiet, context("shells", "Shells")] }))
-    expect(sections.map((section) => section.label)).toEqual(["Actions", "Workers", "Contexts"])
+    expect(sections.map((section) => section.label)).toEqual(["Actions", "Workers", "Stations"])
   })
 })

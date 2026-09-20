@@ -372,15 +372,15 @@ describe("the board", () => {
     expect(sectionCountOf(view, "workers")).toBe("1")
   })
 
-  test("an empty board says no contexts yet; New context… goes to Settings › Contexts, where the shipped builder is offered as a copy (CB-01)", () => {
+  test("an empty board says no contexts yet; New station… goes to Settings › Stations, where the shipped builder is offered as a copy (CB-01)", () => {
     const view = renderBoard(createFakeTendClient(ready([])))
 
-    expect(view.getByText("No contexts yet")).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "New context…" }))
-    expect(view.container.querySelector("[data-settings-section='contexts']")).not.toBeNull()
+    expect(view.getByText("No stations yet")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "New station…" }))
+    expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull()
     /* Nothing was added: the press waits for the template's directory (TDA-04). */
-    expect(view.container.querySelector("[data-new-context='absent']")).not.toBeNull()
-    expect((view.getByRole("button", { name: "New context…" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(view.container.querySelector("[data-new-station='absent']")).not.toBeNull()
+    expect((view.getByRole("button", { name: "New station…" }) as HTMLButtonElement).disabled).toBe(true)
     expect(regionIds(view)).toEqual([])
   })
 
@@ -1426,8 +1426,8 @@ describe("explicit reload", () => {
 
     await waitForReloadToLeave(view)
     /* No context is left: the resting stage says so, not 'open one'. */
-    expect(view.getByText("No contexts yet")).toBeDefined()
-    expect(view.getByRole("button", { name: "New context…" })).toBeDefined()
+    expect(view.getByText("No stations yet")).toBeDefined()
+    expect(view.getByRole("button", { name: "New station…" })).toBeDefined()
   })
 
   test("a newer pending default version does not strand the accepted reload", async () => {
@@ -2324,9 +2324,9 @@ describe("settings", () => {
     expect(dark?.getAttribute("aria-checked")).toBe("false")
     /* Every section reads inside the same 560px measure (TDA-20). */
     expect((view.container.querySelector("[data-settings-measure]") as HTMLElement).style.maxWidth).toBe("560px")
-    fireEvent.click(view.getByRole("button", { name: "Contexts" }))
+    fireEvent.click(view.getByRole("button", { name: "Stations" }))
     expect(
-      (view.getByLabelText("Contexts directory") as HTMLInputElement).value,
+      (view.getByLabelText("Stations directory") as HTMLInputElement).value,
     ).toBe("/Users/sample/.config/tend/contexts")
     expect(view.queryByLabelText("Repository path")).toBeNull()
   })
@@ -2368,9 +2368,9 @@ describe("settings", () => {
     })
     const view = renderBoard(client)
     openSettings(view)
-    fireEvent.click(view.getByRole("button", { name: "Contexts" }))
+    fireEvent.click(view.getByRole("button", { name: "Stations" }))
 
-    const field = view.getByLabelText("Contexts directory")
+    const field = view.getByLabelText("Stations directory")
     fireEvent.input(field, { target: { value: "/Users/sample/contexts" } })
     fireEvent.blur(field)
 

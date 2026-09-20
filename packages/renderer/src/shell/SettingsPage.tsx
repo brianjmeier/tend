@@ -1,20 +1,20 @@
 /**
  * The Settings page (h6; page 5 G9/G10, G15 A, G16): five sections —
- * Appearance · Contexts · Connections · Machines · Keyboard shortcuts —
+ * Appearance · Stations · Connections · Machines · Keyboard shortcuts —
  * behind a navigation (ledger 174): on a pane a 200px section column at
  * the left and ONE panel (G15 A, the lean); on the phone the index list
  * (44px rows: name · mono fact · chevron) with each section one screen
  * deep (G16). Changes apply instantly, no Cancel/Done. The phone and path
  * pieces are today's (PhoneSettings, PathField).
  *
- * Contexts (TDA-18) lists every discovered context under the directory
+ * Stations (TDA-18) lists every discovered station under the directory
  * field — dot · name · machine · state · the verbs that exist — and carries
- * the one 'New context…' affordance (CB-01): the shipped Context builder's
+ * the one 'New station…' affordance (CB-01): the shipped Station builder's
  * page once it is discovered, else the offer to install it as a copy
  * through the daemon's own `contexts.load` from the directory the field
  * names — Tend does not know where a checkout is. Machines (TDA-17)
- * lists machines, not contexts: one row per machine with its state and the
- * contexts on it; Release stands beside the context it moves, with the
+ * lists machines, not stations: one row per machine with its state and the
+ * stations on it; Release stands beside the station it moves, with the
  * sentence saying what it releases.
  */
 
@@ -33,11 +33,11 @@ import { PhoneSettings } from "./PhoneSettings"
 import { getUpdatesPort } from "../platform/updates"
 import { UpdateSettings } from "./UpdateSettings"
 
-export type SettingsSection = "appearance" | "contexts" | "phone" | "machines" | "keyboard" | "updates"
+export type SettingsSection = "appearance" | "stations" | "phone" | "machines" | "keyboard" | "updates"
 
 const SECTIONS: ReadonlyArray<readonly [SettingsSection, string, IconName]> = [
   ["appearance", "Appearance", "settings"],
-  ["contexts", "Contexts", "file"],
+  ["stations", "Stations", "file"],
   ["phone", "Connections", "kbd"],
   ["machines", "Machines", "bolt"],
   ["keyboard", "Keyboard", "command"],
@@ -79,19 +79,19 @@ const SETTINGS_MEASURE_PX = 560
 export const settingsSectionLabel = (section: string): string =>
   SECTIONS.find(([id]) => id === section)?.[1] ?? section
 
-/** What 'New context…' offers (CB-01): the shipped Context builder
+/** What 'New station…' offers (CB-01): the shipped Station builder
  *  template copied — never linked — into the configured contexts
  *  directory through the daemon's `contexts.load`, where discovery
  *  activates it and its page opens. The destination is named whole, so a
  *  reader knows what would appear where. */
 export const newContextOffer = (contextsDirectory: string | undefined): string => {
   const destination = contextsDirectory === undefined ? "the contexts directory" : `${contextsDirectory.replace(/\/+$/, "")}/${BUILDER_CONTEXT_ID}`
-  return `New context… copies the shipped Context builder template into ${destination} — a copy, never a link; it refuses over an existing directory — and opens its page once the context is active.`
+  return `New station… copies the shipped Station builder template into ${destination} — a copy, never a link; it refuses over an existing directory — and opens its page once the context is active.`
 }
 
 /** Source selection fills the ordinary load field; only the explicit press
  *  copies through `contexts.load`. Native metadata may offer packaged paths. */
-export const NEW_CONTEXT_TEMPLATE = "Enter a prepared Context builder source directory on the machine holding your configuration. Choosing a path does not copy it."
+export const NEW_CONTEXT_TEMPLATE = "Enter a prepared Station builder source directory on the machine holding your configuration. Choosing a path does not copy it."
 
 const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
 
@@ -102,18 +102,18 @@ const preparationExample = (source: NonNullable<TendInitialSources["preparation"
 export const NEW_CONTEXT_ABSOLUTE = "The shipped template's directory must be an absolute path."
 
 /** The builder stands: the press is live and opens it. */
-export const BUILDER_INSTALLED = "The Context builder is installed: New context… opens its page, where Start builder… begins an ordinary session."
+export const BUILDER_INSTALLED = "The Station builder is installed: New station… opens its page, where Start builder… begins an ordinary session."
 
 /** An admitted copy the daemon has not confirmed yet (a dropped answer, a
  *  closed pane, a restart): the page keeps its request and retries THAT —
  *  a fresh create would collide with the destination it already reserved. */
 export const NEW_CONTEXT_PENDING = (directory: string): string =>
-  `A copy from ${directory} was sent and not confirmed. New context… sends that same request again; Start another… begins a fresh copy from the field and keeps this one on record.`
+  `A copy from ${directory} was sent and not confirmed. New station… sends that same request again; Start another… begins a fresh copy from the field and keeps this one on record.`
 
 /** The record could not be written, so nothing was sent: a request that
  *  lives only in this page is the recovery a restart loses. */
 export const NEW_CONTEXT_UNRECORDED =
-  "Tend could not keep this copy's request on record, so nothing was sent — a request must outlive this page to be retried. Free some browser storage and press New context… again."
+  "Tend could not keep this copy's request on record, so nothing was sent — a request must outlive this page to be retried. Free some browser storage and press New station… again."
 
 /** The record is full of unconfirmed copies; none is dropped to make room. */
 export const NEW_CONTEXT_AT_CAPACITY = (unresolved: number): string =>
@@ -303,13 +303,13 @@ export function SettingsPage({
   readonly phone?: boolean
   readonly inset?: boolean
   /** The section the page opens on (the sidebar's machines press, ⌘K's
-   *  'Add a context…'). */
+   *  'Add a station…'). */
   readonly initialSection?: SettingsSection
   /** The section as the tab names it (ledger 252): the shell owns the step
    *  and ‹ walks the trail; absent, the page keeps its own. */
   readonly section?: string | null
   readonly onSection?: (section: SettingsSection | null) => void
-  /** Where the New context… record lives; absent, the window's local storage. */
+  /** Where the New station… record lives; absent, the window's local storage. */
   readonly storage?: Storage
 }) {
   const [failure, setFailure] = useState<string | null>(null)
@@ -336,7 +336,7 @@ export function SettingsPage({
     })
   }, [settings])
   const live = settings === undefined ? undefined : { ...settings, ...pending }
-  /* New context… (CB-01): the copy in hand is a durable record (local
+  /* New station… (CB-01): the copy in hand is a durable record (local
      storage, new-context-request.ts) — its request id and directory
      outlive this page, a path edit and a restart, so an admitted copy the
      daemon never confirmed is retried under its own id. The field starts
@@ -423,7 +423,7 @@ export function SettingsPage({
   const pinsById = new Map(pins.map((pin) => [pin.contextId, pin]))
   const facts: Readonly<Record<SettingsSection, string>> = {
     appearance: live?.appearance ?? "",
-    contexts: live?.contextsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
+    stations: live?.contextsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
     phone: "",
     machines: String(machines.length),
     keyboard: String(keyCount),
@@ -447,7 +447,7 @@ export function SettingsPage({
             <Segmented label="Appearance" value={live.appearance} options={APPEARANCES} onChange={(appearance) => save({ appearance })} size={phone ? "touch" : "sm"} />
           </div>
         )
-      case "contexts":
+      case "stations":
         return (
           <div className="grid content-start gap-[18px]">
             {live === undefined ? null : (
@@ -460,7 +460,7 @@ export function SettingsPage({
                 }}
               >
                 <PathField
-                  label="Contexts directory"
+                  label="Stations directory"
                   name="contextsDirectory"
                   defaultValue={live.contextsDirectory}
                   disabled={false}
@@ -475,7 +475,7 @@ export function SettingsPage({
             <section aria-label="Discovered contexts" className={phone ? "" : "px-[10px]"} data-discovered-contexts="">
               <Plate label="Discovered" count={contexts.length} className={phone ? "" : "mt-0 px-0"} />
               {contexts.length === 0 ? (
-                <EmptyState icon="leaf">No contexts yet</EmptyState>
+                <EmptyState icon="leaf">No stations yet</EmptyState>
               ) : (
                 contexts.map((context) => {
                   const pin = pinsById.get(context.id)
@@ -512,7 +512,7 @@ export function SettingsPage({
                 <Banner tone="lost">
                   <p className="m-0">Initial source setup is incomplete. It will not retry automatically.</p>
                   {initialSources.outcome.detail === undefined ? null : <p className="m-0">{initialSources.outcome.detail}</p>}
-                  <p className="m-0">Review the copied files before using New context… to continue.</p>
+                  <p className="m-0">Review the copied files before using New station… to continue.</p>
                 </Banner>
               </section>
             ) : null}
@@ -521,10 +521,10 @@ export function SettingsPage({
                 <p className="m-0">To recover source, inspect the packaged preparation script, then run it in a terminal on this machine. Bun is required. Replace the example output path with a new directory inside an existing folder you choose.</p>
                 <pre className="m-0 whitespace-pre-wrap break-all rounded-press bg-surface p-2 font-mono text-fact text-ink">{preparationExample(initialSources.preparation)}</pre>
                 <p className="m-0">This creates editable source with its examples and drafts paths configured. It refuses an existing output directory and leaves earlier copies in place. Tend does not run this command.</p>
-                <p className="m-0">Enter the prepared directory’s context-builder subdirectory below, then use New context… to load it. If the builder is already installed, review its configuration.ts and point it at the prepared examples and drafts instead; New context… opens the existing builder.</p>
+                <p className="m-0">Enter the prepared directory’s context-builder subdirectory below, then use New station… to load it. If the builder is already installed, review its configuration.ts and point it at the prepared examples and drafts instead; New station… opens the existing builder.</p>
               </section>
             )}
-            {/* New context… (CB-01; TDA-04 moved adding here): the one
+            {/* New station… (CB-01; TDA-04 moved adding here): the one
                 affordance every entry lands on. With the shipped builder
                 discovered the press opens its page; without it the field
                 asks where the shipped template is and the press copies it
@@ -532,10 +532,10 @@ export function SettingsPage({
                 row with Retry (h8), never a heading — and the receipt's
                 page opens. */}
             {builderInstalled(contexts) ? (
-              <section aria-label="New context" className={cx("grid gap-2", phone ? "px-4" : "px-[10px]")} data-new-context="installed">
+              <section aria-label="New station" className={cx("grid gap-2", phone ? "px-4" : "px-[10px]")} data-new-station="installed">
                 <div>
                   <Press kind="quiet" size={pressSize} icon="plus" onClick={() => onOpenContext(BUILDER_CONTEXT_ID)}>
-                    New context…
+                    New station…
                   </Press>
                 </div>
                 <p className="m-0 text-meta text-muted">
@@ -543,7 +543,7 @@ export function SettingsPage({
                 </p>
               </section>
             ) : (
-              <section aria-label="New context" className={cx("grid gap-[10px]", phone ? "px-4" : "px-[10px]")} data-new-context="absent">
+              <section aria-label="New station" className={cx("grid gap-[10px]", phone ? "px-4" : "px-[10px]")} data-new-station="absent">
                 {initialSources === undefined || initialSources.available.length === 0 ? null : (
                   <div className="flex flex-wrap gap-2" aria-label="Available context sources">
                     {initialSources.available.map((source) => (
@@ -574,7 +574,7 @@ export function SettingsPage({
                     {...(pendingCopy === null && template.trim().length === 0 ? { title: NEW_CONTEXT_TEMPLATE } : {})}
                     onClick={installBuilder}
                   >
-                    New context…
+                    New station…
                   </Press>
                   {pendingCopy === null ? null : (
                     <Press kind="ghost" size={pressSize} disabled={installing || template.trim().length === 0} onClick={startAnother}>
@@ -583,16 +583,16 @@ export function SettingsPage({
                   )}
                 </div>
                 {pendingCopy === null ? null : (
-                  <p className="m-0 text-meta text-muted" data-new-context-pending={pendingCopy.requestId}>
+                  <p className="m-0 text-meta text-muted" data-new-station-pending={pendingCopy.requestId}>
                     {NEW_CONTEXT_PENDING(pendingCopy.directory)}
                   </p>
                 )}
                 {/* Every copy set aside for a newer one stays retryable under
                     its own request until a receipt settles the destination. */}
                 {record.earlier.length === 0 ? null : (
-                  <ul className="m-0 grid list-none gap-1 p-0" aria-label="Earlier copies" data-new-context-earlier={record.earlier.length}>
+                  <ul className="m-0 grid list-none gap-1 p-0" aria-label="Earlier copies" data-new-station-earlier={record.earlier.length}>
                     {record.earlier.map((attempt) => (
-                      <li key={attempt.requestId} className={cx(row, "text-meta")} data-new-context-attempt={attempt.requestId}>
+                      <li key={attempt.requestId} className={cx(row, "text-meta")} data-new-station-attempt={attempt.requestId}>
                         <span className="min-w-0 flex-1 truncate font-mono text-fact text-muted" title={attempt.directory}>{attempt.directory}</span>
                         <span className="font-mono text-fact text-faint">{attempt.at.slice(0, 16).replace("T", " ")}</span>
                         <Press kind="ghost" size={pressSize} disabled={installing} label={`Retry ${attempt.directory}`} onClick={() => send(attempt)}>
@@ -636,7 +636,7 @@ export function SettingsPage({
                     <Icon name="bolt" size={14} className="text-faint" />
                     <span className="min-w-0 flex-1 truncate font-mono font-medium">{machine.machine}</span>
                     <span className="font-mono text-fact text-muted">
-                      {machine.contexts.length} {machine.contexts.length === 1 ? "context" : "contexts"}
+                      {machine.contexts.length} {machine.contexts.length === 1 ? "station" : "stations"}
                     </span>
                   </div>
                   {machine.contexts.map(({ pin, context }) => {

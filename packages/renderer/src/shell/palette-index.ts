@@ -1,6 +1,6 @@
 /**
  * ⌘K’s index: Needs you / Verbs / Actions / Sessions / authored navigation
- * / Contexts, a section only when it has matches; a typed verb shows
+ * / Stations, a section only when it has matches; a typed verb shows
  * Actions alone; a typed word ranks the sections by their best match
  * (CK-01) — Needs you stays first while it has rows: what needs the
  * person across every context, each row drawn there alone. Verbs
@@ -42,7 +42,7 @@ export type PaletteRun =
   /** One of the focused tab's close verbs (CK-04): the shell runs it as the
    *  tab menu's item of the same name does. */
   | { readonly kind: "tab-verb"; readonly verb: TabCloseVerbId }
-  /** The one 'New context…' affordance (CB-01, TDA-04 / TDA-18): the
+  /** The one 'New station…' affordance (CB-01, TDA-04 / TDA-18): the
    *  shipped Context builder's page once it is discovered, else Settings ›
    *  Contexts, where installing it is offered — the row names where it
    *  goes, never a result. */
@@ -113,16 +113,16 @@ export const DOCS_HREF = "https://github.com/brianjmeier/tend/tree/main/docs"
 
 /** The shipped Context builder template's declared context id
  *  (examples/contexts/context-builder): discovered under that id, it is
- *  where 'New context…' goes. */
+ *  where 'New station…' goes. */
 export const BUILDER_CONTEXT_ID = "context-builder"
 
 /** Whether the shipped builder stands on the board. */
 export const builderInstalled = (contexts: readonly Pick<TendBoardStation, "id">[]): boolean =>
   contexts.some((context) => context.id === BUILDER_CONTEXT_ID)
 
-/** Where 'Add a context…' goes, said on its row. */
+/** Where 'Add a station…' goes, said on its row. */
 export const addContextSub = (contexts: readonly Pick<TendBoardStation, "id">[]): string =>
-  builderInstalled(contexts) ? "the Context builder" : "Settings › Contexts"
+  builderInstalled(contexts) ? "the Station builder" : "Settings › Stations"
 
 /** What 'Home layout' does right now (ledger 25 c / 51 b): the saved panes,
  *  or — none saved — one empty pane. Printed, never implied. */
@@ -272,8 +272,8 @@ export const paletteSections = (
     { id: "save-home", icon: "home", label: "Save layout as Home", sub: "the panes as they stand", run: { kind: "save-home" } },
     { id: "home-layout", icon: "home", label: "Home layout", sub: homeLayoutSub(world.homeSaved === true), run: { kind: "home-layout" } },
     /* The ellipsis and the sub say the truth (TDA-04, CB-01): the row opens
-       the builder's page or Settings › Contexts; it adds nothing itself. */
-    { id: "add-context", icon: "plus", label: "Add a context…", sub: addContextSub(world.contexts), keywords: ["new context", "create", "builder"], run: { kind: "add-context" } },
+       the builder's page or Settings › Stations; it adds nothing itself. */
+    { id: "add-context", icon: "plus", label: "Add a station…", sub: addContextSub(world.contexts), keywords: ["new context", "create", "builder"], run: { kind: "add-context" } },
     world.pending > 0
       ? { id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: `${world.pending} outdated`, kbd: "⌘⇧R", run: { kind: "reload" as const } }
       : { id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: "Every context is current", kbd: "⌘⇧R", disabled: true, run: { kind: "reload" as const } },
@@ -368,10 +368,10 @@ export const paletteSections = (
     section("Actions", actions),
     section("Sessions", sessions.filter(isDrawnAtHome)),
     ...authored.map(({ label, rows }) => section(label, rows.filter(isDrawnAtHome))),
-    section("Contexts", pages),
+    section("Stations", pages),
   ].filter((entry) => entry.rows.length > 0)
   /* At rest (Home tab, nothing typed) the fixed order stands: Actions ›
-     Sessions › authored lists › Contexts. */
+     Sessions › authored lists › Stations. */
   if (query.length > 0) ranked.sort((a, b) => b.best - a.best)
   /* Needs you stands first, typed or not, and only while it has rows. */
   const first = section("Needs you", needsYou)

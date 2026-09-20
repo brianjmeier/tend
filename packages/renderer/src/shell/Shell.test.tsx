@@ -1102,7 +1102,7 @@ describe("the resting stage", () => {
 
   test("many contexts: Home layout beside Open a context ⌄, whose menu opens an existing page; no link stands on the stage", () => {
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    expect(stage(view)?.dataset.restingStage).toBe("contexts")
+    expect(stage(view)?.dataset.restingStage).toBe("stations")
     expect(stage(view)?.querySelector("a")).toBeNull()
     expect(view.queryByRole("button", { name: /Add a context/ })).toBeNull()
     /* Nothing saved yet: the line says so instead of implying a layout. */
@@ -1192,28 +1192,28 @@ describe("the resting stage", () => {
     expect(view.getByRole("tab", { name: /New tab/ })).toBeDefined()
   })
 
-  test("zero contexts: 'No contexts yet' and New context… lands on Settings › Contexts, where the shipped builder is offered as a copy and the docs stand (CB-01)", () => {
+  test("zero contexts: 'No stations yet' and New station… lands on Settings › Stations, where the shipped builder is offered as a copy and the docs stand (CB-01)", () => {
     const view = render(<TendApp client={createFakeTendClient(withContexts([]))} />)
     expect(stage(view)?.dataset.restingStage).toBe("empty")
-    expect(view.getByText("No contexts yet")).toBeDefined()
+    expect(view.getByText("No stations yet")).toBeDefined()
     expect(view.queryByRole("button", { name: /Home layout|Open|Add a context/ })).toBeNull()
 
-    fireEvent.click(view.getByRole("button", { name: "New context…" }))
+    fireEvent.click(view.getByRole("button", { name: "New station…" }))
     expect(tabIds(view)).toEqual(["p:settings"])
-    expect(view.container.querySelector("[data-settings-section='contexts']")).not.toBeNull()
+    expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull()
     /* The page's offer: the field asks where the template is, the press
        waits for it, and the words say what the copy would be. */
-    const offer = view.container.querySelector("[data-new-context]") as HTMLElement
-    expect(offer.dataset.newContext).toBe("absent")
-    expect((within(offer).getByRole("button", { name: "New context…" }) as HTMLButtonElement).disabled).toBe(true)
+    const offer = view.container.querySelector("[data-new-station]") as HTMLElement
+    expect(offer.dataset.newStation).toBe("absent")
+    expect((within(offer).getByRole("button", { name: "New station…" }) as HTMLButtonElement).disabled).toBe(true)
     expect(within(offer).getByRole("combobox", { name: "Shipped template" })).toBeDefined()
     expect(offer.textContent).toContain("/Users/sample/.config/tend/contexts/context-builder")
     expect(within(offer).getByRole("link", { name: "docs" }).getAttribute("href")).toBe(DOCS_HREF)
     /* The list under the field is honest about the empty board too. */
-    expect(within(view.container.querySelector("[data-discovered-contexts]") as HTMLElement).getByText("No contexts yet")).toBeDefined()
+    expect(within(view.container.querySelector("[data-discovered-contexts]") as HTMLElement).getByText("No stations yet")).toBeDefined()
   })
 
-  test("with the shipped builder discovered, ⌘K's Add a context… opens the builder's page itself (CB-01)", async () => {
+  test("with the shipped builder discovered, ⌘K's Add a station… opens the builder's page itself (CB-01)", async () => {
     const builder = context("context-builder", "Context builder", [], {
       actions: [{ name: "start", title: "Start builder…", primary: true, takesInput: true }],
     })
@@ -1221,13 +1221,13 @@ describe("the resting stage", () => {
     fireEvent.keyDown(window, { key: "k", metaKey: true })
     const field = view.getByRole("combobox", { name: "Jump to" })
     fireEvent.input(field, { target: { value: "add a context" } })
-    expect(view.getByRole("option", { name: /Add a context…/ }).textContent).toContain("the Context builder")
+    expect(view.getByRole("option", { name: /Add a station…/ }).textContent).toContain("the Station builder")
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(tabIds(view)).toEqual(["context-builder"]))
     expect(view.container.querySelector("[data-settings-section]")).toBeNull()
   })
 
-  test("⌘K's Add a context… lands on Settings › Contexts as well, and the Home page's Contexts rows open existing pages", async () => {
+  test("⌘K's Add a station… lands on Settings › Stations as well, and the Home page's Contexts rows open existing pages", async () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
     fireEvent.keyDown(window, { key: "k", metaKey: true })
@@ -1235,7 +1235,7 @@ describe("the resting stage", () => {
     fireEvent.input(field, { target: { value: "add a context" } })
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(tabIds(view)).toEqual(["p:settings", "workers"]))
-    expect(view.container.querySelector("[data-settings-section='contexts']")).not.toBeNull()
+    expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull()
 
     /* Home (the mark's click) lists the contexts; a row opens the page. */
     fireEvent.click(within(view.getByRole("complementary", { name: "Sidebar" })).getByRole("button", { name: "Home" }))

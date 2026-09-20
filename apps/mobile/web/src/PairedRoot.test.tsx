@@ -4,7 +4,7 @@
  * board-stream decoder → TendApp, over a fake `fetch` that plays the
  * daemon's network arm and a memory credential store. What it proves
  * (UX-04's empty phone Home): pairing into an empty world keeps the
- * credential and shows 'No contexts yet'; New context… reaches Settings ›
+ * credential and shows 'No stations yet'; New station… reaches Settings ›
  * Contexts and ‹ returns Home; the last context leaving keeps the pairing;
  * only the daemon's own device-unpaired refusal clears it back to the code.
  */
@@ -100,7 +100,7 @@ const networkArm = () => {
 
 const home = (view: ReturnType<typeof render>) => view.container.querySelector("[data-phone-home]")
 
-test("a phone pairs into an empty world and stays paired: 'No contexts yet', New context… to Settings › Contexts and back, the last context leaving, and only revocation clears the credential", async () => {
+test("a phone pairs into an empty world and stays paired: 'No stations yet', New station… to Settings › Stations and back, the last context leaving, and only revocation clears the credential", async () => {
   setScreenWidth(390)
   installPairingScanner()
   const arm = networkArm()
@@ -121,19 +121,19 @@ test("a phone pairs into an empty world and stays paired: 'No contexts yet', New
     arm.stream().snapshot([], 1)
   })
   await waitFor(() => expect(home(view)).not.toBeNull())
-  expect(within(home(view) as HTMLElement).getByText("No contexts yet")).toBeDefined()
+  expect(within(home(view) as HTMLElement).getByText("No stations yet")).toBeDefined()
   /* An empty home is not a lost credential. */
   expect(store.held()?.deviceId).toBe("phone-1")
   expect(arm.calls).toEqual(expect.arrayContaining(["POST /v1/pair", "POST /v1/session", "GET /v1/board/stream"]))
 
-  /* New context… lands on Settings › Contexts, honest about adding; ‹ returns Home. */
-  fireEvent.click(within(home(view) as HTMLElement).getByRole("button", { name: "New context…" }))
-  await waitFor(() => expect(view.container.querySelector("[data-settings-section='contexts']")).not.toBeNull())
-  expect((view.getByRole("button", { name: "New context…" }) as HTMLButtonElement).disabled).toBe(true)
+  /* New station… lands on Settings › Stations, honest about adding; ‹ returns Home. */
+  fireEvent.click(within(home(view) as HTMLElement).getByRole("button", { name: "New station…" }))
+  await waitFor(() => expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull())
+  expect((view.getByRole("button", { name: "New station…" }) as HTMLButtonElement).disabled).toBe(true)
   /* CB-01: the offer stands in its absent state — the shipped template is
      named, and the press waits for it. */
-  const offer = view.container.querySelector("[data-new-context]") as HTMLElement
-  expect(offer.dataset.newContext).toBe("absent")
+  const offer = view.container.querySelector("[data-new-station]") as HTMLElement
+  expect(offer.dataset.newStation).toBe("absent")
   fireEvent.click(within(view.container.querySelector("[data-page-header]") as HTMLElement).getByRole("button", { name: "Back" }))
   await waitFor(() => expect(home(view)).not.toBeNull())
 
@@ -145,7 +145,7 @@ test("a phone pairs into an empty world and stays paired: 'No contexts yet', New
   await act(async () => {
     arm.stream().snapshot([], 3)
   })
-  await waitFor(() => expect(within(home(view) as HTMLElement).queryByText("No contexts yet")).not.toBeNull())
+  await waitFor(() => expect(within(home(view) as HTMLElement).queryByText("No stations yet")).not.toBeNull())
   expect(store.held()?.deviceId).toBe("phone-1")
   expect(view.queryByRole("textbox", { name: "Pairing code" })).toBeNull()
 
