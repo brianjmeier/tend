@@ -12,8 +12,8 @@ import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-
 import { NO_URL } from "./lib/lanes/memory"
 import { readLedger, type LedgerRecord } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
+import { continueSession } from "./lib/lane-session"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
-import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation"
 import { countWord } from "./lib/text"
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -50,9 +50,7 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
   ]
   /** Words to a session already standing — the brief again to the run's worker, a message to a discussion: prompted while its turn runs; mailed and revived when it rests or came back from the archive — the same seam prs and the Backlog speak through. */
   const tell = (tend: RetrospectiveTend, ctx: ContextProps, provided: ProvidedSession, words: string): Promise<void> =>
-    provided.how === "found" && isWorking(ctx, provided.id)
-      ? promptSessionContinuation(tend.sessions, { id: provided.id, message: words, revive: false, mode: "followUp" })
-      : sendSessionContinuation(tend.sessions, { id: provided.id, body: words, revive: true })
+    continueSession(tend.sessions, { id: provided.id, running: provided.how === "found" && isWorking(ctx, provided.id) }, words)
 
   let state: State | null = null
   const load = async (): Promise<State> => {

@@ -9,8 +9,8 @@ import { appendLedger, ledgerPath } from "./lib/ledger";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
+import { continueSession, sessionOfProvided } from "./lib/lane-session";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
-import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation";
 import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./lib/worker-delegation";
 import type { Io, Settings } from "./lanes";
 import type { Report } from "./memory";
@@ -91,15 +91,9 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 					return { id: worker.sessionId };
 				};
 				const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate);
-				const now = Date.now();
-				if (provided.how === "found") return { session: remembered!, isNew: false };
-				if (provided.how === "restored") return { session: { ...remembered!, running: false }, isNew: false };
-				return { session: { id: provided.id, running: true, checkout: "", startedAt: now, lastActiveAt: now }, isNew: true };
+				return sessionOfProvided(provided, remembered, Date.now());
 			},
-			send: (session, body) =>
-				session.running
-					? promptSessionContinuation(current().tend.sessions, { id: session.id, message: body, revive: false, mode: "followUp" })
-					: sendSessionContinuation(current().tend.sessions, { id: session.id, body, revive: true }),
+			send: (session, body) => continueSession(current().tend.sessions, session, body),
 			stop: (session) => current().tend.sessions.archive(session.id),
 			/* A merged PR's worker leaves with its clone: the work is on GitHub, and a clone nobody can reach is only weight. */
 			retire: async (session) => {

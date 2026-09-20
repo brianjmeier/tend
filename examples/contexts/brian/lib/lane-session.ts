@@ -1,0 +1,29 @@
+// lane-session.ts — a lane's session spellings: the store's one activation, the session find-or-create provided, and the words that continue it. Imports lanes/memory, find-or-create-session, session-continuation.
+
+import type { ProvidedSession } from "./find-or-create-session";
+import type { Session } from "./lanes/memory";
+import { promptSessionContinuation, sendSessionContinuation } from "./session-continuation";
+
+export const activationOf = <A>(store: string): { current: () => A; set: (activation: A) => void } => {
+	let latest: A | null = null;
+	return {
+		current: () => {
+			if (latest === null) throw new Error(`The ${store} store has no activation yet.`);
+			return latest;
+		},
+		set: (activation) => { latest = activation; },
+	};
+};
+
+export const sessionOfProvided = (provided: ProvidedSession, remembered: Session | null, at: number): { session: Session; isNew: boolean } => {
+	if (provided.how === "found") return { session: remembered!, isNew: false };
+	if (provided.how === "restored") return { session: { ...remembered!, running: false }, isNew: false };
+	return { session: { id: provided.id, running: true, checkout: "", startedAt: at, lastActiveAt: at }, isNew: true };
+};
+
+type ContinuationSessions = Parameters<typeof sendSessionContinuation>[0] & Parameters<typeof promptSessionContinuation>[0];
+
+export const continueSession = (sessions: ContinuationSessions, session: Pick<Session, "id" | "running">, body: string): Promise<void> =>
+	session.running
+		? promptSessionContinuation(sessions, { id: session.id, message: body, revive: false, mode: "followUp" })
+		: sendSessionContinuation(sessions, { id: session.id, body, revive: true });

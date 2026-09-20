@@ -18,6 +18,7 @@ import { askActions, responseIn } from "./lib/asks-actions"
 import { asksRecord, type AsksRecord } from "./lib/asks-record"
 import { callerOf } from "./lib/caller"
 import { quietly } from "./lib/errors"
+import { activationOf } from "./lib/lane-session"
 import { mailboxOf } from "./lib/lanes/mailbox"
 import { createManagedCommandRunner } from "./lib/managed-command"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
@@ -67,11 +68,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   })
 
   /* The store is built once, but every activation brings a fresh `ctx` (the daemon's sessions as of now): the Io reads the latest, never the one it was built with. */
-  const latest: { tend: BacklogTend | null; ctx: ContextProps | null } = { tend: null, ctx: null }
-  const current = (): Activation => {
-    if (latest.tend === null || latest.ctx === null) throw new Error("The Backlog store has no activation yet.")
-    return { tend: latest.tend, ctx: latest.ctx }
-  }
+  const { current, set } = activationOf<Activation>("Backlog")
 
   /** The reports workers filed, waiting for the tick that settles them; a refused or failed builder's report comes from the request. */
   const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"))
@@ -81,8 +78,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   const store: Store = makeStore(backlogIo({ settings, now, contextId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
   let loaded: Promise<void> | null = null
   const storeOf = async (tend: BacklogTend, ctx: ContextProps): Promise<Store> => {
-    latest.tend = tend
-    latest.ctx = ctx
+    set({ tend, ctx })
     loaded ??= store.load()
     await loaded
     return store

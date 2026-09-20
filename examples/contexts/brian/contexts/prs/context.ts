@@ -15,6 +15,7 @@ import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { babysittingOf, registerBabysitter } from "./lib/babysit";
 import { settingsOf } from "./lib/prs-settings";
+import { activationOf } from "./lib/lane-session";
 import { tendIoOf, type Activation, type PrsTend } from "./io";
 import type { Settings } from "./lanes";
 import { mailboxOf } from "./lib/lanes/mailbox";
@@ -34,16 +35,11 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 	/* The store is built once, but every activation brings a fresh `ctx`
 	   (the daemon's sessions as of now): the Io reads the latest, never the
 	   one it was built with, or every session would soon read as departed. */
-	const latest: { tend: PrsTend | null; ctx: ContextProps | null } = { tend: null, ctx: null };
-	const current = (): Activation => {
-		if (latest.tend === null || latest.ctx === null) throw new Error("The PRs store has no activation yet.");
-		return { tend: latest.tend, ctx: latest.ctx };
-	};
+	const { current, set } = activationOf<Activation>("PRs");
 
 	let store: Store | null = null;
 	const storeOf = async (tend: PrsTend, ctx: ContextProps): Promise<Store> => {
-		latest.tend = tend;
-		latest.ctx = ctx;
+		set({ tend, ctx });
 		if (store === null) {
 			store = makeStore(tendIoOf(settings, delegation, mailbox, current));
 			await store.load();
