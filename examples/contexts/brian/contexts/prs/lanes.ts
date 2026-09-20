@@ -13,11 +13,13 @@ import { doesOweFix, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQues
 
 export type { Settings }
 
+export type ReviewEvent = Verdict | "COMMENT"
+
 export type Io = LaneIo<Report> & {
   settings: Settings
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
-    post: (number: number, review: Review, at: Head, verdict: Verdict) => Promise<unknown>
+    post: (number: number, review: Review, at: Head, event: ReviewEvent) => Promise<unknown>
     autoMerge: (number: number, on: boolean) => Promise<void>
     setDraft?: (number: number, draft: boolean) => Promise<void>
     comment: (number: number, body: string) => Promise<void>
@@ -59,8 +61,14 @@ export const startSelfReviewer = (pr: PullRequest, io: Io, brief: string): Promi
   underClaim(pr, io, () => startWorker(pr, "self-review", io, brief, fresh(), { model: io.settings.selfReview?.model, thinkingLevel: io.settings.selfReview?.thinkingLevel }))
 
 const closing = (review: Review): Review => ({ ...review, summary: lines([closeMarker(AGENT, review.head), review.summary]) })
+/** GitHub refuses an author's own APPROVE or REQUEST_CHANGES, so a review of our own PR goes as a COMMENT whose body names the verdict; the settle and the row read the verdict from the lane's own record, never GitHub's event. */
+const asPublished = (pr: PullRequest, review: Review, me: string): { review: Review; event: ReviewEvent } =>
+  isMine.holds(pr, me)
+    ? { review: { ...review, summary: lines([`**${review.verdict}**`, review.summary]) }, event: "COMMENT" }
+    : { review, event: review.verdict }
 export const postReview = async (pr: PullRequest, review: Review, io: Io): Promise<void> => {
-  await io.github.post(pr.gh.number, closing(review), review.head, review.verdict)
+  const { review: published, event } = asPublished(pr, review, io.settings.me)
+  await io.github.post(pr.gh.number, closing(published), review.head, event)
 }
 
 /** The close a review that gives up leaves on the PR: the claim is withdrawn with the count and the last reason — the lock a bricked review would otherwise hold for a day. An error retrying cannot fix says so instead of a count. */

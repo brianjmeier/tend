@@ -910,7 +910,7 @@ describe("a draft handed over for babysitting", () => {
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: PUSHED, why: "the findings are addressed" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(posted(tend)).toMatchObject([{ pr: 9, head: PUSHED, event: "APPROVE" }]);
+		expect(posted(tend)).toMatchObject([{ pr: 9, head: PUSHED, event: "COMMENT" }]);
 		expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
 		expect((await tend.remembered(9)).landing).toEqual({ land: true, why: "the findings are addressed", verdict: "APPROVE" });
 		await tend.tick();
@@ -925,12 +925,30 @@ describe("a draft handed over for babysitting", () => {
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: headOf(9), why: "the old head was fine" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(posted(tend)).toMatchObject([{ pr: 9, head: headOf(9), event: "APPROVE" }]);
+		expect(posted(tend)).toMatchObject([{ pr: 9, head: headOf(9), event: "COMMENT" }]);
 		expect(draftsFlipped(tend)).toEqual([]);
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
 		expect(spoken(tend).filter((event) => event.session === "sess-1")).toMatchObject([{ words: expect.stringContaining(`Review PR #9 (brian/the-9 → main) at head ${PUSHED.slice(0, 7)}`) }]);
 		expect(row(tend, 9)).toMatchObject({ headline: "self-review" });
+	});
+
+	test("a self-review of our own PR is posted as a COMMENT naming the verdict — GitHub refuses an author's own approval — while a review of another author's PR keeps the filed event", async () => {
+		const own = await standing({ prs: [handedOver(9)] });
+		await own.tick();
+		await own.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "the draft is sound" });
+		own.worker("sess-1", "resting");
+		await own.tick();
+		expect(posted(own)).toHaveLength(1);
+		expect(posted(own)[0]).toMatchObject({ pr: 9, event: "COMMENT" });
+		expect(posted(own)[0]!.body).toContain("**APPROVE**");
+
+		const others = await standing({ switches: { reviewing: "on" }, prs: [{ number: 7, ci: "green", requestedReviewers: [ME] }] });
+		await others.tick();
+		await others.reports.review("sess-1", { pr: 7, event: "APPROVE", why: "looks right" });
+		others.worker("sess-1", "resting");
+		await others.tick();
+		expect(posted(others)[0]).toMatchObject({ pr: 7, event: "APPROVE" });
 	});
 });
 
