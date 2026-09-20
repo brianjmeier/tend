@@ -13,17 +13,15 @@ import {
 	type RegionProps,
 } from "tend/kit";
 
-import { PORT_MAX, PORT_MIN, urlOf, type TunnelsDraw } from "./controller";
+import type { TunnelsDraw } from "./controller";
+import { tunnelPortOf } from "./devbox-mailbox";
+import { messageOf } from "./lib/errors";
+import { urlOf } from "./lib/tunnel-requests";
 
-type TunnelsProps = RegionProps<TunnelsDraw>;
-
-const portOf = (value: string): number | undefined => {
-	const port = /^\d+$/.test(value.trim()) ? Number(value.trim()) : Number.NaN;
-	return Number.isInteger(port) && port >= PORT_MIN && port <= PORT_MAX ? port : undefined;
-};
+const NOT_YET_DRAWN: TunnelsDraw = { tunnels: [], outcomes: [], remote: { kind: "polling" }, checkedAt: "" };
 
 /** One row per tunnel: the URL out, the port as a chip, Close on the right. */
-export default function TunnelsView({ draw, dispatch }: TunnelsProps) {
+export default function TunnelsView({ draw, dispatch }: RegionProps<TunnelsDraw>) {
 	const [port, setPort] = useState("");
 	const [busy, setBusy] = useState<number | "list" | null>(null);
 	const [failure, setFailure] = useState<string | null>(null);
@@ -33,14 +31,15 @@ export default function TunnelsView({ draw, dispatch }: TunnelsProps) {
 		setFailure(null);
 		try {
 			await dispatch(name, input);
-		} catch (error) {
-			setFailure(error instanceof Error ? error.message : String(error));
+		} catch (refused) {
+			setFailure(messageOf(refused));
 		} finally {
 			setBusy(null);
 		}
 	};
-	const chosen = portOf(port);
-	const tunnels = draw?.tunnels ?? [];
+	const refresh = () => { void press("list", {}, "list"); };
+	const chosen = tunnelPortOf(port.trim());
+	const { tunnels, outcomes, remote, error } = draw ?? NOT_YET_DRAWN;
 	return (
 		<>
 			<RegionIntake
@@ -60,11 +59,11 @@ export default function TunnelsView({ draw, dispatch }: TunnelsProps) {
 				</IntakeField>
 			</RegionIntake>
 			<RegionActions>
-				<Press kind="quiet" size="sm" icon="refresh" disabled={busy !== null} onClick={() => { void press("list", {}, "list"); }}>Refresh</Press>
+				<Press kind="quiet" size="sm" icon="refresh" disabled={busy !== null} onClick={refresh}>Refresh</Press>
 			</RegionActions>
 			<div className="px-2 pb-2 flex flex-col gap-2">
-				{draw?.error === undefined ? null : <Banner tone="lost" onRetry={() => { void press("list", {}, "list"); }}>{draw.error}</Banner>}
-				{draw?.remote.kind === "unreachable" ? <Banner tone="warn" title={`Retrying after ${draw.remote.retryAt}`}>{draw.remote.message}</Banner> : null}
+				{error === undefined ? null : <Banner tone="lost" onRetry={refresh}>{error}</Banner>}
+				{remote.kind === "unreachable" ? <Banner tone="warn" title={`Retrying after ${remote.retryAt}`}>{remote.message}</Banner> : null}
 				{failure === null ? null : <Banner tone="lost">{failure}</Banner>}
 				{tunnels.length === 0 ? (
 					<EmptyState
@@ -88,10 +87,10 @@ export default function TunnelsView({ draw, dispatch }: TunnelsProps) {
 						))}
 					</div>
 				)}
-				{draw === null || draw.outcomes.length === 0 ? null : (
+				{outcomes.length === 0 ? null : (
 					<div>
-						<Plate label="Devbox requests" count={draw.outcomes.length} />
-						{draw.outcomes.map((outcome) => (
+						<Plate label="Devbox requests" count={outcomes.length} />
+						{outcomes.map((outcome) => (
 							<div key={`${outcome.at}-${outcome.request}`} className="flex items-center gap-2 px-2 py-1 text-note">
 								<Chip tone={outcome.result === "refused" ? "red" : "neutral"}>{outcome.result}</Chip>
 								<Chip mono>{outcome.request}</Chip>

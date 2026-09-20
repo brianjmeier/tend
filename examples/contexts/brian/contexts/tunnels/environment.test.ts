@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 
 import type { ManagedCommandOptions } from "./lib/managed-command";
-import { createTunnelsController, scriptEnvironment, sshUserOf } from "./controller";
+import { createTunnelsController } from "./controller";
+import { sshUserOf } from "./ssh-config";
+import { scriptEnvironment } from "./tunnel-script";
 
 const sshConfig = `
 Host github.com

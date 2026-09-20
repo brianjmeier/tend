@@ -12,6 +12,12 @@ machine. It is installed like every other context here — `bootstrap-machine.sh
 links `contexts/tunnels` into `~/.config/tend/contexts/tunnels` — and is the
 same in the Work and Personal profiles.
 
+The source is four files: `tunnel-script.ts` runs the script (open, stop,
+list, and the two variables it needs), `devbox-mailbox.ts` takes and reads
+the devbox mailbox, `ssh-config.ts` finds the ssh user `~/.ssh/config` names
+for the devbox, and `controller.ts` is the loop that serves the mailbox
+through the script and keeps what each request became.
+
 ## Actions (Brian, from the Tunnels region or `tend call`)
 
 - `actions.tunnels.open` `{ port }` — `tunnel <port>`; answers with the URL.

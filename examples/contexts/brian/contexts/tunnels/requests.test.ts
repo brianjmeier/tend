@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { parseMailbox } from "./controller";
+import { parseMailbox } from "./devbox-mailbox";
 import { DEFAULT_MAILBOX, requestArgv, requestTunnel } from "./lib/tunnel-requests";
 
 test("a request is one appended line the drainer reads back as the same verb and port", async () => {

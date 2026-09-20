@@ -1,12 +1,7 @@
+import { messageOf } from "./lib/errors";
 import type { ManagedCommandRunner } from "./lib/managed-command";
-import { PORT_MAX, PORT_MIN, tunnelPort, urlOf } from "./lib/tunnel-requests";
-
-export { DEFAULT_MAILBOX, PORT_MAX, PORT_MIN, tunnelPort, urlOf } from "./lib/tunnel-requests";
-
-/** One forwarded port on this Mac: `http://localhost:<port>` reaches the devbox's `<port>`. */
-export type Tunnel = { readonly port: number; readonly pid: number };
-
-export type TunnelRequest = { readonly verb: "open" | "close"; readonly port: number };
+import { type MailboxLine, NOT_A_REQUEST, takeMailbox } from "./devbox-mailbox";
+import { createTunnelScript, type Tunnel, type TunnelScriptOptions } from "./tunnel-script";
 
 /** What one mailbox line became: the tunnel it asked for, or why it was refused. */
 export type TunnelOutcome = {
@@ -26,195 +21,74 @@ export type TunnelsDraw = {
 	error?: string;
 };
 
-export type TunnelOpened = { readonly port: number; readonly url: string; readonly detail: string };
-
-export type TunnelsControllerOptions = {
-	/** Absolute path of the `tunnel` script; it only runs on this Mac. */
-	readonly script: string;
-	/** The ssh host alias whose mailbox the loop reads (the devbox). */
-	readonly remoteHost: string;
+export type TunnelsControllerOptions = TunnelScriptOptions & {
 	/** The mailbox path on the devbox, relative to its HOME. */
 	readonly mailbox: string;
-	/** The ssh user on the devbox — the tunnel script's WORK_USER; absent, the daemon's environment must carry it. */
-	readonly remoteUser?: string;
-	readonly env?: Readonly<Record<string, string | undefined>>;
-	readonly now?: () => Date;
 };
 
-/** The daemon runs under launchd, not a shell, so the script's two required
- *  variables ride each run's environment from the context's own facts. */
-export const scriptEnvironment = (options: Pick<TunnelsControllerOptions, "remoteHost" | "remoteUser" | "env">): Readonly<Record<string, string>> => {
-	const env = options.env ?? process.env;
-	const host = options.remoteHost || env.WORK_HOST || "";
-	const user = options.remoteUser || env.WORK_USER || "";
-	return { ...(host.length === 0 ? {} : { WORK_HOST: host }), ...(user.length === 0 ? {} : { WORK_USER: user }) };
-};
-
-/** The ssh user `~/.ssh/config` names for a host alias, if any. */
-export const sshUserOf = (config: string, host: string): string | undefined => {
-	let inside = false;
-	for (const raw of config.split("\n")) {
-		const line = raw.trim();
-		const match = /^Host\s+(.+)$/i.exec(line);
-		if (match !== null) { inside = match[1]!.split(/\s+/).includes(host); continue; }
-		const user = /^User\s+(\S+)$/i.exec(line);
-		if (inside && user !== null) return user[1];
-	}
-	return undefined;
-};
-
-export const OPEN_TIMEOUT_MS = 20_000;
-export const STOP_TIMEOUT_MS = 10_000;
-export const LIST_TIMEOUT_MS = 5_000;
-export const MAILBOX_TIMEOUT_MS = 12_000;
 /** After a failed poll the devbox is left alone this long: the IAP handshake
  *  is not free, and an expired gcloud login does not fix itself in a minute. */
-export const MAILBOX_RETRY_MS = 10 * 60_000;
-export const OUTCOME_HISTORY = 20;
+const MAILBOX_RETRY_MS = 10 * 60_000;
+const OUTCOME_HISTORY = 20;
 export const DEFAULT_REMOTE_HOST = "dev-example";
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const POLLING = { kind: "polling" } as const;
 
-export const openArgv = (script: string, port: number): readonly string[] => [script, String(tunnelPort(port))];
-export const closeArgv = (script: string, port: number): readonly string[] => [script, "stop", String(tunnelPort(port))];
-export const listArgv = (script: string): readonly string[] => [script, "ls"];
-
-/** Take the mailbox whole: rename first so a line appended mid-read lands in
- *  the next poll instead of vanishing. An absent mailbox reads as empty. */
-export const mailboxArgv = (remoteHost: string, mailbox: string): readonly string[] => [
-	"ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", remoteHost,
-	`f=$HOME/${mailbox}; [ -f "$f" ] || exit 0; t="$f.$$"; mv "$f" "$t" && cat "$t" && rm -f "$t"`,
-];
-
-/** `tunnel ls` prints `  :3000  PID 123` per live tunnel, or `No active tunnels.`. */
-export const parseTunnelList = (stdout: string): Tunnel[] => {
-	const tunnels: Tunnel[] = [];
-	for (const line of stdout.split("\n")) {
-		const match = /^\s*:(\d+)\s+PID\s+(\d+)\s*$/.exec(line);
-		if (match !== null) tunnels.push({ port: Number(match[1]), pid: Number(match[2]) });
-	}
-	return tunnels.sort((left, right) => left.port - right.port);
-};
-
-/** A mailbox line is `<port>`, `open <port>` or `close <port>`; blank lines
- *  and `#` comments are skipped. Anything else is returned as its own refusal. */
-export const parseMailbox = (text: string): Array<{ line: string; request: TunnelRequest | undefined }> => {
-	const requests: Array<{ line: string; request: TunnelRequest | undefined }> = [];
-	for (const raw of text.split("\n")) {
-		const line = raw.trim();
-		if (line.length === 0 || line.startsWith("#")) continue;
-		const match = /^(?:(open|close)\s+)?(\d+)$/.exec(line);
-		const port = match === null ? Number.NaN : Number(match[2]);
-		requests.push({
-			line,
-			request: match !== null && port >= PORT_MIN && port <= PORT_MAX
-				? { verb: match[1] === "close" ? "close" : "open", port }
-				: undefined,
-		});
-	}
-	return requests;
-};
-
-const runOptions = (timeoutMs: number, source: string, env?: Readonly<Record<string, string>>) => ({ timeoutMs, source, ...(env === undefined ? {} : { env }) });
-
+/** The loop's keeper: serves the devbox mailbox through the tunnel script,
+ *  remembers what each request became and how the last poll went. */
 export const createTunnelsController = (options: TunnelsControllerOptions) => {
-	const now = options.now ?? (() => new Date());
+	const script = createTunnelScript(options);
 	let outcomes: TunnelOutcome[] = [];
-	let remoteRetryAt: Date | undefined;
-	let remoteMessage = "";
-
-	const environment = scriptEnvironment(options);
-	const requireEnvironment = (): void => {
-		const missing = ["WORK_HOST", "WORK_USER"].filter((name) => !(name in environment));
-		if (missing.length > 0) {
-			throw new Error(`${missing.join(" and ")} must be known for the tunnel script: set remoteHost/remoteUser on the tunnels context, or the Tend daemon's environment.`);
-		}
-	};
-
-	const open = async (runner: ManagedCommandRunner, port: number): Promise<TunnelOpened> => {
-		requireEnvironment();
-		const result = await runner.run(openArgv(options.script, port), runOptions(OPEN_TIMEOUT_MS, "tunnels-open", environment));
-		const detail = `${result.stdout}${result.stderr}`.trim();
-		if (result.exitCode !== 0 || !/\bup \(PID \d+\)/.test(result.stdout)) {
-			throw new Error(`The tunnel on :${port} did not come up.${detail.length === 0 ? "" : ` ${detail.slice(0, 2_000)}`}`);
-		}
-		return { port, url: urlOf(port), detail };
-	};
-
-	const close = async (runner: ManagedCommandRunner, port: number): Promise<{ port: number; detail: string }> => {
-		const result = await runner.run(closeArgv(options.script, port), runOptions(STOP_TIMEOUT_MS, "tunnels-close", environment));
-		const detail = `${result.stdout}${result.stderr}`.trim();
-		/* `tunnel stop` exits 1 for a port with no tunnel; that is the state asked for. */
-		if (result.exitCode !== 0 && !/^No tunnel on /.test(detail)) {
-			throw new Error(`The tunnel on :${port} could not be stopped.${detail.length === 0 ? "" : ` ${detail.slice(0, 2_000)}`}`);
-		}
-		return { port, detail };
-	};
-
-	const list = async (runner: ManagedCommandRunner): Promise<Tunnel[]> => {
-		requireEnvironment();
-		const result = await runner.run(listArgv(options.script), runOptions(LIST_TIMEOUT_MS, "tunnels-list", environment));
-		if (result.exitCode !== 0) throw new Error(`tunnel ls exited with status ${result.exitCode}. ${result.stderr.trim().slice(0, 2_000)}`.trim());
-		return parseTunnelList(result.stdout);
-	};
+	let remote: TunnelsDraw["remote"] = POLLING;
 
 	const record = (outcome: Omit<TunnelOutcome, "at">): void => {
-		outcomes = [{ ...outcome, at: now().toISOString() }, ...outcomes].slice(0, OUTCOME_HISTORY);
+		outcomes = [{ ...outcome, at: new Date().toISOString() }, ...outcomes].slice(0, OUTCOME_HISTORY);
+	};
+
+	const isLeavingDevboxAlone = (at: Date): boolean => remote.kind === "unreachable" && at < new Date(remote.retryAt);
+
+	const outcomeOf = async (runner: ManagedCommandRunner, { line, request }: MailboxLine): Promise<Omit<TunnelOutcome, "at">> => {
+		if (request === undefined) return { request: line, result: "refused", message: NOT_A_REQUEST };
+		try {
+			if (request.verb === "open") {
+				const opened = await script.open(runner, request.port);
+				return { request: line, result: "opened", message: `${opened.url} — ${opened.detail}` };
+			}
+			const closed = await script.close(runner, request.port);
+			return { request: line, result: "closed", message: closed.detail };
+		} catch (failure) {
+			return { request: line, result: "refused", message: messageOf(failure) };
+		}
 	};
 
 	/** Serve every request the devbox mailed since the last poll. */
 	const serveMailbox = async (runner: ManagedCommandRunner): Promise<void> => {
-		const current = now();
-		if (remoteRetryAt !== undefined && current < remoteRetryAt) return;
-		let text: string;
+		const current = new Date();
+		if (isLeavingDevboxAlone(current)) return;
+		let mailed: MailboxLine[];
 		try {
-			const result = await runner.run(mailboxArgv(options.remoteHost, options.mailbox), runOptions(MAILBOX_TIMEOUT_MS, "tunnels-mailbox"));
-			if (result.exitCode !== 0) throw new Error(result.stderr.trim().slice(0, 500) || `ssh exited with status ${result.exitCode}.`);
-			text = result.stdout;
+			mailed = await takeMailbox(runner, options.remoteHost, options.mailbox);
 		} catch (failure) {
-			remoteRetryAt = new Date(current.getTime() + MAILBOX_RETRY_MS);
-			remoteMessage = `The devbox mailbox could not be read: ${messageOf(failure)}`;
+			remote = { kind: "unreachable", message: `The devbox mailbox could not be read: ${messageOf(failure)}`, retryAt: new Date(current.getTime() + MAILBOX_RETRY_MS).toISOString() };
 			return;
 		}
-		remoteRetryAt = undefined;
-		for (const { line, request } of parseMailbox(text)) {
-			if (request === undefined) {
-				record({ request: line, result: "refused", message: `Not a request: expected "<port>", "open <port>" or "close <port>" with a port between ${PORT_MIN} and ${PORT_MAX}.` });
-				continue;
-			}
-			try {
-				if (request.verb === "open") {
-					const opened = await open(runner, request.port);
-					record({ request: line, result: "opened", message: `${opened.url} — ${opened.detail}` });
-				} else {
-					const closed = await close(runner, request.port);
-					record({ request: line, result: "closed", message: closed.detail });
-				}
-			} catch (failure) {
-				record({ request: line, result: "refused", message: messageOf(failure) });
-			}
-		}
+		remote = POLLING;
+		for (const line of mailed) record(await outcomeOf(runner, line));
 	};
 
 	const draw = async (runner: ManagedCommandRunner): Promise<TunnelsDraw> => {
-		const base = {
-			outcomes,
-			remote: remoteRetryAt === undefined
-				? { kind: "polling" as const }
-				: { kind: "unreachable" as const, message: remoteMessage, retryAt: remoteRetryAt.toISOString() },
-			checkedAt: now().toISOString(),
-		};
+		const base = { outcomes, remote, checkedAt: new Date().toISOString() };
 		try {
-			return { ...base, tunnels: await list(runner) };
+			return { ...base, tunnels: await script.list(runner) };
 		} catch (failure) {
 			return { ...base, tunnels: [], error: messageOf(failure) };
 		}
 	};
 
 	return {
-		open,
-		close,
-		list,
+		open: script.open,
+		close: script.close,
+		list: script.list,
 		draw,
 		/** The loop: serve the mailbox, then draw what is up. */
 		reconcile: async (runner: ManagedCommandRunner): Promise<TunnelsDraw> => {
@@ -223,5 +97,3 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 		},
 	};
 };
-
-export type TunnelsController = ReturnType<typeof createTunnelsController>;

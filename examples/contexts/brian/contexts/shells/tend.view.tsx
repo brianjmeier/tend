@@ -9,8 +9,11 @@ import {
 	RegionIntake,
 	type RegionProps,
 	Row,
+	useNow,
 	useSessionAffordances,
 } from "tend/kit";
+
+import { quietly } from "./lib/errors";
 
 /**
  * Shells on the Stage 2 kit (h5): every session is a terminal, one row each
@@ -19,13 +22,13 @@ import {
  * fact it acts on (the machine) and its press opens the shell.
  */
 
-const stateOf = (session: RegionProps["sessions"][number]) =>
-	session.alive ? ("settled" as const) : ("resting" as const);
+type ShellSession = RegionProps["sessions"][number];
+
+const stateOf = (session: ShellSession) => (session.alive ? ("settled" as const) : ("resting" as const));
 
 export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
-	const now = Date.now();
+	const now = useNow();
 	const affordances = useSessionAffordances();
-	const machine = "Devbox";
 	const [renaming, setRenaming] = useState<{ readonly id: string; readonly value: string } | null>(null);
 	/* The empty state's + opens the same intake (h8, ledger 140). */
 	const [openRequest, setOpenRequest] = useState(0);
@@ -35,8 +38,17 @@ export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
 		const name = renaming.value.trim();
 		setRenaming(null);
 		if (session === undefined || affordances === undefined || name.length === 0) return;
-		void affordances.rename(session, name).catch(() => {});
+		void quietly(affordances.rename(session, name));
 	};
+	const editingOf = (session: ShellSession) =>
+		renaming === null || renaming.id !== session.id
+			? undefined
+			: {
+					value: renaming.value,
+					onInput: (value: string) => setRenaming({ id: session.id, value }),
+					onCommit: commitRename,
+					onCancel: () => setRenaming(null),
+				};
 	return (
 		<>
 			<RegionIntake
@@ -48,7 +60,7 @@ export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
 			>
 				<IntakeField label="Machine">
 					<span>
-						<Chip>{machine}</Chip>
+						<Chip>Devbox</Chip>
 					</span>
 				</IntakeField>
 			</RegionIntake>

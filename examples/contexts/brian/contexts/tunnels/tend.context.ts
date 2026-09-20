@@ -2,11 +2,13 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { defineContext, local, type ActionProps, type InferActionInput, type Tend } from "tend";
+import { defineContext, local, type InferActionInput, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
-import { createTunnelsController, DEFAULT_MAILBOX, DEFAULT_REMOTE_HOST, PORT_MAX, PORT_MIN, sshUserOf, tunnelPort, type TunnelsDraw } from "./controller";
-import { createManagedCommandRunner } from "./lib/managed-command";
+import { createTunnelsController, DEFAULT_REMOTE_HOST, type TunnelsDraw } from "./controller";
+import { sshUserOf } from "./ssh-config";
+import { createManagedCommandRunner, type ManagedCommandRunner } from "./lib/managed-command";
+import { DEFAULT_MAILBOX, PORT_MAX, PORT_MIN } from "./lib/tunnel-requests";
 
 /* The tunnel script only runs on this Mac: it holds the IAP ssh -L processes
  * whose local ends Brian opens in a browser. */
@@ -25,6 +27,12 @@ const portInput = {
 	port: { type: "number", description: `The devbox port to forward to this Mac (${PORT_MIN}-${PORT_MAX}).` },
 } as const;
 
+const redrawn = async (tend: Tend<TunnelsDraw>, runner: ManagedCommandRunner): Promise<TunnelsDraw> => {
+	const draw = await controller.draw(runner);
+	await tend.draw(draw);
+	return draw;
+};
+
 export default defineContext<TunnelsDraw>({
 	id: "tunnels",
 	title: "Tunnels",
@@ -37,10 +45,10 @@ export default defineContext<TunnelsDraw>({
 			description: "Forward a devbox port to this Mac; answers with the http://localhost:<port> URL.",
 			input: portInput,
 			access: "user",
-			run: async (tend: Tend<TunnelsDraw>, input: InferActionInput<typeof portInput>, _ctx: ActionProps) => {
+			run: async (tend, input: InferActionInput<typeof portInput>) => {
 				const runner = createManagedCommandRunner(tend);
-				const opened = await controller.open(runner, tunnelPort(input.port));
-				await tend.draw(await controller.draw(runner));
+				const opened = await controller.open(runner, input.port);
+				await redrawn(tend, runner);
 				return { ...opened, text: `Tunnel up: ${opened.url} reaches the devbox's :${opened.port}. ${opened.detail}` };
 			},
 		},
@@ -48,10 +56,10 @@ export default defineContext<TunnelsDraw>({
 			description: "Stop the tunnel on a forwarded port.",
 			input: portInput,
 			access: "user",
-			run: async (tend: Tend<TunnelsDraw>, input: InferActionInput<typeof portInput>) => {
+			run: async (tend, input: InferActionInput<typeof portInput>) => {
 				const runner = createManagedCommandRunner(tend);
-				const closed = await controller.close(runner, tunnelPort(input.port));
-				await tend.draw(await controller.draw(runner));
+				const closed = await controller.close(runner, input.port);
+				await redrawn(tend, runner);
 				return closed;
 			},
 		},
@@ -59,11 +67,7 @@ export default defineContext<TunnelsDraw>({
 			description: "Read the tunnels that are up on this Mac.",
 			input: {},
 			access: "user",
-			run: async (tend: Tend<TunnelsDraw>) => {
-				const draw = await controller.draw(createManagedCommandRunner(tend));
-				await tend.draw(draw);
-				return draw;
-			},
+			run: (tend) => redrawn(tend, createManagedCommandRunner(tend)),
 		},
 	},
 });
