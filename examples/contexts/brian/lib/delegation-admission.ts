@@ -5,7 +5,7 @@
  * policy is the door a model route and a repository pass through.
  */
 import { CONTROLS } from "./decode";
-import { isManagedRepository, MANAGED_REPOSITORIES, type ManagedRepository } from "./managed-workspaces";
+import { isManagedRepository, type ManagedRepository } from "./managed-workspaces";
 import { validModelRoute } from "./model-route";
 import { goalTitle } from "./text";
 import type { WorkerLaunchLink, WorkerLaunchRef, WorkerOrigin, WorkerRole } from "./worker-roster";
@@ -165,12 +165,6 @@ export type WorkerAdmissionPolicy = {
 	allowedRepositories: readonly ManagedRepository[];
 	/** Returns the route a Worker may launch with, or refuses the request. */
 	resolveModel(requested?: string): string | undefined;
-};
-
-export const legacyWorkerAdmissionPolicy: WorkerAdmissionPolicy = {
-	defaultRepository: "monorepo",
-	allowedRepositories: MANAGED_REPOSITORIES,
-	resolveModel: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 };
 
 /** The policy's door, checked once when the delegation is made: the routes

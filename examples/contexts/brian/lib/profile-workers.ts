@@ -12,6 +12,7 @@ import {
 } from "./managed-workspaces";
 import {
 	createWorkerDelegation,
+	type WorkerAdmissionPolicy,
 	type WorkerDelegation,
 	type WorkerTend,
 } from "./worker-delegation";
@@ -56,6 +57,12 @@ const checkoutsHeldBy = async (roots: readonly string[]): Promise<ReadonlySet<st
 	}
 	return held;
 };
+
+export const admissionPolicyOf = (profile: WorkflowProfile): WorkerAdmissionPolicy => ({
+	defaultRepository: profile.repositories.default,
+	allowedRepositories: profile.repositories.allowed,
+	resolveModel: profile.models.resolve,
+});
 
 /**
  * The one profile-aware composition root for Worker lifecycle machinery.
@@ -105,11 +112,7 @@ export const createProfileWorkers = (
 			workspacesFor: (tend, workerNamespace) =>
 				createWorkspaces(tend, workspaceNamespace(workerNamespace)),
 			namerFor: (tend) => profile.models.naming(runnerFor(tend)),
-			policy: {
-				defaultRepository: profile.repositories.default,
-				allowedRepositories: profile.repositories.allowed,
-				resolveModel: profile.models.resolve,
-			},
+			policy: admissionPolicyOf(profile),
 		}),
 	};
 };

@@ -9,12 +9,14 @@ import type { Ask } from "./asks";
 import { asksRecord } from "./asks-record";
 import { readDraft } from "./context-replacement";
 import { devboxPi } from "./devbox-agent";
+import { admissionPolicyOf } from "./profile-workers";
 import { requests } from "./requests";
 import { createWorkerDelegation } from "./worker-delegation";
 import type { RosterEntry } from "./worker-roster";
 import { workflowActions } from "./workflow-actions";
 import { arrowShapeId, captionShapeId, frameShapeId, ownerShapeId, type BoardShape } from "./workflow-board";
 import { handoffStore } from "./workflow-handoff";
+import { createWorkflowProfile } from "./workflow-profile";
 import { nodeContextId, workflowRecords } from "./workflow-record";
 
 const temps: string[] = [];
@@ -455,6 +457,7 @@ test("delegate { node } through the controller: the landing hook enters the laun
 		workspacesFor: () => ({}) as never,
 		createSlot: () => "slot-landed",
 		now: () => "2026-09-17T10:00:00.000Z",
+		policy: admissionPolicyOf(createWorkflowProfile()),
 	});
 	const landedByHook: string[][] = [];
 	delegation.onLanded(async (_tend, ctx, launched) => { landedByHook.push(await f.actions.landed(f.tend, ctx, launched)); });

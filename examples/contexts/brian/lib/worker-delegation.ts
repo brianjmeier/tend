@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { ConversationNamer } from "./conversation-naming";
-import { admissionOf, legacyWorkerAdmissionPolicy, type WorkerAdmissionPolicy } from "./delegation-admission";
+import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission";
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
@@ -65,7 +65,7 @@ export const createWorkerDelegation = ({
 	depthLimit,
 	thinkingLevel,
 	namerFor,
-	policy = legacyWorkerAdmissionPolicy,
+	policy,
 	heldElsewhere,
 }: {
 	roster: WorkerRoster;
@@ -90,9 +90,7 @@ export const createWorkerDelegation = ({
 	/** Worn by every lane this delegation spawns — the prs review lanes ask
 	 *  for xhigh. Absent leaves the agent profile's own level standing. */
 	thinkingLevel?: string;
-	/** The repositories and model routes this delegation may admit. Omitted
-	 *  keeps the historic monorepo and validModelRoute behavior. */
-	policy?: WorkerAdmissionPolicy;
+	policy: WorkerAdmissionPolicy;
 }) => {
 	const admission = admissionOf(policy);
 	const lifecycle = createWorkerLifecycle<WorkerTend>({
