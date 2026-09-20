@@ -6,10 +6,10 @@ import type { Tend } from "tend";
 
 import { HOW_OF_DELIVERY, isDelivery } from "../lib/message-delivery";
 import type { Inbox, Request } from "../lib/requests";
-import { ledgerEntry, type Delivered } from "../lib/workflow-handoff";
-import type { WorkflowIo } from "../lib/workflow-io";
-import { closeStay, withEdge, withHandoff } from "../lib/workflow-ledger";
-import { HANDED, LEFT, TRAVERSED, type HandedLine, type LeftLine, type TraversedLine } from "../lib/workflow-node";
+import { ledgerEntry, type Delivered } from "./workflow-handoff";
+import type { WorkflowIo } from "./workflow-io";
+import { closeStay, withEdge, withHandoff } from "./workflow-ledger";
+import { HANDED, LEFT, TRAVERSED, type HandedLine, type LeftLine, type TraversedLine } from "./workflow-node";
 import { entered, left, nodeOf, withNode, type Handoff, type WorkflowRecord } from "../lib/workflow-record";
 
 /** What a handed line's delivery reads as on the ledger; a line from a kit that knew no choice, or one carrying a word this kit does not, mailed. */

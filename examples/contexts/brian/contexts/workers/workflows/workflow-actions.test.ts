@@ -15,7 +15,7 @@ import { createWorkerDelegation } from "../lib/worker-delegation";
 import type { RosterEntry } from "../lib/worker-roster";
 import { workflowActions } from "./workflow-actions";
 import { arrowShapeId, captionShapeId, frameShapeId, ownerShapeId, type BoardShape } from "../lib/workflow-board";
-import { handoffStore } from "../lib/workflow-handoff";
+import { handoffStore } from "./workflow-handoff";
 import { createWorkflowProfile } from "../lib/workflow-profile";
 import { nodeContextId, workflowRecords } from "../lib/workflow-record";
 

@@ -233,7 +233,7 @@ Mail crosses contexts; a prompt does not. The daemon's `sessions.prompt` and
 (`session-host.ts`: "a context prompts only its own sessions"), and every node
 is its own context, so today `steer` lands on a sub-Worker or a supervisor
 standing in Workers and nowhere else. The kit's `hand` refuses it before
-anything is stored, with `NODE_STEER_REFUSAL` (lib/workflow-node.ts) naming
+anything is stored, with `NODE_STEER_REFUSAL` (workflows/workflow-node.ts) naming
 queue as the choice that lands; `hand` stores the handoff, mails every
 occupant, then marks it delivered. Workers' `message` to a session standing in
 a workflow node says the same in its description and, when steer is chosen

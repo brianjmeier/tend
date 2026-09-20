@@ -5,9 +5,9 @@
 // the order the traversal edges give, one row of four, connectors
 // port-to-port with the board's own marks (soft corners, open tips). The
 // phone stacks the same boxes down one spine.
-import type { ArtefactKind, EdgeVia, HandoffInject, WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record";
-import { opt } from "./decode";
-import { edgeVia } from "./workflow-plan";
+import type { ArtefactKind, EdgeVia, HandoffInject, WorkflowEdge, WorkflowNode, WorkflowRecord } from "../lib/workflow-record";
+import { opt } from "../lib/decode";
+import { edgeVia } from "../lib/workflow-plan";
 
 export type Pt = readonly [number, number];
 

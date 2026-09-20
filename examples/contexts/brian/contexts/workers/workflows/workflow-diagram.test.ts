@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { arrowHead, BOX, consumesOf, forkPath, PHONE, planLayout, planOrder, softPath, stackLayout } from "./workflow-diagram";
-import type { WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record";
+import type { WorkflowEdge, WorkflowNode, WorkflowRecord } from "../lib/workflow-record";
 
 const node = (id: string, over: Partial<WorkflowNode> = {}): WorkflowNode => ({
 	id, contextId: `wf-abc-${id}`, title: id[0]!.toUpperCase() + id.slice(1), directory: `/trees/${id}`, shape: `box-${id}`, prompt: `Do ${id}.`, actions: [], digest: "d1", activated: null, occupants: [], passed: [], ...over,

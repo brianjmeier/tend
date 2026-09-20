@@ -13,7 +13,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type Re
 
 import { Chip, cx, Icon, IconButton, Press, StateDot, useScreen, type RegionStage } from "tend/kit"
 
-import { arrowHead, BOX, FLYOUT_W, forkPath, PHONE, planLayout, softPath, stackLayout, type PlacedNode, type PlanLayout, type PlanRoute, type Port, type StackedNode, type StackLayout } from "../lib/workflow-diagram"
+import { arrowHead, BOX, FLYOUT_W, forkPath, PHONE, planLayout, softPath, stackLayout, type PlacedNode, type PlanLayout, type PlanRoute, type Port, type StackedNode, type StackLayout } from "./workflow-diagram"
 import { countWord } from "../lib/text"
 import { arrivalText, mailsInto, modelShort, nodeLife, titleOf, unitLife, workflowKey, type Names, type UnitLife } from "./workflow-life"
 import { handoffHeader, workflowName } from "../lib/workflow-plan"

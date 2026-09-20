@@ -5,16 +5,16 @@ import { join } from "node:path";
 
 import type { MachineDeclaration, Tend } from "tend";
 
-import type { Ask } from "./asks";
-import { opt } from "./decode";
-import { quietly } from "./errors";
-import { requestsRoot } from "./requests";
-import type { RosterEntry } from "./worker-roster";
-import { drawWorkflow, ownShapesAfter } from "./workflow-board";
+import type { Ask } from "../lib/asks";
+import { opt } from "../lib/decode";
+import { quietly } from "../lib/errors";
+import { requestsRoot } from "../lib/requests";
+import type { RosterEntry } from "../lib/worker-roster";
+import { drawWorkflow, ownShapesAfter } from "../lib/workflow-board";
 import { handoffStore, type HandoffStore } from "./workflow-handoff";
 import type { NodeFile } from "./workflow-node";
-import { edgeVia } from "./workflow-plan";
-import { workflowRecords, type WorkflowNode, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
+import { edgeVia } from "../lib/workflow-plan";
+import { workflowRecords, type WorkflowNode, type WorkflowRecord, type WorkflowRecords } from "../lib/workflow-record";
 
 export type WorkflowActionsOptions = {
 	/** Workers' own context id: where a session goes home to, and whose inbox the kit writes. */

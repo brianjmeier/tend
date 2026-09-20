@@ -5,11 +5,11 @@ import { dirname, join } from "node:path";
 import { local, ssh, type ActionProps, type ContextConfig, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
-import { readDraft } from "./context-replacement";
-import { devboxPi } from "./devbox-agent";
-import { requests } from "./requests";
+import { readDraft } from "../lib/context-replacement";
+import { devboxPi } from "../lib/devbox-agent";
+import { requests } from "../lib/requests";
 import { NODE_STEER_REFUSAL, nodeMachineSource, nodeTreeFiles, type NodeFile } from "./workflow-node";
-import { nodeContextId, workflowRecords, type WorkflowRecord } from "./workflow-record";
+import { nodeContextId, workflowRecords, type WorkflowRecord } from "../lib/workflow-record";
 
 const temps: string[] = [];
 afterEach(() => { for (const path of temps.splice(0)) rmSync(path, { recursive: true, force: true }); });
@@ -17,7 +17,7 @@ const temp = (): string => { const path = mkdtempSync(join(tmpdir(), "tend-workf
 
 /* The tree imports `tend` and `tend/terminals` the way a context does; here,
    outside the daemon's bundler, those names are pointed at the SDK's source. */
-const SDK = join(import.meta.dir, "../../../../packages/tend/src");
+const SDK = join(import.meta.dir, "../../../../../../packages/tend/src");
 const resolvable = (text: string): string => text.replace(/from "tend"/g, `from "${join(SDK, "index.ts")}"`).replace(/from "tend\/terminals"/g, `from "${join(SDK, "terminals.ts")}"`);
 
 const owner = "sess-owner";

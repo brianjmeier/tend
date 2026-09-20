@@ -9,9 +9,9 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { isRecord, opt } from "./decode";
-import { loadDurableFileSync, saveDurableFileSync } from "./durable-file";
-import type { Artefact, ArtefactKind, Handoff, HandoffHow, HandoffInject } from "./workflow-record";
+import { isRecord, opt } from "../lib/decode";
+import { loadDurableFileSync, saveDurableFileSync } from "../lib/durable-file";
+import type { Artefact, ArtefactKind, Handoff, HandoffHow, HandoffInject } from "../lib/workflow-record";
 
 export const HANDOFF_TEXT_CHARS = 8000;
 const HANDOFF_FILES = 32;

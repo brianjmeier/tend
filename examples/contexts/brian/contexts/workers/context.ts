@@ -39,7 +39,7 @@ import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
 import { replacementActions } from "./lib/context-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
-import { HANDOFF_TEXT_CHARS } from "./lib/workflow-handoff";
+import { HANDOFF_TEXT_CHARS } from "./workflows/workflow-handoff";
 import type { WorkflowRecord } from "./lib/workflow-record";
 import { messageInput, recipientOf, type MessageInput } from "./lib/worker-messaging";
 import type { RosterEntry, WorkerRole } from "./lib/worker-roster";

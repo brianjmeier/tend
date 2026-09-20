@@ -4,9 +4,9 @@
 // node it names is one of the record's, running once locked.
 import type { ActionProps } from "tend";
 
-import { callerOf } from "./caller";
-import { isRunning } from "./workflow-plan";
-import { nodeOf, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
+import { callerOf } from "../lib/caller";
+import { isRunning } from "../lib/workflow-plan";
+import { nodeOf, type WorkflowNode, type WorkflowRecord } from "../lib/workflow-record";
 
 export const agentOf = (ctx: ActionProps): string => {
 	const caller = callerOf(ctx.caller);
