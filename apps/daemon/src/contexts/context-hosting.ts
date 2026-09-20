@@ -512,6 +512,8 @@ export type ContextHost = {
 export const startContextHosting = (options: {
   readonly runtime: DaemonRuntime
   contextsRoot: string
+  nativeStationsRoot?: string
+  nativeStationsDefault?: "on" | "off"
   stateDirectory: string
   writer: StateWriter
   /** `tend.stations.load` for hosted context code; `actor` is the caller the

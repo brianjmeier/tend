@@ -123,6 +123,20 @@ const contextsRoot = (() => {
   return value
 })()
 
+const nativeStationsRoot = (() => {
+  const value = argumentValue("--native-stations-directory")
+  if (value === undefined) return undefined
+  if (!value.startsWith("/")) throw new Error("The Tend daemon needs an absolute --native-stations-directory.")
+  return value
+})()
+
+const nativeStationsDefault = ((): "on" | "off" => {
+  const value = argumentValue("--native-stations-default")
+  if (value === undefined) return "on"
+  if (value !== "on" && value !== "off") throw new Error("The Tend daemon needs --native-stations-default on or off.")
+  return value
+})()
+
 const machineId = (() => {
   const value = argumentValue("--machine-id") ?? "local"
   if (!isDaemonMachineId(value)) {
@@ -401,6 +415,8 @@ const boot = bootDaemonWithRollback({
     const hosting = startContextHosting({
       runtime,
       contextsRoot,
+      ...(nativeStationsRoot === undefined ? {} : { nativeStationsRoot }),
+      nativeStationsDefault,
       stateDirectory,
       writer,
       sessions,
