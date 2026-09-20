@@ -357,7 +357,7 @@ export function SettingsPage({
     })
   }, [settings])
   useEffect(() => {
-    if (section !== "contexts") return
+    if (section !== "stations") return
     let reading = true
     client.listStations().then(
       (rows) => {

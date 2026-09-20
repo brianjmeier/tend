@@ -24,7 +24,7 @@ const authorOf = (origin: ContextLoadOrigin): StationChangeAuthor =>
  *  what it is and what to do instead; every other reason names the load. */
 const replacementRefusal = (
   reason: format.ReplacementRejectionReason,
-  input: Pick<ContextLoadInput, "requestId" | "destinationName">,
+  input: Pick<StationLoadInput, "requestId" | "destinationName">,
 ): string =>
   reason === "native"
     ? `${input.destinationName} is a native station: Tend updates it; detach it to change it.`

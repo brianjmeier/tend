@@ -62,6 +62,7 @@ describe("discoverContextDirectories", () => {
         name: "workers",
         directory,
         entryPath: join(directory, "tend.context.ts"),
+        origin: "written",
       },
     ])
   })
@@ -76,6 +77,7 @@ describe("discoverContextDirectories", () => {
         name: "workers",
         directory,
         entryPath: join(directory, "tend.station.ts"),
+        origin: "written",
       },
     ])
   })
@@ -89,6 +91,7 @@ describe("discoverContextDirectories", () => {
         name: "workers",
         directory,
         entryPath: join(directory, "tend.station.ts"),
+        origin: "written",
         failure: `${directory} holds both tend.station.ts and tend.context.ts — keep one.`,
       },
     ])

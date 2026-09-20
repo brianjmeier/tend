@@ -770,7 +770,7 @@ describe("Shipped stations (TDA-18)", () => {
   })
 
   test("the Shipped plate lists the natives with their origin chip, switch and Detach, above the Yours plate", async () => {
-    const { view, calls } = mount("contexts", { stations })
+    const { view, calls } = mount("stations", { stations })
     await loaded(view)
     const rows = [...view.container.querySelectorAll<HTMLElement>("[data-station-row]")]
     expect(rows.map((row) => row.dataset.stationRow)).toEqual(["workers", "pr-babysitters"])
@@ -786,7 +786,7 @@ describe("Shipped stations (TDA-18)", () => {
 
   test("at phone width a Shipped row folds its chip, standing word and presses onto a second line under the title; a pane keeps the one line", async () => {
     setScreenWidth(390)
-    const handheld = mount("contexts", { stations, phone: true })
+    const handheld = mount("stations", { stations, phone: true })
     await loaded(handheld.view)
     const row = handheld.view.container.querySelector("[data-station-row='workers'] > div") as HTMLElement
     const folded = row.querySelector("[data-station-facts]") as HTMLElement
@@ -798,13 +798,13 @@ describe("Shipped stations (TDA-18)", () => {
     expect(within(folded).getByRole("button", { name: "Open Workers" })).toBeDefined()
     handheld.view.unmount()
 
-    const pane = mount("contexts", { stations })
+    const pane = mount("stations", { stations })
     await loaded(pane.view)
     expect(pane.view.container.querySelector("[data-station-facts]")).toBeNull()
   })
 
   test("a switched-off station draws no Open and reads off; an on one opens the context it names", async () => {
-    const { view, calls } = mount("contexts", { stations })
+    const { view, calls } = mount("stations", { stations })
     await loaded(view)
     const off = view.container.querySelector("[data-station-row='pr-babysitters']") as HTMLElement
     expect(off.dataset.stationStanding).toBe("off")
@@ -815,7 +815,7 @@ describe("Shipped stations (TDA-18)", () => {
   })
 
   test("a refused switch prints the daemon's sentence in its row, keeps the state it had, and refetches", async () => {
-    const { view, calls } = mount("contexts", {
+    const { view, calls } = mount("stations", {
       stations,
       switchStation: () => Promise.reject(new Error("The station could not be switched off.")),
     })
@@ -830,7 +830,7 @@ describe("Shipped stations (TDA-18)", () => {
   })
 
   test("Detach hands the native to the daemon and refetches the plate", async () => {
-    const { view, calls } = mount("contexts", { stations, detachStation: () => Promise.resolve() })
+    const { view, calls } = mount("stations", { stations, detachStation: () => Promise.resolve() })
     await loaded(view)
     fireEvent.click(view.getByRole("button", { name: "Detach Workers" }))
     await waitFor(() => expect(calls.listed).toBe(2))
@@ -838,7 +838,7 @@ describe("Shipped stations (TDA-18)", () => {
   })
 
   test("Yours keeps the rows it had: a detached copy draws no chip of its own", async () => {
-    const { view } = mount("contexts", { stations })
+    const { view } = mount("stations", { stations })
     await loaded(view)
     expect(view.queryByText("Planner copy")).toBeNull()
     const yours = view.container.querySelector("[data-discovered-contexts]") as HTMLElement
