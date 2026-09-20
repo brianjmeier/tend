@@ -40,7 +40,6 @@ test("queue is mail and steer the daemon's interrupting prompt — mode steer, n
 	expect(resting.calls).toEqual([
 		{ verb: "send", input: { id: "s2", body: "Findings." } },
 		{ verb: "revive", input: "s2" },
-		{ verb: "revive", input: "s2" },
 		{ verb: "prompt", input: { id: "s2", message: "Stop.", mode: "steer" } },
 	]);
 	const refused = sessions();

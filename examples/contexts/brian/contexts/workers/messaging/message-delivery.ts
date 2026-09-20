@@ -38,7 +38,7 @@ export type DeliveryInput = {
 };
 
 const DELIVER: Record<Delivery, (sessions: DeliverySessions, input: DeliveryInput) => Promise<void>> = {
-	queue: (sessions, input) => sendSessionContinuation(sessions, { id: input.to, body: input.body, revive: !input.isAlive }),
+	queue: (sessions, input) => sendSessionContinuation(sessions, { id: input.to, body: input.body }),
 	steer: (sessions, input) => promptSessionContinuation(sessions, { id: input.to, message: input.body, revive: !input.isAlive, mode: "steer" }),
 };
 

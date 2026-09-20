@@ -211,8 +211,8 @@ or a roster slot. `delivery` is required and has no default (Brian, 2026-09-18:
 the sender must choose, and the tool explains the difference):
 
 - `"queue"` — delivered as mail; the recipient reads it at its next turn
-  boundary, and a resting one is woken (`sendSessionContinuation`). For anything
-  that can wait for a natural pause: reports, answers, findings.
+  boundary, and a resting one is woken by the daemon's `sessions.send`. For
+  anything that can wait for a natural pause: reports, answers, findings.
 - `"steer"` — interrupts the recipient's running turn after its current tool
   call and redirects it now: the daemon's `sessions.prompt` with `mode:
   "steer"` (`promptSessionContinuation`), never `followUp`, which the SDK

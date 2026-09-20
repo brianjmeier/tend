@@ -10,21 +10,15 @@
  */
 type SessionReviver = { revive(id: string): Promise<unknown> };
 
-type Continuation = {
-	id: string;
-	/** Whether the caller requires a wake of the saved session. */
-	revive: boolean;
-};
+type Continuation = { id: string };
 
 /** Mail commits before wake so the resumed agent can read its instructions.
- * Explicit revive supports daemon versions where mail alone does not wake a
- * resting recipient. A working recipient only needs delivery. */
+ * A working recipient only needs delivery. */
 export const sendSessionContinuation = async (
-	sessions: SessionReviver & { send(input: { id: string; body: string }): Promise<unknown> },
+	sessions: { send(input: { id: string; body: string }): Promise<unknown> },
 	input: Continuation & { body: string },
 ): Promise<void> => {
 	await sessions.send({ id: input.id, body: input.body });
-	if (input.revive) await sessions.revive(input.id);
 };
 
 /** How the prompt lands on a turn in flight (tend's ConversationPromptInput):
@@ -40,7 +34,7 @@ export const promptSessionContinuation = async (
 	sessions: SessionReviver & {
 		prompt(input: { id: string; message: string; mode: PromptMode }): Promise<unknown>;
 	},
-	input: Continuation & { message: string; mode: PromptMode },
+	input: Continuation & { revive: boolean; message: string; mode: PromptMode },
 ): Promise<void> => {
 	if (input.revive) await sessions.revive(input.id);
 	await sessions.prompt({ id: input.id, message: input.message, mode: input.mode });

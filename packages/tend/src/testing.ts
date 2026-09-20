@@ -42,6 +42,7 @@ export type TestConversation = {
   /** The glance the props answer — the test scripts it via settle/rest. */
   glance: ConversationGlance
   prompts: Omit<ConversationPromptInput, "id">[]
+  sends: { body: string; to?: "user" }[]
   configures: TestConversationConfigure[]
   responses: { requestId: string; response: unknown }[]
   forks: { entryId: string }[]
@@ -62,6 +63,9 @@ export type ConversationTestKit = {
     /** The daemon's rename, on the lane: an omitted subtitle or refs is
      *  preserved, `null` clears, a value replaces. */
     rename(id: string, identity: SessionIdentity): Promise<void>
+    /** The daemon's mail: recorded on the lane, and a resting one is
+     *  revived to hear it, exactly as `revive` would. */
+    send(input: { id: string; body: string; to?: "user" }): Promise<void>
     prompt(input: ConversationPromptInput): Promise<void>
     fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
     abort(id: string): Promise<void>
@@ -109,6 +113,14 @@ export const conversationTestKit = (): ConversationTestKit => {
     ...(lane.refs === undefined ? {} : { refs: lane.refs.map((ref) => ({ ...ref })) }),
   })
 
+  const reviveLane = (lane: TestConversation): void => {
+    if (lane.alive) return
+    lane.revives += 1
+    lane.alive = true
+    lane.glance.epoch += 1
+    lane.glance.status = "idle"
+  }
+
   const routeOf = (details: ConversationSpawnDetails): string | undefined =>
     details.model === undefined
       ? undefined
@@ -147,6 +159,7 @@ export const conversationTestKit = (): ConversationTestKit => {
             input.conversation.prompt === undefined
               ? []
               : [{ message: input.conversation.prompt }],
+          sends: [],
           configures: [],
           responses: [],
           forks: [],
@@ -172,6 +185,11 @@ export const conversationTestKit = (): ConversationTestKit => {
         lane.prompts.push(rest)
         lane.glance.status = "running"
         lane.glance.revision += 1
+      },
+      send: async ({ id, ...message }) => {
+        const lane = get(id)
+        lane.sends.push(message)
+        reviveLane(lane)
       },
       fork: async ({ id, entryId }) => {
         const lane = get(id)
@@ -204,12 +222,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         }
       },
       revive: async (id) => {
-        const lane = get(id)
-        if (lane.alive) return
-        lane.revives += 1
-        lane.alive = true
-        lane.glance.epoch += 1
-        lane.glance.status = "idle"
+        reviveLane(get(id))
       },
       kill: async (id) => {
         get(id)

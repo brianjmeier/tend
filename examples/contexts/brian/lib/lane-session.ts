@@ -26,4 +26,4 @@ type ContinuationSessions = Parameters<typeof sendSessionContinuation>[0] & Para
 export const continueSession = (sessions: ContinuationSessions, session: Pick<Session, "id" | "running">, body: string): Promise<void> =>
 	session.running
 		? promptSessionContinuation(sessions, { id: session.id, message: body, revive: false, mode: "followUp" })
-		: sendSessionContinuation(sessions, { id: session.id, body, revive: true });
+		: sendSessionContinuation(sessions, { id: session.id, body });

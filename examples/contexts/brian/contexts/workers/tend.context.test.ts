@@ -56,11 +56,11 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const kit = conversationTestKit()
   const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")) })
   const draws: WorkerRegion[] = []
-  /* The daemon's mail, as the kit does not carry it: every body sent, in order. */
+  /* The daemon's mail — every body sent, in order. */
   const mail: { id: string; body: string }[] = []
   const send = async (input: { id: string; body: string }) => {
-    kit.get(input.id)
     mail.push(input)
+    await kit.sessions.send(input)
   }
   const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: { ...kit.sessions, send } } as unknown as Tend<WorkerRegion, WorkerCard>
   const spawn = (name: string) => kit.sessions.spawn({ displayName: name, conversation: {} })
