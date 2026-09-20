@@ -1,4 +1,5 @@
 import { Window } from "happy-dom"
+import { fireEvent } from "@testing-library/dom"
 
 /* One window per process: a suite that stands its own bootstrap up (an
    example's copy of this file, a preload) must find this one, and this one
@@ -95,6 +96,16 @@ Object.assign(globalThis, {
      coordinates; without the constructor here `coordsAtPos` throws
      `Window is not defined` and every geometry read in an editor test dies. */
   Window: testWindow.constructor,
+  /* Base UI's positioning (floating-ui) reads `getComputedStyle`,
+     `ResizeObserver` and the animation-frame pair bare, and its triggers
+     read `PointerEvent`; they must come from the window the test draws on,
+     as the element constructors above do. */
+  ResizeObserver: testWindow.ResizeObserver,
+  MutationObserver: testWindow.MutationObserver,
+  PointerEvent: testWindow.PointerEvent,
+  getComputedStyle: testWindow.getComputedStyle,
+  requestAnimationFrame: testWindow.requestAnimationFrame,
+  cancelAnimationFrame: testWindow.cancelAnimationFrame,
 })
 
 /* NOT handed across: `Event` and its subclasses. The two worlds cannot share
@@ -119,4 +130,9 @@ export const overrideWindowDimensions = (width: number, height: number): (() => 
       else Object.defineProperty(window, key, descriptor)
     }
   }
+}
+
+export const openMenu = (trigger: Element): void => {
+  fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 0 })
+  fireEvent.mouseDown(trigger, { button: 0 })
 }
