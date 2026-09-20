@@ -3,7 +3,7 @@
 
 import type { ConversationAsk } from "tend/kit";
 
-import { boundedLine, isRecord, isStringArray, isTimestamp } from "./decode";
+import { boundedLine, isRecord, isStringArray, isTimestamp, opt } from "./decode";
 
 /** What an ask is about: a subject another context draws a row for (`{kind: "ticket", id: "THE-1"}`). The same shape a session refs. */
 export type Ref = { kind: string; id: string; url?: string };
@@ -15,6 +15,14 @@ export type Party =
 	/** `comment` is the question as posted, so the ticket's own reply is told from it. */
 	| { kind: "ticket"; id: string; comment?: string }
 	| { kind: "slack"; channel: string; thread: string };
+
+/** One answer per kind of party, each arm handed its own arm of the union — the one place `to.kind` is read. */
+export type ByParty<R> = { readonly [K in Party["kind"]]: (party: Extract<Party, { kind: K }>) => R };
+
+export const ofParty = <R>(table: ByParty<R>) => (party: Party): R => (table[party.kind] as (party: Party) => R)(party);
+
+/** The Slack channel as it is printed: without its `#`. */
+export const channelOf = (party: Extract<Party, { kind: "slack" }>): string => party.channel.replace(/^#/, "");
 
 export type AskKind = "text" | "select" | "confirm";
 export const ASK_KINDS: readonly AskKind[] = ["text", "select", "confirm"];
@@ -82,7 +90,7 @@ const invalid = (what: string): never => {
 export const decodeRef = (value: unknown): Ref => {
 	if (!isRecord(value) || typeof value.kind !== "string" || !REF_KIND.test(value.kind) || !boundedLine(value.id, 200)) return invalid("subject");
 	if (value.url !== undefined && !boundedLine(value.url, 2048)) return invalid("subject url");
-	return { kind: value.kind, id: value.id, ...(value.url === undefined ? {} : { url: value.url }) };
+	return { kind: value.kind, id: value.id, ...opt("url", value.url) };
 };
 
 export const decodeParty = (value: unknown, what = "party"): Party => {
@@ -90,7 +98,7 @@ export const decodeParty = (value: unknown, what = "party"): Party => {
 	if (value.kind === "you") return { kind: "you" };
 	if (value.kind === "session" && boundedLine(value.id, 200)) return { kind: "session", id: value.id };
 	if (value.kind === "ticket" && boundedLine(value.id, 200) && (value.comment === undefined || boundedLine(value.comment, 200))) {
-		return { kind: "ticket", id: value.id, ...(value.comment === undefined ? {} : { comment: value.comment }) };
+		return { kind: "ticket", id: value.id, ...opt("comment", value.comment) };
 	}
 	if (value.kind === "slack" && boundedLine(value.channel, 200) && boundedLine(value.thread, 200)) return { kind: "slack", channel: value.channel, thread: value.thread };
 	return invalid(what);
@@ -159,23 +167,19 @@ export const answerText = (answer: Pick<AskAnswer, "value" | "confirmed">): stri
 	return "";
 };
 
-type Words = { holds: (ask: Ask) => boolean; text: (ask: Ask) => string; needsYou: boolean };
-
-/** The state word a row wears for an ask, read top-down; the last entry always holds. Only an ask to you is attention. */
-const WORDS: readonly Words[] = [
-	{ holds: isAnswered, text: () => "Answered", needsYou: false },
-	{ holds: isTo("you"), text: () => "Asks you", needsYou: true },
-	{ holds: isTo("ticket"), text: (ask) => `Asked on ${(ask.to as { id: string }).id}`, needsYou: false },
-	{ holds: isTo("slack"), text: (ask) => `Asked #${(ask.to as { channel: string }).channel.replace(/^#/, "")}`, needsYou: false },
-	{ holds: () => true, text: () => "Asked", needsYou: false },
-];
-
 export type AskWords = { text: string; needsYou: boolean };
 
-export const wordsOf = (ask: Ask): AskWords => {
-	const entry = WORDS.find((candidate) => candidate.holds(ask)) ?? WORDS[WORDS.length - 1]!;
-	return { text: entry.text(ask), needsYou: entry.needsYou };
-};
+const waits = (text: string): AskWords => ({ text, needsYou: false });
+
+/** The state word a row wears for an open ask, by whom it asks. Only an ask to you is attention. */
+const ASKING = ofParty<AskWords>({
+	you: () => ({ text: "Asks you", needsYou: true }),
+	session: () => waits("Asked"),
+	ticket: (to) => waits(`Asked on ${to.id}`),
+	slack: (to) => waits(`Asked #${channelOf(to)}`),
+});
+
+export const wordsOf = (ask: Ask): AskWords => (isAnswered(ask) ? waits("Answered") : ASKING(ask.to));
 
 /** The open ask a session is waiting on, oldest first — the one its row shows. */
 export const openAskFrom = (asks: readonly Ask[], sessionId: string): Ask | null =>

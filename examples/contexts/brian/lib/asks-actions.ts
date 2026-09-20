@@ -5,9 +5,11 @@
 import { randomUUID } from "node:crypto";
 import type { ActionProps, ActionSection, InferActionInput, Tend } from "tend";
 
-import { callerOf } from "./caller";
-import { ASK_KINDS, OPTIONS_AT_MOST, OPTION_CHARS, QUESTION_CHARS, answerText, decodeParty, decodeRef, isUndelivered, responseOf, type Ask, type AskAnswer, type Party, type Ref, type Response } from "./asks";
+import { callerOf, type Caller } from "./caller";
+import { ASK_KINDS, OPTIONS_AT_MOST, OPTION_CHARS, QUESTION_CHARS, answerText, channelOf, decodeParty, decodeRef, isUndelivered, ofParty, responseOf, type Ask, type AskAnswer, type Party, type Ref, type Response } from "./asks";
 import type { AsksRecord } from "./asks-record";
+import { opt } from "./decode";
+import { messageOf } from "./errors";
 
 /** Where an ask to a subject goes: the context that owns the subject mounts its adapter (the ticket adapter is Backlog's). It may answer with the recipient as delivered — the comment the question was posted as — and that is what the record keeps. */
 export type AskAdapter = { deliver: (ask: Ask, words: { asker: string }) => Promise<Party | void> };
@@ -57,16 +59,17 @@ export const responseIn = (input: Pick<AnswerInput, "value" | "confirmed">): Res
 	throw new Error("Answer with a value or with confirmed.");
 };
 
-const WHO: Readonly<Record<Party["kind"], (party: Party) => string>> = {
+/** Who answered, as the asker's mail names them. */
+const WHO = ofParty<string>({
 	you: () => "Brian",
-	session: (party) => `Session ${(party as { id: string }).id}`,
-	ticket: (party) => `A comment on ${(party as { id: string }).id}`,
-	slack: (party) => `#${(party as { channel: string }).channel.replace(/^#/, "")}`,
-};
+	session: (party) => `Session ${party.id}`,
+	ticket: (party) => `A comment on ${party.id}`,
+	slack: (party) => `#${channelOf(party)}`,
+});
 
 /** What the asker reads in its mail: who answered, which question, and the answer. */
 export const answerMail = (ask: Ask, answer: Pick<AskAnswer, "by" | "value" | "confirmed">): string =>
-	[`${WHO[answer.by.kind](answer.by)} answered your ask ${ask.id} — "${ask.question}"`, `Answer: ${answerText(answer)}`].join("\n");
+	[`${WHO(answer.by)} answered your ask ${ask.id} — "${ask.question}"`, `Answer: ${answerText(answer)}`].join("\n");
 
 /** Settle an ask and mail the asker; the answer stands whether or not the mail lands, and the record says which. An exact retry delivers again where it did not; a different answer is refused. */
 export const settleAndDeliver = async (
@@ -81,43 +84,28 @@ export const settleAndDeliver = async (
 	try {
 		await mail.send({ id: settled.from.id, body: answerMail(settled, settled.answer) });
 	} catch (error) {
-		record.delivered(id, { error: error instanceof Error ? error.message : String(error) });
-		throw new Error(`The answer to ${id} is recorded, but ${settled.from.id} could not be reached: ${error instanceof Error ? error.message : String(error)}. Answer again to retry.`);
+		record.delivered(id, { error: messageOf(error) });
+		throw new Error(`The answer to ${id} is recorded, but ${settled.from.id} could not be reached: ${messageOf(error)}. Answer again to retry.`);
 	}
 	return record.delivered(id, { at: now() });
 };
 
 type Delivered = { words: string; to: Party };
 
-type Route = {
-	holds: (to: Party) => boolean;
-	deliver: (ask: Ask, world: { adapters: AskAdapters; asker: string; context: string }) => Promise<Delivered>;
-};
+type World = { adapters: AskAdapters; asker: string; context: string };
 
-/** Where an ask goes by recipient, read top-down; the last entry always holds. Only a ticket has an adapter here — Brian answers on the row, and a Slack thread was posted by the asker before the ask was recorded. */
-const ROUTES: readonly Route[] = [
-	{
-		holds: (to) => to.kind === "you",
-		deliver: async (ask) => ({ to: ask.to, words: "Recorded. Brian answers it on your row; the answer reaches you as mail. End your turn and wait for it." }),
+/** Where an ask goes, by recipient. Only a ticket has an adapter here — Brian answers on the row, and a Slack thread was posted by the asker before the ask was recorded. */
+const DELIVERY = ofParty<(ask: Ask, world: World) => Promise<Delivered>>({
+	you: () => async (ask) => ({ to: ask.to, words: "Recorded. Brian answers it on your row; the answer reaches you as mail. End your turn and wait for it." }),
+	ticket: (to) => async (ask, world) => {
+		const adapter = world.adapters.ticket;
+		if (adapter === undefined) throw new Error(`${world.context} delivers no ask to a ticket; ask through the context that owns the ticket.`);
+		const delivered = await adapter.deliver(ask, { asker: world.asker });
+		return { to: delivered ?? ask.to, words: `Posted on ${to.id}. The next comment on it answers it and reaches you as mail. End your turn and wait for it.` };
 	},
-	{
-		holds: (to) => to.kind === "ticket",
-		deliver: async (ask, world) => {
-			const adapter = world.adapters.ticket;
-			if (adapter === undefined) throw new Error(`${world.context} delivers no ask to a ticket; ask through the context that owns the ticket.`);
-			const delivered = await adapter.deliver(ask, { asker: world.asker });
-			return { to: delivered ?? ask.to, words: `Posted on ${(ask.to as { id: string }).id}. The next comment on it answers it and reaches you as mail. End your turn and wait for it.` };
-		},
-	},
-	{
-		holds: (to) => to.kind === "slack",
-		deliver: async (ask) => ({ to: ask.to, words: "Recorded with the thread you posted. Add a monitor that watches the thread and mails you its reply; Brian can also paste the reply on your row." }),
-	},
-	{
-		holds: () => true,
-		deliver: async (ask) => { throw new Error(`Nothing delivers an ask to ${ask.to.kind}.`); },
-	},
-];
+	slack: () => async (ask) => ({ to: ask.to, words: "Recorded with the thread you posted. Add a monitor that watches the thread and mails you its reply; Brian can also paste the reply on your row." }),
+	session: (to) => async () => { throw new Error(`Nothing delivers an ask to ${to.kind}.`); },
+});
 
 const recipientOf = (to: AskInput["to"]): Party => {
 	if (to.kind === "you") return { kind: "you" };
@@ -147,10 +135,17 @@ const questionOf = (question: string): string => {
 const aboutOf = (named: AskInput["about"], session: { refs?: readonly Ref[] } | undefined): Ref | null => {
 	if (named !== undefined) return decodeRef(named);
 	const own = session?.refs?.[0];
-	return own === undefined ? null : { kind: own.kind, id: own.id, ...(own.url === undefined ? {} : { url: own.url }) };
+	return own === undefined ? null : { kind: own.kind, id: own.id, ...opt("url", own.url) };
 };
 
-const nameOf = (sessions: ActionProps["sessions"], sessionId: string): string => sessions.find((session) => session.id === sessionId)?.displayName ?? sessionId;
+/** Who asks: the party the record names, the name the delivery speaks, and the session it is on (none for Brian). */
+type Asker = { from: Party; name: string; session: ActionProps["sessions"][number] | undefined };
+
+const askerOf = (caller: Caller, sessions: ActionProps["sessions"]): Asker => {
+	if (caller.kind === "user") return { from: { kind: "you" }, name: "Brian", session: undefined };
+	const session = sessions.find((candidate) => candidate.id === caller.sessionId);
+	return { from: { kind: "session", id: caller.sessionId }, name: session?.displayName ?? caller.sessionId, session };
+};
 
 export type AskActionsOptions<Region, Card> = {
 	record: AsksRecord;
@@ -168,15 +163,13 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, now
 		input: askInput,
 		access: "all",
 		run: async (_tend, input: AskInput, ctx) => {
-			const caller = callerOf(ctx.caller);
-			const from: Party = caller.kind === "agent" ? { kind: "session", id: caller.sessionId } : { kind: "you" };
+			const asker = askerOf(callerOf(ctx.caller), ctx.sessions);
 			const kind = input.kind ?? "text";
 			const to = recipientOf(input.to);
-			const asker = caller.kind === "agent" ? nameOf(ctx.sessions, caller.sessionId) : "Brian";
 			const draft: Ask = {
 				id: `ask:${randomUUID()}`,
-				from,
-				about: aboutOf(input.about, caller.kind === "agent" ? ctx.sessions.find((session) => session.id === caller.sessionId) : undefined),
+				from: asker.from,
+				about: aboutOf(input.about, asker.session),
 				to,
 				question: questionOf(input.question),
 				kind,
@@ -184,8 +177,7 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, now
 				askedAt: now(),
 				answer: null,
 			};
-			const route = ROUTES.find((candidate) => candidate.holds(to)) ?? ROUTES[ROUTES.length - 1]!;
-			const delivered = await route.deliver(draft, { adapters, asker, context: ctx.title });
+			const delivered = await DELIVERY(to)(draft, { adapters, asker: asker.name, context: ctx.title });
 			const opened = record.open({ ...draft, to: delivered.to });
 			return { id: opened.id, to: opened.to, words: delivered.words };
 		},

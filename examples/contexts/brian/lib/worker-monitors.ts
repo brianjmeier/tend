@@ -1,6 +1,6 @@
-import { isRecord, isTimestamp } from "./decode";
+import { exactKeys, isRecord, isStringArray, isTimestamp, opt } from "./decode";
 import { createPrivateList } from "./worker-roster";
-import type { MonitorPrevious, MonitorStatus } from "./monitor-runtime";
+import type { MonitorPrevious, MonitorRun, MonitorStatus } from "./monitor-runtime";
 
 /**
  * The monitors a Worker keeps: private, atomic, validated state beside the
@@ -97,9 +97,20 @@ export const previousOf = (record: Pick<MonitorRecord, "last">): MonitorPrevious
 		: {
 				status: record.last.status,
 				summary: record.last.summary,
-				...(record.last.data === undefined ? {} : { data: record.last.data }),
+				...opt("data", record.last.data),
 				at: record.last.at,
 			};
+
+/** A run as the record keeps it: the report's status and summary, its data
+ *  when it carried any, its log when it wrote one. */
+export const lastOf = (at: string, { report, log, durationMs }: MonitorRun): MonitorLast => ({
+	at,
+	status: report.status,
+	summary: report.summary,
+	durationMs,
+	...opt("data", report.data),
+	...(log.length === 0 ? {} : { log }),
+});
 
 const shape = (): never => {
 	throw new Error(SHAPE_ERROR);
@@ -115,16 +126,7 @@ const exactly = (
 	value: unknown,
 	required: readonly string[],
 	optional: readonly string[] = [],
-): Record<string, unknown> => {
-	if (!isRecord(value)) return shape();
-	for (const key of Object.keys(value)) {
-		if (!required.includes(key) && !optional.includes(key)) return shape();
-	}
-	for (const key of required) {
-		if (!(key in value)) return shape();
-	}
-	return value;
-};
+): Record<string, unknown> => (isRecord(value) && exactKeys(value, required, optional) ? value : shape());
 
 const exactLast = (value: unknown): MonitorLast => {
 	const record = exactly(value, ["at", "status", "summary", "durationMs"], ["data", "log"]);
@@ -136,10 +138,7 @@ const exactLast = (value: unknown): MonitorLast => {
 		durationMs: count(record.durationMs),
 	};
 	if (record.data !== undefined) last.data = record.data;
-	if (record.log !== undefined) {
-		if (!Array.isArray(record.log) || !record.log.every((line) => typeof line === "string")) return shape();
-		last.log = record.log as string[];
-	}
+	if (record.log !== undefined) last.log = isStringArray(record.log) ? record.log : shape();
 	return last;
 };
 

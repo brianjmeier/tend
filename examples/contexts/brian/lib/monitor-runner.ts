@@ -1,5 +1,6 @@
 import { opt } from "./decode";
 import { messageOf, quietly } from "./errors";
+import { groupBy } from "./group-by";
 import type { ManagedCommandHost, ManagedCommandRunner } from "./managed-command";
 import type { MonitorFact, MonitorFacts } from "./monitor-facts";
 import {
@@ -12,6 +13,7 @@ import {
 	type MonitorRun,
 } from "./monitor-runtime";
 import {
+	lastOf,
 	MONITOR_PAUSE_AFTER,
 	previousOf,
 	type MonitorLast,
@@ -49,23 +51,56 @@ export const pausedMail = (record: Pick<MonitorRecord, "name">, reason: string):
 export const workspaceCwdOf = (entry: Pick<RosterEntry, "workspace"> | undefined): string | undefined =>
 	entry?.workspace === undefined || entry.workspace.mode === "foreign" ? undefined : entry.workspace.cwd;
 
+/** Disabled and paused stand before what the last run said; a monitor that
+ *  has not run yet is pending. */
+const factStatusOf = (record: MonitorRecord): MonitorFact["status"] => {
+	if (!record.enabled) return "disabled";
+	if (record.paused !== undefined) return "paused";
+	if (record.last === undefined) return "pending";
+	return record.last.status;
+};
+
 /** A record as the page reads it. */
 export const factOf = (record: MonitorRecord): MonitorFact => ({
 	id: record.id,
 	name: record.name,
 	...opt("description", record.description),
 	enabled: record.enabled,
-	status: !record.enabled
-		? "disabled"
-		: record.paused !== undefined
-			? "paused"
-			: record.last === undefined
-				? "pending"
-				: record.last.status,
+	status: factStatusOf(record),
 	summary: record.last?.summary ?? null,
 	at: record.last?.at ?? null,
 	runs: record.runs,
 });
+
+/** What one run leaves on the record, and the mail it earns. */
+type Outcome = { last: MonitorLast; failures: number; paused: MonitorRecord["paused"]; mail: string | undefined };
+
+/* The first run was the dry run the agent saw; mail only a later
+   transition, or every alert when asked. */
+const isNews = (record: MonitorRecord, report: MonitorReport): boolean => {
+	const changed = record.last !== undefined && record.last.status !== report.status;
+	return (record.notify === "change" && changed) || (record.notify === "alert" && report.status === "alert");
+};
+
+const reported = (record: MonitorRecord, at: string, run: MonitorRun): Outcome => ({
+	last: lastOf(at, run),
+	failures: 0,
+	paused: undefined,
+	mail: isNews(record, run.report) ? reportMail(record, run.report) : undefined,
+});
+
+const failed = (record: MonitorRecord, at: string, durationMs: number, error: unknown): Outcome => {
+	const reason = messageOf(error);
+	const summary = monitorSummary(reason);
+	const failures = record.consecutiveFailures + 1;
+	const pausing = failures >= MONITOR_PAUSE_AFTER;
+	return {
+		last: { at, status: "error", summary, durationMs },
+		failures,
+		paused: pausing ? { at, reason: summary } : undefined,
+		mail: pausing ? pausedMail(record, reason) : undefined,
+	};
+};
 
 /** A roster entry still standing: not archived, not departed. */
 export const isLive = (entry: RosterEntry): boolean => entry.archived !== true && entry.departed !== true;
@@ -97,17 +132,14 @@ export const createMonitorRunner = ({
 	now?: () => string;
 	compile?: (source: string) => MonitorChecker;
 }): MonitorRunner => {
-	/* Compiled once per activation per source: keyed by id and updatedAt, so
-	   a re-added monitor is compiled again and a stale checker never runs. */
-	const checkers = new Map<string, MonitorChecker>();
+	/* Compiled once per activation per source: a record edited since is
+	   compiled again, so a stale checker never runs. */
+	const compiled = new Map<string, { updatedAt: string; checker: MonitorChecker }>();
 	const checkerFor = (record: MonitorRecord): MonitorChecker => {
-		const key = `${record.id}:${record.updatedAt}`;
-		let checker = checkers.get(key);
-		if (checker === undefined) {
-			checker = compile(record.source);
-			for (const held of checkers.keys()) if (held.startsWith(`${record.id}:`)) checkers.delete(held);
-			checkers.set(key, checker);
-		}
+		const held = compiled.get(record.id);
+		if (held !== undefined && held.updatedAt === record.updatedAt) return held.checker;
+		const checker = compile(record.source);
+		compiled.set(record.id, { updatedAt: record.updatedAt, checker });
 		return checker;
 	};
 
@@ -132,49 +164,28 @@ export const createMonitorRunner = ({
 	const runOne = async (tend: MonitorTend, record: MonitorRecord, entry: RosterEntry): Promise<void> => {
 		const at = now();
 		const started = Date.now();
-		let last: MonitorLast;
-		let failures = 0;
-		let paused: MonitorRecord["paused"];
-		let mail: string | undefined;
-		try {
-			const { report, log, durationMs } = await attempt(tend, checkerFor(record), {
+		const run = async (): Promise<MonitorRun> =>
+			attempt(tend, checkerFor(record), {
 				timeoutMs: record.timeoutSeconds * 1_000,
 				previous: previousOf(record),
 				cwd: workspaceCwdOf(entry),
 			});
-			last = {
-				at,
-				status: report.status,
-				summary: report.summary,
-				durationMs,
-				...opt("data", report.data),
-				...(log.length === 0 ? {} : { log }),
-			};
-			/* The first run was the dry run the agent saw; mail only a later
-			   transition, or every alert when asked. */
-			const changed = record.last !== undefined && record.last.status !== report.status;
-			if ((record.notify === "change" && changed) || (record.notify === "alert" && report.status === "alert")) {
-				mail = reportMail(record, report);
-			}
-		} catch (error) {
-			const reason = messageOf(error);
-			last = { at, status: "error", summary: monitorSummary(reason), durationMs: Date.now() - started };
-			failures = record.consecutiveFailures + 1;
-			if (failures >= MONITOR_PAUSE_AFTER) {
-				paused = { at, reason: monitorSummary(reason) };
-				mail = pausedMail(record, reason);
-			}
-		}
+		const outcome = await run().then(
+			(finished) => reported(record, at, finished),
+			(error: unknown) => failed(record, at, Date.now() - started, error),
+		);
 		await store.patch(record.id, (current) => ({
 			...current,
 			runs: current.runs + 1,
-			consecutiveFailures: failures,
-			last,
-			...opt("paused", paused ?? current.paused),
+			consecutiveFailures: outcome.failures,
+			last: outcome.last,
+			...opt("paused", outcome.paused ?? current.paused),
 		}));
 		/* A Worker that has gone away must not fail the tick. */
-		if (mail !== undefined) await quietly(tend.sessions.send({ id: record.sessionId, body: mail }));
+		if (outcome.mail !== undefined) await quietly(tend.sessions.send({ id: record.sessionId, body: outcome.mail }));
 	};
+
+	const isRunnable = (record: MonitorRecord): boolean => record.enabled && record.paused === undefined;
 
 	const tick: MonitorRunner["tick"] = async (tend) => {
 		const live = new Map((await roster.entries()).filter(isLive).map((entry) => [entry.slot, entry]));
@@ -191,17 +202,14 @@ export const createMonitorRunner = ({
 			return { records: kept, result: kept };
 		});
 		await Promise.allSettled(
-			records
-				.filter((record) => record.enabled && record.paused === undefined)
-				.map((record) => runOne(tend, record, live.get(record.slot)!)),
+			records.filter(isRunnable).map((record) => runOne(tend, record, live.get(record.slot)!)),
 		);
-		const facts: Record<string, MonitorFact[]> = {};
-		for (const record of await store.list()) {
-			const sessionId = live.get(record.slot)?.sessionId;
-			if (sessionId === undefined) continue;
-			(facts[sessionId] ??= []).push(factOf(record));
-		}
-		return facts;
+		return Object.fromEntries(
+			[...groupBy(await store.list(), (record) => record.slot)].flatMap(([slot, held]) => {
+				const sessionId = live.get(slot)?.sessionId;
+				return sessionId === undefined ? [] : [[sessionId, held.map(factOf)]];
+			}),
+		);
 	};
 
 	return { attempt, tick };

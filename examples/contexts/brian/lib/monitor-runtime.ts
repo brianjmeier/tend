@@ -1,5 +1,6 @@
 import { isRecord } from "./decode";
 import { messageOf } from "./errors";
+import { clip } from "./text";
 
 /**
  * A monitor's code, compiled once and run bounded (docs/worker-monitors.md).
@@ -52,10 +53,7 @@ const NO_MODULES = "A monitor cannot import or require modules; use api.run and 
 const MODULE_USE = /\b(?:import|require)\s*\(|\bimport\s*\./;
 
 /** One line of at most `maximum` characters, whatever came in. */
-const oneLine = (value: string, maximum: number): string => {
-	const flat = value.replace(/\s+/g, " ").trim();
-	return flat.length <= maximum ? flat : `${flat.slice(0, maximum - 1)}…`;
-};
+const oneLine = (value: string, maximum: number): string => clip(value.replace(/\s+/g, " ").trim(), maximum);
 
 /** A summary as the record carries it: one line of at most 240 characters. */
 export const monitorSummary = (value: string): string => oneLine(value, MONITOR_SUMMARY_MAX);
@@ -122,7 +120,6 @@ export const boundedReport = (value: unknown): MonitorReport => {
 export type MonitorRunTools = {
 	run: MonitorApi["run"];
 	previous: MonitorPrevious | undefined;
-	fetch?: typeof fetch;
 };
 
 export type MonitorRun = { report: MonitorReport; log: string[]; durationMs: number };
@@ -140,7 +137,6 @@ export const runMonitorOnce = async (
 ): Promise<MonitorRun> => {
 	const controller = new AbortController();
 	const log: string[] = [];
-	const base = tools.fetch ?? fetch;
 	const api: MonitorApi = {
 		run: (argv, options = {}) =>
 			tools.run(argv, {
@@ -148,7 +144,7 @@ export const runMonitorOnce = async (
 				timeoutMs: Math.min(options.timeoutMs ?? timeoutMs, timeoutMs),
 			}),
 		fetch: ((input, init) =>
-			base(input, {
+			fetch(input, {
 				...init,
 				signal: init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal,
 			})) as typeof fetch,

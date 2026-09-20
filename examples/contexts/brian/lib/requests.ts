@@ -6,12 +6,12 @@
 // by id, alive across restarts. Internal plumbing: no action ever hands a
 // request to an agent — the agent-facing tools are built on it.
 
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { isRecord, isTimestamp } from "./decode";
 import { loadDurableFileSync, saveDurableFileSync } from "./durable-file";
-import { stateRoot } from "./private-state";
+import { isMissing, stateRoot } from "./private-state";
 
 export type Outcome<R> =
 	| { state: "pending" }
@@ -75,13 +75,21 @@ export const requests = (to: string, options: { root?: string; now?: () => strin
 		if (!loaded.ok) throw loaded.cause;
 		return loaded.value;
 	};
-	const entries = (): Request[] => {
-		mkdirSync(directory, { recursive: true });
-		return readdirSync(directory).filter(isRequestFile).flatMap((name) => {
+	/** The files in the inbox; an inbox nobody has written to holds none. */
+	const names = (): string[] => {
+		try {
+			return readdirSync(directory);
+		} catch (error) {
+			if (isMissing(error)) return [];
+			throw error;
+		}
+	};
+	const entries = (): Request[] =>
+		names().filter(isRequestFile).flatMap((name) => {
 			const held = read(name.slice(0, -".json".length));
 			return held === null ? [] : [held];
 		}).sort(byOpening);
-	};
+	const ofKind = (kind: string): Request[] => entries().filter((request) => request.kind === kind);
 	const held = (id: string): Request => {
 		if (!isId(id)) throw new Error(`"${id}" is not a request id.`);
 		const request = read(id);
@@ -102,9 +110,9 @@ export const requests = (to: string, options: { root?: string; now?: () => strin
 			return request;
 		},
 		/** Every request of a kind still waiting for an answer, oldest first. */
-		pending: <I>(kind: string): Request<I>[] => entries().filter((request) => request.kind === kind && isPending(request)) as Request<I>[],
+		pending: <I>(kind: string): Request<I>[] => ofKind(kind).filter(isPending) as Request<I>[],
 		/** Every request of a kind that stands, answered or not, oldest first. */
-		opened: <I, R = unknown>(kind: string): Request<I, R>[] => entries().filter((request) => request.kind === kind) as Request<I, R>[],
+		opened: <I, R = unknown>(kind: string): Request<I, R>[] => ofKind(kind) as Request<I, R>[],
 		/** Answer a pending request — once. */
 		settle: <R>(id: string, answer: Answer<R>): Request<unknown, R> => {
 			const standing = held(id);

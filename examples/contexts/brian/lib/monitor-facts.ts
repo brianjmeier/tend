@@ -4,6 +4,8 @@
  * view-model reads it without pulling the store's file system in.
  */
 
+import { countWord } from "./text";
+
 export type MonitorFactStatus = "ok" | "alert" | "error" | "paused" | "disabled" | "pending";
 
 export type MonitorFact = {
@@ -33,6 +35,6 @@ export const monitorsChip = (facts: readonly Pick<MonitorFact, "name" | "status"
 	if (facts.length === 0) return null;
 	const alerting = facts.filter(isAlerting).length;
 	const title = facts.map((fact) => `${fact.name} · ${fact.status}`).join("\n");
-	if (alerting === 0) return { text: `${facts.length} monitor${facts.length === 1 ? "" : "s"}`, title, tone: "neutral" };
+	if (alerting === 0) return { text: countWord(facts.length, "monitor"), title, tone: "neutral" };
 	return { text: `${alerting} of ${facts.length} alert`, title, tone: "amber" };
 };

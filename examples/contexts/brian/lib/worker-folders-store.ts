@@ -21,7 +21,6 @@ export const FOLDER_SHAPE_ERROR = "The Workers folder record is not readable.";
 /** A folder's identity, where one is being made. */
 export const createFolderId = (): string => randomUUID();
 
-
 export type FolderStore = {
 	read(): Promise<FolderRecord>;
 	/** One writer: every change is applied in turn over the record on disk. */

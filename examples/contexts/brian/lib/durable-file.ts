@@ -3,10 +3,8 @@ import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from
 import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { isRecord } from "./decode";
 import { messageOf } from "./errors";
-
-export { isRecord } from "./decode";
+import { isMissing } from "./private-state";
 
 export type DurableFileLoad<T> =
 	| { ok: true; value: T }
@@ -34,11 +32,8 @@ export const boundedProse = (value: unknown, noun: string, maximum: number): str
 	return trimmed;
 };
 
-const isMissingFile = (error: unknown): boolean =>
-	isRecord(error) && error.code === "ENOENT";
-
 const readFailure = <T>(error: unknown, missing: () => T): DurableFileLoad<T> =>
-	isMissingFile(error)
+	isMissing(error)
 		? { ok: true, value: missing() }
 		: { ok: false, phase: "read", error: messageOf(error), cause: error };
 

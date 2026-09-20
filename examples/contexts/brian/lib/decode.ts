@@ -50,12 +50,6 @@ export const exactKeys = (
 	required.every((key) => key in record) &&
 	Object.keys(record).every((key) => required.includes(key) || optional.includes(key));
 
-/** True when every key of the record is one of the allowed keys. */
-export const onlyKeys = (
-	record: Record<string, unknown>,
-	allowed: readonly string[],
-): boolean => Object.keys(record).every((key) => allowed.includes(key));
-
 /** The value without the named keys — the `const { x, ...rest } = value;
  *  void x;` idiom, said once. */
 export const omit = <T extends object, K extends keyof T>(

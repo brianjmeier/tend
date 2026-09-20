@@ -13,10 +13,12 @@ export const REQUEST_TIMEOUT_MS = 5_000;
 export type TunnelRequestVerb = "open" | "close";
 export type TunnelRequested = { readonly verb: TunnelRequestVerb; readonly port: number; readonly url: string; readonly text: string };
 
+/** A port this Mac will forward: a whole number in the unprivileged range. */
+export const isTunnelPort = (value: unknown): value is number =>
+	typeof value === "number" && Number.isInteger(value) && value >= PORT_MIN && value <= PORT_MAX;
+
 export const tunnelPort = (value: unknown): number => {
-	if (typeof value !== "number" || !Number.isInteger(value) || value < PORT_MIN || value > PORT_MAX) {
-		throw new Error(`The port must be an integer between ${PORT_MIN} and ${PORT_MAX}.`);
-	}
+	if (!isTunnelPort(value)) throw new Error(`The port must be an integer between ${PORT_MIN} and ${PORT_MAX}.`);
 	return value;
 };
 

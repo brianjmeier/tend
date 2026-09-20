@@ -12,9 +12,13 @@
  * (the context's own store lives in `worker-folders-store.ts`).
  */
 
+import { isRecord, omit } from "./decode";
+
 export type FolderSort = "manual" | "name" | "newest" | "active" | "state";
 
 export const FOLDER_SORTS: readonly FolderSort[] = ["manual", "name", "newest", "active", "state"];
+
+const isFolderSort = (value: unknown): value is FolderSort => FOLDER_SORTS.includes(value as FolderSort);
 
 export const SORT_LABEL: Readonly<Record<FolderSort, string>> = {
 	manual: "Manual",
@@ -73,6 +77,13 @@ export const boundedLabel = (raw: string): string => {
 const sameLabel = (left: string, right: string): boolean =>
 	left.localeCompare(right, undefined, { sensitivity: "accent" }) === 0;
 
+/** The folder on the shelf by id, or the refusal every verb speaks. */
+const folderIn = (record: FolderRecord, id: string): WorkerFolder => {
+	const folder = record.folders.find((candidate) => candidate.id === id);
+	if (folder === undefined) throw new Error("No such folder.");
+	return folder;
+};
+
 /* ————— the folders ————— */
 
 export const addFolder = (
@@ -96,7 +107,7 @@ export const addFolder = (
 
 export const renameFolder = (record: FolderRecord, id: string, rawLabel: string): FolderRecord => {
 	const label = boundedLabel(rawLabel);
-	if (!record.folders.some((folder) => folder.id === id)) throw new Error("No such folder.");
+	folderIn(record, id);
 	if (record.folders.some((folder) => folder.id !== id && sameLabel(folder.label, label))) {
 		throw new Error(`There is already a folder called “${label}”.`);
 	}
@@ -106,12 +117,11 @@ export const renameFolder = (record: FolderRecord, id: string, rawLabel: string)
 /** Remove a folder: its Workers come back to Unfiled — never archived,
  *  never killed. A folder is a place, not a container of lives. */
 export const removeFolder = (record: FolderRecord, id: string): FolderRecord => {
-	if (!record.folders.some((folder) => folder.id === id)) throw new Error("No such folder.");
+	folderIn(record, id);
 	const filed = Object.fromEntries(
 		Object.entries(record.filed).filter(([, filing]) => filing.folder !== id),
 	);
-	const { [id]: _dropped, ...sort } = record.sort;
-	return { ...record, folders: record.folders.filter((folder) => folder.id !== id), filed, sort };
+	return { ...record, folders: record.folders.filter((folder) => folder.id !== id), filed, sort: omit(record.sort, id) };
 };
 
 /** The plates dragged into an order. Unknown ids are ignored; folders the
@@ -126,7 +136,7 @@ export const orderFolders = (record: FolderRecord, ids: readonly string[]): Fold
 export const folderSort = (record: FolderRecord, id: string): FolderSort => record.sort[id] ?? "newest";
 
 export const sortFolder = (record: FolderRecord, id: string, by: FolderSort): FolderRecord => {
-	if (!record.folders.some((folder) => folder.id === id)) throw new Error("No such folder.");
+	folderIn(record, id);
 	return { ...record, sort: { ...record.sort, [id]: by } };
 };
 
@@ -138,6 +148,13 @@ export const slotsIn = (record: FolderRecord, folder: string): readonly string[]
 		.filter(([, filing]) => filing.folder === folder)
 		.sort(([, left], [, right]) => left.place - right.place)
 		.map(([slot]) => slot);
+
+/** Where a slot lands in a folder's order: above `before`, or last when
+ *  `before` is null, absent, or no longer in the folder. */
+const placeOf = (order: readonly string[], before: string | null | undefined): number => {
+	const above = before === undefined || before === null ? -1 : order.indexOf(before);
+	return above < 0 ? order.length : above;
+};
 
 /**
  * File one Worker. `folder` null takes it back to Unfiled.
@@ -154,18 +171,15 @@ export const fileWorker = (
 	before?: string | null,
 	now: () => string = () => new Date().toISOString(),
 ): FolderRecord => {
-	if (folder === null) {
-		const { [slot]: _unfiled, ...filed } = record.filed;
-		return { ...record, filed };
-	}
-	if (!record.folders.some((candidate) => candidate.id === folder)) throw new Error("No such folder.");
+	if (folder === null) return { ...record, filed: omit(record.filed, slot) };
+	folderIn(record, folder);
 	const order = slotsIn(record, folder).filter((held) => held !== slot);
-	const at = before === undefined || before === null ? order.length : order.indexOf(before);
-	const placed = [...order.slice(0, at < 0 ? order.length : at), slot, ...order.slice(at < 0 ? order.length : at)];
-	const lastSeen = record.filed[slot]?.lastSeen ?? now();
+	const at = placeOf(order, before);
+	const placed = [...order.slice(0, at), slot, ...order.slice(at)];
+	const seen = now();
 	const filed: Record<string, Filing> = { ...record.filed };
 	placed.forEach((held, place) => {
-		filed[held] = { folder, place, lastSeen: held === slot ? lastSeen : (filed[held]?.lastSeen ?? lastSeen) };
+		filed[held] = { folder, place, lastSeen: filed[held]?.lastSeen ?? seen };
 	});
 	return {
 		...record,
@@ -194,55 +208,50 @@ export const prune = (
 	const stamp = now.toISOString();
 	const oldest = now.getTime() - FILING_MEMORY_DAYS * 24 * 60 * 60 * 1000;
 	const fresh = now.getTime() - FILING_STAMP_HOURS * 60 * 60 * 1000;
-	const filed: Record<string, Filing> = {};
-	for (const [slot, filing] of Object.entries(record.filed)) {
-		if (here.has(slot)) {
-			const seen = Date.parse(filing.lastSeen);
-			filed[slot] = Number.isNaN(seen) || seen < fresh ? { ...filing, lastSeen: stamp } : filing;
-			continue;
-		}
+	const isStale = (filing: Filing): boolean => {
 		const last = Date.parse(filing.lastSeen);
-		if (!Number.isNaN(last) && last >= oldest) filed[slot] = filing;
-	}
+		return Number.isNaN(last) || last < fresh;
+	};
+	const isRemembered = (filing: Filing): boolean => {
+		const last = Date.parse(filing.lastSeen);
+		return !Number.isNaN(last) && last >= oldest;
+	};
+	const stamped = (filing: Filing): Filing => (isStale(filing) ? { ...filing, lastSeen: stamp } : filing);
+	const filed = Object.fromEntries(
+		Object.entries(record.filed).flatMap(([slot, filing]): [string, Filing][] => {
+			if (here.has(slot)) return [[slot, stamped(filing)]];
+			return isRemembered(filing) ? [[slot, filing]] : [];
+		}),
+	);
 	return { ...record, filed };
 };
 
 /* ————— the record as it is read back ————— */
 
 const isFolder = (value: unknown): value is WorkerFolder =>
-	typeof value === "object" &&
-	value !== null &&
-	typeof (value as WorkerFolder).id === "string" &&
-	typeof (value as WorkerFolder).label === "string";
+	isRecord(value) && typeof value.id === "string" && typeof value.label === "string";
 
 const isFiling = (value: unknown): value is Filing =>
-	typeof value === "object" &&
-	value !== null &&
-	typeof (value as Filing).folder === "string" &&
-	typeof (value as Filing).place === "number" &&
-	typeof (value as Filing).lastSeen === "string";
+	isRecord(value) && typeof value.folder === "string" && typeof value.place === "number" && typeof value.lastSeen === "string";
 
 /** What was read off disk, believed only where it is well formed: a record
  *  half-written by an older build costs a filing, never the page. */
+const entriesOf = (value: unknown): [string, unknown][] => (isRecord(value) ? Object.entries(value) : []);
+
 export const folderRecordOf = (value: unknown): FolderRecord => {
-	if (typeof value !== "object" || value === null) return NO_FOLDERS;
-	const held = value as Partial<FolderRecord>;
-	const folders = Array.isArray(held.folders) ? held.folders.filter(isFolder).slice(0, FOLDER_LIMIT) : [];
+	if (!isRecord(value)) return NO_FOLDERS;
+	const folders = Array.isArray(value.folders) ? value.folders.filter(isFolder).slice(0, FOLDER_LIMIT) : [];
 	const known = new Set(folders.map((folder) => folder.id));
 	const filed = Object.fromEntries(
-		Object.entries(held.filed ?? {}).filter(
-			([, filing]) => isFiling(filing) && known.has((filing as Filing).folder),
-		) as [string, Filing][],
+		entriesOf(value.filed).filter((entry): entry is [string, Filing] => isFiling(entry[1]) && known.has(entry[1].folder)),
 	);
 	const sort = Object.fromEntries(
-		Object.entries(held.sort ?? {}).filter(
-			([id, by]) => known.has(id) && FOLDER_SORTS.includes(by as FolderSort),
-		) as [string, FolderSort][],
+		entriesOf(value.sort).filter((entry): entry is [string, FolderSort] => known.has(entry[0]) && isFolderSort(entry[1])),
 	);
 	return {
 		folders,
 		filed,
 		sort,
-		...(typeof held.grouping === "string" && held.grouping.length > 0 ? { grouping: held.grouping } : {}),
+		...(typeof value.grouping === "string" && value.grouping.length > 0 ? { grouping: value.grouping } : {}),
 	};
 };

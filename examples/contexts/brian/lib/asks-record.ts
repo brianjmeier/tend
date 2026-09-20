@@ -28,18 +28,20 @@ export type AsksRecord = ReturnType<typeof asksRecord>;
 export const asksRecord = (options: { path?: string; now?: () => string } = {}) => {
 	const path = options.path ?? asksPath();
 	const now = options.now ?? (() => new Date().toISOString());
+	const decoder = { decode: decode(path), missing: () => EMPTY };
 	const read = (): File => {
-		const loaded = loadDurableFileSync<File>(path, { decode: decode(path), missing: () => EMPTY });
+		const loaded = loadDurableFileSync<File>(path, decoder);
 		if (!loaded.ok) throw loaded.cause;
 		return loaded.value;
 	};
 	const write = (change: (asks: Ask[]) => Ask[]): void => {
 		saveDurableFileSync(path, { version: VERSION, asks: change(read().asks) });
 	};
+	const standing = (id: string): Ask | null => read().asks.find((candidate) => candidate.id === id) ?? null;
 	const held = (id: string): Ask => {
 		if (!isAskId(id)) throw new Error(`"${id}" is not an ask id.`);
-		const ask = read().asks.find((candidate) => candidate.id === id);
-		if (ask === undefined) throw new Error(`No ask "${id}" stands.`);
+		const ask = standing(id);
+		if (ask === null) throw new Error(`No ask "${id}" stands.`);
 		return ask;
 	};
 	const replace = (id: string, change: (ask: Ask) => Ask): Ask => {
@@ -56,8 +58,8 @@ export const asksRecord = (options: { path?: string; now?: () => string } = {}) 
 		path,
 		/** Open an ask; the same id opened again answers the one that stands, unchanged. */
 		open: (ask: Omit<Ask, "askedAt" | "answer"> & Partial<Pick<Ask, "askedAt" | "answer">>): Ask => {
-			const standing = read().asks.find((candidate) => candidate.id === ask.id);
-			if (standing !== undefined) return standing;
+			const found = standing(ask.id);
+			if (found !== null) return found;
 			const opened: Ask = { ...ask, askedAt: ask.askedAt ?? now(), answer: ask.answer ?? null };
 			write((asks) => [...asks, opened]);
 			return opened;
@@ -76,7 +78,7 @@ export const asksRecord = (options: { path?: string; now?: () => string } = {}) 
 				return { ...ask, answer: "at" in outcome ? { ...ask.answer, deliveredAt: outcome.at, deliveryError: null } : { ...ask.answer, deliveredAt: null, deliveryError: outcome.error } };
 			}),
 		/** The ask as it stands, or null when none does. */
-		find: (id: string): Ask | null => (isAskId(id) ? (read().asks.find((candidate) => candidate.id === id) ?? null) : null),
+		find: (id: string): Ask | null => (isAskId(id) ? standing(id) : null),
 		all: (): Ask[] => [...read().asks].sort(byAsking),
 		/** Every ask still waiting for an answer, oldest first. */
 		openAsks: (): Ask[] => read().asks.filter(isOpen).sort(byAsking),

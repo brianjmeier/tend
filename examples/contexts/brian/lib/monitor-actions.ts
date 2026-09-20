@@ -6,10 +6,12 @@ import { isLive, workspaceCwdOf, type MonitorRunner, type MonitorTend } from "./
 import { compileMonitor, type MonitorChecker, type MonitorReport } from "./monitor-runtime";
 import {
 	isMonitorNotify,
+	lastOf,
 	MONITOR_TIMEOUT_DEFAULT_SECONDS,
 	MONITOR_TIMEOUT_MAX_SECONDS,
 	refusalToAdd,
 	validMonitorName,
+	type MonitorNotify,
 	type MonitorRecord,
 	type MonitorStore,
 } from "./worker-monitors";
@@ -51,6 +53,27 @@ export interface MonitorActions {
 const view = (record: MonitorRecord, includeSource: boolean): MonitorView =>
 	includeSource ? record : omit(record, "source");
 
+const nameOf = (input: Pick<AddMonitorInput, "name">): string => {
+	if (!validMonitorName(input.name)) {
+		throw new Error("A monitor name is 1–40 characters of lowercase letters, digits and hyphens, starting with a letter or digit.");
+	}
+	return input.name;
+};
+
+const timeoutSecondsOf = (input: Pick<AddMonitorInput, "timeoutSeconds">): number => {
+	const timeoutSeconds = input.timeoutSeconds ?? MONITOR_TIMEOUT_DEFAULT_SECONDS;
+	if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > MONITOR_TIMEOUT_MAX_SECONDS) {
+		throw new Error(`timeoutSeconds is a whole number from 1 to ${MONITOR_TIMEOUT_MAX_SECONDS}.`);
+	}
+	return timeoutSeconds;
+};
+
+const notifyOf = (input: Pick<AddMonitorInput, "notify">): MonitorNotify => {
+	const notify = input.notify ?? "change";
+	if (!isMonitorNotify(notify)) throw new Error('notify is "change", "alert" or "never".');
+	return notify;
+};
+
 export const createMonitorActions = ({
 	store,
 	roster,
@@ -89,16 +112,10 @@ export const createMonitorActions = ({
 		add: async (tend, input, caller) => {
 			const entry = await entryOf(caller, ONLY_ROSTERED);
 			if (entry === undefined || entry.sessionId === undefined) throw new Error(ONLY_ROSTERED);
-			if (!validMonitorName(input.name)) {
-				throw new Error("A monitor name is 1–40 characters of lowercase letters, digits and hyphens, starting with a letter or digit.");
-			}
-			const timeoutSeconds = input.timeoutSeconds ?? MONITOR_TIMEOUT_DEFAULT_SECONDS;
-			if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > MONITOR_TIMEOUT_MAX_SECONDS) {
-				throw new Error(`timeoutSeconds is a whole number from 1 to ${MONITOR_TIMEOUT_MAX_SECONDS}.`);
-			}
-			const notify = input.notify ?? "change";
-			if (!isMonitorNotify(notify)) throw new Error('notify is "change", "alert" or "never".');
-			const refusal = refusalToAdd(await store.list(), entry.slot, input.name);
+			const name = nameOf(input);
+			const timeoutSeconds = timeoutSecondsOf(input);
+			const notify = notifyOf(input);
+			const refusal = refusalToAdd(await store.list(), entry.slot, name);
 			if (refusal !== null) throw new Error(refusal);
 			const checker = compile(input.source);
 			/* The dry run: broken code is refused here, never stored. */
@@ -112,7 +129,7 @@ export const createMonitorActions = ({
 				id: createId(),
 				slot: entry.slot,
 				sessionId: entry.sessionId,
-				name: input.name,
+				name,
 				...opt("description", input.description),
 				source: input.source,
 				timeoutSeconds,
@@ -122,14 +139,7 @@ export const createMonitorActions = ({
 				updatedAt: at,
 				runs: 1,
 				consecutiveFailures: 0,
-				last: {
-					at,
-					status: first.report.status,
-					summary: first.report.summary,
-					durationMs: first.durationMs,
-					...opt("data", first.report.data),
-					...(first.log.length === 0 ? {} : { log: first.log }),
-				},
+				last: lastOf(at, first),
 			};
 			await store.add(record);
 			return { monitorId: record.id, name: record.name, first: first.report };
