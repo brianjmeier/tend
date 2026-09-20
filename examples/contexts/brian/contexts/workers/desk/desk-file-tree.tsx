@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Chip, FOCUS_RING, Icon, IconButton, Press, cx, refusalOf } from "tend/kit"
 
 import { decodeListAnswer } from "./desk-answers"
-import type { FilesListAnswer } from "./desk-types"
+import type { FilesListAnswer } from "../lib/desk-types"
 
 type Dispatch = (action: string, input: object) => Promise<object>
 

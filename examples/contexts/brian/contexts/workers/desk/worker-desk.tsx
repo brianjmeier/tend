@@ -76,21 +76,21 @@ import {
 } from "tend/kit"
 
 import { opt } from "../lib/decode"
-import { decodeReadAnswer } from "../lib/desk-answers"
+import { decodeReadAnswer } from "./desk-answers"
 import { fileBlockOf, provenanceWords, type DeskAttachment } from "./desk-attachment"
-import { DeskCueContext, DeskCueToolBody } from "../lib/desk-cue-renderer"
+import { DeskCueContext, DeskCueToolBody } from "./desk-cue-renderer"
 import { FileDoor } from "./desk-file-door"
-import { FileTree, useListings } from "../lib/desk-file-tree"
+import { FileTree, useListings } from "./desk-file-tree"
 import { cueResource, draftStoreFor, randomId, resourceKey, sameResource, transportFor, type HistoricalReads } from "./desk-transport"
 
 import { baseName, rangeWords, type DeskFiles, type DeskRange, type DeskReveal, type FileCueReceipt } from "../lib/desk-types"
 
-import { settleFile, type DeskArrangement, type DeskCapacity } from "../lib/desk-arrangement"
+import { settleFile, type DeskArrangement, type DeskCapacity } from "./desk-arrangement"
 import { useDeskStanding, type Standing } from "./desk-standing"
 
 import { ROW_WORD, sessionLife } from "./worker-life"
 
-export { decodeCompleteAnswer, decodeListAnswer, decodeReadAnswer, decodeSaveAnswer } from "../lib/desk-answers"
+export { decodeCompleteAnswer, decodeListAnswer, decodeReadAnswer, decodeSaveAnswer } from "./desk-answers"
 export { fileBlockOf, type DeskAttachment } from "./desk-attachment"
 
 /** The desk is region-agnostic: whatever the owner draws, its sessions and

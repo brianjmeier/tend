@@ -10,7 +10,7 @@ import { useCallback, useMemo, useRef, useState } from "react"
 
 import { restoreRegion, tuckRegion, type RegionLayout } from "tend/kit"
 
-import { openInArrangement, restoreArrangement, settleLayout, writeArrangement, type DeskArrangement, type DeskCapacity } from "../lib/desk-arrangement"
+import { openInArrangement, restoreArrangement, settleLayout, writeArrangement, type DeskArrangement, type DeskCapacity } from "./desk-arrangement"
 
 /** Where a region stands on the desk: not on it, on the rail, or in the row. */
 export type Standing = "closed" | "tucked" | "standing"

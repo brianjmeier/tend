@@ -1,4 +1,4 @@
-import "./test-dom"
+import "../lib/test-dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 import type { ConversationToolBodyProps } from "tend/kit"

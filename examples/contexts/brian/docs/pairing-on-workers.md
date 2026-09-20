@@ -6,8 +6,8 @@
 > `WorkerDesk`; the shipped example kept only its backend half and is `examples/contexts/files`.
 > Everything below describing `contexts/pairing/*` is history — the plan by which the desk became
 > shared, not the tree as it stands. The supporting types and backend are now
-> `lib/desk-types.ts` and `lib/desk-backend.ts`; the desk's own siblings are `lib/desk-answers.ts`,
-> `contexts/workers/desk/desk-transport.ts`, `contexts/workers/desk/desk-attachment.ts`, `lib/desk-file-tree.tsx`, `contexts/workers/desk/desk-file-door.tsx`
+> `lib/desk-types.ts` and `lib/desk-backend.ts`; the desk's own siblings are `contexts/workers/desk/desk-answers.ts`,
+> `contexts/workers/desk/desk-transport.ts`, `contexts/workers/desk/desk-attachment.ts`, `contexts/workers/desk/desk-file-tree.tsx`, `contexts/workers/desk/desk-file-door.tsx`
 > and `contexts/workers/desk/desk-standing.ts`. See [the current integration](desk-upgrade-2026-09-11.md).
 
 Written 2026-09-09 against this snapshot, after the pairing desk redesign

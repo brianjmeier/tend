@@ -22,7 +22,7 @@
 
 import { pruneLayout, type RegionLayout } from "tend/kit"
 
-import { isRecord } from "./decode"
+import { isRecord } from "../lib/decode"
 
 /** How a desk stands: which regions are on it and in what order, at what
  *  shares, which of them are on the rail, and the file the file region

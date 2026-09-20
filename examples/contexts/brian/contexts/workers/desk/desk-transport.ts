@@ -7,7 +7,7 @@
 
 import { memoryDraftStore, webStorageDraftStore, type DraftStore, type FileEditorResource, type FileEditorTransport } from "tend/kit"
 
-import { decodeCompleteAnswer, decodeReadAnswer, decodeSaveAnswer } from "../lib/desk-answers"
+import { decodeCompleteAnswer, decodeReadAnswer, decodeSaveAnswer } from "./desk-answers"
 import type { FileCueReceipt } from "../lib/desk-types"
 
 type Dispatch = (action: string, input: object) => Promise<object>

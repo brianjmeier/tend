@@ -31,7 +31,7 @@ import {
   settleLayout,
   writeArrangement,
   type DeskArrangement,
-} from "../lib/desk-arrangement"
+} from "./desk-arrangement"
 
 import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./worker-desk"
 import { TEND_FILE_HEADER, type DeskFiles, type DeskLsp, type DeskReveal, type FilesListEntry } from "../lib/desk-types"

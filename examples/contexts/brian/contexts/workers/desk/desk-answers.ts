@@ -4,7 +4,7 @@
  * and trusts nothing of the reply's shape (backend-contract.md).
  */
 
-import { isRecord } from "./decode"
+import { isRecord } from "../lib/decode"
 import type {
   DeskPosition,
   FilesCompleteAnswer,
@@ -13,7 +13,7 @@ import type {
   FilesListEntry,
   FilesReadAnswer,
   FilesSaveAnswer,
-} from "./desk-types"
+} from "../lib/desk-types"
 
 const isPosition = (value: unknown): value is DeskPosition =>
   isRecord(value) && Number.isSafeInteger(value.line) && Number.isSafeInteger(value.column)

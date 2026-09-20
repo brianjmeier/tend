@@ -3,7 +3,7 @@ import { EmptyState, Press, sessionKey, StateDot, type ConversationToolBodyProps
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { PiConversationToolBody } from "./conversation-pi";
-import { FileCueBody } from "./lib/desk-cue-renderer";
+import { FileCueBody } from "./desk/desk-cue-renderer";
 import { messageOf } from "./lib/errors";
 import { WorkerDesk, type DeskSession } from "./desk/worker-desk";
 import { planOfKey, recordOf, WorkflowDesk, workflowOfKey, WorkflowPlan } from "./workflows/workflow-panel";

@@ -1,7 +1,7 @@
 import { createContext, useContext, type ComponentType } from "react"
 import { Press, type ConversationToolBodyProps } from "tend/kit"
-import { isRecord } from "./decode"
-import type { DeskPosition, FileCueReceipt } from "./desk-types"
+import { isRecord } from "../lib/decode"
+import type { DeskPosition, FileCueReceipt } from "../lib/desk-types"
 
 export type FileCueBodyProps = ConversationToolBodyProps & {
   readonly Next?: ComponentType<ConversationToolBodyProps>
