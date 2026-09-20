@@ -12,7 +12,7 @@
  * (the context's own store lives in `worker-folders-store.ts`).
  */
 
-import { isRecord, omit } from "./decode";
+import { isRecord, omit } from "../lib/decode";
 
 export type FolderSort = "manual" | "name" | "newest" | "active" | "state";
 

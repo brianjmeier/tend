@@ -6,7 +6,7 @@ import {
 	NO_FOLDERS,
 	type FolderRecord,
 	type FolderSort,
-} from "./lib/worker-folders";
+} from "./folders/worker-folders";
 import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { groupBy } from "./lib/group-by";

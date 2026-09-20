@@ -10,8 +10,8 @@ import {
 	sortFolderInput,
 } from "./action-inputs";
 import type { WorkerCard, WorkerRegion } from "./controller";
-import { mayFile, mayShape, refuse, type FilingWorker, type StewardRule } from "./lib/folder-access";
-import { createFolderId, type FolderStore } from "./lib/worker-folders-store";
+import { mayFile, mayShape, refuse, type FilingWorker, type StewardRule } from "./folders/folder-access";
+import { createFolderId, type FolderStore } from "./folders/worker-folders-store";
 import {
 	addFolder,
 	groupWorkersBy,
@@ -24,7 +24,7 @@ import {
 	sortFolder,
 	type FolderRecord,
 	type FolderSort,
-} from "./lib/worker-folders";
+} from "./folders/worker-folders";
 import type { WorkerRoster } from "./lib/worker-roster";
 
 type Handle = Tend<WorkerRegion, WorkerCard>;

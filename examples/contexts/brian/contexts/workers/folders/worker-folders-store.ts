@@ -5,7 +5,7 @@ import {
 	readPrivateJson,
 	stateRoot,
 	writePrivateJson,
-} from "./private-state";
+} from "../lib/private-state";
 import { folderRecordOf, type FolderRecord } from "./worker-folders";
 
 /**

@@ -2,7 +2,7 @@ import type { InferActionInput } from "tend";
 
 import type { WorkspaceChoice } from "./controller";
 import { opt } from "./lib/decode";
-import { FOLDER_SORTS } from "./lib/worker-folders";
+import { FOLDER_SORTS } from "./folders/worker-folders";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 
 /* What each of the Workers verbs takes — the schemas the daemon shows an

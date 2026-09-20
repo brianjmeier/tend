@@ -47,9 +47,9 @@ import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { inboxRowsOf } from "./lib/asks-rows";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
 import { boardActions } from "./lib/board-actions";
-import type { StewardRule } from "./lib/folder-access";
-import { createFolderStore } from "./lib/worker-folders-store";
-import { NO_FOLDERS, type FolderRecord } from "./lib/worker-folders";
+import type { StewardRule } from "./folders/folder-access";
+import { createFolderStore } from "./folders/worker-folders-store";
+import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";
 import { recoveryActions } from "./recovery-actions";
 import { guidedMachine } from "./worker-program";
 
