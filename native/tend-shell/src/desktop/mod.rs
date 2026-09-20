@@ -206,6 +206,7 @@ struct NativeState {
     linux_runtime_path: PathBuf,
     linux_daemon_bundle_path: PathBuf,
     linux_artifact_descriptor_path: PathBuf,
+    native_stations_path: PathBuf,
     daemon: DaemonCoordinator,
     daemon_lifecycle: LifecycleGate,
     launch_agent: LaunchAgent,
@@ -237,6 +238,9 @@ impl NativeState {
             linux_runtime_path: resource_directory.join("tend-bun-linux-x64.gz"),
             linux_daemon_bundle_path: resource_directory.join("tend-daemon-linux-x64.mjs"),
             linux_artifact_descriptor_path: resource_directory.join("tend-linux-x64.artifact.json"),
+            native_stations_path: resource_directory
+                .join("tend-context-sources")
+                .join("native"),
             daemon: DaemonCoordinator::default(),
             daemon_lifecycle: LifecycleGate::default(),
             launch_agent: LaunchAgent::new(&home_directory),
@@ -311,6 +315,8 @@ impl NativeState {
             &self.linux_runtime_path,
             &self.linux_daemon_bundle_path,
             &self.linux_artifact_descriptor_path,
+            &self.native_stations_path,
+            self.settings.native_stations_default(),
             // A LaunchAgent begins after the shell that writes this plist has
             // gone; unlike a direct shell spawn, it has no live supervisor.
             None,
@@ -376,6 +382,8 @@ fn native_bootstrap(
                 &state.linux_runtime_path,
                 &state.linux_daemon_bundle_path,
                 &state.linux_artifact_descriptor_path,
+                &state.native_stations_path,
+                state.settings.native_stations_default(),
             );
             Ok(NativeBootstrap {
                 protocol_version: NATIVE_PROTOCOL_VERSION,
@@ -417,6 +425,8 @@ fn native_settings_update(
                 &state.linux_runtime_path,
                 &state.linux_daemon_bundle_path,
                 &state.linux_artifact_descriptor_path,
+                &state.native_stations_path,
+                state.settings.native_stations_default(),
             );
             if !daemon_selection.definition_current || daemon.status == DaemonStatus::Unavailable {
                 return Err(settings_unavailable());

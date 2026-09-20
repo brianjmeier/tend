@@ -253,6 +253,8 @@ pub fn daemon_arguments(
     linux_runtime_path: &Path,
     linux_daemon_bundle_path: &Path,
     linux_artifact_descriptor_path: &Path,
+    native_stations_path: &Path,
+    native_stations_default: &str,
     supervising_pid: Option<u32>,
 ) -> Vec<String> {
     let mut arguments = vec![
@@ -268,6 +270,10 @@ pub fn daemon_arguments(
         linux_artifact_descriptor_path
             .to_string_lossy()
             .into_owned(),
+        "--native-stations-directory".into(),
+        native_stations_path.to_string_lossy().into_owned(),
+        "--native-stations-default".into(),
+        native_stations_default.into(),
     ];
     if let Some(heartbeat) = settings.heartbeat {
         if let Some(interval) = heartbeat.interval_ms {
@@ -597,6 +603,8 @@ impl DaemonCoordinator {
         linux_runtime_path: &Path,
         linux_daemon_bundle_path: &Path,
         linux_artifact_descriptor_path: &Path,
+        native_stations_path: &Path,
+        native_stations_default: &str,
     ) -> DaemonBootstrap {
         /* Held across the retirement too, which can take a couple of seconds.
         That is the point: two bootstraps racing here would otherwise both
@@ -713,6 +721,8 @@ impl DaemonCoordinator {
                     linux_runtime_path,
                     linux_daemon_bundle_path,
                     linux_artifact_descriptor_path,
+                    native_stations_path,
+                    native_stations_default,
                     Some(std::process::id()),
                 );
                 let child = match spawn_daemon(arguments, state_directory) {
@@ -899,6 +909,8 @@ mod tests {
             Path::new("/runtime/bun.gz"),
             Path::new("/runtime/daemon.mjs"),
             Path::new("/runtime/artifact.json"),
+            Path::new("/runtime/tend-context-sources/native"),
+            "on",
         );
 
         assert_eq!(outcome.status, super::DaemonStatus::Spawned);
@@ -934,6 +946,8 @@ mod tests {
             Path::new("/runtime/bun.gz"),
             Path::new("/runtime/daemon.mjs"),
             Path::new("/runtime/artifact.json"),
+            Path::new("/runtime/tend-context-sources/native"),
+            "on",
         );
 
         assert_eq!(outcome.status, super::DaemonStatus::Unavailable);
@@ -973,6 +987,8 @@ mod tests {
                 Path::new("/runtime/bun.gz"),
                 Path::new("/runtime/daemon.mjs"),
                 Path::new("/runtime/artifact.json"),
+                Path::new("/runtime/tend-context-sources/native"),
+                "on",
             )
         };
         let confirm = || {
@@ -1572,16 +1588,26 @@ mod tests {
             context_order: Default::default(),
             board_enabled: None,
         };
-
-        assert_eq!(
+        let artifact_descriptor =
+            "/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json";
+        let native_stations =
+            "/Applications/Tend.app/Contents/Resources/tend-context-sources/native";
+        let arguments = |native_stations_default: &str, supervising_pid: Option<u32>| {
             daemon_arguments(
                 Path::new("/runtime/tend.sock"),
                 &settings,
                 Path::new("/Applications/Tend.app/Contents/Resources/tend-bun-linux-x64.gz"),
                 Path::new("/Applications/Tend.app/Contents/Resources/tend-daemon-linux-x64.mjs"),
-                Path::new("/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json"),
-                Some(4242),
-            ),
+                Path::new(artifact_descriptor),
+                Path::new(native_stations),
+                native_stations_default,
+                supervising_pid,
+            )
+        };
+
+        let fresh = arguments("on", Some(4242));
+        assert_eq!(
+            fresh,
             vec![
                 "--socket-path",
                 "/runtime/tend.sock",
@@ -1592,11 +1618,52 @@ mod tests {
                 "--linux-daemon-bundle-path",
                 "/Applications/Tend.app/Contents/Resources/tend-daemon-linux-x64.mjs",
                 "--linux-artifact-descriptor-path",
-                "/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json",
+                artifact_descriptor,
+                "--native-stations-directory",
+                native_stations,
+                "--native-stations-default",
+                "on",
                 "--supervising-pid",
                 "4242",
             ]
         );
+
+        let descriptor_at = fresh
+            .iter()
+            .position(|argument| argument == "--linux-artifact-descriptor-path")
+            .expect("the artifact descriptor flag");
+        assert_eq!(
+            fresh[descriptor_at..descriptor_at + 6],
+            [
+                "--linux-artifact-descriptor-path",
+                artifact_descriptor,
+                "--native-stations-directory",
+                native_stations,
+                "--native-stations-default",
+                "on",
+            ]
+        );
+        assert_eq!(
+            fresh
+                .iter()
+                .filter(|argument| *argument == "--native-stations-directory")
+                .count(),
+            1
+        );
+        assert_eq!(
+            fresh
+                .iter()
+                .filter(|argument| *argument == "--native-stations-default")
+                .count(),
+            1
+        );
+
+        let existing = arguments("off", None);
+        let default_at = existing
+            .iter()
+            .position(|argument| argument == "--native-stations-default")
+            .expect("the native stations default flag");
+        assert_eq!(existing[default_at + 1].as_str(), "off");
     }
 
     /// The heartbeat a person set rides the argv; absent, the daemon keeps
@@ -1617,6 +1684,8 @@ mod tests {
             Path::new("/runtime/bun.gz"),
             Path::new("/runtime/daemon.mjs"),
             Path::new("/runtime/artifact.json"),
+            Path::new("/runtime/tend-context-sources/native"),
+            "on",
             None,
         );
         let at = arguments.iter().position(|argument| argument == "--heartbeat-interval-ms").expect("the interval flag");
@@ -1644,6 +1713,8 @@ mod tests {
                 Path::new("/runtime/bun.gz"),
                 Path::new("/runtime/daemon.mjs"),
                 Path::new("/runtime/artifact.json"),
+                Path::new("/runtime/tend-context-sources/native"),
+                "on",
                 None,
             )
             .contains(&"--supervising-pid".to_owned())

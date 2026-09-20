@@ -163,6 +163,18 @@ impl SettingsStore {
         self.initial_sources.as_ref()?.metadata()
     }
 
+    pub(crate) fn native_stations_default(&self) -> &'static str {
+        if self
+            .initial_sources
+            .as_ref()
+            .is_some_and(InitialSources::is_existing_installation)
+        {
+            "off"
+        } else {
+            "on"
+        }
+    }
+
     pub fn load_or_create(&self) -> Result<TendSettings, SettingsIssue> {
         let _save_guard = self.save_lock.lock().map_err(|_| settings_unavailable())?;
         if let Some(initial_sources) = &self.initial_sources {
