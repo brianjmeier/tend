@@ -113,7 +113,7 @@ test("terminal acknowledgement binds the exact request and canonical publication
 test("a completed receipt carries the change entry the owner wrote, whole, and a malformed one is refused — the first devbox landing settled nothing until it did", () => {
   const request = createPublicationRequest(grant, input, source)
   const change = { at: "2026-09-19T01:35:11.968Z", requestId: "publication-" + "8".repeat(64), contextId: "workers", from: "3".repeat(64), to: "8".repeat(64),
-    files: { added: [], changed: ["README.md"], removed: [], omitted: 0 }, author: { kind: "session", id: "sess-af640e37-9c18", machine: "brian@devbox" },
+    files: { added: [], changed: ["README.md"], removed: [], omitted: 0 }, author: { kind: "session" as const, id: "sess-af640e37-9c18", machine: "brian@devbox" },
     subject: "Document the change record for in-place context replacement", body: "WC-08 made every in-place replacement carry a commit message." }
   const settlement = { version: 1, key: request.key, inputDigest: request.inputDigest, outcome: { status: "completed", receipt: {
     requestId: "request", contextId: "workers", sourceDigest: source.sourceDigest, destinationName: "new-context",

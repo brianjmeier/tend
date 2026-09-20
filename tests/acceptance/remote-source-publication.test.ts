@@ -20,7 +20,7 @@ let source=originalSource.replace("captured-before-offline",input.version??"capt
 if(input.local)source=source.replace("defineContext,ssh","defineContext,local").replace('ssh({host:"dev-brian",terminal})','local({terminal})');
 const expectedManifest={version:1,files:[{path:"tend.context.ts",byteLength:Buffer.byteLength(source),sha256:createHash("sha256").update(source).digest("hex")}]};
 if(input.write){await mkdir(directory,{recursive:true});await writeFile(join(directory,"tend.context.ts"),source)}
-return tend.contexts.load({requestId:input.requestId,source:{machine:${JSON.stringify(peer)},directory,expectedManifest},destinationName:input.destinationName,operation:input.replacement?{kind:"replace",...input.replacement}:{kind:"create"}})
+return tend.contexts.load({requestId:input.requestId,source:{machine:${JSON.stringify(peer)},directory,expectedManifest},destinationName:input.destinationName,operation:input.replacement?{kind:"replace",...input.replacement}:{kind:"create"},...(input.replacement?{change:{subject:"Replace the published child in place",body:"Acceptance: the authored replacement carries its change message."}}:{})})
 }}}})`
 
 const configurationDaemonSource = (paths: { state: string; contexts: string; socket: string; remoteSocket: string; loseAck: string; lostAck: string; interruptRetirement: string; retired: string }) => {
