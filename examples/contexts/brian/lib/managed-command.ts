@@ -59,15 +59,14 @@ export const runJson = async (
 	options?: ManagedCommandOptions,
 ): Promise<unknown> => {
 	const stdout = await runChecked(runner, argv, options);
+	const invalidResponse = () => new Error(`${argv[0] ?? "command"} returned an invalid response.`);
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(stdout) as unknown;
 	} catch {
-		throw new Error(`${argv[0] ?? "command"} returned an invalid response.`);
+		throw invalidResponse();
 	}
-	if (!isRecord(parsed) && !Array.isArray(parsed)) {
-		throw new Error(`${argv[0] ?? "command"} returned an invalid response.`);
-	}
+	if (!isRecord(parsed) && !Array.isArray(parsed)) throw invalidResponse();
 	return parsed;
 };
 
@@ -194,23 +193,14 @@ export const createManagedCommandRunner = (
 					// The completion promise below remains the reaping authority.
 				}
 			};
-			let timeOut!: (error: Error) => void;
-			const timedOut = new Promise<Error>((resolve) => {
-				timeOut = resolve;
+			let timeout: ReturnType<typeof setTimeout> | undefined;
+			const timedOut = new Promise<never>((_, reject) => {
+				timeout = setTimeout(
+					() => reject(new Error(`${argv[0]} timed out after ${timeoutMs}ms.`)),
+					timeoutMs,
+				);
 			});
-			const timeout = setTimeout(
-				() => timeOut(new Error(`${argv[0]} timed out after ${timeoutMs}ms.`)),
-				timeoutMs,
-			);
-			const result = Promise.race([
-				completed.then(
-					(value) => ({ kind: "complete" as const, value }),
-					(error: unknown) => ({ kind: "failure" as const, error }),
-				),
-				timedOut.then((error) => ({ kind: "failure" as const, error })),
-			]).then((first) => {
-				if (first.kind === "failure") throw first.error;
-				const [exitCode, stdout, stderr] = first.value;
+			const result = Promise.race([completed, timedOut]).then(([exitCode, stdout, stderr]) => {
 				if (stdout.overflow || stderr.overflow) {
 					throw new Error(`${argv[0]} produced too much output.`);
 				}

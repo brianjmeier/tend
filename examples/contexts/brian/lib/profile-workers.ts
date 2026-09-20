@@ -21,6 +21,7 @@ import {
 	createWorkerRoster,
 	defaultRosterRoot,
 	type CleanupQueue,
+	type RosterEntry,
 	type WorkerRoster,
 } from "./worker-roster";
 import type { WorkflowProfile } from "./workflow-profile";
@@ -43,6 +44,19 @@ export type ProfileWorkersOptions = {
 	workspacesFor?(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 };
 
+const isStandingInACheckout = (entry: RosterEntry): entry is RosterEntry & { workspace: { cwd: string } } =>
+	entry.archived !== true && entry.workspace !== undefined && "cwd" in entry.workspace;
+
+/** The checkouts live entries of the given rosters work in. */
+const checkoutsHeldBy = async (roots: readonly string[]): Promise<ReadonlySet<string>> => {
+	const held = new Set<string>();
+	for (const root of roots) {
+		const entries = await createWorkerRoster({ root }).entries().catch((): RosterEntry[] => []);
+		for (const entry of entries.filter(isStandingInACheckout)) held.add(entry.workspace.cwd);
+	}
+	return held;
+};
+
 /**
  * The one profile-aware composition root for Worker lifecycle machinery.
  *
@@ -52,19 +66,6 @@ export type ProfileWorkersOptions = {
  * Thus Work keeps its existing roots exactly, while a PR lane cannot reclaim
  * a clone owned by the Workers context.
  */
-/** The checkouts live entries of the given rosters work in. */
-const checkoutsHeldBy = async (roots: readonly string[]): Promise<ReadonlySet<string>> => {
-	const held = new Set<string>();
-	for (const root of roots) {
-		const entries = await createWorkerRoster({ root }).entries().catch(() => []);
-		for (const entry of entries) {
-			if (entry.archived === true || entry.workspace === undefined || !("cwd" in entry.workspace)) continue;
-			held.add(entry.workspace.cwd);
-		}
-	}
-	return held;
-};
-
 export const createProfileWorkers = (
 	profile: WorkflowProfile,
 	options: ProfileWorkersOptions = {},
@@ -114,7 +115,7 @@ export const createProfileWorkers = (
 };
 
 /** The workspace's own TypeScript, as the language server is asked to use it. */
-export const WORKSPACE_TSSERVER = join("node_modules", "typescript", "lib", "tsserver.js");
+const WORKSPACE_TSSERVER = join("node_modules", "typescript", "lib", "tsserver.js");
 
 /**
  * Where completion for one workspace comes from (docs/pairing-on-workers.md):

@@ -19,7 +19,7 @@ const unavailable = (): ProfileAccessResult => ({
 	message: "Work access is unavailable. Check the network or remote host, then try again.",
 });
 
-const explicitGcloudAuthenticationFailure = (stderr: string): boolean => {
+const isGcloudAuthenticationFailure = (stderr: string): boolean => {
 	const detail = stderr.toLowerCase();
 	return (
 		detail.includes("you do not currently have an active account selected") ||
@@ -37,7 +37,7 @@ const workCheck = async (runner: ManagedCommandRunner): Promise<ProfileAccessRes
 			{ timeoutMs: 12_000, source: "profile-work-access" },
 		);
 		if (result.exitCode === 0) return { kind: "available" };
-		return explicitGcloudAuthenticationFailure(result.stderr) ? authenticationRequired() : unavailable();
+		return isGcloudAuthenticationFailure(result.stderr) ? authenticationRequired() : unavailable();
 	} catch {
 		return unavailable();
 	}

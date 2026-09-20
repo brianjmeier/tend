@@ -4,18 +4,16 @@
 // replacement). The record of staged replacements is one durable file; the
 // press is an ordinary confirm ask to Brian, so the answer reaches the Worker
 // as mail and the landing verb trusts the asks record, never the agent.
-import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-
 import type { ActionProps, ActionSection, ContextChangeMessage, ContextLoadManifest, ContextLoadReceipt, Tend } from "tend";
 
 import { confirmedAsk, requestIdOf, shortDigest, type Ask, type Party } from "./asks";
 import { callerOf } from "./caller";
+import { draftDirectory, insideDrafts, readDraft, writeDraft } from "./context-draft";
 import { isRecord } from "./decode";
 import { loadDurableFile, saveDurableFile } from "./durable-file";
-import { inside, stateRoot } from "./private-state";
+import { stateRoot } from "./private-state";
 
-export type ContextDraftFile = { readonly path: string; readonly contents: string };
+export { digestTree, draftDirectory, draftOf, draftsRoot, readDraft, writeDraft, type ContextDraft, type ContextDraftFile } from "./context-draft";
 
 /** One staged replacement: what was read, what the Worker drafted, the ask
  *  that guards it, and the receipt once it landed. */
@@ -37,35 +35,23 @@ export type StagedReplacement = {
 type File = { version: 1; replacements: StagedReplacement[] };
 const VERSION = 1;
 const EMPTY: File = { version: VERSION, replacements: [] };
-const NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
 const CONTEXT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
-const MAXIMUM_FILES = 4096;
 const SUBJECT_CHARACTERS = 72;
 const BODY_BYTES = 4096;
-const MAXIMUM_BYTES = 64 * 1024 * 1024;
 
 export const replacementsPath = (environment: Readonly<Record<string, string | undefined>> = process.env): string =>
 	stateRoot(environment, "context-replacements.json");
-/** Where a Worker's draft of a context lives: outside its checkout, so the
- *  draft never shows up in its git status, and under a path the source
- *  filesystem accepts (no dot-names on the way down). */
-export const draftsRoot = (environment: Readonly<Record<string, string | undefined>> = process.env): string =>
-	stateRoot(environment, "context-drafts");
-export const draftDirectory = (sessionId: string, contextId: string, environment?: Readonly<Record<string, string | undefined>>): string =>
-	join(draftsRoot(environment), sessionId.replace(/[^A-Za-z0-9_-]/g, "_"), contextId);
 
-const decodeFile = (path: string) => ({
-	decode: (value: unknown): File => {
-		if (!isRecord(value) || value.version !== VERSION || !Array.isArray(value.replacements)) throw new Error(`${path} does not read as the context replacements record.`);
-		return { version: VERSION, replacements: value.replacements as StagedReplacement[] };
-	},
-});
+const fileOf = (path: string, value: unknown): File => {
+	if (!isRecord(value) || value.version !== VERSION || !Array.isArray(value.replacements)) throw new Error(`${path} does not read as the context replacements record.`);
+	return { version: VERSION, replacements: value.replacements as StagedReplacement[] };
+};
 
 export const replacementsRecord = (options: { path?: string; now?: () => string } = {}) => {
 	const path = options.path ?? replacementsPath();
 	const now = options.now ?? (() => new Date().toISOString());
 	const read = async (): Promise<File> => {
-		const loaded = await loadDurableFile<File>(path, { ...decodeFile(path), missing: () => EMPTY });
+		const loaded = await loadDurableFile<File>(path, { decode: (value) => fileOf(path, value), missing: () => EMPTY });
 		if (!loaded.ok) throw loaded.cause;
 		return loaded.value;
 	};
@@ -88,82 +74,6 @@ export const replacementsRecord = (options: { path?: string; now?: () => string 
 			return landed;
 		},
 	};
-};
-
-/** Paths in byte order, as the daemon's digest walks them. */
-const byPath = (left: { readonly path: string }, right: { readonly path: string }): number => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
-
-/** The daemon's content identity for a tree (context-transfer.ts): a
- *  length-prefixed stream of sorted paths and bytes. Spelled here so a
- *  Worker's draft is digested exactly as the owner will digest it. */
-export const digestTree = (files: readonly { readonly path: string; readonly bytes: Uint8Array }[]): string => {
-	const digest = new Bun.CryptoHasher("sha256");
-	digest.update("tend-context-transfer-v1\0");
-	for (const file of [...files].sort(byPath)) {
-		const path = Buffer.from(file.path, "utf8");
-		digest.update(`${path.byteLength}:`);
-		digest.update(path);
-		digest.update(`${file.bytes.byteLength}:`);
-		digest.update(file.bytes);
-	}
-	return digest.digest("hex");
-};
-
-/** Read a draft as the source filesystem will: every regular file under it,
- *  no symlink, no dot-name, no `.bak`, no `node_modules`; the manifest a
- *  remote source must declare and the digest the owner will compute. */
-export const readDraft = async (directory: string): Promise<{ manifest: ContextLoadManifest; sourceDigest: string; files: ContextDraftFile[] }> => {
-	const collected: { path: string; bytes: Uint8Array }[] = [];
-	let total = 0;
-	const visit = async (current: string, prefix: string): Promise<void> => {
-		for (const name of (await readdir(current)).sort()) {
-			if (!NAME.test(name) || name.toLowerCase().endsWith(".bak") || name.toLowerCase() === "node_modules") {
-				throw new Error(`${join(current, name)} cannot be published: the name is one the source filesystem refuses (a dot-name, .bak, node_modules).`);
-			}
-			const path = join(current, name);
-			const stat = await lstat(path);
-			if (stat.isSymbolicLink()) throw new Error(`${path} cannot be published: it is a symlink. Copy what it points at into the draft.`);
-			if (stat.isDirectory()) {
-				await visit(path, prefix === "" ? name : `${prefix}/${name}`);
-				continue;
-			}
-			if (!stat.isFile()) throw new Error(`${path} cannot be published: it is not a regular file.`);
-			const bytes = await readFile(path);
-			total += bytes.byteLength;
-			if (collected.length >= MAXIMUM_FILES || total > MAXIMUM_BYTES) throw new Error(`The draft at ${directory} exceeds the source bounds (${MAXIMUM_FILES} files, ${MAXIMUM_BYTES} bytes).`);
-			collected.push({ path: prefix === "" ? name : `${prefix}/${name}`, bytes });
-		}
-	};
-	await visit(directory, "");
-	if (!collected.some((file) => file.path === "tend.context.ts")) throw new Error(`The draft at ${directory} has no tend.context.ts.`);
-	return draftOf(collected);
-};
-
-/** A tree's manifest, digest and encoded files from the bytes in hand — what `readDraft` answers for the same files on disk. */
-export const draftOf = (collected: readonly { readonly path: string; readonly bytes: Uint8Array }[]): { manifest: ContextLoadManifest; sourceDigest: string; files: ContextDraftFile[] } => {
-	const files = [...collected].sort(byPath);
-	return {
-		manifest: { version: 1, files: files.map((file) => ({ path: file.path, byteLength: file.bytes.byteLength, sha256: new Bun.CryptoHasher("sha256").update(file.bytes).digest("hex") })) },
-		sourceDigest: digestTree(files),
-		files: files.map((file) => ({ path: file.path, contents: Buffer.from(file.bytes).toString("base64") })),
-	};
-};
-
-/** Lay the owner's files down as a fresh draft; whatever stood there is gone. */
-export const writeDraft = async (directory: string, files: readonly ContextDraftFile[]): Promise<void> => {
-	await rm(directory, { recursive: true, force: true });
-	await mkdir(directory, { recursive: true, mode: 0o700 });
-	for (const file of files) {
-		if (file.path.split("/").some((part) => !NAME.test(part))) throw new Error(`The owner's file ${JSON.stringify(file.path)} has a path the draft cannot hold.`);
-		const target = join(directory, ...file.path.split("/"));
-		await mkdir(dirname(target), { recursive: true, mode: 0o700 });
-		await writeFile(target, Buffer.from(file.contents, "base64"), { mode: 0o600 });
-	}
-};
-
-const insideDrafts = (directory: string, sessionId: string, environment?: Readonly<Record<string, string | undefined>>): string => {
-	const root = join(draftsRoot(environment), sessionId.replace(/[^A-Za-z0-9_-]/g, "_"));
-	return inside(root, directory, `${directory} is not one of this Worker's drafts (under ${root}).`);
 };
 
 export const contextSourceInput = {
@@ -225,6 +135,11 @@ const agentOf = (ctx: ActionProps): { sessionId: string } => {
 	return { sessionId: caller.sessionId };
 };
 
+const contextIdOf = (input: { contextId: string }): string => {
+	if (!CONTEXT_ID.test(input.contextId)) throw new Error(`"${input.contextId}" is not a context id.`);
+	return input.contextId;
+};
+
 /** The three verbs, for a context to mount. */
 export const replacementActions = <Region, Card>(options: ReplacementActionsOptions) => {
 	const record = options.record ?? replacementsRecord();
@@ -236,9 +151,9 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 		input: contextSourceInput,
 		run: async (tend: Tend<Region, Card>, input: ContextSourceInput, ctx: ActionProps) => {
 			const { sessionId } = agentOf(ctx);
-			if (!CONTEXT_ID.test(input.contextId)) throw new Error(`"${input.contextId}" is not a context id.`);
-			const read = await tend.contexts.source({ contextId: input.contextId, files: true });
-			const directory = draftDirectory(sessionId, input.contextId, options.environment);
+			const contextId = contextIdOf(input);
+			const read = await tend.contexts.source({ contextId, files: true });
+			const directory = draftDirectory(sessionId, contextId, options.environment);
 			await writeDraft(directory, read.files ?? []);
 			return { contextId: read.contextId, destinationName: read.destinationName, sourceDigest: read.sourceDigest, directory, files: read.manifest.files.length };
 		},
@@ -250,17 +165,17 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 		input: replaceContextInput,
 		run: async (tend: Tend<Region, Card>, input: ReplaceContextInput, ctx: ActionProps) => {
 			const { sessionId } = agentOf(ctx);
-			if (!CONTEXT_ID.test(input.contextId)) throw new Error(`"${input.contextId}" is not a context id.`);
+			const contextId = contextIdOf(input);
 			const message = commitMessageOf(input.message);
-			const directory = insideDrafts(input.directory ?? draftDirectory(sessionId, input.contextId, options.environment), sessionId, options.environment);
-			const current = await tend.contexts.source({ contextId: input.contextId });
+			const directory = insideDrafts(input.directory ?? draftDirectory(sessionId, contextId, options.environment), sessionId, options.environment);
+			const current = await tend.contexts.source({ contextId });
 			const draft = await readDraft(directory);
 			if (draft.sourceDigest === current.sourceDigest) throw new Error(`The draft at ${directory} is the running source, unchanged (${shortDigest(current.sourceDigest)}). Edit it first.`);
 			const askId = askIdFor();
 			const from: Party = { kind: "session", id: sessionId };
-			const question = replacementQuestion(input.contextId, message, { files: draft.manifest.files.length, from: current.sourceDigest, to: draft.sourceDigest });
-			options.asks.open({ id: askId, from, about: { kind: "context", id: input.contextId }, to: { kind: "you" }, question, kind: "confirm", options: [] });
-			const staged = await record.stage({ askId, sessionId, contextId: input.contextId, destinationName: current.destinationName, directory,
+			const question = replacementQuestion(contextId, message, { files: draft.manifest.files.length, from: current.sourceDigest, to: draft.sourceDigest });
+			options.asks.open({ id: askId, from, about: { kind: "context", id: contextId }, to: { kind: "you" }, question, kind: "confirm", options: [] });
+			const staged = await record.stage({ askId, sessionId, contextId, destinationName: current.destinationName, directory,
 				expectedSourceDigest: current.sourceDigest, sourceDigest: draft.sourceDigest, manifest: draft.manifest, message });
 			return { askId: staged.askId, contextId: staged.contextId, directory, files: draft.manifest.files.length, from: shortDigest(current.sourceDigest), to: shortDigest(draft.sourceDigest), subject: message.subject,
 				next: "End your turn. When Brian's answer arrives as mail, call landReplacement with this askId." };

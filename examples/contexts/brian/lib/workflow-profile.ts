@@ -5,7 +5,7 @@ import { createPiNamer, type ConversationNamer } from "./conversation-naming";
 import { devboxPi } from "./devbox-agent";
 import type { ManagedCommandRunner } from "./managed-command";
 import { workProfileAccess, type ProfileAccess } from "./profile-access";
-import { isManagedRepository, REPOSITORIES, type ManagedRepository } from "./managed-workspaces";
+import { githubNameOf, MANAGED_REPOSITORIES, type ManagedRepository } from "./managed-workspaces";
 import { validModelRoute } from "./model-route";
 import { validNamespace } from "./private-state";
 
@@ -34,21 +34,8 @@ export type WorkflowProfile = Readonly<{
 	};
 }>;
 
-const repository = (value: string): ManagedRepository => {
-	if (!isManagedRepository(value)) throw new Error(`The workflow repository is not managed: ${value}.`);
-	return value;
-};
-
-const repositoryName = (value: ManagedRepository): string => {
-	const match = /^git@github\.com:([^/]+)\/([^/]+)\.git$/.exec(REPOSITORIES[value].origin);
-	if (match === null) throw new Error(`The managed repository origin is not a GitHub SSH origin: ${value}.`);
-	return `${match[1]}/${match[2]}`;
-};
-
 const profileNamespace = (name: string): string => {
-	if (name.length === 0 || !/^[a-z][a-z0-9-]*$/.test(name)) {
-		throw new Error("The workflow namespace name is invalid.");
-	}
+	if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error("The workflow namespace name is invalid.");
 	return validNamespace(name);
 };
 
@@ -70,9 +57,9 @@ export const createWorkflowProfile = (): WorkflowProfile => ({
 		},
 	},
 	repositories: {
-		default: repository("monorepo"),
-		allowed: Object.freeze(Object.keys(REPOSITORIES).filter(isManagedRepository)),
-		pr: { name: repositoryName("monorepo"), workspace: repository("monorepo") },
+		default: "monorepo",
+		allowed: MANAGED_REPOSITORIES,
+		pr: { name: githubNameOf("monorepo"), workspace: "monorepo" },
 	},
 	state: { contextId: (name) => name, namespace: profileNamespace },
 });
