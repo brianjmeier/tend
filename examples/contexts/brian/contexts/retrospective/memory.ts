@@ -19,6 +19,7 @@ export type Fact = { tags: string[]; sentence: string }
 
 /** The worker's last word: the findings against the questions, the edits it proposes, the facts it kept. An empty list says plainly there were none. */
 export type Report = { findings: Finding[]; edits: Edit[]; facts: Fact[] }
+export const EMPTY_REPORT: Report = { findings: [], edits: [], facts: [] }
 
 /** One press of Run: when, which session was spawned, what it filed, the edits a person discarded (by their index in the report), the session discussing each finding (by its index) and the url the ledger gave each subject in the window (a subject without one is absent). */
 export type Run = { id: string; at: number; session: string; report: Report | null; discarded: number[]; discussions: Record<string, string>; subjects: Record<string, string> }
@@ -36,8 +37,21 @@ export const unreportedRun = (state: State): Run | null => state.runs.find((run)
 
 export const runOfSession = (state: State, session: string): Run | null => state.runs.find((run) => run.session === session) ?? null
 
+/** What the run's worker filed — a run still without its report reads as one that found nothing. */
+export const reportedOf = (run: Run): Report => run.report ?? EMPTY_REPORT
+
+/** The state with one run changed, the others as they were. */
+export const withRun = (state: State, run: Run, change: Partial<Run>): State => ({ runs: state.runs.map((candidate) => (candidate === run ? { ...candidate, ...change } : candidate)) })
+
+/** The session discussing the run's finding at this index, or null when none has. */
+export const discussionOf = (run: Run, index: number): string | null => run.discussions[String(index)] ?? null
+
+/** The run remembering the session that discusses its finding at this index. */
+export const discussing = (run: Run, index: number, session: string): Partial<Run> => ({ discussions: { ...run.discussions, [String(index)]: session } })
+
 /** A finding's id as the page draws it: the run's id, then `:f<index>`. Read back with `findingKeyOf`. */
 export const findingIdOf = (run: string, index: number): string => `${run}:f${index}`
+export const editIdOf = (run: string, index: number): string => `${run}:e${index}`
 
 const FINDING_ID = /^(.+):f(\d+)$/
 /** The run and the index a finding id names, or null when the id is not one. */
@@ -47,8 +61,19 @@ export const findingKeyOf = (id: string): { run: string; index: number } | null 
   return { run: match[1]!, index: Number(match[2]) }
 }
 
-const isQuestion = (value: unknown): value is Question => typeof value === "number" && (QUESTIONS as readonly number[]).includes(value)
-const isSeverity = (value: unknown): value is Severity => typeof value === "string" && (SEVERITIES as readonly string[]).includes(value)
+/** The run and the finding a finding id names, with the finding's index — or null when no run in the state drew it. */
+export const findingNamed = (state: State, id: string): { run: Run; finding: Finding; index: number } | null => {
+  const key = findingKeyOf(id)
+  if (key === null) return null
+  const run = state.runs.find((candidate) => candidate.id === key.run)
+  if (run === undefined) return null
+  const finding = reportedOf(run).findings[key.index]
+  if (finding === undefined) return null
+  return { run, finding, index: key.index }
+}
+
+export const isQuestion = (value: unknown): value is Question => typeof value === "number" && (QUESTIONS as readonly number[]).includes(value)
+export const isSeverity = (value: unknown): value is Severity => typeof value === "string" && (SEVERITIES as readonly string[]).includes(value)
 
 const findingOf = (value: unknown): Finding => {
   if (!isRecord(value) || !isQuestion(value.question) || !isString(value.subject) || !isString(value.what) || !isString(value.since) || !isSeverity(value.severity)) throw new Error("A finding in the file is not one.")

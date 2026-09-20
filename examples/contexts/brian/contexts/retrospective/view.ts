@@ -1,6 +1,7 @@
 // view.ts — what the page is drawn from: every run newest first, each with its state (working · reported · gone), its findings as rows (each with the url the ledger gave its subject and the session discussing it, when either stands), its proposed edits as cards with what a person discarded, the facts the worker kept. Imports memory (types, the finding id). Nothing here reaches node: safe in a view bundle.
 
-import { findingIdOf, type Edit, type Fact, type Finding, type Report, type Run, type Severity, type State } from "./memory"
+import { opt } from "./lib/decode"
+import { discussionOf, editIdOf, findingIdOf, reportedOf, type Edit, type Fact, type Finding, type Run, type Severity, type State } from "./memory"
 
 export type RunState = "working" | "reported" | "gone"
 
@@ -22,41 +23,35 @@ const stateOf = (run: Run, sessions: readonly SessionGlance[]): RunState => {
 }
 
 /** Off the board is gone; on it, at rest or between turns, returned; its turn under way, working. */
-const discussionOf = (id: string | undefined, sessions: readonly SessionGlance[]): DrawnDiscussion | null => {
-  if (id === undefined) return null
+const drawnDiscussion = (id: string | null, sessions: readonly SessionGlance[]): DrawnDiscussion | null => {
+  if (id === null) return null
   const glance = sessions.find((session) => session.id === id)
   if (glance === undefined) return { id, state: "gone" }
   return { id, state: glance.isWorking ? "working" : "returned" }
 }
 
-/** A run still without its report draws as one that found nothing. */
-const NOTHING_YET: Report = { findings: [], edits: [], facts: [] }
-
-const drawnFinding = (run: Run, finding: Finding, index: number, sessions: readonly SessionGlance[]): DrawnFinding => {
-  const url = run.subjects[finding.subject]
-  return {
-    ...finding,
-    id: findingIdOf(run.id, index),
-    ...(url === undefined ? {} : { url }),
-    discussion: discussionOf(run.discussions[String(index)], sessions),
-  }
-}
+const drawnFinding = (run: Run, finding: Finding, index: number, sessions: readonly SessionGlance[]): DrawnFinding => ({
+  ...finding,
+  id: findingIdOf(run.id, index),
+  ...opt("url", run.subjects[finding.subject]),
+  discussion: drawnDiscussion(discussionOf(run, index), sessions),
+})
 
 const drawnRun = (run: Run, sessions: readonly SessionGlance[]): DrawnRun => {
-  const report = run.report ?? NOTHING_YET
+  const report = reportedOf(run)
   return {
     id: run.id,
     at: new Date(run.at).toISOString(),
     session: run.session,
     state: stateOf(run, sessions),
     findings: report.findings.map((finding, index) => drawnFinding(run, finding, index, sessions)),
-    edits: report.edits.map((edit, index) => ({ ...edit, id: `${run.id}:e${index}`, index, isDiscarded: run.discarded.includes(index) })),
+    edits: report.edits.map((edit, index) => ({ ...edit, id: editIdOf(run.id, index), index, isDiscarded: run.discarded.includes(index) })),
     facts: report.facts,
   }
 }
 
 export const drawOf = (state: State, sessions: readonly SessionGlance[], window: { from: number; to: number }): RetrospectiveDraw => ({
-  runs: [...state.runs].sort((a, b) => b.at - a.at).map((run) => drawnRun(run, sessions)),
+  runs: state.runs.map((run) => drawnRun(run, sessions)),
   window: { from: new Date(window.from).toISOString(), to: new Date(window.to).toISOString() },
 })
 

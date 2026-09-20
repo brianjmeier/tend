@@ -9,7 +9,7 @@ starts on its own until the prompt has been iterated on.
 
 ```
 memory ← report · brief · view ← context
-settings · presentation beside · region over the draw · tend.view wraps the desk
+settings · presentation beside · region (the page) and desk over the draw, marks between them · tend.view wraps the desk
 ```
 
 - **memory.ts** — `Finding {question 1..7, subject, what, since, severity
@@ -19,9 +19,16 @@ settings · presentation beside · region over the draw · tend.view wraps the d
   discussing each finding by its index, `subjects` the url the ledger gave
   each subject in the window (a subject without one is absent; an older file
   reads back with neither) — and the file's `State {runs}`
-  (`retrospective.json`, version 1, newest run first). `WINDOW` is seven days
-  ending a day ago. `findingIdOf(run, index)` / `findingKeyOf(id)` are the
-  finding's id as the page draws it and the desk keys on: `<run.id>:f<n>`.
+  (`retrospective.json`, version 1, newest run first — the order every
+  reader trusts). `WINDOW` is seven days ending a day ago. `findingIdOf(run,
+  index)` / `findingKeyOf(id)` are the finding's id as the page draws it and
+  the desk keys on: `<run.id>:f<n>`; `editIdOf` the edit's, `<run.id>:e<n>`.
+  `findingNamed(state, id)` answers the run, the finding and its index, or
+  null. `reportedOf(run)` is the report or `EMPTY_REPORT` — a run still
+  without one reads as having found nothing. `withRun(state, run, change)`
+  is the state with one run changed; `discussionOf(run, index)` /
+  `discussing(run, index, session)` read and remember the session on a
+  finding, so no reader spells the file's key.
 - **report.ts** — `reportInput` and `reportOf`: the one schema the worker
   files through. Every list present, empty when there was nothing; a missing
   field is refused by name — `The report needs \`findings\``, `Finding 2 needs
@@ -64,19 +71,25 @@ settings · presentation beside · region over the draw · tend.view wraps the d
 - **region.tsx** — the page over the draw: Run in `RegionActions`; the Runs
   plate, one line per run (`day · dot · word`), the newest open — the row's
   press selects the run and opens its worker beside (a gone run only
-  selects); the run's word with a door to its worker (**Open**); a reported
-  run's Findings plate — one line per finding, the worst first, `severity ·
-  Q<n> · subject · what · since · discussion`, the whole row the press to
-  the finding's desk (⌘-click as a tab), its chip tracks fixed so every
-  row's subject starts on the same line; one card per proposed edit that
-  stands (the criterion, the line as it stands struck through, the new
-  line, the cases) with **Copy** and **Discard**; the Kept card listing the
-  facts with their tags. `FindingHead`: the question as the eyebrow, the
-  severity chip, the subject as a `Link` when the ledger gave it a
-  url (plain text otherwise — none is ever built), what and since in full,
-  the run's day. `Desk`, keyed by the finding's id: the head over the kit's
-  `Composer` — the first words dispatch `discuss {finding, message}`, and
-  the discussion's word stands in the header when one stands off the board.
+  selects; `doorTo(run, stage)` is that press, or null); the run's word with
+  a door to its worker (**Open**); a reported run's Findings plate — one
+  line per finding, the worst first, `severity · Q<n> · subject · what ·
+  since · discussion`, the whole row the press to the finding's desk
+  (⌘-click as a tab), its chip tracks fixed so every row's subject starts
+  on the same line; one card per proposed edit that stands (the criterion,
+  the line as it stands struck through, the new line, the cases) with
+  **Copy** and **Discard**; the Kept card listing the facts with their
+  tags. Re-exports `Desk` and `FindingHead` from desk.tsx and `present`.
+- **desk.tsx** — the finding's desk. `FindingHead`: the question as the
+  eyebrow, the severity chip, the subject as a `Link` when the ledger gave
+  it a url (plain text otherwise — none is ever built), what and since in
+  full, the run's day. `Desk`, keyed by the finding's id: the head over the
+  kit's `Composer` — the first words dispatch `discuss {finding, message}`,
+  and the discussion's word stands in the header when one stands off the
+  board.
+- **marks.tsx** — what a finding wears on its row and at its head:
+  `SeverityChip`, `DiscussionWord` (the discussion's dot and word), and the
+  `EYEBROW` class the page's cards and the head share.
 - **tend.view.tsx** — the view module: re-exports the page and `present`,
   and wraps `Desk` so a `session:<id>` key draws that worker's conversation
   (the run row's press) and a finding whose discussion stands on the board
@@ -85,7 +98,9 @@ settings · presentation beside · region over the draw · tend.view wraps the d
   started one.
 - **context.ts** — the only file that knows Tend. `run` (a person's, titled
   `Run retrospective`): reads both ledgers with `readLedger(["prs",
-  "backlog"], since)`, cuts the window, builds the brief and asks
+  "backlog"], since)` (the tests write real ledgers under a private state
+  root — the seams are the worker's workspace and the clock), cuts the
+  window, builds the brief and asks
   `findOrCreateSession` for the worker — the run still without a report is
   told again by mail; otherwise one background worker is delegated through
   `lib/profile-workers` in an isolated clone of `workspaceRepo`, and a new

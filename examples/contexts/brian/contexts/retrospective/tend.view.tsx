@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { EmptyState, Press, sessionOfKey, useContextView, type DeskProps } from "tend/kit";
-import { Desk as FindingDesk, FindingHead } from "./region";
+import { Desk as FindingDesk, FindingHead } from "./desk";
 import { stagedFindingOf } from "./view";
 export { default, present } from "./region";
 

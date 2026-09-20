@@ -3,7 +3,7 @@
 import type { ChipTone, ContextPresenter, DotState } from "tend/kit"
 
 import type { Question, Severity } from "./memory"
-import type { DiscussionState, DrawnEdit, DrawnRun, RetrospectiveDraw, RunState } from "./view"
+import { latestRun, type DiscussionState, type DrawnEdit, type DrawnRun, type RetrospectiveDraw, type RunState } from "./view"
 
 /** A finding's severity is its own vocabulary, never a state dot: a chip — low neutral, medium amber, high red. */
 export const SEVERITY_TONE: Readonly<Record<Severity, ChipTone>> = { low: "neutral", medium: "amber", high: "red" }
@@ -37,7 +37,7 @@ export const DISCUSSION_DOT: Readonly<Record<DiscussionState, DotState>> = { wor
 export const dateWordOf = (at: string): string => at.slice(0, 10)
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
-export const findingsWordOf = (run: DrawnRun): string => (run.state === "reported" ? count(run.findings.length, "finding", "findings") : RUN_WORD[run.state].toLowerCase())
+const findingsWordOf = (run: DrawnRun): string => count(run.findings.length, "finding", "findings")
 
 /** The run's state word as the row and the header print it beside the dot: `Reported · 2 findings`, `Running`, `Gone · session no longer on the daemon`. */
 export const runWordOf = (run: DrawnRun): string => {
@@ -66,12 +66,13 @@ export const proposalMarkdown = (edit: DrawnEdit, run: DrawnRun): string => [
   "",
 ].join("\n")
 
+/** What the latest run is at, in the subtitle: its findings once reported, its state word otherwise. */
+const latestWordOf = (run: DrawnRun): string => (run.state === "reported" ? findingsWordOf(run) : RUN_WORD[run.state].toLowerCase())
+
 const subtitleOf = (draw: RetrospectiveDraw): string => {
-  const latest = draw.runs[0]
-  if (latest === undefined) return "No run yet"
-  return [count(draw.runs.length, "run", "runs"), `last ${dateWordOf(latest.at)}`, findingsWordOf(latest)].join(" · ")
+  const latest = latestRun(draw)
+  if (latest === null) return "No run yet"
+  return [count(draw.runs.length, "run", "runs"), `last ${dateWordOf(latest.at)}`, latestWordOf(latest)].join(" · ")
 }
 
 export const presentRetrospective: ContextPresenter<RetrospectiveDraw | null> = ({ draw }) => (draw === null ? {} : { subtitle: subtitleOf(draw) })
-
-export { presentRetrospective as present }

@@ -1,6 +1,6 @@
 // report.ts — what the retrospective worker files as its last word, and the one schema it files it through: `{findings, edits, facts}`, each list present even when empty. A missing field is refused by name — "Finding 2 needs `subject`." Imports memory (types and the enums). No Tend import: the schema is a plain declaration.
 
-import { QUESTIONS, SEVERITIES, type Edit, type Fact, type Finding, type Report } from "./memory"
+import { isQuestion, isSeverity, QUESTIONS, SEVERITIES, type Edit, type Fact, type Finding, type Report } from "./memory"
 
 const findingInput = {
   type: "object",
@@ -55,9 +55,9 @@ const lines = (value: unknown, owner: string, field: string): string[] => {
 
 const findingOf = (given: Partial<Finding>, index: number): Finding => {
   const owner = `Finding ${index + 1}`
-  if (!(QUESTIONS as readonly number[]).includes(given.question as number)) throw new Error(`${owner} needs \`question\`: 1 to 7.`)
-  if (!(SEVERITIES as readonly string[]).includes(given.severity as string)) throw new Error(`${owner} needs \`severity\`: ${SEVERITIES.join(", ")}.`)
-  return { question: given.question as Finding["question"], subject: text(given.subject, owner, "subject"), what: text(given.what, owner, "what"), since: text(given.since, owner, "since"), severity: given.severity as Finding["severity"] }
+  if (!isQuestion(given.question)) throw new Error(`${owner} needs \`question\`: 1 to 7.`)
+  if (!isSeverity(given.severity)) throw new Error(`${owner} needs \`severity\`: ${SEVERITIES.join(", ")}.`)
+  return { question: given.question, subject: text(given.subject, owner, "subject"), what: text(given.what, owner, "what"), since: text(given.since, owner, "since"), severity: given.severity }
 }
 
 const editOf = (given: Partial<Edit>, index: number): Edit => {
