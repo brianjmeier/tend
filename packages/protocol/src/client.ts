@@ -670,6 +670,16 @@ export interface TendGatewayPort {
   readonly rekey: () => Promise<TendGatewayStatus>
 }
 
+/** One station the board lists: a discovered directory, a switched-off
+ *  native, or a native the user detached into their own root. */
+export interface TendStation {
+  readonly name: string
+  readonly origin: "native" | "written" | "detached"
+  readonly on: boolean
+  readonly contextId?: string
+  readonly title?: string
+}
+
 export interface TendClientPort {
   readonly getState: () => TendClientState
   readonly subscribe: (listener: () => void) => () => void
@@ -698,6 +708,11 @@ export interface TendClientPort {
   /** Drop one context's machine pin so the next load honors its
    *  definition. Rejects with the daemon's speakable refusal. */
   readonly releaseStation: (contextId: string) => Promise<void>
+  /** The stations the board lists, and the user's hand on a native one:
+   *  switch it on or off, or detach it into the user's own root. */
+  readonly listStations: () => Promise<readonly TendStation[]>
+  readonly switchStation: (name: string, on: boolean) => Promise<void>
+  readonly detachStation: (name: string) => Promise<void>
   /** Copy a local source directory under the contexts directory and
    *  activate it — `contexts.load`, the user's hand (CB-01). Rejects with
    *  the daemon's speakable refusal. */
@@ -744,6 +759,9 @@ export interface FakeTendClientOptions {
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
   readonly releaseContext?: (contextId: string) => Promise<void>
+  readonly listStations?: () => Promise<readonly TendStation[]>
+  readonly switchStation?: (name: string, on: boolean) => Promise<void>
+  readonly detachStation?: (name: string) => Promise<void>
   readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
   readonly stationHistory?: (contextId: string) => Promise<readonly TendStationChange[]>
   readonly configureContext?: (
@@ -965,6 +983,9 @@ export const createFakeTendClient = (
        own. */
     reloadContext: options.reloadContext ?? noDaemon,
     releaseStation: options.releaseContext ?? noDaemon,
+    listStations: options.listStations ?? noDaemon,
+    switchStation: options.switchStation ?? noDaemon,
+    detachStation: options.detachStation ?? noDaemon,
     loadContext: options.loadContext ?? noDaemon,
     stationHistory: options.stationHistory ?? noDaemon,
     configureContext: options.configureContext ?? noDaemon,

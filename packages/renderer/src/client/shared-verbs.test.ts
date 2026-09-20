@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { wireVerbs } from "./shared-verbs"
+import type { TendStation } from "../../../protocol/src/client"
 
 describe("the closed-board archive port", () => {
   test("reads summaries and restores through the ordinary board patch", async () => {
@@ -172,6 +173,66 @@ describe("the user's hand on contexts.load (CB-01)", () => {
   test("refuses a malformed receipt before the page opens anything", async () => {
     const ports = wireVerbs(async () => ({ contextId: "context-builder" }))
     await expect(ports.loadContext(request)).rejects.toThrow(/malformed context load receipt/)
+  })
+})
+
+describe("the user's hand on stations", () => {
+  const rows: readonly TendStation[] = [
+    {
+      name: "workers",
+      origin: "native",
+      on: true,
+      contextId: "workers",
+      title: "Workers",
+    },
+    { name: "pr-babysitters", origin: "native", on: false },
+  ]
+
+  test("reads the stations the daemon lists", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return { stations: rows }
+    })
+
+    expect(await ports.listStations()).toEqual(rows)
+    expect(calls).toEqual([{ name: "stations.list", body: {} }])
+  })
+
+  test("switches one native on", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return {}
+    })
+
+    await ports.switchStation("workers", true)
+    expect(calls).toEqual([
+      { name: "stations.switch", body: { name: "workers", on: true } },
+    ])
+  })
+
+  test("detaches one native", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return {}
+    })
+
+    await ports.detachStation("workers")
+    expect(calls).toEqual([
+      { name: "stations.detach", body: { name: "workers" } },
+    ])
+  })
+
+  test("refuses an unknown station shape", async () => {
+    const ports = wireVerbs(async () => ({
+      stations: [{ name: "workers", origin: "ghost", on: true }],
+    }))
+
+    await expect(ports.listStations()).rejects.toThrow(
+      "The daemon answered stations.list with an unknown shape.",
+    )
   })
 })
 
