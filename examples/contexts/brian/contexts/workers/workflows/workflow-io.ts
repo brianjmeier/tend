@@ -10,11 +10,11 @@ import { opt } from "../lib/decode";
 import { quietly } from "../lib/errors";
 import { requestsRoot } from "../lib/requests";
 import type { RosterEntry } from "../lib/worker-roster";
-import { drawWorkflow, ownShapesAfter } from "../lib/workflow-board";
+import { drawWorkflow, ownShapesAfter } from "./workflow-board";
 import { handoffStore, type HandoffStore } from "./workflow-handoff";
 import type { NodeFile } from "./workflow-node";
-import { edgeVia } from "../lib/workflow-plan";
-import { workflowRecords, type WorkflowNode, type WorkflowRecord, type WorkflowRecords } from "../lib/workflow-record";
+import { edgeVia } from "./workflow-plan";
+import { workflowRecords, type WorkflowNode, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
 
 export type WorkflowActionsOptions = {
 	/** Workers' own context id: where a session goes home to, and whose inbox the kit writes. */

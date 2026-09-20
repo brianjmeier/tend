@@ -5,7 +5,7 @@ import { presentWorkers } from "./presentation";
 import { workersScreen } from "./view-model";
 import { ageOf, dotOf, nodeOfSlot, topRowsOf, workflowOfSlot, type WorkerRow } from "./view-model-rows";
 import { nodeLife, planKey, workflowKey } from "./workflows/workflow-panel";
-import type { WorkflowRecord } from "./lib/workflow-record";
+import type { WorkflowRecord } from "./workflows/workflow-record";
 
 /** How much of a row's hand line ⌘K's sub carries (CK-03). */
 const SEARCH_LINE_LIMIT = 72;

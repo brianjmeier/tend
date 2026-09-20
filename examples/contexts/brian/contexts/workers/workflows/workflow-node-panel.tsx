@@ -13,7 +13,7 @@ import { IconButton, Menu, Press, sessionKey, StateDot, useDismiss, useNow, useS
 
 import { messageOf } from "../lib/errors"
 import { findNode, handoffLineOf, handoffsOf, modelLine, nodeLife, stayLife, staysOf, workflowKey, workflowOfKey, type Names, type NodeOnRecord } from "./workflow-life"
-import type { WorkflowNode, WorkflowRecord } from "../lib/workflow-record"
+import type { WorkflowNode, WorkflowRecord } from "./workflow-record"
 
 /* ————— the panel: one node, on the Worker's desk ————— */
 

@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 
 import type { ContextLoadManifest } from "tend";
 
-import { inside, stateRoot } from "./private-state";
+import { inside, stateRoot } from "../lib/private-state";
 
 export type ContextDraftFile = { readonly path: string; readonly contents: string };
 

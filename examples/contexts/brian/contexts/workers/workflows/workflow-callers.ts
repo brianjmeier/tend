@@ -5,8 +5,8 @@
 import type { ActionProps } from "tend";
 
 import { callerOf } from "../lib/caller";
-import { isRunning } from "../lib/workflow-plan";
-import { nodeOf, type WorkflowNode, type WorkflowRecord } from "../lib/workflow-record";
+import { isRunning } from "./workflow-plan";
+import { nodeOf, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
 export const agentOf = (ctx: ActionProps): string => {
 	const caller = callerOf(ctx.caller);

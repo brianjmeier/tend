@@ -6,12 +6,12 @@
 // as mail and the landing verb trusts the asks record, never the agent.
 import type { ActionProps, ActionSection, ContextChangeMessage, ContextLoadManifest, ContextLoadReceipt, Tend } from "tend";
 
-import { confirmedAsk, requestIdOf, shortDigest, type Ask, type Party } from "./asks";
-import { callerOf } from "./caller";
+import { confirmedAsk, requestIdOf, shortDigest, type Ask, type Party } from "../lib/asks";
+import { callerOf } from "../lib/caller";
 import { draftDirectory, insideDrafts, readDraft, writeDraft } from "./context-draft";
-import { isRecord } from "./decode";
-import { loadDurableFile, saveDurableFile } from "./durable-file";
-import { stateRoot } from "./private-state";
+import { isRecord } from "../lib/decode";
+import { loadDurableFile, saveDurableFile } from "../lib/durable-file";
+import { stateRoot } from "../lib/private-state";
 
 export { digestTree, draftDirectory, draftOf, draftsRoot, readDraft, writeDraft, type ContextDraft, type ContextDraftFile } from "./context-draft";
 

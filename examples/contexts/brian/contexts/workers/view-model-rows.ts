@@ -15,8 +15,8 @@ import { ROW_WORD, sessionLife, type RowLife } from "./lib/worker-life";
 import type { Ask } from "./lib/asks";
 import { rowAskOf, type RowAsk } from "./lib/asks-rows";
 import { nodeLife, unitLife, type UnitLife } from "./workflows/workflow-panel";
-import { workflowName } from "./lib/workflow-plan";
-import type { WorkflowNode, WorkflowRecord } from "./lib/workflow-record";
+import { workflowName } from "./workflows/workflow-plan";
+import type { WorkflowNode, WorkflowRecord } from "./workflows/workflow-record";
 import type { ConversationAsk, LifeState } from "tend/kit";
 
 import { shortSlot, type ScreenSession, type WorkerNode, type WorkersScreen } from "./view-model";

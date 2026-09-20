@@ -21,7 +21,7 @@
 //     a taken arrow keeps its text.
 import type { BoardOp, BoardReadBoard, Tend } from "tend";
 
-import { opt } from "./decode";
+import { opt } from "../lib/decode";
 import { edgeVia, nodeState, workflowName, type NodeState } from "./workflow-plan";
 import { sessionHash, standingIn, type OwnShape, type Traversal, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 

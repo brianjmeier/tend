@@ -9,13 +9,13 @@ import { join } from "node:path";
 import type { ActionProps, ActionSection, Tend } from "tend";
 
 import { confirmedAsk, requestIdOf, shortDigest, type Party } from "../lib/asks";
-import { draftOf, readDraft, writeDraft } from "../lib/context-replacement";
+import { draftOf, readDraft, writeDraft } from "../replacement/context-replacement";
 import { boundedProse } from "../lib/durable-file";
 import { messageOf, quietly } from "../lib/errors";
 import { landPromotionInput, promoteInput, type LandPromotionInput, type PromoteInput } from "./workflow-action-inputs";
 import { ownerOf, promotingOwnerOf, requireNode } from "./workflow-callers";
 import type { WorkflowIo } from "./workflow-io";
-import { withNode, type WorkflowNode, type WorkflowRecord } from "../lib/workflow-record";
+import { withNode, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
 const CONTEXT_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 

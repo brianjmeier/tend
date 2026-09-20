@@ -16,8 +16,8 @@ import { Chip, cx, Icon, IconButton, Press, StateDot, useScreen, type RegionStag
 import { arrowHead, BOX, FLYOUT_W, forkPath, PHONE, planLayout, softPath, stackLayout, type PlacedNode, type PlanLayout, type PlanRoute, type Port, type StackedNode, type StackLayout } from "./workflow-diagram"
 import { countWord } from "../lib/text"
 import { arrivalText, mailsInto, modelShort, nodeLife, titleOf, unitLife, workflowKey, type Names, type UnitLife } from "./workflow-life"
-import { handoffHeader, workflowName } from "../lib/workflow-plan"
-import type { ArtefactKind, WorkflowEdge, WorkflowNode, WorkflowRecord } from "../lib/workflow-record"
+import { handoffHeader, workflowName } from "./workflow-plan"
+import type { ArtefactKind, WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record"
 
 /* ————— the plan: the workflow as a flow diagram, before and while it runs (v4 §2; "Before it runs") ————— */
 

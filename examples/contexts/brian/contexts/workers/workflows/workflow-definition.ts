@@ -6,9 +6,9 @@
 // writes the trees.
 import { opt } from "../lib/decode";
 import { KIT_VERBS } from "./workflow-node";
-import { captionShapeId, frameShapeId, ownerShapeId, type BoardShape } from "../lib/workflow-board";
-import { edgeVia } from "../lib/workflow-plan";
-import { NODE_ID, type Artefact, type EdgeHandoff, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "../lib/workflow-record";
+import { captionShapeId, frameShapeId, ownerShapeId, type BoardShape } from "./workflow-board";
+import { edgeVia } from "./workflow-plan";
+import { NODE_ID, type Artefact, type EdgeHandoff, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 import type { DefineEdgeInput, DefineNodeInput } from "./workflow-action-inputs";
 
 export const MAXIMUM_NODES = 12;

@@ -23,7 +23,7 @@ import type { WorkerRegion } from "./context"
 import type { WorkerCard, WorkerSummary } from "./controller"
 import { NO_FILES } from "./lib/worker-desk"
 import type { DeskReveal } from "./lib/desk-types"
-import type { WorkflowRecord } from "./lib/workflow-record"
+import type { WorkflowRecord } from "./workflows/workflow-record"
 import { planKey, workflowKey } from "./workflows/workflow-panel"
 import { IDLE_DAYS } from "./view-model-rows"
 

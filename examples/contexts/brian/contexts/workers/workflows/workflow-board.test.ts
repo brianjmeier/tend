@@ -9,10 +9,10 @@ import { describe, expect, test } from "bun:test";
 
 import type { LifeState } from "tend/kit";
 
-import { captionShapeId, frameOps, frameShapeId, nodeColour, ownerOps, ownerShapeId, unitOps, workflowOps, type BoardColor } from "../lib/workflow-board";
+import { captionShapeId, frameOps, frameShapeId, nodeColour, ownerOps, ownerShapeId, unitOps, workflowOps, type BoardColor } from "./workflow-board";
 import { nodeLife } from "./workflow-panel";
-import { isFailure, isRunning, nodeState, type NodeState } from "../lib/workflow-plan";
-import type { WorkflowNode, WorkflowRecord } from "../lib/workflow-record";
+import { isFailure, isRunning, nodeState, type NodeState } from "./workflow-plan";
+import type { WorkflowNode, WorkflowRecord } from "./workflow-record";
 
 const node = (id: string, shape: string, over: Partial<WorkflowNode> = {}): WorkflowNode => ({ id, contextId: `wf-x-${id}`, title: id, directory: `/w/${id}`, shape, prompt: "…", actions: [], digest: "d", activated: null, occupants: [], passed: [], ...over });
 const record = (over: Partial<WorkflowRecord> = {}): WorkflowRecord => ({

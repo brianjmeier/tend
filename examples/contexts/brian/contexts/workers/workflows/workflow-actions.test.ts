@@ -7,17 +7,17 @@ import { zellij } from "tend/terminals";
 
 import type { Ask } from "../lib/asks";
 import { asksRecord } from "../lib/asks-record";
-import { readDraft } from "../lib/context-replacement";
+import { readDraft } from "../replacement/context-replacement";
 import { devboxPi } from "../lib/devbox-agent";
 import { admissionPolicyOf } from "../lib/profile-workers";
 import { requests } from "../lib/requests";
 import { createWorkerDelegation } from "../lib/worker-delegation";
 import type { RosterEntry } from "../lib/worker-roster";
 import { workflowActions } from "./workflow-actions";
-import { arrowShapeId, captionShapeId, frameShapeId, ownerShapeId, type BoardShape } from "../lib/workflow-board";
+import { arrowShapeId, captionShapeId, frameShapeId, ownerShapeId, type BoardShape } from "./workflow-board";
 import { handoffStore } from "./workflow-handoff";
 import { createWorkflowProfile } from "../lib/workflow-profile";
-import { nodeContextId, workflowRecords } from "../lib/workflow-record";
+import { nodeContextId, workflowRecords } from "./workflow-record";
 
 const temps: string[] = [];
 afterEach(() => { for (const path of temps.splice(0)) rmSync(path, { recursive: true, force: true }); });

@@ -30,7 +30,7 @@ import {
 	type WorkFacts,
 } from "./view-model-rows";
 import { workersScreen } from "./view-model";
-import type { WorkflowNode, WorkflowRecord } from "./lib/workflow-record";
+import type { WorkflowNode, WorkflowRecord } from "./workflows/workflow-record";
 
 const NOW = Date.parse("2026-09-11T12:00:00Z");
 const ago = (hours: number): string => new Date(NOW - hours * 3_600_000).toISOString();

@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ActionProps, ContextLoadInput, ContextLoadReceipt, Tend } from "tend";
 
-import type { Ask } from "./asks";
-import { asksRecord } from "./asks-record";
+import type { Ask } from "../lib/asks";
+import { asksRecord } from "../lib/asks-record";
 import { digestTree, draftDirectory, readDraft, replacementActions, replacementsRecord } from "./context-replacement";
 
 const temps: string[] = [];

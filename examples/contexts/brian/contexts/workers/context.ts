@@ -37,10 +37,10 @@ import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers
 import { askActions, responseIn } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
-import { replacementActions } from "./lib/context-replacement";
+import { replacementActions } from "./replacement/context-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import { HANDOFF_TEXT_CHARS } from "./workflows/workflow-handoff";
-import type { WorkflowRecord } from "./lib/workflow-record";
+import type { WorkflowRecord } from "./workflows/workflow-record";
 import { messageInput, recipientOf, type MessageInput } from "./lib/worker-messaging";
 import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";

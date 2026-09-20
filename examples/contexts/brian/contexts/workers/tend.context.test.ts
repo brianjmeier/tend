@@ -25,7 +25,7 @@ import { NO_WORKSPACE } from "./lib/desk-backend"
 import { isVerifiedPlatform } from "./lib/file-authoring/rooted-read"
 import { requests } from "./lib/requests"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
-import { nodeContextId, workflowRecords } from "./lib/workflow-record"
+import { nodeContextId, workflowRecords } from "./workflows/workflow-record"
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
 
 const nativeTest = isVerifiedPlatform() ? test : test.skip

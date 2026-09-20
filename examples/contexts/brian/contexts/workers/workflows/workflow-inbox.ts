@@ -10,7 +10,7 @@ import { ledgerEntry, type Delivered } from "./workflow-handoff";
 import type { WorkflowIo } from "./workflow-io";
 import { closeStay, withEdge, withHandoff } from "./workflow-ledger";
 import { HANDED, LEFT, TRAVERSED, type HandedLine, type LeftLine, type TraversedLine } from "./workflow-node";
-import { entered, left, nodeOf, withNode, type Handoff, type WorkflowRecord } from "../lib/workflow-record";
+import { entered, left, nodeOf, withNode, type Handoff, type WorkflowRecord } from "./workflow-record";
 
 /** What a handed line's delivery reads as on the ledger; a line from a kit that knew no choice, or one carrying a word this kit does not, mailed. */
 const howOfHanded = (delivery: HandedLine["delivery"]): Delivered["how"] => (isDelivery(delivery) ? HOW_OF_DELIVERY[delivery] : "mail");

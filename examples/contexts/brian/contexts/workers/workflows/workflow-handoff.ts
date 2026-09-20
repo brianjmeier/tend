@@ -11,7 +11,7 @@ import { basename, join } from "node:path";
 
 import { isRecord, opt } from "../lib/decode";
 import { loadDurableFileSync, saveDurableFileSync } from "../lib/durable-file";
-import type { Artefact, ArtefactKind, Handoff, HandoffHow, HandoffInject } from "../lib/workflow-record";
+import type { Artefact, ArtefactKind, Handoff, HandoffHow, HandoffInject } from "./workflow-record";
 
 export const HANDOFF_TEXT_CHARS = 8000;
 const HANDOFF_FILES = 32;

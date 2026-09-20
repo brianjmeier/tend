@@ -9,10 +9,10 @@ import { join } from "node:path";
 
 import type { ContextLoadManifest } from "tend";
 
-import { isRecord, opt } from "./decode";
-import { loadDurableFile, saveDurableFile, type DurableFileLoad } from "./durable-file";
-import { quietly } from "./errors";
-import { stateRoot } from "./private-state";
+import { isRecord, opt } from "../lib/decode";
+import { loadDurableFile, saveDurableFile, type DurableFileLoad } from "../lib/durable-file";
+import { quietly } from "../lib/errors";
+import { stateRoot } from "../lib/private-state";
 
 export type Traversal = "went" | "spawned";
 

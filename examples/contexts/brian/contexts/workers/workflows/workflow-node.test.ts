@@ -5,11 +5,11 @@ import { dirname, join } from "node:path";
 import { local, ssh, type ActionProps, type ContextConfig, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
-import { readDraft } from "../lib/context-replacement";
+import { readDraft } from "../replacement/context-replacement";
 import { devboxPi } from "../lib/devbox-agent";
 import { requests } from "../lib/requests";
 import { NODE_STEER_REFUSAL, nodeMachineSource, nodeTreeFiles, type NodeFile } from "./workflow-node";
-import { nodeContextId, workflowRecords, type WorkflowRecord } from "../lib/workflow-record";
+import { nodeContextId, workflowRecords, type WorkflowRecord } from "./workflow-record";
 
 const temps: string[] = [];
 afterEach(() => { for (const path of temps.splice(0)) rmSync(path, { recursive: true, force: true }); });

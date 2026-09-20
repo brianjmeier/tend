@@ -22,8 +22,8 @@ import { filesLine, handoffId, ledgerEntry, type Delivered, type GivenHandoff, t
 import type { WorkflowIo } from "./workflow-io";
 import { closeStay, withEdge, withHandoff } from "./workflow-ledger";
 import { KIT_VERBS } from "./workflow-node";
-import { handoffSection, handoffSentences, isRunning } from "../lib/workflow-plan";
-import { entered, hasPassed, left, nodeOf, standingIn, withNode, type EdgeHandoff, type PassedEntry, type WorkflowNode, type WorkflowRecord } from "../lib/workflow-record";
+import { handoffSection, handoffSentences, isRunning } from "./workflow-plan";
+import { entered, hasPassed, left, nodeOf, standingIn, withNode, type EdgeHandoff, type PassedEntry, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
 type Worn = { readonly model?: string; readonly thinkingLevel?: string };
 /** The sessions standing here, as an action or the Worker controller sees them. */

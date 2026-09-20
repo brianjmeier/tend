@@ -3,8 +3,8 @@
 // a closed stay marked with what it owed and did not hand over, and mail
 // that reached a session after it had left. Pure transforms over
 // WorkflowRecord; the inbox and the moves apply them.
-import { workersArrow } from "../lib/workflow-board";
-import { nodeOf, type Handoff, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "../lib/workflow-record";
+import { workersArrow } from "./workflow-board";
+import { nodeOf, type Handoff, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
 /** One arrow per pair (rule 2): the edge that stands, or a new one Workers draws. */
 export const withEdge = (record: WorkflowRecord, from: WorkflowNode, to: WorkflowNode, text: "went" | "spawned", taken: { session: string; at: string } | null): WorkflowRecord => {

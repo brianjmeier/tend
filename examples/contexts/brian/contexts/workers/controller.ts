@@ -7,7 +7,7 @@ import type { MonitorFacts } from "./lib/monitor-facts";
 import type { WorkerSummary, WorkersProjection } from "./lib/worker-delegation";
 import type { FolderRecord } from "./lib/worker-folders";
 import type { RosterEntry } from "./lib/worker-roster";
-import type { WorkflowRecord } from "./lib/workflow-record";
+import type { WorkflowRecord } from "./workflows/workflow-record";
 
 export type {
 	CloneInventoryRow,
@@ -37,7 +37,7 @@ export type WorkersDraw = WorkersProjection & {
 	monitors?: MonitorFacts;
 	/** When each Worker last said it moved its own tree (DK-12). */
 	treeMoved?: Readonly<Record<string, string>>;
-	/** Every Worker's workflow (lib/workflow-record): its nodes, who stands in and passed through each, its edges — facts the view draws under the Worker. */
+	/** Every Worker's workflow (workflows/workflow-record): its nodes, who stands in and passed through each, its edges — facts the view draws under the Worker. */
 	workflows?: readonly WorkflowRecord[];
 };
 

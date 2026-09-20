@@ -1,7 +1,7 @@
 // workflow-action-inputs.ts — what each workflow verb takes on the wire, and
 // the same as TypeScript types: define's nodes and edges, lock's nothing,
 // enter's node, promote's name and summary, landPromotion's ask.
-import type { Artefact, EdgeHandoff, EdgeVia } from "../lib/workflow-record";
+import type { Artefact, EdgeHandoff, EdgeVia } from "./workflow-record";
 
 const artefactInput = {
 	type: "object" as const,
