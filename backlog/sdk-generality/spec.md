@@ -47,3 +47,5 @@ Exemplary and untouched: opaque draws end to end, `inbox(draw)` and
 | [SDK-05 — Names are authored text: delete the join-key parser and the personal examples](issues/05-names-are-text.md) | task | ready-for-agent |
 | [SDK-06 — A durable per-context store](issues/06-context-store.md) | task | ready-for-agent |
 | [SDK-07 — A validate read for context source](issues/07-validate-read.md) | task | ready-for-agent |
+| [SDK-08 — A durable request from one context to another](issues/08-inter-context-requests.md) | task | needs-triage |
+| [SDK-09 — Board-authoring verbs in the kit](issues/09-board-authoring-verbs.md) | task | needs-triage |

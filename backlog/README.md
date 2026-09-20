@@ -116,6 +116,8 @@ as code, from the 2026-09-10 SDK audit.
 | [SDK-05 — Names are authored text: delete the join-key parser and the personal examples](sdk-generality/issues/05-names-are-text.md) | task | ready-for-agent |
 | [SDK-06 — A durable per-context store](sdk-generality/issues/06-context-store.md) | task | ready-for-agent |
 | [SDK-07 — A validate read for context source](sdk-generality/issues/07-validate-read.md) | task | ready-for-agent |
+| [SDK-08 — A durable request from one context to another](sdk-generality/issues/08-inter-context-requests.md) | task | needs-triage |
+| [SDK-09 — Board-authoring verbs in the kit](sdk-generality/issues/09-board-authoring-verbs.md) | task | needs-triage |
 
 ## Chat surface
 
