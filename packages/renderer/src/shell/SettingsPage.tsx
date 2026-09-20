@@ -20,8 +20,8 @@
 
 import { useEffect, useRef, useState } from "react"
 
-import { Banner, cx, EmptyState, FOCUS_RING, Icon, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
-import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendSettings, TendInitialSources } from "../../../protocol/src/client"
+import { Banner, Chip, cx, EmptyState, FOCUS_RING, Icon, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, Switch, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
+import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendSettings, TendInitialSources, TendStation } from "../../../protocol/src/client"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import { openExternalHref } from "../platform/external-links"
 import { shortMachine } from "../sessions/names"
@@ -169,6 +169,23 @@ export const machineRows = (
  *  evidence, so the row says exactly that. */
 export const NOT_ON_BOARD: ReturnType<typeof contextStanding> = { dot: "gone", word: "not on the board" }
 
+export const stationStanding = (
+  station: TendStation,
+  byId: ReadonlyMap<string, TendBoardStation>,
+  reloading: ReadonlySet<string>,
+): ReturnType<typeof contextStanding> => {
+  if (!station.on) return { dot: "settled", word: "off" }
+  const context = station.contextId === undefined ? undefined : byId.get(station.contextId)
+  if (context === undefined) return NOT_ON_BOARD
+  return contextStanding(context, reloading.has(context.id))
+}
+
+export const stationTitle = (station: TendStation): string =>
+  station.title === undefined ? station.name : station.title
+
+const stationRefusal = (error: unknown): string =>
+  error instanceof Error ? error.message : "Tend could not reach the station."
+
 /** The sentence beside Release (TDA-17): what it releases and where the
  *  context goes; or why it cannot yet. */
 export const releaseSentence = (
@@ -313,6 +330,10 @@ export function SettingsPage({
   readonly storage?: Storage
 }) {
   const [failure, setFailure] = useState<string | null>(null)
+  const [stations, setStations] = useState<readonly TendStation[]>([])
+  const [stationsBusy, setStationsBusy] = useState<ReadonlySet<string>>(new Set())
+  const [stationsFailures, setStationsFailures] = useState<ReadonlyMap<string, string>>(new Map())
+  const [stationsRevision, setStationsRevision] = useState(0)
   /* The phone starts on the index (null); a pane on the first section. */
   const [ownSection, setOwnSection] = useState<SettingsSection | null>(initialSection ?? (phone ? null : "appearance"))
   const section = onSection === undefined ? ownSection : (controlledSection as SettingsSection | null | undefined) ?? null
@@ -335,6 +356,45 @@ export function SettingsPage({
       return Object.keys(kept).length === Object.keys(held).length ? held : kept
     })
   }, [settings])
+  useEffect(() => {
+    if (section !== "contexts") return
+    let reading = true
+    client.listStations().then(
+      (rows) => {
+        if (reading) setStations(rows)
+      },
+      () => {},
+    )
+    return () => {
+      reading = false
+    }
+  }, [client, section, stationsRevision])
+  const refetchStations = () => setStationsRevision((revision) => revision + 1)
+  const runStationVerb = (name: string, verb: () => Promise<void>) => {
+    setStationsBusy((names) => new Set(names).add(name))
+    setStationsFailures((held) => {
+      const next = new Map(held)
+      next.delete(name)
+      return next
+    })
+    verb()
+      .then(
+        () => {},
+        (error: unknown) => setStationsFailures((held) => new Map(held).set(name, stationRefusal(error))),
+      )
+      .finally(() => {
+        setStationsBusy((names) => {
+          const next = new Set(names)
+          next.delete(name)
+          return next
+        })
+        refetchStations()
+      })
+  }
+  const flipStation = (station: TendStation, on: boolean) =>
+    runStationVerb(station.name, () => client.switchStation(station.name, on))
+  const detachStation = (station: TendStation) =>
+    runStationVerb(station.name, () => client.detachStation(station.name))
   const live = settings === undefined ? undefined : { ...settings, ...pending }
   /* New station… (CB-01): the copy in hand is a durable record (local
      storage, new-context-request.ts) — its request id and directory
@@ -421,6 +481,8 @@ export function SettingsPage({
   }
   const machines = machineRows(pins, contexts)
   const pinsById = new Map(pins.map((pin) => [pin.contextId, pin]))
+  const natives = stations.filter((station) => station.origin === "native")
+  const stationContexts = new Map(contexts.map((context) => [context.id, context]))
   const facts: Readonly<Record<SettingsSection, string>> = {
     appearance: live?.appearance ?? "",
     stations: live?.contextsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
@@ -468,12 +530,45 @@ export function SettingsPage({
                 />
               </form>
             )}
+            <section aria-label="Shipped stations" className={phone ? "" : "px-[10px]"} data-shipped-stations="">
+              <Plate label="Shipped" count={natives.length} className={phone ? "" : "mt-0 px-0"} />
+              <p className={cx("m-0 text-meta text-muted", phone ? "px-4" : "")}>
+                Shipped stations run from the app and update with it. Switch one off to hide it; Detach copies its source into the stations directory above, where it becomes yours and stops updating.
+              </p>
+              {natives.map((station) => {
+                const title = stationTitle(station)
+                const standing = stationStanding(station, stationContexts, reloading)
+                const contextId = station.contextId
+                const working = stationsBusy.has(station.name)
+                const refusal = stationsFailures.get(station.name)
+                return (
+                  <div key={station.name} data-station-row={station.name} data-station-standing={standing.word}>
+                    <div className={row}>
+                      <StateDot state={standing.dot} size={6} className={station.on ? undefined : "opacity-50"} />
+                      <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+                      <Chip>native</Chip>
+                      <span className="font-mono text-fact text-muted">{standing.word}</span>
+                      <Switch label="" on={station.on} busy={working} onFlip={(on) => flipStation(station, on)} title={`${title} on or off`} />
+                      <Press kind="quiet" size={pressSize} icon="package" label={`Detach ${title}`} disabled={working} onClick={() => detachStation(station)}>
+                        Detach
+                      </Press>
+                      {station.on && contextId !== undefined ? (
+                        <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenContext(contextId)}>
+                          Open
+                        </Press>
+                      ) : null}
+                    </div>
+                    {refusal === undefined ? null : <Banner tone="lost">{refusal}</Banner>}
+                  </div>
+                )
+              })}
+            </section>
             {/* Every discovered context (TDA-18): dot · name · machine ·
                 state · the verbs that exist — Open always, Reload while a
                 version waits. Rebuild-on-demand, Reveal and Remove have no
                 verb behind them and are not drawn. */}
             <section aria-label="Discovered contexts" className={phone ? "" : "px-[10px]"} data-discovered-contexts="">
-              <Plate label="Discovered" count={contexts.length} className={phone ? "" : "mt-0 px-0"} />
+              <Plate label="Yours" count={contexts.length} className={phone ? "" : "mt-0 px-0"} />
               {contexts.length === 0 ? (
                 <EmptyState icon="leaf">No stations yet</EmptyState>
               ) : (
