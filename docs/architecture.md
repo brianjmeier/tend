@@ -210,7 +210,7 @@ imported; a second copy anywhere is a defect, not a convenience.
 | The hostile decoder's primitives, refusal as a parameter (`decoderWith`) | `packages/protocol/src/decode.ts` |
 | Who a daemon says it is on health and `hello` (`decodeDaemonIdentity`, `decodeReadyHealthIdentity`) | `packages/protocol/src/daemon-identity.ts`, mirrored by `native/tend-shell/src/desktop/daemon_identity.rs` |
 | The NDJSON stream envelope, writer and reader | `packages/protocol/src/stream-envelope.ts` |
-| `speakably`, `messageOf`, `throwFailures` | `packages/protocol/src/errors.ts` (the `tend` SDK keeps its own: the authoring surface imports nothing) |
+| `speakably`, `messageOf`, `throwFailures` | `packages/protocol/src/errors.ts` (the `tend` SDK keeps its own in `packages/tend/src/refusals.ts`; `tend/testing` carries a private copy because it is installed as a lone runnable file) |
 | The wire's shape version (`WIRE_PROTOCOL_VERSION`) | `packages/protocol/src/wire-vocabulary.ts` |
 | The fault harness (CS-07): the mock transports behind the channel client's `fetch` and the native line's door, the real-socket variant over a forwarded Unix socket or a loopback OpenSSH master, and the named cases | `tooling/verification/fault-harness/` and `native/tend-shell/tests/fault_harness.rs`, documented in `tooling/verification/fault-harness.md`; the smoke variant runs in `.github/workflows/fault-harness.yml` |
 | Rust: the `{code, message}` issue, the HTTP response head, the private atomic replacement, the window-owned stream slots | `native/tend-shell/src/desktop/{issue,http_head,atomic_file,stream_slots}.rs` |
@@ -373,18 +373,21 @@ the narrow policy and required integration proofs.
 
 ### The authoring surface
 
-`packages/tend/src/index.ts` is the whole author contract: `defineContext`,
-`local()` / `ssh()`, the `Tend` interface, and the public `Terminal` /
-`Machine` seams. Two load-bearing derivations keep the "one list read
-twice" promise:
+`packages/tend/src/index.ts` is the whole author contract, re-exported from
+its siblings: `handle.ts` (the `Tend` interface and wire types),
+`catalogue.ts` (the tool definitions and their decoder), `machines.ts`
+(`local()` / `ssh()` and the public `Terminal` / `Machine` seams),
+`context-config.ts` (the sections and `defineContext`), and `refusals.ts`
+(how the surface refuses). Two load-bearing derivations keep the "one list
+read twice" promise:
 
 - `TendToolName` is a mapped type over the `Tend` interface itself
   (`manage` excluded as lifecycle-only), split into `TendReadName` and
   `TendVerbName`; `TEND_TOOL_DEFINITIONS` (whose schemas are served to agents and the app) is
-  pinned equal to it by test and by *four* compile-time assertions, one per
-  direction per kind. A missing entry, a read filed as a verb, or a verb
-  filed as a read all fail to compile here rather than at a caller's
-  expense.
+  pinned equal to it by test and by one compile-time assertion covering
+  both directions and both kinds. A missing entry, a read filed as a verb,
+  or a verb filed as a read all fail to compile here rather than at a
+  caller's expense.
 - An action's declared `input` (in `packages/tend/src/action-schema.ts`'s JSON
   Schema subset) is simultaneously the runtime validator, the TypeScript
   type of `run`'s `input`, and the tool schema adapters serve.

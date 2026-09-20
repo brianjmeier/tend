@@ -14,22 +14,21 @@
  */
 
 import type {
+  ConversationConfigureInput,
+  ConversationForkAnswer,
+  ConversationForkInput,
   ConversationGlance,
+  ConversationPromptInput,
   ConversationSpawnDetails,
   SessionIdentity,
   SessionRef,
-  UploadedFile,
 } from "./index"
 
-const speakably = (message: string): never => {
+const speakably: (message: string) => never = (message) => {
   throw new Error(message)
 }
 
-export type TestConversationConfigure = {
-  model?: { provider: string; modelId: string }
-  thinkingLevel?: string
-  compact?: true
-}
+export type TestConversationConfigure = Omit<ConversationConfigureInput, "id">
 
 /** One lane, with everything the code under test did to it. */
 export type TestConversation = {
@@ -42,11 +41,7 @@ export type TestConversation = {
   details: ConversationSpawnDetails
   /** The glance the props answer — the test scripts it via settle/rest. */
   glance: ConversationGlance
-  prompts: {
-    message: string
-    attachments?: UploadedFile[]
-    mode?: "steer" | "followUp"
-  }[]
+  prompts: Omit<ConversationPromptInput, "id">[]
   configures: TestConversationConfigure[]
   responses: { requestId: string; response: unknown }[]
   forks: { entryId: string }[]
@@ -67,19 +62,11 @@ export type ConversationTestKit = {
     /** The daemon's rename, on the lane: an omitted subtitle or refs is
      *  preserved, `null` clears, a value replaces. */
     rename(id: string, identity: SessionIdentity): Promise<void>
-    prompt(input: {
-      id: string
-      message: string
-      attachments?: UploadedFile[]
-      mode?: "steer" | "followUp"
-    }): Promise<void>
-    fork(input: { id: string; entryId: string }): Promise<{
-      cancelled: boolean
-      text: string
-    }>
+    prompt(input: ConversationPromptInput): Promise<void>
+    fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
     abort(id: string): Promise<void>
     respond(input: { id: string; requestId: string; response: unknown }): Promise<void>
-    configure(input: { id: string } & TestConversationConfigure): Promise<void>
+    configure(input: ConversationConfigureInput): Promise<void>
     revive(id: string): Promise<void>
     kill(id: string): Promise<void>
   }
@@ -114,8 +101,13 @@ export const conversationTestKit = (): ConversationTestKit => {
     if (lane === undefined || !onBoard.has(id)) {
       speakably(`The conversation "${id}" is not on the board.`)
     }
-    return lane!
+    return lane
   }
+
+  const identityOf = (lane: { subtitle?: string; refs?: SessionRef[] }) => ({
+    ...(lane.subtitle === undefined ? {} : { subtitle: lane.subtitle }),
+    ...(lane.refs === undefined ? {} : { refs: lane.refs.map((ref) => ({ ...ref })) }),
+  })
 
   const routeOf = (details: ConversationSpawnDetails): string | undefined =>
     details.model === undefined
@@ -140,8 +132,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         lanes.push({
           id,
           displayName: input.displayName,
-          ...(input.subtitle === undefined ? {} : { subtitle: input.subtitle }),
-          ...(input.refs === undefined ? {} : { refs: input.refs.map((ref) => ({ ...ref })) }),
+          ...identityOf(input),
           alive: true,
           details: input.conversation,
           glance: {
@@ -171,7 +162,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         if (identity.subtitle === null) delete lane.subtitle
         if (typeof identity.subtitle === "string") lane.subtitle = identity.subtitle
         if (identity.refs === undefined) return
-        const refs = identity.refs ?? []
+        const refs = identity.refs === null ? [] : identity.refs
         if (refs.length === 0) delete lane.refs
         else lane.refs = refs.map((ref) => ({ ...ref }))
       },
@@ -250,8 +241,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           id: lane.id,
           machine: "local",
           displayName: lane.displayName,
-          ...(lane.subtitle === undefined ? {} : { subtitle: lane.subtitle }),
-          ...(lane.refs === undefined ? {} : { refs: lane.refs.map((ref) => ({ ...ref })) }),
+          ...identityOf(lane),
           alive: lane.alive,
           conversation: { ...lane.glance },
         })),

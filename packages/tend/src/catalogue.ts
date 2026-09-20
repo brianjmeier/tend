@@ -1,0 +1,764 @@
+/**
+ * The SDK's tool catalogue (§4, §5): the verbs and reads written once
+ * beside the interface, the schema each advertises, and the decoder that
+ * holds every built-in call to it. Daemon-facing; an author never reads it.
+ */
+
+import type { ConversationRead } from "../../protocol/src/conversation-pages"
+import { CONVERSATION_DRAFT_MAX_BYTES } from "../../protocol/src/wire-vocabulary"
+import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
+import type { ContextChangeMessage, Tend } from "./handle"
+import { wellFormedName } from "./refusals"
+
+/** JSON Schema carried by the wire's derived tool descriptions. Draw values
+ *  deliberately use `{}`: Tend transports them and never reads their shape. */
+type MethodName<Value, Prefix extends string = ""> = {
+  [Key in keyof Value & string]: Value[Key] extends (
+    ...args: never[]
+  ) => Promise<unknown>
+    ? `${Prefix}${Key}`
+    : Value[Key] extends object
+      ? MethodName<Value[Key], `${Prefix}${Key}.`>
+      : never
+}[keyof Value & string]
+
+/** Public lifecycle machinery is explicit and excluded from the call paths. */
+type TendLifecycleOnlyKey = "manage"
+/** Handle-only powers: reachable by trusted context code, never a wire verb. */
+type TendHandleOnlyPath = "contexts.host" | "contexts.release"
+
+/** Every catalogue entry's path — the verbs and the reads —
+ *  derived from the whole interface rather than copied. */
+export type TendToolName<Handle = Tend> = Exclude<
+  MethodName<Omit<Handle, TendLifecycleOnlyKey>>,
+  TendHandleOnlyPath
+>
+
+/** The reads (§4): they change nothing and are projected with the same
+ *  one-list discipline as the verbs. */
+export type TendReadName =
+  | "sessions.messages"
+  | "sessions.await"
+  | "sessions.transcript"
+  | "sessions.agentInfo"
+  | "board.read"
+  | "contexts.source"
+  | "contexts.history"
+
+/** The public verb paths: every call path that is not a read. */
+export type TendVerbName<Handle = Tend> = Exclude<
+  TendToolName<Handle>,
+  TendReadName
+>
+
+export type TendToolDefinition = {
+  readonly name: TendToolName
+  /** Which half of the catalogue this entry is (§4): a write, or a read
+   *  that changes nothing. One list, read twice. */
+  readonly kind: "verb" | "read"
+  readonly description: string
+  readonly input: ToolJsonSchema & {
+    readonly type: "object"
+    readonly additionalProperties: false
+  }
+  /** A session credential implies its own id. Only entries carrying this
+   *  projection are in an agent's direct reach. */
+  readonly agent?: { readonly omit: readonly string[] }
+}
+
+const nonEmptyStringToolSchema = {
+  type: "string",
+  minLength: 1,
+} as const satisfies ToolJsonSchema
+
+const stringMapToolSchema = {
+  type: "object",
+  additionalProperties: { type: "string" },
+} as const satisfies ToolJsonSchema
+
+const contextIdToolSchema = {
+  type: "string",
+  minLength: 1,
+  maxLength: 80,
+  pattern: wellFormedName.source,
+} as const satisfies ToolJsonSchema
+
+const sha256ToolSchema = {
+  type: "string",
+  pattern: "^[0-9a-f]{64}$",
+} as const satisfies ToolJsonSchema
+
+const pathToolSchema = {
+  type: "string",
+  minLength: 1,
+  maxLength: 4096,
+} as const satisfies ToolJsonSchema
+
+const launchToolSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["executable"],
+  properties: {
+    executable: nonEmptyStringToolSchema,
+    args: { type: "array", items: { type: "string" } },
+    cwd: { type: "string" },
+    env: stringMapToolSchema,
+  },
+} as const satisfies ToolJsonSchema
+
+const displayNameToolSchema = {
+  type: "string",
+  minLength: 1,
+  maxLength: 80,
+  pattern:
+    "^(?![\\s\\S]*[\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029])\\S(?:[\\s\\S]*\\S)?$",
+} as const satisfies ToolJsonSchema
+
+const sessionRefToolSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["kind", "id"],
+  properties: {
+    kind: {
+      type: "string",
+      pattern: "^[a-z][a-z0-9-]{0,39}$",
+      description: "One lowercase word of letters, digits and dashes, at most 40 characters.",
+    },
+    id: {
+      type: "string",
+      minLength: 1,
+      maxLength: 200,
+      pattern: "^[^\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]+$",
+      description: "One line of at most 200 characters.",
+    },
+    url: {
+      type: "string",
+      maxLength: 2048,
+      pattern: "^https?://\\S+$",
+      description: "An http(s) address of at most 2048 characters.",
+    },
+    target: {
+      type: "object",
+      additionalProperties: false,
+      required: ["context", "desk"],
+      properties: {
+        context: { ...contextIdToolSchema, description: "A context id." },
+        desk: {
+          type: "string",
+          minLength: 1,
+          maxLength: 200,
+          description: "A desk key of at most 200 characters.",
+        },
+      },
+    },
+  },
+} as const satisfies ToolJsonSchema
+
+const SESSION_REFS_AT_MOST = 8
+
+const sessionRefsToolSchema = {
+  type: "array",
+  items: sessionRefToolSchema,
+  maxItems: SESSION_REFS_AT_MOST,
+} as const satisfies ToolJsonSchema
+
+const sessionIdInputSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["id"],
+  properties: { id: nonEmptyStringToolSchema },
+} as const satisfies TendToolDefinition["input"]
+
+type TranscriptRead = NonNullable<ConversationRead["read"]>
+const TRANSCRIPT_READS = ["recent", "older", "newer", "content"] as const satisfies readonly TranscriptRead[]
+
+/**
+ * The SDK's schemas, written once beside its interface (§5) — the twenty
+ * verbs and the five reads, each wearing its `kind`. The procedure table and the
+ * `tools` read both consume this one list; agent scope only filters it and
+ * removes targets already implied by the credential.
+ */
+export const TEND_TOOL_DEFINITIONS = [
+  {
+    name: "draw",
+    kind: "verb",
+    description: "Draw to a context's region.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["contextId", "view"],
+      properties: { contextId: nonEmptyStringToolSchema, view: {} },
+    },
+  },
+  {
+    name: "sessions.spawn",
+    kind: "verb",
+    description:
+      "Spawn a session in a context: a terminal launch, or a conversation on the context's agent program.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["contextId", "displayName"],
+      properties: {
+        contextId: nonEmptyStringToolSchema,
+        displayName: displayNameToolSchema,
+        subtitle: { type: "string" },
+        refs: sessionRefsToolSchema,
+        /* Exactly one of launch/conversation — a union the schema subset
+           cannot spell; the implementation refuses the rest. */
+        launch: launchToolSchema,
+        conversation: {
+          type: "object",
+          additionalProperties: false,
+          required: [],
+          properties: {
+            prompt: { type: "string" },
+            cwd: { type: "string" },
+            env: stringMapToolSchema,
+            model: {
+              type: "object",
+              additionalProperties: false,
+              required: ["provider", "modelId"],
+              properties: {
+                provider: { type: "string" },
+                modelId: { type: "string" },
+              },
+            },
+            thinkingLevel: { type: "string" },
+          },
+        },
+        /* A shape on a whiteboard that will stand for the new session —
+           written in the same accept as the session record. */
+        link: {
+          type: "object",
+          additionalProperties: false,
+          required: ["board", "shape"],
+          properties: {
+            session: nonEmptyStringToolSchema,
+            board: nonEmptyStringToolSchema,
+            shape: nonEmptyStringToolSchema,
+          },
+        },
+        /* The delegating session, in the same context: the child's tether. */
+        parent: nonEmptyStringToolSchema,
+      },
+    },
+  },
+  {
+    name: "sessions.kill",
+    kind: "verb",
+    description: "Kill a session and remove it from the board.",
+    input: sessionIdInputSchema,
+  },
+  {
+    name: "sessions.revive",
+    kind: "verb",
+    description: "Revive a dead session from its recorded launch.",
+    input: sessionIdInputSchema,
+  },
+  {
+    name: "sessions.move",
+    kind: "verb",
+    description: "Move a session to another context.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "contextId"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        contextId: nonEmptyStringToolSchema,
+      },
+    },
+  },
+  {
+    name: "sessions.draw",
+    kind: "verb",
+    description: "Draw to a session's card.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "card"],
+      properties: { id: nonEmptyStringToolSchema, card: {} },
+    },
+    agent: { omit: ["id"] },
+  },
+  {
+    name: "sessions.archive",
+    kind: "verb",
+    description:
+      "Archive this session off the board while preserving its record and mail. Its own id is implied; call with {} only after reporting your result.",
+    input: sessionIdInputSchema,
+    agent: { omit: ["id"] },
+  },
+  {
+    name: "sessions.restore",
+    kind: "verb",
+    description: "Restore an archived session to the board.",
+    input: sessionIdInputSchema,
+  },
+  {
+    name: "sessions.delete",
+    kind: "verb",
+    description: "Permanently delete an archived session.",
+    input: sessionIdInputSchema,
+  },
+  {
+    name: "sessions.deleteArchived",
+    kind: "verb",
+    description: "Permanently delete every archived session you may delete.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {},
+    },
+  },
+  {
+    name: "sessions.rename",
+    kind: "verb",
+    description: "Rename a session.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "displayName"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        displayName: displayNameToolSchema,
+        subtitle: { type: ["string", "null"] },
+        refs: { ...sessionRefsToolSchema, type: ["array", "null"] },
+      },
+    },
+  },
+  {
+    name: "sessions.send",
+    kind: "verb",
+    description:
+      "Send a durable coordination message to a session's mailbox. The author is stamped from your credential. Once it is committed the daemon delivers it to the recipient itself: a running agent is handed it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived to hear it. Ordinary human conversation uses sessions.prompt.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "body"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        body: nonEmptyStringToolSchema,
+        /* Addressed to the person; retained as durable message metadata. */
+        to: { type: "string", enum: ["user"] },
+      },
+    },
+    /* The target stays explicit: an agent may speak to any session on its
+       hosting daemon, so nothing here is implied by the credential. */
+    agent: { omit: [] },
+  },
+  {
+    name: "sessions.prompt",
+    kind: "verb",
+    description:
+      "Speak into a conversation session: a prompt, a steer, or a queued follow-up.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "message"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        message: { type: "string" },
+        attachments: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["type", "machine", "id", "name", "mimeType", "sizeBytes"],
+            properties: {
+              type: { type: "string", enum: ["file"] },
+              machine: nonEmptyStringToolSchema,
+              id: nonEmptyStringToolSchema,
+              name: nonEmptyStringToolSchema,
+              mimeType: nonEmptyStringToolSchema,
+              sizeBytes: { type: "number" },
+            },
+          },
+        },
+        mode: { type: "string", enum: ["steer", "followUp"] },
+      },
+    },
+    /* No agent projection: the agent credential gets no conversation
+       verbs — an agent prompting agents is a decision nobody made. */
+  },
+  {
+    name: "sessions.draft",
+    kind: "verb",
+    description:
+      "Replace a conversation's durable unsent composer text. Empty text clears it.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "draft"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        draft: { type: "string", maxLength: CONVERSATION_DRAFT_MAX_BYTES },
+      },
+    },
+  },
+  {
+    name: "sessions.fork",
+    kind: "verb",
+    description:
+      "Fork a conversation before a previous user message and restore that message for editing.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "entryId"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        entryId: nonEmptyStringToolSchema,
+      },
+    },
+  },
+  {
+    name: "sessions.abort",
+    kind: "verb",
+    description: "Abort a conversation's streaming turn.",
+    input: sessionIdInputSchema,
+  },
+  {
+    name: "sessions.respond",
+    kind: "verb",
+    description: "Answer a conversation's pending dialog.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "requestId", "response"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        requestId: nonEmptyStringToolSchema,
+        /* Exactly one of value/confirmed/cancelled — a union the schema
+           subset cannot spell; the implementation refuses the rest. */
+        response: { type: "object" },
+      },
+    },
+  },
+  {
+    name: "sessions.configure",
+    kind: "verb",
+    description:
+      "One control change on a conversation: model, thinking level, or compaction.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        model: {
+          type: "object",
+          additionalProperties: false,
+          required: ["provider", "modelId"],
+          properties: {
+            provider: nonEmptyStringToolSchema,
+            modelId: nonEmptyStringToolSchema,
+          },
+        },
+        thinkingLevel: nonEmptyStringToolSchema,
+        compact: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "board.patch",
+    kind: "verb",
+    description:
+      "Draw on a conversation's board: shapes at positions, applied in order. Each shape carries kind: rect|ellipse|diamond|text|arrow|line|path|file (the key is `kind`, not `type`) and a unique `id`. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, route?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); path {id, kind, points: [{x, y}, …]}; file {id, kind, x, y, w, h, source: {machine, root, path}, range?: {from, to}, revision?} names a file as a card — with a `range` (1-based inclusive lines) it points at those lines, without one at the whole file. `revision` is the sha256 the file read as when those lines were taken, so a reader can be told the file has moved on since; give it only beside a range. A card carries no text, no bytes and no link. Every shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. A box grows to fit its text, so write what you mean and let the box size itself. An arrow between two shapes with no points is routed around the other shapes for you and re-routed whenever they move — give `points` (or `route: \"hand\"`) to route it yourself, `route: \"auto\"` to hand it back. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). An unknown board id creates it unless that id is in history. Example: {\"board\": \"plan\", \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}. A board may belong to a context instead of a conversation: {\"context\": \"workspace\", \"board\": \"notes\"} draws the workspace context's own notes board — any session hosted in that context may draw there, and a context board keeps no history (drop deletes it; restore is refused). ANSWERS {cards?: [{id, machine, onThisMachine}]}: one entry per file card this patch added or replaced, saying whether it names the machine this conversation is on. A card that does not CANNOT be opened by the person reading the board, whatever is on disk over there — a context may only read its own machine. This reports; it never refuses, and a card naming somewhere else is allowed: a file on another branch or another box is often exactly what a conversation is about. Tend cannot tell you whether a PATH is on disk — that is your shell's to answer, so look before you point. A context board is not on one machine and answers nothing.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["board", "ops"],
+      properties: {
+        session: nonEmptyStringToolSchema,
+        context: nonEmptyStringToolSchema,
+        board: nonEmptyStringToolSchema,
+        ops: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["op"],
+            properties: {
+              op: {
+                type: "string",
+                enum: [
+                  "add",
+                  "set",
+                  "replace",
+                  "remove",
+                  "select",
+                  "link",
+                  "unlink",
+                  "clear",
+                  "rename",
+                  "drop",
+                  "restore",
+                ],
+              },
+              id: nonEmptyStringToolSchema,
+              ids: { type: "array", items: nonEmptyStringToolSchema },
+              at: { type: "number" },
+              /* A shape and a set's fields are read whole by the board
+                 module, exact for their kind; the catalogue only carries
+                 them. */
+              shape: {},
+              fields: {},
+              session: nonEmptyStringToolSchema,
+              name: { type: "string", maxLength: 80 },
+            },
+          },
+        },
+      },
+    },
+    /* The session stays explicit: a worker draws on the board it is linked
+       on, which is another conversation's — so nothing is implied away. */
+    agent: { omit: [] },
+  },
+  {
+    name: "board.read",
+    kind: "read",
+    description:
+      "Read a conversation's boards as geometry: {boards: {<id>: {name?, revision, selection?, selectedBy?, shapes}}} — selectedBy is \"user\" or {session}, the hand that made the selection. `board` names one; `since` (a revision) answers a board that has not moved as {revision, unchanged: true} without shapes — the daemon keeps no history, so a moved board comes back whole. `as: \"image\"` with `board` answers {board, revision, width, height, mimeType: \"image/png\", data}: a base64 PNG of the drawing, including text, for when the geometry alone is not clear enough. A session credential reads its own boards and the boards it is linked on. `context` instead of `session` reads a context's own boards ({\"context\": \"workspace\", \"board\": \"notes\"}); a session hosted in that context reads them all. The answer names its owner: {session} or {context}.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {
+        session: nonEmptyStringToolSchema,
+        context: nonEmptyStringToolSchema,
+        board: nonEmptyStringToolSchema,
+        since: { type: "number" },
+        as: { type: "string", enum: ["image"] },
+      },
+    },
+    /* `session` stays advertised for the same reason as the patch: a linked
+       worker reads the board it was drawn on. */
+    agent: { omit: [] },
+  },
+  {
+    name: "sessions.transcript",
+    kind: "read",
+    description:
+      "Read a bounded conversation page: epoch, revision, current state, items and page cursors. Omit read or use recent for the newest turns. Use older/newer with the page's corresponding cursor to continue history. A message with page.entries[].content is a preview; read content with its contentId and successive byte offsets for the exact original JSON. No read returns the entire conversation implicitly.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        read: { type: "string", enum: TRANSCRIPT_READS },
+        cursor: { ...nonEmptyStringToolSchema, description: "Required only for older or newer; use the opaque page cursor unchanged." },
+        contentId: { ...nonEmptyStringToolSchema, description: "Required only for content; use the reference from the page unchanged." },
+        offset: { type: "number", description: "Nonnegative integer byte offset, only for content. Omit for the first segment." },
+      },
+    },
+  },
+  {
+    name: "sessions.agentInfo",
+    kind: "read",
+    description:
+      "Read a conversation agent's palette: commands, models, thinking levels, stats.",
+    input: sessionIdInputSchema,
+  },
+  {
+    name: "sessions.messages",
+    kind: "read",
+    description:
+      "Read a page of coordination messages in revision order. A session credential reads only its own mailbox.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        afterRevision: { type: "number" },
+        limit: { type: "number" },
+      },
+    },
+    /* `id` stays advertised so the refusal for another session's inbox is
+       the daemon's own sentence rather than an unknown-key complaint. */
+    agent: { omit: [] },
+  },
+  {
+    name: "sessions.await",
+    kind: "read",
+    description:
+      "Park until a coordination message arrives past a revision, a session reaches a lifecycle state, or the wait times out.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {
+        message: {
+          type: "object",
+          additionalProperties: false,
+          required: ["afterRevision"],
+          properties: { afterRevision: { type: "number" } },
+        },
+        session: {
+          type: "object",
+          additionalProperties: false,
+          required: ["id", "until"],
+          properties: {
+            id: nonEmptyStringToolSchema,
+            until: { type: "string", enum: ["resting", "alive", "gone"] },
+          },
+        },
+        timeoutMs: { type: "number" },
+      },
+    },
+    agent: { omit: [] },
+  },
+  {
+    name: "contexts.source",
+    kind: "read",
+    description: "Read a running context's published source: the digest a replacement must name as expectedSourceDigest, the destination name, and the manifest of files it covers — with files: true, every file's bytes too. Refuses with the reason when the source is not publishable.",
+    input: {
+      type: "object", additionalProperties: false,
+      required: ["contextId"],
+      properties: {
+        contextId: contextIdToolSchema,
+        files: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "contexts.history",
+    kind: "read",
+    description: "Read a context's change log, newest first: one entry per in-place change with when, who (the session, the user), the digests it moved between, the files added/changed/removed, and the commit message the change carried.",
+    input: {
+      type: "object", additionalProperties: false,
+      required: ["contextId"],
+      properties: {
+        contextId: contextIdToolSchema,
+        limit: { type: "number" },
+      },
+    },
+  },
+  {
+    name: "contexts.load",
+    kind: "verb",
+    description: "Publish a context source directory under an explicit destination name and activate its declared machine. Remote source requires source.expectedManifest describing the intended bytes. Replacement requires the expected canonical context ID and source digest, and a change message: a commit subject (imperative, at most 72 characters) and a body saying what changed, why, and what was tested. Reuse requestId for recovery.",
+    input: {
+      type: "object", additionalProperties: false,
+      required: ["requestId", "source", "destinationName", "operation"],
+      properties: {
+        change: { type: "object", additionalProperties: false, required: ["subject"], properties: {
+          subject: { type: "string", minLength: 1, maxLength: 72 },
+          body: { type: "string", maxLength: 4096 },
+        } },
+        requestId: { type: "string", minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" },
+        source: { type: "object", additionalProperties: false, required: ["machine", "directory"], properties: {
+          machine: { type: "string", minLength: 1, maxLength: 512 }, directory: pathToolSchema,
+          expectedManifest: { type: "object", additionalProperties: false, required: ["version", "files"], properties: {
+            version: { type: "number", enum: [1] },
+            files: { type: "array", items: { type: "object", additionalProperties: false, required: ["path", "byteLength", "sha256"], properties: {
+              path: pathToolSchema, byteLength: { type: "number" }, sha256: sha256ToolSchema,
+            } } },
+          } },
+        } },
+        destinationName: { type: "string", minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9_-][A-Za-z0-9_.-]*$" },
+        operation: { type: "object", additionalProperties: false, required: ["kind"], properties: {
+          kind: { type: "string", enum: ["create", "replace"] },
+          expectedContextId: contextIdToolSchema,
+          expectedSourceDigest: sha256ToolSchema,
+        } },
+      },
+    },
+  },
+] as const satisfies readonly TendToolDefinition[]
+
+type DefinedTendEntry = (typeof TEND_TOOL_DEFINITIONS)[number]
+
+type CataloguedKinds = { [Entry in DefinedTendEntry as Entry["name"]]: Entry["kind"] }
+
+/* The catalogue is pinned to the interface in both directions and on both
+   kinds: a missing entry, a read filed as a verb, or a verb filed as a read
+   all fail to compile here rather than at some caller's expense. */
+const catalogueMatchesInterface: CataloguedKinds extends Record<TendVerbName, "verb"> &
+  Record<TendReadName, "read">
+  ? true
+  : never = true
+void catalogueMatchesInterface
+
+/** Project targets implied by the caller without maintaining another shape. */
+export const tendToolInputSchema = (
+  name: TendToolName,
+  omit: readonly string[] = [],
+): TendToolDefinition["input"] => {
+  const definition = TEND_TOOL_DEFINITIONS.find(
+    (candidate) => candidate.name === name,
+  )!
+  if (omit.length === 0) return definition.input
+  const omitted = new Set(omit)
+  return {
+    ...definition.input,
+    required: (definition.input.required ?? []).filter(
+      (key) => !omitted.has(key),
+    ),
+    properties: Object.fromEntries(
+      Object.entries(definition.input.properties ?? {}).filter(
+        ([key]) => !omitted.has(key),
+      ),
+    ),
+  }
+}
+
+const isSafeIntegerAtLeast = (value: unknown, least: number): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= least
+
+const TRANSCRIPT_FIELDS_BY_READ: Record<TranscriptRead, readonly string[]> = {
+  recent: ["id", "read"],
+  older: ["id", "read", "cursor"],
+  newer: ["id", "read", "cursor"],
+  content: ["id", "read", "contentId", "offset"],
+}
+
+/* The rules the JSON Schema cannot say: cross-field requirements of a
+   context load, a transcript read's page-or-content exclusivity, and the
+   integer laws on limits and offsets. */
+const expectContextLoadInput = (decoded: Record<string, unknown>): void => {
+  const source = decoded.source as Record<string, unknown>
+  if (source.machine !== "local" && source.expectedManifest === undefined) throw new Error("Remote context source requires source.expectedManifest describing the intended bytes.")
+  const operation = decoded.operation as Record<string, unknown>
+  const change = decoded.change as ContextChangeMessage | undefined
+  if (operation.kind === "replace" && (change === undefined || change.subject.trim().length === 0)) {
+    throw new Error("A context replacement carries a change message: a subject of 1–72 characters saying what the change does, and a body saying why and what was tested.")
+  }
+  if (change !== undefined && /[\r\n]/.test(change.subject)) throw new Error("A change subject is one line of at most 72 characters; the why goes in the body.")
+  if (change !== undefined && change.body !== undefined && new TextEncoder().encode(change.body).byteLength > 4096) throw new Error("A change body is at most 4096 bytes.")
+  if (operation.kind === "create" && change !== undefined) throw new Error("A context creation carries no change message.")
+}
+
+const expectContextHistoryInput = (decoded: Record<string, unknown>): void => {
+  if (decoded.limit !== undefined && !isSafeIntegerAtLeast(decoded.limit, 1)) {
+    throw new Error("A history limit is a positive integer.")
+  }
+}
+
+const expectTranscriptReadInput = (decoded: Record<string, unknown>): void => {
+  const mode = decoded.read === undefined ? "recent" : (decoded.read as TranscriptRead)
+  const allowed = TRANSCRIPT_FIELDS_BY_READ[mode]
+  if (Object.keys(decoded).some(key => !allowed.includes(key))) throw new Error("The transcript read combines incompatible page and content fields.")
+  if ((mode === "older" || mode === "newer") && typeof decoded.cursor !== "string") throw new Error("An older/newer transcript read requires its page cursor.")
+  if (mode === "content" && typeof decoded.contentId !== "string") throw new Error("A content read requires its contentId.")
+  if (decoded.offset !== undefined && !isSafeIntegerAtLeast(decoded.offset, 0)) throw new Error("A content offset must be a nonnegative safe integer.")
+  if (typeof decoded.cursor === "string" && decoded.cursor.length > 4096) throw new Error("The transcript cursor is too large.")
+  if (typeof decoded.contentId === "string" && decoded.contentId.length > 4096) throw new Error("The transcript content reference is too large.")
+}
+
+/** Decode any built-in call from the adjacent advertised contract. */
+export const decodeTendToolInput = (
+  name: TendToolName,
+  input: unknown,
+  omit: readonly string[] = [],
+): Record<string, unknown> => {
+  const decoded = decodeToolInput(tendToolInputSchema(name, omit), input, name)
+  if (name === "contexts.load") expectContextLoadInput(decoded)
+  if (name === "contexts.history") expectContextHistoryInput(decoded)
+  if (name === "sessions.transcript") expectTranscriptReadInput(decoded)
+  return decoded
+}
+

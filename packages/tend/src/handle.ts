@@ -1,0 +1,659 @@
+/**
+ * The SDK handle (§5) and the wire types it speaks: what every closure Tend
+ * calls receives as `tend`, and the shapes its verbs and reads carry.
+ */
+
+import type { BoardShape, BoardSelector } from "../../boards/src/board-geometry"
+import type {
+  ConversationContentAnswer,
+  ConversationPage,
+  ConversationRead,
+  ConversationTranscriptInput,
+} from "../../protocol/src/conversation-pages"
+import type { ConversationAsk, ConversationStatus } from "../../protocol/src/wire-vocabulary"
+
+/** What a spawned session runs — recorded on the session for life. */
+export type Launch = {
+  executable: string
+  args?: string[]
+  cwd?: string
+  env?: Record<string, string>
+}
+
+/** One author-owned asynchronous operation hosted by a context activation. */
+export type ManagedWork<T> = {
+  readonly result: Promise<T>
+  teardown(): void | Promise<void>
+}
+
+/** Who spoke (§5). Stamped from the caller's credential at the wire
+ *  boundary, never read from a message body. */
+export type MessageAuthor =
+  | { kind: "user" }
+  | { kind: "agent"; sessionId: string }
+  | { kind: "context"; contextId: string }
+
+/** One coordination message in a session's mailbox — durable, ordered,
+ *  author-stamped. */
+export type SessionMessage = {
+  id: string
+  /** Per-mailbox, monotonic from 1. */
+  revision: number
+  from: MessageAuthor
+  body: string
+  createdAt: string
+  /** Who the message is for. Absent = the session itself; `{ kind: "user" }`
+   *  addresses the person. The addressee remains durable message metadata;
+   *  it does not imply a native Inbox presentation. */
+  to?: MessageAddressee
+}
+
+export type MessageAddressee = { kind: "user" }
+
+/** What a coordination-message wait answers when it stops parking (§5). */
+export type SessionAwaitAnswer =
+  | { kind: "message"; revision: number }
+  | { kind: "session"; state: SessionAwaitState }
+  | { kind: "timeout" }
+
+/** The lifecycle states a wait may name. `gone` is off the board — killed
+ *  or archived; either way the session is no longer there. */
+export type SessionAwaitState = "resting" | "alive" | "gone"
+
+export type SessionMessagesInput = {
+  id?: string
+  afterRevision?: number
+  limit?: number
+}
+
+export type SessionMessagesAnswer = {
+  messages: SessionMessage[]
+  nextRevision: number
+}
+
+export type SessionAwaitInput = {
+  message?: { afterRevision: number }
+  session?: { id: string; until: SessionAwaitState }
+  timeoutMs?: number
+}
+
+/** What a conversation spawn asks for — the launch is derived from the
+ *  context's declared agent program, so only the conversation's own facts
+ *  ride here. `model` and `thinkingLevel` are worn before the first prompt,
+ *  recorded, and re-worn at every revive: the one way a lane carries an
+ *  explicit configuration. */
+export type ConversationSpawnDetails = {
+  prompt?: string
+  cwd?: string
+  env?: Record<string, string>
+  model?: { provider: string; modelId: string }
+  thinkingLevel?: string
+}
+
+// ---------------------------------------------------------------------------
+// Conversations (chat-surface plan §5) — the verbs and reads for a session
+// whose program is an agent spoken to over RPC. The agent credential gets
+// none of these; contexts reach their own sessions, the user reaches all.
+// ---------------------------------------------------------------------------
+
+/** A file already snapshotted into one machine's Tend-owned store. The id
+ *  is opaque to callers; prompts may reference it only on that machine. */
+export type UploadedFile = {
+  type: "file"
+  machine: string
+  id: string
+  name: string
+  mimeType: string
+  sizeBytes: number
+}
+
+export type MachineFileUploadInput = {
+  machine: string
+  name: string
+  mimeType: string
+  sizeBytes: number
+  data: string
+}
+
+export type ConversationPromptInput = {
+  id: string
+  message: string
+  attachments?: UploadedFile[]
+  /** How to land while a turn is streaming: steer interrupts after the
+   *  current tool call; followUp queues for when the run is done. Absent =
+   *  an ordinary prompt (refused by pi mid-stream — surface its sentence). */
+  mode?: "steer" | "followUp"
+}
+
+/** The unsent words in one conversation's composer. Kept deliberately
+ * text-only: uploaded files retain their existing temporary lease until a
+ * future persisted-composer owner is designed for them. */
+export type ConversationDraftInput = {
+  id: string
+  draft: string
+}
+
+export type ConversationForkInput = {
+  id: string
+  /** pi's durable session-entry id for the user message being revised. */
+  entryId: string
+}
+
+export type ConversationForkAnswer = {
+  /** An extension may veto a fork through pi's session_before_fork hook. */
+  cancelled: boolean
+  /** The selected user message, restored into the caller's composer. */
+  text: string
+}
+
+export type ConversationForkMessage = {
+  entryId: string
+  text: string
+}
+
+/** Exactly one of the three shapes, mirroring pi's dialog protocol. */
+export type ConversationResponse =
+  | { value: unknown }
+  | { confirmed: boolean }
+  | { cancelled: true }
+
+export type ConversationRespondInput = {
+  id: string
+  requestId: string
+  response: ConversationResponse
+}
+
+/** One control change per call (decision D2): a stored invocation answer
+ *  then always corresponds to one gesture, so a retry can never half-apply
+ *  a pair. */
+export type ConversationControlChange =
+  | { model: { provider: string; modelId: string } }
+  | { thinkingLevel: string }
+  | { compact: true }
+
+/** The wire carries the same closed control vocabulary plus its target. */
+export type ConversationConfigureInput = {
+  id: string
+  model?: { provider: string; modelId: string }
+  thinkingLevel?: string
+  compact?: true
+}
+
+/** The pull-read of a conversation. `held` says whether this daemon holds
+ *  live conversation state; when false, `items` and fork metadata are read
+ *  from pi's durable session file. */
+export type ConversationTranscriptAnswer = {
+  epoch: number
+  revision: number
+  draft: string
+  status: ConversationStatus
+  held: boolean
+  /** pi's message shapes, carried whole and read tolerantly. */
+  items: unknown[]
+  /** Entry ids aligned with `items`; null marks synthesized or live paint. */
+  messageEntryIds: Array<string | null>
+  /** Every user message pi offers from `/fork`, in append order. */
+  forkMessages: ConversationForkMessage[]
+  pendingRequests: unknown[]
+  statusLines: Record<string, string>
+  model: unknown
+  thinkingLevel: string | null
+  stats: unknown
+  /** Bounded history coverage. Absent only in older in-memory test doubles. */
+  page?: ConversationPage
+}
+
+/** Every caller uses the same catalogued read. Omission selects the recent
+ * page; it never requests all history. Content reads return exact JSON bytes. */
+export type ConversationTranscriptReader = {
+  (input: { id: string } & Exclude<ConversationRead, { read: "content" }>): Promise<ConversationTranscriptAnswer>
+  (input: { id: string } & Extract<ConversationRead, { read: "content" }>): Promise<ConversationContentAnswer>
+  (input: ConversationTranscriptInput): Promise<ConversationTranscriptAnswer | ConversationContentAnswer>
+}
+
+export type ConversationAgentInfoAnswer = {
+  commands: unknown
+  models: unknown
+  thinkingLevels: unknown
+  stats: unknown
+}
+
+export type ContextLoadManifest = {
+  readonly version: 1
+  readonly files: readonly { readonly path: string; readonly byteLength: number; readonly sha256: string }[]
+}
+
+/** The commit message a replacement carries: a subject in the imperative
+ *  (at most 72 characters) and a body saying what changed, why, and what
+ *  was tested. Required for `operation.kind: "replace"`; the daemon refuses
+ *  a replace without one. */
+export type ContextChangeMessage = { subject: string; body?: string }
+
+/** Who changed a context, as the daemon knew the caller — never what the
+ *  input claimed: a session whose action landed it, the user over the
+ *  socket, or a context's own trusted code. */
+export type ContextChangeAuthor =
+  | { kind: "session"; id: string; machine: string }
+  | { kind: "user" }
+  | { kind: "context"; id: string }
+
+/** The files a change touched, derived from the two manifests. Each list is
+ *  bounded; `omitted` counts the paths that did not fit. */
+export type ContextChangeFiles = {
+  added: readonly string[]
+  changed: readonly string[]
+  removed: readonly string[]
+  omitted: number
+}
+
+/** One entry of a context's git-styled change log: every in-place change —
+ *  an agent's landed replacement, a Reload from the app, a `host.reload` —
+ *  leaves one. `from` is null before the daemon had a reading of the tree;
+ *  `to` is null when the tree it activated could not be read as a source. */
+export type ContextChange = {
+  at: string
+  requestId: string
+  contextId: string
+  from: string | null
+  to: string | null
+  files: ContextChangeFiles
+  author: ContextChangeAuthor
+  subject: string
+  body: string
+}
+
+export type ContextHistoryInput = { contextId: string; /** At most this many entries, newest first; the daemon's bound otherwise. */ limit?: number }
+
+export type ContextHistoryReceipt = { contextId: string; changes: readonly ContextChange[] }
+
+export type ContextLoadInput = {
+  /** Stable operation identity; reuse it to recover the original captured source. */
+  requestId: string
+  source: { machine: string; directory: string; /** Required for remote source: describes the author's intended bytes. */ expectedManifest?: ContextLoadManifest }
+  destinationName: string
+  /** Replacement requires the expected canonical source identity and digest. */
+  operation: { kind: "create" } | { kind: "replace"; expectedContextId: string; expectedSourceDigest: string }
+  /** The commit message; required for a replace, refused on a create. */
+  change?: ContextChangeMessage
+}
+
+export type ContextLoadReceipt = {
+  requestId: string
+  contextId: string
+  sourceDigest: string
+  destinationName: string
+  activation: { machine: string; fingerprint: string; revision: number }
+  viewStatus: "absent" | "built" | "failed"
+  /** The change log entry a replacement wrote. */
+  change?: ContextChange
+}
+
+export type ContextSourceInput = { contextId: string; /** Also return every file's bytes, base64. */ files?: boolean }
+
+/** A context hosted from a directory outside the contexts root, for one
+ *  of the caller's sessions. `owner.contextId` names the calling context;
+ *  `expectedContextId` is the id the tree must declare. */
+export type ContextHostInput = {
+  directory: string
+  owner: { session: string; contextId: string }
+  expectedContextId: string
+}
+
+export type ContextHostReceipt = {
+  contextId: string
+  /** The whole directory fingerprint the host activated. */
+  fingerprint: string
+  /** The committed snapshot revision carrying the activation. */
+  revision: number
+}
+
+/** A hosted context the caller lets go of, named by its id. */
+export type ContextReleaseInput = { contextId: string }
+
+/** A running context's published source as the configuration owner holds it:
+ *  the digest a replacement must name as `expectedSourceDigest`, and the
+ *  manifest of the files it covers. */
+export type ContextSourceReceipt = {
+  contextId: string
+  destinationName: string
+  sourceDigest: string
+  manifest: ContextLoadManifest
+  /** Present when asked for: the manifest's files, contents base64. */
+  files?: readonly { readonly path: string; readonly contents: string }[]
+  /** What last changed this context in place, when the daemon has a record. */
+  latestChange?: ContextChange
+}
+
+/**
+ * The one handle, generic over YOUR draw shapes. Declare the region and
+ * card types once in your context dir; both the context and the view
+ * import them (type-only), and the compiler checks both halves of the
+ * contract. Tend itself never reads a draw — the runtime's only demand is
+ * JSON-serializable, enforced with a speakable error. The type parameters
+ * default to `unknown` so untyped quick starts still work.
+ */
+export interface Tend<Region = unknown, Card = unknown> {
+  /** Host asynchronous work for exactly this context activation. This is
+   *  lifecycle machinery, not a Tend verb. */
+  manage<T>(start: () => ManagedWork<T>): Promise<T>
+  /** Verb: draw to the context — the region's interior. */
+  draw(view: Region): Promise<void>
+
+  contexts: {
+    /** Verb: publish captured source and return its accepted activation. Local
+     * creation is supported; replacement and remote loading currently refuse.
+     * Trusted context code and the user hold this power; agents need an authored action. */
+    load(input: ContextLoadInput): Promise<ContextLoadReceipt>
+    /** Read: the digest and manifest of a running context's source, as the
+     * configuration owner holds it — what a replacement names as
+     * `expectedSourceDigest`. A source the owner cannot publish (a symlink
+     * inside it, a dot-file) is refused with the reason. */
+    source(input: ContextSourceInput): Promise<ContextSourceReceipt>
+    /** Read: a context's change log, newest first — one entry per in-place
+     * change with its author, digests, file delta, subject and body. A
+     * hosting daemon answers what the owner shipped it. */
+    history(input: ContextHistoryInput): Promise<ContextHistoryReceipt>
+    /** Trusted context code only — no wire verb, no agent tool. Host an
+     * ordinary context tree from a directory outside the contexts root,
+     * owned by a session; it lives until released or its owner leaves the
+     * document. No journal, no pin, no view. Same owner and id with the
+     * same fingerprint answers the standing activation; a new fingerprint
+     * re-activates in place. The owned context's own handle refuses
+     * `contexts.*` and `sessions.spawn`, and its tree declares no `loop`. */
+    host(input: ContextHostInput): Promise<ContextHostReceipt>
+    /** Trusted context code only — no wire verb, no agent tool. Release a
+     * context this context hosts for one of its sessions: its code stops
+     * and its record leaves; sessions still standing in it stay under
+     * context-unavailable, nothing is killed. An id already released
+     * answers quietly; anyone else's is refused. */
+    release(input: ContextReleaseInput): Promise<void>
+  }
+
+  board: {
+    /** Verb: draw on a conversation's whiteboard — geometry only, ops in
+     *  order; an unknown board id creates the board. Context code and the
+     *  user name the session; an agent's own is implied.
+     *
+     *  Answers what it drew about the file cards in the patch (DK-12): a
+     *  card naming a machine this conversation is not on is one the person
+     *  cannot open, and the hand that drew it is told so at once rather
+     *  than finding out when the press fails. */
+    patch(input: BoardPatchInput): Promise<BoardPatchAnswer>
+    /** Read: a conversation's boards as geometry — or one board as an
+     *  image. `since` skips a board whose revision has not moved. The same
+     *  scope as the patch: an agent reads its own boards and the boards it
+     *  is linked on. */
+    read(input?: BoardReadInput): Promise<BoardReadAnswer>
+  }
+
+  sessions: {
+    /** Verb: spawn a session — a terminal launch, or a conversation on the
+     *  context's declared agent program (§4 law: a conversation is still a
+     *  session, so there is no second spawn verb). Exactly one of the two —
+     *  the `never` halves make carrying both a compile error, not just a
+     *  runtime refusal. */
+    spawn(
+      input:
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string }
+        | {
+            displayName: string
+            subtitle?: string
+            /** What this session is on (§4): the subjects it refs. Set at
+             *  spawn, replaced whole on rename. */
+            refs?: SessionRef[]
+            conversation: ConversationSpawnDetails
+            launch?: never
+            link?: SpawnLink
+            /** The session this one is delegated by — a background worker's
+             *  parent, in the same context; the wire carries it as
+             *  `parentId` (ledger 18 a, 57). */
+            parent?: string
+          },
+    ): Promise<{ id: string }>
+    /** Verb: kill a session — removes it from the board. */
+    kill(id: string): Promise<void>
+    /** Verb: revive a dead session — clears the terminal's remnant of it,
+     *  re-runs the recorded launch: same id, same card. Reviving an
+     *  alive session is a successful no-op. */
+    revive(id: string): Promise<void>
+    /** Verb: move a session to another context — ownership only, and legal
+     *  only between contexts declaring the same machine and terminal. */
+    move(id: string, contextId: string): Promise<void>
+    /** Verb: update a session's card UI — the caller's slot on that card. */
+    draw(id: string, card: Card): Promise<void>
+    /** Verb: archive a session — off the board into the document's
+     *  archive, record kept whole; the terminal's session is killed. */
+    archive(id: string): Promise<void>
+    /** Verb: restore an archived session — back onto its owning context's
+     *  region, alive: false, revivable. A missing owner is a speakable
+     *  error. */
+    restore(id: string): Promise<void>
+    /** Verb: permanently delete one archived session. */
+    delete(id: string): Promise<void>
+    /** Verb: permanently delete every archived session this caller owns. */
+    deleteArchived(): Promise<{ deleted: number; skipped: number }>
+    /** Verb: rename a session's authored identity. An omitted subtitle is
+     *  preserved, `null` clears it, and a string replaces it. Omitted refs
+     *  are preserved; a list replaces them whole; `null` or `[]` clears. */
+    rename(id: string, identity: SessionIdentity): Promise<void>
+    /** Verb: send a coordination message to a session's mailbox. The author
+     *  is stamped from the caller's credential, never from input. The send
+     *  ends at a durable commit; the daemon then delivers the message to
+     *  the recipient on its own — a running agent gets it at the end of its
+     *  turn, a settled one takes it as its next turn, and a resting one is
+     *  revived to hear it — so nothing has to poll a mailbox to be reached
+     *  through it. Coordination messages grant no additional authority;
+     *  ordinary human conversation uses sessions.prompt. */
+    send(input: { id: string; body: string; to?: "user" }): Promise<void>
+    /** Read: a page of coordination messages in revision order. An agent
+     *  reads only its own mailbox (its `id` is implied and another is
+     *  refused); the user and context code may address any session. */
+    messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
+    /** Read: park until a coordination message arrives past a revision, a
+     *  session's lifecycle reaches a state, or the bounded wait times out.
+     *  Never polls, never holds the state writer. */
+    await(input: SessionAwaitInput): Promise<SessionAwaitAnswer>
+    /** Verb: speak into a conversation session — a prompt, a steer, or a
+     *  queued follow-up. Refused for terminal sessions and resting ones. */
+    prompt(input: ConversationPromptInput): Promise<void>
+    /** Verb: replace the conversation's durable unsent composer text.
+     *  Empty text clears it. */
+    draft(input: ConversationDraftInput): Promise<void>
+    /** Verb: fork before a previous user message and restore its text. */
+    fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
+    /** Verb: abort a conversation's streaming turn. */
+    abort(id: string): Promise<void>
+    /** Verb: answer a conversation's pending extension-UI dialog. Tend
+     *  relays the answer; it never answers for the user. */
+    respond(input: ConversationRespondInput): Promise<void>
+    /** Verb: one control change — model, thinking level, or compaction. */
+    configure(input: ConversationConfigureInput): Promise<void>
+    /** Read: recent/older/newer history page or an exact content segment. */
+    transcript: ConversationTranscriptReader
+    /** Read: the agent's palette — commands, models, thinking levels,
+     *  session stats. Needs a running child. */
+    agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
+  }
+}
+
+/** One stroke on a board (§board-geometry). `set` merges plain fields over
+ *  a shape — never its id, kind, or link; those have their own ops. */
+export type BoardOp =
+  /** `at` places the shape at an index (clamped) instead of on top — how
+   *  an undone remove returns to its place in the z-order. */
+  | { op: "add"; shape: BoardShape; at?: number }
+  | { op: "set"; id: string; fields: Record<string, unknown> }
+  /** The whole shape rewritten under its own id, in place; its link may
+   *  only ride through unchanged (link/unlink are the paths). */
+  | { op: "replace"; shape: BoardShape }
+  | { op: "remove"; id: string }
+  | { op: "select"; ids: string[] }
+  | { op: "link"; id: string; session: string }
+  | { op: "unlink"; id: string }
+  | { op: "clear" }
+  | { op: "rename"; name: string }
+  /** Close into board history; the complete drawing remains restorable. */
+  | { op: "drop" }
+  /** Restore the named board from history. Must be the patch's only op. */
+  | { op: "restore" }
+
+export type BoardPatchInput = {
+  /** The conversation whose board this is. Implied for a session credential. */
+  session?: string
+  /** The context whose own board this is — a drawing that outlives any one
+   *  conversation (a workspace may keep a notes board). Never together with `session`. */
+  context?: string
+  board: string
+  ops: BoardOp[]
+}
+
+/** Who holds a board: a conversation, or a context. */
+export type BoardOwnerRef = { session: string } | { context: string }
+
+/** One closed board as the Archive read answers it. Geometry stays in the
+ *  durable document and is returned to the live snapshot only on restore. */
+export type ArchivedBoardSummary = {
+  sessionId: string
+  boardId: string
+  name?: string
+}
+
+export type ArchivedBoardsAnswer = {
+  boards: ArchivedBoardSummary[]
+}
+
+export type BoardReadInput = {
+  /** The conversation whose boards to read. Implied for a session credential. */
+  session?: string
+  /** The context whose own boards to read. Never together with `session`. */
+  context?: string
+  /** One board by id; absent reads them all. Required with `as: "image"`. */
+  board?: string
+  /** A board at or below this revision comes back `unchanged`, without shapes. */
+  since?: number
+  /** `"image"` answers one board as an SVG drawing instead of geometry. */
+  as?: "image"
+}
+
+/** One board as the read answers it: the geometry whole, or — with `since`
+ *  and nothing moved — just the revision. The daemon keeps no history, so
+ *  "since" is whole-or-nothing per board. */
+export type BoardReadBoard =
+  | {
+      name?: string
+      revision: number
+      selection?: string[]
+      /** Whose hand made the selection: "user" or {session}. */
+      selectedBy?: BoardSelector
+      shapes: BoardShape[]
+    }
+  | { revision: number; unchanged: true }
+
+export type BoardReadAnswer =
+  | { boards: Record<string, BoardReadBoard>; owner: BoardOwnerRef }
+  | { board: string; revision: number; width: number; height: number; mimeType: "image/png"; data: string }
+
+/** What a file card names, and whether it can be opened from the
+ *  conversation it was drawn on (DK-12).
+ *
+ *  Only the MACHINE is answered, and that is the whole of what Tend honestly
+ *  knows here: reading a workspace file is the context's own action
+ *  (`filesRead`), so whether the path is on disk is for the agent to check
+ *  with the shell it already has. A card naming another machine, though,
+ *  cannot be opened from this conversation whatever is on disk over there —
+ *  a context may only read its own machine — and that is certain without
+ *  asking anyone. */
+export type BoardCardReach = {
+  id: string
+  /** The machine the card names, as it was written. */
+  machine: string
+  /** False when that is not this conversation's machine. */
+  onThisMachine: boolean
+}
+
+/** `board.patch`'s answer. The patch has already applied — nothing here is a
+ *  refusal. It reports, so the hand that drew a card learns at once that it
+ *  is one the person will not be able to open. */
+export type BoardPatchAnswer = {
+  /** One per file card this patch added or replaced. Absent where the patch
+   *  carried none, and for a CONTEXT board, which is not on one machine and
+   *  so has nothing to say about this. */
+  cards?: BoardCardReach[]
+}
+
+/** What a session is on: a subject it refs by kind and id — a chip beside
+ *  its name. `url` is where the subject lives outside Tend; `target` is the
+ *  desk inside Tend that stands for it (another context's, usually), filled
+ *  by the ref's author. Tend prints and opens refs; it never reads a kind. */
+export type SessionRef = {
+  kind: string
+  id: string
+  url?: string
+  target?: { context: string; desk: string }
+}
+
+/** Rename's identity object: what a session says about itself. */
+export type SessionIdentity = {
+  displayName: string
+  subtitle?: string | null
+  refs?: SessionRef[] | null
+}
+
+/** A spawn's link (Q13): the shape on a board that will stand for the new
+ *  session. The one accept writes the session and the link together, so
+ *  the shape gains its session the instant the session exists. */
+export type SpawnLink = {
+  /** The conversation whose board holds the shape. Implied for a session
+   *  credential; the user and context code name it. */
+  session?: string
+  board: string
+  shape: string
+}
+
+/**
+ * The board's glance at a conversation, as a context reads it on its own
+ * sessions: facts written on coarse transitions (agent start/settled, a
+ * dialog asked/answered, model change, child exit), never per delta. An
+ * orchestrating context watches `revision` move to know a lane is alive —
+ * no transcript pull, no session-file path. `statusLine` is the agent's own
+ * `setStatus` hand, opt-in and agent-authored.
+ */
+export type ConversationGlance = {
+  program: string
+  status: ConversationStatus
+  revision: number
+  epoch: number
+  pendingRequests: number
+  model?: string
+  contextPercent?: number
+  statusLine?: string
+  /** What the agent is asking, in its own words, while it waits (ledger
+   *  127) — and the shape an answer takes (R10): the request it names, its
+   *  kind, a select's options. Both shed when the lane rests. */
+  question?: string
+  ask?: ConversationAsk
+}
+
+/** Reads are props (§5): what a closure needs to know arrives as this. */
+export type ContextProps = {
+  /** Canonical execution machine of this activation: local or resolved user@hostname, never the authored SSH alias. */
+  machine: string
+  id: string
+  title: string
+  sessions: Array<{
+    id: string
+    /** Immutable execution machine recorded at spawn, never a caller hint. */
+    machine: string
+    displayName: string
+    subtitle?: string
+    refs?: SessionRef[]
+    alive: boolean
+    /** Present exactly when the session is a conversation. */
+    conversation?: ConversationGlance
+    /** When it was spawned / last moved (ISO); the wire's clocks. */
+    createdAt?: string
+    lastActiveAt?: string
+    /** The session that delegated it, when it is a child. */
+    parentId?: string
+  }>
+}

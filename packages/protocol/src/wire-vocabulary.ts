@@ -110,6 +110,14 @@ export const ICON_NAMES = Object.freeze([
 
 export type IconName = (typeof ICON_NAMES)[number]
 
+/** A context id — and an action name beside it on the `actions.<id>.<name>`
+ *  route: one line, no dots, no spaces, at most 80 characters. Mechanical,
+ *  not aesthetic: a dotted id cannot be parsed back off the wire. */
+export const CONTEXT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
+
+export const isContextId = (value: unknown): value is string =>
+  typeof value === "string" && CONTEXT_ID.test(value)
+
 export const isIconName = (value: unknown): value is IconName =>
   typeof value === "string" && (ICON_NAMES as readonly string[]).includes(value)
 

@@ -33,6 +33,7 @@ import type {
   Terminal,
   TerminalSessionId,
 } from "./index"
+import { speakably } from "./refusals"
 
 export interface CommandResult {
   exitCode: number
@@ -125,10 +126,6 @@ export const makeCommandRunner = (
 const mintSessionName = (): string =>
   `tend-${crypto.randomUUID().slice(0, 13)}`
 
-const speakably = (message: string): never => {
-  throw new Error(message)
-}
-
 const retiredSpawn = (): Error =>
   new Error("The terminal adapter did not answer within 5 seconds.")
 
@@ -186,16 +183,17 @@ const retirableSpawn = (
   return { result, retire }
 }
 
-const oneLine = (text: string): string =>
-  text.split(/[\r\n]/, 1)[0]?.trim() ?? ""
+const oneLine = (text: string): string => text.split(/[\r\n]/, 1)[0].trim()
+
+/** What a finished command said, stderr first, or `fallback` when it said nothing. */
+const commandOutputLine = (result: CommandResult, fallback: string): string =>
+  oneLine(result.stderr) || oneLine(result.stdout) || fallback
 
 const commandFailure = (
   command: string,
   result: CommandResult,
 ): Error =>
-  new Error(
-    `${command}: ${oneLine(result.stderr) || oneLine(result.stdout) || `exit ${result.exitCode}`}`,
-  )
+  new Error(`${command}: ${commandOutputLine(result, `exit ${result.exitCode}`)}`)
 
 const environmentName = /^[A-Za-z_][A-Za-z0-9_]*$/
 
@@ -238,6 +236,15 @@ const privateWrapperPath = (
   return `${directory}/${id}.sh`
 }
 
+const isOwnerHeldRegularFile = (
+  stat: { isFile(): boolean; uid: number; nlink: number; mode: number },
+  owner: number,
+): boolean =>
+  stat.isFile() &&
+  stat.uid === owner &&
+  stat.nlink === 1 &&
+  (stat.mode & 0o7777) === 0o700
+
 const removePrivateWrapper = (path: string, owner: number): void => {
   const fs = terminalFileSystem()
   let stat: ReturnType<typeof fs.lstatSync>
@@ -247,13 +254,7 @@ const removePrivateWrapper = (path: string, owner: number): void => {
     if (errorCode(error) === "ENOENT") return
     throw error
   }
-  if (
-    stat.isSymbolicLink() ||
-    !stat.isFile() ||
-    stat.uid !== owner ||
-    stat.nlink !== 1 ||
-    (stat.mode & 0o7777) !== 0o700
-  ) {
+  if (stat.isSymbolicLink() || !isOwnerHeldRegularFile(stat, owner)) {
     speakably(
       "The terminal adapter refused a substituted private environment wrapper.",
     )
@@ -283,6 +284,35 @@ const removeSessionWrapper = (
     if (cleanupFailure !== undefined) throw cleanupFailure
     throw error
   }
+}
+
+/** An adapter's session removal: every cleanup step runs, tolerating
+ *  "already done" and keeping the first failure; the terminal's own
+ *  listing then arbitrates whether the session truly went, and the wrapper
+ *  is removed only after it did. */
+const sessionRemover = (adapter: {
+  program: string
+  runner: CommandRunner
+  environmentDirectory: string
+  steps: (id: string) => { argv: string[]; failure: string }[]
+  isPresent: (id: string) => Promise<boolean>
+}) => async (id: string): Promise<void> => {
+  let cleanupFailure: unknown
+  for (const step of adapter.steps(id)) {
+    try {
+      const result = await adapter.runner.run(step.argv)
+      if (result.exitCode !== 0 && cleanupFailure === undefined) {
+        cleanupFailure = commandFailure(step.failure, result)
+      }
+    } catch (error) {
+      if (cleanupFailure === undefined) cleanupFailure = error
+    }
+  }
+  if (await adapter.isPresent(id)) {
+    if (cleanupFailure !== undefined) throw cleanupFailure
+    speakably(`${adapter.program} did not let go of the session "${id}".`)
+  }
+  removeSessionWrapper(adapter.environmentDirectory, id, cleanupFailure)
 }
 
 /** A session-owned executable carrying only its environment. The path, never
@@ -351,13 +381,7 @@ const createPrivateWrapper = (
     fs.fchmodSync(fd, 0o700)
     fs.writeFileSync(fd, source)
     fs.fsyncSync(fd)
-    const stat = fs.fstatSync(fd)
-    if (
-      !stat.isFile() ||
-      stat.uid !== owner ||
-      stat.nlink !== 1 ||
-      (stat.mode & 0o7777) !== 0o700
-    ) {
+    if (!isOwnerHeldRegularFile(fs.fstatSync(fd), owner)) {
       throw new Error("The private environment wrapper was not owner-held.")
     }
     fs.closeSync(fd)
@@ -449,9 +473,9 @@ const zellijVersionProblem = async (
   const [major = 0, minor = 0, patch = 0] = version.slice(1).map(Number)
   const [needMajor, needMinor, needPatch] = MINIMUM_ZELLIJ_VERSION.split(".").map(Number)
   const tooOld =
-    major < needMajor! ||
-    (major === needMajor && minor < needMinor!) ||
-    (major === needMajor && minor === needMinor && patch < needPatch!)
+    major < needMajor ||
+    (major === needMajor && minor < needMinor) ||
+    (major === needMajor && minor === needMinor && patch < needPatch)
   return tooOld
     ? `zellij ${major}.${minor}.${patch} is older than the ${MINIMUM_ZELLIJ_VERSION} Tend needs (--layout-string).`
     : undefined
@@ -463,11 +487,10 @@ export const zellij = (options: {
   /** Test/copy seam; production uses its fixed private Tend directory. */
   environmentDirectory?: string
 } = {}): Terminal => {
-  const socketDirectory = `/tmp/tend-zellij-${userId()}`
+  const socketEnvironment = { ZELLIJ_SOCKET_DIR: `/tmp/tend-zellij-${userId()}` }
   const environmentDirectory =
     options.environmentDirectory ?? `/tmp/tend-zellij-env-${userId()}`
-  const runner =
-    options.runner ?? makeCommandRunner({ ZELLIJ_SOCKET_DIR: socketDirectory })
+  const runner = options.runner ?? makeCommandRunner(socketEnvironment)
 
   const listSessions = async (): Promise<Map<string, boolean>> => {
     const result = await runner.run(["zellij", "list-sessions", "--no-formatting"])
@@ -491,43 +514,39 @@ export const zellij = (options: {
         .map(
           (line) =>
             [
-              line.split(/\s+/, 1)[0]!,
+              line.split(/\s+/, 1)[0],
               !line.includes("(EXITED - attach to resurrect)"),
             ] as const,
         ),
     )
   }
 
-  const listAlive = async (): Promise<Set<string>> =>
-    new Set(
-      [...(await listSessions())]
-        .filter(([, alive]) => alive)
-        .map(([id]) => id),
-    )
-
-  const removeSession = async (id: string): Promise<void> => {
-    /* Stop it, then forget it: each step tolerates "already done", and
-       the listing is the arbiter of whether the kill truly happened. */
-    let cleanupFailure: unknown
-    for (const action of ["kill-session", "delete-session"] as const) {
-      try {
-        const result = await runner.run(["zellij", action, id])
-        if (result.exitCode !== 0 && cleanupFailure === undefined) {
-          cleanupFailure = commandFailure(
-            `zellij could not ${action} "${id}"`,
-            result,
-          )
-        }
-      } catch (error) {
-        cleanupFailure ??= error
-      }
+  /* The daemon asks alive for every session each poll wave; one listing
+     answers all the askers that arrive while it runs. A removal still asks
+     fresh, so a kill is never answered from a listing taken before it. */
+  let sharedListing: Promise<Map<string, boolean>> | undefined
+  const listSessionsShared = (): Promise<Map<string, boolean>> => {
+    if (sharedListing === undefined) {
+      sharedListing = listSessions().finally(() => {
+        sharedListing = undefined
+      })
     }
-    if ((await listSessions()).has(id)) {
-      if (cleanupFailure !== undefined) throw cleanupFailure
-      speakably(`zellij did not let go of the session "${id}".`)
-    }
-    removeSessionWrapper(environmentDirectory, id, cleanupFailure)
+    return sharedListing
   }
+
+  /* Stop it, then forget it: kill-session leaves a corpse only
+     delete-session forgets. */
+  const removeSession = sessionRemover({
+    program: "zellij",
+    runner,
+    environmentDirectory,
+    steps: (id) =>
+      ["kill-session", "delete-session"].map((action) => ({
+        argv: ["zellij", action, id],
+        failure: `zellij could not ${action} "${id}"`,
+      })),
+    isPresent: async (id) => (await listSessions()).has(id),
+  })
 
   return {
     id: "zellij",
@@ -573,18 +592,18 @@ export const zellij = (options: {
             const versionProblem = await zellijVersionProblem(runner)
             speakably(
               versionProblem ??
-                `zellij could not create the session: ${oneLine(created.stderr) || oneLine(created.stdout) || "no output"}`,
+                `zellij could not create the session: ${commandOutputLine(created, "no output")}`,
             )
           }
         },
         () => removeSession(name),
       )
     },
-    alive: async (id) => (await listAlive()).has(id),
+    alive: async (id) => (await listSessionsShared()).get(id) === true,
     kill: removeSession,
     attach: (id): AttachCommand => ({
       argv: ["zellij", "attach", id],
-      env: { ZELLIJ_SOCKET_DIR: socketDirectory },
+      env: socketEnvironment,
     }),
   }
 }
@@ -612,25 +631,18 @@ export const tmux = (options: {
     throw commandFailure("tmux could not inspect the session", result)
   }
 
-  const removeSession = async (id: TerminalSessionId): Promise<void> => {
-    let cleanupFailure: unknown
-    try {
-      const result = await runner.run(tmuxArgv("kill-session", "-t", `=${id}`))
-      if (result.exitCode !== 0) {
-        cleanupFailure = commandFailure(
-          `tmux could not kill the session "${id}"`,
-          result,
-        )
-      }
-    } catch (error) {
-      cleanupFailure = error
-    }
-    if (await alive(id)) {
-      if (cleanupFailure !== undefined) throw cleanupFailure
-      speakably(`tmux did not let go of the session "${id}".`)
-    }
-    removeSessionWrapper(environmentDirectory, id, cleanupFailure)
-  }
+  const removeSession = sessionRemover({
+    program: "tmux",
+    runner,
+    environmentDirectory,
+    steps: (id) => [
+      {
+        argv: tmuxArgv("kill-session", "-t", `=${id}`),
+        failure: `tmux could not kill the session "${id}"`,
+      },
+    ],
+    isPresent: alive,
+  })
 
   return {
     id: "tmux",
@@ -669,7 +681,7 @@ export const tmux = (options: {
           if (created.exitCode !== 0) {
             return failAfterCleanup(
               new Error(
-                `tmux could not create the session: ${oneLine(created.stderr) || oneLine(created.stdout) || "no output"}`,
+                `tmux could not create the session: ${commandOutputLine(created, "no output")}`,
               ),
             )
           }
@@ -680,7 +692,7 @@ export const tmux = (options: {
     alive,
     kill: removeSession,
     attach: (id): AttachCommand => ({
-      argv: ["tmux", "-L", socketName, "attach-session", "-t", `=${id}`],
+      argv: tmuxArgv("attach-session", "-t", `=${id}`),
     }),
   }
 }

@@ -14,6 +14,8 @@
  * promises; `decodeToolInput` executes the built-in tool schemas.
  */
 
+import { speakably } from "./refusals"
+
 type ScalarType = "string" | "number" | "boolean"
 
 export type SchemaNode =
@@ -58,40 +60,38 @@ type OptionalKeys<Properties> = {
 
 type RequiredKeys<Properties> = Exclude<keyof Properties, OptionalKeys<Properties>>
 
-type InferNode<Node> = Node extends "string"
-  ? string
-  : Node extends "number"
-    ? number
-    : Node extends "boolean"
-      ? boolean
-      : Node extends { type: "array"; items: infer Items }
-        ? InferNode<Items>[]
-        : Node extends { type: "object"; properties: infer Properties }
-          ? InferProperties<Properties>
-          : Node extends { type: "string"; enum: readonly (infer Member)[] }
-            ? Member
-            : Node extends { type: "number"; enum: readonly (infer Member)[] }
-              ? Member
-              : Node extends { type: "string" }
-                ? string
-                : Node extends { type: "number" }
-                  ? number
-                  : Node extends { type: "boolean" }
-                    ? boolean
-                    : never
+type ScalarOf<Type extends ScalarType> = {
+  string: string
+  number: number
+  boolean: boolean
+}[Type]
 
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
+type InferNode<Node> = Node extends ScalarType
+  ? ScalarOf<Node>
+  : Node extends { type: "array"; items: infer Items }
+    ? InferNode<Items>[]
+    : Node extends { type: "object"; properties: infer Properties }
+      ? InferProperties<Properties>
+      : Node extends { type: infer Type extends ScalarType; enum: readonly (infer Member)[] }
+        ? Member
+        : Node extends { type: infer Type extends ScalarType }
+          ? ScalarOf<Type>
+          : never
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
 
 const SCALAR_TYPES = ["string", "number", "boolean"]
 
-const nodeKeysFor = (type: string): string[] =>
-  type === "array"
-    ? ["type", "items", "optional", "description"]
-    : type === "object"
-      ? ["type", "properties", "optional", "description"]
-      : ["type", "optional", "enum", "description"]
+const SCALAR_NODE_KEYS = ["type", "optional", "enum", "description"]
+
+const NODE_KEYS_BY_TYPE: Record<string, readonly string[]> = {
+  string: SCALAR_NODE_KEYS,
+  number: SCALAR_NODE_KEYS,
+  boolean: SCALAR_NODE_KEYS,
+  array: ["type", "items", "optional", "description"],
+  object: ["type", "properties", "optional", "description"],
+}
 
 const validateNode = (node: unknown, path: string): void => {
   if (typeof node === "string") {
@@ -107,16 +107,14 @@ const validateNode = (node: unknown, path: string): void => {
   }
   const record = node as Record<string, unknown>
   const type = record.type
-  if (
-    typeof type !== "string" ||
-    (!SCALAR_TYPES.includes(type) && type !== "array" && type !== "object")
-  ) {
+  if (typeof type !== "string" || !Object.hasOwn(NODE_KEYS_BY_TYPE, type)) {
     speakably(
       `${path} declares type "${String(type)}" — the types are string, number, boolean, array, object.`,
     )
   }
+  const knownKeys = NODE_KEYS_BY_TYPE[type]
   for (const key of Object.keys(record)) {
-    if (!nodeKeysFor(type).includes(key)) {
+    if (!knownKeys.includes(key)) {
       speakably(`${path} does not know the keyword "${key}".`)
     }
   }
@@ -137,16 +135,10 @@ const validateNode = (node: unknown, path: string): void => {
     return
   }
   if (type === "object") {
-    if (
-      typeof record.properties !== "object" ||
-      record.properties === null ||
-      Array.isArray(record.properties)
-    ) {
+    if (!isRecord(record.properties)) {
       speakably(`${path} is an object and needs its properties map.`)
     }
-    for (const [name, child] of Object.entries(
-      record.properties as Record<string, unknown>,
-    )) {
+    for (const [name, child] of Object.entries(record.properties)) {
       validateNode(child, `${path}.${name}`)
     }
     return
@@ -167,8 +159,8 @@ const validateNode = (node: unknown, path: string): void => {
 }
 
 /** Gate a declaration: the whole grammar, refused with the path named. */
-export const validateInputSchema = (schema: ActionInputSchema): void => {
-  if (typeof schema !== "object" || schema === null || Array.isArray(schema)) {
+export const validateInputSchema = (schema: unknown): void => {
+  if (!isRecord(schema)) {
     speakably("The input schema must be an object of named fields.")
   }
   for (const [name, node] of Object.entries(schema)) {
@@ -180,6 +172,10 @@ type NormalizedNode = Exclude<SchemaNode, string>
 
 const normalize = (node: SchemaNode): NormalizedNode =>
   typeof node === "string" ? { type: node } : node
+
+/** Whether a declared field must be present: absent `optional` means required. */
+export const isRequiredNode = (node: SchemaNode): boolean =>
+  normalize(node).optional !== true
 
 export type ToolJsonSchema = {
   readonly type?:
@@ -202,12 +198,21 @@ export type ToolJsonSchema = {
   readonly additionalProperties?: boolean | ToolJsonSchema
 }
 
-const isPlainRecord = (value: unknown): value is Record<string, unknown> => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false
-  }
-  const prototype = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  isRecord(value) &&
+  [Object.prototype, null].includes(Object.getPrototypeOf(value))
+
+/* Bounds are in code points, each one or two UTF-16 units: a unit count
+   inside both bounds settles it without the spread. */
+const isOutsideLengthBounds = (
+  text: string,
+  minLength = 0,
+  maxLength = Number.POSITIVE_INFINITY,
+): boolean => {
+  const units = text.length
+  if (units >= 2 * minLength && units <= maxLength) return false
+  const length = [...text].length
+  return length < minLength || length > maxLength
 }
 
 const decodeArrayItems = (
@@ -272,24 +277,49 @@ const decodeActionProperties = (
   }
   for (const [key, node] of Object.entries(schema)) {
     const propertyPath = path === undefined ? key : `${path}.${key}`
-    if (!Object.hasOwn(value, key)) {
-      const shape = normalize(node)
-      if (shape.optional !== true) {
-        const choice =
-          "enum" in shape && shape.enum !== undefined
-            ? ` Choose one of ${shape.enum.map((member) => JSON.stringify(member)).join(" or ")}.`
-            : ""
-        const meaning =
-          shape.description === undefined ? "" : ` ${shape.description}`
-        speakably(
-          `The input is missing "${propertyPath}".${choice}${meaning}`,
-        )
-      }
-      continue
+    if (Object.hasOwn(value, key)) {
+      decoded[key] = decodeActionNode(node, value[key], propertyPath)
+    } else if (isRequiredNode(node)) {
+      refuseMissingField(node, propertyPath)
     }
-    decoded[key] = decodeActionNode(node, value[key], propertyPath)
   }
   return decoded
+}
+
+const refuseMissingField = (node: SchemaNode, propertyPath: string): never => {
+  const shape = normalize(node)
+  const choice =
+    "enum" in shape && shape.enum !== undefined
+      ? ` Choose one of ${shape.enum.map((member) => JSON.stringify(member)).join(" or ")}.`
+      : ""
+  const meaning = shape.description === undefined ? "" : ` ${shape.description}`
+  return speakably(`The input is missing "${propertyPath}".${choice}${meaning}`)
+}
+
+const decodeAdditionalProperty = (
+  schema: ToolJsonSchema,
+  value: unknown,
+  path: string,
+  key: string,
+): unknown => {
+  if (schema.additionalProperties === false) {
+    if (path === "sessions.archive") {
+      speakably(
+        'sessions.archive archives this session and takes no input; call it with {}. To wake another resting session, send it a coordination message with sessions.send.',
+      )
+    }
+    if (path === "sessions.deleteArchived") {
+      speakably("sessions.deleteArchived takes no input; call it with {}.")
+    }
+    if (path === "sessions.spawn.launch") {
+      speakably(`The launch does not know the key "${key}".`)
+    }
+    speakably(`${path} does not know the key "${key}".`)
+  }
+  if (typeof schema.additionalProperties === "object") {
+    return decodeToolNode(schema.additionalProperties, value, `${path}.${key}`, key)
+  }
+  return value
 }
 
 const decodeToolNode = (
@@ -331,9 +361,6 @@ const decodeToolNode = (
   }
   if (schema.type === "object") {
     if (!isPlainRecord(value)) {
-      if (path === "sessions.spawn") {
-        speakably("spawn needs { displayName, launch }.")
-      }
       if (path === "sessions.spawn.launch") {
         speakably("spawn needs its launch: { executable, args?, cwd?, env? }.")
       }
@@ -353,33 +380,9 @@ const decodeToolNode = (
           `${path}.${key}`,
           key,
         )
-        continue
+      } else {
+        decoded[key] = decodeAdditionalProperty(schema, value[key], path, key)
       }
-      if (schema.additionalProperties === false) {
-        if (path === "sessions.archive") {
-          speakably(
-            'sessions.archive archives this session and takes no input; call it with {}. To wake another resting session, send it a coordination message with sessions.send.',
-          )
-        }
-        if (path === "sessions.deleteArchived") {
-          speakably(
-            "sessions.deleteArchived takes no input; call it with {}.",
-          )
-        }
-        if (path === "sessions.spawn.launch") {
-          speakably(`The launch does not know the key "${key}".`)
-        }
-        speakably(`${path} does not know the key "${key}".`)
-      }
-      decoded[key] =
-        typeof schema.additionalProperties === "object"
-          ? decodeToolNode(
-              schema.additionalProperties,
-              value[key],
-              `${path}.${key}`,
-              key,
-            )
-          : value[key]
     }
     for (const required of schema.required ?? []) {
       if (!Object.hasOwn(value, required)) {
@@ -417,19 +420,17 @@ const decodeToolNode = (
         "The display name must be one trimmed line, at most 80 characters.",
       )
     }
-    if (path.endsWith(".launch.executable")) {
-      speakably("The launch needs a non-empty executable.")
-    }
     if (schema.type === "string" && schema.minLength === 1) {
       speakably(`${propertyName ?? path} must be a non-empty string.`)
     }
     speakably(`${path} must be a ${schema.type}.`)
   }
   if (schema.type === "string") {
-    const length = [...(value as string)].length
-    const violatesLength =
-      (schema.minLength !== undefined && length < schema.minLength) ||
-      (schema.maxLength !== undefined && length > schema.maxLength)
+    const violatesLength = isOutsideLengthBounds(
+      value as string,
+      schema.minLength,
+      schema.maxLength,
+    )
     const violatesPattern =
       schema.pattern !== undefined &&
       !new RegExp(schema.pattern, "u").test(value as string)
@@ -441,9 +442,6 @@ const decodeToolNode = (
         speakably(
           "The display name must be one trimmed line, at most 80 characters.",
         )
-      }
-      if (path.endsWith(".launch.executable")) {
-        speakably("The launch needs a non-empty executable.")
       }
       speakably(`${propertyName ?? path} must be a non-empty string.`)
     }
@@ -497,7 +495,7 @@ const expandProperties = (
     type: "object",
     additionalProperties: false,
     required: Object.entries(properties)
-      .filter(([, node]) => normalize(node).optional !== true)
+      .filter(([, node]) => isRequiredNode(node))
       .map(([name]) => name),
     properties: expanded,
   }

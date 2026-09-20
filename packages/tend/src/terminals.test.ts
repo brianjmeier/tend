@@ -458,6 +458,24 @@ describe("zellij", () => {
     expect(await terminal.alive("tend-ccc")).toBe(false)
   })
 
+  test("alive askers that overlap share one listing; a kill asks fresh", async () => {
+    let answer = "tend-aaa [Created 2s ago]\ntend-bbb [Created 2s ago]"
+    const { runner, calls } = fakeRunner((argv) =>
+      argv.includes("list-sessions") ? { stdout: answer } : undefined,
+    )
+    const terminal = zellij({ runner, environmentDirectory: "/tmp/tend-test-env" })
+    const listings = () => calls.filter((argv) => argv.includes("list-sessions")).length
+
+    expect(await Promise.all([terminal.alive("tend-aaa"), terminal.alive("tend-bbb"), terminal.alive("tend-ccc")])).toEqual([true, true, false])
+    expect(listings()).toBe(1)
+
+    answer = "tend-bbb [Created 2s ago]"
+    const listedBeforeKill = listings()
+    await terminal.kill("tend-aaa")
+    expect(listings()).toBe(listedBeforeKill + 1)
+    expect(await terminal.alive("tend-aaa")).toBe(false)
+  })
+
   test("no sessions at all reads as not alive, not as a failure", async () => {
     const { runner } = fakeRunner((argv) =>
       argv.includes("list-sessions")

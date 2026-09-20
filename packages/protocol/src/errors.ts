@@ -2,8 +2,8 @@
  * The three small error idioms every daemon feature spelled for itself:
  * a speakable refusal, the one line of an unknown failure, and a set of
  * failures thrown as one. Vocabulary-level and dependency-free, so the
- * relay and the daemon share them; the `tend` SDK keeps its own copies on
- * purpose — the authoring surface and its droppable files import nothing.
+ * relay and the daemon share them; the `tend` SDK keeps its own in
+ * `refusals.ts` — the authoring surface imports nothing from the daemon.
  */
 
 /** Throw `message` as the speakable refusal a caller hears verbatim. The

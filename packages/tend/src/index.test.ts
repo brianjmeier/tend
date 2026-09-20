@@ -360,6 +360,15 @@ describe("defineContext", () => {
     ).toThrow(/machine/)
   })
 
+  test("a frozen look-alike is refused too — only local() and ssh() mint a machine", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        machine: Object.freeze({ transport: "local", terminal: fakeTerminal() }) as never,
+      }),
+    ).toThrow(/machine/)
+  })
+
   test("a loop needs its every and its run", () => {
     expect(() =>
       defineContext({

@@ -17,10 +17,24 @@
 
 import type { AgentProgram } from "./index"
 import { TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./agent-guidance"
+import { speakably } from "./refusals"
 export { TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./agent-guidance"
 
-const speakably = (message: string): never => {
-  throw new Error(message)
+const PI_KEYS = ["executable", "args", "guidance"]
+
+const isSkillSource = (value: unknown): value is { source: string } =>
+  typeof value === "object" &&
+  value !== null &&
+  "source" in value &&
+  Object.keys(value).every((key) => key === "source") &&
+  typeof value.source === "string" &&
+  new TextEncoder().encode(value.source).byteLength <= 128 * 1024
+
+const hasSkillFrontmatter = (source: string): boolean => {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source)
+  const header = match === null ? "" : match[1]
+  const names = [...header.matchAll(/^name: ([a-z0-9]+(?:-[a-z0-9]+)*)[ \t]*\r?$/gm)].map((found) => found[1])
+  return names.length === 1 && names[0] !== "tend-board" && /^description: \S.+$/m.test(header)
 }
 
 /**
@@ -40,34 +54,31 @@ export const pi = (options?: {
   if (options !== undefined && (typeof options !== "object" || options === null)) {
     speakably("pi(...) takes an options object.")
   }
-  for (const key of Object.keys(options ?? {})) {
-    if (key !== "executable" && key !== "args" && key !== "guidance") {
-      speakably(`pi(...) does not know the key "${key}".`)
-    }
+  const given = options === undefined ? {} : options
+  const unknown = Object.keys(given).find((key) => !PI_KEYS.includes(key))
+  if (unknown !== undefined) {
+    speakably(`pi(...) does not know the key "${unknown}".`)
   }
-  const executable = options?.executable ?? "pi"
+  const executable = given.executable === undefined ? "pi" : given.executable
   if (typeof executable !== "string" || executable.length === 0) {
     speakably("pi(...) needs a non-empty executable.")
   }
-  const extra = options?.args ?? []
+  const extra = given.args === undefined ? [] : given.args
   if (!Array.isArray(extra) || extra.some((arg) => typeof arg !== "string")) {
     speakably("pi(...) args must be an array of strings.")
   }
-  const selection = options?.guidance
-  if (selection !== undefined && selection !== false && (
-    typeof selection !== "object" || selection === null || Object.keys(selection).some(key => key !== "source") ||
-    typeof selection.source !== "string" || new TextEncoder().encode(selection.source).byteLength > 128 * 1024
-  )) speakably("pi(...) guidance needs a Markdown skill source with name and description frontmatter (at most 128 KiB).")
-  if (selection && typeof selection.source === "string") {
-    const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(selection.source)?.[1] ?? ""
-    const names = [...header.matchAll(/^name: ([a-z0-9]+(?:-[a-z0-9]+)*)[ \t]*\r?$/gm)]
-    if (names.length !== 1 || names[0]![1] === "tend-board" || !/^description: \S.+$/m.test(header)) {
+  const selection = given.guidance
+  if (selection !== undefined && selection !== false) {
+    if (!isSkillSource(selection)) {
+      speakably("pi(...) guidance needs a Markdown skill source with name and description frontmatter (at most 128 KiB).")
+    }
+    if (!hasSkillFrontmatter(selection.source)) {
       speakably("pi(...) guidance needs name and description in its frontmatter; name must be unique and cannot be tend-board.")
     }
   }
   const files = Object.freeze({
     "tend-board.md": TEND_BOARD_SKILL,
-    ...(selection === false ? {} : { "tend-pairing.md": selection?.source ?? TEND_PAIRING_SKILL }),
+    ...(selection === false ? {} : { "tend-pairing.md": selection === undefined ? TEND_PAIRING_SKILL : selection.source }),
   })
   return Object.freeze({
     id: "pi",
