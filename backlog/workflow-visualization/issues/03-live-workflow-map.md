@@ -5,6 +5,7 @@ Status: ready-for-agent
 Type: task
 Priority: unprioritized
 Blocked by: [WF-01](01-workflow-model.md)
+Project: [Stations](../../stations/spec.md)
 Spec: [Visible collaboration through contexts](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
 

@@ -5,6 +5,7 @@ Status: ready-for-agent
 Type: task
 Priority: unprioritized
 Blocked by: none (ticket dependencies)
+Project: [Stations](../../stations/spec.md)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
 

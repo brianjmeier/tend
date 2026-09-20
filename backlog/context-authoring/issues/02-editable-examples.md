@@ -5,6 +5,7 @@ Status: ready-for-agent
 Type: task
 Priority: unprioritized
 Blocked by: [CA-01](01-authoring-friction.md)
+Project: [Stations](../../stations/spec.md)
 Spec: [Easier context authoring](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
 
@@ -51,3 +52,11 @@ Follow the [Fable build and review contract](../../research/2026-09-05-fable-des
 Engineering evidence: [research brief](../../research/2026-09-05-authoring-surfaces.md).
 
 ## Comments
+
+2026-09-18 — From the Tiago call, adopted into the
+[Stations](../../stations/spec.md) project. This ticket's examples are the
+"basic, somewhat generic" contexts Brian described at 31:38 (his own are "too
+particular for my workflow"); their consumer is
+[ST-05](../../stations/issues/05-two-doors.md), the detach. New criterion:
+each shipped example is one the door can install unedited — copied byte for
+byte into the contexts root, it activates and runs.

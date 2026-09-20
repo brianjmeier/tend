@@ -37,3 +37,7 @@ packages/kit/motion/leaf-loader.rawr
 
 # Working notes and evidence stay on the machine that wrote them.
 .scratch/
+
+# PoC secrets
+poc/dynamic-station/.env
+jev-key

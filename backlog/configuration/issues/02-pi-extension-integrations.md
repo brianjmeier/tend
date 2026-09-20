@@ -5,6 +5,7 @@ Status: ready-for-agent
 Type: task
 Priority: unprioritized
 Blocked by: [CFG-01](01-no-fork-configuration.md)
+Project: [Stations](../../stations/spec.md)
 Spec: [Configuration without forks](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
 

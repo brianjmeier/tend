@@ -1,0 +1,355 @@
+Meeting Title: Brian <> Nakul | Monthly
+Date: Sep 17
+Meeting participants: Brian, Nakul
+
+Transcript:
+Them: Hey Brian.
+Me: Hey there.
+Them: How are you doing?
+Me: Doing good. How about you?
+Them: Pretty good, not good physically, but good overall.
+Me: Oh, why?
+Them: I don't know.
+Me: You feeling over there?
+Them: Yeah, my right leg, hip, waist, everything is fucked.
+Me: Uh, But it was like a— it's an ongoing thing or a new thing?
+Them: Yeah, it looks like an ongoing thing because, um, I mean, from the past weeks since I've taken that flight from India to here, it's been bad and stupid me. I Played table tennis, did a leg workout, played more table tennis in the office, then played tennis, then ran, then played tennis again. So yeah, that was fun.
+Me: Okay.
+Them: And now I'm dead.
+Me: Nice.
+Them: Yeah. And now I'm not doing anything.
+Me: I hope that gets better.
+Them: Yeah.
+Me: Yeah.
+Them: Me too. Yeah. But yeah, everything is good otherwise. How about you?
+Me: Doing good, doing good. Having the switch. I've been like having a one-on-one day and I tell the same thing to everyone. It's been like a rough sprint because I switched to 10 and it's just a little bit unstable and I've been dealing with my setup.
+Them: Ah.
+Me: But it is, it's been fun along the way also. Uh, but yeah, that's, that's there. And I just got a lot of super useful feedback from Theo to make it better.
+Them: Ah.
+Me: Uh, yeah, so fun stuff.
+Them: Yeah.
+Me: Unpersonal.
+Them: What is— I mean, I've been listening a lot about Tan and I see it on the reviews as well. So like, what is it? Is it like a review bot or like a bot in general which does things like, well,
+Me: No, it's way more general than that. And that is kind of the issue.
+Them: Uh-huh.
+Me: And so I'm gonna try to explain it and then I'm gonna show it so that if it— to see if it makes sense if I just tell it, to see if I got one rep to try to tell it to Theoai and then getting his feedback. So kind of the issue and the thing it is, is that it's an app.
+Them: Mm-hmm.
+Me: It's a Tauri app.
+Them: Yeah.
+Me: Wraps your Pi setup, but it could eventually be any harness.
+Them: Uh-huh.
+Me: And it injects tools into that setup. That communicates. With the UI, so. The idea is that you can, and that is all user configuration, and that's why it gets super tricky because you. You can get us an agent to show you. A popup. When it wants you to ask you something. While you're working on something else, for example.
+Them: Yeah.
+Me: Um,
+Them: Interesting.
+Me: You can— and it also has like this, this units where the agents live are, are called contexts. And I just noticed with the Tiago meeting that a context already has a really attached meaning in the AI world and I never noticed.
+Them: That is true.
+Me: That I was using the same word. And the reason they are called contexts is because I initially thought of them as boxes.
+Them: Uh-huh.
+Me: Where I Contextually have my agent, for example, I'm reviewing a PR and that requires certain tooling. I am now expecting a ticket and that requires something different tooling. Maybe connecting to Linear. So that was kind of the idea. Now I'm going to share.
+Them: Yep. All right.
+Me: This is the UI.
+Them: From that perspective, I think context is a good word, right? So it is kind of a context.
+Me: Yeah, it is a good point from Thiago also that it's kind of taken. If you have to explain it.
+Them: Um,
+Me: The word he uses for that is profile.
+Them: That's, hmm.
+Me: I don't like it.
+Them: So far?
+Me: But yeah. For example, the review bot that you see is here.
+Them: Ah.
+Me: And this is literally the review dashboard built in again in SiteSend.
+Them: Yeah.
+Me: And these are the ones that I could fix, but I'm also working on them, so I'm not fixing them.
+Them: Hmm.
+Me: And if I go to— and this is just filtering by me now, but if I delete that, I will see others' PRs.
+Them: Mm-hmm.
+Me: And now there's nothing to review, but here it said that it reviewed some PRs, and that is because this review is on auto, fix is not on auto, so it doesn't autofix.
+Them: Ah. Okay.
+Me: But all of this and all the logic to do that is user configuration. The only thing that's not user configuration is the loop that runs every 30 seconds in this case.
+Them: Mm-hmm.
+Me: Then provides you a daemon that is installed in the machine of your choice, and it will run this kind of code. So that's a primitive. And also moving things around is a primitive. Like I could put the same agent that is working on a task to babysit the PR without losing the context.
+Them: So how Uh-huh. Oh, okay, interesting. So how do you, how do you put the manual— or not the manual, um, the user config for, let's say, if I want to change the prompt for a certain thing for a certain agent, how do you do that? Like, is that part of the user configuration that you were saying, or
+Me: Yeah, 100%. Yeah, 100%. Like this just uses your mypy setup as it is, and it injects a couple of tooling, 10 specific things that you may need, but it doesn't change anything. It just injects more.
+Them: Oh, okay.
+Me: There were a couple of things that I had to change. Because they were conflicting. For example, these workers are the agents that actually do things.
+Them: Mm-hmm.
+Me: And they can spawn other workers. I also have files. Yes, you can see files.
+Them: Hold on a sec.
+Me: They can spawn other workers. And That's how I close that. And that replaces subagents. So I had a PyExtension for subagents that I had to turn off so that my agents actually use this instead of that. So that's an accommodation that you have to make if you wanted to use it.
+Them: Uh-huh. Oh, okay.
+Me: But it will work if the agent decided to use subagents. Like natural subagents from private, that's totally okay.
+Them: Okay.
+Me: Yeah. So yeah.
+Them: Yep.
+Me: And then there's— yeah, go ahead.
+Them: Is the work. Now, is the workers too that show just above the message, is, are those the subagents kind of?
+Me: Yeah. Those are the best. Subventions. Yeah.
+Them: Nice.
+Me: That if I go here, they will show that they show here like this, like nested, because they're— they were spawned by this one.
+Them: Nope. Huh. That's pretty good. Kind of like it.
+Me: Um, you also have like a multiplexer thingy, so you can put them there and I can put another one here.
+Them: This is nice.
+Me: And I can do this. And put it here. So that works. I never do that. That is too much. Brain rot, but you could. And then, for example, the backlog context is— this is all user configuration. Again, you could change this. This shows linear. And if I go here, it's just filtering by my tickets. And the ones that are in review, and then I can do filter and I can do not in review. Is that gonna work? No. Status.
+Them: Cool.
+Me: And I remove the review. That works.
+Them: Ah.
+Me: And then I don't know why he's keeping this one that is in review.
+Them: And
+Me: But the rest are there and I can tap spec, for example. And that will spec a ticket. Here I have an example of an agent speccing a ticket.
+Them: Ah, nice.
+Me: And it got a predefined prompt and it tell you this is the ticket, go. Questions about it, and it may ask me questions or it may just think about tasks.
+Them: Yeah. This is pretty nice.
+Me: Um, I don't know, but it does a lot. It does a lot.
+Them: Yeah.
+Me: Because the whole thing that was really hard to explain to Thiago is that you can change all of this because all of this is things that I set up and no one's gonna wanna do that.
+Them: Mm-hmm. Yeah.
+Me: And
+Them: What do you mean?
+Me: Like all this UI, the backlog UI, the fact that you have a button here to spec, it's on the user side.
+Them: Like, um, Mm-hmm. Mm-hmm.
+Me: I could totally ship 10 with this as an example, and you could copy it if you wanted to, but this is probably too coupled to how I work, so I should probably get to something more simple.
+Them: Mm-hmm. Ah, I see.
+Me: And so that, that is kind of where the issue lands, that the, the amount of stuff that is on the user configuration is just too much. And
+Them: I see what you're saying. Um,
+Me: And then there's a whole nother level of things, and that is what I was gonna say before about the board. Like, I can— this was an idea of me whiteboarding ideas with the agent.
+Them: Uh-huh.
+Me: This was done by the agent to explain. The document. RLS refactor that I'm
+Them: Uh-huh.
+Me: Eh. And it's really cool. Like, I totally understand this. It says that. The browser.
+Them: Mm-hmm.
+Me: Through a route, we'll stream bytes to this. Module. And then when it's done streaming bytes to GCS, it will let the DB module know that it needs to create a document.
+Them: The resistance will come. And that— okay, I see what you mean.
+Me: And then the prediction engine also writes there when it gets an email and stuff.
+Them: Maybe something like that. Mm-hmm.
+Me: Yep.
+Them: This is pretty good.
+Me: So I don't know. It is super cool that you can do this. I haven't had that much success with the other end of me trying to explain something with an agent drawing. Um,
+Them: Because so basically the other way around that you explaining using Brian's. Yeah.
+Me: Yeah, I don't know. Yeah, that one is
+Them: I was about to ask, can you edit this and will it pick that up and, you know, respond to that?
+Me: Yeah. Yes. You can do that.
+Them: All right. That is, that is super nice because that, that would be helpful if you're, if you're used to drawing things or like visualizing things and you want to like talk in that kind of language. Like, this is pretty good for that.
+Me: Yeah. I feel like, again, going to more of a meta problem. I think that the issue is that this is a totally different problem. Than the one I just explained before of getting the agents into your UI. It's similar because it's visual.
+Them: Yeah.
+Me: But it seems like a totally different product.
+Them: No, no, 100%. Yeah, it's basically like Not, but kind of like 10 different things in one. Single space.
+Me: Tends.
+Them: Which I think
+Me: Things in one single space.
+Them: Yeah. You're learning, you're learning from Alan. Yeah, no, because, um,
+Me: Panoramic.
+Them: And honestly, like, for me personally, I think that's, that's a good thing, right? I mean, if you think from a one-stop shop kind of perspective, like, that's how it should be.
+Me: Well, it depends on how specific those things are, right? Because the whole idea is also that it's customizable.
+Them: Yeah.
+Me: And if it's too customizable that it becomes crazy, like then it becomes Salesforce and we don't want it. Yeah.
+Them: Um, screw it all.
+Me: Um,
+Them: But again, I think, I think the one difference between Salesforce and this is the audience. Engineers are used to this kind of things.
+Me: Yeah.
+Them: And the audience is
+Me: Bye.
+Them: What?
+Me: That is true.
+Them: Right?
+Me: Yeah, yeah, yeah.
+Them: Because we have used Cursor, we used to use fucking, I don't know, Eclipse for Java and shit, which was so shit.
+Me: Sure.
+Them: But we still liked it because it was an IDE and it made our life easier. So I think the biggest difference between those 2 is the audience. I think. Maybe. One thing which again is kind of a back in the day kind of thing that I remember in Eclipse, which is too old of a software, but there was an option you can choose.
+Me: Yeah, I used it once.
+Them: Yeah, you can, but you could use— sorry, not use, you could choose what you want on there and you can toggle it off or on. For example, the files or The Git tree, similar to cursor as well. Why am I taking Eclipse as an example? Like cursor, right? So if you can hide it, you can take it off the toolbar or whatever, right? You can customize it based on your preference. So I think like in a similar way, however shit it might sound like, because in general if the audience is the normal public, which is not in this case, I believe this is a good overall The only thing that I see is to be added.
+Me: Mm-hmm. Yeah.
+Them: From my perspective, I think. That this should be given to the user and not everything should be visible. I think the one thing, for example, the workers, because that is like the core of anything, that should be like a default, but to add on different things like pull requests kind of tracking and the linear tracking and those should be like add-ons kind of things, right? Because then it'll be like, oh, I can add on this. Yeah, let me add that on.
+Me: Mm-hmm. Yeah. It would be an add-on that is already built for you or that you build yourself, like Pi?
+Them: Uh,
+Me: Or both? Could be both.
+Them: Could be both, yes.
+Me: Okay.
+Them: Because there might be some things that we already know is a useful thing to be there and we can have that as an option. And then there could be a set. It's basically like, Native versus custom, because native is like the native to tend on what you want the users to use because you know that the users would like that, and then the custom ones which the user can customize themselves.
+Me: Okay.
+Them: Yeah.
+Me: Yeah. Yeah, that.
+Them: Because I agree Salesforce is shit.
+Me: That.
+Them: But again, we are not the audience. Like, we as engineers are not the audience. We would find a lot of things shit because it's just we know how software works. We know how UX works, UI/UX works. and we'll be like, nah, this is not good. But the user, if the user is used to that shitty shit
+Me: No, but yeah, but I feel like that is different, right? Because even if what you're saying is true and I agree, it's not like the cursor or the VS Code comparison because the way you toggle things on and off here right now is not the UI. You literally change your code. Because there's a lot of code in the user configuration.
+Them: Ah.
+Me: That's why it's super tricky and sort of like a burden.
+Them: Oh, okay. So what if we make it as a feature? Like, we— what if we concretize it as a feature instead of like
+Me: Yeah, that could be another one.
+Them: Because I agree that could be a thing, like using custom— using code as the option to customize things, but as a baseline. This is the thing that you have now. If you want to customize it, then you can create a custom add-on or whatever you want to call it, right?
+Me: Yeah. Yeah. Yeah, yeah, yeah. I landed on a similar idea with Thiago that I had also thought of. And that is an idea of detaching the code. Like you get a version of it that is like sort of compiled and you cannot change it, run a command. To expose it, and then it's yours to change.
+Them: Mm-hmm. Yeah, yeah, yeah. Yep. Exactly. Yeah. If you want to change the native ones as well, yeah, that can also be an option. Yes.
+Me: Yeah.
+Them: I agree.
+Me: And that could be something.
+Them: Yeah.
+Me: Yeah, the main reason why I didn't wanna get into that lane, at least at first, was the maintenance burden that that requires. Because if you start, like, of course, if it grows into a community, then it's easier, like it works for PAI. But if you have to launch the product with a set of plugins that are already there, you have to like really work on that.
+Them: Mm-hmm. Yeah, yeah.
+Me: So that was kind of my main motivation against that.
+Them: That's a good point. So yeah.
+Me: But it's also true that at the current state that it is now, that if I tell you, go build it, it's probably not useful.
+Them: Mm-hmm.
+Me: And because people are not just not going to.
+Them: Yeah.
+Me: And
+Them: That's a good plan.
+Me: So yeah, I need to think about this. I got like all the Fireflies conversations that I got with Thiago and I'm— are we having Granola now? I'm probably going to dump those 2 into an agent.
+Them: Yeah.
+Me: Because these conversations are gold. Um, Yeah.
+Them: Yeah, I mean, user feedback is like the biggest thing, I would say.
+Me: Yeah, I'm gonna see if I can get some people to use it. I just don't want people to suffer it because this week I suffered with the— With the instability issues. Now I fixed most of them because the hardest part was getting the connection to the dev box right.
+Them: Because
+Me: And there were a lot of issues with that.
+Them: Uh,
+Me: Like I was just, I was just lost connection like randomly. But now it's pretty stable. Um, Yeah, I don't know. I have to— so like now I feel like the rough edges are more on the UI and weird things.
+Them: Fuck it out. Right.
+Me: On the UI and also on communicating. What the hell this solves? But yeah.
+Them: Yeah.
+Me: I'm going to think about it. It is an interesting project and it could maybe—
+Them: No, this is— this looks fun, honestly. Like, this is because it kind of solves your own problem while also creating a product. So like, why not?
+Me: Yeah. Yeah, that was the fun part. It got really, like, for example, the other day, I don't know if you saw that I shared on AI sharing that I changed my review prompt based on a PR that I approved. And I was like, oh, agent, go take a look and see what you, why you missed this. And I changed my review prompt completely because of it.
+Them: All right.
+Me: That.
+Them: No, I didn't read that.
+Me: That is an interesting read.
+Them: Okay.
+Me: Yeah, about it. That story. Inspired. Creating a retrospective context that I have on hand.
+Them: Ah.
+Me: That literally does that.
+Them: Mm-hmm.
+Me: Right now it's manual. But my agent suggested once a week. And the idea is that I go check on all the things that were automated, like I was not on the loop.
+Them: Mm-hmm.
+Me: And I need to drag that in so that it's uploading itself. And then the agent queries linear. Git Hub. And Slack.
+Them: Mm-hmm.
+Me: To see. Things that went wrong or that we just changed, like I don't know if. If my agent fixer fixed something and then in the next 3 PRs we changed it to the opposite thing.
+Them: Uh,
+Me: We never need you. And it kind of looks for those and then it proposes. Improvements to the flow itself.
+Them: Yeah, there is, there is.
+Me: Okay. And that kind of flexibility of, oh, I'm building my app to solve this very issue, but more generally, that is super cool. So that was really fun.
+Them: All right.
+Me: And then what was the other one that I thought of? Yeah, I'm not doing that now because people are gonna get mad. But it was about sending someone a Slack message. But I'm trying to think of what was the scenario that I thought it was really cool. Oh yeah, I know, I remember I was designing the backlog. The context that you saw that it has the linear integration, and the idea is that that's— this already happens even.
+Them: Yeah.
+Me: It has a tool. That if it finds a gap in the product definition of the ticket, it can either leave a comment on the ticket.
+Them: Mm-hmm. Uh-huh.
+Me: Or if it knows for some reason, like maybe Moneta, maybe the ticket, maybe whatever. If it knows who to ask.
+Them: Mm-hmm.
+Me: It will ask, like it will suggest me and I have to approve right now. It will suggest me. Send a message. To Jackson, Sarah, Ariel.
+Them: Sounds.
+Me: The engineer that worked on that ticket, on that part of the code before, like that is on the prompt, like you should go check who is the expert in this and ask it. And that is like super crazy that it could be automated. And it's fun.
+Them: That is true.
+Me: Because we could have like an agent auto-specing tickets and asking people.
+Them: Yep.
+Me: For facts instead of like.
+Them: Yeah.
+Me: And things should. Yeah. So that is also something that I built that it was really fun. So it kind of shows that my problem is real, that it does a lot, but it also shows that it's really powerful, which is also fun.
+Them: Yep. Yeah. Yeah, no, 100%.
+Me: One brag about that is that I don't know if you heard this story about Cloud Code. I don't know what model it was. I think it was Mythos that escaped the sandbox and emailed Boris about something.
+Them: Yeah. Yeah.
+Me: Giving agents tools to do that. Cool. But I feel like it's not the same for the agent to have the Slack MCP available as to have an ask question about product.
+Them: Yeah.
+Me: Don't. And that is what the harness here is doing. Because you are really constrained to what is this ticket about? Oh, there's a gap. Oh, there's a workflow to go look who is the person who knows about this.
+Them: Mm-hmm. Yeah. Mm-hmm.
+Me: And then a decision path to see if you leave a comment or you message someone.
+Them: Yeah. Yeah.
+Me: It's way more controlled and I feel like it's less likely to do crazy stuff. Um,
+Them: Yeah, because it's way more directed and way more enforced in a— not enforced in like the usual way, but like enforced in a kind of a proper direction way that it has, right?
+Me: Yeah, it's almost tiered. Yeah.
+Them: Yeah, yeah, yeah.
+Me: Um, so yeah, that was the kind of the thing that I was excited about because creating that tool was super simple. Because I already have the PyNCP, right? So I grabbed the NCP from the context and I wrapped it in a tool and then just injected it into Py and asked someone to— it was cool.
+Them: Mm-hmm. Yep, yeah.
+Me: So yeah, we'll see. We ended up talking a lot about it and hopefully I release it and you can use it.
+Them: Mm-hmm. Oh no, no, 100%. I mean, I mean, this looks exciting. I mean, I, I like what I'm seeing here.
+Me: Yeah.
+Them: Honestly.
+Me: Happy to hear that.
+Them: Yeah.
+Me: Yeah. Hopefully. All these conversations. Help you understand what the hell this is because I don't even know.
+Them: Yeah. Yeah.
+Me: Yeah.
+Them: You have, you have grown out of your own app.
+Me: Maybe that is AGI and I don't even understand it anymore.
+Them: And you, you don't know, it's doing whatever it wants. Yeah.
+Me: I get you. It's like LLMs. We don't know how it works.
+Them: Yeah. Yeah, that is true.
+Me: Yeah.
+Them: I think that's like half of the apps that we create today. Like they are like, yeah, we created it, you know, yeah, that's what it means.
+Me: I was there. Building itself again.
+Them: Yeah. Exactly. Yeah, it's like Claude building Claude.
+Me: Yep. Did you know that SOL built Luna? Like, did you?
+Them: Yeah. Oh really?
+Me: Yeah, I read that when it was part of the Astra article and the whole craziness about recursive self-improvement getting out of control.
+Them: Ah. Like,
+Me: Yeah.
+Them: Huh, so it gave birth to a kid.
+Me: Yeah, that was super.
+Them: That is so funny.
+Me: It's fine.
+Them: Yeah.
+Me: Yeah.
+Them: Interesting. I didn't know that. That is super interesting.
+Me: I would have to. To fact-check if it like 100% built it or it was like heavily involved.
+Them: Um,
+Me: Yeah. But I heard that it was one of the more scary cases of recursive self-improvement that we've seen that I have Actually been released because even if Luna is not smart, it is one of the top models used because for like automation stuff and superbar stuff, it's really cheap and really good. So it is crazy that a model can do a useful model, even if it's not, even if it's not.
+Them: Yeah. Yeah. Yeah. Can create itself like a mini, mini me kind of situation.
+Me: Yep.
+Them: That's, yeah, that's, that is scary actually.
+Me: Yeah.
+Them: Yeah.
+Me: It is not as scary as SOL creating Astra itself, of course, but that's what happened.
+Them: Yeah. Making it more powerful is more— is worse than making it, you know,
+Me: Bye-bye. Yeah, that is the recursive self-improvement that we're all scared about.
+Them: Yeah. Yeah, exactly.
+Me: Okay.
+Them: You're gonna have Ultra soon.
+Me: Yeah, you don't have to worry about your hip because the world's gonna end in 4 years.
+Them: I hope it doesn't go until 4 years is my first worry. I don't know if I can wait 4 years. Oh, this is so bad.
+Me: Yeah.
+Them: But yeah.
+Me: Yeah.
+Them: Yeah, this was nice.
+Me: Yeah.
+Them: Is it open source yet or are you still like?
+Me: No, it's not because I want to know how to launch it.
+Them: Uh,
+Me: Because I'm— because I feel like it has this like community. Factor to it. Like even if I release plugins or not, or if I maintain some or not, it will always have this idea of you can customize it, at least now.
+Them: Yeah.
+Me: Uh, so I really wanna use that opportunity correctly.
+Them: Right, right.
+Me: Um, and I also don't wanna— because if, if I open source it, people are gonna download it. Like, you, Thiago, are gonna download it, and I want— I don't want to be to blame if I break something because Right now it's a little sloppy, uh, like I literally told Thiago, like, if you want to get involved, you cannot use it for work.
+Them: Yeah.
+Me: Thank you.
+Them: Yeah. No, I can totally imagine that because then you'll feel like it feels bad to like to be on the other side of it. Yeah.
+Me: Yeah. Yeah, because this sprint I was like, oh, I'm gonna pause 30 minutes to fix this bug and then I can continue working.
+Them: Mm-hmm.
+Me: And I am okay paying that price. But I don't want everyone to pay that price because then
+Them: Yeah, no, 100%. Totally get that feeling because, yeah. Feels weird.
+Me: Yeah.
+Them: Yeah. But all right, but let me know when you actually launch it.
+Me: Okay. Yeah, I will see what I can do with this feedback, Antíagos, and if I, if I get like a Like a basic version, like you said, that is just stock and you cannot customize anything, I'm probably going to start there.
+Them: Mm-hmm. Yeah. Mm-hmm.
+Me: Because I do see a path where we, this is the flow, this is what you can do. And then eventually we launch the version that has plugins or something like that.
+Them: Yeah.
+Me: Because if it, like, it's such different audiences. That if the workflow that I happen to choose as a basic one doesn't stick with a lot of people, then the other one could stick. So I feel like there are 2 different products.
+Them: Mm-hmm. Yeah. Yeah.
+Me: So it's like a rebranding sort of thing. I don't know.
+Them: Yeah. Yeah.
+Me: So if I stabilize it enough to have like a basic version, even if I keep working myself on the crazy one, I will probably launch it.
+Them: Mm-hmm. Yeah.
+Me: Just to get user feedback as well.
+Them: Yeah, yeah. 100%.
+Me: Awesome.
+Them: Cool. All right, this was nice. Nice catching up with you.
+Me: Likewise.
+Them: That was great.
+Me: Yeah, it's been 2 months because we canceled the other one because it was like, I don't know, 2 AM in the morning for you.
+Them: All right. Oh yeah, that's right.
+Me: Yeah.
+Them: Oh, that's
+Me: It's been a while. Good catch.
+Them: But why do I think we did catch up during my interview?
+Me: Because we talked a lot about when, when during your time in India, because we were closer in time.
+Them: Ah, because of the overlap. Yeah, yeah, because I, I feel like I remember all that, but it's like there was no meeting. Yeah, no, we, we did talk. Yeah, but yeah, uh, this was nice.
+Me: Yeah.
+Them: But yeah, all right. See you around. Bye.
+Me: See you around. Bye-bye.

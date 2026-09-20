@@ -4,6 +4,7 @@ ID: SDK-07
 Status: ready-for-agent
 Type: task
 Created: 2026-09-09
+Project: [Stations](../../stations/spec.md)
 Spec: [SDK generality](../spec.md)
 
 ## Problem

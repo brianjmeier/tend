@@ -6,6 +6,7 @@ Type: task
 Priority: launch blocker (Brian, 2026-09-13; macOS and Linux are required launch platforms)
 Created: 2026-09-13 as REL-02 on `codex/launch-coordination`; renumbered 2026-09-16 because `main` gave REL-02 to the alpha gate
 Blocked by: [REL-01](01-configure-release-credentials.md) for the installed proof — a signing key, a public channel and a first tagged release
+Project: [Stations](../../stations/spec.md)
 Spec: none (releases has no spec)
 
 ## Outcome

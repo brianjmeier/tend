@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**96 open tickets of 108 ticket files** (recounted 2026-09-16, WC-09 and WC-10 added 2026-09-18: 12 done — EFF-01–03, LD-06, CH-07 and CS-01–07; AG-01 and WC-01 excluded; DK-03/04/06/07/10–12 and WB-02/03 read "built" in their files and await closing). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**117 open tickets of 131 ticket files** (recounted 2026-09-20 from the files: WC-09–11 added 2026-09-18, the eighteen Stations tickets ST-01–18 filed 2026-09-18/19; 12 done — EFF-01–03, LD-06, CH-07 and CS-01–07; AG-01 and WC-01 excluded; DK-03/04/06/07/10–12 and WB-02/03 read "built" in their files and await closing). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -26,6 +26,39 @@ proposals; the [design delivery map](research/2026-09-05-fable-design-audit.md) 
 Use the [local issue conventions](../docs/agents/issue-tracker.md) and
 [triage labels](../docs/agents/triage-labels.md). New ideas become tickets here;
 completed work can be removed once its history is committed, as Brian requested.
+
+## Stations
+
+[The project](stations/spec.md) — everything the Tiago and Nakul calls of
+2026-09-17, the `poc/dynamic-station` proof and Brian's determinism ruling of
+2026-09-18 touched, filed as one project so it is ranked as one. The pitch,
+the stock cut, the extension model, the name, and what a model may do inside
+a station. The spec carries one ranked table of the sixteen tickets below and
+the fifteen adopted tickets (LD-02, LD-04, CA-02, CB-01, CFG-01, CFG-02,
+WC-02, WB-07, SDK-01, SDK-06, SDK-07, HR-01, HR-02, REL-04, WF-03), which stay
+in their own tables here and carry a `Project:` line. The order is a proposal
+for Brian to re-rank.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [ST-01 — The pitch sentence and the five-minute demo](stations/issues/01-pitch-and-demo.md) | task | ready-for-human |
+| [ST-02 — The name: choose it](stations/issues/02-the-name.md) | research | needs-info |
+| [ST-03 — Two launches: stock first, customizable second](stations/issues/03-two-launches.md) | decision | ready-for-human |
+| [ST-04 — Answer a worker where you are: the quick reply](stations/issues/04-quick-reply.md) | task | ready-for-agent |
+| [ST-05 — Two doors on first run / detach](stations/issues/05-two-doors.md) | task | ready-for-agent |
+| [ST-06 — Native contexts are switches in Settings](stations/issues/06-native-switches.md) | task | ready-for-agent |
+| [ST-07 — Install a context from a URL](stations/issues/07-install-from-url.md) | task | needs-triage |
+| [ST-08 — Board authoring is Tend's: boardPlace, boardFlowchart and readDestination leave the examples](stations/issues/08-board-authoring-is-tends.md) | task | ready-for-agent |
+| [ST-09 — Is a drawing better than typing: a benchmark for agent diagrams](stations/issues/09-drawing-benchmark.md) | research | ready-for-agent |
+| [ST-10 — A context that holds no agent](stations/issues/10-no-agent-context.md) | research | ready-for-agent |
+| [ST-11 — defineContext reads in one screen](stations/issues/11-define-context-one-screen.md) | task | ready-for-agent |
+| [ST-12 — The determinism line: an ADR for models in stations](stations/issues/12-determinism-line-adr.md) | decision | ready-for-human |
+| [ST-13 — A context without a view: the default decided face](stations/issues/13-words-only-improver.md) | task | ready-for-agent |
+| [ST-14 — An honest eval set: labels from the ledger and from Brian's presses](stations/issues/14-honest-eval-set.md) | task | ready-for-agent |
+| [ST-15 — Typed verdict tools: one review tool, a verdict the rail checks](stations/issues/15-typed-verdict-tools.md) | task | needs-triage |
+| [ST-16 — A first-party inference endpoint for the daemon](stations/issues/16-inference-endpoint.md) | task | needs-info |
+| [ST-17 — Jev spike: replay the prs ledger's landings through the six hold criteria](stations/issues/17-jev-ledger-spike.md) | research | ready-for-agent |
+| [ST-18 — Rules proposed, not written: the Retrospective opens a PR with a situation, its rule and its fixture](stations/issues/18-rules-proposed-not-written.md) | task | ready-for-agent |
 
 ## Core stability
 

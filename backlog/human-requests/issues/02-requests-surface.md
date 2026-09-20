@@ -5,6 +5,7 @@ Status: ready-for-agent
 Type: task
 Priority: unprioritized
 Blocked by: [HR-01](01-authored-request-reply.md), [CFG-04](../../configuration/issues/04-authored-presentation-facts.md)
+Project: [Stations](../../stations/spec.md)
 Spec: [Human requests](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
 

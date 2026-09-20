@@ -18,6 +18,11 @@ is the ordering. Refresh both together.
   WB-06, WB-07). Added.
 - LD-07's relay half (#186) and most of SDK-05 (#181, #198) had landed without
   their tickets moving. Recorded; LD-07 is now needs-info (below).
+- 2026-09-18: a [Stations](stations/spec.md) project exists — sixteen new
+  tickets (ST-01–16) from the Tiago and Nakul calls, the decided-render PoC and
+  the determinism ruling, plus fifteen adopted ones. It is ranked as one unit
+  and its internal order is Brian's to set; the lanes below do not yet place
+  it.
 - DK-03/04/06/07/10–12 and WB-02/03 say "built — evidence below" in their
   files. They await a closing pass, not work.
 

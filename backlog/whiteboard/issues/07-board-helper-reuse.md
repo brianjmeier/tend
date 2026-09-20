@@ -5,6 +5,7 @@ Status: needs-triage
 Type: task
 Priority: unprioritized
 Blocked by: none (ticket dependencies)
+Project: [Stations](../../stations/spec.md)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
 
@@ -58,3 +59,9 @@ assert the two copies use the same metric as the daemon, or only each other.
 
 Found during the #210 review and simplify passes on 2026-09-15; recorded here
 at Brian's request rather than in session memory.
+
+2026-09-18 — Adopted into the [Stations](../../stations/spec.md) project.
+The call answered the open question (28:55): the helper is not examples-only,
+it is Tend's. Closes into [ST-08](../../stations/issues/08-board-authoring-is-tends.md)
+when that ticket is accepted; once the actions live in core the four
+re-derivations are gone by construction.

@@ -5,6 +5,7 @@ Status: ready-for-agent
 Type: research
 Priority: unprioritized
 Blocked by: none (ticket dependencies)
+Project: [Stations](../../stations/spec.md)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
 
@@ -56,3 +57,12 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+2026-09-18 — From the Tiago call, adopted into the
+[Stations](../../stations/spec.md) project. Tiago traced the delegate action
+three hops to `enqueue` at line 1673 of `lib/worker-delegation.ts` (2,343
+lines), all in `examples/contexts/brian`; the lib is 13,515 lines against the
+SDK's 5,879 (20:57, 21:27, 21:59). Brian: "the SDK is really, really small
+and really low level", which pushes a lot of logic to the user. Finding for
+this ticket: delegate, enqueue and babysit are user code. The ticket should
+decide which become Tend verbs; SDK-01's spawn key and await are the first.

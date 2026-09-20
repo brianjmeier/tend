@@ -1,0 +1,373 @@
+Tiago Luchini (00:00): Gloomy and an overcast. And I'm like, where's my summer? I was promised like a California summer. Like, where are the palm trees? And I get this overcast weather. Like, that's not fun.
+
+Brian Meier (00:18): Yeah. Here the sun has come out. We are really getting into spring, it seems.
+
+Tiago Luchini (00:26): And so you. What is the percentage of overcast days that you guys have in Buenos Aires specifically?
+
+Brian Meier (00:33): Oh, I don't know. The last month or so has been really overcast and rainy, but yeah, and also really cold in general. We got like 3 degrees Celsius last week.
+
+Tiago Luchini (00:53): Wow. Okay.
+
+Brian Meier (00:55): It's super, like in the morning, but it was super cold.
+
+Tiago Luchini (00:58): Yeah.
+
+Brian Meier (01:00): Yeah. Man.
+
+Tiago Luchini (01:01): That's colder than it will ever be in, in here. In the Bay Area. Here in the Bay Area, like a cold day. Which is the reason why people say that California has such a. Such a pleasant weather. Right. Because like it's always. It's never too hot. It's like they're rarely above 2021, so it's usually between 13 and 19, 12 and 19. And then the only annoying part of the weather is like. Or the reason why you end up actually wearing jackets is because it's windy. So like if it's windy at 11 or windy at 13, you're going to feel it. Right. So like you need. You need some. Some coverage. But. But besides that, it's fine. Cool.
+
+Tiago Luchini (01:47): We do have a tent as a birthday gift. That is one of the things that I want to talk about. But before we go, there anything else going on?
+
+Brian Meier (01:57): No. I wanted to vibe check on performance super quickly because I felt like I was a little bit over the place and I couldn't parallel track as I wanted to. So. So I wanted to know if it's like 2.01 issue or we're okay.
+
+Tiago Luchini (02:15): I don't know, like, but any personal performance.
+
+Brian Meier (02:18): Yeah, yeah, yeah. But just for this brand. Not anything bigger than that.
+
+Tiago Luchini (02:24): Did you feel like you're like behind this bridge? Like what triggered this?
+
+Brian Meier (02:27): Yeah. Okay. I feel like there were two things. The first thing was that one is like totally on me and probably was like, it was a decision like. And it could have been. I could have been a little bit more transparent with that decision. And that decision was switching to tend, which was not stable when I first switched, but I did. I made a decision to do that forcing function because I was never going to finish it if I don't use it.
+
+Tiago Luchini (02:56): Yeah.
+
+Brian Meier (02:58): Maybe I should have been more transparent of maybe. Is this the best print to do the switch and that kind of stuff? It's a learning, but I still feel like eventually I would have paid that cost. So that is one thing because I had to stop sometimes because this is a blocking bar, a bug. If things are not working, let me fix it for 30 minutes and then come back to work properly. So those things kind of happened. And the other thing that I feel like is the bigger one is that both the RLS documents and the broader prototypes were already started. Projects that I had to remind, remember, and go get back to.
+
+Brian Meier (03:38): And I was like, trying to get my agent to auto fix the VRs that were already there and it just got too messy and I was like, oh, no, I really need to dig deeper into this. And I just couldn't parallel track both of them because I was going to deliver neither or pure slop if I did that. So, yeah, that was kind of the thing, like getting back to projects that have been parked, especially with code open and code there that you need to rebase. It's hard.
+
+Tiago Luchini (04:19): Thank you for bringing it up because I wouldn't necessarily actually point to any performance. Performance concerns or anything, but because again, I, I trust it was just like a messy sprint for you. But I'm okay that rls, even if RLS slides a little bit because, like, I know that you are. You know, your work hacked so high that like, you want to squeeze it in between today and the weekend. But that's, that's why I even offer, like, maybe reach out to Mikita or even like slow down if it leaks a little bit. Especially because it's also security. Right. Like, so we don't, we don't want to. Something like that. But that was the only thing that actually surfaced for me from a quote unquote performance standpoint. But I didn't really judge that as a, as any problem.
+
+Tiago Luchini (05:10): It's more like the vibe and the pace of things at the end of the day.
+
+Brian Meier (05:15): Okay, okay.
+
+Tiago Luchini (05:16): Yeah, got it. I get it. 10 Was a bit of a. I want to double tap into 10 because, like, did you, did you ever communicate you were going to actually do this migration as well? Or like you just chose it yourself? Right?
+
+Brian Meier (05:34): Yeah, yeah, that was the learning that I comment about. Yeah. I feel like I could maybe visualize a little bit more and be like, do you feel like it's the best spring to pay this cost of switching or not like, that kind of thing?
+
+Tiago Luchini (05:50): Again, you are senior enough and well established enough in the team to take some of these, like, wild swings around. Again, like without any big thing. It's just like if you had Been terribly wrong. Right. And then I didn't know. Or like, we haven't actually had that conversation that could have exploded on your face, like, which was not the case. Like, ended up being just like a productivity thing or a tiny productivity dental. But just so that, you know, in the future, like, for something like this, at least raising your hand, like, we're definitely going to say yes, but then at least you share that. Yes.
+
+Brian Meier (06:24): Yeah, yeah, yeah, I agree. I totally agree. No, but if it would have exploded in my face, like, I would have switched back to B5. But. Because originally, like, at the beginning of the Sprint, I was like, doing both setups at the same time.
+
+Tiago Luchini (06:41): Yeah.
+
+Brian Meier (06:41): And that had two issues. The first issue was that storage on my dev box just couldn't keep up. Because it just couldn't. And the other issue was that, like, mentally, the load of, oh, let's try this small task content. Oh, it's actually not that small. Maybe it's not stable enough. Let's go back to Beehive. Like, the overhead of that was probably more than just dealing with an unstable version of 10. And what I did was like, I was like, I feel like it was last week of the previous Sprint that I was in between both setups. And over the weekend I tried to stabilize it as much as possible. And then in the beginning of the Sprint, I just deleted Beehive to do the forcing function. Yeah.
+
+Brian Meier (07:36): But, yeah, I don't know if it were to have just not worked. It's super easy to just go back to Beehive and just clone all the projects again. But I dealt with it and I don't know if it was worth it or not. Like the RLS leaking into next cycle, for example. But.
+
+Tiago Luchini (07:58): You take a wild swing, which is, again, I would trust you anyway. It's just like those things. Every now and again, it's good to have at least one more thumbs up because you were thinking in terms of exploding from a productivity standpoint. But what if that decision ends up leaking data of users? Then that would actually be bad and just that kind of situation. Right. Like, because it has happened to me before where, like, guys, I trust you. I would have said yes. Just get my yes. Right? Because, like, now, now it's on you, 100% on you.
+
+Brian Meier (08:36): And.
+
+Tiago Luchini (08:36): And again, nothing bad happened.
+
+Brian Meier (08:39): But I get it. I get it. I. I get what you're saying. But I feel like, yeah, in the general sense, that makes a lot of sense. I feel like we are not at that risk because Stan is just like a wrapper on my already existing buy setup. Like it doesn't do any. Anything different on that, on that regard. So, yeah, like if we were to have that level of my agent gets crazy and leaks data thing, that could happen also. But it's not at that level of hardness, so it doesn't matter.
+
+Tiago Luchini (09:14): So is that a good point for you to start with your pitch, your attention?
+
+Brian Meier (09:19): Yeah, I wanted to get something ready and it's still building because it's taking too long and it got into an error agent here. I'm going to show it and eventually it's probably going to restart itself because it finally fixed the build and started again. So that's why you see outdated here all over the place.
+
+Tiago Luchini (09:50): Does it zoom in? If you control. There you go. So that is running as a separate app altogether. Yeah, like it's an Electrum app.
+
+Brian Meier (10:01): I guess it's a towery app, but yeah. So let me see how I can structure it. Because one of the reasons why I wanted to bring this up to you, the main one is that you showed interest, of course. But the other one is that I feel like this is a really hard product to communicate. So I want to basically. Try to pitch it and get some practice and get some reps on how I explain it and get your take on how I can explain it better. Because, yeah, it is kind of hard now it says reconnecting. Maybe this is already getting to the point where it's going to do that. Expected mid redeploy. Okay, yeah, this is going to reset in a second. Let's go to the code.
+
+Brian Meier (10:58): Let's go to the code and to the repo and see if that helps me tell the story.
+
+Tiago Luchini (11:10): So.
+
+Brian Meier (11:15): The main thing that says here is that tend is a UI for the word foxy write. I don't think that that is already that true. I don't think that I should start with that. But I started from this idea and then it kind of exploded a little bit. Because what I want to show you, and this is the reason why I wanted to start with the code, is that there are apps because there's a mobile version of stuff, but let's just limit to the desktop version. No, this is going to be on packages and this is the important bit. There's a library and I was tempted to just ditch the UI and ship this as a project.
+
+Brian Meier (12:16): And this is maybe a way to go because the idea is that I talked about this before with you, that this started like you put agents in boxes and the boxes are like a mini harness for the Agent and the boxes, tools to the agent and you can move agents around the boxes, that kind of stuff. That box is called context in the app. And the idea is that you have a library that lets you define a context and everything that is inside this library should never change. And this is like the bare minimum. Like you can define a context and that means where do you run it? Like let's go to define context. If I can find it here.
+
+Tiago Luchini (13:11): And define context you mean.
+
+Brian Meier (13:16): Ah, context.
+
+Tiago Luchini (13:18): Yeah, good catch.
+
+Brian Meier (13:21): It's not there. Why is it not there? There's clearly like a function that does defined context.
+
+Tiago Luchini (13:32): Maybe it has different caps. Different.
+
+Brian Meier (13:37): It is there. I don't know why it was not picking it up.
+
+Tiago Luchini (13:39): Cool. Okay.
+
+Brian Meier (13:43): Okay. The code is already too messy to read. Now I'm noticing oh so many ifs. Two AI to AI. Maybe let's go to the example.
+
+Tiago Luchini (13:59): If it has an interface might be a little bit easier. Let's go to.
+
+Brian Meier (14:04): Let's just go to the workspace to the workers that I'm saying because here I have my setup. This will be eventually like removed. But I am going to have examples in the repo like just to show people how this is set up. And they can probably keep it or leave it if they want to. But if I go here to the call of define context you can see that you get an ID of the context, you get a title, you get an icon from the library that we propose. This is totally optional.
+
+Tiago Luchini (14:41): And then you have a DSL kind of thing. Yeah, that's basically your DSL.
+
+Brian Meier (14:50): Yeah, basically this is the DSL and the idea is that you get 10 here and you can put stuff into the agents. So every 30 seconds this is going to run and this is for the workers context and it's going to check the sessions and it's going to check if they have a goal and that stuff and it's going to keep them moving. For example, the only thing that this does in reality is make sure they are connected and then run any monitors that they may have. Because workers can have monitors. So they. The idea is that the agent doesn't control any loops. It just runs here on the loop and then arrival is a hook that when a session gets inside the worker's context, like what happens to that session? It happens.
+
+Tiago Luchini (15:44): So the session itself is actually managed by 10, right?
+
+Brian Meier (15:47): The session itself is managed by 10. Yeah, it's a by session, but yes. And then there's actions, the fun part, there are some board actions that are shared that we can move there later. And the Whole idea of whiteboarding with the agent is there. And then you can do things like done, say that your work is done, post merged and know where it needs to be naming your PR and where it wants. Like this is a prompt for the agent, like a description, sorry, a description for the. For the tool. And this is a tool that the agent can run, like a PI tool. And what it does is that it calls this function Publish. This function will literally have a pop up on the UI to tell you.
+
+Tiago Luchini (16:38): Your workflow injecting tend itself back as a tool into the agent that's running that session. That's what it's doing under the hood.
+
+Brian Meier (16:50): Yes, not tend itself, but just this wrapper, Just this done function.
+
+Tiago Luchini (16:56): The publish function is going to be 10, right?
+
+Brian Meier (17:00): No, the published function is going to be like when this done function runs, it's going to run.
+
+Tiago Luchini (17:13): Something on 10 side.
+
+Brian Meier (17:16): On 10 side, yeah. And that changes the UI. That's what I mean. In this particular case, when you click Babysit, there's actually collaboration between the different contexts. What Babysit does is it moves. It actually offers the user a choice. It can either trigger on the PR's context that I also have. This is all user configuration. That's what's really important and also really complicated to convey because this is on the user side. This is not part of the app anymore. If you babysit, that is a name that I chose and you change, it tells the other context that I happen to have to babysit pr. And if that PR fails CI or whatever, it will check it.
+
+Brian Meier (18:11): And the option that it gives you on the UI is to, instead of opening a new session to do that, it can compact your session where you work there and move it to be the same session that does that.
+
+Tiago Luchini (18:28): And the way that you are doing.
+
+Brian Meier (18:30): That is Babysitter of it's really convoluted code because I didn't write this. Of course.
+
+Tiago Luchini (18:39): Yeah. Okay,.
+
+Brian Meier (18:43): But here are PRs.
+
+Tiago Luchini (18:45): What would be the best way to describe what you're doing here? Right, because like the bottom line, that's actually what. What we're trying to do as well. Right. Because you are describing a workflow for managing your PI sessions at the end of the day.
+
+Brian Meier (19:07): Yes, it's a little bit more than that because you have a ui, but. Yes,.
+
+Tiago Luchini (19:14): Well, but the UI is a projection of that. Right. Because you can use the UI as a way to manage.
+
+Brian Meier (19:25): Yeah. One of the principles there is that anything that the UI can do, an agent could do. Like there's no set like I have, like that on my agents. And somewhere like one of the principles that I want to treasure or to honor is that if the UI can do something that changes, that uses the tendency that's the same tendency K that the agent could use wrapped in this tool.
+
+Tiago Luchini (19:56): So basically those actions that you are exposing as tools to, so you expose those actions plus the 10 SDK proper.
+
+Brian Meier (20:05): No, no, no. Only those actions.
+
+Tiago Luchini (20:08): Only those actions.
+
+Brian Meier (20:09): Only those actions. But the idea is that the primitives are the same because all of these are like for example, a folder is not a concept of 10, it's just like a concept of this worker. So here there's no primitive.
+
+Tiago Luchini (20:28): Okay.
+
+Brian Meier (20:29): When you have a folder or it's a concept of the workers context that you can folder them together. But if you do moving an agent to another session, like we did for the delegate, that is spawning a worker or babysit, that is a concept of 10. Because a worker, like as a unit of an agent running somewhere, it's a, it's a concept of 10, but you're.
+
+Tiago Luchini (20:57): Still convenient delegates or like, you know when, when you actually send it to 10, you're just exposing the way that 10 would do this, which is a workflows dot delegation delegating, I guess. Right. I don't know what this works. Controller in queue? I think so. No, that's still part of you. That's still part of your code. Yeah, that's your code as a user.
+
+Brian Meier (21:27): Right.
+
+Tiago Luchini (21:27): Like check the enqueue. There was enqueue method in that same call point, like that delegate action. If you go back to the delegate action that called this. There you go, that one, the NQ on that worker controller. I'm assuming that worker controller. Where did that come from?
+
+Brian Meier (21:56): Still here.
+
+Tiago Luchini (21:57): It's still on your code.
+
+Brian Meier (21:59): Worker delegation. Okay. Yeah, that is kind of one of the challenges. There's a lot on the user side, like a lot of logic because the SDK is really, really small and really low level,.
+
+Tiago Luchini (22:22): Which kind of adds a lot more. And that's kind of the challenge. Right. But not that it's good or bad, but it is a design issue because you are establishing a workflow, an interaction point and an activation system. Because you also have the DSL for when things are activated and triggered back and that kind of stuff and everything actually works.
+
+Brian Meier (22:48): That is totally on a user configuration. Right?
+
+Tiago Luchini (22:53): Yeah, but that's actually the place where people would sit, the user would sit and design these things. Right. One, one question that I have is like how much? For instance, if you bring your own PI, how does that work with Your own PI setup, or how does that replace your own PI setup?
+
+Brian Meier (23:20): There's two things there. There's a ticket that I don't know if I merged, but I can totally do that. Generalizes the widget interface that PI has. Like to show any extensions that are visible on PI on the chat interface, front end. So that would be compatible, ideally. But if you assume that's not there, the chat will just work. It will just not show, like, you cannot use extensions, but the chat will just work. Forking works. And the tools that you already have in your setup, like, I don't touch them, I just inject the new ones. And I also inject some 10 specific skills for, like, so it adds on.
+
+Tiago Luchini (24:18): Instead of adds on top instead of replace. So, like, it's. Which is. Again, my question was more like, in terms, if we're selling this to someone who's already on PI. Because for someone who's not on PI, it doesn't matter. Whatever. Right? But if you're already on PI, you're like, no. Does it. Do I have to use this and not use my PI setup, or do they.
+
+Brian Meier (24:37): No, you can. There's going to be some overlap with this particular setup. Because if you want to use, for example, workers here replaces sub agents. Because, for example, this worker is a sub worker of this one bigger one. Right. So I delegate.
+
+Tiago Luchini (24:56): Okay.
+
+Brian Meier (24:57): Yeah. So in my PI setup, I have, like, a configuration that detects if this session is running on 10 or not. And my worker, because this calls PI however I want it. However I want, like, somewhere here, it's going to be calling PI.
+
+Tiago Luchini (25:17): Because I think that ultimately that's also kind of like where you want to sit when you explain this, which is like, no. Which part of what you're doing cannot be done on PI alone. And PI in extensions. Right?
+
+Brian Meier (25:31): That is a good point.
+
+Tiago Luchini (25:33): Because so far. And like, this is not me pushing back on here so far, I'm like, okay, activation of routines with a dsl, that's kind of fun. But there are extensions that do something similar, right?
+
+Brian Meier (25:44): Yeah. Like, from. From this point, I feel like everything that I show you so far, you can do. You can totally do on five. Yeah, 100%.
+
+Tiago Luchini (25:53): Maybe, like, when you get to the. To the whiteboarding thing, like, that's definitely better. That's definitely.
+
+Brian Meier (25:59): Yeah, I feel like the value is. Is there on the ui. Like, the whiteboarding is interesting. I feel like it's still not polished enough from maybe like a prompting standpoint and how easy it is for agents to understand and see this and do this properly. I've iterated the prompt a ton and I'm still not satisfied about how they do diagrams. So if it's just not useful and it's not better than typing, I don't think it works. I feel like it works really well for explaining things. Like, for example, I wanted to know if we were on the same page with my agent about what we were doing in RLS document architecture. And the idea was really clear. Like, I don't want.
+
+Brian Meier (26:58): I want like a single module that has a single scene towards the world where you want to do something about a document. But there's also a difference between where you store the files and what hits the db. So I wanted to know if we were getting that and it seems like we are because it drew this like the registry, which was my question.
+
+Tiago Luchini (27:24): Like, no. How much of it was like the agent drawing, like a new drawing?
+
+Brian Meier (27:28): This is 100% the agent.
+
+Tiago Luchini (27:30): 100% The agent. Okay.
+
+Brian Meier (27:31): This is 100%.
+
+Tiago Luchini (27:32): And then it's 100% of the agent running within 10. Within your. Your a workflow that does expose the whiteboarding as a. As a tool back into the agent.
+
+Brian Meier (27:47): Yeah, the white. The board itself. And like the chat interface is not user configuration, because that's what I want to bring value. Like, you could turn it off maybe. Like, that's easy. Like if a user wouldn't want it. Like, it's easy to put it behind configuration. But the board is not something you can customize. I don't want to put all this logic on the user side. I do feel like there's.
+
+Tiago Luchini (28:16): But you still have to expose it as an action or a series of actions back into.
+
+Brian Meier (28:23): But not on the. But here. When I said action boards was board whiteboard, you see action board. And if we see here where.
+
+Tiago Luchini (28:38): And you inject all. All the board actions and you unfurl, then. Okay, you're unfolding. Okay.
+
+Brian Meier (28:44): Yeah, but I want to know if that is in my side or in the other side.
+
+Tiago Luchini (28:47): Oh, yeah, it should be.
+
+Brian Meier (28:50): This is probably in my side. And it could be moved.
+
+Tiago Luchini (28:53): Yeah, this one should be moved.
+
+Brian Meier (28:55): This one should be moved. Yeah, 100%. This one should be moved. But then board. What is board? Oh, it gets it here. 10. Read destination. What is that? Read destination is here. Yeah, this one should definitely be moved.
+
+Tiago Luchini (29:15): Yeah, yeah, that makes sense. More than where it sits. It's also like a. For from. Again, from like what you're proposing. It really depends a lot on how much. How do you have to get married to all these other things? To get to where you want to. Right. If you only want one thing, I think one of the beauties of PI and then either there is that extreme and other extremes, but one of the beauties of PI is like, well, it doesn't do much and then you do whatever you want by adding all these components on top. Right.
+
+Brian Meier (29:54): That is kind of. Yeah.
+
+Tiago Luchini (29:55): What was this again?
+
+Brian Meier (29:57): That is kind of the idea. Like my, my idea is that this and potentially less complicated contexts come into you. Like when you get onboarded to tend. What I envision is you get an agent like super simple one and you get your, your. You get a couple of questions. It could also be like a cli.
+
+Tiago Luchini (30:21): Maybe in terms of like that. That experience. Right. Like, you know, let's assume like we're onboarding. Onboarding someone of course, like I'm that person is not going to bother like learning your DSL and building a setup like so they would actually be presented with something very simple. Right. So what is in that setup that actually hook them into continue exploring further and then really saying that oh yeah, this is different. This is actually really, really something special.
+
+Brian Meier (30:52): So I'm going to answer the first part because I don't have an answer to the second. I feel like I have an answer to the second one. But it's sort of detached from the first part because on the onboarding part I feel like there could be two users and I. And I want to. And I want to suit them both. The first user is the kind of like set it up as it is and use it like as it comes out of the box and then it's done. And that was one idea that I had that is not implemented right now. But you know this idea of when we had. What was this for? Was it React? Yeah, was Create React app. You had this idea of detachment.
+
+Brian Meier (31:38): Like you could get the library outside of the library proper and into your source code and then you can change it. You can mess with bubble and stuff. Maybe that's one way to set it up. Like we agree on a couple of basic contexts that are somewhat generic. I feel like these ones are too particular for my works workflow.
+
+Tiago Luchini (32:04): Yeah.
+
+Brian Meier (32:05): And that is turned basic. And then if you want to get further, you can detach and then you get the context exposed and you can do your thing. Now this is clutter testing the update that I just did.
+
+Tiago Luchini (32:22): Ah, okay. You change your pointer like now that's. That's fun.
+
+Brian Meier (32:28): I have two pointers now.
+
+Tiago Luchini (32:30): Yeah.
+
+Brian Meier (32:32): So.
+
+Tiago Luchini (32:34): Set up would be important. Right. Because like, you know, that's the one that says like that's why I installed this. And that's going to help answer that question and try to understand what that would look like is kind of the trick part because you already recognize the distinct users there, right?
+
+Brian Meier (32:52): Yeah, but I feel like. Let me go to my attempt at the second. Answering the second question of what is special about 10? I feel like what's special about 10 is that the UI, sorry that the agents communicate with you in more ways than just a chat interface. I feel like that's the point where I want to get to. I feel like that's where the value is.
+
+Tiago Luchini (33:18): Ah, okay. More than just a chat interface because.
+
+Brian Meier (33:23): When an agent needs something from me, like I can get a notification right now I just get like this red one here is not really good UI at this point, but this red one means that these ones need me, like they are waiting for something and I could get a notification right away. I even thought about getting like a small pop up here, like a mini chat interface. If someone has a question and then I answer right away and then I come back to what I'm supposed to doing like that kind of thing. There's also like for reviews, I have this whole thing that is literally the review dashboard that we have there. Like These are the PRs that are on my end and I can filter.
+
+Brian Meier (34:09): Like if I do me, I would do my PRs, sorry, filter me and it would be my author and these are my PRs. Well, Claude wants to test something else, but those were my PRs.
+
+Tiago Luchini (34:26): When you call it a PR here, that means that whatever container you have on the UI is not only the session, could be something else that tinge is exposing.
+
+Brian Meier (34:35): Exactly. I even have a backlog, one that gets tickets from Linear and I read them and I can put an agent from the ticket directly there and that it collaborates with the workers want to create the worker and actually do the work. But the agent on the backlog itself does something different. It specs the ticket. So there's an agent running on the backlog context that its sole purpose is to ask you questions about the ticket to get it specced out. And then when it's ready it sends it out to a worker.
+
+Tiago Luchini (35:13): But then this takes it even one step higher. Higher because like this is just not only to tend or to manage your sessions. Right. Like it could be made to manage whatever because like you're providing the UI semantics for anything that can be managed.
+
+Brian Meier (35:37): Yeah, that's true. That is true.
+
+Tiago Luchini (35:41): Right.
+
+Brian Meier (35:42): I. I feel like that is, that is Possibly true. I don't, I don't feel like I have right now. Like, I feel like I have. I'm. I'm too. Centered on, on this.
+
+Tiago Luchini (35:59): But let's, let's take it as an example, right? Like no would, would tend work. Like for instance, let's say that we have a, a Shopify page and then every single order that comes into the Shopify page needs to be fulfilled. And then here you would actually have a list of like item orders to be fulfilled.
+
+Brian Meier (36:18): Yeah, like, you mean like agent connects to Shopify and then it's sorry, 10 times and you spawn an agent.
+
+Tiago Luchini (36:28): Well that I don't want to spawn an agent for something. Like maybe I want. Like it's like some of those, like I want an agent to fulfill. Fill the order. Right. Some might want to actually do by like the very, the very UI for the workflow of I have to work on freaking fulfilling orders.
+
+Brian Meier (36:45): Yeah, totally. You can do that because the front end is totally on the user side kind of whatever is inside the contexts. The UI for that is user configuration.
+
+Tiago Luchini (36:57): Because that's what you're calling workflows. It is that it even involves that the UI definition as well.
+
+Brian Meier (37:05): Yes. What I'm calling workflows is the collaboration between contexts. I feel like the contexts are the nodes of a workflow of a bigger workflow. The thing that you were saying the other day about loop engineering being actually already there. We are just now automating the thing. That's what I'm calling workflow here. It's not like a mini workflow that you do to just do one task, your daily workflow. That's what I, what I, what I want to get to. Because you can also have like more specific context if you wanted to. Because you have a tool to create context. Everything is, is a tool. But the idea is that you can have a workflow for whatever. Like you can visualize whatever work for you you have already in your, in your, your life.
+
+Tiago Luchini (38:01): So your workflow like but, but, but still you would have like a multiple workflows in your life. Right? Like so there.
+
+Brian Meier (38:09): Yeah,.
+
+Tiago Luchini (38:11): It is still like a flow of work. Like that's what you mean. Like it's shit that needs to be done jobs. And then what is the relationship between the, the, the. The. The workflow and the context in that case again, say it again.
+
+Brian Meier (38:28): I feel like the contexts are the nodes of the workflow.
+
+Tiago Luchini (38:33): The nodes of the workflow.
+
+Brian Meier (38:35): Yeah.
+
+Tiago Luchini (38:37): That's interesting that you call workflow that you call context. One of my challenges, I don't love the name.
+
+Brian Meier (38:44): I don't love the name.
+
+Tiago Luchini (38:45): Okay. I don't like it either because like, no, context is such a powerful word nowadays in AI. Like so, like it immediately puts you elsewhere, right?
+
+Brian Meier (38:53): Oh, that's true. I didn't even make that the relationship. The reason I call it context for agents and it's totally digested to the other definition is that the agent is doing this work right now, but it could also be moved to do this other work later. And the original version of that was simply, I do this work. The same agent, the reviews.
+
+Tiago Luchini (39:20): It's a working unit, it's an action, it's a verb. It's something that is happening as part of your workflow.
+
+Brian Meier (39:26): No, but the thing around it is what I'm calling context for building the agent has a set of tools and for reviewing, it has another set of tools.
+
+Tiago Luchini (39:40): Reviewing has another set of tools. Okay, that's what I said.
+
+Brian Meier (39:43): A mini harness at the beginning as well.
+
+Tiago Luchini (39:48): Because for example, context, it's, it's okay. Okay. It's what I've been calling a profile, like an agent profile for that specific work unit at the end of the day.
+
+Brian Meier (40:02): Okay, good work.
+
+Tiago Luchini (40:03): Okay.
+
+Brian Meier (40:04): I also don't love it, but could work.
+
+Tiago Luchini (40:07): Okay.
+
+Brian Meier (40:07): Because for example, let me emphasize the difference here. It's not that you just change tools or skills, you change how the agent is called. Because if you, you have a session, right? And you're working on that session and that session has monitors and stuff and that's the workers context and you're actively like on the loop because we're doing something.
+
+Tiago Luchini (40:31): Yeah.
+
+Brian Meier (40:32): You open a pr, you can move that session as it is. And now that session is going to be pinged when CI fails because the code around it on the PR's context does that logic. So that is beyond just a tool because it's the very nature of when you fire the session,.
+
+Tiago Luchini (40:58): But it's also stuff that you will be controlling as part of the DSL.
+
+Brian Meier (41:06): Yeah, yeah. That's 100% part of the DSL.
+
+Tiago Luchini (41:08): Okay.
+
+Brian Meier (41:09): But what I'm trying to get here is why I call it context. I call it context because it is a little bit more than I feel like mini harness is the best definition that I can come for. It's a little bit more than just a workflow.
+
+Tiago Luchini (41:26): But what you described is just like no trigger, Right? It's whatever is going to trigger, like you're waking the session or resuming the session because there is a trigger that was actually triggered by another agent from another worker. Right. Is it more because when you call it context, it sounds like a lot more. But you described it as a trigger.
+
+Brian Meier (41:50): It could be more because the trigger is whatever code you put there. Right. It could be more.
+
+Tiago Luchini (41:58): More as like. And carries more information. That's what I mean. But it's still. It's still like the verb of what's happening is because something's being awakened or triggered.
+
+Brian Meier (42:08): No, because of what you said before. Right. You can have something that doesn't even call an agent. You can have a context. Yeah. I don't know.
+
+Tiago Luchini (42:17): For notifications, a trigger for any May. It's a trigger for his lack. Like.
+
+Brian Meier (42:22): Yeah, but it's not. It's not only the trigger. I have to think about this.
+
+Tiago Luchini (42:26): So one thing because, like, let me think about it because like, this is definitely trying to do a lot and navigating, like I want this to work, but like navigating. Explaining the value prop and then where it fits is a bit of a challenge. Exactly. Because it does a lot.
+
+Brian Meier (42:46): Yeah.
+
+Tiago Luchini (42:47): I need to think in terms of like the workflow definition a little bit.
+
+Brian Meier (42:51): I want to go back to because I feel like the biggest value prop and then maybe the workflow definition that we're trying to get and this, this context definition, even that is a little bit. Yeah, abstract. Maybe we can build it or maybe we'll rebuild it by this idea that the value prop that I feel like is the most distinct distinctive is you can communicate with agents with more than just text. And let me give you more examples on that super quickly because we are on time. The board is one example. You can also tell the agent to show you a file. Like there's a file. There's a freaking file explorer here. And you can, you can tell your agent to point to I'm missing this secret or whatever.
+
+Brian Meier (43:47): And if you do this, you get this to the agent, like literally. Then if the agent wants to sign in to G Cloud, for example. Yeah, I have a tool that the agent can call that automatically. Like asks me with a UI that I could do that. Do you want to sign into the GCloud? I say, and the reason is this, like it has to put in a reason that that is nothing special. And if I say, okay, I will allow it, it will open my browser for me to sign in. And then I paste the code because this runs on the dev box. Right. I paste the code that I get and it goes straight into the terminal without the agent knowing the code.
+
+Tiago Luchini (44:40): But you say this set of value and I think this is not a bad thing. About that description itself could be self contained and be just it. But you do a lot more, right? Because that could be a simple MCP server, like with a ui, right? Like, and then you wouldn't need to actually comply with everything else. It would be just like this generic like commenting UI exposure. It would be something else, right? Like that would be just like, yeah, run this app and like, and then attach your agents to it like through an MCP server. And now your agents will do it. Like you tell your agent, like, yeah, show me this file.
+
+Tiago Luchini (45:23): And they're like, oh yeah, show this file is going to open this thing and it will show the file. Right, Right. But you see what I mean? Like, it's a. It would be much simpler and it is not a critique. I think like you have done a lot more and how to.
+
+Brian Meier (45:35): No, yeah, but I'm totally aware that that's the, like the rough edge is that it's not clear what it's meant to solve because it solves a lot of things.
+
+Tiago Luchini (45:46): Let me, let me, let me sit on it. Because like now I saw a lot more, I wanted more, but I want to. Let me sit a little bit on it.
+
+Brian Meier (45:53): You want it like, do you want access to the code and access to try it out?
+
+Tiago Luchini (45:57): Can I?
+
+Brian Meier (45:58): Yeah, you can. As long as you don't use it for work.
+
+Tiago Luchini (46:01): Yeah, go ahead. Like add me to the repo. Let me know.
+
+Brian Meier (46:04): Okay, Because I. Yeah, sorry, you gotta jump.
+
+Tiago Luchini (46:09): But yeah, let me know like what, what your constraints are. But like I really want to try. Talk to you later. Okay, everyone, cheers.
