@@ -100,8 +100,9 @@ export function AskAnswer({
 		/* pi's freeform sentinel is never a choice of its own: a select that
 		   carries it also takes words, and the words are the desk's (ledger
 		   269) — the ⋯ stands for them here. */
-		const options = (ask.options ?? []).filter((option) => !isFreeformOption(option));
-		const takesWords = options.length < (ask.options ?? []).length;
+		const given = ask.options ?? [];
+		const options = given.filter((option) => !isFreeformOption(option));
+		const takesWords = options.length < given.length;
 		const shown = options.length > OPTIONS_AT_MOST ? options.slice(0, OPTIONS_AT_MOST - 1) : options;
 		return (
 			<>

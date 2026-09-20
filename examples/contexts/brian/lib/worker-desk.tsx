@@ -48,27 +48,20 @@ import {
   Chip,
   EmptyState,
   FOCUS_RING,
-  EMPTY_REGION_LAYOUT,
   FileEditor,
   Icon,
   IconButton,
   Menu,
   PageHeader,
-  Palette,
   Press,
   RegionRow,
   StateDot,
   StateWord,
   cx,
-  memoryDraftStore,
-  readScreen,
   refusalOf,
-  restoreRegion,
   sessionOfKey,
-  tuckRegion,
   useDismiss,
   useScreen,
-  webStorageDraftStore,
   type DeskProps,
   type ConversationToolBodyProps,
   type DeskRegion,
@@ -79,48 +72,31 @@ import {
   type FileEditorResource,
   type FileEditorStatus,
   type FileEditorShare,
-  type FileEditorTransport,
   type MenuItem,
-  type RegionLayout,
 } from "tend/kit"
 
+import { opt } from "./decode"
+import { decodeReadAnswer } from "./desk-answers"
+import { fileBlockOf, provenanceWords, type DeskAttachment } from "./desk-attachment"
 import { DeskCueContext, DeskCueToolBody } from "./desk-cue-renderer"
+import { FileDoor } from "./desk-file-door"
+import { FileTree, useListings } from "./desk-file-tree"
+import { cueResource, draftStoreFor, randomId, resourceKey, sameResource, transportFor, type HistoricalReads } from "./desk-transport"
 
-import {
-  TEND_FILE_HEADER,
-  rangeWords,
-  type FilesCompleteAnswer,
-  type FilesCompleteItem,
-  type FilesListAnswer,
-  type FilesListEntry,
-  type FilesReadAnswer,
-  type FilesSaveAnswer,
-  type DeskFiles,
-  type DeskLsp,
-  type DeskPosition,
-  type DeskRange,
-  type DeskReveal,
-  type FileCueReceipt,
-  type DeskRoot,
-} from "./desk-types"
+import { baseName, rangeWords, type DeskFiles, type DeskRange, type DeskReveal, type FileCueReceipt } from "./desk-types"
 
-import {
-  openInArrangement,
-  restoreArrangement,
-  settleFile,
-  settleLayout,
-  writeArrangement,
-  type DeskArrangement,
-  type DeskCapacity,
-} from "./desk-arrangement"
+import { settleFile, type DeskArrangement, type DeskCapacity } from "./desk-arrangement"
+import { useDeskStanding, type Standing } from "./desk-standing"
 
 import { ROW_WORD, sessionLife } from "./worker-life"
+
+export { decodeCompleteAnswer, decodeListAnswer, decodeReadAnswer, decodeSaveAnswer } from "./desk-answers"
+export { fileBlockOf, type DeskAttachment } from "./desk-attachment"
 
 /** The desk is region-agnostic: whatever the owner draws, its sessions and
  *  dispatch are the kit's own shapes. */
 type Props = DeskProps<unknown, unknown>
 export type DeskSession = Props["sessions"][number]
-type Dispatch = Props["dispatch"]
 
 /** What the shared desk asks of its owner beside the kit's Desk props. */
 export type WorkerDeskProps = Props & {
@@ -178,202 +154,28 @@ export { cueChip } from "./desk-types"
 
 /* ————— small words ————— */
 
-const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
-const shortRevision = (revision: string): string => revision.slice(0, 7)
-/** Length-preserving ASCII fold for the filter. */
-const fold = (text: string): string => text.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
 export const titleOf = (session: DeskSession): string => (session.displayName.length > 0 ? session.displayName : session.id)
-/* The kit keeps its own `sameResource` inside file-editor-model, off the
-   served catalogue; the three-field compare is restated here once. */
-const sameResource = (a: FileEditorResource, b: FileEditorResource): boolean => a.machine === b.machine && a.root === b.root && a.path === b.path
-/* One string for one file, for the set of what would not read (DK-12). NUL
-   cannot appear in any of the three, so no two files share a key. */
-const resourceKey = (of: { readonly machine: string; readonly root: string; readonly path: string }): string =>
-  `${of.machine}\u0000${of.root}\u0000${of.path}`
-/** The LSP word's tooltip: the draw's reason when off, one sentence when on. */
-export const lspTitle = (lsp: DeskLsp): string => (lsp.kind === "on" ? "Completion is served by the context's language server" : lsp.reason)
 
-/** The two regions an iPad can hold honestly are never the file AND the
- *  board (DK-06, decided by Brian): a diagram discussion there is board+chat
- *  or file+chat. They are alternates — standing one puts the other on the
- *  rail, one tap away — and this is the whole of that rule. Three narrower
- *  regions is the failure DK-01 exists to kill; portrait, where only one
- *  region stands over the conversation, is the same rule read down the
- *  column. */
-const ALTERNATE: Readonly<Record<string, string>> = { files: "board", board: "files" }
-/** And the arithmetic behind that decision, spelled on its own so a region
- *  the doors do not open yet cannot make a third one appear in silence. */
-const TABLET_PEERS = 2
+const isNotOnDisk = (message: string | undefined): boolean => /ENOENT|no such file/i.test(message ?? "")
+/** Whether an event's target stands inside what the selector names — the
+ *  dismissal question every menu on the desk asks. */
+const isInside = (selector: string) => (target: EventTarget | null): boolean => target instanceof Element && target.closest(selector) !== null
+const insideFileMenu = isInside("[data-desk-file-menu], [data-desk-file-menu-trigger]")
+const insideDoors = isInside("[data-desk-doors]")
 
-/* ————— what the actions answer, checked before it is believed ————— */
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
-const isPosition = (value: unknown): value is DeskPosition =>
-  isRecord(value) && Number.isSafeInteger(value.line) && Number.isSafeInteger(value.column)
-const refuse = (action: string, why: string): never => {
-  throw new Error(`The ${action} answer ${why}`)
+/** The board's glyph, by where the board stands: lit in the row, a dot on
+ *  the rail, plain when the desk has none — and absent outright where the
+ *  shell lent no whiteboard to place. */
+const BOARD_DOOR: Readonly<Record<Standing | "unavailable", { readonly state: "unavailable" | "absent" | "tucked" | "open"; readonly label: string; readonly row: string }>> = {
+  unavailable: { state: "unavailable", label: "No whiteboard here: the shell lent this desk none", row: "Board" },
+  closed: { state: "absent", label: "Open the board · B", row: "Board" },
+  tucked: { state: "tucked", label: "Bring the board back · B", row: "Board (on the rail)" },
+  standing: { state: "open", label: "Tuck the board · B", row: "Board" },
 }
 
-export function decodeListAnswer(value: unknown, root: string, path: string): FilesListAnswer {
-  if (!isRecord(value) || !Array.isArray(value.entries)) refuse("filesList", "has no entries")
-  const answer = value as Record<string, unknown> & { entries: unknown[] }
-  if (answer.root !== root || answer.path !== path) refuse("filesList", `names ${String(answer.root)}/${String(answer.path)}, not ${root}/${path}`)
-  const entries = answer.entries.map((entry): FilesListEntry => {
-    if (!isRecord(entry) || typeof entry.name !== "string" || entry.name.length === 0 || entry.name.includes("/")) refuse("filesList", "holds an entry without a plain name")
-    const named = entry as Record<string, unknown> & { name: string }
-    const kind = named.kind === "file" || named.kind === "directory" || named.kind === "link" ? named.kind : "other"
-    return { name: named.name, kind, ...(Number.isSafeInteger(named.bytes) ? { bytes: named.bytes as number } : {}) }
-  })
-  return { root, path, entries, truncated: answer.truncated === true, limit: Number.isSafeInteger(answer.limit) ? (answer.limit as number) : entries.length }
-}
-
-const savedFileOf = (value: unknown, action: string): FilesReadAnswer => {
-  if (!isRecord(value) || typeof value.revision !== "string" || value.revision.length === 0 || typeof value.text !== "string") refuse(action, "has no revision and text")
-  const file = value as Record<string, unknown> & { revision: string; text: string }
-  return { revision: file.revision, text: file.text }
-}
-
-export const decodeReadAnswer = (value: unknown): FilesReadAnswer => savedFileOf(value, "filesRead")
-
-export function decodeSaveAnswer(value: unknown): FilesSaveAnswer {
-  if (isRecord(value) && value.kind === "saved" && typeof value.revision === "string" && value.revision.length > 0) return { kind: "saved", revision: value.revision }
-  if (isRecord(value) && value.kind === "conflict") return { kind: "conflict", saved: savedFileOf(value.saved, "filesSave") }
-  return refuse("filesSave", "is neither saved nor conflict")
-}
-
-export function decodeCompleteAnswer(value: unknown): FilesCompleteAnswer {
-  if (!isRecord(value) || !Number.isSafeInteger(value.version) || !Array.isArray(value.items)) refuse("filesComplete", "has no version and items")
-  const answer = value as Record<string, unknown> & { version: number; items: unknown[] }
-  const items = answer.items.map((item): FilesCompleteItem => {
-    if (!isRecord(item) || typeof item.label !== "string" || typeof item.text !== "string" || !isPosition(item.start) || !isPosition(item.end)) refuse("filesComplete", "holds an item without label, text and positions")
-    const named = item as Record<string, unknown> & { label: string; text: string; start: DeskPosition; end: DeskPosition }
-    return { label: named.label, text: named.text, start: named.start, end: named.end, ...(typeof named.detail === "string" ? { detail: named.detail } : {}) }
-  })
-  return { version: answer.version, items }
-}
-
-/* ————— the transport: the editor's three calls, as plain dispatches ————— */
-
-const cancelled = (signal: AbortSignal) => {
-  if (signal.aborted) throw new Error("Cancelled")
-}
-
-/** No signal crosses the wire: a request the editor cancelled is refused
- *  when its answer lands, and the controller drops it by generation too.
- *
- *  `wire` is the completion version sequence of this editor identity. It
- *  only grows — across reopened buffers, whose own versions restart at 1,
- *  and across a recreated transport — so the backend's per-editor stale
- *  rule never refuses a fresh request. The answer must name exactly the
- *  number sent; it is then handed back as the buffer version the
- *  controller asked with, whose own stale checks (version and text
- *  unchanged since the request, same open) stand untouched. */
-type HistoricalReads = {
-  pending: FileCueReceipt | null
-  readonly revisions: Map<string, string>
-}
-const cueResource = (receipt: FileCueReceipt): FileEditorResource => ({ machine: receipt.target.machine, root: receipt.target.root, path: receipt.target.path })
-function transportFor(sessionId: string, editorId: string, lsp: boolean, dispatchRef: { readonly current: Dispatch }, wire: { current: number }, history: HistoricalReads): FileEditorTransport {
-  const identity = (resource: FileEditorResource) => ({ sessionId, machine: resource.machine, root: resource.root, path: resource.path })
-  const call = async (action: string, input: object, signal: AbortSignal): Promise<unknown> => {
-    cancelled(signal)
-    const answer = await dispatchRef.current(action, input)
-    cancelled(signal)
-    return answer
-  }
-  return {
-    load: async (resource, signal) => {
-      const receipt = history.pending
-      const guards = receipt !== null && sameResource(cueResource(receipt), resource)
-        ? { expectedRootPath: receipt.target.rootPath, expectedRevision: receipt.observedRevision } : {}
-      const loaded = decodeReadAnswer(await call("filesRead", { ...identity(resource), ...guards }, signal))
-      history.revisions.set(resourceKey(resource), loaded.revision)
-      return loaded
-    },
-    save: async ({ resource, expectedRevision, text }, signal) => {
-      const result = decodeSaveAnswer(await call("filesSave", { ...identity(resource), expectedRevision, text }, signal))
-      // A conflict supplies the saved copy that Reload saved will adopt.
-      // Until adoption, dirty/conflict status still refuses historical return.
-      history.revisions.set(resourceKey(resource), result.kind === "saved" ? result.revision : result.saved.revision)
-      return result
-    },
-    ...(lsp
-      ? {
-          complete: async (request, signal) => {
-            const sent = ++wire.current
-            const answer = decodeCompleteAnswer(
-              await call(
-                "filesComplete",
-                { ...identity(request.resource), editorId, version: sent, text: request.text, line: request.position.line, column: request.position.column },
-                signal,
-              ),
-            )
-            if (answer.version !== sent) throw new Error(`The filesComplete answer names version ${answer.version}, not ${sent}`)
-            return { version: request.version, items: answer.items }
-          },
-        }
-      : {}),
-  }
-}
-
-/** Drafts outlive a reload when the webview lends storage; otherwise they
- *  live for this desk's life and the editor prints that truth. */
-function draftStoreFor(): DraftStore {
-  try {
-    const storage = window.localStorage
-    storage.getItem("tend.desk.draft-probe")
-    return webStorageDraftStore(storage)
-  } catch {
-    return memoryDraftStore()
-  }
-}
-
-const randomId = (): string =>
-  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : Math.random().toString(36).slice(2)
-
-/* ————— what accompanies the human's messages ————— */
-
-/** What rides with the next message. There is no Ask/Edit toggle (DK-03):
- *  selecting raises a bubble at the selection, and the sentence typed is the
- *  intent. */
-export type DeskAttachment = { readonly share: FileEditorShare }
-
-const provenanceWords = (share: FileEditorShare): string =>
-  share.provenance.kind === "saved"
-    ? `saved ${shortRevision(share.provenance.revision)}`
-    : `unsaved v${share.provenance.version} over ${shortRevision(share.provenance.baseRevision)} · ${share.provenance.stored ? "draft stored" : "draft in memory only"}`
-
-const fenceFor = (text: string): string => {
-  let fence = "```"
-  while (text.includes(fence)) fence += "`"
-  return fence
-}
-
-const languageOf = (path: string): string => {
-  const dot = path.lastIndexOf(".")
-  const extension = dot < 0 ? "" : path.slice(dot + 1).toLowerCase()
-  return /^[a-z0-9]{1,12}$/.test(extension) ? extension : ""
-}
-
-/** The block the conversation carries under the human's words: the exact
- *  selected text with its whole identity and honest provenance. */
-export function fileBlockOf(sessionId: string, attachment: DeskAttachment): string {
-  const { share } = attachment
-  const fence = fenceFor(share.text)
-  return [
-    TEND_FILE_HEADER,
-    `session: ${sessionId} · machine: ${share.resource.machine} · root: ${share.resource.root} · path: ${share.resource.path}`,
-    `${rangeWords(share.range)} · ${provenanceWords(share)}`,
-    /* The guarantee the deleted Edit toggle used to carry, now said by the
-       block itself: this is a REFERENCE to lines in a file. Tend has
-       written nothing and will write nothing on account of it — the only
-       path that writes is the human's own save (`filesSave`, user-only). */
-    "reference only — nothing has been written to this file",
-    `${fence}${languageOf(share.resource.path)}`,
-    share.text,
-    fence,
-  ].join("\n")
-}
+/** The historical cue as a standing one, for the same Reveal the agent's takes. */
+const cueOfReceipt = (receipt: FileCueReceipt): DeskReveal => ({ root: receipt.target.root, path: receipt.target.path, at: receipt.at, by: "agent", ...opt("range", receipt.target.range) })
+const BUFFER_NOT_AS_CUED = "The open buffer does not match this historical cue. Keep or discard your edits before returning."
 
 /* ————— the desk ————— */
 
@@ -409,6 +211,12 @@ const REGION_MIN = { files: 560, board: 560, plan: 360, chat: 280 } as const
 /** The same floors down the column: heights, and smaller than the widths —
  *  a file region reads at 260px tall where it needs a code column across. */
 const REGION_MIN_BLOCK = { files: 260, board: 240, plan: 200, chat: 220 } as const
+
+/** The find's count: nothing until a search, then `3 of 12` or `No matches`. */
+const foundWords = (found: { readonly matches: number; readonly index: number } | null): string => {
+  if (found === null) return ""
+  return found.matches === 0 ? "No matches" : `${found.index} of ${found.matches}`
+}
 
 type FilesStatus = { readonly text: string; readonly amber: boolean }
 const said = (text: string, amber = false): FilesStatus => ({ text, amber })
@@ -514,79 +322,23 @@ function SessionDesk({
     files: true,
     board: Boards === undefined ? "the shell lent this desk no whiteboard." : true,
   }
-  const [restored] = useState(() => {
-    const remembered = restoreArrangement(session.desk, capacity)
-    if (openOn === undefined || capacity[openOn] !== true) return remembered
-    return { ...remembered, arrangement: openInArrangement(remembered.arrangement, openOn) }
+  const standing = useDeskStanding({
+    remembered: session.desk,
+    revision: session.conversation?.revision ?? 0,
+    capacity,
+    openOn,
+    given: givenArrangement,
+    onArrangement,
+    rememberDesk,
+    tablet,
   })
+  const { restored, desk, opened, regions, settle, arrange, standingOf, chatActivity } = standing
   const [restorationNotes, setRestorationNotes] = useState<readonly string[]>(() =>
     restored.arrangement.file !== undefined && root === null
       ? [...restored.dropped, `The file you left open could not be reopened — ${NO_FILES}`]
       : restored.dropped,
   )
-  const [heldArrangement, setHeldArrangement] = useState<DeskArrangement>(restored.arrangement)
-  const desk = givenArrangement ?? heldArrangement
-  const opened = desk.opened
-  /** The iPad's limit, applied to a layout on its way in or out (DK-06).
-   *  It is a *reading* of the arrangement, not an edit of it: the desk keeps
-   *  the layout it was given, so turning the iPad back — or carrying the
-   *  same remembered desk to a window — stands every region again without
-   *  having lost one. What just arrived keeps the screen; what has to go
-   *  goes to the rail, one tap away.
-   *
-   *  Two rules, in order. The **alternates** rule is Brian's decision: the
-   *  file and the board never share an iPad's screen. The **two peers**
-   *  rule is the same decision's arithmetic, and it is written separately
-   *  so it still holds for a region that does not exist yet — the doors
-   *  already name Web and Terminal, and a rule spelled only as `files` ↔
-   *  `board` would let the third one through in silence. */
-  const capped = useCallback(
-    (before: RegionLayout, next: RegionLayout, keys: readonly string[] = opened): RegionLayout => {
-      if (!tablet) return next
-      const standing = (layout: RegionLayout): readonly string[] => keys.filter((key) => !layout.tucked.includes(key))
-      const stood = standing(before)
-      let held = next
-      const up = standing(held)
-      if (up.includes("files") && up.includes("board")) {
-        /* Both stood before this (a turn, or a desk arriving from a window):
-           the file is the desk's centre and the board goes, as the artboard
-           draws it. Otherwise the one already standing is the one that
-           yields to the one just asked for. */
-        held = tuckRegion(held, stood.includes("files") && !stood.includes("board") ? "files" : "board")
-      }
-      /* Whatever is left over two: the ones that were already there go
-         first, oldest in `opened` order, so what the hand just asked for is
-         the one that stays. */
-      for (const key of standing(held).filter((one) => stood.includes(one))) {
-        if (standing(held).length <= TABLET_PEERS) break
-        held = tuckRegion(held, key)
-      }
-      return held
-    },
-    [tablet, opened],
-  )
-
-  const rawRegions = desk.layout
-  const regions = useMemo(() => capped(rawRegions, rawRegions), [capped, rawRegions])
-  /* The last bytes the daemon has. The restored file arrives at the editor
-     and comes back through `onOpened`; without this the desk would write
-     its own memory back at the daemon on every mount. */
-  const written = useRef<string | undefined>(session.desk)
-  const settle = useCallback(
-    (next: DeskArrangement) => {
-      if (givenArrangement === undefined) setHeldArrangement(next)
-      onArrangement?.(next)
-      /* Every one of these is settled — the row commits on release, a door
-         on a press, a file on the open the editor answered — so it goes
-         straight to the daemon with nothing to debounce. */
-      const bytes = writeArrangement(next)
-      if (bytes === written.current) return
-      written.current = bytes
-      rememberDesk?.(bytes)
-    },
-    [givenArrangement, onArrangement, rememberDesk],
-  )
-  const [treeOpen, setTreeOpen] = useState(() => readScreen().kind !== "phone")
+  const [treeOpen, setTreeOpen] = useState(() => !phone)
 
   /* Two truths about the file: the one asked of the editor, and the one
      the editor answered for. A refused switch (a dirty buffer the store
@@ -648,7 +400,7 @@ function SessionDesk({
       ? undefined
       : {
           range: { start: cueShown.range.start, end: cueShown.range.end },
-          ...(cueShown.note === undefined ? {} : { note: cueShown.note }),
+          ...opt("note", cueShown.note),
           by: cueShown.by,
           nonce: cueShown.at,
         }
@@ -660,7 +412,6 @@ function SessionDesk({
   const [fileMenu, setFileMenu] = useState(false)
   /* The file's ⋯ closes the way the doors do: Escape, or a press outside
      it — its trigger included, which toggles it itself. */
-  const insideFileMenu = useCallback((target: EventTarget | null) => target instanceof Element && target.closest("[data-desk-file-menu], [data-desk-file-menu-trigger]") !== null, [])
   const closeFileMenu = useCallback(() => setFileMenu(false), [])
   useDismiss(fileMenu, insideFileMenu, closeFileMenu)
   const [find, setFind] = useState<{ query: string; nonce: number } | undefined>(undefined)
@@ -675,6 +426,10 @@ function SessionDesk({
      the ordinary card costs nothing to draw. An agent saying it moved the
      tree empties it: what was not there may be now. */
   const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set<string>())
+  const reachOf = (source: { readonly machine: string; readonly root: string; readonly path: string }): "here" | "away" | "gone" => {
+    if (source.machine !== session.machine) return "away"
+    return missing.has(resourceKey(source)) ? "gone" : "here"
+  }
 
   const openFile = (next: FileEditorResource) => {
     returnSerial.current++
@@ -692,7 +447,6 @@ function SessionDesk({
     setFilesStatus(null)
   }
 
-  const isNotOnDisk = (message: string | undefined) => /ENOENT|no such file/i.test(message ?? "")
   const onOpened = ({ resource, outcome }: { readonly resource: FileEditorResource; readonly outcome: { readonly kind: "opened" | "failed" | "refused"; readonly reason?: string; readonly message?: string } }) => {
     if (outcome.kind !== "opened" && history.current.pending !== null && sameResource(cueResource(history.current.pending), resource)) history.current.pending = null
     if (outcome.kind === "refused") {
@@ -796,13 +550,16 @@ function SessionDesk({
   const currentEditor = useRef({ requested, shown, status })
   currentEditor.current = { requested, shown, status }
   useEffect(() => () => { returnSerial.current++ }, [])
+  /** Whether the open buffer is the very bytes the historical cue looked at:
+   *  clean, not mid-save, and read at the revision the receipt observed. */
+  const isBufferAsCued = (status: FileEditorStatus | null, target: FileEditorResource, receipt: FileCueReceipt): boolean =>
+    !status?.dirty && !status?.conflict && !status?.saving && history.current.revisions.get(resourceKey(target)) === receipt.observedRevision
   const revealReceipt = (receipt: FileCueReceipt) => {
     if (receipt.sessionId !== session.id || receipt.target.machine !== session.machine) {
       setFilesStatus(said("This cue belongs to another session or machine.", true))
       return
     }
     const target = cueResource(receipt)
-    const cue: DeskReveal = { root: target.root, path: target.path, at: receipt.at, by: "agent", ...(receipt.target.range ? { range: receipt.target.range } : {}) }
     const held = currentEditor.current
     if (held.requested !== null && sameResource(held.requested, target)
       && (!held.status?.ready || !sameResource(held.status.resource, target))) {
@@ -814,8 +571,8 @@ function SessionDesk({
         setFilesStatus(said("Another file is opening. Try this historical cue again afterward.", true))
         return
       }
-      if (held.status.dirty || held.status.conflict || held.status.saving || history.current.revisions.get(resourceKey(target)) !== receipt.observedRevision) {
-        setFilesStatus(said("The open buffer does not match this historical cue. Keep or discard your edits before returning.", true))
+      if (!isBufferAsCued(held.status, target, receipt)) {
+        setFilesStatus(said(BUFFER_NOT_AS_CUED, true))
         return
       }
       const attempt = ++returnSerial.current
@@ -824,12 +581,11 @@ function SessionDesk({
           const now = currentEditor.current
           if (attempt !== returnSerial.current || now.shown === null || !sameResource(now.shown, target) || now.requested === null || !sameResource(now.requested, target)) return
           const read = decodeReadAnswer(value)
-          if (read.revision !== receipt.observedRevision || now.status?.dirty || now.status?.conflict || now.status?.saving
-            || history.current.revisions.get(resourceKey(target)) !== receipt.observedRevision) {
+          if (read.revision !== receipt.observedRevision || !isBufferAsCued(now.status, target, receipt)) {
             setFilesStatus(said("The open buffer changed while checking this historical cue.", true))
             return
           }
-          revealCue(cue)
+          revealCue(cueOfReceipt(receipt))
         }).catch(error => { if (attempt === returnSerial.current) setFilesStatus(said(refusalOf(error), true)) })
       return
     }
@@ -847,33 +603,17 @@ function SessionDesk({
     const target = cueResource(receipt)
     if (!sameResource(status.resource, target) || !sameResource(shown, target) || !sameResource(requested, target)) return
     history.current.pending = null
-    if (status.dirty || status.conflict || status.saving || history.current.revisions.get(resourceKey(target)) !== receipt.observedRevision) {
-      setFilesStatus(said("The open buffer does not match this historical cue. Keep or discard your edits before returning.", true))
+    if (!isBufferAsCued(status, target, receipt)) {
+      setFilesStatus(said(BUFFER_NOT_AS_CUED, true))
       return
     }
-    revealCue({ root: target.root, path: target.path, at: receipt.at, by: "agent", ...(receipt.target.range ? { range: receipt.target.range } : {}) })
+    revealCue(cueOfReceipt(receipt))
   }, [status, shown, requested])
   /* The row's word, by the row's rule (WK-02): the desk says of a Worker
      exactly what its row on the board said — settled, working, needs you,
      resting — never a second, process-only vocabulary. */
   const life = sessionLife(session)
   const stateWord = ROW_WORD[life]
-
-  /* A tucked conversation that has moved since it was tucked. The wire has
-     no per-conversation unread count — the kit's `unread` dot is scoped to
-     inbox rows — so the desk derives one: the revision the conversation
-     stood at when it went to the rail, stamped in the same transition that
-     tucks it rather than watched by an effect afterwards. */
-  const [tuckedAt, setTuckedAt] = useState<number | null>(null)
-  const revision = session.conversation?.revision ?? 0
-  const arrangeOn = (base: DeskArrangement, given: RegionLayout) => {
-    const next = capped(regions, given, base.opened)
-    const goes = next.tucked.includes("chat")
-    setTuckedAt(goes ? (base.layout.tucked.includes("chat") ? tuckedAt : revision) : null)
-    settle(settleLayout(base, next))
-  }
-  const arrange = (next: RegionLayout) => arrangeOn(desk, next)
-  const chatActivity = regions.tucked.includes("chat") && tuckedAt !== null && revision > tuckedAt
 
   /* ⌘J: the conversation comes back focused in its composer, from any
      layout — the answer to "tucking chat hides the composer" that keeps the
@@ -890,7 +630,6 @@ function SessionDesk({
   /* Escape and a press outside close the doors, like every other menu in the
      kit — the `Menu` traps Tab and moves focus into itself, so without this a
      keyboard could open it and never get back out (review, #109). */
-  const insideDoors = useCallback((target: EventTarget | null) => target instanceof Element && target.closest("[data-desk-doors]") !== null, [])
   const closeDoors = useCallback(() => setDoors(false), [])
   useDismiss(doors, insideDoors, closeDoors)
   const [browsing, setBrowsing] = useState(false)
@@ -909,35 +648,14 @@ function SessionDesk({
   }, [treeMoved])
   const openRegion = (key: string) => {
     setDoors(false)
-    /* One settled arrangement carries both the opened region and its
-       layout. On the iPad the requested region replaces its alternate. */
-    const opening = openInArrangement(desk, key)
-    let next = restoreRegion(opening.layout, key, opening.opened)
-    const other = tablet ? ALTERNATE[key] : undefined
-    if (other !== undefined && opening.opened.includes(other) && !next.tucked.includes(other)) next = tuckRegion(next, other)
-    arrangeOn(opening, next)
+    standing.open(key)
   }
-  /* A door is a toggle where the region is already standing: pressing the
-     lit glyph puts the board on the rail, the way the shell's own board
-     verb toggles (`menus.ts`). A door that lights up and then does nothing
-     is not a door. */
   const toggleRegion = (key: string) => {
     setDoors(false)
-    if (opened.includes(key) && !regions.tucked.includes(key)) arrange(tuckRegion(regions, key))
-    else openRegion(key)
+    standing.toggle(key)
   }
 
-  /* What the board's glyph says about the board: lit in the row, a dot on
-     the rail, plain when the desk has none — and absent outright where the
-     shell lent no whiteboard to place. */
-  const boardDoor =
-    Boards === undefined
-      ? { state: "unavailable" as const, label: "No whiteboard here: the shell lent this desk none" }
-      : !opened.includes("board")
-        ? { state: "absent" as const, label: "Open the board · B" }
-        : regions.tucked.includes("board")
-          ? { state: "tucked" as const, label: "Bring the board back · B" }
-          : { state: "open" as const, label: "Tuck the board · B" }
+  const boardDoor = BOARD_DOOR[Boards === undefined ? "unavailable" : standingOf("board")]
 
   /* An agent's stroke does NOT press this door (DK-08). The desk has no
      board mounted while the region is closed, so watching for a first
@@ -957,7 +675,7 @@ function SessionDesk({
      with none on the desk there is nowhere for a card to go, and the desk
      says nothing rather than offering a drag that would fall on the floor
      (DK-04). */
-  const hasBoard = Boards !== undefined && opened.includes("board")
+  const hasBoard = Boards !== undefined && standingOf("board") !== "closed"
 
   /** The card a selection makes: the file, the lines, and — only where it
    *  can be told truthfully — the revision the file read as when they were
@@ -981,8 +699,7 @@ function SessionDesk({
      verb is only offered where there is a board to open. */
   const setDropped = (card: CarriedCard) => {
     openRegion("board")
-    setPlaced({ card, nonce: placedSerial.current + 1 })
-    placedSerial.current += 1
+    setPlaced({ card, nonce: ++placedSerial.current })
   }
   const [placed, setPlaced] = useState<{ readonly card: CarriedCard; readonly nonce: number } | undefined>(undefined)
   const placedSerial = useRef(0)
@@ -995,15 +712,10 @@ function SessionDesk({
        never say different things. */
     boardDoor.state === "unavailable"
       ? { label: "Board", kbd: "B", disabled: true, title: "The shell lent this desk no whiteboard." }
-      : {
-          label: boardDoor.state === "tucked" ? "Board (on the rail)" : "Board",
-          kbd: "B",
-          title: boardDoor.label,
-          onSelect: () => toggleRegion("board"),
-        },
+      : { label: boardDoor.row, kbd: "B", title: boardDoor.label, onSelect: () => toggleRegion("board") },
     planNode === undefined
       ? { label: "Plan", disabled: true, title: "This Worker has no workflow to plan." }
-      : { label: opened.includes("plan") && !regions.tucked.includes("plan") ? "Plan (standing)" : "Plan", title: "The workflow as one unit: its nodes, its edges, what flows", onSelect: () => toggleRegion("plan") },
+      : { label: standingOf("plan") === "standing" ? "Plan (standing)" : "Plan", title: "The workflow as one unit: its nodes, its edges, what flows", onSelect: () => toggleRegion("plan") },
     { label: "Web…", kbd: "⌘L", disabled: true, title: "No web region yet — SS-03 owns the browser surface." },
     { label: "Terminal", kbd: "⌘T", disabled: true, title: "No terminal region yet: the desk is lent no terminal surface." },
   ]
@@ -1013,8 +725,8 @@ function SessionDesk({
      the layout, and the row keeps every one of them mounted while it is
      tucked, so a draft, a scroll position and a running terminal survive the
      trip to the rail and back. */
-  const everyRegion: readonly DeskRegion[] = [
-    {
+  const REGION: Readonly<Record<string, () => DeskRegion>> = {
+    files: () => ({
       key: "files",
       name: "Files",
       icon: "file",
@@ -1163,7 +875,7 @@ function SessionDesk({
               }}
             />
             <span className="flex-none whitespace-nowrap font-mono text-fact text-muted" data-desk-find-count="">
-              {found === null ? "" : found.matches === 0 ? "No matches" : `${found.index} of ${found.matches}`}
+              {foundWords(found)}
             </span>
             <IconButton name="chevron_d" label="Next match" size={13} box={smallBox} disabled={query === ""} onClick={() => nextFind(query)} />
             <IconButton name="x" label="Close find" size={13} box={smallBox} onClick={closeFind} />
@@ -1248,8 +960,8 @@ function SessionDesk({
         )}
         </div>
       ),
-    },
-    {
+    }),
+    board: () => ({
       key: "board",
       name: "Board",
       icon: "shapes",
@@ -1273,9 +985,7 @@ function SessionDesk({
                  reads. The desk knows the other two — another machine is a
                  comparison, and a path that would not read is remembered
                  from the press that found out. */
-              reachOf={(source) =>
-                source.machine !== session.machine ? "away" : missing.has(resourceKey(source)) ? "gone" : "here"
-              }
+              reachOf={reachOf}
               onOpenCard={(card) => {
                 /* A card is a DOOR, like the cue and like ⌘P's picker: the
                    file region it sends the file to may not be standing, and
@@ -1318,8 +1028,8 @@ function SessionDesk({
           )}
         </div>
       ),
-    },
-    {
+    }),
+    plan: () => ({
       key: "plan",
       name: "Plan",
       icon: "map",
@@ -1330,8 +1040,8 @@ function SessionDesk({
           {planNode}
         </div>
       ),
-    },
-    {
+    }),
+    chat: () => ({
       key: "chat",
       name: "Conversation",
       icon: "leaf",
@@ -1375,8 +1085,8 @@ function SessionDesk({
         </DeskCueContext.Provider>
         </div>
       ),
-    },
-  ]
+    }),
+  }
 
   /* Only what was opened stands in the row — and the board is not built at
      all while it is closed, so a desk with no board asks the shell for no
@@ -1384,7 +1094,7 @@ function SessionDesk({
   /* The arrangement already stands the conversation last, so the row reads
      it at the right edge — and portrait, the same order turned down, reads
      the content above the conversation. */
-  const deskRegions = opened.flatMap((key) => everyRegion.filter((region) => region.key === key))
+  const deskRegions = opened.flatMap((key) => (REGION[key] === undefined ? [] : [REGION[key]()]))
 
   return (
     <div
@@ -1503,7 +1213,7 @@ function SessionDesk({
       {/* A closed or tucked file region has no visible path bar. Keep the
           cue's explicit door reachable there; once the file stands, its
           editor and path bar carry the cue without a second banner. */}
-      {cueShown !== undefined && (!opened.includes("files") || regions.tucked.includes("files")) ? (
+      {cueShown !== undefined && standingOf("files") !== "standing" ? (
         <div role="group" aria-label="Agent reveal cue" data-desk-cue={cueShown.at} className="flex min-h-8 flex-none items-center gap-2 border-b border-line bg-accent-wash pl-3 pr-1 text-meta text-ink touch:min-h-11">
           <span className="min-w-0 flex-1 truncate">{cueShown.by === "agent" ? "The agent" : "The context"} points at {baseName(cueShown.path)}</span>
           <Press size={pressSize} kind="accent" icon="arrow_ur" onClick={() => revealCue(cueShown)}>Reveal</Press>
@@ -1541,529 +1251,6 @@ function SessionDesk({
         layout={regions}
         onLayout={arrange}
       />
-    </div>
-  )
-}
-
-/* ————— one listing of the tree, for everything that reads it ————— */
-
-type Listing =
-  | { readonly kind: "loading" }
-  | { readonly kind: "loaded"; readonly answer: FilesListAnswer }
-  | { readonly kind: "failed"; readonly message: string }
-
-/**
- * The Worker's folders, listed once each and kept — read by the tree in the
- * file region AND by ⌘P's door, which are two views of one filesystem and
- * must not disagree about what is in it or ask for it twice. A folder is
- * asked for the first time something looks at it; `refresh` starts over.
- */
-function useListings(
-  sessionId: string,
-  root: string | null,
-  dispatchRef: { readonly current: Dispatch },
-  /** Whether anything on this desk is looking at the tree. False on a
-   *  Worker whose desk is a conversation alone, and then the root itself
-   *  is never asked for (DK-08). */
-  wanted: boolean,
-) {
-  const [listings, setListings] = useState<ReadonlyMap<string, Listing>>(() => new Map())
-  /* One generation per root: a listing answered for the root before lands
-     nowhere. */
-  const generation = useRef(0)
-
-  const list = useCallback(
-    (path: string) => {
-      if (root === null) return
-      const mine = generation.current
-      const at = root
-      setListings((held) => new Map(held).set(path, { kind: "loading" }))
-      const land = (listing: Listing) => {
-        if (generation.current !== mine) return
-        setListings((held) => new Map(held).set(path, listing))
-      }
-      void dispatchRef.current("filesList", { sessionId, root: at, path }).then(
-        (answer) => {
-          try {
-            land({ kind: "loaded", answer: decodeListAnswer(answer, at, path) })
-          } catch (failure) {
-            land({ kind: "failed", message: refusalOf(failure) })
-          }
-        },
-        (failure: unknown) => land({ kind: "failed", message: refusalOf(failure) }),
-      )
-    },
-    [sessionId, root, dispatchRef],
-  )
-
-  /* A new root is a new tree: what was listed for the one before is not
-     this one's, and the root itself is asked for again — the first time
-     something on the desk looks at it, and not before. */
-  useEffect(() => {
-    generation.current += 1
-    setListings(new Map())
-    if (wanted) list("")
-  }, [list, wanted])
-
-  const refresh = useCallback(
-    (open: readonly string[]) => {
-      generation.current += 1
-      setListings(new Map())
-      list("")
-      for (const path of open) list(path)
-    },
-    [list],
-  )
-
-  /** Ask for a folder nobody has looked at yet. */
-  const reach = useCallback(
-    (path: string) => {
-      setListings((held) => {
-        if (!held.has(path)) list(path)
-        return held
-      })
-    },
-    [list],
-  )
-
-  return { listings, list, reach, refresh }
-}
-
-/** What the door's peek shows of a file: enough to recognise it, never a
- *  reading surface — the file region is that. */
-const PEEK_LINES = 40
-
-/** A row of the tree: 28px, 44 under a finger — the stylesheet's rule. */
-const ROW = "h-7 touch:h-auto touch:min-h-11 touch:py-2"
-
-function FileTree({
-  root,
-  rootLabel,
-  current,
-  onOpen,
-  listings,
-  moved,
-  touch,
-}: {
-  /** The Worker's own root name, or null while it has no workspace here. */
-  readonly root: string | null
-  /** The word for that root, as the draw labels it. */
-  readonly rootLabel: string
-  /** The open file's path under this root, or null. */
-  readonly current: string | null
-  readonly onOpen: (path: string) => void
-  readonly listings: ReturnType<typeof useListings>
-  /** Changes when an agent says it moved the tree (DK-12): the same folders
-   *  are listed again, the open ones included. Undefined until one does. */
-  readonly moved?: string
-  /** A finger presses these rows: a phone's or an iPad's (DK-06). */
-  readonly touch: boolean
-}) {
-  const { listings: folders, list, refresh } = listings
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
-  const [filter, setFilter] = useState("")
-  /* Which folds are open, read by the re-list above without making it run
-     again every time one is turned. */
-  const expandedRef = useRef(expanded)
-  expandedRef.current = expanded
-
-  /* What the fold below has already followed, and what is listed right now:
-     both read from a ref, so following a file never depends on — and never
-     re-runs with — the listings that answer while it happens. */
-  const listingsRef = useRef(folders)
-  listingsRef.current = folders
-  const followed = useRef<string | null>(null)
-
-  /* A new root is a new tree: the folds it had were the tree before's. */
-  useEffect(() => {
-    followed.current = null
-    setExpanded(new Set())
-  }, [root])
-
-  /* An agent moved the tree (DK-12). The folds stand — they are where the
-     person was looking, and a checkout does not change that — but what is
-     IN them is asked for again, the open ones included. `moved` is
-     undefined until an agent first says so, and the effect that runs on
-     mount for that undefined does nothing but list what is already listed. */
-  const first = useRef(true)
-  useEffect(() => {
-    if (first.current) {
-      first.current = false
-      return
-    }
-    refresh([...expandedRef.current])
-  }, [moved, refresh])
-
-  /* The tree follows the open file: whichever way it was opened — a press
-     here, the filter, the cue's Reveal — the folders it lives in unfold, so
-     the wash on its row is where the eye can find it. Once per newly opened
-     file, never again: a fold the human closed afterwards is theirs, and no
-     later listing (or any other press) may reopen it. Folders already listed
-     (or being listed) are never asked for twice. */
-  useEffect(() => {
-    if (current === null || followed.current === current) return
-    followed.current = current
-    const parts = current.split("/")
-    parts.pop()
-    if (parts.length === 0) return
-    const ancestors: string[] = []
-    for (const part of parts) ancestors.push(ancestors.length === 0 ? part : `${ancestors[ancestors.length - 1]!}/${part}`)
-    setExpanded((held) => (ancestors.every((path) => held.has(path)) ? held : new Set([...held, ...ancestors])))
-    for (const path of ancestors) if (!listingsRef.current.has(path)) list(path)
-  }, [current, list])
-
-  const toggle = (path: string) => {
-    const opening = !expanded.has(path)
-    setExpanded((held) => {
-      const next = new Set(held)
-      if (opening) next.add(path)
-      else next.delete(path)
-      return next
-    })
-    if (opening && !folders.has(path)) list(path)
-  }
-
-  const rowClass = cx("flex w-full cursor-pointer items-center gap-[6px] rounded-press border-0 bg-transparent text-left text-ui text-ink hover:bg-hover touch:text-touch", ROW, FOCUS_RING)
-  const noteClass = cx("flex items-center gap-[6px] text-meta", ROW)
-
-  const renderListing = (path: string, depth: number): ReactNode => {
-    const listing = folders.get(path)
-    const indent = { paddingLeft: 8 + depth * 14 }
-    if (listing === undefined || listing.kind === "loading") {
-      return (
-        <div className={cx(noteClass, "text-muted")} style={indent}>
-          Listing…
-        </div>
-      )
-    }
-    if (listing.kind === "failed") {
-      return (
-        <div className="flex flex-wrap items-center gap-2 py-1 text-meta text-red" role="alert" style={indent}>
-          <span className="min-w-0 flex-1">{listing.message}</span>
-          <Press size={touch ? "touch" : "sm"} kind="ghost" onClick={() => list(path)}>
-            Retry
-          </Press>
-        </div>
-      )
-    }
-    const { entries, truncated, limit } = listing.answer
-    return (
-      <>
-        {entries.length === 0 ? (
-          <div className={cx(noteClass, "text-muted")} style={indent}>
-            Empty folder
-          </div>
-        ) : null}
-        {entries.map((entry) => {
-          const child = path === "" ? entry.name : `${path}/${entry.name}`
-          if (entry.kind === "directory") {
-            const open = expanded.has(child)
-            return (
-              <div key={child} data-desk-folder={child}>
-                <button type="button" aria-expanded={open} className={rowClass} style={indent} title={child} onClick={() => toggle(child)}>
-                  <Icon name={open ? "chevron_d" : "chevron_r"} size={12} className="text-faint" />
-                  <span className="truncate">{entry.name}</span>
-                </button>
-                {open ? renderListing(child, depth + 1) : null}
-              </div>
-            )
-          }
-          if (entry.kind === "file") {
-            const open = current === child
-            return (
-              <button
-                key={child}
-                type="button"
-                aria-current={open ? "true" : undefined}
-                className={cx(rowClass, open && "bg-selected")}
-                style={indent}
-                title={child}
-                onClick={() => onOpen(child)}
-              >
-                <Icon name="file" size={12} className="text-faint" />
-                <span className="truncate">{entry.name}</span>
-              </button>
-            )
-          }
-          return (
-            <div key={child} className={cx(noteClass, "text-faint")} style={indent} title={entry.kind === "link" ? "A link — not followed" : "Not a file"}>
-              <span className="truncate">{entry.name}</span>
-              <Chip>{entry.kind}</Chip>
-            </div>
-          )
-        })}
-        {truncated ? (
-          <div className={cx(noteClass, "text-amber")} style={indent}>
-            Showing the first {limit} entries; the folder holds more.
-          </div>
-        ) : null}
-      </>
-    )
-  }
-
-  const needle = fold(filter.trim())
-  const loaded = [...folders.entries()].filter((entry): entry is [string, Extract<Listing, { kind: "loaded" }>] => entry[1].kind === "loaded")
-  const matches =
-    needle === ""
-      ? null
-      : loaded
-          .flatMap(([path, listing]) => listing.answer.entries.filter((entry) => entry.kind === "file").map((entry) => (path === "" ? entry.name : `${path}/${entry.name}`)))
-          .filter((full) => fold(full).includes(needle))
-          .sort()
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col" data-desk-tree="">
-      <div className="flex h-6 flex-none items-center gap-2 px-2 touch:h-11">
-        {/* The reference's tree head: the Worker's root as an eyebrow. */}
-        <span className="min-w-0 truncate text-eyebrow uppercase text-muted" data-desk-root="">
-          {rootLabel}
-        </span>
-        <span className="flex-1" />
-        <IconButton name="refresh" label="List the folders again" size={13} box={touch ? 44 : 22} disabled={root === null} onClick={() => refresh([...expanded])} />
-      </div>
-      {root === null ? null : (
-        <div className="flex flex-none items-center gap-[6px] px-2 pb-1">
-          <Icon name="search" size={11} className="flex-none text-faint" />
-          <input
-            type="search"
-            aria-label="Filter files"
-            placeholder="Filter"
-            value={filter}
-            className="h-5 min-w-0 flex-1 border-0 bg-transparent text-meta text-ink outline-none placeholder:text-faint touch:h-9 touch:text-touch"
-            onInput={(event) => setFilter((event.target as HTMLInputElement).value)}
-            onKeyDownCapture={(event) => {
-              if (event.key === "Escape" && filter !== "") {
-                event.preventDefault()
-                event.stopPropagation()
-                setFilter("")
-              }
-            }}
-          />
-        </div>
-      )}
-      <div role="group" aria-label={`Files in ${rootLabel}`} className="min-h-0 flex-1 overflow-auto px-1 py-1">
-        {root === null ? null : matches === null ? (
-          renderListing("", 0)
-        ) : (
-          <>
-            <div className={cx(noteClass, "px-2 text-muted")} data-desk-filter-note="">
-              {matches.length} of the files in {loaded.length} listed {loaded.length === 1 ? "folder" : "folders"} match — expand folders to search deeper.
-            </div>
-            {matches.map((full) => (
-              <button key={full} type="button" aria-current={current === full ? "true" : undefined} className={cx(rowClass, "px-2", current === full && "bg-selected")} title={full} onClick={() => onOpen(full)}>
-                <Icon name="file" size={12} className="text-faint" />
-                <span className="truncate">{full}</span>
-              </button>
-            ))}
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/* ————— ⌘P: the file door, which browses as well as finds ————— */
-
-/**
- * The desk's way into a file (DK-02). It is a path field over the Worker's
- * own machine, and it does two things at once because a person arriving
- * knows one of two things — the name of a file, or where they want to look:
- *
- * - **Finding.** What is typed filters the folder in view by name.
- * - **Browsing.** A path ending in `/` lists that folder. `→` on a folder
- *   walks into it, `←` walks back up, and the crumb over the list says
- *   where you are. A folder is listed once and kept, so walking back is
- *   instant and asks the daemon nothing.
- *
- * Beside the list, a **peek**: the highlighted file's first lines, read
- * through the same `filesRead` the editor uses, so choosing is a look
- * rather than a guess. The peek is what the highlighted row is; moving the
- * highlight cancels a read that has not landed.
- */
-function FileDoor({
-  machine,
-  root,
-  rootLabel,
-  listings,
-  peekAt,
-  shown,
-  phone,
-  onOpen,
-  onClose,
-}: {
-  readonly machine: string
-  readonly root: string
-  readonly rootLabel: string
-  /** The desk's one listing of this tree — the same the file region's tree
-     reads, so the two never disagree and no folder is asked for twice. */
-  readonly listings: ReturnType<typeof useListings>
-  /** The editor's own read, for the peek: one loader, one cancellation
-     story, and the signal a moved highlight aborts with. */
-  readonly peekAt: (resource: FileEditorResource, signal: AbortSignal) => Promise<{ readonly text: string }>
-  /** What the editor already shows, if anything: peeking that file would
-     read what is already on screen (and would show the saved text under an
-     unsaved draft), so the door does not. */
-  readonly shown: FileEditorResource | null
-  readonly phone: boolean
-  readonly onOpen: (path: string) => void
-  readonly onClose: () => void
-}) {
-  /* Where the door is looking, and what was typed into it. The folder is
-     the part up to the last `/`; the rest filters what it holds. */
-  const [query, setQuery] = useState("")
-  const [at, setAt] = useState(0)
-  const [peek, setPeek] = useState<{ readonly path: string; readonly text: string } | null>(null)
-  const { listings: folders, list, reach } = listings
-
-  const cut = query.lastIndexOf("/")
-  const folder = cut === -1 ? "" : query.slice(0, cut)
-  const needle = fold(cut === -1 ? query : query.slice(cut + 1))
-
-  /* Each folder is asked for once, the first time anything looks at it —
-     the tree's folds and this door's walk share both the asking and the
-     answer. */
-  useEffect(() => {
-    reach(folder)
-  }, [folder, reach])
-
-  const listing = folders.get(folder)
-  const rows =
-    listing?.kind === "loaded"
-      ? listing.answer.entries.filter((entry) => needle === "" || fold(entry.name).includes(needle))
-      : []
-  const here = Math.min(at, Math.max(0, rows.length - 1))
-  const highlighted = rows[here]
-  const pathOf = (name: string) => (folder === "" ? name : `${folder}/${name}`)
-
-  /* The peek: the highlighted file, read through the editor's own loader
-     and cancelled the moment the highlight moves on — a read that lands
-     late for a row nobody is on any more says nothing, and a held ↓ does
-     not leave a hundred reads running behind it. */
-  const name = highlighted?.kind === "file" ? highlighted.name : null
-  useEffect(() => {
-    if (name === null) {
-      setPeek(null)
-      return
-    }
-    const path = folder === "" ? name : `${folder}/${name}`
-    const stop = new AbortController()
-    void peekAt({ machine, root, path }, stop.signal).then(
-      (answer) => setPeek({ path, text: answer.text.split("\n").slice(0, PEEK_LINES).join("\n") }),
-      () => {
-        /* Cancelled, refused, or gone: the peek says nothing rather than
-           guessing, and the row itself already names the file. */
-        if (!stop.signal.aborted) setPeek(null)
-      },
-    )
-    return () => stop.abort()
-  }, [name, folder, machine, root, peekAt])
-
-  const walkInto = (name: string) => {
-    setQuery(`${pathOf(name)}/`)
-    setAt(0)
-  }
-  const walkUp = () => {
-    const above = folder.lastIndexOf("/")
-    setQuery(above === -1 ? "" : `${folder.slice(0, above)}/`)
-    setAt(0)
-  }
-
-  /** What a row DOES — the one answer a press and a keypress both take
-   *  (review, #109). A link is listed and not followed, so it carries no
-   *  action and is drawn refused; Enter has to refuse it for the same
-   *  reason, rather than opening what the list says it will not. */
-  const runFor = (entry: FilesListEntry): (() => void) | undefined =>
-    entry.kind === "directory" ? () => walkInto(entry.name) : entry.kind === "file" ? () => onOpen(pathOf(entry.name)) : undefined
-
-  /** And the highlighted row's, whatever the palette is showing. A refused
-   *  folder draws one enabled row — *↵ to ask again* — which is an action
-   *  like any other; Enter used to look for it among the entries, find none,
-   *  and do nothing at all. */
-  const activate: (() => void) | undefined =
-    listing?.kind === "failed" ? () => list(folder) : highlighted === undefined ? undefined : runFor(highlighted)
-
-  return (
-    <div className="absolute inset-0 z-[5] flex items-start justify-center bg-paper-deep/60 pt-[10vh]" data-desk-file-door="" onClick={onClose}>
-      <div className="flex gap-3 phone:flex-col" onClick={(event) => event.stopPropagation()}>
-        <Palette
-          query={query}
-          onQuery={(next) => {
-            setQuery(next)
-            setAt(0)
-          }}
-          /* `shell` is the ⌘K geometry — and the only size whose field
-             takes focus as it opens, which is the whole point of a door
-             you reach by pressing a key. */
-          size={phone ? "phone" : "shell"}
-          onCancel={onClose}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown") {
-              event.preventDefault()
-              setAt((held) => Math.min(held + 1, Math.max(0, rows.length - 1)))
-            } else if (event.key === "ArrowUp") {
-              event.preventDefault()
-              setAt((held) => Math.max(held - 1, 0))
-            } else if (event.key === "ArrowRight" && highlighted?.kind === "directory") {
-              event.preventDefault()
-              walkInto(highlighted.name)
-            } else if (event.key === "ArrowLeft" && folder !== "") {
-              event.preventDefault()
-              walkUp()
-            } else if (event.key === "Enter") {
-              event.preventDefault()
-              activate?.()
-            } else if (event.key === "Escape") {
-              event.preventDefault()
-              onClose()
-            }
-          }}
-          sections={[
-            {
-              /* Where you are, always: the root's word, then the folder. */
-              label: folder === "" ? rootLabel : `${rootLabel} · ${folder}`,
-              rows:
-                listing?.kind === "failed"
-                  ? [{ icon: "file", label: listing.message, sub: "↵ to ask again", onSelect: activate }]
-                  : listing === undefined || listing.kind === "loading"
-                    ? [{ icon: "file", label: "Listing…", disabled: true }]
-                    : rows.length === 0
-                      ? [{ icon: "file", label: needle === "" ? "Empty folder" : `Nothing here matches “${needle}”`, disabled: true }]
-                      : [
-                          ...rows.map((entry, index) => ({
-                            id: `door-${entry.name}`,
-                            icon: entry.kind === "directory" ? ("chevron_r" as const) : ("file" as const),
-                            label: entry.name,
-                            /* A link is listed and not followed, exactly as
-                               the tree lists it: the door and the tree say
-                               the same thing about the same folder. */
-                            ...(entry.kind === "directory" ? { kbd: "→" } : entry.kind === "file" ? {} : { sub: entry.kind, disabled: true }),
-                            selected: index === here,
-                            onHover: () => setAt(index),
-                            onSelect: runFor(entry),
-                          })),
-                          /* A folder the daemon cut short says so here too,
-                             or ⌘P quietly tells you a file does not exist. */
-                          ...(listing.answer.truncated
-                            ? [{ icon: "file" as const, label: `Showing the first ${listing.answer.limit} entries; the folder holds more.`, disabled: true }]
-                            : []),
-                        ],
-            },
-          ]}
-          foot={
-            <span data-desk-door-foot="">
-              A path ending in <span className="font-mono">/</span> lists that folder · → walks in · ← walks up · ↵ opens
-            </span>
-          }
-        />
-        {/* The peek stands beside the list on the desk; the phone has no
-            room beside anything, so it goes under. */}
-        {peek === null ? null : (
-          <div className="max-h-[46vh] w-[420px] overflow-hidden rounded-card border border-line bg-surface phone:w-full" data-desk-door-peek={peek.path}>
-            <div className="truncate border-b border-line bg-paper px-3 py-[6px] font-mono text-fact text-muted">{peek.path}</div>
-            <pre className="m-0 overflow-hidden px-3 py-2 font-mono text-fact leading-[1.5] text-ink">{peek.text}</pre>
-          </div>
-        )}
-      </div>
     </div>
   )
 }

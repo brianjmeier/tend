@@ -24,6 +24,7 @@
 
 import type { ActionProps, ContextProps, Tend } from "tend"
 
+import { opt } from "./decode"
 import { openRoots, DRAFT_LIMIT, isVerifiedPlatform, UNVERIFIED_PLATFORM } from "./file-authoring/rooted-read"
 import { readReference, selectExcerpt } from "./file-authoring/file-reference"
 import {
@@ -97,20 +98,72 @@ const answer = <A>(value: A): A => {
 }
 const off = (reason: string): DeskLsp => ({ kind: "off", reason })
 
+/** ISO stamps that only grow: the desk compares each with the last it saw,
+ *  so two in one millisecond must still differ or the second would be silent. */
+const strictlyLaterStamps = () => {
+  let last = 0
+  return { next: (): string => new Date((last = Math.max(Date.now(), last + 1))).toISOString() }
+}
+
+/** What a map keyed by session id still holds once the sessions that left
+ *  the board are dropped from it. */
+const keptFor = <V>(held: Map<string, V>, sessions: readonly { readonly id: string }[]): Record<string, V> => {
+  const onBoard = new Set(sessions.map((session) => session.id))
+  for (const id of held.keys()) if (!onBoard.has(id)) held.delete(id)
+  return Object.fromEntries(held)
+}
+
+type Editor = { version: number; text: string; request: symbol; active: number }
+
+/** The editors this backend serves, each at the version it last asked with
+ *  (backend-contract.md, filesComplete): a lower version, or an equal one
+ *  carrying different text, is stale; at most sixteen are kept, an idle one
+ *  making room for a new one. */
+const editorsOf = () => {
+  const editors = new Map<string, Editor>()
+  return {
+    admit(key: string, version: number, text: string): { editor: Editor; request: symbol } {
+      const previous = editors.get(key)
+      if (previous && (version < previous.version || (version === previous.version && text !== previous.text))) throw new Error("Editor version is stale")
+      if (!previous && editors.size >= 16) {
+        const idle = [...editors].find(([, editor]) => editor.active === 0)
+        if (!idle) throw new Error("Editor limit exceeded")
+        editors.delete(idle[0])
+      }
+      const request = Symbol()
+      const editor = previous ?? { version, text, request, active: 0 }
+      Object.assign(editor, { version, text, request })
+      editors.set(key, editor)
+      return { editor, request }
+    },
+  }
+}
+
+const isGiven = (point: number | undefined): point is number => point !== undefined
+
+/** The lines a reveal points at: none, or all four corners — a cue with a
+ *  corner missing is refused rather than guessed. */
+const rangeOfReveal = (input: RevealInput): DeskReveal["range"] => {
+  const points = [input.startLine, input.startColumn, input.endLine, input.endColumn]
+  if (!points.some(isGiven)) return undefined
+  if (!points.every(isGiven)) throw new Error("A reveal needs a complete range")
+  return { start: { line: input.startLine!, column: input.startColumn! }, end: { line: input.endLine!, column: input.endColumn! } }
+}
+
 export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: DeskBackendConfiguration) {
   /* One server per configuration, however many times the owner spells it. */
   const completions = new Map<string, ReturnType<typeof createTypeScriptCompletion>>()
   let serial = Promise.resolve()
   let queued = 0
   let nextDocumentVersion = 0
-  const editors = new Map<string, { version: number; text: string; request: symbol; active: number }>()
+  const editors = editorsOf()
   const reveals = new Map<string, DeskReveal>()
   /* When an agent last said it moved a Worker's working tree (DK-12). Kept
      beside the cues because it is the same kind of fact: something the
      agent tells the desk, drawn per session, meaningless to Tend core. */
   const treesMoved = new Map<string, string>()
-  let movedTime = 0
-  let cueTime = 0
+  const movedStamps = strictlyLaterStamps()
+  const cueStamps = strictlyLaterStamps()
 
   /** Completion for one root, decided in the order the proofs stack: a
    *  configured server, on a platform whose file ABI is verified, whose
@@ -200,14 +253,12 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     },
     /** The cues still standing, for the sessions still on the board. */
     reveals(sessions: readonly { readonly id: string }[]): Record<string, DeskReveal> {
-      for (const id of reveals.keys()) if (!sessions.some((session) => session.id === id)) reveals.delete(id)
-      return Object.fromEntries(reveals)
+      return keptFor(reveals, sessions)
     },
     /** When each Worker's tree was last said to have moved (DK-12), for the
      *  owner's draw. Dropped with the session, like a cue. */
     treesMoved(sessions: readonly { readonly id: string }[]): Record<string, string> {
-      for (const id of treesMoved.keys()) if (!sessions.some((session) => session.id === id)) treesMoved.delete(id)
-      return Object.fromEntries(treesMoved)
+      return keptFor(treesMoved, sessions)
     },
     async list(input: FilesListInput, ctx: ActionProps): Promise<FilesListAnswer> {
       const configured = await authority(input, ctx)
@@ -246,18 +297,7 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
       if (bytes.toString("utf8") !== input.text || bytes.length > DRAFT_LIMIT) throw new Error("Completion needs valid UTF-8 within the 8 KiB limit")
       if (!input.editorId || !Number.isSafeInteger(input.version) || input.version < 1) throw new Error("Invalid editor version")
       if (queued >= 4) throw new Error("Completion queue is full")
-      const key = JSON.stringify([input.sessionId, input.editorId, input.root, input.path])
-      const previous = editors.get(key)
-      if (previous && (input.version < previous.version || (input.version === previous.version && input.text !== previous.text))) throw new Error("Editor version is stale")
-      if (!previous && editors.size >= 16) {
-        const idle = [...editors].find(([, record]) => record.active === 0)
-        if (!idle) throw new Error("Editor limit exceeded")
-        editors.delete(idle[0])
-      }
-      const request = Symbol()
-      const editor = previous ?? { version: input.version, text: input.text, request, active: 0 }
-      Object.assign(editor, { version: input.version, text: input.text, request })
-      editors.set(key, editor)
+      const { editor, request } = editors.admit(JSON.stringify([input.sessionId, input.editorId, input.root, input.path]), input.version, input.text)
       editor.active++
       queued++
       const run = async (): Promise<FilesCompleteAnswer> => {
@@ -298,33 +338,20 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
       const { source, rootPath } = readConfigured(file, configured)
       if (input.revision !== undefined) revision(input.revision)
       if (input.note !== undefined) boundedString(input.note, "Reveal note", 2048)
-      const points = [input.startLine, input.startColumn, input.endLine, input.endColumn]
-      let range: DeskReveal["range"]
-      if (points.some((point) => point !== undefined)) {
-        if (points.some((point) => point === undefined)) throw new Error("A reveal needs a complete range")
-        range = { start: { line: input.startLine!, column: input.startColumn! }, end: { line: input.endLine!, column: input.endColumn! } }
-        selectExcerpt(source, range)
-      }
-      const at = new Date((cueTime = Math.max(Date.now(), cueTime + 1))).toISOString()
-      reveals.set(sessionId, {
-        root,
-        path: input.path,
-        at,
-        by: "agent",
-        ...(range ? { range } : {}),
-        ...(input.note === undefined ? {} : { note: input.note }),
-        ...(input.revision === undefined ? {} : { revision: input.revision }),
-      })
+      const range = rangeOfReveal(input)
+      if (range !== undefined) selectExcerpt(source, range)
+      const at = cueStamps.next()
+      reveals.set(sessionId, { root, path: input.path, at, by: "agent", ...opt("range", range), ...opt("note", input.note), ...opt("revision", input.revision) })
       await configuration.cued?.(ctx)
       return {
         kind: "file-cue",
         version: 1,
         sessionId,
         at,
-        target: { machine, root, rootPath, path: input.path, ...(range ? { range } : {}) },
+        target: { machine, root, rootPath, path: input.path, ...opt("range", range) },
         observedRevision: source.revision,
-        ...(input.revision === undefined ? {} : { revision: input.revision }),
-        ...(input.note === undefined ? {} : { note: input.note }),
+        ...opt("revision", input.revision),
+        ...opt("note", input.note),
       }
     },
 
@@ -339,10 +366,7 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     async moved(ctx: ActionProps): Promise<{ sessionId: string; at: string }> {
       if (ctx.caller.kind !== "agent") throw new Error("Only an agent says its own tree moved.")
       const sessionId = ctx.caller.sessionId
-      /* Strictly increasing, like the cue's: the desk compares this value
-         with the last one it saw, so two moves in one millisecond must
-         still differ or the second would be silent. */
-      const at = new Date((movedTime = Math.max(Date.now(), movedTime + 1))).toISOString()
+      const at = movedStamps.next()
       treesMoved.set(sessionId, at)
       await configuration.cued?.(ctx)
       return { sessionId, at }

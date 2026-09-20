@@ -34,7 +34,19 @@ import {
 } from "./desk-arrangement"
 
 import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./worker-desk"
-import { EMPTY_DESK_DRAW, TEND_FILE_HEADER, type FilesListEntry, type DeskCard, type DeskDraw, type DeskFiles } from "./desk-types"
+import { TEND_FILE_HEADER, type DeskFiles, type DeskLsp, type DeskReveal, type FilesListEntry } from "./desk-types"
+import type { Card } from "./card"
+
+/** The owner's draw as this harness stands it in: one labelled root, the
+ *  LSP word, the cues and the tree moves — the pairing preview's shape,
+ *  which `deskFacts` below folds into the per-session facts the desk takes. */
+type DeskDraw = {
+  readonly roots: readonly { readonly name: string; readonly label: string }[]
+  readonly lsp: DeskLsp
+  readonly reveal: Readonly<Record<string, DeskReveal>>
+  readonly treeMoved?: Readonly<Record<string, string>>
+}
+const EMPTY_DESK_DRAW: DeskDraw = { roots: [], lsp: { kind: "off", reason: "The context has not drawn yet." }, reveal: {} }
 
 afterEach(cleanup)
 afterEach(() => setScreenWidth(1440))
@@ -282,7 +294,7 @@ const deskFacts = (region: DeskDraw | null, sessions: readonly { readonly id: st
   }
 }
 
-type Mounted = DeskProps<DeskDraw, DeskCard>
+type Mounted = DeskProps<DeskDraw, Card>
 
 /** The desk most of this suite is about: a file region beside the
  *  conversation, at the shares DK-01 designed. Under [DK-08] a Worker

@@ -22,6 +22,8 @@
 
 import { pruneLayout, type RegionLayout } from "tend/kit"
 
+import { isRecord } from "./decode"
+
 /** How a desk stands: which regions are on it and in what order, at what
  *  shares, which of them are on the rail, and the file the file region
  *  held. Nothing about the *conversation* is here — the transcript, the
@@ -89,19 +91,22 @@ export const writeArrangement = (arrangement: DeskArrangement): string =>
     ...(arrangement.file === undefined ? {} : { file: arrangement.file }),
   })
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-
 const stringsOf = (value: unknown): readonly string[] =>
   Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []
 
-const sizesOf = (value: unknown): Record<string, number> => {
-  if (!isRecord(value)) return {}
-  const sizes: Record<string, number> = {}
-  for (const [key, share] of Object.entries(value)) {
-    if (typeof share === "number" && Number.isFinite(share) && share > 0) sizes[key] = share
+const isShare = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0
+
+const sizesOf = (value: unknown): Record<string, number> =>
+  isRecord(value) ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => isShare(entry[1]))) : {}
+
+/** The bytes as a record, or null for bytes that are not one. */
+const parsedDesk = (remembered: string): Record<string, unknown> | null => {
+  try {
+    const value: unknown = JSON.parse(remembered)
+    return isRecord(value) ? value : null
+  } catch {
+    return null
   }
-  return sizes
 }
 
 /** The word a dropped region is named by. A key this build has never heard
@@ -194,14 +199,7 @@ export const restoreArrangement = (
 ): DeskRestoration => {
   if (remembered === undefined) return { arrangement: FIRST_DESK, dropped: [] }
 
-  const parsed = ((): Record<string, unknown> | null => {
-    try {
-      const value: unknown = JSON.parse(remembered)
-      return isRecord(value) ? value : null
-    } catch {
-      return null
-    }
-  })()
+  const parsed = parsedDesk(remembered)
   if (parsed === null || parsed.v !== VERSION) {
     return {
       arrangement: FIRST_DESK,
@@ -209,28 +207,19 @@ export const restoreArrangement = (
     }
   }
 
-  const dropped: string[] = []
-  const allow = (key: string): boolean => {
+  const isAdmitted = (key: string): boolean => capacity[key] === true
+  const droppedReason = (key: string): string => {
     const admits = capacity[key]
-    if (admits === true) return true
-    dropped.push(
-      admits === undefined
-        ? `${nameOf(key)} is not a region this desk has.`
-        : `${nameOf(key)} could not be opened — ${admits}`,
-    )
-    return false
+    return admits === undefined ? `${nameOf(key)} is not a region this desk has.` : `${nameOf(key)} could not be opened — ${admits}`
   }
 
   /* Order is the desk's, not the memory's: the regions the memory names
      are stood in `standOrder`, so a desk an earlier build wrote as Board |
      Files | Chat opens as Files | Board | Chat. Duplicates go silently —
      they are not a desk anyone lost. */
-  const seen = new Set<string>()
-  const opened = stringsOf(parsed.opened).filter((key) => {
-    if (seen.has(key)) return false
-    seen.add(key)
-    return allow(key)
-  })
+  const named = [...new Set(stringsOf(parsed.opened))]
+  const opened = named.filter(isAdmitted)
+  const dropped = named.filter((key) => !isAdmitted(key)).map(droppedReason)
 
   /* A desk of nothing is not a desk. The conversation is Tend's own and is
      always available, so it is what a desk falls back to — the same region
@@ -242,8 +231,8 @@ export const restoreArrangement = (
   )
   /* Every standing region has a share, so a remembered desk that lost one
      opens at the proportions it was designed at rather than at an even 1. */
-  const sizes: Record<string, number> = { ...layout.sizes }
-  for (const key of standing) sizes[key] ??= shareFor(key)
+  const unsized = standing.filter((key) => layout.sizes[key] === undefined)
+  const sizes = { ...layout.sizes, ...Object.fromEntries(unsized.map((key) => [key, shareFor(key)])) }
 
   /* A remembered file with no file region is a file with nowhere to go: the
      region's own loss already said why, so the file goes quietly with it.

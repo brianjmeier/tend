@@ -1,6 +1,7 @@
 import { createContext, useContext, type ComponentType } from "react"
 import { Press, type ConversationToolBodyProps } from "tend/kit"
-import type { FileCueReceipt } from "./desk-types"
+import { isRecord } from "./decode"
+import type { DeskPosition, FileCueReceipt } from "./desk-types"
 
 export type FileCueBodyProps = ConversationToolBodyProps & {
   readonly Next?: ComponentType<ConversationToolBodyProps>
@@ -10,41 +11,39 @@ export const DeskCueContext = createContext<Pick<FileCueBodyProps, "Next" | "onR
 export function DeskCueToolBody(props: ConversationToolBodyProps) {
   return <FileCueBody {...props} {...useContext(DeskCueContext)} />
 }
-const record = (value: unknown): Record<string, unknown> | null => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null
 const text = (value: unknown, max: number): value is string => typeof value === "string" && value.length > 0 && value.length <= max
 const digest = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
-const position = (value: unknown) => {
-  const point = record(value)
-  return point !== null && Number.isSafeInteger(point.line) && Number(point.line) >= 1 && Number.isSafeInteger(point.column) && Number(point.column) >= 0
+const isPosition = (value: unknown): value is DeskPosition =>
+  isRecord(value) && Number.isSafeInteger(value.line) && Number(value.line) >= 1 && Number.isSafeInteger(value.column) && Number(value.column) >= 0
+const isOrderedRange = (value: unknown): boolean => {
+  if (!isRecord(value)) return false
+  const start = value.start
+  const end = value.end
+  if (!isPosition(start) || !isPosition(end)) return false
+  return end.line > start.line || (end.line === start.line && end.column >= start.column)
 }
+const isAbsoluteRootPath = (value: unknown): boolean =>
+  text(value, 4096) && value.startsWith("/") && !value.includes("\0") && !value.split("/").some((part) => part === "." || part === "..")
+const isRelativeFilePath = (value: unknown): boolean =>
+  text(value, 1024) && !value.includes("\\") && !value.includes("\0") && !value.split("/").some((part) => part === "" || part === "." || part === "..")
+const hasTargetShape = (value: unknown): boolean =>
+  isRecord(value) && text(value.machine, 256) && text(value.root, 64) && isAbsoluteRootPath(value.rootPath) && isRelativeFilePath(value.path)
+  && (value.range === undefined || isOrderedRange(value.range))
+const hasReceiptShape = (value: unknown): boolean =>
+  isRecord(value) && value.kind === "file-cue" && value.version === 1 && text(value.sessionId, 128)
+  && text(value.at, 64) && Number.isFinite(Date.parse(value.at)) && digest(value.observedRevision)
+  && (value.revision === undefined || digest(value.revision))
+  && (value.note === undefined || (typeof value.note === "string" && value.note.length <= 2048))
+  && hasTargetShape(value.target)
 
 /** Only the selected authored convention knows this schema. */
-export function fileCueReceipt(value: unknown): FileCueReceipt | null {
-  const receipt = record(value)
-  const target = record(receipt?.target)
-  if (!receipt || receipt.kind !== "file-cue" || receipt.version !== 1 || !text(receipt.sessionId, 128)
-    || !text(receipt.at, 64) || !Number.isFinite(Date.parse(receipt.at)) || !digest(receipt.observedRevision)
-    || (receipt.revision !== undefined && !digest(receipt.revision))
-    || (receipt.note !== undefined && (typeof receipt.note !== "string" || receipt.note.length > 2048))
-    || !target || !text(target.machine, 256) || !text(target.root, 64) || !text(target.rootPath, 4096)
-    || !target.rootPath.startsWith("/") || target.rootPath.split("/").some(part => part === "." || part === "..")
-    || !text(target.path, 1024) || target.path.split("/").some(part => part === "" || part === "." || part === "..")
-    || target.path.includes("\\") || target.path.includes("\0") || target.rootPath.includes("\0")) return null
-  if (target.range !== undefined) {
-    const range = record(target.range)
-    if (!range || !position(range.start) || !position(range.end)) return null
-    const start = range.start as { line: number; column: number }
-    const end = range.end as { line: number; column: number }
-    if (end.line < start.line || (end.line === start.line && end.column < start.column)) return null
-  }
-  return value as FileCueReceipt
-}
+export const fileCueReceipt = (value: unknown): FileCueReceipt | null => (hasReceiptShape(value) ? value as FileCueReceipt : null)
 
 const fromResult = (result: NonNullable<ConversationToolBodyProps["tool"]["result"]>) => {
   if (result.details !== null && result.details !== undefined) return fileCueReceipt(result.details)
   if (!Array.isArray(result.content) || result.content.length !== 1) return null
-  const block = record(result.content[0])
-  if (block?.type !== "text" || typeof block.text !== "string") return null
+  const block = result.content[0]
+  if (!isRecord(block) || block.type !== "text" || typeof block.text !== "string") return null
   try { return fileCueReceipt(JSON.parse(block.text)) } catch { return null }
 }
 

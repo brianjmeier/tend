@@ -11,10 +11,6 @@
 export type DeskPosition = { readonly line: number; readonly column: number }
 export type DeskRange = { readonly start: DeskPosition; readonly end: DeskPosition }
 
-/** A configured root as the draw labels it: `name` is the key every action
- *  takes, `label` the word people see. */
-export type DeskRoot = { readonly name: string; readonly label: string }
-
 /** Whether `filesComplete` is served by a real configured language server.
  *  Explicit: an absent server is `off` with its reason, never pretended. */
 export type DeskLsp = { readonly kind: "on" } | { readonly kind: "off"; readonly reason: string }
@@ -51,25 +47,6 @@ export type FileCueReceipt = {
   readonly observedRevision: string
   readonly revision?: string
   readonly note?: string
-}
-
-export type DeskDraw = {
-  readonly roots: readonly DeskRoot[]
-  readonly lsp: DeskLsp
-  /** Per-session reveal cue, keyed by session id. */
-  readonly reveal: Readonly<Record<string, DeskReveal>>
-  /** When an agent last said it moved that Worker's working tree (DK-12),
-   *  keyed by session id. A value that CHANGES is the whole signal; what
-   *  moved is not said, because the desk has nothing to do with the answer.
-   *  Absent until an agent says so. */
-  readonly treeMoved?: Readonly<Record<string, string>>
-}
-
-/** The default card shape (`tend/kit`'s default card reads this subset). */
-export type DeskCard = {
-  readonly title?: string
-  readonly chips?: readonly string[]
-  readonly tone?: "neutral" | "active" | "warning" | "critical"
 }
 
 /* ————— action inputs and answers (backend-contract.md) ————— */
@@ -121,13 +98,6 @@ export type FilesCompleteAnswer = { readonly version: number; readonly items: re
  *  the file counterpart of the board delta's `[tend board]`. */
 export const TEND_FILE_HEADER = "[tend file]"
 
-/** What the desk treats an undrawn region as. */
-export const EMPTY_DESK_DRAW: DeskDraw = {
-  roots: [],
-  lsp: { kind: "off", reason: "The context has not drawn yet." },
-  reveal: {},
-}
-
 /* ————— what a session's Files surface stands on (pairing on Workers) ————— */
 
 /** One session's file root as the draw labels it, and whether completion is
@@ -136,7 +106,8 @@ export const EMPTY_DESK_DRAW: DeskDraw = {
  *  or one in a foreign checkout Tend never provisioned. */
 export type DeskFiles = { readonly root: string; readonly label: string; readonly lsp: DeskLsp }
 
-const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
+/** `focus.ts` — the last segment of a root-relative path. */
+export const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
 /** `line 12` · `lines 127–130` — the words a range is printed as everywhere. */
 export const rangeWords = (range: DeskRange): string =>
