@@ -1,0 +1,221 @@
+/**
+ * What a delegation admits. The input a context hands `delegate` is born
+ * valid here or refuses to be born in its own sentence — the goal, the
+ * origin, the link and refs, the workspace choice — and the profile's
+ * policy is the door a model route and a repository pass through.
+ */
+import { CONTROLS } from "./decode";
+import { isManagedRepository, MANAGED_REPOSITORIES, type ManagedRepository } from "./managed-workspaces";
+import { validModelRoute } from "./model-route";
+import type { WorkerLaunchLink, WorkerLaunchRef, WorkerOrigin, WorkerRole } from "./worker-roster";
+
+export type WorkspaceChoice =
+	| { mode: "shared"; repository?: ManagedRepository; branch?: string }
+	| { mode: "isolated"; repository?: ManagedRepository; branch?: string }
+	/** A checkout the delegating context already prepared and still owns — the
+	 *  per-pull-request review clone. It is recorded as shared, so nothing
+	 *  here ever provisions or reclaims it: the owning context decides when
+	 *  the last session is out. Never offered on an action's wire input. */
+	| { mode: "attached"; cwd: string };
+
+export type DelegateWorkerInput = {
+	role: WorkerRole;
+	goal: string;
+	origin: WorkerOrigin;
+	workspace?: WorkspaceChoice;
+	/** An explicit Pi model route for this Worker, e.g.
+	 *  `litellm/openai/us/gpt-5.6-sol` on the devbox.
+	 *  Absent means the launching model profile's own main model. */
+	model?: string;
+	/** Per-lane Pi reasoning level. A caller override wins over the factory
+	 * default and is carried by the durable launch recipe. */
+	thinkingLevel?: string;
+	/** An interactive Worker gets no brief: Pi opens waiting, and whoever sits
+	 *  at the terminal speaks the goal themselves. Everything else — clone,
+	 *  roster, lifecycle — is the ordinary delegation. */
+	interactive?: boolean;
+	/** Delegate from a shape (h4): the shape links at spawn — it rides the
+	 *  durable launch so a resumed launch still links. */
+	link?: WorkerLaunchLink;
+	/** What the Worker is on — the ticket it builds — worn from spawn as the
+	 *  session's refs; rides the durable launch like the link. At most eight. */
+	refs?: WorkerLaunchRef[];
+	/** The workflow node the landed session is entered into; rides the durable launch like the link. */
+	node?: string;
+	/** The stored handoff (lib/workflow-handoff) the session carries into that node; rides the launch too. */
+	handoff?: string;
+};
+
+/** The same rule for prose, minus the two characters prose is made of. */
+const PROSE_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/;
+/** Pi's reasoning levels, as a lane may be asked to wear one. */
+export const THINKING_LEVELS: readonly string[] = ["off", "minimal", "low", "medium", "high", "xhigh"];
+
+export const boundedText = (value: string, noun: string, maximum: number): string => {
+	const trimmed = value.trim();
+	if (trimmed.length === 0 || trimmed.length > maximum || CONTROLS.test(trimmed)) {
+		throw new Error(`The ${noun} must be between 1 and ${maximum} characters.`);
+	}
+	return trimmed;
+};
+
+/**
+ * A worker goal, which is prose.
+ *
+ * A goal is a label in the roster AND, for a context that says so with its own
+ * `brief`, the whole brief the collaborator is launched with — the fix
+ * folds send a multi-line one. So line breaks and tabs are content here, and
+ * every other control character is still refused. Line endings are normalised
+ * so text pasted from anywhere cannot refuse a launch over its newlines.
+ */
+export const validGoal = (value: string, noun = "worker goal"): string => {
+	const normalized = value.replace(/\r\n?/g, "\n").trim();
+	if (normalized.length === 0 || PROSE_CONTROL.test(normalized)) {
+		throw new Error(`The ${noun} must be nonempty text without control characters other than line breaks and tabs.`);
+	}
+	return normalized;
+};
+
+/** A display name is a name: it wears the goal's first line and nothing of
+ *  the brief that may follow it. */
+export const goalTitle = (goal: string): string => goal.split("\n", 1)[0]!;
+
+/** A link names a board and a shape; the session is the caller's when absent. */
+export const validLink = (link: WorkerLaunchLink): WorkerLaunchLink => {
+	const board = boundedText(link.board, "link board", 200);
+	const shape = boundedText(link.shape, "link shape", 200);
+	return {
+		...(link.session === undefined
+			? {}
+			: { session: boundedText(link.session, "link session", 200) }),
+		board,
+		shape,
+	};
+};
+
+/** The daemon bounds a ref at the verb; the same bounds here, so a bad ref refuses the launch before anything durable is written. */
+const REFS_AT_MOST = 8;
+const REF_KIND = /^[a-z][a-z0-9-]{0,39}$/;
+const validRef = (ref: WorkerLaunchRef): WorkerLaunchRef => {
+	if (!REF_KIND.test(ref.kind)) throw new Error(`The ref kind "${ref.kind}" is not a lowercase word.`);
+	const id = boundedText(ref.id, "ref id", 200);
+	const url = ref.url === undefined ? undefined : boundedText(ref.url, "ref url", 2048);
+	if (url !== undefined && !/^https?:\/\/\S+$/.test(url)) throw new Error("The ref url must be an http(s) URL.");
+	const target = ref.target === undefined ? undefined : { context: boundedText(ref.target.context, "ref target context", 80), desk: boundedText(ref.target.desk, "ref target desk", 200) };
+	return { kind: ref.kind, id, ...(url === undefined ? {} : { url }), ...(target === undefined ? {} : { target }) };
+};
+export const validRefs = (refs: WorkerLaunchRef[]): WorkerLaunchRef[] => {
+	if (refs.length > REFS_AT_MOST) throw new Error(`A Worker wears at most ${REFS_AT_MOST} refs.`);
+	return refs.map(validRef);
+};
+
+/**
+ * A Tend session id, as the wire stamped it.
+ *
+ * This is a different namespace from a Pi conversation id: Tend mints
+ * `sess-<short>`, Pi mints a UUID, and only the latter is a UUID. An origin's
+ * session id is never user input — it comes from the authenticated caller —
+ * so what is checked is that it is a bounded, printable, single-token id fit
+ * to live in the roster, not that it wears Pi's shape.
+ */
+const validTendSessionId = (value: string): string => {
+	if (value.length === 0 || value.length > 200 || /[^\x21-\x7e]/.test(value)) {
+		throw new Error("The Tend session id is invalid.");
+	}
+	return value;
+};
+
+export const validOrigin = (origin: WorkerOrigin): WorkerOrigin => {
+	if (origin.kind === "user") return { kind: "user" };
+	if (origin.kind === "session") {
+		return { kind: "session", sessionId: validTendSessionId(origin.sessionId) };
+	}
+	if (origin.kind === "context") {
+		return {
+			kind: "context",
+			contextId: boundedText(origin.contextId, "delegating context id", 80),
+			goal: validGoal(origin.goal, "delegating context goal"),
+		};
+	}
+	throw new Error("The delegation origin is invalid.");
+};
+
+export const validWorkspaceChoice = (choice: WorkspaceChoice): WorkspaceChoice => {
+	if (choice.mode === "attached") {
+		return {
+			mode: "attached",
+			cwd: boundedText(choice.cwd, "attached workspace path", 1_000),
+		};
+	}
+	if (choice.mode !== "shared" && choice.mode !== "isolated") {
+		throw new Error("The worker workspace mode must be shared or isolated.");
+	}
+	if (choice.repository !== undefined && !isManagedRepository(choice.repository)) {
+		throw new Error("The managed workspace repository is invalid.");
+	}
+	return {
+		mode: choice.mode,
+		...(choice.repository === undefined ? {} : { repository: choice.repository }),
+		...(choice.branch === undefined
+			? {}
+			: { branch: boundedText(choice.branch, "worker workspace branch", 255) }),
+	};
+};
+
+/** The profile-specific boundary around every durable Worker launch. */
+export type WorkerAdmissionPolicy = {
+	defaultRepository: ManagedRepository;
+	allowedRepositories: readonly ManagedRepository[];
+	/** Returns the route a Worker may launch with, or refuses the request. */
+	resolveModel(requested?: string): string | undefined;
+};
+
+export const legacyWorkerAdmissionPolicy: WorkerAdmissionPolicy = {
+	defaultRepository: "monorepo",
+	allowedRepositories: MANAGED_REPOSITORIES,
+	resolveModel: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
+};
+
+/** The policy's door, checked once when the delegation is made: the routes
+ *  and repositories a launch may pass with. */
+export const admissionOf = (policy: WorkerAdmissionPolicy) => {
+	if (!isManagedRepository(policy.defaultRepository)) {
+		throw new Error("The worker policy default repository is invalid.");
+	}
+	if (
+		policy.allowedRepositories.some((repository) => !isManagedRepository(repository)) ||
+		!policy.allowedRepositories.includes(policy.defaultRepository)
+	) {
+		throw new Error("The worker policy repositories are invalid.");
+	}
+
+	const resolveModel = (requested: string | undefined): string | undefined => {
+		const resolved = policy.resolveModel(requested);
+		if (resolved === undefined) {
+			if (requested !== undefined) throw new Error("The worker model is refused by policy.");
+			return undefined;
+		}
+		return validModelRoute(resolved);
+	};
+
+	/** A catalog route the policy admits as itself. */
+	const isAdmittedRoute = (route: string): boolean => {
+		try {
+			return resolveModel(route) === route;
+		} catch {
+			return false;
+		}
+	};
+
+	const assertAllowedRepository = (choice: WorkspaceChoice): void => {
+		if (choice.mode === "attached") return;
+		const repository = choice.repository ?? policy.defaultRepository;
+		if (!policy.allowedRepositories.includes(repository)) {
+			throw new Error("The managed workspace repository is not allowed.");
+		}
+	};
+
+	return { policy, resolveModel, isAdmittedRoute, assertAllowedRepository };
+};
+
+export type WorkerAdmission = ReturnType<typeof admissionOf>;

@@ -5,6 +5,7 @@
 // reads the slot back and finds the session through Workers' roster. Internal
 // plumbing: no action hands a request to an agent.
 
+import { isRecord } from "./decode";
 import { messageOf } from "./errors";
 import type { Answer, Inbox, Request } from "./requests";
 import type { RosterEntry, WorkerLaunchRef } from "./worker-roster";
@@ -23,18 +24,17 @@ export type Delegation = {
 export type Launched = { slot: string };
 
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
-const isRef = (value: unknown): value is WorkerLaunchRef =>
-	typeof value === "object" && value !== null && isWord((value as WorkerLaunchRef).kind) && isWord((value as WorkerLaunchRef).id);
+const isRef = (value: unknown): value is WorkerLaunchRef => isRecord(value) && isWord(value.kind) && isWord(value.id);
+const isIsolatedWorkspace = (value: unknown): value is Delegation["workspace"] =>
+	isRecord(value) && value.mode === "isolated" && isWord(value.repository) && isWord(value.branch);
+const isDelegation = (value: unknown): value is Delegation =>
+	isRecord(value) && value.role === "frontline" && isWord(value.goal) && Array.isArray(value.refs) && value.refs.every(isRef) && isIsolatedWorkspace(value.workspace);
 
 const decodeDelegation = (raw: unknown): Delegation => {
-	if (typeof raw !== "object" || raw === null) throw new Error("Invalid delegate request.");
-	const item = raw as Record<string, unknown>;
-	const workspace = item.workspace as Record<string, unknown> | undefined;
-	if (item.role !== "frontline" || !isWord(item.goal) || !Array.isArray(item.refs) || !item.refs.every(isRef) ||
-		workspace === undefined || workspace.mode !== "isolated" || !isWord(workspace.repository) || !isWord(workspace.branch)) throw new Error("Invalid delegate request.");
-	return item as Delegation;
+	if (!isDelegation(raw)) throw new Error("Invalid delegate request.");
+	return raw;
 };
-const isLaunched = (value: unknown): value is Launched => typeof value === "object" && value !== null && isWord((value as Launched).slot);
+const isLaunched = (value: unknown): value is Launched => isRecord(value) && isWord(value.slot);
 
 export const withDelegation = (request: Request): Request<Delegation, Launched> => ({ ...request, input: decodeDelegation(request.input) }) as Request<Delegation, Launched>;
 

@@ -25,7 +25,7 @@ export interface ConversationNamer {
 	name(input: { goal: string; items: readonly unknown[] }): Promise<string | undefined>;
 }
 
-export type NamingExcerpt = { head: string; tail: string };
+type NamingExcerpt = { head: string; tail: string };
 
 const DEFAULT_NAMING_MODEL = "openai/gpt-5.6-luna";
 const HEAD_CHARS = 2_400;
@@ -62,19 +62,20 @@ export const lineOf = (item: unknown): string | undefined => {
 	if (typeof item !== "object" || item === null) return undefined;
 	const record = item as Record<string, unknown>;
 	if (typeof record.role !== "string") return undefined;
-	const content = record.content;
-	const parts = Array.isArray(content)
-		? content.map(blockText).filter((part): part is string => part !== undefined)
-		: typeof content === "string"
-			? [content]
-			: [];
-	const text = collapse(parts.join(" "));
+	const text = collapse(partsOf(record.content).join(" "));
 	return text.length === 0 ? undefined : `${record.role}: ${clip(text, LINE_CHARS)}`;
+};
+
+/** A message's content as its spoken parts: a block list's texts, a bare string, or nothing. */
+const partsOf = (content: unknown): string[] => {
+	if (Array.isArray(content)) return content.map(blockText).filter((part): part is string => part !== undefined);
+	if (typeof content === "string") return [content];
+	return [];
 };
 
 /** The opening lines up to the head budget, and the closing lines up to the
  *  tail budget, never overlapping; a short conversation is all head. */
-export const excerptOf = (
+const excerptOf = (
 	items: readonly unknown[],
 	budget: { head: number; tail: number } = { head: HEAD_CHARS, tail: TAIL_CHARS },
 ): NamingExcerpt => {
@@ -102,7 +103,7 @@ export const excerptOf = (
 const NAMING_SYSTEM_PROMPT =
 	"You create stable navigation titles for conversations between a person and a coding agent. Name the conversation's enduring goal or original ask, never its latest implementation detail. Answer with the title only.";
 
-export const namingPrompt = ({
+const namingPrompt = ({
 	goal,
 	excerpt,
 }: {
@@ -132,7 +133,7 @@ export const namingPrompt = ({
 
 /** The model's reply as a display name: its first real line, unquoted,
  *  unpunctuated at the end, bounded — or nothing when there is no such line. */
-export const cleanName = (raw: string): string | undefined => {
+const cleanName = (raw: string): string | undefined => {
 	const line = raw
 		/* pi's one-shot stdout carries terminal escapes (an OSC notify ahead of
 		   the answer); a name is the words, never the control sequences. */
