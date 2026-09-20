@@ -65,6 +65,9 @@ export const workflowSlot = (owner: string): string => `workflow:${owner}`;
 export const nodeSlot = (contextId: string): string => `node:${contextId}`;
 export const workflowOfSlot = (slot: string): string | null => (slot.startsWith("workflow:") ? slot.slice("workflow:".length) : null);
 export const nodeOfSlot = (slot: string): string | null => (slot.startsWith("node:") ? slot.slice("node:".length) : null);
+/** The slot of a session the roster does not place (`looseRowOf`): the roster cannot archive it, the shell's own Archive can. */
+export const looseSlot = (sessionId: string): string => `session:${sessionId}`;
+export const isLooseSlot = (slot: string): boolean => slot.startsWith("session:");
 
 export type WorkerRow = {
 	slot: string;
@@ -410,19 +413,22 @@ export const workflowRowOf = (record: WorkflowRecord, children: readonly WorkerR
 	return { row: bubbled.work === "needs" ? bubbled : quiet, kept: children.filter((child) => !inNode(child)) };
 };
 
-const rowOf = (
-	node: WorkerNode,
-	bySlot: ReadonlyMap<string, WorkerSummary>,
-	sessions: ReadonlyMap<string, ScreenSession>,
-	reveal: Readonly<Record<string, DeskReveal>>,
-	monitors: MonitorFacts,
-	now: number,
-	login: string | null,
-	asks: readonly Ask[],
-	workflows: readonly WorkflowRecord[],
-): WorkerRow => {
-	const worker = bySlot.get(node.slot);
-	const session = node.sessionId === null ? undefined : sessions.get(node.sessionId);
+/** What every row is read from: the draw's per-slot and per-session facts, the clock, Brian's login. */
+type RowFacts = {
+	readonly bySlot: ReadonlyMap<string, WorkerSummary>;
+	readonly sessions: ReadonlyMap<string, ScreenSession>;
+	readonly reveal: Readonly<Record<string, DeskReveal>>;
+	readonly monitors: MonitorFacts;
+	readonly now: number;
+	readonly login: string | null;
+	readonly asks: readonly Ask[];
+	readonly workflows: readonly WorkflowRecord[];
+};
+
+const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
+	const { reveal, monitors, now, login, asks } = facts;
+	const worker = facts.bySlot.get(node.slot);
+	const session = node.sessionId === null ? undefined : facts.sessions.get(node.sessionId);
 	const life = worker === undefined ? sessionLife(session) : lifeOf(worker.state, session);
 	const at = worker?.result?.at ?? worker?.outcome?.at ?? worker?.createdAt ?? null;
 	/* The lane's own clock first: a Worker delegated a week ago that spoke
@@ -448,25 +454,15 @@ const rowOf = (
 		at,
 		lastActiveAt: session?.lastActiveAt ?? null,
 		machine: session?.machine ?? null,
-		children: childrenOf(node, bySlot, sessions, reveal, monitors, now, login, asks, workflows),
+		children: childrenOf(node, facts),
 	}, rowAskOf(asks, node.sessionId)));
 };
 
 /** The rows under a Worker: its children, less the ones standing in its
  *  workflow's nodes, then the workflow as one row. */
-const childrenOf = (
-	node: WorkerNode,
-	bySlot: ReadonlyMap<string, WorkerSummary>,
-	sessions: ReadonlyMap<string, ScreenSession>,
-	reveal: Readonly<Record<string, DeskReveal>>,
-	monitors: MonitorFacts,
-	now: number,
-	login: string | null,
-	asks: readonly Ask[],
-	workflows: readonly WorkflowRecord[],
-): WorkerRow[] => {
-	const children = node.children.map((child) => rowOf(child, bySlot, sessions, reveal, monitors, now, login, asks, workflows));
-	const record = node.sessionId === null ? undefined : workflows.find((candidate) => candidate.owner === node.sessionId);
+const childrenOf = (node: WorkerNode, facts: RowFacts): WorkerRow[] => {
+	const children = node.children.map((child) => rowOf(child, facts));
+	const record = node.sessionId === null ? undefined : facts.workflows.find((candidate) => candidate.owner === node.sessionId);
 	if (record === undefined) return children;
 	const { row, kept } = workflowRowOf(record, children);
 	return [...kept, row];
@@ -474,13 +470,13 @@ const childrenOf = (
 
 /** A session the roster does not place (an arrival, a moved conversation):
  *  a plain row, its name the goal once named. */
-const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, DeskReveal>>, now: number, asks: readonly Ask[]): WorkerRow => {
+const looseRowOf = (session: ScreenSession, { reveal, now, asks }: RowFacts): WorkerRow => {
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
 	const work = workOf({ life, lastActiveAt: session.lastActiveAt ?? session.createdAt ?? null, now });
 	const word = ROW_WORD[life];
 	return withRecordAsk({
-		slot: `session:${session.id}`,
+		slot: looseSlot(session.id),
 		sessionId: session.id,
 		name:
 			slotFromDisplayName(displayName) === undefined
@@ -522,14 +518,20 @@ export const topRowsOf = (
 	asks: readonly Ask[] = [],
 	workflows: readonly WorkflowRecord[] = [],
 ): WorkerRow[] => {
-	const bySlot = new Map(workers.map((worker) => [worker.slot, worker]));
-	const byId = new Map(sessions.map((session) => [session.id, session]));
-	const rostered = screen.tops.flatMap((top) =>
-		(top.kind === "worker" ? [top.node] : top.nodes).map((node) => rowOf(node, bySlot, byId, reveal, monitors, now, login, asks, workflows)),
-	);
+	const facts: RowFacts = {
+		bySlot: new Map(workers.map((worker) => [worker.slot, worker])),
+		sessions: new Map(sessions.map((session) => [session.id, session])),
+		reveal,
+		monitors,
+		now,
+		login,
+		asks,
+		workflows,
+	};
+	const rostered = screen.tops.map((node) => rowOf(node, facts));
 	const loose = screen.loose.flatMap((id) => {
-		const session = byId.get(id);
-		return session === undefined ? [] : [looseRowOf(session, reveal, now, asks)];
+		const session = facts.sessions.get(id);
+		return session === undefined ? [] : [looseRowOf(session, facts)];
 	});
 	return [...rostered, ...loose];
 };
@@ -569,8 +571,8 @@ export const platesOf = (
 	];
 };
 
-const byTime = (left: string | null, right: string | null): number =>
-	(right === null ? 0 : Date.parse(right) || 0) - (left === null ? 0 : Date.parse(left) || 0);
+const stampOf = (iso: string | null): number => (iso === null ? 0 : Date.parse(iso) || 0);
+const byTime = (left: string | null, right: string | null): number => stampOf(right) - stampOf(left);
 
 /**
  * A folder's rows in the order it keeps. `manual` is the arrangement the

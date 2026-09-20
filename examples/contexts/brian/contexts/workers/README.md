@@ -162,6 +162,37 @@ All sessions launch Brian's normal Pi setup inside the repository's Nix
 development shell with `--workflow-profile tend`. The default repository is
 `example-org/monorepo`; `ai-sharing` is the other allowed repository.
 
+## Files
+
+The context (`tend.context.ts` → `context.ts`) is the loop, the arrival,
+the lifecycle hook and the delegation verbs (`delegate`, `done`, `message`,
+`babysit`, `archive`, `cleanUp`, `deleteClone`, `cleanupClones`, the asks,
+the tunnels, the replacement and workflow verbs, the monitors), over these
+siblings:
+
+- `action-inputs.ts` — what each verb takes: every input schema, and
+  `workspaceChoice`.
+- `folder-actions.ts` — the folders (the page's fifth grouping): the filing
+  rules read off the roster, the sweep, and the shelf's verbs.
+- `desk-actions.ts` — the desk's six verbs over the pairing backend
+  (`filesList` … `filesReveal`).
+- `recovery-actions.ts` — diagnostics and recovery, each the delegation's
+  own (`inspect`, `models`, `logs`, `cancel`, `wait`, `retry`,
+  `clearSettled`, `clones`, `stopTree`).
+- `worker-program.ts` — the profile's machine with the Worker's program
+  taught its skills (`*-guidance.ts`, ridden in through `launch-files.ts`)
+  and the gcloud extension.
+- `controller.ts` — the draw's types (`WorkersDraw`, `WorkerRegion`) and the
+  pairing facts (`workerRoot`, `withDeskFacts`).
+
+The view (`tend.view.tsx`) is the page — plates, rows, the selection, the
+folders' carry — beside `intake.tsx` (New worker and the starting row),
+`cleanup-offers.tsx` (the offer a done word raises), `retained-clones.tsx`
+(the Retained clones fold) and `desk.tsx` (`Desk`, the done ask and the Pi
+tool body, re-exported from `tend.view.tsx`). `view-model.ts` decides the
+forest, `view-model-rows.ts` the rows and plates, `profile-visibility.ts`
+the sidebar and ⌘K rows, `presentation.ts` the shell's related sessions.
+
 ## Messages between sessions: one verb, the delivery chosen every time
 
 A Worker speaks to another session through `message { to, body, delivery }`

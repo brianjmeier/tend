@@ -1,72 +1,24 @@
-import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 
-import type { ConversationNamer } from "./lib/conversation-naming";
-import {
-	createWorkerDelegation,
-	workerDelegation,
-	type WorkerSummary,
-	type WorkersProjection,
-	type WorkerTend,
-} from "./lib/worker-delegation";
-import type { ManagedWorkspaces } from "./lib/managed-workspaces";
-import type { MonitorFacts } from "./lib/monitor-facts";
+import type { Ask } from "./lib/asks";
 import type { DeskBackend, DeskRoot } from "./lib/desk-backend";
 import type { DeskFiles, DeskReveal } from "./lib/desk-types";
+import type { MonitorFacts } from "./lib/monitor-facts";
+import type { WorkerSummary, WorkersProjection } from "./lib/worker-delegation";
+import type { FolderRecord } from "./lib/worker-folders";
+import type { RosterEntry } from "./lib/worker-roster";
 import type { WorkflowRecord } from "./lib/workflow-record";
-import {
-	createCleanupQueue,
-	createWorkerRoster,
-	type CleanupQueue,
-	type RosterEntry,
-	type WorkerRoster,
-} from "./lib/worker-roster";
 
 export type {
 	CloneInventoryRow,
-	DelegateWorkerInput,
 	WorkerCard,
-	WorkerContext,
 	WorkerGroup,
 	WorkerState,
 	WorkerSummary,
 	WorkersProjection,
-	WorkerTend,
 	WorkspaceChoice,
 } from "./lib/worker-delegation";
-export type { RosterEntry, WorkerOrigin, WorkerRole, WorkerWorkspace } from "./lib/worker-roster";
-
-/** The whole Workers controller over injected seams — the shape tests drive.
- *  (The frozen one-time conversation import retired with the chat surface:
- *  pi refuses `--fork` with `--session`, and every lane carries one now —
- *  conversations-everywhere D1.) */
-export const createWorkerController = ({
-	roster = createWorkerRoster(),
-	cleanup = createCleanupQueue(),
-	workspacesFor,
-	createSlot = randomUUID,
-	now = () => new Date().toISOString(),
-	namerFor,
-}: {
-	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
-	roster?: WorkerRoster;
-	cleanup?: CleanupQueue;
-	createSlot?: () => string;
-	now?: () => string;
-	namerFor?(tend: WorkerTend): ConversationNamer;
-}) =>
-	createWorkerDelegation({
-		roster,
-		cleanup,
-		workspacesFor,
-		createSlot,
-		now,
-		...(namerFor === undefined ? {} : { namerFor }),
-	});
-
-/** The Workers context's own controller: the shared userland delegation
- *  every authored context uses. */
-export const workerController = workerDelegation;
+export type { WorkerRole } from "./lib/worker-roster";
 
 /* ————— pairing on Workers (docs/pairing-on-workers.md) ————— */
 
@@ -87,6 +39,16 @@ export type WorkersDraw = WorkersProjection & {
 	treeMoved?: Readonly<Record<string, string>>;
 	/** Every Worker's workflow (lib/workflow-record): its nodes, who stands in and passed through each, its edges — facts the view draws under the Worker. */
 	workflows?: readonly WorkflowRecord[];
+};
+
+/** The draw: the roster's projection with its pairing facts (files,
+ *  reveal), its monitors, and the folders its Workers are filed in.
+ *  Folders are this context's own record — Tend core never reads a field
+ *  of them (concepts.md). */
+export type WorkerRegion = WorkersDraw & {
+	folders?: FolderRecord;
+	/** The open asks of the shared record (lib/asks): a row whose session asked reads its word and its answer off them. */
+	asks?: readonly Ask[];
 };
 
 /** The root name a Worker's files are addressed by: its durable slot. */
@@ -128,12 +90,13 @@ export const withDeskFacts = (
 	backend: Pick<DeskBackend, "filesEntry" | "reveals" | "treesMoved">,
 ): WorkersDraw => {
 	const onBoard = new Set(sessions.map((session) => session.id));
-	const files: Record<string, DeskFiles> = {};
-	for (const worker of projection.workers) {
-		if (worker.sessionId === null || !onBoard.has(worker.sessionId)) continue;
-		if (worker.state === "archived" || worker.state === "departed") continue;
-		const root = workerRoot(worker);
-		if (root !== null) files[worker.sessionId] = backend.filesEntry(root);
-	}
+	const isStillHere = (worker: WorkerSummary): worker is WorkerSummary & { sessionId: string } =>
+		worker.sessionId !== null && onBoard.has(worker.sessionId) && worker.state !== "archived" && worker.state !== "departed";
+	const files = Object.fromEntries(
+		projection.workers.filter(isStillHere).flatMap((worker) => {
+			const root = workerRoot(worker);
+			return root === null ? [] : [[worker.sessionId, backend.filesEntry(root)] as const];
+		}),
+	);
 	return { ...projection, files, reveal: backend.reveals(sessions), treeMoved: backend.treesMoved(sessions) };
 };

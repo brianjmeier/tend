@@ -1,0 +1,78 @@
+import type { ActionSection, InferActionInput } from "tend";
+
+import { inspectInput, modelsInput, stopTreeInput, workerIdInput } from "./action-inputs";
+import type { WorkerCard, WorkerRegion } from "./controller";
+import { originOf } from "./lib/caller";
+import type { WorkerDelegation } from "./lib/worker-delegation";
+
+/**
+ * Diagnostics and recovery (README): each verb is the delegation's own,
+ * answered as it answers — none of them changes what the page draws, so
+ * none redraws it.
+ */
+export const recoveryActions = (workerController: WorkerDelegation): Record<string, ActionSection<WorkerRegion, WorkerCard>> => ({
+	inspect: {
+		description:
+			"Inspect Workers: canonical workerId, lifecycle state, separate terminal result and lastError, origin, supervisor, goal, workspace, and retry lineage. Answers every Worker when no id or root is named.",
+		input: inspectInput,
+		run: (tend, input: InferActionInput<typeof inspectInput>, ctx) => workerController.inspect(tend, ctx, input),
+	},
+	models: {
+		description:
+			"Discover configured model ids and names from a live conversation, filtered by this profile. Use exact ids for delegate/retry; thinkingLevels describes the source conversation, not every target model.",
+		input: modelsInput,
+		run: (tend, input: InferActionInput<typeof modelsInput>, ctx) => workerController.models(tend, ctx, input.sessionId),
+	},
+	logs: {
+		description:
+			"Read bounded worker transcript excerpts and its latest terminal error without filesystem access. Defaults to the last 20 items; use previousCursor for older pages. A changed transcript expires cursors.",
+		input: {
+			...workerIdInput,
+			cursor: { type: "string", optional: true },
+			limit: { type: "number", optional: true },
+		},
+		run: (tend, input, ctx) => workerController.logs(tend, ctx, input, originOf(ctx.caller)),
+	},
+	cancel: {
+		description:
+			"Abort your direct background child's running turn, preserving its workspace and transcript. Returns cancelling until a fresh snapshot observes stopped. Does not archive or reclaim files.",
+		input: workerIdInput,
+		run: (tend, input, ctx) => workerController.cancel(tend, ctx, input, originOf(ctx.caller)),
+	},
+	wait: {
+		description:
+			"Wait up to 60 seconds for your direct child's rest and return its terminal diagnostics. Typed unavailable/unsupported results include recovery guidance; do not repeat unavailable calls.",
+		input: { ...workerIdInput, timeoutMs: { type: "number", optional: true } },
+		run: (tend, input, ctx) => workerController.wait(tend, ctx, input, originOf(ctx.caller)),
+	},
+	retry: {
+		description:
+			"Create a linked new attempt of a stopped Worker with optional configured model/thinking overrides. Preserves the previous workspace; the new clone starts from the recorded branch, without copying uncommitted edits. Refuses running or still-provisioning Workers.",
+		input: {
+			...workerIdInput,
+			model: { type: "string", optional: true },
+			thinkingLevel: { type: "string", optional: true },
+		},
+		run: (tend, input, ctx) => workerController.retry(tend, ctx, input, originOf(ctx.caller)),
+	},
+	clearSettled: {
+		description:
+			"Clear your list of settled background subworkers in one call. Archives your failed launches and direct returned children and their returned background descendants, preserving history and reclaiming only clones with no local work. Skips trees with unfinished Workers and reports cleanup failures. Agents call with {}; the parent is the authenticated caller.",
+		input: {
+			parentSessionId: { type: "string", optional: true, description: "For the user: parent session whose settled children to clear. Agents may omit this or name only themselves." },
+		},
+		run: (tend, input, ctx) => workerController.clearSettled(tend, ctx, input, originOf(ctx.caller)),
+	},
+	clones: {
+		description: "Inspect managed clones and why they can be reclaimed or must be retained. Never deletes files.",
+		input: {}, access: "user",
+		run: (tend, _input, ctx) => workerController.clones(tend, ctx),
+	},
+	stopTree: {
+		description:
+			"Stop the visible background work in one Worker tree, deepest first. Frontline Workers in the tree are peers and are left running.",
+		input: stopTreeInput,
+		access: "user",
+		run: (tend, input: InferActionInput<typeof stopTreeInput>, ctx) => workerController.stopTree(tend, ctx, input),
+	},
+});

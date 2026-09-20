@@ -1,13 +1,28 @@
-import { defineContext, local, ssh, type ActionProps, type ActionSection, type ContextProps, type InferActionInput, type Tend } from "tend";
+import { defineContext, type ActionProps, type ActionSection, type ContextProps, type InferActionInput, type Tend } from "tend";
 
-import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkersDraw, type WorkersProjection, type WorkspaceChoice } from "./controller";
+import {
+	addMonitorInput,
+	archiveInput,
+	cleanUpInput,
+	cleanupClonesInput,
+	delegateInput,
+	deleteCloneInput,
+	doneInput,
+	listMonitorsInput,
+	monitorIdInput,
+	setMonitorInput,
+	workspaceChoice,
+	type DelegateInput,
+} from "./action-inputs";
+import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkerRegion, type WorkersProjection, type WorkerSummary } from "./controller";
+import { deskActions } from "./desk-actions";
+import { folderActions } from "./folder-actions";
 import { babysittingOf } from "./lib/prs-babysit";
 import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
 import { isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
 import { launchRequested } from "./lib/delegate-requests";
 import { requests } from "./lib/requests";
-import { callerOf } from "./lib/caller";
-import { originOf } from "./lib/caller";
+import { callerOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { boundedProse } from "./lib/durable-file";
 import { quietly } from "./lib/errors";
@@ -30,302 +45,26 @@ import { messageInput, recipientOf, type MessageInput } from "./lib/worker-messa
 import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { inboxRowsOf } from "./lib/asks-rows";
-import { createDeskBackend, type DeskBackend, type DeskRoot, type RevealInput } from "./lib/desk-backend";
-import type { FilesCompleteInput, FilesListInput, FilesReadInput, FilesSaveInput } from "./lib/desk-types";
+import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
 import { boardActions } from "./lib/board-actions";
-import { withBoardGuidance } from "./board-guidance";
-import { withGcloudAuth } from "./gcloud-guidance";
-import { withMonitorGuidance } from "./monitor-guidance";
-import { withTendGuidance } from "./tend-guidance";
-import { withWorkflowGuidance } from "./workflow-guidance";
+import type { StewardRule } from "./lib/folder-access";
+import { createFolderStore } from "./lib/worker-folders-store";
+import { NO_FOLDERS, type FolderRecord } from "./lib/worker-folders";
+import { recoveryActions } from "./recovery-actions";
+import { guidedMachine } from "./worker-program";
 
-import { mayFile, mayShape, refuse, type FilingWorker, type StewardRule } from "./lib/folder-access";
-import { createFolderId, createFolderStore } from "./lib/worker-folders-store";
-import {
-	addFolder,
-	groupWorkersBy,
-	NO_FOLDERS,
-	fileWorker,
-	FOLDER_SORTS,
-	orderFolders,
-	prune,
-	removeFolder,
-	renameFolder,
-	slotsIn,
-	sortFolder,
-	type FolderRecord,
-	type FolderSort,
-} from "./lib/worker-folders";
-
-/** The draw: the roster's projection with its pairing facts (files,
- *  reveal), its monitors, and the folders its Workers are filed in.
- *  Folders are this context's own record — Tend core never reads a field
- *  of them (concepts.md). */
-export type WorkerRegion = WorkersDraw & {
-	folders?: FolderRecord;
-	/** The open asks of the shared record (lib/asks): a row whose session asked reads its word and its answer off them. */
-	asks?: readonly Ask[];
-};
+export type { WorkerRegion } from "./controller";
 
 /** The one refusal with words of its own: a foreign checkout has no Files here. */
 export const FOREIGN_WORKSPACE =
 	"This Worker works in a foreign workspace Tend never provisioned; there are no Files to pair on.";
 
-/** The file actions' shared input (backend-contract.md): the whole identity. */
-const fileReference = { sessionId: "string", machine: "string", root: "string", path: "string" } as const;
-const filesReadInput = {
-	...fileReference,
-	expectedRootPath: { type: "string", optional: true, description: "Refuse if the configured root no longer resolves to this canonical path." },
-	expectedRevision: { type: "string", optional: true, description: "Refuse if the bytes read no longer have this SHA-256 revision." },
-} as const;
-const revealInput = {
-	root: { type: "string", optional: true, description: "Omit: your own workspace." },
-	path: { type: "string", description: "The file, relative to your workspace root." },
-	startLine: { type: "number", optional: true },
-	startColumn: { type: "number", optional: true },
-	endLine: { type: "number", optional: true },
-	endColumn: { type: "number", optional: true },
-	note: { type: "string", optional: true, description: "A short note in your own words; it wears the hand on the desk." },
-	revision: { type: "string", optional: true, description: "The saved revision you read, when you know it." },
-} as const;
-
-const delegateInput = (profile: WorkflowProfile) =>
-	({
-		role: {
-			type: "string",
-			enum: ["frontline", "background"],
-			description:
-				"Choose explicitly: frontline creates a durable top-level sibling; background creates a bounded child grouped under the Worker that delegates it.",
-		},
-		goal: {
-			type: "string",
-			description: "The single goal this Worker owns, in its own words.",
-		},
-		model: {
-			type: "string",
-			optional: true,
-			description:
-				"Run this Worker on an explicit Pi provider/model route permitted by this profile. Defaults to the profile's own main model.",
-		},
-		thinkingLevel: {
-			type: "string",
-			optional: true,
-			description:
-				"Run this Worker at an explicit Pi reasoning level, such as xhigh. Defaults to the model profile's own level.",
-		},
-		interactive: {
-			type: "boolean",
-			optional: true,
-			description:
-				"Start this Worker with no brief: Pi opens waiting and the goal is spoken at the terminal. The Board's + uses this; an agent delegating real work should not.",
-		},
-		link: {
-			type: "object",
-			optional: true,
-			description:
-				"Link the new Worker to a shape on a board at spawn (delegate from a shape): the shape becomes its card the moment the session exists.",
-			properties: {
-				session: {
-					type: "string",
-					optional: true,
-					description: "The conversation whose board holds the shape.",
-				},
-				board: { type: "string" },
-				shape: { type: "string" },
-			},
-		},
-		node: {
-			type: "string",
-			optional: true,
-			description: "A node of your workflow to spawn the Worker straight into (background only): it is entered the moment its session lands. See the brian-worker-workflows skill.",
-		},
-		handoff: {
-			type: "object",
-			optional: true,
-			description: "With node: the artefact the edge into it declares — { name, text } for a text, { name, paths } for files (absolute paths); from Workers, { name } alone names the latest one you stored with leave. Refused when the edge declares none, or declares one and this is missing.",
-			properties: {
-				name: { type: "string" },
-				text: { type: "string", optional: true },
-				paths: { type: "array", optional: true, items: { type: "string" } },
-			},
-		},
-		refs: {
-			type: "array",
-			optional: true,
-			description:
-				"What the Worker is on — a ticket, a PR — worn as chips from the start: [{kind, id, url?}], at most eight.",
-			items: { type: "object", properties: { kind: "string", id: "string", url: { type: "string", optional: true } } },
-		},
-		workspace: {
-			type: "object",
-			optional: true,
-			description:
-				"Workspace choice. Both roles default to a private isolated shallow clone of this profile's default repository.",
-			properties: {
-				mode: { type: "string", enum: ["shared", "isolated"] },
-				repository: {
-					type: "string",
-					enum: [...profile.repositories.allowed],
-					optional: true,
-					description: "Repository to work in. Defaults to this profile's configured repository.",
-				},
-				branch: {
-					type: "string",
-					optional: true,
-					description: "Remote branch to work from. Defaults to main.",
-				},
-			},
-		},
-	}) as const;
-
-const modelsInput = { sessionId: { type: "string", optional: true } } as const;
-const workerIdInput = {
-	workerId: {
-		type: "string",
-		description:
-			"Canonical workerId returned by delegate or inspect (legacy session ids also accepted for recovery actions).",
-	},
-} as const;
-
-const inspectInput = {
-	workerId: {
-		type: "string",
-		optional: true,
-		description: "Canonical Worker id returned by delegate.",
-	},
-	slot: {
-		type: "string",
-		optional: true,
-		description: "Inspect one accepted Worker by its durable roster slot.",
-	},
-	sessionId: {
-		type: "string",
-		optional: true,
-		description: "Inspect one Worker by its Tend session id.",
-	},
-	root: {
-		type: "string",
-		optional: true,
-		description: "Inspect every Worker in one tree.",
-	},
-} as const;
-
-const doneInput = {
-	summary: { type: "string", description: "What was done, in one sentence: what landed and where." },
-	pr: { type: "number", optional: true, description: "Your pull request's number, when the work is on one." },
-} as const;
-
 /** Whose session is handed over: an agent's own; for the user, the one named. */
-const babysitterOf = (caller: { kind: "user" } | { kind: "agent"; sessionId: string }, named: string | undefined): string => {
+const babysitterOf = (caller: Caller, named: string | undefined): string => {
 	if (caller.kind === "agent") return caller.sessionId;
 	if (named === undefined) throw new Error("Name the Worker session to hand over.");
 	return named;
 };
-
-const archiveInput = {
-	workerId: {
-		type: "string",
-		optional: true,
-		description: "Canonical id of a returned Worker to archive.",
-	},
-	sessionId: {
-		type: "string",
-		optional: true,
-		description: "The Tend session id of the Worker to archive.",
-	},
-	slot: {
-		type: "string",
-		optional: true,
-		description:
-			"The roster slot of a Worker that never started, to reclaim the clone its lost delegation prepared. Name either a session id or a slot.",
-	},
-} as const;
-
-const deleteCloneInput = { workerId: { type: "string" }, confirmDelete: { type: "boolean" } } as const;
-
-const cleanUpInput = { sessionId: { type: "string", description: "The Tend session id of the Worker to clean up." } } as const;
-
-const cleanupClonesInput = {
-	workerIds: { type: "array", items: { type: "string" }, optional: true, description: "Worker ids to retry. Omit to check all removed Workers." },
-} as const;
-
-const folderInput = { folder: { type: "string", description: "The folder's id, as the folders read answers it." } } as const;
-
-const fileWorkerInput = {
-	workerId: {
-		type: "string",
-		description: "The Worker to file: its roster slot, or its Tend session id.",
-	},
-	folder: {
-		type: "string",
-		optional: true,
-		description:
-			"The folder's id. Omit (or send null) to take the Worker back to Unfiled.",
-	},
-	before: {
-		type: "string",
-		optional: true,
-		description:
-			"Put it above this Worker inside the folder; omit for no particular place. Naming a place puts the folder on Manual order.",
-	},
-} as const;
-
-const groupWorkersInput = {
-	by: {
-		type: "string",
-		description: "How the page groups its Workers — its own vocabulary (state, folder, branch, machine, none). The sidebar follows it.",
-	},
-} as const;
-
-const newFolderInput = {
-	label: { type: "string", description: "What the folder is called. An existing folder of that name is answered instead of a second one." },
-} as const;
-
-const renameFolderInput = { ...folderInput, label: { type: "string" } } as const;
-
-const orderFoldersInput = {
-	folders: { type: "array", items: { type: "string" }, description: "Folder ids, in the order their plates should stand." },
-} as const;
-
-const sortFolderInput = {
-	folder: {
-		type: "string",
-		optional: true,
-		description: "The folder's id. Omit to set the order every folder keeps.",
-	},
-	by: { type: "string", enum: [...FOLDER_SORTS], description: "The order a folder keeps." },
-} as const;
-
-const stopTreeInput = {
-	root: {
-		type: "string",
-		description: "The root identity of the Worker tree whose background work should stop.",
-	},
-} as const;
-
-/* ————— monitors (docs/worker-monitors.md): the four actions' inputs ————— */
-const addMonitorInput = {
-	name: { type: "string", description: "1–40 lowercase letters, digits and hyphens; unique among your monitors." },
-	description: { type: "string", optional: true, description: "What it watches, in your own words." },
-	source: {
-		type: "string",
-		description:
-			'The body of async function check(api), in TypeScript, returning { status: "ok" | "alert", summary, data? }. No imports; api.run, api.fetch, api.previous, api.signal, api.log.',
-	},
-	timeoutSeconds: { type: "number", optional: true, description: "Per run; default 20, at most 60." },
-	notify: {
-		type: "string",
-		enum: ["change", "alert", "never"],
-		optional: true,
-		description: "When to mail you: on a status change (default), on every alert, or never.",
-	},
-} as const;
-const listMonitorsInput = {
-	workerId: { type: "string", optional: true, description: "For the user: one Worker's monitors. A Worker lists only its own." },
-	includeSource: { type: "boolean", optional: true },
-} as const;
-const setMonitorInput = { monitorId: "string", enabled: "boolean" } as const;
-const monitorIdInput = { monitorId: "string" } as const;
 
 /** A repository another context names for a Worker of its own; the same set the delegate tool offers. */
 const repositoryOf = (name: string): ManagedRepository => {
@@ -343,17 +82,6 @@ const wearPr = (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionI
 	return tend.sessions.rename(sessionId, { displayName: session.displayName, refs: [...worn, { kind: "pr", id, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${pr}`, target: { context: prs.context, desk: String(pr) } }] });
 };
 
-const workspaceChoice = (
-	workspace: InferActionInput<ReturnType<typeof delegateInput>>["workspace"],
-): WorkspaceChoice | undefined =>
-	workspace === undefined
-		? undefined
-		: {
-				mode: workspace.mode,
-				...opt("repository", workspace.repository),
-				...opt("branch", workspace.branch),
-			};
-
 export const createWorkersContext = (
 	profile: WorkflowProfile,
 	/** A Worker this context trusts to file anyone — its own decision, in
@@ -361,13 +89,14 @@ export const createWorkersContext = (
 	 *  delegated (folders, decided). */
 	steward: StewardRule = () => false,
 ) => {
+	const id = profile.state.contextId("workers");
+	const machine = profile.execution.machine();
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile);
 	const prsSettings = prsSettingsOf();
-	const babysitting = babysittingOf(prsSettings, { me: profile.state.contextId("workers"), prs: profile.state.contextId("prs") });
+	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.contextId("prs") });
 	const login = prsSettings.me;
 	/* This context's inbox (lib/requests): what other contexts ask of it. */
-	const inbox = requests(profile.state.contextId("workers"));
-	const baseMachine = profile.execution.machine();
+	const inbox = requests(id);
 	/* The folders, beside the roster in this context's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
 	/* The asks: one record shared with every context that mounts them
@@ -400,8 +129,8 @@ export const createWorkersContext = (
 	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks });
 	/* ————— a Worker's workflow: nodes it owns, on its board (workflows design v3) ————— */
 	const workflows = workflowActions<WorkerRegion, WorkerCard>({
-		home: profile.state.contextId("workers"),
-		machine: profile.execution.machine(),
+		home: id,
+		machine,
 		resolveModel: (route) => profile.models.resolve(route) ?? route,
 		roster,
 		asks,
@@ -427,14 +156,13 @@ export const createWorkersContext = (
 	/** A Worker's card with its monitors as one chip (R1), redrawn on change only. */
 	const wearMonitors = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection, monitors: MonitorFacts) => {
 		const onBoard = new Set(ctx.sessions.map((session) => session.id));
-		for (const worker of projection.workers) {
-			const id = worker.sessionId;
-			if (id === null || !onBoard.has(id)) continue;
-			const worn = monitorsChip(monitors[id] ?? [])?.text ?? "";
-			if ((wornChips.get(id) ?? "") === worn) continue;
-			wornChips.set(id, worn);
+		const isOnBoard = (worker: WorkerSummary): worker is WorkerSummary & { sessionId: string } => worker.sessionId !== null && onBoard.has(worker.sessionId);
+		const wearing = projection.workers.filter(isOnBoard).map((worker) => ({ worker, worn: monitorsChip(monitors[worker.sessionId] ?? [])?.text ?? "" }));
+		const hasChanged = ({ worker, worn }: (typeof wearing)[number]): boolean => (wornChips.get(worker.sessionId) ?? "") !== worn;
+		for (const { worker, worn } of wearing.filter(hasChanged)) {
+			wornChips.set(worker.sessionId, worn);
 			const card = workerCard(worker);
-			await quietly(tend.sessions.draw(id, { ...card, chips: [...(card.chips ?? []), ...(worn === "" ? [] : [worn])] }));
+			await quietly(tend.sessions.draw(worker.sessionId, { ...card, chips: [...(card.chips ?? []), ...(worn === "" ? [] : [worn])] }));
 		}
 	};
 
@@ -453,9 +181,9 @@ export const createWorkersContext = (
 	};
 	/** The rostered Worker an archive names — by session id, or a workerId that is a slot or a session — when it has a session. */
 	const workerNamed = async (input: { workerId?: string; sessionId?: string }): Promise<(RosterEntry & { sessionId: string }) | null> => {
-		const entries = await roster.entries();
-		const entry = entries.find((candidate) => candidate.archived !== true && candidate.sessionId !== undefined && (candidate.sessionId === input.sessionId || candidate.slot === input.workerId || candidate.sessionId === input.workerId));
-		return entry?.sessionId === undefined ? null : { ...entry, sessionId: entry.sessionId };
+		const isNamedBy = (candidate: RosterEntry): candidate is RosterEntry & { sessionId: string } =>
+			candidate.archived !== true && candidate.sessionId !== undefined && (candidate.sessionId === input.sessionId || candidate.slot === input.workerId || candidate.sessionId === input.workerId);
+		return (await roster.entries()).find(isNamedBy) ?? null;
 	};
 	const archiveDirectly = async (tend: Tend<WorkerRegion, WorkerCard>, entry: RosterEntry & { sessionId: string }): Promise<{ slot: string; sessionId: string; role: WorkerRole }> => {
 		await tend.sessions.archive(entry.sessionId);
@@ -477,7 +205,7 @@ export const createWorkersContext = (
 				   un-group the page until the next loop. */
 				cued: async (ctx) => {
 					const projection = standing ?? projectWorkers(await roster.entries(), ctx.sessions);
-					await tend.draw(await regionOf(projection, ctx, backend!));
+					await tend.draw(await regionOf(tend, projection, ctx));
 				},
 			});
 			backends.set(tend, backend);
@@ -490,9 +218,9 @@ export const createWorkersContext = (
 	/** The region as every draw carries it: the pairing facts, the monitors,
 	 *  the folders, and the record's open asks — each one to Brian from a
 	 *  session on this board an inbox row beside the roster's own. */
-	const regionOf = async (projection: WorkersProjection, ctx: ContextProps, backend: DeskBackend): Promise<WorkerRegion> => {
+	const regionOf = async (tend: Tend<WorkerRegion, WorkerCard>, projection: WorkersProjection, ctx: ContextProps): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
-		const facts = withDeskFacts(projection, ctx.sessions, backend);
+		const facts = withDeskFacts(projection, ctx.sessions, pairing(tend));
 		const [folders, workflowRecords] = await Promise.all([foldersOrNone(), workflowsOrNone()]);
 		return {
 			...facts,
@@ -507,83 +235,55 @@ export const createWorkersContext = (
 	/** Every draw of the region carries the pairing facts and the monitors. */
 	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection) => {
 		standing = projection;
-		await tend.draw(await regionOf(projection, ctx, pairing(tend)));
+		await tend.draw(await regionOf(tend, projection, ctx));
 	};
-	/** A verb whose record the page draws — an ask on a row, a node's colour — redrawn the moment it answers, the same redraw `ask` earns, so the press is there when Brian looks. */
-	const redrawing = (section: ActionSection<WorkerRegion, WorkerCard>): ActionSection<WorkerRegion, WorkerCard> => ({
+	/** The page again from the projection this activation last drew; reconciled afresh only before the first tick. */
+	const redrawn = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps) => publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+	/** The page from a fresh reconcile: the verb changed what the roster holds. */
+	const reconciled = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps) => publish(tend, ctx, await workerController.reconcile(tend, ctx));
+	const republishing = (section: ActionSection<WorkerRegion, WorkerCard>, republish: typeof redrawn): ActionSection<WorkerRegion, WorkerCard> => ({
 		...section,
 		run: async (tend, input, ctx) => {
 			const answered = await section.run(tend, input, ctx);
-			await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+			await republish(tend, ctx);
 			return answered;
 		},
 	});
+	/** A verb whose record the page draws — an ask on a row, a node's colour — redrawn the moment it answers, the same redraw `ask` earns, so the press is there when Brian looks. */
+	const redrawing = (section: ActionSection<WorkerRegion, WorkerCard>): ActionSection<WorkerRegion, WorkerCard> => republishing(section, redrawn);
+	/** A verb that changed the roster — an archive, a clean-up — reconciled and redrawn the moment it answers. */
+	const reconciling = (section: ActionSection<WorkerRegion, WorkerCard>): ActionSection<WorkerRegion, WorkerCard> => republishing(section, reconciled);
+
+	/** A Worker another context asked for (Backlog's builder) is launched
+	 *  here as this context's own, and the request answered with its slot;
+	 *  an unreadable inbox costs this tick's launches, never the loop. */
+	const launchRequests = (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps) =>
+		launchRequested(inbox, async (request) => {
+			const accepted = await workerController.enqueue(tend, ctx, {
+				role: request.input.role,
+				goal: request.input.goal,
+				origin: { kind: "context", contextId: request.from, goal: request.input.goal.split("\n")[0] ?? request.input.goal },
+				workspace: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
+				refs: request.input.refs,
+			});
+			return { slot: accepted.slot };
+		});
+	/** The Workers that landed in a node since the roster was last read; never fails its caller. */
+	const landWorkflows = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps) => {
+		await quietly(roster.entries().then((entries) => workflows.land(tend, ctx, entries)));
+	};
 
 	/* ————— folders (the page's fifth grouping) ————— */
+	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing });
 
-	/** The Workers the filing rules read: slot, session, and who delegated it.
-	 *  The roster records a supervisor by SESSION (the forest reads it that
-	 *  way too), and the rules speak in slots — so it is resolved here, once. */
-	const filingWorkers = async (): Promise<readonly FilingWorker[]> => {
-		const entries = await roster.entries();
-		const slotBySession = new Map(
-			entries.flatMap((entry) => (entry.sessionId === undefined ? [] : [[entry.sessionId, entry.slot] as const])),
-		);
-		return entries.map((entry) => ({
-			slot: entry.slot,
-			sessionId: entry.sessionId ?? null,
-			supervisor: entry.supervisor === null ? null : (slotBySession.get(entry.supervisor) ?? null),
-			goal: entry.goal,
-		}));
-	};
-
-	/** A Worker named by slot or by session id — an agent holds its session
-	 *  id and nothing else, so both are answers. */
-	const slotOf = (workers: readonly FilingWorker[], workerId: string): string => {
-		const found =
-			workers.find((worker) => worker.slot === workerId) ??
-			workers.find((worker) => worker.sessionId === workerId);
-		if (found === undefined) throw new Error("No Worker here answers to that id.");
-		return found.slot;
-	};
-
-	/** What the page can still see, stamped — and a filing nobody has seen
-	 *  for a month forgotten. Written only when it would change, so a loop
-	 *  every 30s does not rewrite the record forever. */
-	const sweep = async (): Promise<void> => {
-		const seen = (await filingWorkers()).map((worker) => worker.slot);
-		const record = await folders.read();
-		if (JSON.stringify(prune(record, seen).filed) === JSON.stringify(record.filed)) return;
-		/* The read above only decides whether to write; the write itself
-		   prunes the record the store hands it, so a filing that landed in
-		   between is not overwritten. */
-		await folders.update((held) => prune(held, seen));
-	};
-
-	/** A folder change, drawn the moment it lands so the page never waits for
-	 *  the loop. The shelf's own verbs are the person's and a steward's. */
-	const reshelve = async (
-		tend: Tend<WorkerRegion, WorkerCard>,
-		ctx: ActionProps,
-		change: (record: FolderRecord) => FolderRecord,
-	): Promise<FolderRecord> => {
-		refuse(mayShape({ caller: ctx.caller, workers: await filingWorkers(), steward }));
-		const record = await folders.update(change);
-		await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
-		return record;
-	};
-	const guided = (agent: NonNullable<typeof baseMachine.agent>) => withGcloudAuth(withTendGuidance(withWorkflowGuidance(withMonitorGuidance(withBoardGuidance(agent)))));
-	const machine = !baseMachine.agent ? baseMachine : baseMachine.transport === "local"
-		? local({ terminal: baseMachine.terminal, agent: guided(baseMachine.agent) })
-		: ssh({ host: baseMachine.host, terminal: baseMachine.terminal, agent: guided(baseMachine.agent) });
 	return defineContext<WorkerRegion, WorkerCard>({
-		id: profile.state.contextId("workers"),
+		id,
 		title: "Workers",
 		/* The icon and the verbs are this file's (Brian: contexts are user
 	   configuration, ledger 177): the shell reads them off the wire. */
 		icon: "users",
 		inbox: (draw) => draw.inbox ?? [],
-		machine,
+		machine: guidedMachine(machine),
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
@@ -594,28 +294,15 @@ export const createWorkersContext = (
 					revive: (id) => tend.sessions.revive(id),
 					watch: async () => { throw new Error("Only PRs can bind the watch."); },
 				});
-				/* A Worker another context asked for (Backlog's builder) is
-				   launched here as this context's own, and the request answered
-				   with its slot; an unreadable inbox costs this tick's launches,
-				   never the loop. */
-				await quietly(launchRequested(inbox, async (request) => {
-					const accepted = await workerController.enqueue(tend, ctx, {
-						role: request.input.role,
-						goal: request.input.goal,
-						origin: { kind: "context", contextId: request.from, goal: request.input.goal.split("\n")[0] ?? request.input.goal },
-						workspace: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
-						refs: request.input.refs,
-					});
-					return { slot: accepted.slot };
-				}));
+				await quietly(launchRequests(tend, ctx));
 				const projection = await workerController.reconcile(tend, ctx);
 				/* The kit's traversal lines and the Workers that landed in a
 				   node this tick: neither fails the loop. */
 				await quietly(workflows.settleInbox(tend, inbox));
-				await quietly(roster.entries().then((entries) => workflows.land(tend, ctx, entries)));
+				await landWorkflows(tend, ctx);
 				/* The sweep never fails the loop either: a record that will not
 				   read is swept on the tick it reads again. */
-				await quietly(sweep());
+				await quietly(shelf.sweep());
 				/* The monitors' pass never fails the loop: an unreadable store
 				   reads as no monitors this tick. */
 				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
@@ -640,7 +327,7 @@ export const createWorkersContext = (
 				await tend.sessions.draw(session.id, workerCard(worker));
 				/* A plain card again: the next tick wears its monitors afresh. */
 				wornChips.delete(session.id);
-				await quietly(roster.entries().then((entries) => workflows.land(tend, ctx, entries)));
+				await landWorkflows(tend, ctx);
 				await publish(tend, ctx, projection);
 			},
 		},
@@ -661,15 +348,12 @@ export const createWorkersContext = (
 		},
 		actions: {
 			...boardActions,
-			done: {
+			done: reconciling({
 				description:
 					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready after its self-review, never you). Then end your turn and wait. Brian is offered to clean this session up — archive it and delete its clone, local work included — or keeps it to babysit the PR, or replaces it with a fresh session on the PR. Never kill yourself; never call this before the work is really on GitHub and nothing in the clone is still needed.",
 				input: doneInput,
-				run: (tend, input: InferActionInput<typeof doneInput>, ctx) => workerController.done(ctx, input, originOf(ctx.caller)).then(async (said) => {
-					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
-					return said;
-				}),
-			},
+				run: (_tend, input: InferActionInput<typeof doneInput>, ctx) => workerController.done(ctx, input, originOf(ctx.caller)),
+			}),
 			message: {
 				description:
 					"Send words to another session — one of your sub-Workers, your supervisor, or a session standing in the workflow you own; the user may address any session here. Name the delivery every time, there is no default: queue lands as mail the recipient reads at its next turn boundary (a resting one is woken) — reports, answers, findings, anything that can wait for a natural pause; steer interrupts its running turn after the current tool call and redirects it now (a resting one is revived and takes it as its next turn) — only to stop or redirect work in flight. steer reaches your sub-Workers and supervisor here; a session standing in a workflow node is another context's today and takes only queue. Never call sessions.send or sessions.prompt for this.",
@@ -709,7 +393,7 @@ export const createWorkersContext = (
 				access: "all",
 				run: async (
 					tend: Tend<WorkerRegion, WorkerCard>,
-					input: InferActionInput<ReturnType<typeof delegateInput>>,
+					input: DelegateInput,
 					ctx: ActionProps,
 				) => {
 					const sent = await workflows.delegating(tend, ctx, { role: input.role, goal: input.goal, ...opt("node", input.node), ...opt("workspace", workspaceChoice(input.workspace)), ...opt("handoff", input.handoff) });
@@ -728,171 +412,13 @@ export const createWorkersContext = (
 					});
 				},
 			},
-			folders: {
-				description:
-					"The folders this context's Workers are filed in: each folder's id, name, the Workers in it in order, and the order it keeps — plus the unfiled. Read this before filing so you name a folder that exists.",
-				input: {},
-				title: "Folders",
-				run: async (tend: Tend<WorkerRegion, WorkerCard>) => {
-					const record = await folders.read();
-					return {
-						folders: record.folders.map((folder) => ({
-							...folder,
-							sort: record.sort[folder.id] ?? "newest",
-							workers: slotsIn(record, folder.id),
-						})),
-						unfiled: (await filingWorkers())
-							.filter((worker) => record.filed[worker.slot] === undefined)
-							.map((worker) => worker.slot),
-					};
-				},
-			},
-			groupWorkers: {
-				description:
-					"Choose how the Workers page groups its rows. The sidebar files its rows the same way, so this is one choice for both.",
-				input: groupWorkersInput,
-				access: "context",
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof groupWorkersInput>, ctx: ActionProps) =>
-					reshelve(tend, ctx, (held) => groupWorkersBy(held, input.by)).then(() => ({ by: input.by })),
-			},
-			fileWorker: {
-				description:
-					"File a Worker in a folder — the page's grouping, and the sidebar's. Keep house: put each Worker you delegate in the folder for the work it belongs to, and put yourself where you belong. You may file yourself and any Worker you delegated; the folders themselves are the person's. Naming `before` places it above that Worker and puts the folder on Manual order.",
-				input: fileWorkerInput,
-				access: "context",
-				run: async (
-					tend: Tend<WorkerRegion, WorkerCard>,
-					input: InferActionInput<typeof fileWorkerInput>,
-					ctx: ActionProps,
-				) => {
-					const workers = await filingWorkers();
-					const slot = slotOf(workers, input.workerId);
-					refuse(mayFile({ caller: ctx.caller, slot, workers, steward }));
-					const record = await folders.update((held) =>
-						fileWorker(held, slot, input.folder ?? null, ...(input.before === undefined ? [] : [slotOf(workers, input.before)])),
-					);
-					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
-					return { folder: record.filed[slot]?.folder ?? null, place: record.filed[slot]?.place ?? null };
-				},
-			},
-			newFolder: {
-				description:
-					"Make a folder to file Workers in, or answer the one that already wears that name. Anyone here may make a folder; renaming, removing and reordering them is the person's.",
-				input: newFolderInput,
-				title: "New folder…",
-				access: "context",
-				run: async (
-					tend: Tend<WorkerRegion, WorkerCard>,
-					input: InferActionInput<typeof newFolderInput>,
-					ctx: ActionProps,
-				) => {
-					let made: { id: string; label: string } | undefined;
-					await folders.update((held) => {
-						const next = addFolder(held, input.label, createFolderId);
-						made = next.folder;
-						return next.record;
-					});
-					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
-					return made!;
-				},
-			},
-			renameFolder: {
-				description: "Rename a folder.",
-				input: renameFolderInput,
-				access: "context",
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof renameFolderInput>, ctx: ActionProps) =>
-					reshelve(tend, ctx, (held) => renameFolder(held, input.folder, input.label)).then(() => ({ folder: input.folder })),
-			},
-			removeFolder: {
-				description:
-					"Remove a folder. The Workers in it come back to Unfiled — removing a folder never archives, kills or touches a Worker.",
-				input: folderInput,
-				access: "context",
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof folderInput>, ctx: ActionProps) =>
-					reshelve(tend, ctx, (held) => removeFolder(held, input.folder)).then(() => ({ removed: input.folder })),
-			},
-			orderFolders: {
-				description: "Put the folders' plates in an order.",
-				input: orderFoldersInput,
-				access: "context",
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof orderFoldersInput>, ctx: ActionProps) =>
-					reshelve(tend, ctx, (held) => orderFolders(held, input.folders)).then((record) => ({
-						folders: record.folders.map((folder) => folder.id),
-					})),
-			},
-			sortFolder: {
-				description: "Choose the order a folder keeps: manual, name, newest, active or state.",
-				input: sortFolderInput,
-				access: "context",
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof sortFolderInput>, ctx: ActionProps) =>
-					reshelve(tend, ctx, (held) =>
-						(input.folder === undefined ? held.folders.map((folder) => folder.id) : [input.folder]).reduce(
-							(record, id) => sortFolder(record, id, input.by as FolderSort),
-							held,
-						),
-					).then(() => ({ folder: input.folder ?? null, by: input.by })),
-			},
-			inspect: {
-				description:
-					"Inspect Workers: canonical workerId, lifecycle state, separate terminal result and lastError, origin, supervisor, goal, workspace, and retry lineage. Answers every Worker when no id or root is named.",
-				input: inspectInput,
-				run: (
-					tend: Tend<WorkerRegion, WorkerCard>,
-					input: InferActionInput<typeof inspectInput>,
-					ctx: ActionProps,
-				) => workerController.inspect(tend, ctx, input),
-			},
-			models: {
-				description:
-					"Discover configured model ids and names from a live conversation, filtered by this profile. Use exact ids for delegate/retry; thinkingLevels describes the source conversation, not every target model.",
-				input: modelsInput,
-				run: (
-					tend: Tend<WorkerRegion, WorkerCard>,
-					input: InferActionInput<typeof modelsInput>,
-					ctx: ActionProps,
-				) => workerController.models(tend, ctx, input.sessionId),
-			},
-			logs: {
-				description:
-					"Read bounded worker transcript excerpts and its latest terminal error without filesystem access. Defaults to the last 20 items; use previousCursor for older pages. A changed transcript expires cursors.",
-				input: {
-					...workerIdInput,
-					cursor: { type: "string", optional: true },
-					limit: { type: "number", optional: true },
-				},
-				run: (tend, input, ctx) => workerController.logs(tend, ctx, input, originOf(ctx.caller)),
-			},
-			cancel: {
-				description:
-					"Abort your direct background child's running turn, preserving its workspace and transcript. Returns cancelling until a fresh snapshot observes stopped. Does not archive or reclaim files.",
-				input: workerIdInput,
-				run: (tend, input, ctx) => workerController.cancel(tend, ctx, input, originOf(ctx.caller)),
-			},
-			wait: {
-				description:
-					"Wait up to 60 seconds for your direct child's rest and return its terminal diagnostics. Typed unavailable/unsupported results include recovery guidance; do not repeat unavailable calls.",
-				input: { ...workerIdInput, timeoutMs: { type: "number", optional: true } },
-				run: (tend, input, ctx) => workerController.wait(tend, ctx, input, originOf(ctx.caller)),
-			},
-			retry: {
-				description:
-					"Create a linked new attempt of a stopped Worker with optional configured model/thinking overrides. Preserves the previous workspace; the new clone starts from the recorded branch, without copying uncommitted edits. Refuses running or still-provisioning Workers.",
-				input: {
-					...workerIdInput,
-					model: { type: "string", optional: true },
-					thinkingLevel: { type: "string", optional: true },
-				},
-				run: (tend, input, ctx) => workerController.retry(tend, ctx, input, originOf(ctx.caller)),
-			},
-			archive: {
+			...shelf.actions,
+			...recoveryActions(workerController),
+			archive: reconciling({
 				description:
 					"Archive a Worker that has reported and returned, preserving its record and mail while reclaiming its Tend-managed clone. A Worker may archive only its own direct background child after it returns or fails to launch; the user may archive any Worker or pending slot. Mail wakes a Worker to handle a message; archive a completed child to take it off the board and reclaim its clone.",
 				input: archiveInput,
-				run: async (
-					tend: Tend<WorkerRegion, WorkerCard>,
-					input: InferActionInput<typeof archiveInput>,
-					ctx: ActionProps,
-				) => {
+				run: async (tend, input: InferActionInput<typeof archiveInput>, ctx) => {
 					/* A Worker standing in a node comes home first: the daemon
 					   refuses archive on a session another context holds, and
 					   only move has the owner door. It is not among this tick's
@@ -900,96 +426,46 @@ export const createWorkersContext = (
 					   path, this context's lifecycle hook and all. */
 					const named = await workerNamed(input);
 					const cameHome = named !== null && (await workflows.comeHome(tend, ctx, named.sessionId));
-					const result = cameHome ? await archiveDirectly(tend, named) : await workerController.archive(tend, ctx, input, originOf(ctx.caller));
-					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
-					return result;
+					return cameHome ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, input, originOf(ctx.caller));
 				},
-			},
-			cleanUp: {
+			}),
+			cleanUp: reconciling({
 				description:
 					"End a Worker that said it is done: archive it through the one lifecycle path and delete its clone, local work included, with the clones of the background subworkers the archive takes along. A clone another session still works in stays with that session. User only.",
 				input: cleanUpInput, access: "user",
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof cleanUpInput>, ctx: ActionProps) => {
+				run: async (tend, input: InferActionInput<typeof cleanUpInput>, ctx) => {
 					/* The Worker and the sub-workers standing in its nodes come
 					   home first, so the hook's cascade finds every one of them
 					   here when it archives. */
 					for (const sessionId of await workflows.standingUnder(input.sessionId)) await workflows.comeHome(tend, ctx, sessionId);
-					const result = await workerController.cleanUp(tend, ctx, input);
-					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
-					return result;
+					return workerController.cleanUp(tend, ctx, input);
 				},
-			},
-			clearSettled: {
-				description:
-					"Clear your list of settled background subworkers in one call. Archives your failed launches and direct returned children and their returned background descendants, preserving history and reclaiming only clones with no local work. Skips trees with unfinished Workers and reports cleanup failures. Agents call with {}; the parent is the authenticated caller.",
-				input: {
-					parentSessionId: { type: "string", optional: true, description: "For the user: parent session whose settled children to clear. Agents may omit this or name only themselves." },
-				},
-				run: (tend, input, ctx) => workerController.clearSettled(tend, ctx, input, originOf(ctx.caller)),
-			},
-
-			clones: {
-				description: "Inspect managed clones and why they can be reclaimed or must be retained. Never deletes files.",
-				input: {}, access: "user",
-				run: (tend, _input, ctx) => workerController.clones(tend, ctx),
-			},
-			deleteClone: {
+			}),
+			deleteClone: reconciling({
 				description: "Permanently delete an archived Worker's isolated clone, including local edits and unpushed commits. User only; requires explicit confirmation.",
 				access: "user",
 				input: deleteCloneInput,
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof deleteCloneInput>, ctx: ActionProps) => {
+				run: (tend, input: InferActionInput<typeof deleteCloneInput>, ctx) => {
 					if (input.confirmDelete !== true) throw new Error("Confirm permanent deletion of the clone and its local work.");
-					const result = await workerController.deleteClone(tend, ctx, input.workerId);
-					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
-					return result;
+					return workerController.deleteClone(tend, ctx, input.workerId);
 				},
-			},
-			cleanupClones: {
+			}),
+			cleanupClones: reconciling({
 				description: "Retry cleanup for removed Workers' managed clones. Only clean checkouts with no local-only commits are removed; retained work and unknown owners are reported. No force deletion.",
 				input: cleanupClonesInput,
 				access: "user",
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof cleanupClonesInput>, ctx: ActionProps) => {
-					const result = await workerController.cleanupClones(tend, ctx, input.workerIds);
-					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
-					return result;
-				},
-			},
-
-			stopTree: {
-				description:
-					"Stop the visible background work in one Worker tree, deepest first. Frontline Workers in the tree are peers and are left running.",
-				input: stopTreeInput,
-				access: "user",
-				run: (
-					tend: Tend<WorkerRegion, WorkerCard>,
-					input: InferActionInput<typeof stopTreeInput>,
-					ctx: ActionProps,
-				) => workerController.stopTree(tend, ctx, input),
-			},
+				run: (tend, input: InferActionInput<typeof cleanupClonesInput>, ctx) => workerController.cleanupClones(tend, ctx, input.workerIds),
+			}),
 
 			/* An agent's question with an answer slot (lib/asks): recorded,
 			   drawn on its row, answered there, and delivered as mail. Drawn
 			   the moment it lands, so the row never waits for the loop. */
-			ask: {
-				...askVerbs.ask,
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: never, ctx: ActionProps) => {
-					const asked = await askVerbs.ask.run(tend, input, ctx);
-					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
-					return asked;
-				},
-			},
+			ask: redrawing(askVerbs.ask),
 			/* The row's answer (R10): one verb — a request the record knows is
 			   answered on the record and mailed to the asker; any other is
 			   pi's dialog over `sessions.respond`. User only: Tend relays an
 			   answer, never gives one. */
-			answer: {
-				...askVerbs.answer,
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: never, ctx: ActionProps) => {
-					const answered = await askVerbs.answer.run(tend, input, ctx);
-					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
-					return answered;
-				},
-			},
+			answer: redrawing(askVerbs.answer),
 
 			/* ————— a port on Brian's Mac: the ask is a mailbox line the Mac's tunnels context drains ————— */
 			requestTunnel: {
@@ -1048,45 +524,8 @@ export const createWorkersContext = (
 					monitorActions.remove(input, callerOf(ctx.caller)),
 			},
 
-			/* ————— pairing on Workers: the desk's five actions ————— */
-			filesList: {
-				description: "List a folder of a Worker's own workspace (its managed clone or shared checkout), without following links. User only.",
-				access: "user",
-				input: { sessionId: "string", root: "string", path: "string" },
-				run: (tend, input: FilesListInput, ctx) => pairing(tend).list(input, ctx),
-			},
-			filesRead: {
-				description: "Read exact UTF-8 from a file of a Worker's own workspace. User only.",
-				access: "user",
-				input: filesReadInput,
-				run: (tend, input: FilesReadInput, ctx) => pairing(tend).read(input, ctx),
-			},
-			filesSave: {
-				description: "Save up to 8 KiB of UTF-8 into a Worker's own workspace at the expected saved revision; a conflict never overwrites. User only.",
-				access: "user",
-				input: { ...fileReference, expectedRevision: "string", text: "string" },
-				run: (tend, input: FilesSaveInput, ctx) => pairing(tend).save(input, ctx),
-			},
-			filesComplete: {
-				description: "Complete an editor buffer of up to 8 KiB through the TypeScript server over a Worker's workspace; off, with the reason, where none is served. User only.",
-				access: "user",
-				input: { ...fileReference, editorId: "string", version: "number", text: "string", line: "number", column: "number" },
-				run: (tend, input: FilesCompleteInput, ctx) => pairing(tend).complete(input, ctx),
-			},
-			filesMoved: {
-				description:
-					"Say that you have changed your own workspace's working tree — a checkout, a branch switch, a file written or removed. Tend watches no filesystem, so this is the only way the desk hears: Brian's file explorer lists its folders again and any file card of yours that would not open is given another chance. Call it after you put on disk something a card of yours was pointing at. It reads nothing, writes nothing and moves nothing; only your own session's tree can be said to have moved.",
-				access: "context",
-				input: {},
-				run: (tend, _input: Record<string, never>, ctx) => pairing(tend).moved(ctx),
-			},
-			filesReveal: {
-				description:
-					"Point Brian at a file (and lines) of your own workspace as a cue on the pairing desk. This opens nothing, writes nothing and moves nothing; a new cue replaces the last. Only your own session can be cued.",
-				access: "context",
-				input: revealInput,
-				run: (tend, input: RevealInput, ctx) => pairing(tend).reveal(input, ctx),
-			},
+			/* ————— pairing on Workers: the desk's six actions ————— */
+			...deskActions(pairing),
 		},
 	});
 };

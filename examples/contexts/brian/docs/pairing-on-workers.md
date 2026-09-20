@@ -68,7 +68,7 @@ All under `examples/contexts/brian/`, copy-owned, no Tend core change:
 | --- | --- |
 | `lib/desk-backend.ts` (new) | `contexts/pairing/backend.ts` moved to the shared lib and made root-agnostic: `createDeskBackend(tend, { rootFor(sessionId, ctx) => { name, label, absolutePath } \| null, typescriptFor(root) })`. Authority becomes: the session is on this context's board and its machine is this context's machine (not `'local'` literally). The Darwin guard becomes "verified platforms" (slice A). |
 | `lib/pairing-desk.tsx` (new) | The desk half of the redesigned `examples/contexts/pairing/tend.view.tsx` (header · files path bar · tree · editor · cue row · chat-side Ask/Edit card), parameterised by the draw's per-session `files` entry. Region rows stay each context's own. |
-| `contexts/workers/context.ts` | Five actions: `filesList`, `filesRead`, `filesSave`, `filesComplete` (`access: "user"`) and `filesReveal` (`access: "context"` — an agent may cue only its own session). `rootFor` answers from the roster: the slot's `workspace` path; `null` for foreign or pending Workers. |
+| `contexts/workers/desk-actions.ts` | Five actions: `filesList`, `filesRead`, `filesSave`, `filesComplete` (`access: "user"`) and `filesReveal` (`access: "context"` — an agent may cue only its own session). `rootFor` answers from the roster: the slot's `workspace` path; `null` for foreign or pending Workers. |
 | `contexts/workers/controller.ts` · `view-model.ts` | The projection gains `files: Record<sessionId, { root, label, lsp }>` and `reveal: Record<sessionId, DeskReveal>` (from the backend), so the desk and the row chip read plain draw facts. |
 | `contexts/workers/tend.view.tsx` | `export function Desk` (composes `lib/worker-desk.tsx` with `Conversation` / `Boards`); the row gains a `reveal · file · lines` chip when its Worker has cued. *(Amended 2026-09-10, DK-05: the **Pair** verb this row proposed is deleted, and row click opens the desk rather than the session — one destination in three placements.)* |
 | `contexts/workers/board-guidance.ts` | The prepared Pi skill tells a Worker about `filesReveal` (point, never open) and the `[tend file]` block it will receive. |
@@ -111,7 +111,7 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
   to pair on* in the Files region with the board and the chat still standing.
   The decode helpers, `fileBlockOf`, `usePhone`, `titleOf` and `cueChip` are
   exported for the region rows each context keeps.
-- **`contexts/workers/context.ts`** — Built as proposed: the five actions,
+- **`contexts/workers/desk-actions.ts`** (wired in `context.ts`) — Built as proposed: the five actions,
   `rootFor` off the roster's entries (`workerRoot`: isolated → its clone,
   shared → `workspace.cwd`, foreign → refused, unrostered → `null`), every
   draw through `publish` so it carries the facts, one backend per Tend

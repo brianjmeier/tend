@@ -38,20 +38,28 @@ const groupingOf = (draw: { workers?: Worker[]; folders?: Folders } | null): rea
   }))
 }
 
+/** The shell's life word for a roster state; a state it does not name is at rest. */
+const LIFE_OF_STATE: Readonly<Record<string, LifeState>> = { running: "working", returned: "returned", pending: "queued", failed: "broken", departed: "gone" }
+
+const relatedSessionOf = (worker: Worker & { supervisor: string }): RelatedSession => {
+  const at = worker.outcome?.at ?? worker.createdAt
+  return {
+    id: worker.slot, parent: worker.supervisor, sessionId: worker.sessionId, title: worker.goal,
+    state: LIFE_OF_STATE[worker.state] ?? "resting", live: worker.state === "running" || worker.state === "pending",
+    ...(at === undefined ? {} : { at }),
+    ...(worker.outcome === undefined ? {} : { summary: worker.outcome.summary }),
+    ...(worker.launch?.model === undefined ? {} : { model: worker.launch.model }),
+  }
+}
+
 /** The roster vocabulary belongs to the view that publishes it. */
 export const presentWorkers: ContextPresenter = ({ draw }) => {
   const held = draw as { workers?: Worker[]; folders?: Folders } | null
   const workers = held?.workers
-  const states: Record<string, LifeState> = { running: "working", returned: "returned", pending: "queued", failed: "broken", departed: "gone" }
+  const isSupervised = (worker: Worker): worker is Worker & { supervisor: string } => worker.supervisor !== null && worker.state !== "archived"
   const grouping = groupingOf(held)
   return {
-    relatedSessions: !Array.isArray(workers) ? [] : workers.flatMap((worker): RelatedSession[] => worker.supervisor === null || worker.state === "archived" ? [] : [{
-      id: worker.slot, parent: worker.supervisor, sessionId: worker.sessionId, title: worker.goal,
-      state: states[worker.state] ?? "resting", live: worker.state === "running" || worker.state === "pending",
-      ...((worker.outcome?.at ?? worker.createdAt) === undefined ? {} : { at: worker.outcome?.at ?? worker.createdAt }),
-      ...(worker.outcome === undefined ? {} : { summary: worker.outcome.summary }),
-      ...(worker.launch?.model === undefined ? {} : { model: worker.launch.model }),
-    }]),
+    relatedSessions: !Array.isArray(workers) ? [] : workers.filter(isSupervised).map(relatedSessionOf),
     ...(grouping === undefined ? {} : { grouping }),
     boardIntake,
   }

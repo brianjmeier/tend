@@ -1,6 +1,6 @@
 import type { AgentProgram } from "tend";
 
-import { withSkill } from "./board-guidance";
+import { withSkill } from "./launch-files";
 
 export const monitorGuidance = `---
 name: brian-worker-monitors
