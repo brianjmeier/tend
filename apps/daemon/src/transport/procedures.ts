@@ -21,6 +21,7 @@ import type {
   ActionTool,
   ActionToolAudience,
   ContextReloadReceipt,
+  StationRow,
 } from "../contexts/context-hosting"
 import type { SessionHost } from "../sessions/session-host"
 import type { InboxHost } from "../sessions/inbox"
@@ -228,6 +229,11 @@ export const buildProcedures = (options: {
     retainedInvocationId?: string,
   ): Promise<ContextReloadReceipt>
   releaseMachinePin(contextId: string): Promise<void>
+  stations?: {
+    list(): Promise<readonly StationRow[]>
+    switch(name: string, on: boolean): Promise<void>
+    detach(name: string): Promise<void>
+  }
   remoteHosting?: RemoteHostingController
   /** Every redial this daemon keeps — machines and the home link — started
    *  over on the shell's word (a wake from sleep, a network-path change). */
@@ -671,6 +677,32 @@ export const buildProcedures = (options: {
       requireUser(execution)
       const body = expectOnly(input, "host.release", ["contextId"])
       await options.releaseMachinePin(expectString(body.contextId, "contextId"))
+    },
+    "stations.list": async (input, execution) => {
+      requireUser(execution)
+      const body = expectRecord(input, "stations.list")
+      if (Object.keys(body).length > 0) {
+        speakably("stations.list takes no input.")
+      }
+      if (!options.stations) throw new Error("Stations are unavailable on this daemon.")
+      return { stations: await options.stations.list() }
+    },
+    "stations.switch": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "stations.switch", ["name", "on"])
+      const name = expectString(body.name, "name")
+      if (typeof body.on !== "boolean") {
+        speakably("stations.switch takes on: true or false.")
+      }
+      if (!options.stations) throw new Error("Stations are unavailable on this daemon.")
+      await options.stations.switch(name, body.on)
+    },
+    "stations.detach": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "stations.detach", ["name"])
+      const name = expectString(body.name, "name")
+      if (!options.stations) throw new Error("Stations are unavailable on this daemon.")
+      await options.stations.detach(name)
     },
     "host.sync": async (input, execution) => {
       requireDesktop(execution, "Remote context deployment")

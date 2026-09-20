@@ -555,6 +555,11 @@ const boot = bootDaemonWithRollback({
       reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
         hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
       releaseMachinePin: (contextId) => hosting.releaseMachinePin(contextId),
+      stations: {
+        list: async () => hosting.stations(),
+        switch: (name, on) => hosting.switchStation(name, on),
+        detach: (name) => hosting.detachStation(name),
+      },
       remoteHosting,
       ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),
       connections: {

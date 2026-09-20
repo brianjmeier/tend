@@ -651,6 +651,99 @@ describe("the hosting procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("stations.list answers the user's stations and is the user's alone", async () => {
+    const rows = [
+      {
+        name: "workers",
+        origin: "native" as const,
+        on: true,
+        contextId: "workers",
+        title: "Workers",
+      },
+    ]
+    const { writer, procedures } = await openWorld({
+      stations: {
+        list: async () => rows,
+        switch: async () => {},
+        detach: async () => {},
+      },
+    })
+    expect(await procedures["stations.list"]({})).toEqual({ stations: rows })
+    await expect(procedures["stations.list"]({ all: true })).rejects.toThrow(
+      "stations.list takes no input.",
+    )
+    await expect(
+      procedures["stations.list"](
+        {},
+        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      ),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("stations.switch carries one strict name and on and is the user's alone", async () => {
+    const switched: Array<{ name: string; on: boolean }> = []
+    const { writer, procedures } = await openWorld({
+      stations: {
+        list: async () => [],
+        switch: async (name, on) => {
+          switched.push({ name, on })
+        },
+        detach: async () => {},
+      },
+    })
+    expect(
+      await procedures["stations.switch"]({ name: "workers", on: true }),
+    ).toBeUndefined()
+    expect(switched).toEqual([{ name: "workers", on: true }])
+    await expect(
+      procedures["stations.switch"]({ name: "workers", on: true, force: true }),
+    ).rejects.toThrow(/force/)
+    await expect(procedures["stations.switch"]({ on: true })).rejects.toThrow(
+      /name/,
+    )
+    await expect(
+      procedures["stations.switch"]({ name: "workers", on: "yes" }),
+    ).rejects.toThrow("stations.switch takes on: true or false.")
+    await expect(
+      procedures["stations.switch"](
+        { name: "workers", on: false },
+        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      ),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    expect(switched).toEqual([{ name: "workers", on: true }])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("stations.detach carries one strict name and is the user's alone", async () => {
+    const detached: string[] = []
+    const { writer, procedures } = await openWorld({
+      stations: {
+        list: async () => [],
+        switch: async () => {},
+        detach: async (name) => {
+          detached.push(name)
+        },
+      },
+    })
+    expect(
+      await procedures["stations.detach"]({ name: "workers" }),
+    ).toBeUndefined()
+    expect(detached).toEqual(["workers"])
+    await expect(
+      procedures["stations.detach"]({ name: "workers", force: true }),
+    ).rejects.toThrow(/force/)
+    await expect(procedures["stations.detach"]({})).rejects.toThrow(/name/)
+    await expect(
+      procedures["stations.detach"](
+        { name: "workers" },
+        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      ),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    expect(detached).toEqual(["workers"])
+    await runtime.dispose(); await writer.close()
+  })
+
   test("contexts.configure writes the user's default model onto the context, and null clears it", async () => {
     const { writer, procedures } = await openWorld()
     const defaultsOf = () =>
