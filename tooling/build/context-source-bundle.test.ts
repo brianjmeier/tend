@@ -72,7 +72,7 @@ test("the bundled resource materializes editable source for ordinary recovery lo
       expect(await readFile(join(directory, file.path), "utf8")).toBe(file.utf8)
     }
     expect(await readFile(join(directory, "context-builder/tend.context.ts"), "utf8"))
-      .toContain("defineContext")
+      .toContain("defineStation")
   } finally {
     await rm(root, { recursive: true, force: true })
   }
