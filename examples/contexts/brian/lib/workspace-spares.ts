@@ -24,6 +24,8 @@ const spareStand = (repository: ManagedRepository, branch: string): string =>
 
 const SPARE_STAND = /^\.spare-[a-z0-9-]+-[a-f0-9]{16}$/;
 
+const trackingRef = (branch: string): string => `refs/remotes/origin/${branch}`;
+
 /** The background spare clones in flight, at most one per root.
  *  Module state on purpose: instances are created per call, the work is per
  *  disk, and two instances must not clone the same spare twice. Keyed by the
@@ -99,11 +101,14 @@ export const claimSpare = (
 		   cloned from, and the fetch of exactly `expected.branch` below is
 		   the guarantee — which is also why a spare of the default branch
 		   may seed a checkout of another. */
-		await root.git(["fetch", "--depth", "1", "origin", expected.branch], {
+		/* The refspec names the remote-tracking ref on purpose: a bare branch
+		   name only writes FETCH_HEAD in a single-branch clone, and a checkout
+		   whose head no origin ref reaches is retained forever as local work. */
+		await root.git(["fetch", "--depth", "1", "origin", `+refs/heads/${expected.branch}:${trackingRef(expected.branch)}`], {
 			cwd: checkout,
 			timeoutMs: CLONE_TIMEOUT_MS,
 		});
-		await root.git(["reset", "--hard", "FETCH_HEAD"], { cwd: checkout });
+		await root.git(["reset", "--hard", trackingRef(expected.branch)], { cwd: checkout });
 		if (spareBranch !== expected.branch) {
 			/* The tree already sits at the fetched head; this only makes the
 			   checkout wear the expected branch's own name, so a session
