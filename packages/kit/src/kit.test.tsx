@@ -10,7 +10,7 @@ import "../../renderer/test-support/test-dom"
 import { overrideWindowDimensions, setScreenWidth } from "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import {
   BoardTabs,
@@ -156,7 +156,7 @@ describe("presses", () => {
     expect(chosen).toEqual(["needs"])
   })
 
-  test("a segmented choice's arrows move the choice and the focus together, so Space confirms the new option; Tab leaves from it", () => {
+  test("a segmented choice's arrows move the choice and the focus together, so Space confirms the new option; Tab leaves from it", async () => {
     function Appearance() {
       const [value, setValue] = useState<"light" | "dark" | "system">("light")
       return <Segmented label="Appearance" value={value} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" }]} onChange={setValue} />
@@ -166,6 +166,7 @@ describe("presses", () => {
     light.focus()
     expect(document.activeElement).toBe(light)
     fireEvent.keyDown(light, { key: "ArrowRight" })
+    await act(async () => {})
     const dark = view.getByRole("radio", { name: "Dark" })
     expect(dark.getAttribute("aria-checked")).toBe("true")
     expect(document.activeElement).toBe(dark)
@@ -178,7 +179,9 @@ describe("presses", () => {
     expect(view.getByRole("radio", { name: "Light" }).getAttribute("aria-checked")).toBe("false")
     /* Left from the first wraps to the last, focus with it. */
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowLeft" })
+    await act(async () => {})
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowLeft" })
+    await act(async () => {})
     const system = view.getByRole("radio", { name: "System" })
     expect(system.getAttribute("aria-checked")).toBe("true")
     expect(document.activeElement).toBe(system)
@@ -187,7 +190,7 @@ describe("presses", () => {
     expect(system.getAttribute("aria-checked")).toBe("true")
   })
 
-  test("every radio-group arrow moves a segmented choice: Right and Down advance, Left and Up retreat, each wrapping at the ends, choice and focus together, the key's default prevented", () => {
+  test("every radio-group arrow moves a segmented choice: Right and Down advance, Left and Up retreat, each wrapping at the ends, choice and focus together, the key's default prevented", async () => {
     type Look = "light" | "dark" | "system"
     function Appearance() {
       const [value, setValue] = useState<Look>("dark")
@@ -206,6 +209,7 @@ describe("presses", () => {
       for (const name of [adjacent, wrapped]) {
         /* fireEvent reports false when the handler prevented the default. */
         expect(fireEvent.keyDown(document.activeElement as HTMLElement, { key })).toBe(false)
+        await act(async () => {})
         const radio = view.getByRole("radio", { name })
         expect(radio.getAttribute("aria-checked")).toBe("true")
         expect(document.activeElement).toBe(radio)

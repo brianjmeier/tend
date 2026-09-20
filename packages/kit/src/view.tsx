@@ -28,6 +28,8 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
+import { Switch as BaseSwitch } from "@base-ui/react/switch"
+
 import type { ContextSearchPreview } from "../../protocol/src/presentation"
 import type { ConversationPresentation } from "./conversation"
 import type { SettingField } from "../../tend/src/settings"
@@ -692,18 +694,24 @@ export function Switch({
   readonly title?: string
 }) {
   const inert = onFlip === undefined || busy === true
+  const track = useRef<HTMLElement | null>(null)
   return (
-    <label className={`inline-flex items-center gap-2 ${onFlip === undefined ? "opacity-50" : ""} ${inert ? "cursor-default" : "cursor-pointer"}`}>
-      <span className={labelClassName}>{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-busy={busy === true}
-        aria-label={title ?? label}
+    <label
+      onClickCapture={(event) => {
+        const target = event.target
+        if (target instanceof Node && track.current?.contains(target) === true) event.preventDefault()
+      }}
+      className={`inline-flex items-center gap-2 ${onFlip === undefined ? "opacity-50" : ""} ${inert ? "cursor-default" : "cursor-pointer"}`}
+    >
+      <span aria-hidden="true" className={labelClassName}>{label}</span>
+      <BaseSwitch.Root
+        ref={track}
+        checked={on}
         disabled={inert}
-        onClick={() => onFlip?.(!on)}
-        className={`relative h-4 w-[30px] shrink-0 cursor-[inherit] rounded-full border-0 p-0 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none transition-colors ${on ? "bg-accent" : "bg-line"}`}
+        onCheckedChange={(next) => onFlip === undefined ? undefined : onFlip(next)}
+        aria-label={title === undefined ? label : title}
+        aria-busy={busy === true}
+        className="relative h-4 w-[30px] shrink-0 cursor-[inherit] rounded-full border-0 p-0 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none transition-colors data-checked:bg-accent bg-line"
       >
         {busy === true ? (
           <span aria-hidden="true" className={`absolute inset-0 grid place-items-center ${on ? "text-paper" : "text-muted"}`}>
@@ -711,12 +719,12 @@ export function Switch({
           </span>
         ) : (
           /* Both switch compositions share the same thumb role. */
-          <span
+          <BaseSwitch.Thumb
             aria-hidden="true"
-            className={`absolute left-0.5 top-0.5 size-3 rounded-full shadow-thumb bg-control-thumb transition-transform motion-reduce:transition-none ${on ? "translate-x-3.5" : "translate-x-0"}`}
+            className="absolute left-0.5 top-0.5 size-3 rounded-full shadow-thumb bg-control-thumb transition-transform motion-reduce:transition-none translate-x-0 data-checked:translate-x-3.5"
           />
         )}
-      </button>
+      </BaseSwitch.Root>
     </label>
   )
 }

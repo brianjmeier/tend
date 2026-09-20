@@ -265,7 +265,7 @@ describe("the kit's switch", () => {
     const inert = render(<Switch label="Fixing" on />)
     const still = inert.getByRole("switch", { name: "Fixing" })
     expect(still.getAttribute("aria-checked")).toBe("true")
-    expect((still as HTMLButtonElement).disabled).toBe(true)
+    expect(still.getAttribute("aria-disabled")).toBe("true")
   })
 
   test("keeps its last state and puts its busy leaf inside the fixed-width track", () => {
@@ -273,7 +273,7 @@ describe("the kit's switch", () => {
     const control = view.getByRole("switch", { name: "Fixing" })
     expect(control.getAttribute("aria-checked")).toBe("true")
     expect(control.getAttribute("aria-busy")).toBe("true")
-    expect((control as HTMLButtonElement).disabled).toBe(true)
+    expect(control.getAttribute("aria-disabled")).toBe("true")
     expect(control.querySelector("[data-loader] svg")).not.toBeNull()
   })
 
@@ -313,13 +313,13 @@ describe("the kit's switch", () => {
     const busy = render(<Switch label="Allow connections" labelClassName="font-sans text-ui" on busy onFlip={() => {}} />)
     const held = busy.getByRole("switch", { name: "Allow connections" })
     expect(held.getAttribute("aria-busy")).toBe("true")
-    expect((held as HTMLButtonElement).disabled).toBe(true)
+    expect(held.getAttribute("aria-disabled")).toBe("true")
     expect(held.querySelector("[data-loader] svg")).not.toBeNull()
     cleanup()
 
     const inert = render(<Switch label="Allow connections" labelClassName="font-sans text-ui" on={false} />)
     const still = inert.getByRole("switch", { name: "Allow connections" })
     expect(still.getAttribute("aria-checked")).toBe("false")
-    expect((still as HTMLButtonElement).disabled).toBe(true)
+    expect(still.getAttribute("aria-disabled")).toBe("true")
   })
 })

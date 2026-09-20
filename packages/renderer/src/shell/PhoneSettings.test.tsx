@@ -103,7 +103,7 @@ describe("Settings → Phone", () => {
     const gateway = fakeGateway(off)
     const view = render(<PhoneSettings gateway={gateway} />)
     const toggle = await view.findByRole("switch", { name: "Allow connections" })
-    await waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false))
+    await waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull())
     expect(toggle.getAttribute("aria-checked")).toBe("false")
     expect(view.container.querySelector("[data-link-state]")?.getAttribute("data-link-state")).toBe("off")
     expect(view.queryByText("192.168.0.217:7420")).toBeNull()
@@ -115,7 +115,7 @@ describe("Settings → Phone", () => {
     const gateway = fakeGateway(off)
     const view = render(<PhoneSettings gateway={gateway} />)
     const toggle = await view.findByRole("switch", { name: "Allow connections" })
-    await waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false))
+    await waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull())
     fireEvent.click(toggle)
     await waitFor(() =>
       expect(view.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-checked")).toBe("true"),
@@ -271,7 +271,7 @@ describe("Settings → Phone", () => {
     expect(view.getByRole("alert").textContent).toBe(
       "There is no daemon behind this board.",
     )
-    expect((view.getByRole("switch", { name: "Allow connections" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(view.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-disabled")).toBe("true")
   })
 
   test("the link line: one dot, one fact, the time it has held", () => {
@@ -329,8 +329,8 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
       rekey: async () => on,
     }
     const view = render(<PhoneSettings gateway={gateway} />)
-    const toggle = view.getByRole("switch", { name: "Allow connections" }) as HTMLButtonElement
-    expect(toggle.disabled).toBe(true)
+    const toggle = view.getByRole("switch", { name: "Allow connections" })
+    expect(toggle.getAttribute("aria-disabled")).toBe("true")
     expect(toggle.getAttribute("aria-busy")).toBe("true")
     expect(linkState(view)).toBeNull()
     expect(view.getByText("reading…")).toBeDefined()
@@ -343,7 +343,7 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
       await Promise.resolve()
     })
     await waitFor(() =>
-      expect((view.getByRole("switch", { name: "Allow connections" }) as HTMLButtonElement).disabled).toBe(false),
+      expect(view.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-disabled")).toBeNull(),
     )
     expect(view.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-busy")).toBe("false")
     expect(linkState(view)).toBe("off")
@@ -362,8 +362,8 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     }
     const view = render(<PhoneSettings gateway={gateway} />)
     await view.findByRole("alert")
-    const toggle = view.getByRole("switch", { name: "Allow connections" }) as HTMLButtonElement
-    expect(toggle.disabled).toBe(true)
+    const toggle = view.getByRole("switch", { name: "Allow connections" })
+    expect(toggle.getAttribute("aria-disabled")).toBe("true")
     expect(toggle.getAttribute("aria-busy")).toBe("false")
     expect(linkState(view)).toBeNull()
     expect(view.getByText("unknown")).toBeDefined()
@@ -445,8 +445,8 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
   test("the card stands only while on: off it is absent, on it names itself and shows the code", async () => {
     const gateway = fakeGateway(off)
     const view = render(<PhoneSettings gateway={gateway} />)
-    const toggle = (await view.findByRole("switch", { name: "Allow connections" })) as HTMLButtonElement
-    await waitFor(() => expect(toggle.disabled).toBe(false))
+    const toggle = await view.findByRole("switch", { name: "Allow connections" })
+    await waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull())
     expect(cardState(view)).toBeNull()
     expect(view.queryByText("Pairing code")).toBeNull()
 
@@ -456,7 +456,7 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     expect(view.getByText("7KQ4-M2XD")).toBeDefined()
     expect(view.getByText("Scan the QR with the phone, or type the code on its pairing screen.")).toBeDefined()
 
-    await waitFor(() => expect(toggle.disabled).toBe(false))
+    await waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull())
     fireEvent.click(toggle)
     await waitFor(() => expect(cardState(view)).toBeNull())
     expect(gateway.spoken).toEqual(["status", "configure:true", "configure:false"])
@@ -516,7 +516,7 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     await waitFor(() => expect(newCode.disabled).toBe(true))
     /* Busy "other" holds only the presses; the switch wears its loader for
        its own flip alone, so it stays free here. */
-    expect((view.getByRole("switch", { name: "Allow connections" }) as HTMLButtonElement).disabled).toBe(false)
+    expect(view.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-disabled")).toBeNull()
     expect(view.queryByRole("alert")).toBeNull()
 
     await act(async () => {
@@ -526,7 +526,7 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     await view.findByRole("alert")
     expect(view.getByRole("alert").textContent).toBe("The daemon refused a new code.")
     await waitFor(() => expect(newCode.disabled).toBe(false))
-    expect((view.getByRole("switch", { name: "Allow connections" }) as HTMLButtonElement).disabled).toBe(false)
+    expect(view.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-disabled")).toBeNull()
     expect(view.getByText("7KQ4-M2XD")).toBeDefined()
     expect(cardState(view)).toBe("qr")
   })

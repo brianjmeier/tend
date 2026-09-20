@@ -9,6 +9,9 @@
 
 import { useRef, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react"
 
+import { RadioGroup } from "@base-ui/react/radio-group"
+import { Radio } from "@base-ui/react/radio"
+
 import { cx } from "./cx"
 import { HeldBox, Loader, useWait } from "./loader"
 import { Icon, type IconName } from "./icons"
@@ -317,47 +320,28 @@ export function Segmented<T extends string>({
   readonly className?: string
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cx("inline-flex items-center", size === "touch" ? "gap-[6px]" : "gap-1", className)} data-segmented="">
-      {options.map((option, index) => {
-        const chosen = option.value === value
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={chosen}
-            tabIndex={chosen ? 0 : -1}
-            className={cx(
-              "inline-flex cursor-pointer items-center whitespace-nowrap border-0 font-medium",
-              PRESS_SIZE[size],
-              chosen ? "bg-selected text-ink" : "bg-transparent text-muted hover:bg-hover",
-              FOCUS_RING,
-            )}
-            onClick={() => onChange(option.value)}
-            onKeyDown={(event) => {
-              const forward = event.key === "ArrowRight" || event.key === "ArrowDown"
-              if (!forward && event.key !== "ArrowLeft" && event.key !== "ArrowUp") return
-              event.preventDefault()
-              /* A radio group's arrows move the choice AND the focus together
-                 (WAI-ARIA radiogroup): Right and Down advance, Left and Up
-                 retreat, each wrapping at the ends; the newly chosen option
-                 is the one tabIndex 0 lands on, so Space or Enter next
-                 confirms it, never the option the finger left. Tab still
-                 leaves the group from wherever it stands. */
-              const step = forward ? 1 : options.length - 1
-              const to = (index + step) % options.length
-              const next = options[to]
-              if (next === undefined) return
-              onChange(next.value)
-              const radios = event.currentTarget.closest("[role='radiogroup']")?.querySelectorAll<HTMLElement>("[role='radio']")
-              radios?.[to]?.focus()
-            }}
-          >
-            {option.label}
-          </button>
-        )
-      })}
-    </div>
+    <RadioGroup
+      value={value}
+      onValueChange={onChange}
+      aria-label={label}
+      data-segmented=""
+      className={cx("inline-flex items-center", size === "touch" ? "gap-[6px]" : "gap-1", className)}
+    >
+      {options.map((option) => (
+        <Radio.Root
+          key={option.value}
+          value={option.value}
+          className={cx(
+            "inline-flex cursor-pointer items-center whitespace-nowrap border-0 font-medium",
+            PRESS_SIZE[size],
+            "bg-transparent text-muted hover:bg-hover data-checked:bg-selected data-checked:text-ink",
+            FOCUS_RING,
+          )}
+        >
+          {option.label}
+        </Radio.Root>
+      ))}
+    </RadioGroup>
   )
 }
 
