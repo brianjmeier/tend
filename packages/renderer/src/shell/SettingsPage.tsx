@@ -530,7 +530,7 @@ export function SettingsPage({
                 />
               </form>
             )}
-            <section aria-label="Shipped stations" className={phone ? "" : "px-[10px]"} data-shipped-stations="">
+            <section aria-label="Shipped stations" className={cx("min-w-0", phone ? "" : "px-[10px]")} data-shipped-stations="">
               <Plate label="Shipped" count={natives.length} className={phone ? "" : "mt-0 px-0"} />
               <p className={cx("m-0 text-meta text-muted", phone ? "px-4" : "")}>
                 Shipped stations run from the app and update with it. Switch one off to hide it; Detach copies its source into the stations directory above, where it becomes yours and stops updating.
@@ -541,23 +541,45 @@ export function SettingsPage({
                 const contextId = station.contextId
                 const working = stationsBusy.has(station.name)
                 const refusal = stationsFailures.get(station.name)
+                const facts = (
+                  <>
+                    <Chip>native</Chip>
+                    <span className="font-mono text-fact text-muted">{standing.word}</span>
+                  </>
+                )
+                const presses = (
+                  <>
+                    <Press kind="quiet" size={pressSize} icon="package" label={`Detach ${title}`} disabled={working} onClick={() => detachStation(station)}>
+                      Detach
+                    </Press>
+                    {station.on && contextId !== undefined ? (
+                      <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenContext(contextId)}>
+                        Open
+                      </Press>
+                    ) : null}
+                  </>
+                )
                 return (
                   <div key={station.name} data-station-row={station.name} data-station-standing={standing.word}>
-                    <div className={row}>
-                      <StateDot state={standing.dot} size={6} className={station.on ? undefined : "opacity-50"} />
-                      <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
-                      <Chip>native</Chip>
-                      <span className="font-mono text-fact text-muted">{standing.word}</span>
-                      <Switch label="" on={station.on} busy={working} onFlip={(on) => flipStation(station, on)} title={`${title} on or off`} />
-                      <Press kind="quiet" size={pressSize} icon="package" label={`Detach ${title}`} disabled={working} onClick={() => detachStation(station)}>
-                        Detach
-                      </Press>
-                      {station.on && contextId !== undefined ? (
-                        <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenContext(contextId)}>
-                          Open
-                        </Press>
-                      ) : null}
-                    </div>
+                    {phone ? (
+                      <div className={cx(row, "flex-wrap")}>
+                        <StateDot state={standing.dot} size={6} className={station.on ? undefined : "opacity-50"} />
+                        <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+                        <Switch label="" on={station.on} busy={working} onFlip={(on) => flipStation(station, on)} title={`${title} on or off`} />
+                        <span data-station-facts="" className="flex w-full flex-wrap items-center gap-3 pl-[18px]">
+                          {facts}
+                          {presses}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className={row}>
+                        <StateDot state={standing.dot} size={6} className={station.on ? undefined : "opacity-50"} />
+                        <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+                        {facts}
+                        <Switch label="" on={station.on} busy={working} onFlip={(on) => flipStation(station, on)} title={`${title} on or off`} />
+                        {presses}
+                      </div>
+                    )}
                     {refusal === undefined ? null : <Banner tone="lost">{refusal}</Banner>}
                   </div>
                 )
@@ -567,7 +589,7 @@ export function SettingsPage({
                 state · the verbs that exist — Open always, Reload while a
                 version waits. Rebuild-on-demand, Reveal and Remove have no
                 verb behind them and are not drawn. */}
-            <section aria-label="Discovered contexts" className={phone ? "" : "px-[10px]"} data-discovered-contexts="">
+            <section aria-label="Discovered contexts" className={cx("min-w-0", phone ? "" : "px-[10px]")} data-discovered-contexts="">
               <Plate label="Yours" count={contexts.length} className={phone ? "" : "mt-0 px-0"} />
               {contexts.length === 0 ? (
                 <EmptyState icon="leaf">No stations yet</EmptyState>

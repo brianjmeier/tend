@@ -784,6 +784,25 @@ describe("Shipped stations (TDA-18)", () => {
     expect(plates.map((plate) => plate.getAttribute("aria-label"))).toEqual(["Shipped stations", "Discovered contexts"])
   })
 
+  test("at phone width a Shipped row folds its chip, standing word and presses onto a second line under the title; a pane keeps the one line", async () => {
+    setScreenWidth(390)
+    const handheld = mount("contexts", { stations, phone: true })
+    await loaded(handheld.view)
+    const row = handheld.view.container.querySelector("[data-station-row='workers'] > div") as HTMLElement
+    const folded = row.querySelector("[data-station-facts]") as HTMLElement
+    expect(folded).not.toBeNull()
+    expect(folded.parentElement).toBe(row)
+    expect(within(folded).getByText("native")).toBeDefined()
+    expect(within(folded).getByText("active")).toBeDefined()
+    expect(within(folded).getByRole("button", { name: "Detach Workers" })).toBeDefined()
+    expect(within(folded).getByRole("button", { name: "Open Workers" })).toBeDefined()
+    handheld.view.unmount()
+
+    const pane = mount("contexts", { stations })
+    await loaded(pane.view)
+    expect(pane.view.container.querySelector("[data-station-facts]")).toBeNull()
+  })
+
   test("a switched-off station draws no Open and reads off; an on one opens the context it names", async () => {
     const { view, calls } = mount("contexts", { stations })
     await loaded(view)

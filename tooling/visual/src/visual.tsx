@@ -6,6 +6,7 @@ import { TendApp } from "../../../packages/renderer/src/app/App"
 import { DetachedBoardWindow } from "../../../packages/renderer/src/app/DetachedBoardWindow"
 import { KitSheet } from "../../../packages/kit/src/KitSheet"
 import { PairingScreen } from "../../../packages/renderer/src/shell/PairingScreen"
+import { settingsTab } from "../../../packages/renderer/src/shell/tab-id"
 import {
   closeBoardWorkspace,
   rememberDetachedWindow,
@@ -187,6 +188,11 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
 } else if (layoutParam === "g2archive") {
   setWorkspaceTree({ ...s2Tile(["p:archive"]), history: { entries: ["p:archive"], at: 0 } })
   setWorkspaceActiveContext("p:archive")
+} else if (layoutParam === "g3stations") {
+  /* Page 5 G3: the settings tab open on Contexts, where the Shipped plate
+     (state=stations) lists the two natives. */
+  setWorkspaceTree({ ...s2Tile([settingsTab("contexts")]), history: { entries: [settingsTab("contexts")], at: 0 } })
+  setWorkspaceActiveContext(settingsTab("contexts"))
 } else if (layoutParam === "g3settings") {
   setWorkspaceTree({ ...s2Tile(["p:settings"]), history: { entries: ["p:settings"], at: 0 } })
   setWorkspaceActiveContext("p:settings")
@@ -382,7 +388,7 @@ if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
   )
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g2archive|g3settings|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g2archive|g3settings|g3stations|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

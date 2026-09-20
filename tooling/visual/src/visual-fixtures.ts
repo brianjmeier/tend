@@ -24,6 +24,7 @@ import type {
   TendSessionMessage,
   TendSessionVerbsPort,
   TendSettings,
+  TendStation,
   TendInbox,
   TendInboxItem,
 } from "../../../packages/protocol/src/client"
@@ -2406,6 +2407,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "prs-desk-3473": ready([{ ...s2Contexts[1]!, draw: s2MarketDeskBoard }], "light", s2Pins, s2Inbox),
   shell: ready(s2Contexts, "light", s2Pins, s2Inbox),
   "shell-dark": ready(s2Contexts, "dark", s2Pins, s2Inbox),
+  /* The Shipped stations plate (`layout=g3stations`): the shell's board with
+     the settings tab open on Contexts and the fixture's two natives. */
+  stations: ready(s2Contexts, "light", s2Pins, s2Inbox),
+  "stations-dark": ready(s2Contexts, "dark", s2Pins, s2Inbox),
   /* Page 1 Subagents: `layout=s2subagents`. */
   "shell-subagents": ready(s2SubagentContexts, "light", s2Pins),
   "shell-subagents-dark": ready(s2SubagentContexts, "dark", s2Pins),
@@ -2625,6 +2630,37 @@ const workflowClientOptions: FakeTendClientOptions = {
     action === "promote" ? { askId: "ask:1", node: "build", name: "build", files: 5, digest: "3f9a2c1" } : workersDeskClientOptions.dispatchAction!(contextId, action, input),
 }
 
+/* The Shipped plate's daemon (`layout=g3stations`): one stateful fake over
+   the two natives the plate lists. `switchStation` flips a row after 400ms,
+   so a recording catches the switch busy; `detachStation` lands the copy
+   after 600ms — except `pr-babysitters` while it is still off, which a
+   durable ownership claim refuses with its own sentence, so the refusal row
+   can be captured too. */
+const stationsClient: FakeTendClientOptions = (() => {
+  let held: readonly TendStation[] = [
+    { name: "shells", title: "Shells", origin: "native", on: true, contextId: "shells" },
+    { name: "pr-babysitters", title: "PR babysitters", origin: "native", on: false },
+  ]
+  const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+  const flipped = (name: string, on: boolean): readonly TendStation[] =>
+    held.map((station) => (station.name === name ? { ...station, on } : station))
+  return {
+    listStations: () => Promise.resolve(held),
+    switchStation: (name, on) =>
+      after(400).then(() => {
+        held = flipped(name, on)
+      }),
+    detachStation: (name) =>
+      after(600).then(() => {
+        const station = held.find((entry) => entry.name === name)
+        if (station?.name === "pr-babysitters" && !station.on) {
+          return Promise.reject(new Error(`"${name}" is held by a durable ownership claim; the remote owns it.`))
+        }
+        held = held.map((entry) => (entry.name === name ? { ...entry, origin: "written" as const, on: true } : entry))
+      }),
+  }
+})()
+
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "workflow-defined": workflowClientOptions,
   "workflow-locked": workflowClientOptions,
@@ -2664,6 +2700,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "chat-compacted": { chat: compactedChat },
   "chat-compacted-dark": { chat: compactedChat },
   "shell-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
+  stations: stationsClient,
+  "stations-dark": stationsClient,
   "shell-subagents": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
   "shell-subagents-dark": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
   "gone-links": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
