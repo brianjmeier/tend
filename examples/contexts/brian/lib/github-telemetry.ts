@@ -23,7 +23,7 @@ export type GitHubTelemetry = {
 
 const STATE_ERROR = "The GitHub telemetry directory must be private Tend state.";
 
-export const githubTelemetryDirectory = (
+const githubTelemetryDirectory = (
 	environment: Readonly<Record<string, string | undefined>> = process.env,
 ): string => stateRoot(environment, "github-telemetry");
 

@@ -13,7 +13,7 @@ export type Handoff = Babysitter & { pr: number; source: string };
 type Session = { id: string; alive: boolean; conversation?: { status: string } };
 type Sessions = readonly Session[];
 
-export const BABYSIT = "babysit";
+const BABYSIT = "babysit";
 const idOf = (pr: number) => `babysit-${pr}`;
 const isPr = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1;
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -34,18 +34,9 @@ const answerOf = (request: Request<Handoff>) => {
 	return { pr: request.input.pr, sessionId: request.input.sessionId, status: watching ? "watching" : "accepted", message: watching ? WATCHING : ACCEPTED };
 };
 
+/** Where the session stands this tick: on the roster or not, and whether this context is the one it left or the one it goes to. */
 type Facts = { session: Session | null; isSource: boolean; isDestination: boolean };
-type Step = "ignore" | "revive" | "wait" | "handOver" | "compactAndAdopt" | "adopt";
 const isIdle = (session: Session) => session.conversation?.status === "idle";
-const STEPS: readonly { step: Step; holds: (facts: Facts) => boolean }[] = [
-	{ step: "ignore", holds: ({ session, isSource, isDestination }) => session === null || !(isSource || isDestination) },
-	{ step: "revive", holds: ({ session }) => session !== null && !session.alive },
-	{ step: "wait", holds: ({ session }) => session !== null && !isIdle(session) },
-	{ step: "handOver", holds: ({ isDestination }) => !isDestination },
-	{ step: "compactAndAdopt", holds: ({ isSource }) => isSource },
-	{ step: "adopt", holds: () => true },
-];
-const stepOf = (facts: Facts): Step => STEPS.find((entry) => entry.holds(facts))?.step ?? "adopt";
 
 export type Advance = {
 	contextId: string; destination: string; sessions: Sessions;
@@ -72,20 +63,24 @@ export const createPrBabysitting = (inbox: Inbox) => {
 		return held;
 	};
 	type Act = (item: Request<Handoff>, input: Advance, report: (error: string) => void) => Promise<void>;
+	const leaveBe: Act = async () => {};
+	const revive: Act = (item, input) => input.revive(item.input.sessionId);
 	const move: Act = (item, input) => input.move(item.input.sessionId);
 	const adopt: Act = async (item, input) => { await input.watch(item.input); inbox.settle(item.id, { result: { sessionId: item.input.sessionId } }); };
 	const compactThen = (next: Act): Act => async (item, input, report) => {
 		try { await input.compact(item.input.sessionId); } catch (error) { report(`The session goes on uncompacted: ${messageOf(error)}`); }
 		await next(item, input, report);
 	};
-	const acts: Record<Step, Act> = {
-		ignore: async () => {},
-		wait: async () => {},
-		revive: (item, input) => input.revive(item.input.sessionId),
-		handOver: compactThen(move),
-		compactAndAdopt: compactThen(adopt),
-		adopt,
-	};
+	/** What this tick does with a handoff, read top-down; the last entry always holds. */
+	const STEPS: readonly { holds: (facts: Facts) => boolean; act: Act }[] = [
+		{ holds: ({ session, isSource, isDestination }) => session === null || !(isSource || isDestination), act: leaveBe },
+		{ holds: ({ session }) => session !== null && !session.alive, act: revive },
+		{ holds: ({ session }) => session !== null && !isIdle(session), act: leaveBe },
+		{ holds: ({ isDestination }) => !isDestination, act: compactThen(move) },
+		{ holds: ({ isSource }) => isSource, act: compactThen(adopt) },
+		{ holds: () => true, act: adopt },
+	];
+	const actOn = (facts: Facts): Act => (STEPS.find((entry) => entry.holds(facts)) ?? STEPS[STEPS.length - 1]!).act;
 	return {
 		request: async (input: { pr: number; sessionId: string; source: string; prepare(): Promise<Babysitter> }) => {
 			if (!isPr(input.pr)) throw new Error("Supply a positive PR number.");
@@ -102,7 +97,7 @@ export const createPrBabysitting = (inbox: Inbox) => {
 				const session = input.sessions.find((candidate) => candidate.id === item.input.sessionId) ?? null;
 				const facts: Facts = { session, isSource: input.contextId === item.input.source, isDestination: input.contextId === input.destination };
 				const report = (error: string) => { errors.push({ pr: item.input.pr, error }); };
-				try { await acts[stepOf(facts)](item, input, report); } catch (error) { report(messageOf(error)); }
+				try { await actOn(facts)(item, input, report); } catch (error) { report(messageOf(error)); }
 			}
 			return errors;
 		}),

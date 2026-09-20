@@ -4,15 +4,28 @@ export type Node<R> = { row: R; children: Node<R>[] }
 
 export type Kinship<R, K> = { keyOf: (row: R) => K; parentOf: (row: R) => K | null }
 
-/** Every row whose parent is not among the rows is a root; the rest nest under theirs, in the rows' own order. */
+/** Every row whose parent is not among the rows is a root; the rest nest under theirs, in the rows' own order. A row is placed once: a row whose parents lead round to itself is a root of its own, its cycle-mates under it, never dropped. */
 export const forestOf = <R, K>(rows: readonly R[], { keyOf, parentOf }: Kinship<R, K>): Node<R>[] => {
   const known = new Set(rows.map(keyOf))
+  const childrenByParent = new Map<K | null, R[]>()
+  rows.forEach((row) => {
+    const siblings = childrenByParent.get(parentOf(row))
+    if (siblings === undefined) childrenByParent.set(parentOf(row), [row])
+    else siblings.push(row)
+  })
+  const placed = new Set<R>()
   const isRoot = (row: R) => {
     const parent = parentOf(row)
     return parent === null || !known.has(parent)
   }
-  const treeOf = (row: R): Node<R> => ({ row, children: rows.filter((child) => parentOf(child) === keyOf(row)).map(treeOf) })
-  return rows.filter(isRoot).map(treeOf)
+  const treeOf = (row: R): Node<R> => {
+    placed.add(row)
+    const children = (childrenByParent.get(keyOf(row)) ?? []).flatMap((child) => (placed.has(child) ? [] : [treeOf(child)]))
+    return { row, children }
+  }
+  const roots = rows.filter(isRoot).map(treeOf)
+  const inCycles = rows.flatMap((row) => (placed.has(row) ? [] : [treeOf(row)]))
+  return [...roots, ...inCycles]
 }
 
 export const members = <R>(node: Node<R>): R[] => [node.row, ...node.children.flatMap(members)]

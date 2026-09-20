@@ -6,6 +6,7 @@ between them is the source and the words.
 
 ```
 rules ← memory ← lane ← store        tree (imports nothing; safe in a view)
+         memory ← roster ↗
 ```
 
 - **rules.ts** — a rule is a named question that carries its reason; a table
@@ -39,7 +40,11 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   session no lane claims goes to the lane that handled or was pressed for
   it, else the first; a stamp no lane claims was every lane's) and its
   stamps kept under their own names (`legacyStamps: { nudgedAt: "nudge" }`).
-  `LedgerRecord` is the line the ledger keeps per landing or hold.
+  `LedgerRecord` is the line the ledger keeps per landing or hold. A failure
+  that carries no reason is filed as `quit without reporting` or `stalled
+  without a word`; `failedWhyOf(memory)` is the row's word for it, and reads
+  a memory from before reasons were kept as a quit. A retirement keeps only
+  the stamps, the moments and the mute.
 - **lane.ts** — a lane is a name, a switch, rules and one way to work.
   `memoryRules(stampOf, source)` are the rules the memory answers
   (`isCaughtUp` — a wait: a read older than Tend's last act on the subject
@@ -63,8 +68,16 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   before the lanes look, so they see the act now (Backlog — Linear prices
   nothing) — or `wait` for the cadence (prs — GitHub's hour is priced).
   `startWorker(subject, lane, …)` wakes the lane's own session, else the one
-  the store's `handoff` hands over, else delegates a new one. `LaneIo`
+  the store's `handoff` hands over, else delegates a new one; its draft and
+  lane types are the subject's (`DraftOf`, `LaneOf`), so the lane it is asked
+  for is checked against the subject's lanes and no caller spells them. `LaneIo`
   carries `ledger.append` beside the file, the roster and the workers.
+- **roster.ts** — a memory's sessions as the daemon's roster shows them now:
+  `withRoster` brings the listed ones up to date (named by id, running or
+  not, `seenLive`, the diagnostics' error), and `quitsSince(before, synced,
+  isOwned)` names the sessions of our own lanes that stopped without a
+  report or left the board since the last read — the store settles each as a
+  failure.
 - **store.ts** — the tick, one at a time (a second tick meanwhile joins the
   one under way — a start takes minutes): refresh when due (60 s → 120 s →
   240 s while the fingerprint holds; a press quickens), sync the roster,
@@ -88,9 +101,11 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   key, stamp and ghost a subject; a `Pace` lets a priced source stretch the
   cadence.
 - **tree.ts** — `forestOf(rows, {keyOf, parentOf})`, `flatten`, `countOf`:
-  rows nested under the row they belong to. The context puts its own
-  isolation and orders on top (prs: a stack goes whole to its most urgent
-  plate; backlog: a sub-issue nests only on its parent's plate).
+  rows nested under the row they belong to, each placed once — a row whose
+  parents lead round to itself is a root of its own with its cycle-mates
+  under it, never dropped. The context puts its own isolation and orders on
+  top (prs: a stack goes whole to its most urgent plate; backlog: a sub-issue
+  nests only on its parent's plate).
 
 ## What a lane may say about itself
 

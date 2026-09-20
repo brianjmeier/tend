@@ -73,7 +73,11 @@ export const sessionToWake = <S extends Remembered<D, L>, D, L extends string>(s
   return handed ?? { session: null }
 }
 
-export const startWorker = async <S extends Remembered<D, L>, D, L extends string, R>(subject: S, lane: L, io: LaneIo<R>, brief: string, stamp: Stamp, branch: string, handoff: Handoff<S, L> = fresh(), refs: Ref[] = [], launch: { model?: string; thinkingLevel?: string } = {}): Promise<Outcome<D, L>> => {
+/** The draft and the lane names a subject's memory is typed over, so a start infers both from the subject and the lane it is asked for is checked against them. */
+export type DraftOf<S> = S extends Remembered<infer D, string> ? D : never
+export type LaneOf<S> = S extends Remembered<unknown, infer L> ? L : never
+
+export const startWorker = async <S extends Remembered<D, L>, D = DraftOf<S>, L extends string = LaneOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, brief: string, stamp: Stamp, branch: string, handoff: Handoff<S, L> = fresh(), refs: Ref[] = [], launch: { model?: string; thinkingLevel?: string } = {}): Promise<Outcome<D, L>> => {
   const wake = sessionToWake(subject, lane, handoff)
   const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: brief, branch, refs, ...launch })
   if (!isNew) await io.workers.send(session, brief)

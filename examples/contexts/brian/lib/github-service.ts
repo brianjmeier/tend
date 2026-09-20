@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
+import { githubOperation, isGitHubRead } from "./github-argv";
 import { createGitHubTelemetry } from "./github-telemetry";
 import type {
 	ManagedCommandOptions,
@@ -14,8 +15,11 @@ import type {
  * different things. `github-budget.ts` governs the former; this service
  * governs the latter. Every `gh` command is serialized through one queue, and
  * identical reads that overlap share the same child process. Mutations are
- * serialized too, but are never coalesced.
+ * serialized too, but are never coalesced. What a `gh` argv is — a read or a
+ * write, and its label — is `github-argv.ts`'s.
  */
+
+export { githubOperation, isGitHubRead } from "./github-argv";
 
 type QueuedCommand = {
 	requestId: string;
@@ -65,57 +69,6 @@ type GitHubCommandServiceOptions = {
 	pid?: number;
 };
 
-const explicitMethod = (argv: readonly string[]): string | undefined => {
-	for (let index = 0; index < argv.length - 1; index += 1) {
-		if (argv[index] === "-X" || argv[index] === "--method") {
-			return argv[index + 1]?.toUpperCase();
-		}
-	}
-	return undefined;
-};
-
-const fieldValues = (argv: readonly string[]): string[] => {
-	const values: string[] = [];
-	for (let index = 0; index < argv.length - 1; index += 1) {
-		if (["-f", "--raw-field", "-F", "--field"].includes(argv[index] ?? "")) {
-			values.push(argv[index + 1] ?? "");
-		}
-	}
-	return values;
-};
-
-const READ_SUBCOMMANDS = new Set(["checks", "diff", "list", "status", "view"]);
-const READ_COMMANDS = new Set(["pr", "issue", "run", "repo", "release"]);
-
-/**
- * Whether a `gh` argv changes nothing on GitHub. One classifier serves two
- * callers: the service coalesces overlapping reads, and the budgeted runner
- * asks a read again after a timeout. Both err the same way — a missed read
- * only loses an optimization or a retry; mistaking a write for a read could
- * lose or double an action.
- */
-export const isGitHubRead = (argv: readonly string[]): boolean => {
-	if (argv[0] !== "gh") return false;
-	const [, command, sub] = argv;
-	if (command === "api") {
-		const method = explicitMethod(argv);
-		if (method !== undefined && method !== "GET") return false;
-		if (argv.some((argument) => argument === "--input" || argument.startsWith("--method="))) {
-			return false;
-		}
-		if (sub === "graphql") {
-			const query = fieldValues(argv)
-				.map((field) => field.match(/^query=(.*)$/s)?.[1])
-				.find((value) => value !== undefined);
-			return query === undefined || !/^\s*mutation\b/i.test(query);
-		}
-		/* `gh api -f ...` defaults to POST for REST endpoints. */
-		return method === "GET" || fieldValues(argv).length === 0;
-	}
-	if (command === "search") return true;
-	return command !== undefined && READ_COMMANDS.has(command) && sub !== undefined && READ_SUBCOMMANDS.has(sub);
-};
-
 const commandKey = (
 	argv: readonly string[],
 	options: ManagedCommandOptions | undefined,
@@ -124,46 +77,21 @@ const commandKey = (
 const requestFingerprint = (key: string): string =>
 	createHash("sha256").update(key).digest("hex").slice(0, 12);
 
-const graphqlOperation = (argv: readonly string[]): string => {
-	const query = fieldValues(argv)
-		.map((field) => field.match(/^query=(.*)$/s)?.[1])
-		.find((value) => value !== undefined);
-	const named = query?.match(/^\s*(?:query|mutation)\s+([A-Za-z_][A-Za-z0-9_]*)\b/i)?.[1];
-	return `api graphql ${named ?? "anonymous"}`;
+/* A frame of the runner's own — this file, the budget, the managed command — or of the runtime's: not the caller's. */
+const isOwnFrame = (frame: string) =>
+	/\/(?:github-service|github-budget|managed-command)\.[cm]?[jt]s:\d+/.test(frame) ||
+	/node:internal|\(native\)/.test(frame);
+/** `contexts/…/file.ts:line` where the frame names a file, else nothing. */
+const callsiteOf = (frame: string): string | undefined => {
+	const match = frame.match(/(?:\(|\s)(?:file:\/\/)?([^()\s]+):(\d+):\d+\)?$/);
+	if (match === null) return undefined;
+	const file = match[1] ?? "unknown";
+	const contextAt = file.lastIndexOf("/contexts/");
+	return `${contextAt >= 0 ? file.slice(contextAt + 1) : file}:${match[2]}`;
 };
-
-/** A label that identifies the kind of request without persisting argv field
- * values, GraphQL bodies, review text, or credentials. */
-export const githubOperation = (argv: readonly string[]): string => {
-	const command = argv[1] ?? "unknown";
-	const subcommand = argv[2] ?? "unknown";
-	if (command === "api") {
-		if (subcommand === "graphql") return graphqlOperation(argv);
-		const method = explicitMethod(argv) ?? (fieldValues(argv).length === 0 ? "GET" : "POST");
-		const endpoint = subcommand
-			.replace(/^repos\/[^/]+\/[^/]+/, "repos/:owner/:repo")
-			.replace(/\/(?:\d+|[0-9a-f]{40})(?=\/|$)/gi, "/:id");
-		return `api ${method} ${endpoint}`;
-	}
-	return `${command} ${subcommand}`;
-};
-
 const sourceFromStack = (): string => {
 	const frames = new Error().stack?.split("\n").slice(1) ?? [];
-	for (const frame of frames) {
-		if (
-			/\/(?:github-service|github-budget|managed-command)\.[cm]?[jt]s:\d+/.test(frame) ||
-			/node:internal|\(native\)/.test(frame)
-		) {
-			continue;
-		}
-		const match = frame.match(/(?:\(|\s)(?:file:\/\/)?([^()\s]+):(\d+):\d+\)?$/);
-		if (match === null) continue;
-		const file = match[1] ?? "unknown";
-		const contextAt = file.lastIndexOf("/contexts/");
-		return `${contextAt >= 0 ? file.slice(contextAt + 1) : file}:${match[2]}`;
-	}
-	return "unknown";
+	return frames.filter((frame) => !isOwnFrame(frame)).map(callsiteOf).find((callsite) => callsite !== undefined) ?? "unknown";
 };
 
 const safeSource = (source: string | undefined): string => {
@@ -171,7 +99,7 @@ const safeSource = (source: string | undefined): string => {
 	return value === undefined || value === "" ? sourceFromStack() : value.slice(0, 240);
 };
 
-export const createGitHubCommandService = (
+const createGitHubCommandService = (
 	options: GitHubCommandServiceOptions = {},
 ): GitHubCommandService => {
 	const queue: QueuedCommand[] = [];
@@ -285,7 +213,7 @@ export const createGitHubCommandService = (
 const SHARED_SERVICE = Symbol.for("brian.tend.github-command-service");
 const SERVICE_RUNNER = Symbol.for("brian.tend.github-command-runner");
 
-export const isCurrentGitHubCommandService = (
+const isCurrentGitHubCommandService = (
 	value: unknown,
 ): value is GitHubCommandService =>
 	typeof value === "object" &&

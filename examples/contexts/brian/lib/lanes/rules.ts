@@ -7,7 +7,7 @@ export type Rule<S> = { name: string; reason: string; holds: Holds<S>; doesWait:
 export const rule = <S>(name: string, reason: string, holds: Holds<S>): Rule<S> => ({ name, reason, holds, doesWait: false })
 export const wait = <S>(name: string, reason: string, holds: Holds<S>): Rule<S> => ({ ...rule(name, reason, holds), doesWait: true })
 
-export const PASSES: Rule<unknown> = rule("passes", "", () => true)
+const PASSES: Rule<unknown> = rule("passes", "", () => true)
 export const always = <S>(): Holds<S> => () => true
 
 export const doesPass = <S>(rules: readonly Rule<S>[], subject: S, me: string) => rules.every((entry) => entry.holds(subject, me))

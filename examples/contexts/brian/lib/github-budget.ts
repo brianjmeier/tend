@@ -202,7 +202,7 @@ const clockFace = (moment: number): string => {
 /** What the frame says while the budget is resting: how long the wait still
  *  has to run, and the moment it ends, not a status code Brian can do nothing
  *  with. */
-export const restingNote = (until: number, now: number = Date.now()): string => {
+const restingNote = (until: number, now: number = Date.now()): string => {
 	const minutes = Math.max(1, Math.ceil((until - now) / 60_000));
 	return `GitHub rate limit hit — resting ${minutes}m, until ${clockFace(until)}.`;
 };
@@ -234,7 +234,11 @@ export const budgetedRunner = (
 			if (resting !== undefined) throw new Error(restingNote(resting, now()));
 			const attempts = isGitHubRead(argv) ? RETRY_ATTEMPTS : 1;
 			const askedMs = commandOptions?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-			for (let attempt = 1; ; attempt += 1) {
+			const pauseThen = async (attempt: number): Promise<ManagedCommandResult> => {
+				await sleep(RETRY_PAUSES_MS[attempt - 1] ?? 0);
+				return attemptAt(attempt + 1);
+			};
+			const attemptAt = async (attempt: number): Promise<ManagedCommandResult> => {
 				// Another caller may have exhausted the budget during our retry pause.
 				const paused = gate.restingUntil();
 				if (paused !== undefined) throw new Error(restingNote(paused, now()));
@@ -249,22 +253,19 @@ export const budgetedRunner = (
 					if (last || !isTimeout(error)) {
 						throw last && attempt > 1 ? afterAttempts(error, attempt) : error;
 					}
-					await sleep(RETRY_PAUSES_MS[attempt - 1] ?? 0);
-					continue;
+					return pauseThen(attempt);
 				}
 				if (isRateLimited(result)) {
 					const named =
 						resetFromMessage(result.stderr, now()) ?? (await resetFromGitHub(runner));
 					throw new Error(restingNote(gate.refuse(named), now()));
 				}
-				if (result.exitCode !== 0 && !last && isTransientFailure(result)) {
-					await sleep(RETRY_PAUSES_MS[attempt - 1] ?? 0);
-					continue;
-				}
+				if (result.exitCode !== 0 && !last && isTransientFailure(result)) return pauseThen(attempt);
 				// A request admitted before a refusal cannot cancel its cooldown.
 				if (result.exitCode === 0 && gate.restingUntil() === undefined) gate.answer();
 				return result;
-			}
+			};
+			return attemptAt(1);
 		},
 	};
 };

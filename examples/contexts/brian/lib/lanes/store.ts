@@ -1,10 +1,11 @@
-// store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them; every landing or hold a report carries goes to the ledger. Imports rules, memory, lane.
+// store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them; every landing or hold a report carries goes to the ledger. Imports rules, memory, lane, roster.
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
 import { asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isRunning, isStalled, landingOf, presses, refused, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "./rules"
 
-export const CADENCE_MS = [60_000, 120_000, 240_000] as const
+const CADENCE_MS = [60_000, 120_000, 240_000] as const
 type Step = 0 | 1 | 2
 
 /** A read the source refused for a while: rest until then, and read the roster meanwhile. */
@@ -148,47 +149,22 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     state = { ...state, memories: loaded.memories, switches: loaded.switches }
   }
 
-  // A session the roster no longer lists is gone for good: the next start delegates afresh. One asked for through a request is known by its handle until the daemon names its id.
-  const liveOf = (session: Session, roster: Session[]): Session | undefined =>
-    roster.find((live) => live.id === session.id) ?? roster.find((live) => session.handle !== undefined && live.handle === session.handle)
-  const withRoster = (memory: Memory<D, L>, roster: Session[]): Memory<D, L> => {
-    const sessions = sessionsOf(memory).flatMap(([lane, session]): [L, Session][] => {
-      const live = liveOf(session, roster)
-      if (live === undefined) return []
-      return [[lane, { ...session, id: live.id, running: live.running, lastActiveAt: Math.max(live.lastActiveAt, session.lastActiveAt), reported: session.reported === true && live.running, seenLive: true, ...(live.error === undefined ? {} : { error: live.error }) }]]
-    })
-    return { ...memory, sessions: Object.fromEntries(sessions) as Partial<Record<L, Session>> }
-  }
-
-  // The sessions the roster showed stopped since the last read; the ones of our own lanes that filed no report quit on their own. One that had filed its report was saying its last words: its stop is the rest that report settled to.
+  // The sessions of our own that quit since the last read — stopped on the roster, or gone from it without a word — settled as failures on the tick that sees them.
   let stoppedNow = new Map<K, Map<L, Session>>()
   const noteStopped = (key: K, lane: L, session: Session) => { stoppedNow.set(key, new Map(stoppedNow.get(key) ?? []).set(lane, session)) }
-  const hasQuit = (before: Session | undefined, now: Session) => before !== undefined && before.running && before.reported !== true && !now.running
-  const lanesStopped = (before: Memory<D, L> | undefined, synced: Memory<D, L>): [L, Session][] =>
-    before === undefined ? [] : sessionsOf(synced).filter(([lane, session]) => isOwned(lane) && hasQuit(before.sessions[lane], session))
 
-  // A session the roster listed last read and no longer lists at all left the board without a word — archived from outside. That is the same failure a quit is, at the stamp it was on; one the roster never listed was still being stood up, and one already failed or reported is let go.
-  const lanesVanished = (before: Memory<D, L> | undefined, synced: Memory<D, L>): [L, Session][] =>
-    before === undefined ? [] : sessionsOf(before).flatMap(([lane, session]): [L, Session][] => {
-      if (!isOwned(lane) || session.seenLive !== true || session.running !== true || session.reported === true) return []
-      const still = sessionsOf(synced).some(([keptLane, kept]) => keptLane === lane && kept.id === session.id)
-      return still ? [] : [[lane, { ...session, running: false }]]
-    })
-
-  const ghostsWithASession = (open: S[], memories: Map<K, Memory<D, L>>): S[] =>
-    [...memories]
-      .filter(([key, memory]) => sessionsOf(memory).length > 0 && !open.some((subject) => source.keyOf(subject) === key))
+  const ghostsWithASession = (open: S[], memories: Map<K, Memory<D, L>>): S[] => {
+    const listed = new Set(open.map((subject) => source.keyOf(subject)))
+    return [...memories]
+      .filter(([key, memory]) => sessionsOf(memory).length > 0 && !listed.has(key))
       .map(([key, memory]) => source.ghost(key, subjectOf(key), memory))
+  }
 
   // The roster is the daemon's, not the source's: it is read on every tick, so a worker that quit or was archived is seen even while the source is resting.
   const rosterMemories = async (): Promise<Map<K, Memory<D, L>>> => {
     const roster = await io.roster()
     const memories = new Map([...state.memories].map(([key, memory]) => [key, withRoster(memory, roster)]))
-    for (const [key, memory] of memories) {
-      const before = state.memories.get(key)
-      lanesStopped(before, memory).forEach(([lane, session]) => noteStopped(key, lane, session))
-      lanesVanished(before, memory).forEach(([lane, session]) => noteStopped(key, lane, session))
-    }
+    for (const [key, memory] of memories) quitsSince(state.memories.get(key), memory, isOwned).forEach(([lane, session]) => noteStopped(key, lane, session))
     return memories
   }
 
@@ -197,28 +173,31 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     state = { ...state, memories, subjects: state.subjects.map((subject) => withMemory(subject, memories.get(source.keyOf(subject)) ?? subject.memory)) }
   }
 
+  const stampsOf = (subjects: readonly S[]): Map<K, Stamp> => new Map(subjects.map((subject) => [source.keyOf(subject), source.stampOf(subject)]))
+
   // A refusal was about the stamp it was written at; a new stamp is asked afresh.
-  const forgottenAtNewStamps = (memories: Map<K, Memory<D, L>>, open: S[]): Map<K, Memory<D, L>> =>
-    new Map([...memories].map(([key, memory]) => {
-      const stamp = open.find((subject) => source.keyOf(subject) === key)
-      const before = subjectOf(key)
-      const hasMovedOn = memory.actionError !== null && stamp !== undefined && before !== undefined && source.stampOf(before) !== source.stampOf(stamp)
-      return [key, hasMovedOn ? { ...memory, actionError: null } : memory]
-    }))
+  const forgottenAtNewStamps = (memories: Map<K, Memory<D, L>>, open: S[]): Map<K, Memory<D, L>> => {
+    const now = stampsOf(open)
+    const before = stampsOf(state.subjects)
+    const hasMovedOn = (key: K, memory: Memory<D, L>) => memory.actionError !== null && now.has(key) && before.has(key) && now.get(key) !== before.get(key)
+    return new Map([...memories].map(([key, memory]) => [key, hasMovedOn(key, memory) ? { ...memory, actionError: null } : memory]))
+  }
 
   // The read is stamped with when it began: an act after that is not in it, and every subject it produced says so.
   const refresh = async () => {
     const readAt = stamp()
     const facts = await source.read()
     const synced = await rosterMemories()
-    const memories = forgottenAtNewStamps(synced, source.build(facts, synced))
-    const open = source.build(facts, memories)
+    const built = source.build(facts, synced)
+    const memories = forgottenAtNewStamps(synced, built)
+    const hasForgotten = [...memories].some(([key, memory]) => memory !== synced.get(key))
+    const open = hasForgotten ? source.build(facts, memories) : built
     const subjects = [...open, ...ghostsWithASession(open, memories)].map((subject): S => ({ ...subject, readAt }))
     const fingerprint = source.fingerprint(subjects)
     const unchanged = fingerprint === state.fingerprint
     const step = unchanged ? (Math.min(state.step + 1, 2) as Step) : 0
     state = { ...state, subjects, memories, refreshedAt: io.now(), step, fingerprint }
-    if ([...memories].some(([key, memory]) => memory !== synced.get(key))) await persist()
+    if (hasForgotten) await persist()
   }
 
   const isRefreshDue = () => io.now() >= state.restingUntil && io.now() - state.refreshedAt >= Math.max(CADENCE_MS[state.step], pace.floorMs(io.now()))
@@ -279,23 +258,27 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     }
   }
 
-  const couldNotStart = (lane: Lane<S, D, Io, W, L>, key: K, why: string) => `Could not start ${lane.name} for ${source.label(key)}: ${why}`
+  /** A start refused — by the rules a pending press now fails on, or by the machine — is said on the subject's row over the memory as it stood before the press, and the press is let go. */
+  const refuseStart = async (lane: Lane<S, D, Io, W, L>, key: K, why: string, advice: string) => {
+    const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
+    await write(key, unstarted(previous, `Could not start ${lane.name} for ${source.label(key)}: ${why}. ${advice}`))
+    beforePress.delete(key)
+  }
 
   const modeFor = (lane: Lane<S, D, Io, W, L>): Mode => (lane.switch === null ? "off" : state.switches[lane.switch])
+
+  // A pending press fails on a stop; behind a wait it stands until time lifts it.
+  const failStoppedPresses = async (lane: Lane<S, D, Io, W, L>, subjects: S[]) => {
+    for (const subject of subjects.filter((subject) => subject.memory.pending === lane.name)) {
+      const reasons = stops(lane.rules, subject, io.settings.me)
+      if (reasons.length) await refuseStart(lane, source.keyOf(subject), reasonsOf(reasons), "Refresh and try again.")
+    }
+  }
 
   const tickLane = async (lane: Lane<S, D, Io, W, L>) => {
     // The lane looks at each subject its own way — its switch, its press — but every outcome folds into the memory as it stands.
     const subjects = state.subjects.map((subject) => asSeenBy(subject, lane.name, modeFor(lane)))
-    // A pending press fails on a stop; behind a wait it stands until time lifts it.
-    for (const subject of subjects.filter((subject) => subject.memory.pending === lane.name)) {
-      const reasons = stops(lane.rules, subject, io.settings.me)
-      const key = source.keyOf(subject)
-      if (reasons.length) {
-        const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
-        await write(key, unstarted(previous, `${couldNotStart(lane, key, reasonsOf(reasons))}. Refresh and try again.`))
-        beforePress.delete(key)
-      }
-    }
+    await failStoppedPresses(lane, subjects)
     const picked = candidates(lane, subjects, io.settings.me, source.order)
     const batch = lane.needsWorker ? withinCapacity(picked, io.settings.capacity, activeWorkers(subjects, ownedLanes)) : picked
     await Promise.all(batch.map(async (subject) => {
@@ -306,9 +289,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
         beforePress.delete(key)
       } catch (error) {
         // The machine's refusal is that subject's to show, never its failure: the lane goes on to the others, tries it again next tick, and the board stays up.
-        const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
-        await write(key, unstarted(previous, `${couldNotStart(lane, key, messageOf(error))}. Try again.`))
-        beforePress.delete(key)
+        await refuseStart(lane, key, messageOf(error), "Try again.")
       }
     }))
   }

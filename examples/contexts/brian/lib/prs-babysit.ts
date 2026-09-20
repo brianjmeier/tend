@@ -25,8 +25,8 @@ export const registerBabysitter = (roster: WorkerRoster, item: Handoff) =>
 		};
 	});
 
-/** The calling Worker's checkout, and that it stands on this PR's branch in this repository. */
-const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, settings: Settings, pr: { number: number; headRefName: string; author: string; state: string }, source: string): Promise<Babysitter> => {
+/** The calling Worker's checkout, and that it stands on this PR's head branch. */
+const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRefName: string, source: string): Promise<Babysitter> => {
 	const roots = [defaultRosterRoot(process.env, source), defaultRosterRoot(process.env, "prs")];
 	const entries = (await Promise.all(roots.map((root) => createWorkerRoster({ root }).entries()))).flat();
 	const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
@@ -34,7 +34,7 @@ const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, setting
 	const checkout = entry.workspace.cwd;
 	const runner = createManagedCommandRunner(tend);
 	const branch = (await runChecked(runner, ["git", "-C", checkout, "branch", "--show-current"])).trim();
-	if (branch !== pr.headRefName) throw new Error("The calling Worker's checkout must be on this PR's head branch.");
+	if (branch !== headRefName) throw new Error("The calling Worker's checkout must be on this PR's head branch.");
 	return { sessionId, slot: entry.slot, checkout, checkoutOwner: "workers" };
 };
 
@@ -51,7 +51,7 @@ export const babysittingOf = (settings: Settings, contexts: Contexts) => {
 					const parsed = JSON.parse(await runChecked(createManagedCommandRunner(tend), ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };
 					if (parsed.author.login.toLowerCase() !== settings.me.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
 					if (parsed.state !== "OPEN") throw new Error(`Pull request #${prNumber} is ${parsed.state.toLowerCase()}.`);
-					return babysitterOf(tend, babysitter, settings, { ...parsed, author: parsed.author.login }, contexts.me);
+					return babysitterOf(tend, babysitter, parsed.headRefName, contexts.me);
 				},
 			});
 		},
