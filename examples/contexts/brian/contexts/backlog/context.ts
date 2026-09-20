@@ -13,18 +13,19 @@ import { ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
 import { backlogDrawOf, type InboxItem } from "./draw"
 import { filterChosen, filtersFile, type Filters } from "./filters"
-import { backlogIo, mailbox, openAsksOf, type Activation, type BacklogTend } from "./io"
+import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
 import { askActions, responseIn } from "./lib/asks-actions"
 import { asksRecord, type AsksRecord } from "./lib/asks-record"
 import { callerOf } from "./lib/caller"
 import { quietly } from "./lib/errors"
+import { mailboxOf } from "./lib/lanes/mailbox"
 import { createManagedCommandRunner } from "./lib/managed-command"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { requests, type Inbox } from "./lib/requests"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import type { WorkflowProfile } from "./lib/workflow-profile"
-import type { Mode, SwitchName } from "./memory"
+import type { Mode, Report, SwitchName } from "./memory"
 import type { BacklogDrawLike, FilterClause } from "./presentation"
 import { reportInput, reportOf, type ReportInput } from "./report"
 import { settingsOf, type Settings } from "./settings"
@@ -73,7 +74,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   }
 
   /** The reports workers filed, waiting for the tick that settles them; a refused or failed builder's report comes from the request. */
-  const reports = mailbox()
+  const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"))
   const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: createManagedCommandRunner(tend), team: settings.team }) : seams.tickets(tend))
 
   // One store, one Io: every write to a ticket goes through the store's, which stamps it — the verbs and the asks' adapter never hold an Io of their own.
@@ -254,7 +255,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         run: async (_tend, input: ReportInput, ctx: ActionProps) => {
           const caller = callerOf(ctx.caller)
           if (caller.kind !== "agent") throw new Error("Only a worker files a report.")
-          reports.file(caller.sessionId, reportOf(input))
+          await reports.file(caller.sessionId, reportOf(input))
           return { accepted: true }
         },
       },

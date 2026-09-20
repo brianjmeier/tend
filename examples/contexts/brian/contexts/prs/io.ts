@@ -6,13 +6,14 @@ import { dirname } from "node:path";
 import type { ContextProps, Tend } from "tend";
 
 import { appendLedger, ledgerPath } from "./lib/ledger";
+import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation";
 import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./lib/worker-delegation";
 import type { Io, Settings } from "./lanes";
-import type { Mailbox } from "./mailbox";
+import type { Report } from "./memory";
 import { GitHubRateLimited } from "./store";
 import type { PrsDraw } from "./view";
 
@@ -23,7 +24,7 @@ export type Activation = { tend: PrsTend; ctx: ContextProps };
 const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending";
 const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed";
 
-export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox, current: () => Activation): Io => {
+export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
 	const runners = new WeakMap<object, ManagedCommandRunner>();
 	const gh = (tend: PrsTend, args: string[]) => {

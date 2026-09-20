@@ -12,6 +12,7 @@
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, Tend } from "tend"
@@ -96,7 +97,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const loop = () => context.loop!.run(tend, ctx({ kind: "user" }))
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: {} })
   return {
-    context, kit, draws, mail, happened, invoke, loop, worker, state,
+    context, kit, draws, mail, happened, invoke, loop, worker, state, workspaces,
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
     linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
     pass: (minutes: number) => { clock += minutes * 60_000 },
@@ -173,6 +174,38 @@ test("the saved filter is a file of its own beside the memories: a selection rea
   expect(f.lastDraw().filter.isDefault).toBe(false)
   await f.invoke("resetFilters", {})
   expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: true })
+})
+
+test("a worker's report waits on disk until the tick that takes it: a context built again over the same state root settles it, and the worker is not counted as quit", async () => {
+  const f = await fixture()
+  await f.loop()
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket names the file" }, { kind: "agent", sessionId: spec.id })
+  f.kit.rest(spec.id)
+  /* Another Backlog over the same state root reads the report the first one filed: it is on disk beside the state, not in memory. */
+  let listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
+  const again = createBacklogContext(createWorkflowProfile(), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
+    workers: { workspacesFor: () => f.workspaces },
+    tickets: () => ({
+      name: "Linear · THE",
+      list: async () => listed,
+      read: async () => { throw new Error("none") },
+      search: async () => [],
+      facets: async () => ({ members: [], projects: [], cycles: [] }),
+      comment: async (id, body) => {
+        listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${body}`, comments: [...(candidate.comments ?? []), { id: "c1", body, at: new Date(NOW).toISOString() }] } : candidate))
+        return "c1"
+      },
+      create: async () => "x",
+      update: async () => {},
+    }),
+  })
+  const draws: BacklogDraw[] = []
+  await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: f.kit.props().map((session) => ({ ...session, machine: "m" })) })
+  expect(draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", headline: "Specced · the ticket names the file" })
+  expect(JSON.parse(await readFile(join(f.state, "tend", "backlog", "backlog.reports.json"), "utf8"))).toEqual([])
 })
 
 test("a session's ask on a ticket goes onto it as a comment in the session's name; the next comment answers it and reaches the session as mail; the row waits on the ticket meanwhile, with no dot", async () => {

@@ -11,7 +11,8 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { mailboxOf } from "./mailbox";
+import { mailboxOf } from "./lib/lanes/mailbox";
+import type { Report } from "./memory";
 import { reportOf, reportOnto, ReportRefused } from "./report";
 
 const HEAD = "a".repeat(40);
@@ -59,7 +60,7 @@ describe("a worker's report", () => {
 describe("the reports workers filed", () => {
 	test("wait on disk until the tick that takes them, in the order filed, one session's never another's — and a context reloaded meanwhile finds them still there", async () => {
 		const path = join(await mkdtemp(join(tmpdir(), "prs-reports-")), "state", "prs.reports.json");
-		const mailbox = mailboxOf(path);
+		const mailbox = mailboxOf<Report>(path);
 		await Promise.all([
 			mailbox.file("sess-1", { kind: "question", question: "Keep both migrations?" }),
 			mailbox.file("sess-2", { kind: "nothing", reason: "already green" }),

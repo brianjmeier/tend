@@ -1,6 +1,6 @@
 // context.ts — the context: the store's one activation, the loop, the actions, and the reports' way in. Imports everything to its left.
 //
-//   facts ← memory ← rules ← briefs ← lanes ← view ← store ← mailbox ← report ← io ← context
+//   facts ← memory ← rules ← briefs ← lanes ← view ← store ← report ← io ← context
 //   (each file imports only from the ones to its left)
 
 import { dirname, join } from "node:path";
@@ -17,8 +17,8 @@ import { babysittingOf, registerBabysitter } from "./lib/babysit";
 import { settingsOf } from "./lib/prs-settings";
 import { tendIoOf, type Activation, type PrsTend } from "./io";
 import type { Settings } from "./lanes";
-import { mailboxOf } from "./mailbox";
-import type { Mode } from "./memory";
+import { mailboxOf } from "./lib/lanes/mailbox";
+import type { Mode, Report } from "./memory";
 import { reportInput, reportOnto } from "./report";
 import { makeStore, type Store } from "./store";
 import { inboxOf, type PrsDraw } from "./view";
@@ -30,7 +30,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 	const contextId = profile.state.contextId("prs");
 	const babysitting = babysittingOf(settings, { me: contextId, prs: contextId });
 	const repository = `${settings.owner}/${settings.repo}`;
-	const mailbox = mailboxOf(join(dirname(settings.statePath), "prs.reports.json"));
+	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"));
 	/* The store is built once, but every activation brings a fresh `ctx`
 	   (the daemon's sessions as of now): the Io reads the latest, never the
 	   one it was built with, or every session would soon read as departed. */

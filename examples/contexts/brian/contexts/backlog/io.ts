@@ -14,6 +14,7 @@ import { settleAndDeliver } from "./lib/asks-actions"
 import type { AsksRecord } from "./lib/asks-record"
 import { quietly } from "./lib/errors"
 import { findOrCreateSession } from "./lib/find-or-create-session"
+import type { Mailbox } from "./lib/lanes/mailbox"
 import { appendLedger, ledgerPath } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
 import { managedDefaultBranch } from "./lib/managed-workspaces"
@@ -28,16 +29,6 @@ export type BacklogTend = Tend<BacklogDrawLike, WorkerCard> & WorkerTend & Manag
 
 /** The daemon's `tend` and `ctx` as of the last activation: the store is built once, and the Io reads the latest, never the one it was built with. */
 export type Activation = { tend: BacklogTend; ctx: ContextProps }
-
-/** The reports workers filed, waiting for the tick that settles them. */
-export type Mailbox = { file: (sessionId: string, report: Report) => void; take: (sessionId: string) => Report | undefined }
-export const mailbox = (): Mailbox => {
-  const filed = new Map<string, Report[]>()
-  return {
-    file: (sessionId, report) => { filed.set(sessionId, [...(filed.get(sessionId) ?? []), report]) },
-    take: (sessionId) => filed.get(sessionId)?.shift(),
-  }
-}
 
 /** The open asks of the shared record; a record that cannot be read holds none. */
 export const openAsksOf = (record: AsksRecord): Ask[] => {
@@ -58,7 +49,7 @@ export type IoWorld = {
   asks: AsksRecord
   builders: ReturnType<typeof buildersOf>
   delegation: WorkerDelegation
-  reports: Mailbox
+  reports: Mailbox<Report>
 }
 
 export const backlogIo = (world: IoWorld): Io => {
@@ -151,7 +142,7 @@ export const backlogIo = (world: IoWorld): Io => {
         await delegation.archive(tend, ctx, { sessionId: session.id })
       },
     },
-    reports: { take: async (session) => reports.take(session.id) ?? builders.take(session) },
+    reports: { take: async (session) => (await reports.take(session.id)) ?? builders.take(session) },
     ledger: { append: (record) => appendLedger(ledgerPath(process.env, "backlog"), record) },
   }
 }

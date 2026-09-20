@@ -6,7 +6,7 @@ between them is the source and the words.
 
 ```
 rules ← memory ← lane ← store        tree (imports nothing; safe in a view)
-         memory ← roster ↗
+         memory ← roster ↗            mailbox (imports nothing)
 ```
 
 - **rules.ts** — a rule is a named question that carries its reason; a table
@@ -106,6 +106,10 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   under it, never dropped. The context puts its own isolation and orders on
   top (prs: a stack goes whole to its most urgent plate; backlog: a sub-issue
   nests only on its parent's plate).
+- **mailbox.ts** — `mailboxOf<R>(path)`: the reports workers filed, one
+  `{session, report}` each, kept on disk beside the state until the tick that
+  takes them, serialized so a filing and a taking never read the same page, so
+  a reload of the context loses none. Imports nothing.
 
 ## What a lane may say about itself
 
