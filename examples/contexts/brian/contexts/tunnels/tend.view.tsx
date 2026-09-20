@@ -11,6 +11,7 @@ import {
 	RegionActions,
 	RegionIntake,
 	type RegionProps,
+	Tip,
 } from "tend/kit";
 
 import type { TunnelsDraw } from "./controller";
@@ -78,7 +79,7 @@ export default function TunnelsView({ draw, dispatch }: RegionProps<TunnelsDraw>
 						{tunnels.map((tunnel) => (
 							<div key={tunnel.port} className="flex items-center gap-2 px-2 py-1">
 								<Link href={urlOf(tunnel.port)}>{urlOf(tunnel.port)}</Link>
-								<Chip mono title={`ssh PID ${tunnel.pid}`}>:{tunnel.port}</Chip>
+								<Tip text={`ssh PID ${tunnel.pid}`}><Chip mono>:{tunnel.port}</Chip></Tip>
 								<span className="flex-1" />
 								<Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => { void press("close", { port: tunnel.port }, tunnel.port); }}>
 									{busy === tunnel.port ? "Working…" : "Close"}
@@ -94,7 +95,7 @@ export default function TunnelsView({ draw, dispatch }: RegionProps<TunnelsDraw>
 							<div key={`${outcome.at}-${outcome.request}`} className="flex items-center gap-2 px-2 py-1 text-note">
 								<Chip tone={outcome.result === "refused" ? "red" : "neutral"}>{outcome.result}</Chip>
 								<Chip mono>{outcome.request}</Chip>
-								<span className="text-muted truncate" title={outcome.message}>{outcome.message}</span>
+								<Tip text={outcome.message}><span className="text-muted truncate">{outcome.message}</span></Tip>
 							</div>
 						))}
 					</div>

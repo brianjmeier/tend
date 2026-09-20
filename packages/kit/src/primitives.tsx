@@ -7,7 +7,7 @@
  * disabled = 40% opacity, no hover, the reason as a tooltip.
  */
 
-import { useRef, type MouseEvent, type ReactNode, type Ref } from "react"
+import { useRef, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react"
 
 import { cx } from "./cx"
 import { HeldBox, Loader, useWait } from "./loader"
@@ -136,12 +136,15 @@ const CHIP_LOOK: Readonly<Record<ChipTone, string>> = {
 }
 
 export function Chip({
+  ref,
   tone = "neutral",
   mono = true,
   children,
   className,
   title,
+  ...rest
 }: {
+  readonly ref?: Ref<HTMLSpanElement>
   readonly tone?: ChipTone
   /** Ids, branches, machines and counts are mono; words are sans. */
   readonly mono?: boolean
@@ -149,9 +152,11 @@ export function Chip({
   readonly className?: string
   /** The whole value, for a chip that truncates (a long branch). */
   readonly title?: string
-}) {
+} & Omit<HTMLAttributes<HTMLSpanElement>, "children" | "className" | "title">) {
   return (
     <span
+      ref={ref}
+      {...rest}
       data-tone={tone}
       title={title}
       className={cx(

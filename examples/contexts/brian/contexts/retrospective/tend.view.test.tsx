@@ -15,8 +15,8 @@
 
 import { setScreenWidth } from "./lib/test-dom";
 
-import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, jest, test } from "bun:test";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
@@ -25,7 +25,7 @@ import RetrospectiveView, { Desk as FindingDesk } from "./region";
 import { Desk, present } from "./tend.view";
 import type { DrawnRun, RetrospectiveDraw } from "./view";
 
-afterEach(() => { cleanup(); setScreenWidth(1440); });
+afterEach(() => { cleanup(); setScreenWidth(1440); jest.useRealTimers(); });
 
 const NOW = "2026-09-15T10:00:00.000Z";
 
@@ -169,7 +169,7 @@ describe("the Retrospective page", () => {
 		expect(happened.filter((event) => event.kind === "sessionOpened")).toHaveLength(3);
 	});
 
-	test("a reported run's findings stand on their plate, the worst first: the severity a chip of its own tone and word — never a dot — then Q, the subject, what went wrong, what happened since; a finding with a discussion wears the discussion's dot and word; the Q chip names its question; the chip tracks are fixed so every row's subject starts on the same line", () => {
+	test("a reported run's findings stand on their plate, the worst first: the severity a chip of its own tone and word — never a dot — then Q, the subject, what went wrong, what happened since; a finding with a discussion wears the discussion's dot and word; the Q chip names its question; the chip tracks are fixed so every row's subject starts on the same line", async () => {
 		const { view } = mount(drawOf([reported]));
 		expect(view.container.querySelector("[data-run-detail]")?.getAttribute("data-run-detail")).toBe(reported.id);
 		const lines = findingsOf(view);
@@ -185,8 +185,20 @@ describe("the Retrospective page", () => {
 		expect(lines[1]!.querySelector("[data-state]")?.getAttribute("data-state")).toBe("working");
 		expect(lines[1]!.textContent).toContain("Discussing");
 		expect(lines[0]!.textContent).toBe("HighQ2#5190The bump broke the relay handshakeReverted in #5203 a day later");
-		expect(lines[0]!.querySelector("[title]")?.getAttribute("title")).toBe("A PR we pushed or approved introduced a bug");
-		expect(lines[0]!.querySelector("[data-what]")?.getAttribute("title")).toBe("The bump broke the relay handshake");
+		jest.useFakeTimers();
+		const tipTexts = () => [...document.body.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent);
+		const hover = async (element: Element) => {
+			await act(async () => {
+				fireEvent.pointerEnter(element, { pointerType: "mouse" });
+				fireEvent.mouseEnter(element);
+				fireEvent.mouseMove(element);
+				jest.advanceTimersByTime(400);
+			});
+		};
+		await hover(within(lines[0]!).getByText("Q2"));
+		expect(tipTexts()).toContain("A PR we pushed or approved introduced a bug");
+		await hover(lines[0]!.querySelector("[data-what]") as HTMLElement);
+		expect(tipTexts()).toContain("The bump broke the relay handshake");
 	});
 
 	test("a finding's row is the press to its desk: a click opens the finding's key, ⌘-click opens it as a tab", () => {
