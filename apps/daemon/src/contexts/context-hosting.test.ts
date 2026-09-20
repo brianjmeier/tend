@@ -27,6 +27,7 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises"
+import { realpathSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -39,10 +40,11 @@ import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { unpinnedActivationMessage } from "../runtime/product-copy"
 import type { Procedure } from "../transport/daemon-server"
 import { collectContextTransferSnapshot, makeDirectoryFingerprinter } from "./context-discovery"
+import { createContextLoadService } from "./context-load"
 import { startLoopHost } from "./loop-host"
 import * as sourceFilesystemModule from "./context-source-filesystem"
 import { contextChangeLimits, createContextChangeLog, decodeShippedContextHistory, type ContextChangeLog } from "./context-change-log"
-import type { StationChange } from "../../../../packages/tend/src/index"
+import type { StationChange, StationChangeAuthor, StationLoadInput } from "../../../../packages/tend/src/index"
 import {
   createRemoteContextCoordinator,
   type RemoteMachineGateway,
@@ -68,9 +70,19 @@ afterEach(async () => {
   }
 })
 
-const openWorld = async (extra: Pick<Parameters<typeof startContextHosting>[0], "machinePins"> = {}) => {
+const openWorld = async (
+  extra: Pick<
+    Parameters<typeof startContextHosting>[0],
+    "machinePins" | "loadContext" | "remoteContexts"
+  > & {
+    native?: true
+    nativeStationsDefault?: "on" | "off"
+  } = {},
+) => {
+  const { native, ...hostingOptions } = extra
   const root = await mkdtemp(join(tmpdir(), "tend-hosting-"))
   const contextsRoot = join(root, "contexts")
+  const nativeStationsRoot = join(root, "native")
   const stateDirectory = join(root, "state")
   await mkdir(contextsRoot, { recursive: true })
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
@@ -78,17 +90,41 @@ const openWorld = async (extra: Pick<Parameters<typeof startContextHosting>[0], 
     writer,
     socketPath: join(root, "tend.sock"),
   })
+  let contextLoads: ReturnType<typeof createContextLoadService> | undefined
   const host = startContextHosting({ runtime,
     contextsRoot,
     stateDirectory,
     writer,
     pollIntervalMs: 0,
     sessions,
-    ...extra,
+    ...(native === true
+      ? {
+          nativeStationsRoot,
+          nativeStationsDefault:
+            extra.nativeStationsDefault === undefined ? "on" : extra.nativeStationsDefault,
+          loadContext: (
+            contextId: string,
+            input: StationLoadInput,
+            lease: import("../sessions/tend-handle").MutationLease,
+            actor?: StationChangeAuthor,
+          ) =>
+            contextLoads === undefined
+              ? Promise.reject(new Error("Context loading is unavailable during startup."))
+              : contextLoads.load(
+                  { kind: "context", contextId, ...(actor === undefined ? {} : { actor }) },
+                  input,
+                  lease,
+                ),
+        }
+      : {}),
+    ...hostingOptions,
   })
   sessions.wireHosting(host)
+  if (native === true) {
+    contextLoads = createContextLoadService({ runtime, contextsRoot, stateDirectory, hosting: host })
+  }
   running.push({ host, writer })
-  return { contextsRoot, stateDirectory, writer, host, sessions }
+  return { contextsRoot, nativeStationsRoot, stateDirectory, writer, host, sessions }
 }
 
 const openGatedWorld = async (remoteContexts?: Parameters<typeof startContextHosting>[0]["remoteContexts"], changes?: ContextChangeLog) => {
@@ -5241,6 +5277,195 @@ describe("the walking skeleton", () => {
     await expect(host.releaseMachinePin("roamer")).rejects.toThrow(
       /is not held by another machine/,
     )
+  })
+})
+
+describe("native stations from the shipped root", () => {
+  const nativeSource = (id: string, title: string, marker: string) =>
+    `${staticContextSource(id, title)}\n// ${marker}\n`
+
+  test("a native station hosts from the second root and lists as a native", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "shells",
+      staticContextSource("shells", "Shells"),
+    )
+    await world.host.tick()
+
+    expect(contextsOf(world.writer).map(({ id, title }) => [id, title])).toEqual([
+      ["shells", "Shells"],
+    ])
+    expect(world.host.stations()).toEqual([
+      { name: "shells", origin: "native", on: true, contextId: "shells", title: "Shells" },
+    ])
+  })
+
+  test("the same name in both roots hosts the user's directory, not the native", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "shells",
+      staticContextSource("shells", "Native Shells"),
+    )
+    await writeContextDirectory(
+      world.contextsRoot,
+      "shells",
+      staticContextSource("shells", "My Shells"),
+    )
+    await world.host.tick()
+
+    expect(contextsOf(world.writer).find((context) => context.id === "shells")?.title).toBe(
+      "My Shells",
+    )
+    expect(world.host.stations()).toEqual([
+      { name: "shells", origin: "written", on: true, contextId: "shells", title: "My Shells" },
+    ])
+  })
+
+  test("a switched-off native wears its own sentence and its sessions survive a switch-on", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "shells",
+      staticContextSource("shells", "Shells"),
+    )
+    await world.host.tick()
+    const session = await world.sessions
+      .verbsFor("shells")
+      .spawn({ displayName: "held", launch: { executable: "fake" } })
+
+    await world.host.switchStation("shells", false)
+
+    const off = contextsOf(world.writer).find((context) => context.id === "shells")!
+    expect(off.conditions).toMatchObject([
+      { kind: "context-unavailable", detail: 'switched-off: "shells" is switched off.' },
+    ])
+    expect(off.sessions.map(({ id }) => id)).toEqual([session.id])
+    expect(world.host.stations()).toEqual([
+      { name: "shells", origin: "native", on: false },
+    ])
+
+    await world.host.switchStation("shells", true)
+    await world.host.tick()
+
+    const on = contextsOf(world.writer).find((context) => context.id === "shells")!
+    expect(on.conditions).toEqual([])
+    expect(on.sessions.map(({ id }) => id)).toEqual([session.id])
+  })
+
+  test("detach copies the native into the user's root and the native stops being hosted", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "shells",
+      staticContextSource("shells", "Shells"),
+    )
+    await world.host.tick()
+
+    await world.host.detachStation("shells")
+
+    expect(
+      (await stat(join(world.contextsRoot, "shells", "tend.context.ts"))).isFile(),
+    ).toBe(true)
+    expect(world.host.stations()).toEqual([
+      { name: "shells", origin: "written", on: true, contextId: "shells", title: "Shells" },
+    ])
+    expect(
+      JSON.parse(await readFile(join(world.stateDirectory, "stations.json"), "utf8")),
+    ).toEqual({ version: 1, off: [] })
+  })
+
+  test("detach is refused while a durable ownership claim holds the name", async () => {
+    const world = await openWorld({
+      native: true,
+      remoteContexts: {
+        ready: async () => {},
+        ownershipForSource: () => undefined,
+        ownershipClaims: () => [{ contextId: "elsewhere", sourceName: "shells" }],
+        syncContext: async () => {},
+        removeContext: async () => true,
+        releaseContext: async () => {},
+        setReloadFailure: () => {},
+        setCollision: () => {},
+        reconcileSources: async () => {},
+      },
+    })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "shells",
+      staticContextSource("shells", "Shells"),
+    )
+    await world.host.tick()
+    const session = await world.sessions
+      .verbsFor("shells")
+      .spawn({ displayName: "held", launch: { executable: "fake" } })
+
+    const refused = await world.host
+      .detachStation("shells")
+      .then(() => undefined, (error: Error) => error)
+
+    expect(refused?.message).toContain('Detach of "Shells" did not finish')
+    expect(refused?.message).toContain("destination is already owned")
+    expect(
+      JSON.parse(await readFile(join(world.stateDirectory, "stations.json"), "utf8")),
+    ).toEqual({ version: 1, off: [] })
+    expect(
+      contextsOf(world.writer)
+        .find((context) => context.id === "shells")
+        ?.sessions.map(({ id }) => id),
+    ).toEqual([session.id])
+  })
+
+  test("inspectSource of a native reads the tree from the native root", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "shells",
+      nativeSource("shells", "Shells", "native-source-marker"),
+    )
+    await world.host.tick()
+
+    const inspection = await world.host.inspectSource({ contextId: "shells" })
+    expect(inspection.status).toBe("ready")
+    if (inspection.status !== "ready") throw new Error("expected a ready native source")
+    const entry = inspection.source.files.find((file) => file.path === "tend.context.ts")
+    expect(Buffer.from(entry!.contents, "base64").toString()).toContain("native-source-marker")
+  })
+
+  test("replacing a native is refused with the daemon's sentence", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "shells",
+      staticContextSource("shells", "Shells"),
+    )
+    await world.host.tick()
+
+    const filesystem = sourceFilesystemModule.openContextSourceFilesystem()
+    const parent = filesystem.openRoot(realpathSync(world.contextsRoot))
+    const expectedParentIdentity = filesystem.identity(parent)
+    parent.close()
+    try {
+      expect(
+        await world.host.preflightReplacement({
+          directoryName: "shells",
+          expectedContextId: "shells",
+          expectedSourceDigest: "f".repeat(64),
+          expectedParentIdentity,
+          filesystem,
+        }),
+      ).toEqual({ status: "rejected", reason: "native" })
+      await expect(
+        world.host.installPreparedReplacement(
+          { directoryName: "shells" } as unknown as Parameters<
+            ContextHost["installPreparedReplacement"]
+          >[0],
+        ),
+      ).rejects.toThrow("A native station cannot be replaced; detach it first.")
+    } finally {
+      filesystem.close()
+    }
   })
 })
 

@@ -45,10 +45,12 @@ import { Effect, Either } from "effect"
 
 import {
   discoverContextDirectories,
+  discoverStationDirectories,
   fingerprintContextDirectories,
   inspectContextDirectories,
   ContextSourceFailure,
   type DirectoryFingerprint,
+  type DiscoveredContextDirectory,
 } from "./context-discovery"
 import { narrateCondition } from "./condition-narration"
 import {
@@ -77,6 +79,12 @@ import {
   type LoopHostOptions,
 } from "./loop-host"
 import { realTimers, type Timers } from "../runtime/timers"
+import {
+  firstBootSwitches,
+  readStationSwitches,
+  writeStationSwitches,
+  type StationSwitches,
+} from "./station-switches"
 import {
   expandToJsonSchema,
   validateActionInput,
@@ -307,6 +315,9 @@ export type ActionToolAudience =
 
 type DirectoryState = {
   name: string
+  /** Where the code came from: the shipped native root or the user's root.
+   *  Refreshed every pass, because the user's copy wins by name once written. */
+  origin?: "native" | "written"
   directory: string
   entryPath: string
   fingerprint?: DirectoryFingerprint
@@ -418,6 +429,16 @@ export type SessionWiring = {
   ): { sessionId: string; contextId: string } | undefined
 }
 
+/** One station the board can list and, when native, switch or detach. */
+export type StationRow = {
+  readonly name: string
+  readonly origin: "native" | "written"
+  /** A switched-off native is off; every discovered station is on. */
+  readonly on: boolean
+  readonly contextId?: string
+  readonly title?: string
+}
+
 export type ContextHost = {
   /** Internal capabilities for a journal that has already validated durable evidence. */
   createSourcePublicationOwner(): SourcePublicationOwner
@@ -429,6 +450,15 @@ export type ContextHost = {
   preflightReplacement(input: ContextReplacementPreflight): Promise<{ readonly status: "ready" } | ReplacementRejection>
   /** The configuration owner's reading of one running context's source. */
   inspectSource(input: { readonly contextId: string }): Promise<ContextSourceInspection>
+  /** The stations the board lists: every discovered directory plus the
+   *  native names a switch keeps undiscovered. */
+  stations(): StationRow[]
+  /** Switch one native on or off, then reconcile. A written name is the
+   *  user's and is never switched. */
+  switchStation(name: string, on: boolean): Promise<void>
+  /** Switch a hosted native off, copy its bundle source into the user's root
+   *  under the same name, and reconcile; a failure restores the native. */
+  detachStation(name: string): Promise<void>
   /** `tend.stations.host` for the calling context: a directory outside
    *  the root, owned by one of the caller's sessions, activated without
    *  journal, pin or view. */
@@ -556,9 +586,57 @@ export const startContextHosting = (options: {
   const { contextsRoot, stateDirectory, writer } = options
   const hostingScope = options.runtime.scope("hosting")
   const machineId = options.machineId ?? "local"
+  const nativeStationsDefault = options.nativeStationsDefault ?? "on"
   const timers = options.timers ?? realTimers
   const pollIntervalMs = options.pollIntervalMs ?? 500
   const directories = new Map<string, DirectoryState>()
+  /** The stations record, read (and first-boot-created) once per daemon. */
+  let stationSwitches: StationSwitches = { off: new Set() }
+  let stationSwitchesLoaded = false
+  /** Native names discovery dropped because they are switched off, from the
+   *  last complete pass, so `stations()` can answer without reading disk. */
+  let hiddenStations: readonly string[] = []
+
+  /** The daemon's own standing, not an activation's lease: a detach is the
+   *  user's load and outlives any context generation. */
+  const everLive: MutationLease = { assertLive: () => {} }
+
+  const nativeNamesIn = async (root: string): Promise<string[]> =>
+    (await discoverContextDirectories(root)).map((entry) => entry.name)
+
+  /** The stations record is the daemon's one decision: read it once, or make
+   *  the shell's first-boot word durable so the second boot reads it. */
+  const loadStationSwitches = async (): Promise<void> => {
+    if (stationSwitchesLoaded) return
+    const stored = await readStationSwitches(stateDirectory)
+    if (stored !== undefined) {
+      stationSwitches = stored
+      stationSwitchesLoaded = true
+      return
+    }
+    const nativeNames =
+      options.nativeStationsRoot === undefined
+        ? []
+        : await nativeNamesIn(options.nativeStationsRoot)
+    stationSwitches = firstBootSwitches({ nativeNames, nativeStationsDefault })
+    if (options.nativeStationsRoot !== undefined) {
+      await writeStationSwitches(stateDirectory, stationSwitches)
+    }
+    stationSwitchesLoaded = true
+  }
+
+  /** The native names the merge dropped because they are off; a shadowed
+   *  native is the user's written directory and never hidden. */
+  const hiddenNativeNames = async (
+    visible: readonly DiscoveredContextDirectory[],
+  ): Promise<readonly string[]> => {
+    const root = options.nativeStationsRoot
+    if (root === undefined) return []
+    const present = new Set(visible.map((entry) => entry.name))
+    return (await nativeNamesIn(root)).filter(
+      (name) => !present.has(name) && stationSwitches.off.has(name),
+    )
+  }
   type PublicationReservation = {
     readonly owner: SourcePublicationOwner
     readonly handle: SourcePublicationReservation
@@ -799,6 +877,35 @@ export const startContextHosting = (options: {
   const hostedStates = function* (): Generator<DirectoryState> {
     yield* directories.values()
     yield* retirements
+  }
+
+  const declaredIdOf = (state: DirectoryState): string | undefined => {
+    if (state.activation !== undefined) return state.activation.config.id
+    if (state.evaluated !== undefined) return state.evaluated.config.id
+    return state.delegatedContextId
+  }
+
+  const isSwitchedOffStation = (state: DirectoryState, contextId: string): boolean =>
+    state.origin === "native" &&
+    stationSwitches.off.has(state.name) &&
+    declaredIdOf(state) === contextId
+
+  /** The station name a removed record should name, when its directory is off
+   *  rather than gone: the two outcomes need two honest sentences. */
+  const switchedOffNameOf = (contextId: string): string | undefined =>
+    [...retirements].find((state) => isSwitchedOffStation(state, contextId))?.name
+
+  const removedContextDetail = (
+    contextId: string,
+    reserved: ReadonlySet<string>,
+  ): string => {
+    if (reserved.has(contextId)) {
+      return "The context source is reserved for publication."
+    }
+    const name = switchedOffNameOf(contextId)
+    return name === undefined
+      ? `No directory declares "${contextId}" anymore.`
+      : `switched-off: "${name}" is switched off.`
   }
 
   const activationOf = (contextId: string): Activation | undefined => {
@@ -1664,7 +1771,7 @@ export const startContextHosting = (options: {
                 ),
                 {
                   kind: "context-unavailable",
-                  detail: reservedContextIds.has(context.id) ? "The context source is reserved for publication." : `No directory declares "${context.id}" anymore.`,
+                  detail: removedContextDetail(context.id, reservedContextIds),
                 },
               ],
             })
@@ -1812,9 +1919,15 @@ export const startContextHosting = (options: {
   const discoverDeclarations = async (excludeName?: string): Promise<ReadonlySet<string> | undefined> => {
     await options.remoteContexts?.ready()
     if (stopped) return
-    const discovered = await discoverContextDirectories(contextsRoot)
+    await loadStationSwitches()
+    const discovered = await discoverStationDirectories({
+      contextsRoot,
+      nativeStationsRoot: options.nativeStationsRoot,
+      off: stationSwitches.off,
+    })
     const found = discovered.filter(entry => entry.name !== excludeName && !sourceReservations.has(entry.name) && !isOwnedName(entry.name))
     if (stopped) return
+    hiddenStations = await hiddenNativeNames(discovered)
     const readable = found.filter(entry => entry.failure === undefined)
     const inspected = await inspectContextDirectories(
       readable.map((entry) => entry.directory),
@@ -1831,6 +1944,14 @@ export const startContextHosting = (options: {
         directory: entry.directory,
         entryPath: entry.entryPath,
       }
+      /* A name can move roots (a written copy shadows a native): the bytes are
+         the same or the fingerprint compare below owns the difference, but the
+         path must be the entry's before evaluation reads its entry path. */
+      if (state.directory !== entry.directory) {
+        state.directory = entry.directory
+        state.entryPath = entry.entryPath
+      }
+      state.origin = entry.origin
       directories.set(entry.name, state)
       if (basename(state.entryPath) !== basename(entry.entryPath)) {
         state.entryPath = join(state.directory, basename(entry.entryPath))
@@ -2649,6 +2770,8 @@ export const startContextHosting = (options: {
       if (machineId !== "local" || !isValidDirectoryName(directoryName) ||
           !isStationId(expectedContextId) || !/^[0-9a-f]{64}$/.test(expectedSourceDigest)) throw new Error("The replacement preflight is invalid.")
       if (sourceReservations.has(directoryName)) throw new Error("The source destination is already reserved.")
+      const held = directories.get(directoryName)
+      if (held !== undefined && held.origin === "native") return { status: "rejected", reason: "native" }
       const remoteOwner = options.remoteContexts?.publicationOwnershipForSource?.(directoryName)
       if (directories.get(directoryName)?.activation?.config.id !== expectedContextId && remoteOwner?.contextId !== expectedContextId) return { status: "rejected", reason: "expected-context" }
       if (remoteOwner && !isSameDirectory(remoteOwner.sourceDirectory, join(realpathSync(contextsRoot), directoryName))) return { status: "rejected", reason: "ownership" }
@@ -2670,18 +2793,18 @@ export const startContextHosting = (options: {
   let sourceFilesystem: ContextSourceFilesystem | undefined
   const sourceFilesystemOf = (): ContextSourceFilesystem => (sourceFilesystem ??= openContextSourceFilesystem())
   hostingScope.own(() => { sourceFilesystem?.close(); sourceFilesystem = undefined })
-  const readSourceTree = (directoryName: string): ContextSourceInspection => {
-    const root = realpathSync(contextsRoot)
+  const readSourceTree = (root: string, directoryName: string): ContextSourceInspection => {
+    const canonicalRoot = realpathSync(root)
     try {
       const filesystem = sourceFilesystemOf()
-      const parent = filesystem.openRoot(root)
+      const parent = filesystem.openRoot(canonicalRoot)
       try {
         const directory = filesystem.openDirectory(parent, directoryName)
         try { return { status: "ready", directoryName, source: filesystem.inspectTree(directory).source } }
         finally { directory.close() }
       } finally { parent.close() }
     } catch (error) {
-      return { status: "unavailable", reason: `the source at ${join(root, directoryName)} is not publishable: ${messageOf(error)}` }
+      return { status: "unavailable", reason: `the source at ${join(canonicalRoot, directoryName)} is not publishable: ${messageOf(error)}` }
     }
   }
   /** A Reload from the app or `host.reload` is the user's in-place change:
@@ -2693,7 +2816,7 @@ export const startContextHosting = (options: {
    *  sync, and a local entry there would be rebuilt away by the next. */
   const recordReload = async (contextId: string, directoryName: string): Promise<void> => {
     if (options.changes === undefined || machineId !== "local") return
-    const inspected = readSourceTree(directoryName)
+    const inspected = readSourceTree(contextsRoot, directoryName)
     const to = inspected.status === "ready" ? { sourceDigest: inspected.source.sourceDigest, manifest: inspected.source.manifest } : null
     await options.changes.record({ contextId, requestId: `reload-${randomUUID()}`, author: { kind: "user" },
       subject: "Reloaded from disk", body: inspected.status === "ready" ? "" : `The tree could not be read as a source: ${inspected.reason}.`,
@@ -2708,7 +2831,7 @@ export const startContextHosting = (options: {
   /** What a hosting daemon is told about the tree it receives: the reading at this fingerprint, taken once; a tree that would not read is read again next time. */
   const shippedSourceOf = (state: DirectoryState, fingerprint: string): { source?: ShippedSource } => {
     if (state.shippedSource?.fingerprint !== fingerprint) {
-      const inspected = readSourceTree(state.name)
+      const inspected = readSourceTree(contextsRoot, state.name)
       if (inspected.status !== "ready") return {}
       state.shippedSource = { fingerprint, source: { destinationName: state.name, sourceDigest: inspected.source.sourceDigest, manifest: inspected.source.manifest } }
     }
@@ -3017,11 +3140,110 @@ export const startContextHosting = (options: {
         options.remoteContexts?.ownershipClaims().find(claim => claim.contextId === contextId)?.sourceName ??
         durableOwnershipClaims.find(claim => claim.contextId === contextId)?.sourceName
       if (directoryName === undefined) return { status: "unavailable", reason: `no running context "${contextId}"` }
-      return readSourceTree(directoryName)
+      const state = directories.get(directoryName)
+      const root =
+        state !== undefined && state.origin === "native" && options.nativeStationsRoot !== undefined
+          ? options.nativeStationsRoot
+          : contextsRoot
+      return readSourceTree(root, directoryName)
     })
+  }
+  const stationRow = (state: DirectoryState): StationRow => {
+    const config =
+      state.activation !== undefined
+        ? state.activation.config
+        : state.evaluated?.config
+    const contextId = declaredIdOf(state)
+    return {
+      name: state.name,
+      origin: state.origin === undefined ? "written" : state.origin,
+      on: true,
+      ...(contextId === undefined ? {} : { contextId }),
+      ...(config === undefined ? {} : { title: config.title }),
+    }
+  }
+  const stations = (): StationRow[] => {
+    const discovered = [...directories.values()]
+      .filter((state) => !isOwnedName(state.name))
+      .map(stationRow)
+    const hidden = hiddenStations.map(
+      (name): StationRow => ({ name, origin: "native", on: false }),
+    )
+    return [...discovered, ...hidden].sort((left, right) =>
+      left.name.localeCompare(right.name),
+    )
+  }
+  const switchStation = async (name: string, on: boolean): Promise<void> => {
+    await loadStationSwitches()
+    const state = directories.get(name)
+    if (state !== undefined && state.origin !== "native") {
+      throw new Error(`The station "${name}" is the user's; Tend does not switch it.`)
+    }
+    if (state === undefined && !hiddenStations.includes(name)) {
+      throw new Error(`There is no station named "${name}".`)
+    }
+    const off = new Set(stationSwitches.off)
+    if (on) off.delete(name)
+    else off.add(name)
+    stationSwitches = { off }
+    await writeStationSwitches(stateDirectory, stationSwitches)
+    await tick()
+  }
+  /** Detach is the user's copy: switch the native off, let the name leave
+   *  discovery, then load its bundle source into the user's root. A failure
+   *  puts the native back — it was always the bundle's to run. */
+  const detachStation = async (name: string): Promise<void> => {
+    const state = directories.get(name)
+    const nativeStationsRoot = options.nativeStationsRoot
+    if (
+      state === undefined ||
+      state.origin !== "native" ||
+      state.activation === undefined ||
+      nativeStationsRoot === undefined
+    ) {
+      throw new Error(`The station "${name}" is not a hosted native.`)
+    }
+    if (options.loadContext === undefined) {
+      throw new Error(`The station "${name}" cannot be detached: context loading is unavailable.`)
+    }
+    const contextId = state.activation.config.id
+    const title = state.activation.config.title
+    const nativeDirectory = await realpath(join(nativeStationsRoot, name))
+    await loadStationSwitches()
+    const switchedOn = new Set(stationSwitches.off)
+    const off = new Set(switchedOn)
+    off.add(name)
+    stationSwitches = { off }
+    await writeStationSwitches(stateDirectory, stationSwitches)
+    await tick()
+    try {
+      await options.loadContext(
+        contextId,
+        {
+          requestId: `detach-${name}-${randomUUID()}`,
+          source: { machine: "local", directory: nativeDirectory },
+          destinationName: name,
+          operation: { kind: "create" },
+        },
+        everLive,
+      )
+    } catch (error) {
+      stationSwitches = { off: switchedOn }
+      await writeStationSwitches(stateDirectory, stationSwitches)
+      await tick()
+      throw new Error(
+        `Detach of "${title}" did not finish: ${messageOf(error)}; it is running from the bundle again.`,
+      )
+    }
+    stationSwitches = { off: switchedOn }
+    await writeStationSwitches(stateDirectory, stationSwitches)
   }
   const installPreparedReplacement = async (input: PreparedContextReplacement): Promise<ContextReplacementResult> => {
     const { directoryName, filesystem, expectedContextId, preparedDirectory, publishSource, requestKey } = input
+    const nativeStation = directories.get(directoryName)
+    if (nativeStation !== undefined && nativeStation.origin === "native") {
+      throw new Error("A native station cannot be replaced; detach it first.")
+    }
     const source = decodeCapturedContextSource(input.source)
     const expected = structuredClone(input.expectedSource)
     const oldSource = decodeCapturedContextSource(expected.source)
@@ -3275,6 +3497,9 @@ export const startContextHosting = (options: {
     installPreparedReplacement,
     preflightReplacement,
     inspectSource,
+    stations,
+    switchStation,
+    detachStation,
     hostOwned,
     releaseOwned,
     reconcileReleasedSource,

@@ -43,7 +43,7 @@ export type ReplacementEvidence = {
   readonly original: TreeEvidence
   readonly generation: { readonly buildId: string; readonly fingerprints: { readonly whole: string; readonly activation: string } }
 }
-export type ReplacementRejectionReason = "expected-context" | "expected-source" | "ownership"
+export type ReplacementRejectionReason = "expected-context" | "expected-source" | "ownership" | "native"
 export type ReplacementRejection = { readonly status: "rejected"; readonly reason: ReplacementRejectionReason }
 export type RejectionEvidence = { readonly stage: TreeEvidence } & (
   | { readonly from: "staged" }
@@ -162,7 +162,7 @@ export const progress = (v: unknown, admitted: Omit<Admission, "capture">): Prog
   }
   if (o.phase === "replacement-rejected") {
     if (admitted.input.operation.kind !== "replace" ||
-        !["expected-context", "expected-source", "ownership"].includes(o.reason as string)) return invalid()
+        !["expected-context", "expected-source", "ownership", "native"].includes(o.reason as string)) return invalid()
     const stage = tree(o.stage)
     if (stage.name !== ready) return invalid()
     const rejection = { ...base, phase: "replacement-rejected" as const, reason: o.reason as ReplacementRejectionReason, stage }
