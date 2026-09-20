@@ -117,7 +117,7 @@ test("Pause guards creation and movement while an accepted activation receipt re
   const inside = new Promise<void>(resolve => { entered = resolve })
   const gate = new Promise<void>(resolve => { release = resolve })
   let loads = 0, moves = 0, pending: Promise<unknown> | undefined
-  const tend = { contexts:{ load:async()=>{ loads += 1; entered(); await gate; return {contextId:'review',requestId:'accepted'} } }, sessions:{move:async()=>{moves+=1}} } as unknown as Tend
+  const tend = { stations:{ load:async()=>{ loads += 1; entered(); await gate; return {contextId:'review',requestId:'accepted'} } }, sessions:{move:async()=>{moves+=1}} } as unknown as Tend
   try {
     pending = fixture.run('create',tend,{requestId:'accepted'})
     void pending.catch(()=>{})
@@ -360,7 +360,7 @@ const worker: ActionProps = {...props, caller:{kind:"agent",sessionId:"worker"}}
 test("move continues the worker into an already-active destination named by id without a creation receipt", async () => {
   const fixture = await setup(true)
   const moves: Array<[string, string]> = []
-  const tend = { contexts:{ load:async()=>{ throw new Error("an existing destination is never created again") } }, sessions:{ move:async(id:string,contextId:string)=>{ moves.push([id,contextId]) } } } as unknown as Tend
+  const tend = { stations:{ load:async()=>{ throw new Error("an existing destination is never created again") } }, sessions:{ move:async(id:string,contextId:string)=>{ moves.push([id,contextId]) } } } as unknown as Tend
   try {
     expect(await fixture.run("move",tend,{id:"review"},worker)).toEqual({id:"worker",contextId:"review"})
     expect(moves).toEqual([["worker","review"]])
@@ -373,7 +373,7 @@ test("move continues the worker into an already-active destination named by id w
 test("move without a destination id still requires this context's creation receipt and then uses it", async () => {
   const fixture = await setup(true)
   const moves: Array<[string, string]> = []
-  const tend = { contexts:{ load:async()=>({contextId:"review",requestId:"created"}) }, sessions:{ move:async(id:string,contextId:string)=>{ moves.push([id,contextId]) } } } as unknown as Tend
+  const tend = { stations:{ load:async()=>({contextId:"review",requestId:"created"}) }, sessions:{ move:async(id:string,contextId:string)=>{ moves.push([id,contextId]) } } } as unknown as Tend
   try {
     await expect(fixture.run("move",tend,{},worker)).rejects.toThrow("Create and activate")
     expect(moves).toEqual([])

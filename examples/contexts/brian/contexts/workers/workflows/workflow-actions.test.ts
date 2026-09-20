@@ -56,7 +56,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 			archive: async (id: string) => { calls.push({ verb: "archive", input: { id } }); },
 			transcript: async () => ({ items: [], model: { provider: "anthropic", id: "claude-opus-5", name: "Opus 5" }, thinkingLevel: "medium", revision: 3 }),
 		},
-		contexts: {
+		stations: {
 			host: async (input: unknown) => { activations.push(input); return { contextId: (input as { expectedContextId: string }).expectedContextId, fingerprint: `fp-${activations.length}`, revision: activations.length }; },
 			load: async (input: StationLoadInput) => { loads.push(input); return { ...receipt, requestId: input.requestId }; },
 			release: async (input: { contextId: string }) => { releases.push(input.contextId); },
@@ -204,8 +204,8 @@ test("lock activates through contexts.host with the owner and the declared id, o
 
 	/* One node that will not build is named, the others stand, and lock is called again. */
 	await f.actions.define.run(f.tend, defined({ build: { prompt: "Build it, then test it, then ship." } }) as never, home(OWNER));
-	const host = (f.tend as unknown as { contexts: { host: (input: { expectedContextId: string }) => Promise<unknown> } }).contexts.host;
-	(f.tend as unknown as { contexts: { host: unknown } }).contexts.host = async (input: { expectedContextId: string }) => {
+	const host = (f.tend as unknown as { stations: { host: (input: { expectedContextId: string }) => Promise<unknown> } }).stations.host;
+	(f.tend as unknown as { stations: { host: unknown } }).stations.host = async (input: { expectedContextId: string }) => {
 		if (input.expectedContextId.endsWith("-build")) throw new Error("node.json is not valid");
 		return host(input);
 	};
@@ -368,7 +368,7 @@ test("promote copies the tree with contextId ← name and owned: false behind a 
 	/* A release the daemon refuses lands the promotion all the same and says the copy stands. */
 	const third = (await f.actions.promote.run(f.tend, { node: "research", name: "research", summary: "Once more." } as never, home(OWNER))) as { askId: string };
 	f.asks.settle(third.askId, { by: { kind: "you" }, value: null, confirmed: true });
-	(f.tend as unknown as { contexts: { release: unknown } }).contexts.release = async () => { throw new Error('The session-owned context "x" cannot be released: its owner "sess-owner" is not in "workers".'); };
+	(f.tend as unknown as { stations: { release: unknown } }).stations.release = async () => { throw new Error('The session-owned context "x" cannot be released: its owner "sess-owner" is not in "workers".'); };
 	const stood = (await f.actions.landPromotion.run(f.tend, { askId: third.askId } as never, home(OWNER))) as { released: boolean; standing?: string };
 	expect(stood.released).toBe(false);
 	expect(stood.standing).toBe(`The owned copy "${nodeContextId(OWNER, "research")}" still stands: The session-owned context "x" cannot be released: its owner "sess-owner" is not in "workers".`);

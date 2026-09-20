@@ -119,7 +119,7 @@ const fakeTend = (load: (input: StationLoadInput) => Promise<StationLoadReceipt>
         await work.teardown()
       }
     },
-    contexts: { load },
+    stations: { load },
     sessions: kit.sessions,
   } as unknown as Tend<BuilderDraw>
   return { tend, kit, draws, last: () => draws.at(-1)! }

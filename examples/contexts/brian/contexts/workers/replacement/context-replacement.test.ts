@@ -54,7 +54,7 @@ test("contextSource copies the owner's source into a draft; replaceContext refus
 	const receipt: StationLoadReceipt = { requestId: "replace-1", contextId: "workers", sourceDigest: "x".repeat(64), destinationName: "workers",
 		activation: { machine: "brian@dev", fingerprint: "fp-2", revision: 9 }, viewStatus: "built" };
 	const tend = {
-		contexts: {
+		stations: {
 			source: async (input: { contextId: string; files?: boolean }) => ({ contextId: input.contextId, destinationName: "workers", sourceDigest: ownerDigest,
 				manifest: { version: 1, files: bytesOf(owner).map((file) => ({ path: file.path, byteLength: file.bytes.byteLength, sha256: "0".repeat(64) })) },
 				...(input.files ? { files: encoded(owner) } : {}) }),

@@ -25,7 +25,7 @@ export const wellFormedId = /^[a-z][a-z0-9-]{0,63}$/
  * readers and the rewrite look only from here on; an entry with neither
  * declares nothing.
  */
-const defineContextCall = /\bdefineContext\b(?:<[^()]*>)?\s*\(\s*\{/
+const defineContextCall = /\bdefine(?:Station|Context)\b(?:<[^()]*>)?\s*\(\s*\{/
 
 export const identityStartOf = (entrySource: string): number => {
   const call = entrySource.search(defineContextCall)

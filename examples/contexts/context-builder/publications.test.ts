@@ -23,7 +23,7 @@ const fixture = async (load: (input: StationLoadInput) => Promise<StationLoadRec
   await mkdir(directory, { recursive: true })
   await writeFile(join(directory, "tend.context.ts"), 'export default { id: "notes", title: "Notes" }')
   const draws: BuilderDraw[] = []
-  const tend = { draw: async (draw: BuilderDraw) => { draws.push(draw) }, contexts: { load } } as unknown as Tend<BuilderDraw>
+  const tend = { draw: async (draw: BuilderDraw) => { draws.push(draw) }, stations: { load } } as unknown as Tend<BuilderDraw>
   let compiles = 0
   const owner = () => createBuilder(tend, { templatesRoot: null, draftsRoot, compile: async () => { compiles += 1; return { status: "compiles" } } })
   return { root, draftsRoot, directory, owner, last: () => draws.at(-1)!, compiles: () => compiles }
@@ -154,7 +154,7 @@ test("process death releases exclusion but retains the pre-dispatch intent", asy
   const f = await fixture(async input => { inputs.push(input); return receiptOf(input) })
   const script = join(f.root, "publishing.ts")
   await writeFile(script, `import { createBuilder } from ${JSON.stringify(join(import.meta.dir, "builder.ts"))}
-    const builder = createBuilder({ draw: async () => {}, contexts: { load: async input => {
+    const builder = createBuilder({ draw: async () => {}, stations: { load: async input => {
       process.stdout.write(JSON.stringify(input) + "\\n")
       await Bun.sleep(60000)
       throw new Error("not settled")
