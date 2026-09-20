@@ -121,7 +121,8 @@ const checkedPackage = async (source: string): Promise<BundleManifest> => {
       new Set(slotPlaceholders).size !== slotPlaceholders.length) {
     throw new Error("The packaged source manifest is invalid.")
   }
-  const actual = await packageFiles(source)
+  const isManifested = (path: string): boolean => !path.startsWith("native/")
+  const actual = (await packageFiles(source)).filter(isManifested)
   if (JSON.stringify(actual) !== JSON.stringify([...paths, "manifest.json"].sort())) {
     throw new Error("The packaged source inventory does not match its manifest.")
   }

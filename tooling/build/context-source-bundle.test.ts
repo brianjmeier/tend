@@ -78,6 +78,23 @@ test("the bundled resource materializes editable source for ordinary recovery lo
   }
 })
 
+test("each native station is written whole under native and the manifest keeps its shape", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-context-sources-"))
+  try {
+    const directory = join(root, "resource")
+    await writeContextSourceBundle(projectRoot, directory)
+    const manifest = JSON.parse(await readFile(join(directory, "manifest.json"), "utf8")) as Record<string, unknown>
+    expect(Object.keys(manifest).sort()).toEqual([
+      "configuration", "files", "initialCopies", "preparation", "version",
+    ])
+    for (const path of ["shells/tend.context.ts", "pr-babysitters/tend.context.ts"]) {
+      expect(await readFile(join(directory, "native", path))).toEqual(await readFile(join(directory, path)))
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("the generic copy plan activates only Builder and keeps the other examples outside discovery", async () => {
   const bundle = decode(await buildContextSourceBundle(projectRoot))
   expect(bundle.initialCopies).toEqual([

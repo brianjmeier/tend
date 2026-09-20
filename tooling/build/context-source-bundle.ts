@@ -69,6 +69,8 @@ export const contextSourceRewrites = [
   },
 ] as const
 
+export const NATIVE_STATIONS = ["shells", "pr-babysitters"] as const
+
 export const contextSourceInventory = [
   "README.md",
   ...Object.entries(contextFiles).flatMap(([directory, files]) =>
@@ -149,5 +151,14 @@ export const writeContextSourceBundle = async (
     await mkdir(dirname(destination), { recursive: true })
     await writeFile(destination, file.utf8)
   }))
+  await Promise.all(NATIVE_STATIONS.flatMap((name) =>
+    bundle.files
+      .filter((file) => file.path.startsWith(`${name}/`))
+      .map(async (file) => {
+        const destination = join(directory, "native", file.path)
+        await mkdir(dirname(destination), { recursive: true })
+        await writeFile(destination, file.utf8)
+      }),
+  ))
   await writeFile(join(directory, "manifest.json"), bytes)
 }
