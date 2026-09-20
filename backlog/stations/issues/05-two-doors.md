@@ -29,14 +29,14 @@ keeps updating until detached.
 
 ## Acceptance criteria
 
-- [ ] The natives (CA-02's examples) are hosted from the app bundle's resource
+- [x] The natives (CA-02's examples) are hosted from the app bundle's resource
   paths, the way remote daemons already receive packaged resources; they update
   with every release.
-- [ ] `Detach` on a native's row in Settings copies its source into the
+- [x] `Detach` on a native's row in Settings copies its source into the
   contexts root under its own name; from then on it is the user's (rename, add
   actions, change the view) and stops tracking Tend. The copy activates through
   ordinary discovery and reload; nothing else is written.
-- [ ] Each example is installable unedited: the detach copies it byte for
+- [x] Each example is installable unedited: the detach copies it byte for
   byte and it runs (CA-02's new criterion).
 - [ ] The First run artboard's two doors (Use it as it comes · Detach and make
   it yours) are drawn only in the customizable launch; the stock launch shows
@@ -48,3 +48,10 @@ keeps updating until detached.
 
 2026-09-18 — Filed from the canvas (LD-08, First run artboard) into the
 Stations project. Its consumer relationship with CA-02 is recorded on CA-02.
+
+2026-09-20 — Built in PR B: the natives (Shells and PR Babysitters) are hosted
+from the app bundle's resource root and update with the app; Settings ›
+Contexts › Shipped gives each a switch and Detach, and Detach copies the
+native's source into the contexts root under its own name, where it activates
+through ordinary discovery and reload. What did not: Workers fixed-on waits for
+a stock Workers (CA-02); the first-run door is not drawn.

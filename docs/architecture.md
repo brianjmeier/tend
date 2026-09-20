@@ -511,6 +511,20 @@ by the generic inbox. Equal draws with changed projected rows still commit.
   replace exactly your own kind, write nothing when unchanged. Per-kind
   ownership holds by construction.
 
+**Native stations (the second root).** A desktop daemon may be told the app
+bundle's own `native/` tree beside the user's contexts root. Discovery merges
+the two by name: the user's directory wins outright, and a native whose name
+the user has taken is never shown; a native switched off in `stations.json` is
+not discovered at all, while its Settings row stands and its sessions wait for
+the switch-on. Natives update with the app because a pin records the build that
+activated the disk pair: the first boot under a different `TEND_BUILD_ID`
+re-activates the bundle's current source and answers an `unpinned-activation`
+frame for that one pass. Detach is off-then-create through `contexts.load`: the
+switch is written, discovery drops the native, the load copies the bundle's
+source into the user's root under the same name, and a failed create restores
+the switch. The dev harness and remote daemons are given no native root, so
+they host no natives.
+
 ### Sessions
 
 `apps/daemon/src/sessions/session-host.ts` owns session policy: authorization,

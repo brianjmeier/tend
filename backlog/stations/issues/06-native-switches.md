@@ -33,7 +33,7 @@ own contexts sit below with a Detach press per native row.
 - [ ] The user's own contexts list below under the contexts root path with a
   `custom` chip and `Open source`; `Detach` on a native row is ST-05's verb and
   moves the row down here.
-- [ ] The switch state lives in Tend's settings, not in any context's source;
+- [x] The switch state lives in Tend's settings, not in any context's source;
   a native's source is never edited by a switch.
 - [ ] Second launch (ST-03); in the stock launch the same tab shows the
   natives as facts with no switches.
@@ -42,3 +42,9 @@ own contexts sit below with a Detach press per native row.
 
 2026-09-18 — Filed from the canvas (CFG-05, Add-ons artboard, PluginMain "Four
 origins") into the Stations project.
+
+2026-09-20 — Built in PR B: Settings › Contexts lists every native under
+Shipped with a dot, title, `native` chip, switch and Detach; the switch is the
+daemon's `stations.json`, never the context's source, and a switched-off native
+leaves discovery. What did not: Workers fixed-on waits for a stock Workers
+(CA-02); the first-run door is not drawn.

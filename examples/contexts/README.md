@@ -29,8 +29,10 @@ account and agent setup only if that is useful to you.
 
 The [Context Builder](context-builder/README.md) is itself editable source. Its
 current source example needs configured template and draft locations. The existing
-app installation affordance still asks for its source directory; this catalogue
-does not claim that a released application already bundles these examples.
+app installation affordance still asks for its source directory. The released
+application hosts Shells and PR Babysitters from its bundle as native stations;
+Settings lists them under Shipped with a switch and a Detach that copies the
+source here.
 
 ## Copy, configure and verify
 

@@ -35,7 +35,8 @@ Install the multiplexer on the machine that will run sessions: the desktop for a
 1. Open Tend. The app starts one durable daemon for your user and shows Home.
    The connection state in the header names what it is waiting on; a daemon
    that failed to start leaves its reason in the log under the state directory
-   (`tend diagnose` prints its tail).
+   (`tend diagnose` prints its tail). The shipped stations — Shells and PR
+   Babysitters — arrive on for a fresh install and off beside an existing setup.
 2. Home is empty until a context exists. Choose **New context…**: the shipped
    Context builder is installed through the same path every context uses and
    opens as a session.
