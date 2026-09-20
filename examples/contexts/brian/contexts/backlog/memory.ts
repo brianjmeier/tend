@@ -10,7 +10,7 @@ export { currentSession, hasLandedAt, heldWordOf, isHeldAt, NO_URL, presses, rem
 export type Spec = { kind: "spec"; body: string; land: boolean; why: string }
 
 /** A write a worker held for Brian's eyes: `why` is its reason. */
-export type Held = { why: string }
+type Held = { why: string }
 
 /** A write to the source through the verbs: a comment, a ticket or several, an update. */
 export type Write =

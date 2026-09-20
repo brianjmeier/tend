@@ -15,15 +15,17 @@ const NAMED_ASSIGNEES = ["me", "anyone", "unassigned"] as const
 const invalid = (path: string): never => { throw new Error(`The filters at ${path} do not read as a saved filter.`) }
 
 const isStatus = (value: unknown): value is Status => typeof value === "string" && (STATUSES as readonly string[]).includes(value)
+const isNamedAssignee = (value: unknown): value is (typeof NAMED_ASSIGNEES)[number] => typeof value === "string" && (NAMED_ASSIGNEES as readonly string[]).includes(value)
+const isRelativeCycle = (value: unknown): value is (typeof RELATIVE_CYCLES)[number] => typeof value === "string" && (RELATIVE_CYCLES as readonly string[]).includes(value)
 
 const assigneeOf = (value: unknown, path: string): AssigneeChoice => {
-  if (typeof value === "string" && (NAMED_ASSIGNEES as readonly string[]).includes(value)) return value as AssigneeChoice
+  if (isNamedAssignee(value)) return value
   if (isRecord(value) && typeof value.id === "string") return { id: value.id }
   return invalid(path)
 }
 
 const cycleOf = (value: unknown, path: string): CycleChoice => {
-  if (typeof value === "string" && (RELATIVE_CYCLES as readonly string[]).includes(value)) return value as CycleChoice
+  if (isRelativeCycle(value)) return value
   if (isRecord(value) && typeof value.number === "number" && Number.isSafeInteger(value.number)) return { number: value.number }
   return invalid(path)
 }
@@ -83,18 +85,23 @@ export const clauseDrawn = (clause: Clause): FilterClause => ({
   ...(clause.project.length === 0 ? {} : { project: clause.project[0] }),
 })
 
-/** A clause as the page dispatches it: a facet left out narrows nothing. */
-export const clauseChosen = (clause: FilterClause): Clause => {
-  const assignee = clause.assignee ?? "anyone"
-  const cycle = clause.cycle ?? "any"
-  const number = Number(cycle)
-  return {
-    assignee: (NAMED_ASSIGNEES as readonly string[]).includes(assignee) ? (assignee as AssigneeChoice) : { id: assignee },
-    cycle: (RELATIVE_CYCLES as readonly string[]).includes(cycle) ? (cycle as CycleChoice) : { number: Number.isSafeInteger(number) ? number : invalid("the cycle") },
-    status: clause.status ?? [],
-    project: clause.project === undefined ? [] : [clause.project],
-  }
+/** The assignee as the page names it: a named choice, else a member's id. */
+const assigneeChoiceOf = (word: string): AssigneeChoice => (isNamedAssignee(word) ? word : { id: word })
+
+/** The cycle as the page names it: a relative word, else a cycle's number. */
+const cycleChoiceOf = (word: string): CycleChoice => {
+  if (isRelativeCycle(word)) return word
+  const number = Number(word)
+  return { number: Number.isSafeInteger(number) ? number : invalid("the cycle") }
 }
+
+/** A clause as the page dispatches it: a facet left out narrows nothing. */
+const clauseChosen = (clause: FilterClause): Clause => ({
+  assignee: assigneeChoiceOf(clause.assignee ?? "anyone"),
+  cycle: cycleChoiceOf(clause.cycle ?? "any"),
+  status: clause.status ?? [],
+  project: clause.project === undefined ? [] : [clause.project],
+})
 
 export const filterChosen = (clauses: readonly FilterClause[]): Filter => ({ clauses: clauses.map(clauseChosen) })
 

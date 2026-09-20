@@ -9,7 +9,7 @@ worker's own word on whether its work landed or held and why, a mute, a press.
 ```
 sources/contract ← memory ← rules ← briefs ← lanes ← view ← store ← actions ← context
                                                      page (view types + lib/lanes/tree)
-                            settings · report · filters · builders · asks beside
+                            settings · report · filters · builders · asks · io · draw · action-inputs beside
 ```
 
 - **sources/contract.ts** — `Ticket` (`status` is one fine word: `triage ·
@@ -133,22 +133,32 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   names the session; Workers' `done` rests it and gives it the `#PR` ref;
   a dismissed builder is forgotten; a refusal or a failed launch is the
   builder's `failed` report, filed once.
-- **context.ts** — the only file that knows Tend: the Io from Tend's seams
-  (a managed `linear` runner on the Mac, `createProfileWorkers(profile,
-  {namespace: "backlog"})` for the spec sessions, `findOrCreateSession` and
-  the continuation helpers, a mailbox of reports by session id, the builders,
-  the filters file, the asks record), Brian's presses (`spec · start · open ·
-  post · discard · stop · notNow · unmute · setSwitch · filters ·
-  saveFilters · resetFilters · refresh`), and every agent's verbs — `read ·
-  search · comment · create · split · update · report`, all `access: "all"`,
-  since the builder is a Workers session and the daemon lists a verb to an
-  agent of another context only at `all` — with `ask` and `answer` mounted
-  from `lib/asks` with the ticket adapter. The spec session is spawned wearing the ticket's ref (`{kind:
-  "ticket", id, url, target: {context, desk}}`): the sidebar nests it under
-  the row, and an ask that names no `about` is about the ticket. The draw is
-  `presentation.ts`'s `BacklogDrawLike`; its rows carry the refs the ticket
-  keeps and the builder's session wears, each once, and the daemon's inbox
-  lists the rows `needsYou` says need Brian.
+- **context.ts** — the declaration to Tend: one store built once from
+  `io.ts`'s Io, Brian's presses (`spec · start · open · post · keep ·
+  discard · stop · notNow · unmute · setSwitch · filters · saveFilters ·
+  resetFilters · refresh`), and every agent's verbs — `read · search ·
+  comment · create · split · update · report`, all `access: "all"`, since
+  the builder is a Workers session and the daemon lists a verb to an agent
+  of another context only at `all` — with `ask` and `answer` mounted from
+  `lib/asks` with the ticket adapter; every activation's `tend` and `ctx`
+  is the latest, so the Io reads the daemon's sessions as of now.
+- **io.ts** — the store's Io from Tend's seams: a managed `linear` runner on
+  the Mac (one source per activation's `tend`, a comment on an asked ticket
+  answering the ask on every read), `createProfileWorkers(profile,
+  {namespace: "backlog"})` for the spec sessions with `findOrCreateSession`
+  and the continuation helpers, the roster (our own spec sessions and the
+  builders off Workers'), a `mailbox` of reports by session id, the ledger.
+  The spec session is spawned wearing the ref its lane hands over —
+  `{kind: "ticket", id, url}` with this desk as `target` — so the sidebar
+  nests it under the row and an ask that names no `about` is about the
+  ticket.
+- **draw.ts** — `backlogDrawOf`: the store as `presentation.ts`'s
+  `BacklogDrawLike`; its rows carry the refs the ticket keeps and the
+  builder's session wears, each once, the open ask to Brian and a wait on
+  another party, and the daemon's inbox lists the rows `needsYou` says need
+  Brian.
+- **action-inputs.ts** — what each press and verb takes, as the wire
+  declares it.
 - **view.ts** — `Row` and the situation table; state words capitalized where
   they stand as a state (`No spec` · `Speccing` · `Spec ready · held: …` ·
   `Specced · …` · `Changed since spec` · `Back to spec` · `Build ready ·
@@ -156,9 +166,11 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   `Failed 4 times` · `Not now`); `held:` is lowercase after the state word,
   and the reason after a landing rides the row until the ticket's text
   changes. `PLATE_OF_STATUS` files a status onto `now · next · later`.
-  `drawnRowOf` is the row with the desk's facts off the ticket itself —
-  `body`, `cycle`, the posted `spec` — the one projection the store's
-  `rows()` draws and the tests' board builds, so the two cannot drift.
+  `drawnRowOf(subject, me, now)` is the row with the desk's facts off the
+  ticket itself — `body`, `cycle`, the posted `spec` — the one projection
+  the store's `rows()` draws and the tests' board builds, so the two cannot
+  drift; `whyNot` reads the same under either switch, since a press runs the
+  lane past it.
 - **asks.ts** — the ticket adapter for `lib/asks` (docs/asks.md):
   `ticketAdapter(post)` posts a session's question on the ticket as a comment
   in its name; `answerFrom` / `ticketAnswers` read the next comment as the
@@ -176,7 +188,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   view.ts: the page is safe in a view bundle and view.ts (through rules.ts)
   reaches node.
 
-The view (`tend.view.tsx` → `region.tsx`), over `presentation.ts`'s
+The view (`tend.view.tsx` → `region.tsx`, with `line.tsx` · `verbs.tsx` ·
+`marks.tsx` · `sorting.ts` · `desk.tsx` beside it), over `presentation.ts`'s
 `BacklogDrawLike` — the store's `Row` with the desk's facts (`body`,
 `cycle`, the posted `spec`) plus what the daemon's draw adds (`refs` the
 builder's session wears, the open `ask` to Brian, a `wait` on another
@@ -196,7 +209,8 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
   ago`), the menu (Spec lane · Start lane · Refresh), `filterChipsOf` (the
   clauses as chips with `or` between them, folded past four to `+N`, `✓
   default` / `edited`, `947 listed · slow`), `leadWordOf` (`Open PR` on an
-  In review row with a PR).
+  In review row with a PR), `RAIL` (each lane's label, word and glyph, for
+  the page's rails and ⌘K's Page rows).
 - **priority.ts** — `bandOfDrop` (the band of the row above the insertion
   point, the top band at index 0, the row's own band and an empty plate →
   null) and `stepOf`, shared by a drop and ⌘↑ ⌘↓.
@@ -212,23 +226,35 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
   next choice composes on it.
 - **region.tsx** — the page: Now · Next · Later · Not now (the last two
   folded with `specced N · no spec M` inline), column headers on every open
-  plate, one 40px line per ticket (`grip · dot · priority glyph · id↗ · title
-  #PR · project · status · age · lead · ⋯` — the title the one growing
-  column with the #PR chip inside its cell so every row's grid is the
-  headers', the status fixed to its widest phrase with the whole text in its
-  tooltip, the glyph one SVG as Linear draws it: Urgent an amber square with
-  a bang, the one priority with colour, High / Medium / Low three grey bars
-  with three, two and one filled, None three empty), sub-issues indented inside
-  the title cell under a root wearing `N inside`, the rails SPEC · START
-  (`setSwitch {name, mode}`), the chips readout, Refresh. Sorting is a
-  write: a drop into another plate is `update(id, {status})` (`notNow` into
-  Not now, the band too when one was landed in), inside a plate the band
-  (`update(id, {priority})`), the ghost saying `Medium → Urgent · stays in
-  Now`; ↑↓ rove, ↵ / ⌘↵ open, 1 2 3 file, 0 mutes or unmutes, ⌘↑ ⌘↓ step —
-  no bare letters. The phone draws two-line rows. The desk: crumb · `Now · 1
-  of 4` · the state word with its dot · #PR · Open beside · ⋯; title · facts
-  · the Next card (the dot in its eyebrow, an amber border only when Brian is
-  needed, `AskAnswer` on an ask, the drafted proposal with Post / Discard) ·
+  plate, the rails SPEC · START (`setSwitch {name, mode}`), the chips
+  readout, Refresh; the keys — ↑↓ rove, ↵ / ⌘↵ open, 1 2 3 file, 0 mutes or
+  unmutes, ⌘↑ ⌘↓ step — no bare letters; the carry, whose drop is
+  `sorting.ts`'s; and `Desk`, the filters ⌘K on `filters`, else the ticket's.
+- **line.tsx** — one 40px line per ticket (`grip · dot · priority glyph ·
+  id↗ · title #PR · project · status · age · lead · ⋯` — the title the one
+  growing column with the #PR chip inside its cell so every row's grid is
+  the headers', the status fixed to its widest phrase with the whole text in
+  its tooltip), sub-issues indented inside the title cell under a root
+  wearing `N inside`; the phone draws two-line rows.
+- **marks.tsx** — the marks a row wears: the amber dot's halo on a row that
+  needs Brian, the priority glyph as one SVG as Linear draws it (Urgent an
+  amber square with a bang, the one priority with colour, High / Medium /
+  Low three grey bars with three, two and one filled, None three empty), the
+  #PR chip.
+- **verbs.tsx** — the row's verbs and how they are pressed: `leadOf` (the
+  press as the verb it dispatches), `hoverVerbsOf` (Spec · Spec stands ·
+  Start · Discard · Not now / Unmute · Stop), the ⋯ menu, `VerbPress` (the
+  press under its own control key, the words riding a Spec or Start as the
+  instruction), `dispatchOn`, and the hands that open a PR's desk, a url or
+  the clipboard.
+- **sorting.ts** — sorting is a write: `writesOfDrop` — a drop into another
+  plate is `update(id, {status})` (`notNow` into Not now, the band too when
+  one was landed in), inside a plate the band (`update(id, {priority})`) —
+  and `intentOf`, the ghost saying `Medium → Urgent · stays in Now`.
+- **desk.tsx** — the desk of one ticket: crumb · `Now · 1 of 4` · the state
+  word with its dot · #PR · Open beside · ⋯; title · facts · the Next card
+  (the dot in its eyebrow, an amber border only when Brian is needed,
+  `AskAnswer` on an ask, the drafted proposal with Post / Discard) ·
   Sub-issues (Split) · Spec (the posted spec) · Ticket · the spec
   conversation with the crew strip in its head (`spec` inline, `builder`
   beside through `stage.openSession`, `reviewer` the PR's desk beside through

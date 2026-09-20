@@ -103,7 +103,7 @@ test("a builder's ask to Brian about a ticket is the ticket row's `Asks you`, re
   expect(askOnTicket(w.record.openAsks(), "THE-1")?.id).toBe(asked.id)
   expect(askOnTicket(w.record.openAsks(), "THE-2")).toBeNull()
   expect(waitOnTicket(w.record.openAsks(), "THE-1")).toBeNull()
-  const row = rowOf(folded[0]!, "me", { speccing: "off", starting: "off" }, NOW)
+  const row = rowOf(folded[0]!, "me", NOW)
   expect(row.headline).toBe("Asks you · Split the migration into two PRs?")
   expect(row.press).toBe("answer")
   expect(hasNoOpenQuestion.holds(folded[0]!, "me")).toBe(false)

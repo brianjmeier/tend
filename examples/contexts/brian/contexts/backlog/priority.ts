@@ -2,8 +2,6 @@
 
 import { PRIORITIES, type Priority } from "./sources/contract"
 
-export { PRIORITIES }
-
 /** A row as a band reads it: what it is, and where it stands. */
 export type Banded = { readonly id: string; readonly priority: Priority }
 

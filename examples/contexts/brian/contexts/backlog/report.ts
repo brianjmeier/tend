@@ -2,7 +2,7 @@
 
 import type { Report } from "./memory"
 
-export const REPORT_KINDS = ["spec", "done", "ready", "nothing", "failed", "unclear"] as const
+const REPORT_KINDS = ["spec", "done", "ready", "nothing", "failed", "unclear"] as const
 
 export const reportInput = {
   kind: { type: "string", enum: REPORT_KINDS, description: "spec (the spec is written; body, land, why), done (the pull request is open — the build landed; summary, pr, why), ready (the branch is pushed and the pull request held for a person to open; summary, branch, why), nothing (nothing to do; reason), failed (could not finish; reason), unclear (the scope is not pinned; questions — the ticket goes back to Spec with them)." },

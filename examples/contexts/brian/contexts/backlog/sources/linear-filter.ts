@@ -30,7 +30,7 @@ const statusClause = (statuses: readonly Status[], states: StateOfStatus): Linea
 const projectClause = (projects: readonly string[]): LinearFilter[] => (projects.length === 0 ? [] : [{ project: { name: { in: [...projects] } } }])
 
 /** The facets a clause names, each as Linear says it. */
-export const facetsOf = (clause: Clause, states: StateOfStatus): LinearFilter[] => [
+const facetsOf = (clause: Clause, states: StateOfStatus): LinearFilter[] => [
   ...assigneeClause(clause.assignee),
   ...cycleClause(clause.cycle),
   ...statusClause(clause.status, states),

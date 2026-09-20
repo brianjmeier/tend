@@ -3,7 +3,7 @@
 import type { CommandCenterItem, CommandCenterMode, CommandCenterSection, IconName } from "tend/kit"
 
 import { searchTerms, searchText } from "./lib/search-fields"
-import { assigneeWord, FACETS, NOT_DONE, PLATE_LABEL, PRESS_LABEL, PRIORITY_WORD, prRefOf, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterChoices, type FilterClause, type FilterState } from "./presentation"
+import { assigneeWord, capitalized, FACETS, NOT_DONE, PLATE_LABEL, PRESS_LABEL, PRIORITY_WORD, prRefOf, RAIL, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterChoices, type FilterClause, type FilterState } from "./presentation"
 import { stepOf } from "./priority"
 import { PRIORITIES, STATUSES, type Priority, type Status } from "./sources/contract"
 import type { Plate } from "./view"
@@ -49,8 +49,6 @@ const grown = (clauses: readonly FilterClause[]): readonly FilterClause[] => (cl
 /** The one clause takes the choice; the others stand as they were, so the OR keeps each AND group its own. */
 export const chosen = (clauses: readonly FilterClause[], at: number, facet: Facet, value: string): FilterClause[] =>
   grown(clauses).map((clause, index) => (index === at ? withFacet(clause, facet, value) : clause))
-
-const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
 
 const FACET_WORD: Readonly<Record<Facet, (value: string | readonly Status[], choices: FilterChoices | undefined) => string>> = {
   assignee: (value, choices) => assigneeWord(String(value), choices),
@@ -169,7 +167,7 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
   const pageRows = (terms: readonly string[]): CommandCenterItem[] => {
     const rows: CommandCenterItem[] = [
       ...(["speccing", "starting"] as const).flatMap((name) => (["off", "on"] as const).map((mode) => ({
-        id: `${name}:${mode}`, title: `${name === "speccing" ? "Spec" : "Start"} lane · ${mode}`, icon: (name === "speccing" ? "pencil" : "bolt") as IconName,
+        id: `${name}:${mode}`, title: `${RAIL[name].label} · ${mode}`, icon: RAIL[name].icon,
         checked: draw.switches[name] === mode,
         onSelect: () => { dispatch("setSwitch", { name, mode }) },
       }))),

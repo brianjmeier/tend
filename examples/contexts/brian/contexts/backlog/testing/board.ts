@@ -104,8 +104,7 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
 
 const drawnOf = (given: WorldTicket, subject: Subject, world: World): DrawnRow => {
   const remembered = given.remembered ?? {}
-  const switches = { speccing: world.switches?.speccing ?? "off", starting: world.switches?.starting ?? "off" } as const
-  const row = drawnRowOf(subject, world.me ?? ME, switches, nowOf(world))
+  const row = drawnRowOf(subject, world.me ?? ME, nowOf(world))
   const ask = remembered.ask
   return {
     ...row,

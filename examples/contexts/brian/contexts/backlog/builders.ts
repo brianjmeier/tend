@@ -4,10 +4,10 @@ import { delegations, type Standing } from "./lib/delegate-requests"
 import type { Inbox } from "./lib/requests"
 import type { RosterEntry, WorkerLaunchRef } from "./lib/worker-roster"
 import type { Builders } from "./lanes"
-import type { Ref, Report, Session, WornRef } from "./memory"
+import type { Report, Session, WornRef } from "./memory"
 import { managedDefaultBranch, type ManagedRepository } from "./lib/managed-workspaces"
 
-export type BuilderWorld = {
+type BuilderWorld = {
   /** Workers' inbox, and this context's id — what the request is `from` and where the ticket ref's desk is. */
   inbox: Inbox
   me: string
@@ -19,11 +19,14 @@ export type BuilderWorld = {
 
 const isGone = (entry: RosterEntry) => entry.archived === true || entry.departed === true
 const isDone = (entry: RosterEntry) => entry.done !== undefined || entry.outcome !== undefined
+/** A session Workers names and still lists. */
+const isNamed = (entry: RosterEntry): entry is RosterEntry & { sessionId: string } => entry.sessionId !== undefined && !isGone(entry)
 
 /** The request's id: one per ask, so a builder asked for again after `unclear` never answers to the old request. */
-export const requestIdOf = (ticket: string, now: number) => `start-${ticket.toLowerCase()}-${now.toString(36)}`
+const requestIdOf = (ticket: string, now: number) => `start-${ticket.toLowerCase()}-${now.toString(36)}`
 
-const withTarget = (ref: Ref, context: string): WorkerLaunchRef => ({ ...ref, target: { context, desk: ref.id } })
+/** The ref wearing this context's desk as its target: the sidebar nests the session under the ticket's row, and an ask that names no `about` is about the ticket. */
+export const withTarget = (ref: WornRef, context: string): WorkerLaunchRef => ({ ...ref, target: { context, desk: ref.id } })
 
 /** One request as the store reads it: the session on it (by the request's handle until Workers names its id), a failure to file once, or nothing — the request is spent. */
 type Read = { session: Session; failed: string | null } | null
@@ -64,7 +67,7 @@ export const buildersOf = (world: BuilderWorld) => {
     const now = world.now()
     const read = await world.entries()
     entries.clear()
-    for (const entry of read.filter((entry) => entry.sessionId !== undefined && !isGone(entry))) entries.set(entry.sessionId!, entry)
+    for (const entry of read.filter(isNamed)) entries.set(entry.sessionId, entry)
     return asked.standing(read).flatMap((standing) => {
       const read = readOf(standing, now)
       if (read === null) { asked.forget(standing.id); return [] }

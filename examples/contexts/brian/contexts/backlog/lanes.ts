@@ -1,6 +1,6 @@
 // lanes.ts — spec a ticket, start a specced ticket in Now with a Workers-owned builder, retire what is ours when the ticket leaves the source. Imports memory, rules, briefs, settings (a type), sources/contract, lib/lanes, lib/asks (a type).
 
-import { startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
+import { startWorker, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import type { Filed } from "./lib/lanes/store"
 import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief } from "./briefs"
@@ -9,7 +9,6 @@ import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isC
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
 
-export type { Settings } from "./settings"
 
 /** A builder delegated to another context with the ticket's ref: the session it answers stands by its `handle` until the roster names its id. */
 export type Builders = { delegate: (input: { ticket: string; goal: string; refs: Ref[] }) => Promise<Session> }
@@ -26,10 +25,7 @@ export type Io = LaneIo<Report> & {
 
 export type Lane = LaneOf<Subject, Proposal, Io, SwitchName, LaneName>
 
-export const startWorker = (subject: Subject, lane: LaneName, io: Io, brief: string, handoff: Handoff<Subject, LaneName>): Promise<Outcome> =>
-  startLaneWorker(subject, lane, io, brief, stampOf(subject), branchOf(subject, io.settings), handoff)
-
-export const refOf = (subject: Subject): Ref => ({ kind: "ticket", id: subject.ticket.id, ...(subject.ticket.url === null ? {} : { url: subject.ticket.url }) })
+const refOf = (subject: Subject): Ref => ({ kind: "ticket", id: subject.ticket.id, ...(subject.ticket.url === null ? {} : { url: subject.ticket.url }) })
 
 /** A builder is asked for, not started: the delegation is Workers' to fulfil, and the session it answers is remembered under Start's lane by its handle. */
 const delegateBuilder = async (subject: Subject, io: Io): Promise<Outcome> => {
@@ -48,7 +44,8 @@ export const specLane: Lane = {
   switch: "speccing",
   needsWorker: true,
   rules: [isCaughtUp, isListed, ...unclaimed, isNotSpecced, isNotGivenUp, isAllowed],
-  work: (subject, io, handoff) => startWorker(subject, "spec", io, specBrief(subject, io.settings), handoff),
+  // The worker is started wearing the ticket's ref; the context fills in the desk it targets.
+  work: (subject, io, handoff) => startWorker<Subject, Proposal, LaneName, Report>(subject, "spec", io, specBrief(subject, io.settings), stampOf(subject), branchOf(subject, io.settings), handoff, [refOf(subject)]),
 }
 
 export const startLane: Lane = {
@@ -60,7 +57,7 @@ export const startLane: Lane = {
   work: delegateBuilder,
 }
 
-export const cleanupLane: Lane = {
+const cleanupLane: Lane = {
   name: "cleanup",
   switch: null,
   needsWorker: false,
@@ -83,14 +80,14 @@ export const proposalWaitsText = (id: string, standing: Proposal) => `A proposal
 const PR_NUMBER = /(\d+)$/
 const isUrl = (text: string) => /^https?:\/\//.test(text)
 /** The pull request as the builder named it — `#212`, `212` or its url — as the ref the ticket keeps. */
-export const prRefOf = (pr: string): WornRef | null => {
+const prRefNamed = (pr: string): WornRef | null => {
   const named = pr.trim()
   const match = PR_NUMBER.exec(named)
   if (match === null) return null
   return { kind: "pr", id: `#${match[1]}`, ...(isUrl(named) ? { url: named } : {}) }
 }
 const prRefsOf = (report: Extract<Report, { kind: "done" }>): WornRef[] => {
-  const ref = report.pr === undefined ? null : prRefOf(report.pr)
+  const ref = report.pr === undefined ? null : prRefNamed(report.pr)
   return ref === null ? [] : [ref]
 }
 

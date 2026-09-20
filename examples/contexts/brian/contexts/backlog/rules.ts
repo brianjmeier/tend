@@ -12,8 +12,8 @@ export type Holds = LaneHolds<Subject>
 export type Rule = LaneRule<Subject>
 const rule = (name: string, reason: string, holds: Holds): Rule => laneRule(name, reason, holds)
 
-export { leadingRefusal, refusals, stops, waits } from "./lib/lanes/rules"
-export { isBusy, isRunning } from "./lib/lanes/memory"
+export { stops, waits } from "./lib/lanes/rules"
+export { isRunning } from "./lib/lanes/memory"
 
 /** The ticket's text, hashed: the stamp a spec was written at, compared to say `changed since spec`; never what decides specced. */
 export const stampOf = (subject: Subject) => stampOfText(subject.ticket.text)

@@ -10,14 +10,14 @@ import { isNow, stampOf, stampWithComment } from "./rules"
 import type { Draft, Patch, Ticket } from "./sources/contract"
 import { asStarted, drawnRowOf, type DeskFacts, type Row } from "./view"
 
-export const fingerprintOf = (subjects: Subject[]) =>
+const fingerprintOf = (subjects: Subject[]) =>
   subjects.map((s) => `${s.ticket.id}@${stampOf(s)}:${s.ticket.status}:${s.ticket.priority}:${s.ticket.parent}:${s.ticket.blockedBy.join("+")}`).join(" ")
 
 /** A ticket the source no longer lists, remembered by its last read — or, before any, by its name alone. */
 const goneTicket = (id: string, before: Ticket | undefined): Ticket =>
   ({ ...(before ?? { id, title: id, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "backlog", state: "", cycle: null, blockedBy: [], assignee: null, updatedAt: "" }), isGone: true })
 
-export const withMemories = (tickets: Ticket[], memories: Map<string, Memory>): Subject[] =>
+const withMemories = (tickets: Ticket[], memories: Map<string, Memory>): Subject[] =>
   tickets.map((ticket) => ({ ticket, memory: memories.get(ticket.id) ?? EMPTY_MEMORY }))
 
 /** The base with these members changed and the rest reached through it as they are — a getter stays a getter, read when asked, not now. */
@@ -45,7 +45,7 @@ export const makeStore = (outer: Io) => {
   const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({ io: stamped, source, lanes, switches: SWITCHES, state: STATE, ledger: { context: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }) }, settle, handoff: fresh(), pace: { afterAct: "read" } })
   const io = core.io
 
-  const rows = (): (Row & DeskFacts)[] => core.listed().map((s) => drawnRowOf(s, io.settings.me, core.read().switches, io.now()))
+  const rows = (): (Row & DeskFacts)[] => core.listed().map((s) => drawnRowOf(s, io.settings.me, io.now()))
 
   // A press writes to the source and amends the row before the source confirms it; the write quickens the next read.
   const update = async (id: string, patch: Patch) => {
@@ -74,8 +74,14 @@ export const makeStore = (outer: Io) => {
   }
 
   // A session of ours that proposed hears what became of it; a builder is Workers' and is not spoken to from here — its brief says so. The spec itself is the worker's last word, so nothing follows it.
+  const proposerOf = (id: string, draft: Proposal): Session | undefined => {
+    if (draft.by === undefined || draft.kind === "spec") return undefined
+    const memory = core.memoryOf(id)
+    const proposer = memory.sessions[draft.by]
+    return proposer === undefined ? undefined : core.ownedSessions(memory).find((session) => session.id === proposer.id)
+  }
   const tellProposer = async (id: string, draft: Proposal, words: string) => {
-    const session = draft.by === undefined || draft.kind === "spec" ? undefined : core.ownedSessions(core.memoryOf(id)).find((candidate) => candidate.id === core.memoryOf(id).sessions[draft.by!]?.id)
+    const session = proposerOf(id, draft)
     if (session !== undefined) await io.workers.send(session, words)
   }
 

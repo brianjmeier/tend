@@ -1,14 +1,13 @@
 // presentation.ts — the rows as the shell reads them: the sidebar, ⌘K, the subtitle, the menu — and the one drawn shape the page and the desk read (`BacklogDrawLike`). Imports page, sources/contract, lib/text; types from view and memory. Safe in a view bundle.
 
-import type { ContextMenuAction, ContextPresenter, ContextSearchRow, ContextSearchSection, ContextSearchVerb } from "tend/kit"
+import type { ContextMenuAction, ContextPresenter, ContextSearchRow, ContextSearchSection, ContextSearchVerb, IconName } from "tend/kit"
 
 import { DAYS_FROM_HOURS } from "./lib/text"
-import type { Mode, WornRef } from "./memory"
+import type { Mode, SwitchName, WornRef } from "./memory"
 import { countOf, flatten, pageOf, PLATES } from "./page"
-import { PRIORITIES, STATUSES, type Priority, type Status } from "./sources/contract"
+import { OPEN_STATUSES, type Priority, type Status } from "./sources/contract"
 import type { DeskFacts, Plate, Press, Row } from "./view"
 
-export type { PostedSpec } from "./view"
 
 /* ——— what the daemon draws ——— */
 
@@ -69,28 +68,30 @@ export const STATUS_WORD: Readonly<Record<Status, string>> = { triage: "Triage",
 export const PRIORITY_WORD: Readonly<Record<Priority, string>> = { urgent: "Urgent", high: "High", medium: "Medium", low: "Low", none: "None" }
 export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { spec: "Spec", start: "Start", open: "Open", answer: "Answer", post: "Post", stop: "Stop", unmute: "Unmute" }
 export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
+/** Each lane's rail: its label, the word in the eyebrow voice, its glyph. */
+export const RAIL: Readonly<Record<SwitchName, { readonly label: string; readonly word: string; readonly icon: IconName }>> = {
+  speccing: { label: "Spec lane", word: "Spec", icon: "pencil" },
+  starting: { label: "Start lane", word: "Start", icon: "bolt" },
+}
 
 /** The plate a status files under, as the page's own table has it, and the status a plate writes: a drop into Now is In progress, never In review. */
 export const STATUS_OF_PLATE: Readonly<Record<Exclude<Plate, "notNow">, Status>> = { now: "inProgress", next: "prioritized", later: "backlog" }
 
-export const NOT_DONE: readonly Status[] = STATUSES.filter((status) => status !== "done")
+export const NOT_DONE: readonly Status[] = OPEN_STATUSES
 
 /** '`THE-4335` title'. */
 export const ticketName = (row: Pick<Row, "id" | "title">): string => `${row.id} ${row.title}`
 
 const FACT_BREAK = " · "
 
+/** The headline's facts: the state word first, the detail after it. */
+const headlineFactsOf = (row: Pick<Row, "headline">): [string, ...string[]] => row.headline.split(FACT_BREAK) as [string, ...string[]]
+
 /** The headline's first fact, the state as one word (`Asks you` · `No spec`); what follows the break is the detail. The row's life is `row.state`, never read off these words. */
-export const stateFactOf = (row: Pick<Row, "headline">): string => {
-  const at = row.headline.indexOf(FACT_BREAK)
-  return at === -1 ? row.headline : row.headline.slice(0, at)
-}
+export const stateFactOf = (row: Pick<Row, "headline">): string => headlineFactsOf(row)[0]
 
 /** What follows the state fact, as one line: the worker's reason for holding or landing (`held: touches auth`), a builder's question, what a pending press waits on; empty where the headline is the state alone. */
-export const detailOf = (row: Pick<Row, "headline">): string => {
-  const at = row.headline.indexOf(FACT_BREAK)
-  return at === -1 ? "" : row.headline.slice(at + FACT_BREAK.length)
-}
+export const detailOf = (row: Pick<Row, "headline">): string => headlineFactsOf(row).slice(1).join(FACT_BREAK)
 
 /** Since the ticket last changed, as rows print ages: minutes under an hour, hours to a day, days past it. */
 export const ageOf = (hours: number | null | undefined): string | undefined => {
@@ -116,7 +117,7 @@ export const verbOf = (row: Pick<Row, "id" | "press">): ContextSearchVerb | null
 }
 
 /** Every row on the page, in the page's order. */
-export const rowsInOrder = <R extends Row>(rows: readonly R[]): R[] => {
+const rowsInOrder = <R extends Row>(rows: readonly R[]): R[] => {
   const page = pageOf([...rows])
   return PLATES.flatMap((plate) => flatten(page[plate]) as R[])
 }
@@ -134,9 +135,9 @@ export type FilterReadout = {
   readonly listed: string | null
 }
 
-export const CHIPS_AT_MOST = 4
+const CHIPS_AT_MOST = 4
 
-const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
+export const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
 const ASSIGNEE_WORD: Readonly<Record<string, string>> = { me: "Me", anyone: "Anyone", unassigned: "Unassigned" }
 /** The assignee as a word: Me · Anyone · Unassigned, else the member's name where the choices know the id, else the value itself. */
 export const assigneeWord = (assignee: string, choices?: FilterChoices): string =>
@@ -216,7 +217,7 @@ export const backlogSearchCatalog = (records: readonly ContextSearchRow[]): read
 
 /* ——— the subtitle and the menu ——— */
 
-const readAgeWord = (ms: number): string => {
+export const readAgeWord = (ms: number): string => {
   const minutes = Math.round(ms / 60_000)
   return minutes < 1 ? "just now" : `${minutes}m ago`
 }
@@ -227,7 +228,7 @@ const clockWord = (moment: number): string => {
 }
 
 /** The read's standing, as the subtitle's last clause. */
-export const readWord = (drawn: Pick<BacklogDrawLike, "readAge" | "restingUntil">, now: number): string[] => {
+const readWord = (drawn: Pick<BacklogDrawLike, "readAge" | "restingUntil">, now: number): string[] => {
   const resting = drawn.restingUntil ?? null
   const age = drawn.readAge === null ? [] : [`read ${readAgeWord(drawn.readAge)}`]
   return resting === null || resting <= now ? age : [...age, `resting · next read ${clockWord(resting)}`]
@@ -266,5 +267,3 @@ export const presentBacklog: ContextPresenter = ({ draw }) => {
     menu: backlogMenu(drawn),
   }
 }
-
-export { PRIORITIES }

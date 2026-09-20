@@ -1,0 +1,42 @@
+// action-inputs.ts — what each press and verb takes, as the wire declares it. Plain declarations: no Tend import.
+
+export const idInput = { id: { type: "string", description: "The ticket's id, as the source names it: THE-4335." } } as const
+export const wordsInput = { ...idInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const
+export const modeInput = { name: { type: "string", enum: ["speccing", "starting"], description: "Which lane." }, mode: { type: "string", enum: ["off", "on"], description: "off: nothing starts by itself. on: the lane starts on its own, and its worker decides whether the spec or the pull request lands or holds for your eyes, saying why." } } as const
+export const clauseInput = {
+  type: "object",
+  properties: {
+    assignee: { type: "string", optional: true, description: "me, anyone, unassigned, or a member's id." },
+    cycle: { type: "string", optional: true, description: "current, next, previous, any, or a cycle number." },
+    status: { type: "array", items: { type: "string", enum: ["triage", "backlog", "prioritized", "inProgress", "inReview", "done"] }, optional: true },
+    project: { type: "string", optional: true },
+  },
+} as const
+export const filtersInput = { clauses: { type: "array", items: clauseInput, description: "The clauses, OR-ed; each an AND of its facets." } } as const
+export const holdInput = { hold: { type: "string", optional: true, description: "Hold this write for a person's eyes instead of landing it: one specific sentence why. It waits on your ticket as its one proposal until posted or discarded." } } as const
+export const patchInput = {
+  ...idInput,
+  ...holdInput,
+  patch: {
+    type: "object",
+    description: "What changes: status (triage · backlog · prioritized · inProgress · inReview · done), priority (urgent · high · medium · low · none), assignee (me, a member's id, or an empty string for nobody), parent (an id, or an empty string for none), title, body.",
+    properties: {
+      status: { type: "string", optional: true },
+      priority: { type: "string", optional: true },
+      assignee: { type: "string", optional: true },
+      parent: { type: "string", optional: true },
+      title: { type: "string", optional: true },
+      body: { type: "string", optional: true },
+    },
+  },
+} as const
+export const searchInput = { words: { type: "string", description: "What to search for: a few words from the title or the body." } } as const
+export const commentInput = { ...idInput, text: { type: "string", description: "The comment, in markdown." }, ...holdInput } as const
+export const createInput = {
+  title: "string",
+  body: { type: "string", optional: true, description: "Markdown." },
+  parent: { type: "string", optional: true, description: "The parent ticket's id, for a sub-issue." },
+  priority: { type: "string", optional: true, enum: ["urgent", "high", "medium", "low", "none"] },
+  ...holdInput,
+} as const
+export const splitInput = { ...idInput, children: { type: "array", items: { type: "object", properties: { title: "string", body: { type: "string", optional: true } } }, description: "One sub-issue per pull request, each with its own title and body." }, ...holdInput } as const
