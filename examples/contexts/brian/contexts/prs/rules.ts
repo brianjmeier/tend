@@ -7,12 +7,12 @@ import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule 
 import type { LaneName, PullRequest } from "./memory"
 
 export type Holds = LaneHolds<PullRequest>
-export type Rule = LaneRule<PullRequest>
+type Rule = LaneRule<PullRequest>
 const rule = (name: string, reason: string, holds: Holds): Rule => laneRule(name, reason, holds)
 const wait = (name: string, reason: string, holds: Holds): Rule => laneWait(name, reason, holds)
 
-export { doesPass, leadingRefusal, PASSES, refusals, stops, waits } from "./lib/lanes/rules"
-export { isBusy, isRunning, isStalled } from "./lib/lanes/memory"
+export { leadingRefusal, stops, waits } from "./lib/lanes/rules"
+export { isBusy, isRunning } from "./lib/lanes/memory"
 
 const headOf = (pr: PullRequest) => pr.gh.head
 export const isMuted = (pr: PullRequest) => isMutedAt(pr.memory, headOf(pr))
@@ -21,9 +21,13 @@ export const isAsked = (pr: PullRequest, me: string) => pr.gh.requestedReviewers
 const isOurHeadCommit = (pr: PullRequest, me: string) => pr.gh.lastCommitBy === me
 // Fix and Review partition the PRs, so a head any lane handled is handled: the review lane's `nothing` at a head is a fix lane's too.
 export const isHandledAtHead = (pr: PullRequest) => Object.values(pr.memory.handled).includes(pr.gh.head)
-const isClaimAlive = (pr: PullRequest) => pr.gh.reviewClaim !== null && pr.gh.reviewClaim.ageMs < CLAIM_TTL_MS
-export const isClaimedByAnother = (pr: PullRequest, me: string) => isClaimAlive(pr) && pr.gh.reviewClaim!.by !== me
-export const isClaimedByUs = (pr: PullRequest, me: string) => isClaimAlive(pr) && pr.gh.reviewClaim!.by === me
+/** Who holds a live claim on the review of this head: null once the claim is a day old, by protocol. */
+export const liveClaimerOf = (pr: PullRequest): string | null => (pr.gh.reviewClaim !== null && pr.gh.reviewClaim.ageMs < CLAIM_TTL_MS ? pr.gh.reviewClaim.by : null)
+export const isClaimedByAnother = (pr: PullRequest, me: string) => {
+  const claimer = liveClaimerOf(pr)
+  return claimer !== null && claimer !== me
+}
+export const isClaimedByUs = (pr: PullRequest, me: string) => liveClaimerOf(pr) === me
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
 /** My change request stands on the PR, at this head or an older one: GitHub's decision stays CHANGES_REQUESTED, short of no approval, until I look again — so a push by the author wants my review as much as an ask does. Read off my last verdict, not GitHub's latest review per user: a comment I answer with demotes that one to COMMENTED while the change request stands. */

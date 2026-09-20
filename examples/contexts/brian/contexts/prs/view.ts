@@ -1,10 +1,10 @@
 // view.ts — a PR's situation, and the one record the page draws from it. Imports facts, memory, rules, lanes.
 
 import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview } from "./facts"
-import { fixLane, reviewLane, type Lane } from "./lanes"
+import { fixLane, lanes, reviewLane, type Lane } from "./lanes"
 import { currentSession, hasLandedAt, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches, type Verdict } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
-import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, leadingRefusal, stops, waits, type Holds } from "./rules"
+import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
 
 /** `landed`: the worker's work landed at this head — a push, a posted review — and the row says its reason until the head moves. */
 export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
@@ -57,11 +57,11 @@ const always: OnFacts = () => true
 type GateRule = { tone: Tone; holds: OnFacts; says: (gh: GitHubFacts, me: string) => string }
 const gate = (tone: Tone, holds: OnFacts, says: GateRule["says"]): GateRule => ({ tone, holds, says })
 const mentions = (logins: string[]) => logins.map((login) => `@${login}`).join(", ")
-const threadsWord = (gh: GitHubFacts, me: string) => `${threadsAwaitingAuthor(gh, me).length} threads await you`
-const asksWord = (gh: GitHubFacts) => `asked ${mentions(gh.requestedReviewers)}`
+const threadsReason = (gh: GitHubFacts, me: string) => `${threadsAwaitingAuthor(gh, me).length} threads await you`
+const asksReason = (gh: GitHubFacts) => `asked ${mentions(gh.requestedReviewers)}`
 // A change request at an older head is the reviewer's to lift: the row waits for them, or says the re-request already went out.
 const hasStaleChangeRequest: OnFacts = (gh) => gh.changesRequestedAtOlderHeadBy.length > 0
-const rereviewWaitWord = (gh: GitHubFacts) => {
+const rereviewWaitReason = (gh: GitHubFacts) => {
   const isReasked = (login: string) => gh.requestedReviewers.includes(login)
   const waitedOn = gh.changesRequestedAtOlderHeadBy.filter((login) => !isReasked(login))
   const reasked = gh.changesRequestedAtOlderHeadBy.filter(isReasked)
@@ -77,10 +77,10 @@ const CI: GateRule[] = [
 ]
 const REVIEW: GateRule[] = [
   gate("bad", (gh) => gh.hasChangesRequested, () => "changes requested"),
-  gate("bad", (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, threadsWord),
-  gate("warn", hasStaleChangeRequest, rereviewWaitWord),
+  gate("bad", (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, threadsReason),
+  gate("warn", hasStaleChangeRequest, rereviewWaitReason),
   gate("ok", (gh) => gh.isApproved, () => "approved"),
-  gate("warn", (gh) => gh.requestedReviewers.length > 0, asksWord),
+  gate("warn", (gh) => gh.requestedReviewers.length > 0, asksReason),
   gate("warn", always, () => "waiting for a review"),
 ]
 const REBASE: GateRule[] = [
@@ -106,15 +106,15 @@ export const gatesOf = (gh: GitHubFacts, me: string): Gate[] =>
 // A Next holds on GitHub's facts alone but says itself over the PR: a rebase names the parent PR the page knows, not its branch (R16).
 // The words are the gate's REASON in GitHub's own terms (`conflict with main`, `changes requested by @x`, `failing`) — the row prints the gate's name before them (PR lane density, 2026-09-14).
 type Next = { tone: Tone; gate: GateId; holds: OnFacts; says: (pr: PullRequest, me: string) => string }
-const ontoWord = (pr: PullRequest) => (pr.parent === null ? pr.gh.baseRef : `#${pr.parent.gh.number}`)
-const byWord = (logins: string[]) => (logins.length === 0 ? "" : ` by ${mentions(logins)}`)
+const rebaseTarget = (pr: PullRequest) => (pr.parent === null ? pr.gh.baseRef : `#${pr.parent.gh.number}`)
+const byClause = (logins: string[]) => (logins.length === 0 ? "" : ` by ${mentions(logins)}`)
 const NEXT: Next[] = [
   { tone: "bad",  gate: "land",   holds: wasDequeued,                                  says: (pr) => `dropped from the merge queue — ${pr.gh.dequeuedReason}` },
-  { tone: "bad",  gate: "rebase", holds: (gh) => gh.hasConflicts,                      says: (pr) => `conflict with ${ontoWord(pr)}` },
+  { tone: "bad",  gate: "rebase", holds: (gh) => gh.hasConflicts,                      says: (pr) => `conflict with ${rebaseTarget(pr)}` },
   { tone: "bad",  gate: "ci",     holds: (gh) => gh.isCiFailing,                       says: () => "failing" },
-  { tone: "bad",  gate: "review", holds: (gh) => gh.hasChangesRequested,               says: (pr) => `changes requested${byWord(pr.gh.changesRequestedAtHeadBy)}` },
+  { tone: "bad",  gate: "review", holds: (gh) => gh.hasChangesRequested,               says: (pr) => `changes requested${byClause(pr.gh.changesRequestedAtHeadBy)}` },
   { tone: "bad",  gate: "review", holds: (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, says: (pr, me) => `answer ${threadsAwaitingAuthor(pr.gh, me).length} threads` },
-  { tone: "warn", gate: "review", holds: hasStaleChangeRequest,                        says: (pr) => rereviewWaitWord(pr.gh) },
+  { tone: "warn", gate: "review", holds: hasStaleChangeRequest,                        says: (pr) => rereviewWaitReason(pr.gh) },
   { tone: "warn", gate: "review", holds: (gh) => !gh.isApproved,                       says: () => "waiting for approval" },
 ]
 const LANDING: Next[] = [
@@ -142,17 +142,18 @@ const gaveUpOnTheirs: Holds = (pr, me) => !isMine.holds(pr, me) && hasGivenUp(pr
 // The refusals that stand once Brian has pressed — GitHub's, never the switch's or a head stamp's — so a verb is offered only where a press starts something (ui-smells, found in the code).
 const pressed = (pr: PullRequest): PullRequest => ({ ...pr, memory: { ...pr.memory, pressed: true } })
 const refusalsOf = (lane: Lane, pr: PullRequest, me: string): string[] => stops(lane.rules, pressed(pr), me).map((rule) => rule.reason)
-const GAVE_UP = (pr: PullRequest): string => {
+const gaveUpReason = (pr: PullRequest): string => {
   const { failedCount, failedWhy, failedRetryable } = pr.memory
   const times = failedCount === 1 ? "once" : `${failedCount} times`
   return [`failed ${times} at this head`, failedRetryable === false ? "retrying cannot fix it" : null, failedWhy].filter((part) => part !== null && part !== "").join(" · ")
 }
-const gaveUpHeadline = (lane: Lane) => (pr: PullRequest, me: string) => [GAVE_UP(pr), ...refusalsOf(lane, pr, me)].join(" · ")
+const gaveUpHeadline = (lane: Lane) => (pr: PullRequest, me: string) => [gaveUpReason(pr), ...refusalsOf(lane, pr, me)].join(" · ")
 const gaveUpOnMineRefused: Holds   = (pr, me) => gaveUpOnMine(pr, me) && refusalsOf(fixLane, pr, me).length > 0
 const gaveUpOnTheirsRefused: Holds = (pr, me) => gaveUpOnTheirs(pr, me) && refusalsOf(reviewLane, pr, me).length > 0
 const isLeftToYou: Holds    = (pr, me) => isMine.holds(pr, me) && doesOweFix.holds(pr, me) && !pr.memory.pressed && pr.memory.mode === "off"
 /** The worker on it says what it is: a self-reviewer reading a draft, else a fixer of ours or a reviewer of theirs. */
-const workingHeadline = (pr: PullRequest, me: string): string => (isRunning(pr.memory.sessions["self-review"]) ? "self-review" : isMine.holds(pr, me) ? "fixing" : "reviewing")
+const isSelfReviewing: Holds = (pr) => isRunning(pr.memory.sessions["self-review"])
+const isFixing: Holds       = (pr, me) => isWorking(pr, me) && isMine.holds(pr, me)
 const canLand: Holds        = (pr, me) => isMine.holds(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
 const isTheirsToReview: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.holds(pr, me) && isNotReviewedAtHead.holds(pr, me)
 const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isAsked(pr, me)
@@ -161,10 +162,10 @@ const isApprovedWithoutMe: Holds = (pr, me) => isTheirsToReview(pr, me) && hasRe
 const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isNotAdr.holds(pr, me) && isCiGreenToReview.holds(pr, me) && isReviewWanted.holds(pr, me)
 const isAnotherAgentsToVolunteerFor: Holds = (pr, me) => canVolunteer(pr, me) && isClaimedByAnother(pr, me)
 
-const LANE_OF = { fix: fixLane, review: reviewLane } as const
+const pendingLaneOf = (pr: PullRequest): Lane | undefined => lanes.find((lane) => lane.name === pr.memory.pending)
 const waitsOf = (pr: PullRequest, me: string): string[] => {
-  if (pr.memory.pending === null || !(pr.memory.pending in LANE_OF)) return []
-  return waits(LANE_OF[pr.memory.pending as keyof typeof LANE_OF].rules, pr, me).map((rule) => rule.reason)
+  const lane = pendingLaneOf(pr)
+  return lane === undefined ? [] : waits(lane.rules, pr, me).map((rule) => rule.reason)
 }
 const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
 
@@ -177,11 +178,11 @@ const verdictHeadlineOf = (verdict: string | undefined): string[] => (isVerdict(
 const draftVerdictOf = (pr: PullRequest): string[] => (pr.memory.draft === null ? [] : verdictHeadlineOf(pr.memory.draft.verdict))
 
 /** The worker's reason after the state word, never a setting: `Fix ready · held: touches the deadline migration`, `Pushed · one-line bump, tests green`. A draft from before reasons were kept is `Review ready · Approved` alone. */
-const heldHeadline = (word: string, pr: PullRequest) => heldWordOf(word, wordOf(pr.memory))
+const heldHeadline = (state: string, pr: PullRequest) => heldWordOf(state, wordOf(pr.memory))
 const draftHeadline = (pr: PullRequest) => heldHeadline(["Review ready", ...draftVerdictOf(pr)].join(" · "), pr)
-const landedHeadline = (word: string, pr: PullRequest) => {
+const landedHeadline = (state: string, pr: PullRequest) => {
   const landing = wordOf(pr.memory)
-  return [word, ...verdictHeadlineOf(landing.verdict), landing.why].join(" · ")
+  return [state, ...verdictHeadlineOf(landing.verdict), landing.why].join(" · ")
 }
 const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
 const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
@@ -202,42 +203,51 @@ const rereviewHeadline = (pr: PullRequest) => {
   if (review === null) return "re-review due · head moved"
   return `re-review due · you ${VERDICT_REASON[review.state]} at ${short(review.head)} · head moved`
 }
-const claimFacts = (pr: PullRequest, me: string): string[] => (isClaimedByAnother(pr, me) ? [`@${pr.gh.reviewClaim!.by}'s agent is reviewing`] : [])
+const claimFacts = (pr: PullRequest, me: string): string[] => (isClaimedByAnother(pr, me) ? [`@${liveClaimerOf(pr)}'s agent is reviewing`] : [])
 const claimedHeadline = (pr: PullRequest, me: string) => claimFacts(pr, me).join()
 const askedHeadline = (pr: PullRequest, me: string) => ["asked you", ...claimFacts(pr, me)].join(" · ")
 
-// A situation on Brian's own PR reads its Next — headline and tone alike — off the row's one `nextsOf` (simplify, 2026-09-13): `next` stands for both.
-type Situation = { holds: Holds; plate: Plate; press: Press; headline: ((pr: PullRequest, me: string) => string) | "next"; tone: Tone | "next"; gate?: GateId }
+/** What a situation says on the row: the headline, the tone its first fact wears (R15), and the gate it speaks for. */
+type Said = { headline: string; tone: Tone; gate: GateId | null }
+type Situation = { holds: Holds; plate: Plate; press: Press; says: (pr: PullRequest, me: string) => Said }
+const says = (headline: (pr: PullRequest, me: string) => string, tone: Tone, gate: GateId | null = null) => (pr: PullRequest, me: string): Said => ({ headline: headline(pr, me), tone, gate })
+// A situation on Brian's own PR reads its Next — headline, tone and gate alike — off the row's one `nextsOf` (simplify, 2026-09-13).
+const saysNext = (pr: PullRequest, me: string): Said => {
+  const [nearest] = nextsOf(pr, me)
+  return { headline: nearest.says(pr, me), tone: nearest.tone, gate: nearest.gate }
+}
 
 // Read top-down; the first situation that holds is the row. Order is the priority.
 // The tone is the headline's source's (R15): an obligation on Brian warns, a failure is bad, a live lane ok, a Next its gate's.
 export const SITUATIONS: Situation[] = [
-  { holds: (pr) => isMuted(pr), plate: "muted", press: "unmute", headline: () => "muted", tone: "none" },
-  { holds: (pr) => Boolean(pr.memory.pending), plate: "working", press: "stop", headline: pendingHeadline, tone: "warn" },
+  { holds: (pr) => isMuted(pr), plate: "muted", press: "unmute", says: says(() => "muted", "none") },
+  { holds: (pr) => Boolean(pr.memory.pending), plate: "working", press: "stop", says: says(pendingHeadline, "warn") },
   // A worker's report the context could not read outranks what the worker does next — the quit, the wakes, the give-up — so the cause stays on the row until a report reads or Brian presses.
-  { holds: wasRefused,   plate: "needsYou",   press: null,        headline: refusedHeadline,                                            tone: "bad" },
-  { holds: asksYou,      plate: "needsYou",   press: "answer",    headline: (pr) => `asks you · ${pr.memory.question}`,                    tone: "warn" },
-  { holds: isWorking,    plate: "working",    press: "stop",      headline: workingHeadline,                                                    tone: "ok" },
-  { holds: isFixHeld,    plate: "needsYou",   press: "push",      headline: (pr) => heldHeadline("Fix ready", pr),                      tone: "warn" },
-  { holds: hasDraft,     plate: "needsYou",   press: "post",      headline: draftHeadline,                                              tone: "warn" },
-  { holds: gaveUpOnMineRefused, plate: "later",    press: null,   headline: gaveUpHeadline(fixLane),                                    tone: "bad" },
-  { holds: gaveUpOnMine, plate: "needsYou",   press: "fix",       headline: (pr) => GAVE_UP(pr),                                              tone: "bad" },
-  { holds: gaveUpOnTheirsRefused, plate: "later",  press: null, headline: gaveUpHeadline(reviewLane),                                 tone: "bad" },
-  { holds: gaveUpOnTheirs, plate: "needsYou", press: "review",    headline: (pr) => GAVE_UP(pr),                                              tone: "bad" },
-  { holds: isMutedByMe,  plate: "yours",      press: "unmute",    headline: () => "muted · yours to finish",                             tone: "none" },
-  { holds: isMyDraft,    plate: "yourDrafts",      press: null,        headline: () => "draft",                                               tone: "none" },
-  { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       headline: "next",                                                     tone: "next" },
-  { holds: hasFixLanded, plate: "landed",     press: null,        headline: (pr) => landedHeadline("Pushed", pr),                        tone: "ok" },
-  { holds: canLand,      plate: "yours",      press: "autoMerge", headline: "next",                                                     tone: "next" },
-  { holds: isMine.holds, plate: "yours",      press: null,        headline: "next",                                                     tone: "next" },
-  { holds: hasReviewLanded, plate: "landed",  press: null,        headline: (pr) => landedHeadline("Reviewed", pr),                      tone: "ok" },
-  { holds: isMutedForMe, plate: "later",      press: "unmute",    headline: () => "muted",                                               tone: "none" },
-  { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: askedHeadline,                                               tone: "warn", gate: "review" },
-  { holds: isRereviewDue, plate: "needsYou",  press: "review",    headline: rereviewHeadline,                                            tone: "warn", gate: "review" },
-  { holds: isApprovedWithoutMe, plate: "later", press: null,      headline: () => "approved without you",                                tone: "none" },
-  { holds: isAnotherAgentsToVolunteerFor, plate: "later", press: null, headline: claimedHeadline,                                        tone: "none" },
-  { holds: canVolunteer, plate: "volunteers", press: null,        headline: () => "",                                                    tone: "none" },
-  { holds: () => true,   plate: "later",      press: null,        headline: (pr, me) => reviewSkipReason(pr, me),                        tone: "none" },
+  { holds: wasRefused,   plate: "needsYou",   press: null,        says: says(refusedHeadline, "bad") },
+  { holds: asksYou,      plate: "needsYou",   press: "answer",    says: says((pr) => `asks you · ${pr.memory.question}`, "warn") },
+  { holds: isSelfReviewing, plate: "working", press: "stop",      says: says(() => "self-review", "ok") },
+  { holds: isFixing,     plate: "working",    press: "stop",      says: says(() => "fixing", "ok") },
+  { holds: isWorking,    plate: "working",    press: "stop",      says: says(() => "reviewing", "ok") },
+  { holds: isFixHeld,    plate: "needsYou",   press: "push",      says: says((pr) => heldHeadline("Fix ready", pr), "warn") },
+  { holds: hasDraft,     plate: "needsYou",   press: "post",      says: says(draftHeadline, "warn") },
+  { holds: gaveUpOnMineRefused, plate: "later",    press: null,   says: says(gaveUpHeadline(fixLane), "bad") },
+  { holds: gaveUpOnMine, plate: "needsYou",   press: "fix",       says: says(gaveUpReason, "bad") },
+  { holds: gaveUpOnTheirsRefused, plate: "later",  press: null, says: says(gaveUpHeadline(reviewLane), "bad") },
+  { holds: gaveUpOnTheirs, plate: "needsYou", press: "review",    says: says(gaveUpReason, "bad") },
+  { holds: isMutedByMe,  plate: "yours",      press: "unmute",    says: says(() => "muted · yours to finish", "none") },
+  { holds: isMyDraft,    plate: "yourDrafts", press: null,        says: says(() => "draft", "none") },
+  { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       says: saysNext },
+  { holds: hasFixLanded, plate: "landed",     press: null,        says: says((pr) => landedHeadline("Pushed", pr), "ok") },
+  { holds: canLand,      plate: "yours",      press: "autoMerge", says: saysNext },
+  { holds: isMine.holds, plate: "yours",      press: null,        says: saysNext },
+  { holds: hasReviewLanded, plate: "landed",  press: null,        says: says((pr) => landedHeadline("Reviewed", pr), "ok") },
+  { holds: isMutedForMe, plate: "later",      press: "unmute",    says: says(() => "muted", "none") },
+  { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    says: says(askedHeadline, "warn", "review") },
+  { holds: isRereviewDue, plate: "needsYou",  press: "review",    says: says(rereviewHeadline, "warn", "review") },
+  { holds: isApprovedWithoutMe, plate: "later", press: null,      says: says(() => "approved without you", "none") },
+  { holds: isAnotherAgentsToVolunteerFor, plate: "later", press: null, says: says(claimedHeadline, "none") },
+  { holds: canVolunteer, plate: "volunteers", press: null,        says: says(() => "", "none") },
+  { holds: () => true,   plate: "later",      press: null,        says: says(reviewSkipReason, "none") },
 ]
 
 type Later = { group: LaterGroup; holds: Holds }
@@ -254,6 +264,18 @@ const HOUR_MS = 3_600_000
 export const isWaitingOnBrian = (row: Row) => row.press === "answer" || row.press === "post" || row.press === "push" || (row.plate === "needsYou" && row.press === null)
 
 export type InboxRow = { id: string; kind: "pr"; title: string; what: string; at: string; unresolved: true; target: { kind: "desk"; key: string } }
+
+/** What the page is drawn from. */
+export type PrsDraw = {
+  rows: Row[]
+  switches: Switches
+  repository: string
+  /** How old the GitHub read is, in ms; null before the first. */
+  readAge: number | null
+  /** GitHub asked us to rest until then. */
+  restingUntil: number | null
+  inbox: InboxRow[]
+}
 /** The Inbox's rows, each stamped with the moment its word was said — the same across draws while the row stands; a memory from before the moment was kept wears the read's. */
 export const inboxOf = (rows: Row[], readAt: number): InboxRow[] =>
   rows
@@ -266,6 +288,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const { gh, memory } = bare
   const pr = underMode(bare, switches.fixing)
   const situation = pick(SITUATIONS, pr, me)
+  const said = situation.says(pr, me)
   const laterGroup = situation.plate === "later" ? pick(LATER, pr, me).group : null
   const mine = isMine.holds(pr, me)
   const [nearest, ...later] = nextsOf(pr, me)
@@ -277,9 +300,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     parent: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
     plate: situation.plate, laterGroup, press: situation.press,
-    headline: situation.headline === "next" ? nearest.says(pr, me) : situation.headline(pr, me),
-    headlineTone: situation.tone === "next" ? nearest.tone : situation.tone,
-    headlineGate: situation.headline === "next" ? nearest.gate : situation.gate ?? null,
+    headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates: gatesOf(gh, me),
     question: memory.question, draft: memory.draft, session: currentSession(memory), instruction: memory.instruction,

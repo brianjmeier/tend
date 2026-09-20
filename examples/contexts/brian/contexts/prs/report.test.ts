@@ -11,7 +11,8 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { mailboxOf, reportOf, reportOnto, ReportRefused } from "./context";
+import { mailboxOf } from "./mailbox";
+import { reportOf, reportOnto, ReportRefused } from "./report";
 
 const HEAD = "a".repeat(40);
 

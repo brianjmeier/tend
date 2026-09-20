@@ -3,7 +3,7 @@
 import type { GitHubFacts, Head } from "./facts"
 import { emptyMemory, NO_WORD, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
 
-export type { Landed, Mode, Refusal, Session, Stamp } from "./lib/lanes/memory"
+export type { Landed, Mode, Session } from "./lib/lanes/memory"
 export { currentSession, hasLandedAt, heldWordOf, isHeldAt, presses, refusalOf, remember, sessionsOf, wordOf } from "./lib/lanes/memory"
 export { underMode } from "./lib/lanes/lane"
 
@@ -32,7 +32,7 @@ export type SwitchName = "fixing" | "reviewing"
 export const SWITCHES: readonly SwitchName[] = ["fixing", "reviewing"]
 export type Switches = LaneSwitches<SwitchName>
 
-export const LANES: readonly LaneName[] = ["fix", "review", "self-review", "nudge", "cleanup"]
+const LANES: readonly LaneName[] = ["fix", "review", "self-review", "nudge", "cleanup"]
 /** A drafted review as an older file spelled it, before the reviewer said whether it lands and why: held, with no reason kept. */
 const reviewOf = (draft: unknown): Review => ({ ...NO_WORD, ...(draft as Review) })
 

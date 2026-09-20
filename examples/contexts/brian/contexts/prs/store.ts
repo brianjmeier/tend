@@ -1,15 +1,14 @@
-// store.ts — the lane store over one GitHub query: its read, its budget, the stack tree, and the presses only a PR has. Imports facts, memory, rules, lanes, view, lib/lanes.
+// store.ts — the lane store over one GitHub query: its read, its budget, the stack tree, and the presses only a PR has. Imports facts, memory, rules, briefs, lanes, view, lib/lanes.
 
 import { quietly } from "./lib/errors"
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
-import { lanes, giveUpComment, postReview, rereviewBrief, settle, stackOrder, startReviewer, type Io } from "./lanes"
+import { rereviewBrief } from "./briefs"
+import { lanes, giveUpComment, postReview, settle, stackOrder, startReviewer, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { EMPTY_MEMORY, presses, remember, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
-
-export { CADENCE_MS } from "./lib/lanes/store"
 
 // GitHub prices a GraphQL hour per user, and this reader shares it with every worker and with Brian's own laptop: the store spends at most its share, spread evenly over what is left of the hour.
 export const BUDGET_SHARE = 0.5
@@ -109,8 +108,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }, { ...laneInitial, ...(prs === undefined ? {} : { subjects: prs }) })
   const io = core.io
 
-  const read = (): StoreState => ({ ...core.read(), prs: core.read().subjects, budget })
-  const rows = (): Row[] => core.listed().map((pr) => rowOf(pr, io.settings.me, core.read().switches, io.now()))
+  const read = (): StoreState => {
+    const state = core.read()
+    return { ...state, prs: state.subjects, budget }
+  }
+  const rows = (): Row[] => {
+    const { switches } = core.read()
+    const now = io.now()
+    return core.listed().map((pr) => rowOf(pr, io.settings.me, switches, now))
+  }
   /** The pull request whose memory holds this session, and the lane it is filed under; null when none remembers it. */
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null =>
     [...core.read().memories].flatMap(([pr, memory]) => sessionsOf(memory).filter(([, session]) => session.id === sessionId).map(([lane]) => ({ pr, lane })))[0] ?? null
@@ -155,5 +161,5 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     setSwitch: core.actions.setSwitch,
   }
 
-  return { read, rows, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
+  return { read, rows, listed: core.listed, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
 }

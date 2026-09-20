@@ -1,0 +1,89 @@
+// briefs.ts — what a worker is told: the fix, the review, the re-review of a moved head, the self-review of a handed-over draft, and the findings a held self-review sends back. Imports facts, memory, lib/landing-judgment.
+
+import { short, threadsAwaitingAuthor } from "./facts"
+import { LANDING_JUDGMENT } from "./lib/landing-judgment"
+import type { PullRequest, Review } from "./memory"
+
+export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
+
+// What landing and holding is for each lane, said right after the judgment. A fix lands by pushing and holds as a commit that is not pushed; a review lands by being posted and holds as a draft. The person is `settings.me` wherever a sentence needs one; no brief carries a name.
+const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, do not push, and file `ready` — a person reads the branch and tells you `Push it.`, and you then push and file `pushed`."
+const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post."
+export const SELF_REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it and the pull request marked ready for review: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: your findings go back to the author, the pull request stays a draft, and the review waits as a draft for a person to read."
+
+const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
+
+const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone. Its fields are exactly these, whatever an older skill example shows: a report missing one is refused, the row tells the person so, and your word stays unread until you file it again in this shape:"
+
+const FIX_REPORT = [
+  FILE_THE_REPORT,
+  "- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;",
+  "- kind `ready` with `summary` and `why` when you held the fix — committed, not pushed;",
+  "- kind `question` with `question` when only a person can decide — one concrete question;",
+  "- kind `nothing` with `reason` when there was nothing to do at this head;",
+  "- kind `failed` with `reason` when you could not finish.",
+]
+
+const REVIEW_REPORT = [
+  FILE_THE_REPORT,
+  "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;",
+  "- kind `question` with `question` when a material clarification prevents a verdict;",
+  "- kind `failed` with `reason` when you could not finish.",
+]
+
+// The managed clone is `--single-branch`: `origin/<base>` is no ref there, and a hand-made one goes stale. The rebase is told the base's real tip and the one fetch that reaches it.
+const rebaseOnto = (pr: PullRequest) => `\`git fetch origin ${pr.gh.baseRef}\` and rebase onto FETCH_HEAD — this clone is --single-branch, so \`origin/${pr.gh.baseRef}\` is not a real ref here`
+
+export const fixBrief = (pr: PullRequest, me: string) => {
+  const threadsOwed = threadsAwaitingAuthor(pr.gh, me).length
+  return lines([
+    `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
+    "Use the `pr-fix-agent` skill. Start with `git status`; treat every finding as a hypothesis; test and typecheck the touched scope; commit only this PR's branch.",
+    pr.gh.hasConflicts && `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}; resolve conflicts.`,
+    pr.gh.dequeuedReason !== null && `- The merge queue dropped this PR (${pr.gh.dequeuedReason}): ${rebaseOnto(pr)}, make the queue's CI pass, then re-enable auto merge.`,
+    pr.gh.isCiFailing && `- CI is failing; make it green.`,
+    pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,
+    threadsOwed > 0 && `- ${threadsOwed} review threads await your reply.`,
+    `- Reply in every review thread you address; do not resolve human threads (resolve bot threads you fully addressed).`,
+    LANDING_JUDGMENT,
+    FIX_LANDING,
+    ...FIX_REPORT,
+    saidBy(me, pr.memory.instruction),
+  ])
+}
+
+export const reviewBrief = (pr: PullRequest, me: string) => lines([
+  `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
+  "Use the `review-pr` skill in Tend PR-context mode. Do not post to GitHub yourself; the PRs context posts.",
+  pr.gh.myLastReviewAt !== null && `You reviewed ${short(pr.gh.myLastReviewAt)} before; review the diff since then.`,
+  LANDING_JUDGMENT,
+  REVIEW_LANDING,
+  ...REVIEW_REPORT,
+  saidBy(me, pr.memory.instruction),
+])
+
+export const rereviewBrief = (pr: PullRequest, draft: Review, landing: string = REVIEW_LANDING) => lines([
+  `Your draft review of PR #${pr.gh.number} covers head ${short(draft.head)}. The head moved from ${short(draft.head)} to ${short(pr.gh.head)}.`,
+  `Refetch, review the diff since ${short(draft.head)}, and file \`reviewed\` again at ${short(pr.gh.head)} with the findings that still hold, deciding afresh whether it lands or holds. Do not post to GitHub yourself.`,
+  LANDING_JUDGMENT,
+  landing,
+])
+
+/** The self-review of a draft handed over for babysitting: a reviewer that never saw the author's reasoning reads the PR before the world does; the PR is marked ready only when the review lands, and a held review's findings go back to the author. */
+export const selfReviewBrief = (pr: PullRequest, me: string) => lines([
+  `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)} — a draft of @${me}'s, shown to the world only when your review lands it.`,
+  "Use the `review-pr` skill in Tend PR-context mode. Do not post to GitHub yourself; the PRs context posts.",
+  LANDING_JUDGMENT,
+  SELF_REVIEW_LANDING,
+  ...REVIEW_REPORT,
+  saidBy(me, pr.memory.instruction),
+])
+
+/** The findings a held self-review sends back to the authoring worker: the PR and the head reviewed, what the review said, and that a pushed head is reviewed again. */
+export const findingsForAuthor = (pr: PullRequest, report: Review): string => lines([
+  `Self-review of PR #${pr.gh.number} at head ${short(report.head)} held the draft back:`,
+  report.summary === "" ? false : report.summary,
+  ...report.findings.map((finding) => `- ${finding}`),
+  "Fix what holds and push a new head; the self-review runs again at it. The review stands on the PR's desk for a person meanwhile.",
+])
+

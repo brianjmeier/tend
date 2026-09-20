@@ -115,6 +115,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const rollup = commit?.statusCheckRollup?.state
   const changeRequests = node.latestReviews.nodes.filter((review) => review.state === "CHANGES_REQUESTED")
   const isAtHead = (review: LatestReview) => review.commit?.oid === node.headRefOid
+  const changeRequestsAtHead = changeRequests.filter(isAtHead)
   return {
     number: node.number, title: node.title, url: node.url, author: node.author.login, head: node.headRefOid,
     headRef: node.headRefName, baseRef: node.baseRefName, baseHead: node.baseRefOid,
@@ -124,8 +125,8 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     hasConflicts: node.mergeable === "CONFLICTING",
     isCiFailing: rollup === "FAILURE" || rollup === "ERROR",
     isCiGreen: rollup === "SUCCESS",
-    hasChangesRequested: changeRequests.some(isAtHead),
-    changesRequestedAtHeadBy: changeRequests.filter(isAtHead).flatMap((review) => loginOf(review.author)),
+    hasChangesRequested: changeRequestsAtHead.length > 0,
+    changesRequestedAtHeadBy: changeRequestsAtHead.flatMap((review) => loginOf(review.author)),
     changesRequestedAtOlderHeadBy: changeRequests.filter((review) => !isAtHead(review)).flatMap((review) => loginOf(review.author)),
     approvalsShort: node.reviewDecision === "REVIEW_REQUIRED" ? 1 : 0,
     requestedReviewers: node.reviewRequests.nodes.flatMap((request) => loginOf(request.requestedReviewer)),
@@ -135,7 +136,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     isApproved: node.reviewDecision === "APPROVED",
     isAutoMergeOn: node.autoMergeRequest !== null,
     isQueued: node.mergeQueueEntry !== null,
-    dequeuedReason: dequeuedReasonOf(node.queueEvents.nodes[0], node.mergeQueueEntry, commit?.committedDate),
+    dequeuedReason: dequeuedReasonOf(node, commit?.committedDate),
     headAgeMs: who.now - committedAt,
     reviewBotReviewedAt: node.botReviews.nodes[0]?.commit?.oid ?? null,
     hasNudgedThisHead: myLastNudge !== undefined && Date.parse(myLastNudge.createdAt) > committedAt,
@@ -169,8 +170,11 @@ const isReviewAnswering = (claim: Claim, head: Head) => (review: LatestReview) =
 
 const REREVIEW = /\bre-?review\b|\banother round\b|\breview again\b/i
 const EPOCH = "1970-01-01T00:00:00Z"
-const isRereviewAskOf = (author: string, me: string, myLastReviewedAt: string) => (comment: Comment) =>
-  comment.author.login === author && Date.parse(comment.createdAt) > Date.parse(myLastReviewedAt) && new RegExp(`@${me}\\b`, "i").test(comment.body) && REREVIEW.test(comment.body)
+const isRereviewAskOf = (author: string, me: string, myLastReviewedAt: string) => {
+  const mentionsMe = new RegExp(`@${me}\\b`, "i")
+  const reviewedAt = Date.parse(myLastReviewedAt)
+  return (comment: Comment) => comment.author.login === author && Date.parse(comment.createdAt) > reviewedAt && mentionsMe.test(comment.body) && REREVIEW.test(comment.body)
+}
 
 const threadOf = (node: ThreadNode): Thread => {
   const opening = node.opening.nodes[0]
@@ -193,14 +197,16 @@ const loginOf = (reviewer: { login?: string } | null): string[] => (reviewer?.lo
 type VerdictNode = PullNode["myVerdicts"]["nodes"][number]
 const myVerdictOf = (node: VerdictNode | undefined): MyVerdict | null => (node === undefined || node.commit === null ? null : { head: node.commit.oid, state: node.state })
 
-const dequeuedReasonOf = (event: QueueEvent | undefined, entry: unknown, committedAt: string | undefined): string | null => {
-  if (event?.__typename !== "RemovedFromMergeQueueEvent" || entry !== null || committedAt === undefined) return null
+/** Why the merge queue dropped this head: its last queue event was a drop after the head was committed, and it is not queued again. */
+const dequeuedReasonOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, committedAt: string | undefined): string | null => {
+  const event = node.queueEvents.nodes[0]
+  if (event?.__typename !== "RemovedFromMergeQueueEvent" || node.mergeQueueEntry !== null || committedAt === undefined) return null
   const droppedAfterThisHead = event.createdAt > committedAt
   return droppedAfterThisHead ? event.reason ?? "merge queue dropped it" : null
 }
 
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
-  ...(previous ?? { ...NO_FACTS }), number, isMerged: true,
+  ...(previous ?? NO_FACTS), number, isMerged: true,
 })
 const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false }
 

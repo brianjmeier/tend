@@ -5,10 +5,8 @@ import type { ContextPresenter, ContextSearchVerb, LifeState } from "tend/kit"
 import { DAYS_FROM_HOURS } from "./lib/text"
 import { flatten, pageOf, PLATES } from "./page"
 import { prSearchCatalog, type PrSearchRecord } from "./pr-filters"
-import type { Mode } from "./memory"
+import type { Mode, SwitchName } from "./memory"
 import { GATE_LABEL, type Plate, type Press, type Row, type Tone } from "./view"
-
-export { GATE_LABEL }
 
 export const PLATE_LABEL: Readonly<Record<Plate, string>> = { needsYou: "Needs you", working: "Working", landed: "Landed", yours: "Yours", volunteers: "Volunteers", later: "Later", yourDrafts: "Your drafts", muted: "Muted" }
 
@@ -106,7 +104,8 @@ export const prSearchRecords = (rows: readonly Row[]): PrSearchRecord[] =>
     }
   })
 
-const readAgeWord = (ms: number): string => {
+/** How old the GitHub read is, as the subtitle and the Refresh tooltip say it. */
+export const readAgeWord = (ms: number): string => {
   const minutes = Math.round(ms / 60_000)
   return minutes < 1 ? "just now" : `${minutes}m ago`
 }
@@ -125,6 +124,7 @@ export const readWord = (drawn: Pick<PrsDrawLike, "readAge" | "restingUntil">, n
 }
 
 export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
+export const SWITCH_LABEL: Readonly<Record<SwitchName, string>> = { reviewing: "Reviewing", fixing: "Fixing" }
 const modeInput = (mode: boolean | string) => ({ mode })
 
 export const presentPullRequests: ContextPresenter = ({ draw }) => {
@@ -136,7 +136,7 @@ export const presentPullRequests: ContextPresenter = ({ draw }) => {
     navigation: { label: "Pull requests", rows: rows.map((row) => ({ id: String(row.number), title: prName(row), state: row.state, target: { desk: String(row.number) } })) },
     subtitle: [drawn.repository, `${drawn.rows.length} open`, ...readWord(drawn, Date.now())].join(" · "),
     menu: [
-      ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: action === "reviewing" ? "Reviewing" : "Fixing", action, control: { value: drawn.switches[action], options: MODES, input: modeInput } })),
+      ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: SWITCH_LABEL[action], action, control: { value: drawn.switches[action], options: MODES, input: modeInput } })),
       { id: "refresh", label: "Refresh", action: "refresh", input: {} },
     ],
   }

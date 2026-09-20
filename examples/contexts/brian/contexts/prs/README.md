@@ -9,7 +9,7 @@ and the worker's own word on whether its work landed or held, and why.
 ## The files, in one direction
 
 ```
-facts ← memory ← rules ← lanes ← view ← store ← context
+facts ← memory ← rules ← briefs ← lanes ← view ← store ← mailbox ← report ← io ← context
 ```
 
 Each file imports only from the ones to its left. `memory`, `rules`, `lanes`
@@ -63,18 +63,22 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   boundary. The head stamps (`handled` per lane, `acted.nudge`) are the
   durable half: a read shows only the last ten comments, and a chatty bot can
   push our ask out of them.
+- **briefs.ts** — what a worker is told: `fixBrief`, `reviewBrief`,
+  `rereviewBrief` (a draft of a head that moved), `selfReviewBrief`, and
+  the findings a held self-review sends back to its author. Every brief
+  carries the landing judgment (`lib/landing-judgment.ts`, one prompt for
+  every lane of both contexts) in place of a leash, and the worker decides
+  whether its work lands or holds for Brian's eyes, filing `land` and one
+  specific sentence `why`. `fixBrief` says landing is pushing and holding
+  is a commit not pushed (`ready`, until `Push it.`); `reviewBrief` and
+  `rereviewBrief` say landing is the review posted as filed and holding is
+  `land: false`; no brief carries a name — it says "a person", and Brian's
+  words ride at the end as `@<settings.me> says:`.
 - **lanes.ts** — a lane is a name, a switch, rules and one way to work. The
   rail is `off` (nothing starts by itself) · `on` (the lane starts on its
   own); a press is `on` for that one PR. **The switch says whether a lane
-  starts, never what its worker may finish**: every brief carries the
-  landing judgment (`lib/landing-judgment.ts`, one prompt for every lane of
-  both contexts) in place of a leash, and the worker decides whether its
-  work lands or holds for Brian's eyes, filing `land` and one specific
-  sentence `why`. `fixBrief` says landing is pushing and holding is a commit
-  not pushed (`ready`, until `Push it.`); `reviewBrief` and `rereviewBrief`
-  say landing is the review posted as filed and holding is `land: false`;
-  no brief carries a name — it says "a person", and Brian's words ride at
-  the end as `@<settings.me> says:`. `settle` reads no switch: a `pushed` is landed and an
+  starts, never what its worker may finish**: the brief carries the
+  judgment (above). `settle` reads no switch: a `pushed` is landed and an
   act on GitHub; a `ready` is a fix committed and held — handled at this
   head so nothing restarts — until **Push** tells the worker `Push it.` and
   it files `pushed`; a `reviewed` with `land` is posted as filed, one
@@ -183,20 +187,32 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   nobody heard — reap stalled sessions (20
   minutes silent or 2 hours old), then run every lane in order within
   capacity.
-- **context.ts** — the only file that knows Tend: builds `Io` from
-  `gh`, the worker delegation and the sessions API, declares the actions, and
-  keeps the workers' reports on disk (`prs.reports.json` beside the state)
-  until the tick that settles them, so a reload loses none. A report is
-  accepted only for a session some PR remembers, or one wearing the `pr` ref
-  every worker gets at spawn (the PR is then adopted under the fix lane);
-  any other is refused with the reason, never silently taken. A report in a
-  shape the action cannot read — `needsBrian` for `land`, no `why` — is
-  refused to the worker *and* written onto the PR's memory (`refusal`), so
-  the row says `report refused · needs \`land\`` under Needs you: the
+- **mailbox.ts** — the workers' reports on disk (`prs.reports.json` beside
+  the state) until the tick that settles them, so a reload loses none.
+- **report.ts** — a worker's report as the `report` action reads it
+  (`reportInput`, `reportOf`): born in the shape the lane settles, or
+  refused (`ReportRefused`) in its own sentence. A report in a shape the
+  action cannot read — `needsBrian` for `land`, no `why` — is refused to
+  the worker *and* written onto the PR's memory (`refusal`, `reportOnto`),
+  so the row says `report refused · needs \`land\`` under Needs you: the
   worker's next move (it writes its word in chat and quits; the quit is
-  woken once) must not hide the cause. The Inbox row's `at` is the moment
-  its word was said — the refusal's, else the last report's
-  (`reportedAt`) — never the draw's.
+  woken once) must not hide the cause.
+- **io.ts** — `Io` from Tend's seams: `gh` under the shared budget, the
+  worker delegation and the sessions API, the mailbox and the ledger. The
+  store is built once, but every activation brings a fresh `ctx`, so the Io
+  reads the latest through `current`, never the one it was built with.
+- **context.ts** — the context: the store's one activation, the loop, the
+  actions (`pressing` acts on the store and draws again), and the reports'
+  way in. A report is accepted only for a session some PR remembers, or one
+  wearing the `pr` ref every worker gets at spawn (the PR is then adopted
+  under the fix lane); any other is refused with the reason, never silently
+  taken. The Inbox row's `at` is the moment its word was said — the
+  refusal's, else the last report's (`reportedAt`) — never the draw's.
+
+The view stands on the row alone: `presentation.ts` (the sidebar, ⌘K, the
+subtitle), `region.tsx` (the page: plates, folds, the rails, the stack
+suggestion), `line.tsx` (one PR on one 40px line), `desk.tsx` (a PR's desk)
+and `verbs.tsx` (the verbs a row offers and the press that runs one).
 
 ## What a row means
 
@@ -296,7 +312,9 @@ what Tend remembers, what Brian sees, what happened out in the world. Two
 adapters know the implementation — `testing/board.ts` (world → rows) and
 `testing/tend.ts` (world → a running store with fake seams). `page.test.ts`
 is the situation table, `presses.test.ts` what a press does, `ticks.test.ts`
-what the context does on its own, `tend.view.test.tsx` the page and the desk.
+what the context does on its own, `briefs.test.ts` what a worker is told,
+`report.test.ts` what a report must carry, `tend.view.test.tsx` the page and
+the desk.
 
 Cmd K searches all PRs on the current board (`presentation.ts`,
 `pr-filters.ts`): each PR is listed once, rows match on their own words —

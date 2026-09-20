@@ -3,6 +3,17 @@ import type { Row } from "./view";
 
 type Entry = { row: Row; kind: "fix" | "review"; accepted?: boolean; error?: string };
 const outcome = (row: Row) => JSON.stringify([row.question, row.draft]);
+/** The entry has done its work: the row it stood for is gone and it had its answer, or the worker started, the outcome moved, or the row now carries its own refusal. */
+const isSettled = (entry: Entry, row: Row | undefined): boolean => {
+  if (row === undefined) return entry.accepted === true || entry.error !== undefined;
+  const started = row.session?.running === true && (entry.row.session?.running !== true || row.session.startedAt !== entry.row.session.startedAt);
+  const finished = entry.accepted === true && outcome(row) !== outcome(entry.row);
+  const refused = Boolean(row.actionError) && row.actionError !== entry.row.actionError;
+  return started || finished || refused;
+};
+/** Fix and Review are launched through the pending store only where the lane would take the press; any other press goes straight through. */
+const launchOf = (row: Row | undefined, action: string): { row: Row; kind: Entry["kind"] } | null =>
+  row !== undefined && (action === "fix" || action === "review") && row.whyNot[action].length === 0 ? { row, kind: action } : null;
 /* The Draft switch is optimistic (PR lane density, 2026-09-14): it flips on the press, GitHub answers behind it, and a refusal flips it back — the failure lands beside the row as any verb's does. */
 type Flips = ReadonlyMap<number, boolean>;
 export function createPendingWork() {
@@ -39,17 +50,10 @@ export function createPendingWork() {
       }
     },
     observe(rows: readonly Row[]) {
-      const settled = new Map(flips);
-      for (const [pr, draft] of flips) if (rows.find((candidate) => candidate.number === pr)?.isDraft === draft) settled.delete(pr);
+      const byNumber = new Map(rows.map((row) => [row.number, row]));
+      const settled: Flips = new Map([...flips].filter(([pr, draft]) => byNumber.get(pr)?.isDraft !== draft));
       if (settled.size !== flips.size) publishFlips(settled);
-      const next = new Map(snapshot);
-      for (const [pr, entry] of snapshot) {
-        const row = rows.find((candidate) => candidate.number === pr);
-        if (row === undefined) { if (entry.accepted || entry.error !== undefined) next.delete(pr); continue; }
-        const started = row.session?.running === true && (entry.row.session?.running !== true || row.session.startedAt !== entry.row.session.startedAt);
-        const finished = entry.accepted && outcome(row) !== outcome(entry.row);
-        if (started || finished || (row.actionError && row.actionError !== entry.row.actionError)) next.delete(pr);
-      }
+      const next = new Map([...snapshot].filter(([pr, entry]) => !isSettled(entry, byNumber.get(pr))));
       if (next.size !== snapshot.size) publish(next);
     },
     project(rows: readonly Row[]): Row[] {
@@ -77,7 +81,9 @@ export function usePendingWork(identity: string, rows: readonly Row[], dispatch:
     dispatch: (action: string, input: object) => {
       const row = rows.find((candidate) => candidate.number === (input as { pr?: number }).pr);
       if (action === "set-draft" && row !== undefined) return owner.flipDraft(row.number, (input as { draft: boolean }).draft, () => dispatch(action, input));
-      return row !== undefined && (action === "fix" || action === "review") && row.whyNot[action].length === 0 ? owner.run(row, action, () => dispatch(action, input)) : dispatch(action, input);
+      const launch = launchOf(row, action);
+      if (launch !== null) return owner.run(launch.row, launch.kind, () => dispatch(action, input));
+      return dispatch(action, input);
     },
   };
 }

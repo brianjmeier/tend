@@ -7,8 +7,8 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { reportInput, reportOf } from "./context";
-import { fixBrief, reviewBrief, rereviewBrief, selfReviewBrief } from "./lanes";
+import { reportInput, reportOf } from "./report";
+import { fixBrief, reviewBrief, rereviewBrief, selfReviewBrief } from "./briefs";
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { EMPTY_MEMORY, type PullRequest, type Report, type Review } from "./memory";
 import { factsOf } from "./testing/board";

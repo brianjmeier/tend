@@ -14,12 +14,14 @@ const urgency = (plate: Plate) => PLATES.indexOf(plate)
 // A stack goes whole to the most urgent plate any member sits on, the root first, children under their base.
 const plateOf = (node: Node): Plate => members(node).map((row) => row.plate).sort((a, b) => urgency(a) - urgency(b))[0]!
 
-// Others' asks before my own, each longest wait first.
+// A stack with a review to post or a question to answer first, then others' asks before my own, each longest wait first.
+const hasAsk = (node: Node) => members(node).some((row) => row.draft !== null || row.question !== null)
 const needsYouOrder = (nodes: Node[]) =>
-  [...nodes].sort((a, b) => Number(!members(a).some((r) => r.draft !== null || r.question !== null)) - Number(!members(b).some((r) => r.draft !== null || r.question !== null)) || Number(a.row.isMine) - Number(b.row.isMine) || b.row.waitingHours - a.row.waitingHours)
+  [...nodes].sort((a, b) => Number(!hasAsk(a)) - Number(!hasAsk(b)) || Number(a.row.isMine) - Number(b.row.isMine) || b.row.waitingHours - a.row.waitingHours)
 
-const laterOrder = (nodes: Node[]) =>
-  [...nodes].sort((a, b) => LATER_ORDER.indexOf(a.row.laterGroup ?? "with-author") - LATER_ORDER.indexOf(b.row.laterGroup ?? "with-author"))
+// A root on the Later plate may itself sit on Muted, filed here for a child under Later: it ranks with the author's.
+const laterRank = (row: Row) => LATER_ORDER.indexOf(row.laterGroup ?? "with-author")
+const laterOrder = (nodes: Node[]) => [...nodes].sort((a, b) => laterRank(a.row) - laterRank(b.row))
 
 // A muted PR or a draft of mine keeps to its plate: its edge to a base on another plate is cut, while a base on the same plate keeps the stack whole.
 const isIsolated = (row: Row) => row.plate === "muted" || row.plate === "yourDrafts"
