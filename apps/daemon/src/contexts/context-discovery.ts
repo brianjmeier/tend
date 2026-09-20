@@ -92,6 +92,7 @@ export type DiscoveredContextDirectory = {
   directory: string
   /** Absolute path of the `tend.context.ts` entry. */
   entryPath: string
+  origin: "native" | "written"
   /** An unreadable child stays present; it must not look like removal. */
   failure?: string
 }
@@ -123,7 +124,7 @@ export const discoverContextDirectories = async (
       if (!isDirectory) continue
       const entryName = await stationEntryNameInDirectory(directory)
       if (entryName === undefined) continue
-      found.push({ name: entry.name, directory, entryPath: join(directory, entryName) })
+      found.push({ name: entry.name, directory, entryPath: join(directory, entryName), origin: "written" })
     } catch (error) {
       if (isMissingOrLinkCycle(error)) continue
       const failure = sourceReadFailure(error)
@@ -132,12 +133,34 @@ export const discoverContextDirectories = async (
         name: entry.name,
         directory,
         entryPath: join(directory, STATION_ENTRY_FILENAMES[0]),
+        origin: "written",
         failure: failure.message,
       })
     }
   }
   found.sort((left, right) => left.name.localeCompare(right.name))
   return found
+}
+
+export const discoverStationDirectories = async (input: {
+  contextsRoot: string
+  nativeStationsRoot?: string
+  off: ReadonlySet<string>
+}): Promise<DiscoveredContextDirectory[]> => {
+  const written = await discoverContextDirectories(input.contextsRoot)
+  const natives =
+    input.nativeStationsRoot === undefined
+      ? []
+      : (await discoverContextDirectories(input.nativeStationsRoot)).map(
+          (entry) => ({ ...entry, origin: "native" as const }),
+        )
+  const taken = new Set(written.map((entry) => entry.name))
+  const native = natives.filter(
+    (entry) => !taken.has(entry.name) && !input.off.has(entry.name),
+  )
+  return [...written, ...native].sort((left, right) =>
+    left.name.localeCompare(right.name),
+  )
 }
 
 export type DirectoryFingerprint = {

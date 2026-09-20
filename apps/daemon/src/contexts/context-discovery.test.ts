@@ -25,6 +25,7 @@ import {
   collectContextTransferSnapshotInProcess,
   collectContextTransferFiles,
   discoverContextDirectories,
+  discoverStationDirectories,
   makeDirectoryFingerprinter,
   wholeTreePathIdentity,
 } from "./context-discovery"
@@ -105,6 +106,7 @@ describe("discoverContextDirectories", () => {
         name: "planner",
         directory: join(contexts, "planner"),
         entryPath: join(contexts, "planner", "tend.context.ts"),
+        origin: "written",
       },
     ])
   })
@@ -140,6 +142,96 @@ describe("discoverContextDirectories", () => {
     } finally {
       await chmod(root, 0o755)
     }
+  })
+})
+
+describe("stations from two roots", () => {
+  test("a name in both roots answers once — the user's directory, origin written", async () => {
+    const root = await temporaryRoot()
+    const contextsRoot = join(root, "contexts")
+    const nativeRoot = join(root, "native")
+    const written = await contextDirectory(contextsRoot, "planner")
+    await contextDirectory(nativeRoot, "planner")
+    const found = await discoverStationDirectories({
+      contextsRoot,
+      nativeStationsRoot: nativeRoot,
+      off: new Set(),
+    })
+    expect(found).toEqual([
+      {
+        name: "planner",
+        directory: written,
+        entryPath: join(written, "tend.context.ts"),
+        origin: "written",
+      },
+    ])
+  })
+
+  test("a switched-off native is absent; a switched-off written name stays", async () => {
+    const root = await temporaryRoot()
+    const contextsRoot = join(root, "contexts")
+    const nativeRoot = join(root, "native")
+    const written = await contextDirectory(contextsRoot, "planner")
+    await contextDirectory(nativeRoot, "browser")
+    const found = await discoverStationDirectories({
+      contextsRoot,
+      nativeStationsRoot: nativeRoot,
+      off: new Set(["browser", "planner"]),
+    })
+    expect(found).toEqual([
+      {
+        name: "planner",
+        directory: written,
+        entryPath: join(written, "tend.context.ts"),
+        origin: "written",
+      },
+    ])
+  })
+
+  test("a native root missing on disk answers only the written names", async () => {
+    const root = await temporaryRoot()
+    const contextsRoot = join(root, "contexts")
+    const written = await contextDirectory(contextsRoot, "planner")
+    const found = await discoverStationDirectories({
+      contextsRoot,
+      nativeStationsRoot: join(root, "never-created"),
+      off: new Set(),
+    })
+    expect(found).toEqual([
+      {
+        name: "planner",
+        directory: written,
+        entryPath: join(written, "tend.context.ts"),
+        origin: "written",
+      },
+    ])
+  })
+
+  test("a native-only name answers origin native, its directory under the native root", async () => {
+    const root = await temporaryRoot()
+    const contextsRoot = join(root, "contexts")
+    const nativeRoot = join(root, "native")
+    await contextDirectory(contextsRoot, "planner")
+    const browser = await contextDirectory(nativeRoot, "browser")
+    const found = await discoverStationDirectories({
+      contextsRoot,
+      nativeStationsRoot: nativeRoot,
+      off: new Set(),
+    })
+    expect(found).toEqual([
+      {
+        name: "browser",
+        directory: browser,
+        entryPath: join(browser, "tend.context.ts"),
+        origin: "native",
+      },
+      {
+        name: "planner",
+        directory: join(contextsRoot, "planner"),
+        entryPath: join(contextsRoot, "planner", "tend.context.ts"),
+        origin: "written",
+      },
+    ])
   })
 })
 
