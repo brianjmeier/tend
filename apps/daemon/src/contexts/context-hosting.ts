@@ -3189,33 +3189,49 @@ export const startContextHosting = (options: {
     await writeStationSwitches(stateDirectory, stationSwitches)
     await tick()
   }
-  /** Detach is the user's copy: switch the native off, let the name leave
-   *  discovery, then load its bundle source into the user's root. A failure
-   *  puts the native back — it was always the bundle's to run. */
+  /** Detach is the user's copy: resolve the native's own directory from the
+   *  shipped root — a switched-off native was never discovered, so only the
+   *  root names it — switch a hosted native off so the name leaves discovery,
+   *  then load its bundle source into the user's root. Only the switch this
+   *  call made is ever put back, and only that name, against the off set as
+   *  it stands at completion: another row's choice is not this call's to
+   *  rewrite. */
   const detachStation = async (name: string): Promise<void> => {
+    await loadStationSwitches()
     const state = directories.get(name)
     const nativeStationsRoot = options.nativeStationsRoot
-    if (
-      state === undefined ||
-      state.origin !== "native" ||
-      state.activation === undefined ||
-      nativeStationsRoot === undefined
-    ) {
+    const isNative =
+      state === undefined ? hiddenStations.includes(name) : state.origin === "native"
+    if (nativeStationsRoot === undefined || !isNative) {
       throw new Error(`The station "${name}" is not a hosted native.`)
     }
     if (options.loadContext === undefined) {
       throw new Error(`The station "${name}" cannot be detached: context loading is unavailable.`)
     }
-    const contextId = state.activation.config.id
-    const title = state.activation.config.title
-    const nativeDirectory = await realpath(join(nativeStationsRoot, name))
-    await loadStationSwitches()
-    const switchedOn = new Set(stationSwitches.off)
-    const off = new Set(switchedOn)
-    off.add(name)
-    stationSwitches = { off }
-    await writeStationSwitches(stateDirectory, stationSwitches)
-    await tick()
+    const nativeDirectory = await realpath(join(nativeStationsRoot, name)).catch(
+      () => undefined,
+    )
+    if (nativeDirectory === undefined) {
+      throw new Error(`The station "${name}" is not a hosted native.`)
+    }
+    const activation = state === undefined ? undefined : state.activation
+    const contextId = activation === undefined ? name : activation.config.id
+    const title = activation === undefined ? name : activation.config.title
+    const isOn = !stationSwitches.off.has(name)
+    if (isOn) {
+      const off = new Set(stationSwitches.off)
+      off.add(name)
+      stationSwitches = { off }
+      await writeStationSwitches(stateDirectory, stationSwitches)
+      await tick()
+    }
+    const restoreStationSwitch = async (): Promise<void> => {
+      if (!isOn) return
+      const off = new Set(stationSwitches.off)
+      off.delete(name)
+      stationSwitches = { off }
+      await writeStationSwitches(stateDirectory, stationSwitches)
+    }
     try {
       await options.loadContext(
         contextId,
@@ -3228,15 +3244,13 @@ export const startContextHosting = (options: {
         everLive,
       )
     } catch (error) {
-      stationSwitches = { off: switchedOn }
-      await writeStationSwitches(stateDirectory, stationSwitches)
+      await restoreStationSwitch()
       await tick()
       throw new Error(
         `Detach of "${title}" did not finish: ${messageOf(error)}; it is running from the bundle again.`,
       )
     }
-    stationSwitches = { off: switchedOn }
-    await writeStationSwitches(stateDirectory, stationSwitches)
+    await restoreStationSwitch()
   }
   const installPreparedReplacement = async (input: PreparedContextReplacement): Promise<ContextReplacementResult> => {
     const { directoryName, filesystem, expectedContextId, preparedDirectory, publishSource, requestKey } = input

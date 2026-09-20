@@ -5376,6 +5376,28 @@ describe("native stations from the shipped root", () => {
     ).toEqual({ version: 1, off: [] })
   })
 
+  test("detach of a switched-off native creates the copy and stops listing the native", async () => {
+    const world = await openWorld({ native: true, nativeStationsDefault: "off" })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "shells",
+      staticContextSource("shells", "Shells"),
+    )
+    await world.host.tick()
+    expect(world.host.stations()).toEqual([
+      { name: "shells", origin: "native", on: false },
+    ])
+
+    await world.host.detachStation("shells")
+
+    expect(
+      (await stat(join(world.contextsRoot, "shells", "tend.context.ts"))).isFile(),
+    ).toBe(true)
+    expect(world.host.stations()).toEqual([
+      { name: "shells", origin: "written", on: true, contextId: "shells", title: "Shells" },
+    ])
+  })
+
   test("detach is refused while a durable ownership claim holds the name", async () => {
     const world = await openWorld({
       native: true,
@@ -5415,6 +5437,45 @@ describe("native stations from the shipped root", () => {
         .find((context) => context.id === "shells")
         ?.sessions.map(({ id }) => id),
     ).toEqual([session.id])
+  })
+
+  test("a switch made while a detach's load is pending survives the refusal", async () => {
+    const loadEntered = Promise.withResolvers<void>()
+    const loadRelease = Promise.withResolvers<void>()
+    const world = await openWorld({
+      native: true,
+      loadContext: async () => {
+        loadEntered.resolve()
+        await loadRelease.promise
+        throw new Error("the load was refused")
+      },
+    })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "one",
+      staticContextSource("one", "One"),
+    )
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "two",
+      staticContextSource("two", "Two"),
+    )
+    await world.host.tick()
+
+    const detaching = world.host.detachStation("one")
+    await loadEntered.promise
+    await world.host.switchStation("two", false)
+    expect(world.host.stations()).toEqual([
+      { name: "one", origin: "native", on: false },
+      { name: "two", origin: "native", on: false },
+    ])
+
+    loadRelease.resolve()
+    await expect(detaching).rejects.toThrow('Detach of "One" did not finish')
+    expect(world.host.stations()).toEqual([
+      { name: "one", origin: "native", on: true, contextId: "one", title: "One" },
+      { name: "two", origin: "native", on: false },
+    ])
   })
 
   test("inspectSource of a native reads the tree from the native root", async () => {
