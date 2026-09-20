@@ -9,25 +9,25 @@ import { rm } from "node:fs/promises";
 
 import type { ActionProps, ActionSection, Tend } from "tend";
 
-import { draftOf, writeDraft } from "./context-replacement";
-import { boundedProse } from "./durable-file";
-import { opt } from "./decode";
-import { messageOf } from "./errors";
-import { defineInput, lockInput, type DefineInput, type DefineNodeInput } from "./workflow-action-inputs";
-import { readWorkflowBoard, type BoardShape } from "./workflow-board";
-import { ownerOf } from "./workflow-callers";
-import { actionNamesOf, boxOn, planEdges, producesOf, requireDistinctNodes, requireUnoccupied, type Arrow, type Box } from "./workflow-definition";
+import { draftOf, writeDraft } from "../lib/context-replacement";
+import { boundedProse } from "../lib/durable-file";
+import { opt } from "../lib/decode";
+import { messageOf } from "../lib/errors";
+import { defineInput, lockInput, type DefineInput, type DefineNodeInput } from "../lib/workflow-action-inputs";
+import { readWorkflowBoard, type BoardShape } from "../lib/workflow-board";
+import { ownerOf } from "../lib/workflow-callers";
+import { actionNamesOf, boxOn, planEdges, producesOf, requireDistinctNodes, requireUnoccupied, type Arrow, type Box } from "../lib/workflow-definition";
 import { workflowInbox } from "./workflow-inbox";
-import { workflowIo, type WorkflowActionsOptions } from "./workflow-io";
+import { workflowIo, type WorkflowActionsOptions } from "../lib/workflow-io";
 import { workflowMoves } from "./workflow-moves";
-import { nodeTreeFiles } from "./workflow-node";
-import { edgeVia, isRunning } from "./workflow-plan";
+import { nodeTreeFiles } from "../lib/workflow-node";
+import { edgeVia, isRunning } from "../lib/workflow-plan";
 import { workflowPromotion } from "./workflow-promotion";
-import { nodeContextId, nodeOf, type Artefact, type NodeActivation, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
+import { nodeContextId, nodeOf, type Artefact, type NodeActivation, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "../lib/workflow-record";
 
-export { defineInput, enterInput, landPromotionInput, lockInput, promoteInput } from "./workflow-action-inputs";
-export type { DefineEdgeInput, DefineInput, DefineNodeInput, EnterInput, LandPromotionInput, PromoteInput } from "./workflow-action-inputs";
-export type { WorkflowActionsOptions } from "./workflow-io";
+export { defineInput, enterInput, landPromotionInput, lockInput, promoteInput } from "../lib/workflow-action-inputs";
+export type { DefineEdgeInput, DefineInput, DefineNodeInput, EnterInput, LandPromotionInput, PromoteInput } from "../lib/workflow-action-inputs";
+export type { WorkflowActionsOptions } from "../lib/workflow-io";
 
 const PROMPT_CHARS = 8000;
 

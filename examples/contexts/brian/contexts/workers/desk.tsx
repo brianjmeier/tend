@@ -6,7 +6,7 @@ import { PiConversationToolBody } from "./conversation-pi";
 import { FileCueBody } from "./lib/desk-cue-renderer";
 import { messageOf } from "./lib/errors";
 import { WorkerDesk, type DeskSession } from "./lib/worker-desk";
-import { planOfKey, recordOf, WorkflowDesk, workflowOfKey, WorkflowPlan } from "./lib/workflow-panel";
+import { planOfKey, recordOf, WorkflowDesk, workflowOfKey, WorkflowPlan } from "./workflows/workflow-panel";
 import type { WorkerDone } from "./view-model-rows";
 
 /* ————— the desk: one Worker's files, board and chat (docs/pairing-on-workers.md) ————— */

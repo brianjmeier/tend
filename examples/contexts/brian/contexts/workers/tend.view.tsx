@@ -31,7 +31,7 @@ import { messageOf } from "./lib/errors";
 import { useSessionRename } from "./lib/session-rename";
 import { clip } from "./lib/text";
 import { FOLDER_SORTS, SORT_LABEL, type FolderSort } from "./lib/worker-folders";
-import { planKey, workflowKey } from "./lib/workflow-panel";
+import { planKey, workflowKey } from "./workflows/workflow-panel";
 import { presentProfileWorkers } from "./profile-visibility";
 import { bannerOf, refusalsOf } from "./refusals";
 import { RetainedClones } from "./retained-clones";

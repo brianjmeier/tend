@@ -11,9 +11,9 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { IconButton, Menu, Press, sessionKey, StateDot, useDismiss, useNow, useSessionAffordances, ageOf, type RegionStage, type SessionAffordances } from "tend/kit"
 
-import { messageOf } from "./errors"
+import { messageOf } from "../lib/errors"
 import { findNode, handoffLineOf, handoffsOf, modelLine, nodeLife, stayLife, staysOf, workflowKey, workflowOfKey, type Names, type NodeOnRecord } from "./workflow-life"
-import type { WorkflowNode, WorkflowRecord } from "./workflow-record"
+import type { WorkflowNode, WorkflowRecord } from "../lib/workflow-record"
 
 /* ————— the panel: one node, on the Worker's desk ————— */
 

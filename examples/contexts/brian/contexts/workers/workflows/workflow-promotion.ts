@@ -8,14 +8,14 @@ import { join } from "node:path";
 
 import type { ActionProps, ActionSection, Tend } from "tend";
 
-import { confirmedAsk, requestIdOf, shortDigest, type Party } from "./asks";
-import { draftOf, readDraft, writeDraft } from "./context-replacement";
-import { boundedProse } from "./durable-file";
-import { messageOf, quietly } from "./errors";
-import { landPromotionInput, promoteInput, type LandPromotionInput, type PromoteInput } from "./workflow-action-inputs";
-import { ownerOf, promotingOwnerOf, requireNode } from "./workflow-callers";
-import type { WorkflowIo } from "./workflow-io";
-import { withNode, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
+import { confirmedAsk, requestIdOf, shortDigest, type Party } from "../lib/asks";
+import { draftOf, readDraft, writeDraft } from "../lib/context-replacement";
+import { boundedProse } from "../lib/durable-file";
+import { messageOf, quietly } from "../lib/errors";
+import { landPromotionInput, promoteInput, type LandPromotionInput, type PromoteInput } from "../lib/workflow-action-inputs";
+import { ownerOf, promotingOwnerOf, requireNode } from "../lib/workflow-callers";
+import type { WorkflowIo } from "../lib/workflow-io";
+import { withNode, type WorkflowNode, type WorkflowRecord } from "../lib/workflow-record";
 
 const CONTEXT_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 

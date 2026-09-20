@@ -8,8 +8,8 @@
 
 import { ageOf, type LifeState } from "tend/kit"
 
-import { handoffSection, isFailure, isRunning, nodeState, shortModel, type NodeState } from "./workflow-plan"
-import type { Handoff, PassedEntry, WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record"
+import { handoffSection, isFailure, isRunning, nodeState, shortModel, type NodeState } from "../lib/workflow-plan"
+import type { Handoff, PassedEntry, WorkflowEdge, WorkflowNode, WorkflowRecord } from "../lib/workflow-record"
 
 const PREFIX = "workflow:"
 

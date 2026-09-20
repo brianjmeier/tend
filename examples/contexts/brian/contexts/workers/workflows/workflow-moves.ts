@@ -8,22 +8,22 @@ import { join } from "node:path";
 
 import type { ActionProps, ActionSection, Tend } from "tend";
 
-import { callerOf } from "./caller";
-import { isString, opt } from "./decode";
-import { messageOf, quietly } from "./errors";
-import { parseModelRoute } from "./model-route";
-import { modelName } from "./worker-diagnostics";
-import type { WorkspaceChoice } from "./worker-delegation";
-import type { RosterEntry, WorkerRole, WorkerWorkspace } from "./worker-roster";
-import { enterInput, type EnterInput } from "./workflow-action-inputs";
-import { agentOf, ownerOf, requireNode, requireRunning } from "./workflow-callers";
-import { producedArtefact } from "./workflow-definition";
-import { filesLine, handoffId, ledgerEntry, type Delivered, type GivenHandoff, type HandoffStore, type StoredHandoff } from "./workflow-handoff";
-import type { WorkflowIo } from "./workflow-io";
-import { closeStay, withEdge, withHandoff } from "./workflow-ledger";
-import { KIT_VERBS } from "./workflow-node";
-import { handoffSection, handoffSentences, isRunning } from "./workflow-plan";
-import { entered, hasPassed, left, nodeOf, standingIn, withNode, type EdgeHandoff, type PassedEntry, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
+import { callerOf } from "../lib/caller";
+import { isString, opt } from "../lib/decode";
+import { messageOf, quietly } from "../lib/errors";
+import { parseModelRoute } from "../lib/model-route";
+import { modelName } from "../lib/worker-diagnostics";
+import type { WorkspaceChoice } from "../lib/worker-delegation";
+import type { RosterEntry, WorkerRole, WorkerWorkspace } from "../lib/worker-roster";
+import { enterInput, type EnterInput } from "../lib/workflow-action-inputs";
+import { agentOf, ownerOf, requireNode, requireRunning } from "../lib/workflow-callers";
+import { producedArtefact } from "../lib/workflow-definition";
+import { filesLine, handoffId, ledgerEntry, type Delivered, type GivenHandoff, type HandoffStore, type StoredHandoff } from "../lib/workflow-handoff";
+import type { WorkflowIo } from "../lib/workflow-io";
+import { closeStay, withEdge, withHandoff } from "../lib/workflow-ledger";
+import { KIT_VERBS } from "../lib/workflow-node";
+import { handoffSection, handoffSentences, isRunning } from "../lib/workflow-plan";
+import { entered, hasPassed, left, nodeOf, standingIn, withNode, type EdgeHandoff, type PassedEntry, type WorkflowNode, type WorkflowRecord } from "../lib/workflow-record";
 
 type Worn = { readonly model?: string; readonly thinkingLevel?: string };
 /** The sessions standing here, as an action or the Worker controller sees them. */
