@@ -3,7 +3,7 @@
 // reaches for node:fs. Types stay in the record module.
 import type { EdgeVia, PassedEntry, WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record";
 
-export const WORKFLOW_NAME = "workflow";
+const WORKFLOW_NAME = "workflow";
 
 /** The record's name, else the one word every workflow answers to. */
 export const workflowName = (record: Pick<WorkflowRecord, "name">): string => (record.name === undefined || record.name.trim().length === 0 ? WORKFLOW_NAME : record.name);

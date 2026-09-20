@@ -77,20 +77,20 @@ export type PlanRoute = {
 
 export type PlanLayout = { readonly width: number; readonly height: number; readonly boxH: number; readonly nodes: readonly PlacedNode[]; readonly routes: readonly PlanRoute[] };
 
-const longestHorizontal = (points: readonly Pt[]): readonly [Pt, Pt] => {
-	let best: readonly [Pt, Pt] = [points[0]!, points[points.length - 1]!];
-	let span = -1;
-	for (let index = 1; index < points.length; index++) {
-		const [a, b] = [points[index - 1]!, points[index]!];
-		if (a[1] === b[1] && Math.abs(b[0] - a[0]) > span) {
-			span = Math.abs(b[0] - a[0]);
-			best = [a, b];
-		}
-	}
-	return best;
+type Segment = readonly [Pt, Pt];
+
+const segmentsOf = (points: readonly Pt[]): readonly Segment[] => points.slice(1).map((point, index): Segment => [points[index]!, point]);
+const isHorizontal = ([a, b]: Segment): boolean => a[1] === b[1];
+const spanOf = ([a, b]: Segment): number => Math.abs(b[0] - a[0]);
+
+/** The longest flat run of a route, the first when two tie; a route with none reads end to end. */
+const longestHorizontal = (points: readonly Pt[]): Segment => {
+	const horizontals = segmentsOf(points).filter(isHorizontal);
+	if (horizontals.length === 0) return [points[0]!, points[points.length - 1]!];
+	return horizontals.reduce((best, segment) => (spanOf(segment) > spanOf(best) ? segment : best));
 };
 
-const midOf = ([a, b]: readonly [Pt, Pt]): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const midOf = ([a, b]: Segment): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
 /** A route that turns back or changes row loops; a spawn between neighbours forks; the rest run straight. */
 const routeShapeOf = (loops: boolean, via: EdgeVia): RouteShape => {
@@ -102,6 +102,28 @@ const routeShapeOf = (loops: boolean, via: EdgeVia): RouteShape => {
 const spineMark = (cx: number, bottom: number, via: EdgeVia): Pt => (via === "spawn" ? [cx, bottom + 10] : [cx, bottom + PHONE.gap / 2]);
 
 const portY = (ports: readonly Port[], name: string | undefined): number => ports.find((port) => port.name === name)?.y ?? BOX.port;
+
+/** An edge's two placed ends, or nothing when the record lacks a node it names. */
+const endsOf = <Placed extends { readonly node: WorkflowNode }>(placed: readonly Placed[], edge: WorkflowEdge): { readonly from: Placed; readonly to: Placed } | null => {
+	const from = placed.find((candidate) => candidate.node.id === edge.from);
+	const to = placed.find((candidate) => candidate.node.id === edge.to);
+	return from === undefined || to === undefined ? null : { from, to };
+};
+
+/** Where a route leaves and lands: just past the source's produce port, just before the target's consume port. */
+type Ports = { readonly sx: number; readonly sy: number; readonly tx: number; readonly ty: number };
+
+/** Back the way it came: down under the source's row, along, up into the target. */
+const backPoints = ({ sx, sy, tx, ty }: Ports, under: number): Pt[] => [[sx, sy], [sx, under], [tx - 20, under], [tx - 20, ty], [tx, ty]];
+
+/** Along one row: straight when the ports align, one jog otherwise. */
+const sameRowPoints = ({ sx, sy, tx, ty }: Ports): Pt[] => {
+	const midx = (sx + tx) / 2;
+	return sy === ty ? [[sx, sy], [tx, ty]] : [[sx, sy], [midx, sy], [midx, ty], [tx, ty]];
+};
+
+/** Down to the next row: out, down through the row gap, along, up into the target. */
+const acrossRowsPoints = ({ sx, sy, tx, ty }: Ports, gapY: number): Pt[] => [[sx, sy], [sx + 12, sy], [sx + 12, gapY], [tx - 20, gapY], [tx - 20, ty], [tx, ty]];
 
 /** The whole drawing: boxes in rows of four, every edge routed port to port. */
 export const planLayout = (record: WorkflowRecord): PlanLayout => {
@@ -124,34 +146,29 @@ export const planLayout = (record: WorkflowRecord): PlanLayout => {
 	const width = BOX.pad * 2 + perRow * BOX.w + (perRow - 1) * BOX.gap;
 	const height = BOX.top + rows * boxH + (rows - 1) * BOX.rowGap + 36;
 	const rowBottom = (placed: PlacedNode): number => placed.y + boxH;
-	const routes: PlanRoute[] = [];
-	for (const edge of record.edges) {
-		const from = nodes.find((placed) => placed.node.id === edge.from);
-		const to = nodes.find((placed) => placed.node.id === edge.to);
-		if (from === undefined || to === undefined) continue;
+	const rowOf = (placed: PlacedNode): number => Math.floor(placed.index / BOX.perRow);
+	const routeOf = (edge: WorkflowEdge, { from, to }: { readonly from: PlacedNode; readonly to: PlacedNode }): PlanRoute => {
 		const via = edgeVia(edge);
 		const name = edge.handoff?.name;
-		const sx = from.x + BOX.w + 6, sy = from.y + portY(from.produces, name);
-		const tx = to.x - 8, ty = to.y + portY(to.consumes, name);
+		const ports: Ports = { sx: from.x + BOX.w + 6, sy: from.y + portY(from.produces, name), tx: to.x - 8, ty: to.y + portY(to.consumes, name) };
 		const back = to.index <= from.index;
-		const sameRow = Math.floor(to.index / BOX.perRow) === Math.floor(from.index / BOX.perRow);
-		let points: Pt[];
-		if (back) {
-			const by = rowBottom(from) + 18;
-			points = [[sx, sy], [sx, by], [tx - 20, by], [tx - 20, ty], [tx, ty]];
-		} else if (sameRow) {
-			const midx = (sx + tx) / 2;
-			points = sy === ty ? [[sx, sy], [tx, ty]] : [[sx, sy], [midx, sy], [midx, ty], [tx, ty]];
-		} else {
-			const gapY = rowBottom(from) + BOX.rowGap / 2;
-			points = [[sx, sy], [sx + 12, sy], [sx + 12, gapY], [tx - 20, gapY], [tx - 20, ty], [tx, ty]];
-		}
+		const sameRow = rowOf(to) === rowOf(from);
+		const pointsOf = (): Pt[] => {
+			if (back) return backPoints(ports, rowBottom(from) + 18);
+			if (sameRow) return sameRowPoints(ports);
+			return acrossRowsPoints(ports, rowBottom(from) + BOX.rowGap / 2);
+		};
+		const points = pointsOf();
 		const shape = routeShapeOf(back || !sameRow, via);
 		const along = midOf(longestHorizontal(points));
-		const mark: Pt = via === "spawn" && shape !== "loop" ? [sx + 8, sy] : along;
-		const label = shape === "loop" ? { x: along[0], y: along[1], inline: true } : { x: (sx + tx) / 2, y: sy, inline: false };
-		routes.push({ edge, via, shape, from, to, points, mark, label });
-	}
+		const mark: Pt = via === "spawn" && shape !== "loop" ? [ports.sx + 8, ports.sy] : along;
+		const label = shape === "loop" ? { x: along[0], y: along[1], inline: true } : { x: (ports.sx + ports.tx) / 2, y: ports.sy, inline: false };
+		return { edge, via, shape, from, to, points, mark, label };
+	};
+	const routes = record.edges.flatMap((edge) => {
+		const ends = endsOf(nodes, edge);
+		return ends === null ? [] : [routeOf(edge, ends)];
+	});
 	return { width, height, boxH, nodes, routes };
 };
 
@@ -176,12 +193,8 @@ export const stackLayout = (record: WorkflowRecord, width: number): StackLayout 
 	}));
 	const cx = PHONE.x + w - 46;
 	const rx = PHONE.x + w + 12;
-	const routes: StackRoute[] = [];
 	const leaving = new Map<string, number>();
-	for (const edge of record.edges) {
-		const from = nodes.find((placed) => placed.node.id === edge.from);
-		const to = nodes.find((placed) => placed.node.id === edge.to);
-		if (from === undefined || to === undefined) continue;
+	const routeOf = (edge: WorkflowEdge, { from, to }: { readonly from: StackedNode; readonly to: StackedNode }): StackRoute => {
 		const via = edgeVia(edge);
 		const bottom = from.y + PHONE.h;
 		const adjacent = to.index === from.index + 1;
@@ -191,8 +204,12 @@ export const stackLayout = (record: WorkflowRecord, width: number): StackLayout 
 		const mark: Pt = adjacent ? spineMark(cx, bottom, via) : [rx, (bottom + 18 + to.y + 36) / 2];
 		const stacked = leaving.get(from.node.id) ?? 0;
 		leaving.set(from.node.id, stacked + 1);
-		routes.push({ edge, via, shape: adjacent ? "spine" : "margin", from, to, points, mark, label: { x: PHONE.x + 10, y: bottom + 12 + stacked * 16, inline: false } });
-	}
+		return { edge, via, shape: adjacent ? "spine" : "margin", from, to, points, mark, label: { x: PHONE.x + 10, y: bottom + 12 + stacked * 16, inline: false } };
+	};
+	const routes = record.edges.flatMap((edge) => {
+		const ends = endsOf(nodes, edge);
+		return ends === null ? [] : [routeOf(edge, ends)];
+	});
 	const last = nodes[nodes.length - 1];
 	return { width: w + PHONE.margin, height: last === undefined ? PHONE.top + 36 : last.y + PHONE.h + 36, nodes, routes };
 };
@@ -203,15 +220,13 @@ export const stackLayout = (record: WorkflowRecord, width: number): StackLayout 
 export const arrowHead = (route: readonly Pt[]): string => {
 	const tip = route[route.length - 1];
 	if (tip === undefined) return "";
-	for (let index = route.length - 2; index >= 0; index--) {
-		const before = route[index]!;
-		const length = Math.hypot(tip[0] - before[0], tip[1] - before[1]);
-		if (length < 1e-6) continue;
-		const dx = (tip[0] - before[0]) / length, dy = (tip[1] - before[1]) / length;
-		const p = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
-		return `M${p(tip[0] - dx * 9 - dy * 4, tip[1] - dy * 9 + dx * 4)} L${p(tip[0], tip[1])} L${p(tip[0] - dx * 9 + dy * 4, tip[1] - dy * 9 - dx * 4)}`;
-	}
-	return "";
+	const lengthTo = (point: Pt): number => Math.hypot(tip[0] - point[0], tip[1] - point[1]);
+	const before = route.slice(0, -1).reverse().find((point) => lengthTo(point) >= 1e-6);
+	if (before === undefined) return "";
+	const length = lengthTo(before);
+	const dx = (tip[0] - before[0]) / length, dy = (tip[1] - before[1]) / length;
+	const p = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+	return `M${p(tip[0] - dx * 9 - dy * 4, tip[1] - dy * 9 + dx * 4)} L${p(tip[0], tip[1])} L${p(tip[0] - dx * 9 + dy * 4, tip[1] - dy * 9 - dx * 4)}`;
 };
 
 /** An orthogonal polyline with soft corners (radius 6). */

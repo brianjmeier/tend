@@ -99,7 +99,7 @@ export const LEFT = "left";
 export const HANDED = "handed";
 
 /** The tree's `lib/workflow-node.ts`. */
-export const WORKFLOW_NODE_KIT_SOURCE = `import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+const WORKFLOW_NODE_KIT_SOURCE = `import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { defineContext, type ActionProps, type ActionSection, type MachineDeclaration, type Tend } from "tend";
 
@@ -422,7 +422,7 @@ export const defineNode = (node: NodeFile, machine: MachineDeclaration, actions:
 `;
 
 /** The tree's `tend.context.ts`. */
-export const nodeEntrySource = (options: { readonly actions: boolean }): string =>
+const nodeEntrySource = (options: { readonly actions: boolean }): string =>
 	[
 		'import { defineNode } from "./lib/workflow-node";',
 		'import { nodeMachine } from "./lib/node-machine";',
@@ -434,7 +434,7 @@ export const nodeEntrySource = (options: { readonly actions: boolean }): string 
 	].join("\n");
 
 /** The tree's default `tend.view.tsx`, read once promoted. */
-export const NODE_VIEW_SOURCE = `import { EmptyState, type RegionProps } from "tend/kit";
+const NODE_VIEW_SOURCE = `import { EmptyState, type RegionProps } from "tend/kit";
 
 export default function NodeView({ sessions }: RegionProps) {
 	if (sessions.length === 0) return <EmptyState icon="shapes">No session here</EmptyState>;

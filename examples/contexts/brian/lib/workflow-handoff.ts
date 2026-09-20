@@ -14,12 +14,12 @@ import { loadDurableFileSync, saveDurableFileSync } from "./durable-file";
 import type { Artefact, ArtefactKind, Handoff, HandoffHow, HandoffInject } from "./workflow-record";
 
 export const HANDOFF_TEXT_CHARS = 8000;
-export const HANDOFF_FILES = 32;
-export const HANDOFF_BYTES = 1024 * 1024;
-export const HANDOFFS_PER_EDGE = 8;
-export const HANDOFF_FILE = "handoff.json";
-export const HANDOFF_BODY = "body.txt";
-export const HANDOFF_FILES_DIRECTORY = "files";
+const HANDOFF_FILES = 32;
+const HANDOFF_BYTES = 1024 * 1024;
+const HANDOFFS_PER_EDGE = 8;
+const HANDOFF_FILE = "handoff.json";
+const HANDOFF_BODY = "body.txt";
+const HANDOFF_FILES_DIRECTORY = "files";
 
 /** What a carrying verb is given. */
 export type GivenHandoff = { readonly name: string; readonly text?: string; readonly paths?: readonly string[] };
@@ -58,32 +58,42 @@ const decodeStored = (path: string, value: unknown): StoredHandoff => {
 	return value as unknown as StoredHandoff;
 };
 
-/** The given handoff checked against the artefact: the body to store, or the files to copy. */
-export const checkGiven = (given: GivenHandoff, artefact: Artefact): { readonly body?: string; readonly files?: readonly string[] } => {
+type Checked = { readonly body?: string; readonly files?: readonly string[] };
+
+/** A text artefact: the trimmed text, bounded; paths are refused. */
+const checkedText = (given: GivenHandoff, artefact: Artefact): Checked => {
 	const text = given.text?.trim();
+	if (text === undefined || text === "") throw new Error(`handoff "${artefact.name}" is a text: pass text.`);
+	if ((given.paths ?? []).length > 0) throw new Error(`handoff "${artefact.name}" is a text, not files: drop paths.`);
+	if (text.length > HANDOFF_TEXT_CHARS) throw new Error(`handoff "${artefact.name}" is ${text.length} characters; a text hands over at most ${HANDOFF_TEXT_CHARS}. Write the rest to a file and hand that over as files.`);
+	return { body: text };
+};
+
+/** One existing regular file at an absolute path, its size. */
+const bytesOfFile = (path: string): number => {
+	if (!path.startsWith("/")) throw new Error(`handoff path "${path}" is not absolute.`);
+	if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`handoff path "${path}" is not a file.`);
+	return statSync(path).size;
+};
+
+/** A file or files artefact: absolute paths to regular files, one for a file, distinct by name, bounded in count and bytes. */
+const checkedFiles = (given: GivenHandoff, artefact: Artefact): Checked => {
 	const paths = given.paths ?? [];
-	if (artefact.kind === "text") {
-		if (text === undefined || text === "") throw new Error(`handoff "${artefact.name}" is a text: pass text.`);
-		if (paths.length > 0) throw new Error(`handoff "${artefact.name}" is a text, not files: drop paths.`);
-		if (text.length > HANDOFF_TEXT_CHARS) throw new Error(`handoff "${artefact.name}" is ${text.length} characters; a text hands over at most ${HANDOFF_TEXT_CHARS}. Write the rest to a file and hand that over as files.`);
-		return { body: text };
-	}
 	if (paths.length === 0) throw new Error(`handoff "${artefact.name}" is ${artefact.kind === "file" ? "a file" : "files"}: pass paths.`);
 	if (artefact.kind === "file" && paths.length !== 1) throw new Error(`handoff "${artefact.name}" is one file; ${paths.length} paths were given.`);
 	if (paths.length > HANDOFF_FILES) throw new Error(`handoff "${artefact.name}" names ${paths.length} paths; at most ${HANDOFF_FILES} flow.`);
-	const names = new Set<string>();
-	let bytes = 0;
-	for (const path of paths) {
-		if (!path.startsWith("/")) throw new Error(`handoff path "${path}" is not absolute.`);
-		if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`handoff path "${path}" is not a file.`);
+	const bytes = paths.reduce((total, path, index) => {
+		const size = bytesOfFile(path);
 		const name = basename(path);
-		if (names.has(name)) throw new Error(`two handoff files are named "${name}"; hand them over under distinct names.`);
-		names.add(name);
-		bytes += statSync(path).size;
-	}
+		if (paths.slice(0, index).some((earlier) => basename(earlier) === name)) throw new Error(`two handoff files are named "${name}"; hand them over under distinct names.`);
+		return total + size;
+	}, 0);
 	if (bytes > HANDOFF_BYTES) throw new Error(`handoff "${artefact.name}" is ${bytes} bytes; at most ${HANDOFF_BYTES} flow. Hand over a path instead.`);
 	return { files: paths };
 };
+
+/** The given handoff checked against the artefact: the body to store, or the files to copy. */
+export const checkGiven = (given: GivenHandoff, artefact: Artefact): Checked => (artefact.kind === "text" ? checkedText(given, artefact) : checkedFiles(given, artefact));
 
 /** A files handoff's line in its section: the names, and where they stand. */
 export const filesLine = (names: readonly string[], where: string): string => `Files: ${names.join(", ")}, written at ${where}`;

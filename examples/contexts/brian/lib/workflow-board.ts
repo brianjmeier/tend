@@ -35,7 +35,7 @@ const COLOUR_OF: Record<NodeState, BoardColor> = { working: "accent", failed: "b
 export const nodeColour = (node: WorkflowNode): BoardColor => COLOUR_OF[nodeState(node)];
 
 /** Rule 4: null when the arrow is left alone. */
-export const edgeColour = (edge: WorkflowEdge): BoardColor | null => {
+const edgeColour = (edge: WorkflowEdge): BoardColor | null => {
 	if (edge.drawn === "workers") return "amber";
 	if (edge.taken.length > 0) return "green";
 	return null;
@@ -58,7 +58,7 @@ const colourOf = (shape: BoardShape): BoardColor => shape.color ?? "ink";
 
 const nodeOps = (node: WorkflowNode, shape: BoardShape): BoardOp[] => {
 	const colour = nodeColour(node);
-	const occupant = node.occupants[node.occupants.length - 1];
+	const occupant = node.occupants.at(-1);
 	return [
 		...(colourOf(shape) === colour ? [] : [{ op: "set" as const, id: node.shape, fields: { color: colour } }]),
 		...(occupant === undefined && shape.link !== undefined ? [{ op: "unlink" as const, id: node.shape }] : []),
@@ -92,13 +92,13 @@ export const captionShapeId = (record: Pick<WorkflowRecord, "owner">): string =>
 export const ownerShapeId = (record: Pick<WorkflowRecord, "owner">): string => `wf-${sessionHash(record.owner)}-owner`;
 
 /** The room the frame leaves around the node boxes, and where the owner card stands. */
-export const FRAME_PAD = 28;
-export const OWNER_CARD = { w: 168, h: 56, gap: 24 } as const;
+const FRAME_PAD = 28;
+const OWNER_CARD = { w: 168, h: 56, gap: 24 } as const;
 
 const isBox = (shape: BoardShape): shape is BoardShape & Box => "w" in shape && "h" in shape && "x" in shape && "y" in shape;
 
 /** The node boxes' union plus padding; null when no node box is on the board. */
-export const frameBounds = (record: WorkflowRecord, board: Board): Box | null => {
+const frameBounds = (record: WorkflowRecord, board: Board): Box | null => {
 	const boxes = record.nodes.flatMap((node) => {
 		const shape = board.shapes.find((candidate) => candidate.id === node.shape);
 		return shape !== undefined && isBox(shape) ? [shape] : [];
@@ -111,17 +111,17 @@ export const frameBounds = (record: WorkflowRecord, board: Board): Box | null =>
 	return { x: left, y: top, w: right - left, h: bottom - top };
 };
 
-export const frameShape = (record: WorkflowRecord, bounds: Box): BoardShape => ({ id: frameShapeId(record), kind: "rect", ...bounds, color: "muted" });
+const frameShape = (record: WorkflowRecord, bounds: Box): BoardShape => ({ id: frameShapeId(record), kind: "rect", ...bounds, color: "muted" });
 
 /** Where the caption stands inside the frame. */
-export const CAPTION_INSET = { x: 12, y: 6 } as const;
-export const captionAt = (frame: Box): { readonly x: number; readonly y: number } => ({ x: frame.x + CAPTION_INSET.x, y: frame.y + CAPTION_INSET.y });
-export const captionShape = (record: WorkflowRecord, frame: Box): BoardShape => ({ id: captionShapeId(record), kind: "text", ...captionAt(frame), text: workflowName(record), color: "muted", size: "s" });
+const CAPTION_INSET = { x: 12, y: 6 } as const;
+const captionAt = (frame: Box): { readonly x: number; readonly y: number } => ({ x: frame.x + CAPTION_INSET.x, y: frame.y + CAPTION_INSET.y });
+const captionShape = (record: WorkflowRecord, frame: Box): BoardShape => ({ id: captionShapeId(record), kind: "text", ...captionAt(frame), text: workflowName(record), color: "muted", size: "s" });
 
 /** The owner card's place: beside the frame, under its left edge — where a desk's board still shows it. */
-export const ownerBox = (frame: Box): Box => ({ x: frame.x, y: frame.y + frame.h + OWNER_CARD.gap, w: OWNER_CARD.w, h: OWNER_CARD.h });
+const ownerBox = (frame: Box): Box => ({ x: frame.x, y: frame.y + frame.h + OWNER_CARD.gap, w: OWNER_CARD.w, h: OWNER_CARD.h });
 
-export const ownerShape = (record: WorkflowRecord, frame: Box): BoardShape => ({ id: ownerShapeId(record), kind: "rect", ...ownerBox(frame), text: "owner", color: "muted" });
+const ownerShape = (record: WorkflowRecord, frame: Box): BoardShape => ({ id: ownerShapeId(record), kind: "rect", ...ownerBox(frame), text: "owner", color: "muted" });
 
 const sameBox = (a: Box, b: Box): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
@@ -208,7 +208,7 @@ export const ownShapesAfter = (record: WorkflowRecord, board: Board, ops: readon
 };
 
 /** Rule 5's other half: a shape that stops being a node loses only what Workers gave it. */
-export const releaseOps = (shapes: readonly string[], board: Board): BoardOp[] =>
+const releaseOps = (shapes: readonly string[], board: Board): BoardOp[] =>
 	shapes.flatMap((id): BoardOp[] => {
 		const shape = board.shapes.find((candidate) => candidate.id === id);
 		if (shape === undefined) return [];

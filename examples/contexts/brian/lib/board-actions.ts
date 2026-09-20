@@ -1,5 +1,5 @@
 import type { ActionProps, BoardReadBoard, InferActionInput, Tend } from "tend";
-import { relativePlacement } from "./board-authoring/relative-placement";
+import { relativePlacement, type RelativePlacementInput } from "./board-authoring/relative-placement";
 import { mermaidFlowchart } from "./board-authoring/mermaid-flowchart";
 
 const destination = {
@@ -48,7 +48,7 @@ async function readDestination(tend: Pick<Tend, "board">, input: { session?: str
 	return { target, board };
 }
 
-type OriginInput = { x?: number; y?: number; anchor?: string; relation?: string; gap?: number; alignment?: string };
+type OriginInput = { x?: number; y?: number; anchor?: string; relation?: RelativePlacementInput["relation"]; gap?: number; alignment?: RelativePlacementInput["alignment"] };
 
 /** Absolute coordinates, or the anchor's geometry and the diagram's own size. Exactly one, complete. */
 function originOf(
@@ -71,9 +71,9 @@ function originOf(
 	const measured = measure();
 	const placed = relativePlacement(board, {
 		anchor: input.anchor!,
-		relation: input.relation as "below" | "rightOf",
+		relation: input.relation!,
 		gap: input.gap!,
-		alignment: (input.alignment ?? "start") as "start" | "center" | "end",
+		alignment: input.alignment ?? "start",
 		size: { w: measured.w, h: measured.h },
 	});
 	return { x: placed.x - measured.x, y: placed.y - measured.y };

@@ -10,7 +10,8 @@ import { join } from "node:path";
 import type { ContextLoadManifest } from "tend";
 
 import { isRecord, opt } from "./decode";
-import { loadDurableFile, saveDurableFile } from "./durable-file";
+import { loadDurableFile, saveDurableFile, type DurableFileLoad } from "./durable-file";
+import { quietly } from "./errors";
 import { stateRoot } from "./private-state";
 
 export type Traversal = "went" | "spawned";
@@ -131,18 +132,19 @@ export const sessionHash = (owner: string): string => createHash("sha256").updat
 /** `wf-<sessionHash>-<node>`: unique across Workers, the same node id in two workflows never collides. */
 export const nodeContextId = (owner: string, node: string): string => `wf-${sessionHash(owner)}-${node}`;
 
-export const workflowsRoot = (environment: Readonly<Record<string, string | undefined>> = process.env): string => stateRoot(environment, "workflows");
+const workflowsRoot = (environment: Readonly<Record<string, string | undefined>> = process.env): string => stateRoot(environment, "workflows");
 /** Where an owner's handoff bodies are kept: `workflows/<owner>/handoffs/<id>/` — beside the node trees (`workflows/<owner>/<node>`, no dot-names on the way down), so Brian can open what flowed after the sessions are gone. */
 const HANDOFFS_DIRECTORY = "handoffs";
 
-const decodeFile = (path: string) => ({
-	decode: (value: unknown): File | null => {
-		if (!isRecord(value) || value.version !== VERSION || !isRecord(value.workflow)) throw new Error(`${path} does not read as a workflow record.`);
-		return { version: VERSION, workflow: value.workflow as unknown as WorkflowRecord };
-	},
-});
+const decodeRecord = (path: string) => (value: unknown): File => {
+	if (!isRecord(value) || value.version !== VERSION || !isRecord(value.workflow)) throw new Error(`${path} does not read as a workflow record.`);
+	return { version: VERSION, workflow: value.workflow as unknown as WorkflowRecord };
+};
 
-export const isStanding = (entry: PassedEntry): boolean => entry.leftAt === undefined;
+/** The record a file holds, null when the file is not there; an unreadable one is a refusal. */
+const loadRecord = (path: string): Promise<DurableFileLoad<File | null>> => loadDurableFile<File | null>(path, { decode: decodeRecord(path), missing: () => null });
+
+const isStanding = (entry: PassedEntry): boolean => entry.leftAt === undefined;
 
 export const nodeOf = (record: WorkflowRecord, id: string): WorkflowNode | null => record.nodes.find((node) => node.id === id) ?? null;
 
@@ -193,7 +195,7 @@ export const workflowRecords = (options: { root?: string; now?: () => string } =
 	const path = (owner: string): string => join(root, `${ownerKey(owner)}.json`);
 	const trees = (owner: string): string => join(root, ownerKey(owner));
 	const read = async (owner: string): Promise<WorkflowRecord | null> => {
-		const loaded = await loadDurableFile<File | null>(path(owner), { ...decodeFile(path(owner)), missing: () => null });
+		const loaded = await loadRecord(path(owner));
 		if (!loaded.ok) throw loaded.cause;
 		return loaded.value?.workflow ?? null;
 	};
@@ -223,24 +225,14 @@ export const workflowRecords = (options: { root?: string; now?: () => string } =
 		},
 		/** Every record under the root, owner order. */
 		all: async (): Promise<WorkflowRecord[]> => {
-			let names: string[];
-			try {
-				names = await readdir(root);
-			} catch {
-				return [];
-			}
-			const records: WorkflowRecord[] = [];
-			for (const name of names.filter((candidate) => candidate.endsWith(".json")).sort()) {
-				const loaded = await loadDurableFile<File | null>(join(root, name), { ...decodeFile(join(root, name)), missing: () => null });
-				if (loaded.ok && loaded.value !== null) records.push(loaded.value.workflow);
-			}
-			return records;
+			const names = await quietly(readdir(root));
+			if (names === undefined) return [];
+			const loaded = await Promise.all(names.filter((candidate) => candidate.endsWith(".json")).sort().map((name) => loadRecord(join(root, name))));
+			return loaded.flatMap((each) => (each.ok && each.value !== null ? [each.value.workflow] : []));
 		},
 		/** The record and every tree under it, gone; nothing to remove is fine. */
 		remove: async (owner: string): Promise<void> => {
-			await rm(path(owner), { force: true });
-			await rm(`${path(owner)}.bak`, { force: true });
-			await rm(trees(owner), { recursive: true, force: true });
+			await Promise.all([rm(path(owner), { force: true }), rm(`${path(owner)}.bak`, { force: true }), rm(trees(owner), { recursive: true, force: true })]);
 		},
 	};
 };
