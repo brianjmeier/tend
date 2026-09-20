@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import type { Ask } from "./lib/asks";
 import type { DeskBackend, DeskRoot } from "./lib/desk-backend";
 import type { DeskFiles, DeskReveal } from "./lib/desk-types";
-import type { MonitorFacts } from "./lib/monitor-facts";
+import type { MonitorFacts } from "./monitors/monitor-facts";
 import type { WorkerSummary, WorkersProjection } from "./lib/worker-delegation";
 import type { FolderRecord } from "./lib/worker-folders";
 import type { RosterEntry } from "./lib/worker-roster";

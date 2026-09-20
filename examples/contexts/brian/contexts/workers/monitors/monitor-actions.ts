@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import type { Caller } from "./caller";
-import { omit, opt } from "./decode";
+import type { Caller } from "../lib/caller";
+import { omit, opt } from "../lib/decode";
 import { isLive, workspaceCwdOf, type MonitorRunner, type MonitorTend } from "./monitor-runner";
-import { compileMonitor, type MonitorChecker, type MonitorReport } from "./monitor-runtime";
+import { compileMonitor, type MonitorChecker, type MonitorReport } from "../lib/monitor-runtime";
 import {
 	isMonitorNotify,
 	lastOf,
@@ -14,8 +14,8 @@ import {
 	type MonitorNotify,
 	type MonitorRecord,
 	type MonitorStore,
-} from "./worker-monitors";
-import type { RosterEntry, WorkerRoster } from "./worker-roster";
+} from "../lib/worker-monitors";
+import type { RosterEntry, WorkerRoster } from "../lib/worker-roster";
 
 /**
  * The four monitor actions' decisions (docs/worker-monitors.md), apart from

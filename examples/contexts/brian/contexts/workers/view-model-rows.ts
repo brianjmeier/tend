@@ -1,5 +1,5 @@
 import type { WorkerState, WorkerSummary } from "./controller";
-import { monitorsChip, type MonitorFacts, type MonitorsChip } from "./lib/monitor-facts";
+import { monitorsChip, type MonitorFacts, type MonitorsChip } from "./monitors/monitor-facts";
 import {
 	folderSort,
 	slotsIn,

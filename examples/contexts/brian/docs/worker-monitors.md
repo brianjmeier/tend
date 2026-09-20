@@ -51,7 +51,7 @@ monitors per Worker (enabled or not); `timeoutSeconds` 1–60, default 20;
 
 ## Lifecycle
 
-`addMonitor` (lib/monitor-actions.ts): the caller must be an agent with a
+`addMonitor` (contexts/workers/monitors/monitor-actions.ts): the caller must be an agent with a
 live roster entry; bounds are checked; the source is transpiled
 (`Bun.Transpiler`, loader ts) and built (lib/monitor-runtime.ts); then it is
 dry-run once with the real api under the timeout. A parse error, a throw, a
@@ -60,7 +60,7 @@ nothing. On success the record lands in `monitors.json` in the roster root
 (lib/worker-monitors.ts, the roster's private-list discipline) with that run
 as `last`, and the action answers `{ monitorId, name, first }`.
 
-Each tick (lib/monitor-runner.ts, called under `quietly` from the loop after
+Each tick (contexts/workers/monitors/monitor-runner.ts, called under `quietly` from the loop after
 reconcile): read the roster and the store; delete monitors whose slot is
 archived, departed or gone; refresh `sessionId` from the slot's entry; run
 every enabled, unpaused monitor concurrently (`Promise.allSettled`), each
@@ -87,7 +87,7 @@ tick.
 
 ## UI
 
-The draw carries `monitors[sessionId]: MonitorFact[]` (lib/monitor-facts.ts,
+The draw carries `monitors[sessionId]: MonitorFact[]` (contexts/workers/monitors/monitor-facts.ts,
 node-free) beside `files` and `reveal`; `topRowsOf` folds them into one chip
 on the row after the cue (`monitorsChip`): `3 monitors` while none needs a
 look, `1 of 3 alert` once one does, every monitor `name · status` in the

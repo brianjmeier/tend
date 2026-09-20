@@ -4,7 +4,7 @@
  * view-model reads it without pulling the store's file system in.
  */
 
-import { countWord } from "./text";
+import { countWord } from "../lib/text";
 
 export type MonitorFactStatus = "ok" | "alert" | "error" | "paused" | "disabled" | "pending";
 

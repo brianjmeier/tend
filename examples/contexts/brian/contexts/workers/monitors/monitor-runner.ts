@@ -1,7 +1,7 @@
-import { opt } from "./decode";
-import { messageOf, quietly } from "./errors";
-import { groupBy } from "./group-by";
-import type { ManagedCommandHost, ManagedCommandRunner } from "./managed-command";
+import { opt } from "../lib/decode";
+import { messageOf, quietly } from "../lib/errors";
+import { groupBy } from "../lib/group-by";
+import type { ManagedCommandHost, ManagedCommandRunner } from "../lib/managed-command";
 import type { MonitorFact, MonitorFacts } from "./monitor-facts";
 import {
 	compileMonitor,
@@ -11,7 +11,7 @@ import {
 	type MonitorPrevious,
 	type MonitorReport,
 	type MonitorRun,
-} from "./monitor-runtime";
+} from "../lib/monitor-runtime";
 import {
 	lastOf,
 	MONITOR_PAUSE_AFTER,
@@ -19,8 +19,8 @@ import {
 	type MonitorLast,
 	type MonitorRecord,
 	type MonitorStore,
-} from "./worker-monitors";
-import { isRetired, type RosterEntry, type WorkerRoster } from "./worker-roster";
+} from "../lib/worker-monitors";
+import { isRetired, type RosterEntry, type WorkerRoster } from "../lib/worker-roster";
 
 /**
  * The Workers loop's monitor pass (docs/worker-monitors.md): every tick, run
