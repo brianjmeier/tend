@@ -41,8 +41,8 @@ describe("public conversation presentation", () => {
   test("the default phone footer retains model and thinking callbacks", () => {
     let model = 0, thinking = 0
     const view = render(<DefaultConversationFooter {...footer} phone onModel={() => model++} onLevel={() => thinking++} />)
-    fireEvent.click(view.getByTitle("Model"))
-    fireEvent.click(view.getByTitle("Thinking"))
+    fireEvent.click(view.getByRole("button", { name: "Model name" }))
+    fireEvent.click(view.getByRole("button", { name: "high" }))
     expect([model, thinking]).toEqual([1, 1])
     expect(view.getByText("12k · $0.03")).toBeDefined()
   })

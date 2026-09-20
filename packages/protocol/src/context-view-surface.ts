@@ -242,6 +242,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "TOOLS",
     "Suggestion",
     "Toast",
+    "Tip",
     "ToolGlyph",
     "ToolStrip",
     "Trace",

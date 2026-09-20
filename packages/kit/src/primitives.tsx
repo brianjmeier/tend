@@ -12,6 +12,7 @@ import { useRef, type MouseEvent, type ReactNode, type Ref } from "react"
 import { cx } from "./cx"
 import { HeldBox, Loader, useWait } from "./loader"
 import { Icon, type IconName } from "./icons"
+import { Tip } from "./tip"
 
 export const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-0"
@@ -252,7 +253,8 @@ export function Press({
   const everBusy = useRef(busy)
   if (busy) everBusy.current = true
   const slot = everBusy.current ? <BusySlot busy={busy} icon={icon} /> : icon === undefined ? null : <Icon name={icon} size={14} />
-  return (
+  const tipText = disabled === true ? undefined : title
+  const button = (
     <button
       ref={ref}
       type="button"
@@ -269,12 +271,13 @@ export function Press({
       )}
       onClick={onClick}
       disabled={disabled}
-      title={title}
+      title={tipText === undefined ? title : undefined}
     >
       {slot}
       {children}
     </button>
   )
+  return tipText === undefined ? button : <Tip text={tipText}>{button}</Tip>
 }
 
 /**
@@ -391,13 +394,15 @@ export function IconButton({
   readonly describedBy?: string
   readonly className?: string
 }) {
-  return (
+  const fallbackTitle = title === undefined ? label : title
+  const tipText = disabled === true ? reason : title
+  const button = (
     <button
       type="button"
       aria-label={label}
       aria-describedby={describedBy}
       aria-busy={busy || undefined}
-      title={disabled && reason !== undefined ? reason : (title ?? label)}
+      title={tipText === undefined ? fallbackTitle : undefined}
       aria-pressed={active}
       /* An active ⋯ is the trigger of the popover that stands open. A
          second pointer-down belongs to that popover so its click can toggle
@@ -418,6 +423,7 @@ export function IconButton({
       {busy ? <Loader size="sm" quiet label={label} /> : <Icon name={name} size={size} />}
     </button>
   )
+  return tipText === undefined ? button : <Tip text={tipText}>{button}</Tip>
 }
 
 /** CI pass/fail as a drawn 11px icon (never a font glyph). */

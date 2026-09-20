@@ -56,6 +56,7 @@ export {
   type LifeState,
   type PressKind,
 } from "./primitives"
+export { Tip } from "./tip"
 export {
   EmptyState,
   InboxRow,
