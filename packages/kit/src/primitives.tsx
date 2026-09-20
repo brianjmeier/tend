@@ -200,6 +200,20 @@ const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
   accent: "bg-accent text-accent-foreground border-transparent",
 }
 
+export const pressClass = (
+  kind: PressKind,
+  size: "md" | "sm" | "touch" | "comfortable",
+  className?: string,
+): string =>
+  cx(
+    "inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium",
+    PRESS_SIZE[size],
+    PRESS_LOOK[kind],
+    DISABLED,
+    FOCUS_RING,
+    className,
+  )
+
 /** A busy press's icon slot: the S leaf by the wait's phase (LoaderMotion's
  *  in-context card, Loaders rows 09/12/26/30 — a 20px box inside the 28px
  *  press), the icon otherwise. The S box is 6px wider than the icon's 14px
@@ -266,14 +280,7 @@ export function Press({
       aria-label={label}
       aria-describedby={describedBy}
       aria-busy={busy || undefined}
-      className={cx(
-        "inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium",
-        PRESS_SIZE[size],
-        PRESS_LOOK[kind],
-        DISABLED,
-        FOCUS_RING,
-        className,
-      )}
+      className={pressClass(kind, size, className)}
       onClick={onClick}
       disabled={disabled}
       title={tipText === undefined ? title : undefined}
@@ -362,6 +369,20 @@ const ICON_BUTTON_TONE: Readonly<Record<"muted" | "faint" | "danger", string>> =
   danger: "text-red",
 }
 
+export const iconButtonClass = (
+  tone: "muted" | "faint" | "danger",
+  active: boolean,
+  className?: string,
+): string =>
+  cx(
+    "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0",
+    ICON_BUTTON_TONE[tone],
+    active ? "bg-selected" : "bg-transparent enabled:hover:bg-hover",
+    DISABLED,
+    FOCUS_RING,
+    className,
+  )
+
 export function IconButton({
   name,
   label,
@@ -413,14 +434,7 @@ export function IconButton({
          second pointer-down belongs to that popover so its click can toggle
          it closed instead of outside-dismiss closing and reopening it. */
       data-menu-trigger={name === "dots" && active === true ? "" : undefined}
-      className={cx(
-        "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0",
-        ICON_BUTTON_TONE[tone],
-        active ? "bg-selected" : "bg-transparent enabled:hover:bg-hover",
-        DISABLED,
-        FOCUS_RING,
-        className,
-      )}
+      className={iconButtonClass(tone, active === true, className)}
       style={{ width: box, height: box }}
       onClick={onClick}
       disabled={disabled}

@@ -203,6 +203,8 @@ export const STATION_VIEW_MODULES: Readonly<
     "LOADER_SIZES",
     "MailTurn",
     "Menu",
+    "ContextMenu",
+    "MenuButton",
     "NavArrows",
     "OptionCard",
     "Palette",

@@ -7,11 +7,12 @@
  */
 
 import "../../renderer/test-support/test-dom"
+import { openMenu, setScreenWidth } from "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, jest, test } from "bun:test"
-import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { Suggestion } from "./index"
+import { ContextMenu, MenuButton, Suggestion, menuGroups, type MenuEntry } from "./index"
 import { SUGGESTION_LEAVE_MS } from "./overlays"
 
 const realMatchMedia = window.matchMedia
@@ -20,7 +21,10 @@ afterEach(() => {
   cleanup()
   jest.useRealTimers()
   window.matchMedia = realMatchMedia
+  setScreenWidth(1440)
 })
+
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
 const suggestionOf = (onPress: () => void, onDismiss: () => void) =>
   render(
@@ -115,5 +119,247 @@ describe("a suggestion", () => {
     expect(view.getByRole("status").getAttribute("data-phase")).toBe("standing")
     fireEvent.click(view.getByRole("button", { name: "Dismiss" }))
     expect(dismissed).toBe(1)
+  })
+})
+
+const openFrom = async (trigger: HTMLElement): Promise<void> => {
+  await act(async () => {
+    openMenu(trigger)
+    await frame()
+  })
+}
+
+describe("a menu button", () => {
+  test("opens from the ⋯, states the popup's name, and reads its rows around a rule", async () => {
+    const seen: boolean[] = []
+    const items = menuGroups([{ label: "Mute" }], [{ label: "Open on GitHub" }])
+    const view = render(
+      <MenuButton items={items} label="More on #3473" menuLabel="Pull request actions" onOpenChange={(next: boolean) => { seen.push(next) }} />,
+    )
+    const trigger = view.getByRole("button", { name: "More on #3473" })
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
+    await openFrom(trigger)
+    expect(trigger.getAttribute("aria-expanded")).toBe("true")
+    expect(trigger.className).toContain("bg-selected")
+    const menu = view.getByRole("menu", { name: "Pull request actions" })
+    const rows = within(menu).getAllByRole("menuitem")
+    expect(rows.map((row) => row.querySelector("span")?.textContent)).toEqual(["Mute", "Open on GitHub"])
+    const separators = within(menu).getAllByRole("separator")
+    expect(separators).toHaveLength(1)
+    expect(rows as HTMLElement[]).not.toContain(separators[0])
+    expect(seen).toContain(true)
+  })
+
+  test("walks the rows with the arrows, runs the row Enter lands on, and hands focus back", async () => {
+    let ran = 0
+    const items: MenuEntry[] = [{ label: "Mute" }, { label: "Open on GitHub", onSelect: () => { ran += 1 } }]
+    const view = render(<MenuButton items={items} label="More on #3473" menuLabel="Pull request actions" />)
+    const trigger = view.getByRole("button", { name: "More on #3473" })
+    await openFrom(trigger)
+    const rows = within(view.getByRole("menu", { name: "Pull request actions" })).getAllByRole("menuitem")
+    expect(document.activeElement).toBe(rows[0]!)
+    expect(rows[0]!.getAttribute("data-highlighted")).not.toBeNull()
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement ?? document, { key: "ArrowDown" })
+      await frame()
+    })
+    expect(document.activeElement).toBe(rows[1]!)
+    expect(rows[1]!.getAttribute("data-highlighted")).not.toBeNull()
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement ?? document, { key: "Enter" })
+      await frame()
+    })
+    expect(ran).toBe(1)
+    expect(view.queryByRole("menu")).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+  })
+
+  test("Escape closes it and hands focus back", async () => {
+    const seen: boolean[] = []
+    const items: MenuEntry[] = [{ label: "Mute" }]
+    const view = render(
+      <MenuButton items={items} label="More on #3473" menuLabel="Pull request actions" onOpenChange={(next: boolean) => { seen.push(next) }} />,
+    )
+    const trigger = view.getByRole("button", { name: "More on #3473" })
+    await openFrom(trigger)
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement ?? document, { key: "Escape" })
+      await frame()
+    })
+    expect(view.queryByRole("menu")).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+    expect(seen).toContain(false)
+  })
+
+  test("a disabled row wears its reason and Enter runs nothing", async () => {
+    let ran = 0
+    const items: MenuEntry[] = [{ label: "Delete", disabled: true, title: "It is protected", onSelect: () => { ran += 1 } }]
+    const view = render(<MenuButton items={items} label="More on #3473" menuLabel="Pull request actions" />)
+    const trigger = view.getByRole("button", { name: "More on #3473" })
+    await openFrom(trigger)
+    const row = within(view.getByRole("menu", { name: "Pull request actions" })).getByRole("menuitem")
+    expect(row.getAttribute("data-disabled")).not.toBeNull()
+    expect(row.getAttribute("title")).toBe("It is protected")
+    await act(async () => {
+      fireEvent.keyDown(row, { key: "Enter" })
+      await frame()
+    })
+    expect(ran).toBe(0)
+  })
+
+  test("a switch row toggles in place and the menu stands", async () => {
+    let toggles = 0
+    const items: MenuEntry[] = [{ label: "Mute", switch: { on: false, onToggle: () => { toggles += 1 } } }]
+    const view = render(<MenuButton items={items} label="More on #3473" menuLabel="Pull request actions" />)
+    const trigger = view.getByRole("button", { name: "More on #3473" })
+    await openFrom(trigger)
+    const row = view.getByRole("menuitemcheckbox")
+    expect(row.getAttribute("aria-checked")).toBe("false")
+    await act(async () => {
+      fireEvent.click(row)
+      await frame()
+    })
+    expect(toggles).toBe(1)
+    expect(view.queryByRole("menu")).not.toBeNull()
+  })
+
+  test("a choice row opens its options beside it, and choosing keeps the menu", async () => {
+    let chosen = ""
+    const items: MenuEntry[] = [
+      {
+        label: "Sort",
+        choice: {
+          value: "recent",
+          options: [
+            { value: "recent", label: "Recent" },
+            { value: "old", label: "Oldest" },
+          ],
+          onChoose: (value: string) => { chosen = value },
+        },
+      },
+    ]
+    const view = render(<MenuButton items={items} label="More on #3473" menuLabel="Pull request actions" />)
+    const trigger = view.getByRole("button", { name: "More on #3473" })
+    await openFrom(trigger)
+    const chooser = view.getByRole("menuitem", { name: /Sort/ })
+    await act(async () => {
+      fireEvent.mouseDown(chooser, { button: 0 })
+      await frame()
+      await frame()
+    })
+    const options = view.getAllByRole("menuitemradio")
+    expect(options.map((option) => option.querySelector("span")?.textContent)).toEqual(["Recent", "Oldest"])
+    await act(async () => {
+      fireEvent.click(options[1]!)
+      await frame()
+    })
+    expect(chosen).toBe("old")
+    expect(view.getByRole("menu", { name: "Pull request actions" })).not.toBeNull()
+  })
+
+  test("stands without a backdrop over the page, so the outside press closes it", async () => {
+    const view = render(
+      <div>
+        <MenuButton items={[{ label: "Mute" }]} label="More on #3473" menuLabel="Pull request actions" />
+        <button>elsewhere</button>
+      </div>,
+    )
+    const trigger = view.getByRole("button", { name: "More on #3473" })
+    await openFrom(trigger)
+    expect(document.body.querySelector('[data-base-ui-inert][role="presentation"]')).toBeNull()
+    await act(async () => {
+      fireEvent.pointerDown(view.getByRole("button", { name: "elsewhere" }), { pointerType: "mouse", button: 0 })
+      await frame()
+      await frame()
+    })
+    expect(view.queryByRole("menu")).toBeNull()
+  })
+
+  test("a press word stands beside the glyph and opens the same menu", async () => {
+    const view = render(<MenuButton items={[{ label: "Mute" }]} label="Group by" menuLabel="Pull request actions" press={{ word: "By folder" }} />)
+    const trigger = view.getByRole("button", { name: "Group by" })
+    expect(trigger.textContent).toContain("By folder")
+    expect(trigger.querySelector("svg")).not.toBeNull()
+    await openFrom(trigger)
+    expect(view.getByRole("menu", { name: "Pull request actions" })).not.toBeNull()
+  })
+
+  test("a busy trigger says so", () => {
+    const view = render(<MenuButton items={[{ label: "Mute" }]} label="More on #3473" busy />)
+    expect(view.getByRole("button", { name: "More on #3473" }).getAttribute("aria-busy")).toBe("true")
+  })
+
+  test("on the phone the menu is the sheet, and its scrim, keys and focus are the kit's", async () => {
+    setScreenWidth(390)
+    const items: MenuEntry[] = [
+      { label: "Mute", onSelect: () => {} },
+      { label: "Open on GitHub", onSelect: () => {} },
+    ]
+    const view = render(<MenuButton items={items} label="#3473" />)
+    const trigger = view.getByRole("button", { name: "#3473" })
+    trigger.focus()
+    await act(async () => {
+      fireEvent.click(trigger)
+      await frame()
+    })
+    const sheet = document.body.querySelector('[data-menu-sheet][aria-label="#3473"]')
+    expect(sheet).not.toBeNull()
+    expect(sheet?.querySelector("kbd")).toBeNull()
+    await act(async () => {
+      fireEvent.pointerDown(document.body.querySelector("[data-scrim]")!, { pointerType: "mouse", button: 0 })
+      await frame()
+    })
+    expect(document.body.querySelector("[data-menu-sheet]")).toBeNull()
+    trigger.focus()
+    await act(async () => {
+      fireEvent.click(trigger)
+      await frame()
+    })
+    expect(document.body.querySelector("[data-menu-sheet]")).not.toBeNull()
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement ?? document, { key: "Escape" })
+      await frame()
+    })
+    expect(document.body.querySelector("[data-menu-sheet]")).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+  })
+})
+
+describe("a context menu", () => {
+  test("stands at the point with its rows and lets go on Escape", async () => {
+    let closes = 0
+    const items: MenuEntry[] = [{ label: "Copy" }, { label: "Open" }]
+    const view = render(<ContextMenu items={items} at={{ x: 40, y: 60 }} label="Context actions" onClose={() => { closes += 1 }} />)
+    const menu = view.getByRole("menu", { name: "Context actions" })
+    expect(document.body.contains(menu)).toBe(true)
+    expect(within(menu).getAllByRole("menuitem").map((row) => row.querySelector("span")?.textContent)).toEqual(["Copy", "Open"])
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement ?? document, { key: "Escape" })
+      await frame()
+    })
+    expect(closes).toBe(1)
+  })
+
+  test("at null draws nothing", () => {
+    const view = render(<ContextMenu items={[{ label: "Copy" }]} at={null} label="Context actions" onClose={() => {}} />)
+    expect(view.queryByRole("menu")).toBeNull()
+  })
+
+  test("a row's press runs it, then lets go", async () => {
+    const order: string[] = []
+    const view = render(
+      <ContextMenu
+        items={[{ label: "Copy", onSelect: () => { order.push("select") } }]}
+        at={{ x: 40, y: 60 }}
+        label="Context actions"
+        onClose={() => { order.push("close") }}
+      />,
+    )
+    const row = view.getByRole("menuitem", { name: "Copy" })
+    await act(async () => {
+      fireEvent.click(row)
+      await frame()
+    })
+    expect(order).toEqual(["select", "close"])
   })
 })

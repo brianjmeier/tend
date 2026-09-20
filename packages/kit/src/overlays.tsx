@@ -243,7 +243,7 @@ function MenuRule({ className }: { readonly className: string }) {
 }
 
 /** G20's switch: accent track on, line-strong off, a 12px knob. */
-function MenuSwitch({ on }: { readonly on: boolean }) {
+export function MenuSwitch({ on }: { readonly on: boolean }) {
   return (
     <span
       aria-hidden="true"
@@ -275,7 +275,7 @@ const SHEET_ROW = "flex h-12 w-full cursor-pointer items-center gap-3 border-0 b
  *  context ⋯ becomes a sheet-style menu'): a scrim, the handle, an optional
  *  header (icon · title · fact), 48px rows; a choice row opens its options
  *  in place. The scrim is outside whatever hangs it (use-dismiss). */
-function MenuSheet({ items, title, label, autoFocus }: { readonly items: readonly MenuEntry[]; readonly title?: MenuTitle; readonly label?: string; readonly autoFocus: boolean }) {
+export function MenuSheet({ items, title, label, autoFocus }: { readonly items: readonly MenuEntry[]; readonly title?: MenuTitle; readonly label?: string; readonly autoFocus: boolean }) {
   const [choosing, setChoosing] = useState<MenuItem | null>(null)
   /* The sheet speaks the overlay contract (use-dismiss): focus in on its
      first row, Tab kept inside, focus back to what opened it. */

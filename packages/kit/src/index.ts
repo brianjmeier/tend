@@ -144,6 +144,7 @@ export {
   type PaletteRowProps,
   type PaletteSection,
 } from "./overlays"
+export { ContextMenu, MenuButton } from "./menu-button"
 export {
   BoardTabs,
   Dock,
