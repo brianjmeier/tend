@@ -1,5 +1,5 @@
-import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { type Carry, cx, type Controls, DropLine, Grip, Icon, IconButton, Link, Loader, Menu, StateDot, Tip, useDismiss } from "tend/kit";
+import { useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { type Carry, cx, type Controls, DropLine, Grip, Icon, Link, Loader, MenuButton, StateDot, Tip } from "tend/kit";
 
 import { dotClassOf, PriorityGlyph, RefChip } from "./marks";
 import type { Node } from "./page";
@@ -105,9 +105,7 @@ export function Line({ node, depth, controls, stage, hands, folds, onFold, keys,
 	const hovered = hoverVerbsOf(row);
 	const inside = contains(node);
 	const open = !folds.has(row.id);
-	const [menu, setMenu] = useState(false);
-	const menuRoot = useRef<HTMLSpanElement>(null);
-	useDismiss(menu, (target) => target instanceof Element && (menuRoot.current?.contains(target) === true || target.closest(`[data-menu-sheet][aria-label="${row.id}"]`) !== null), () => setMenu(false));
+	const [menuOpen, setMenuOpen] = useState(false);
 	const chip = inside > 0 ? <FoldChip count={inside} open={open} onToggle={() => onFold(row.id)} /> : undefined;
 	const refusal = row.actionError ?? (lead === null ? undefined : controls.state(verbKey(lead, row.id)).failure) ?? hovered.map((verb) => controls.state(verbKey(verb, row.id)).failure).find(Boolean);
 	const leadPress = leadPressOf(row, lead, controls, stage, hands);
@@ -119,7 +117,7 @@ export function Line({ node, depth, controls, stage, hands, folds, onFold, keys,
 			<div
 				data-ticket-row={row.id}
 				tabIndex={keys.focused === row.id ? 0 : -1}
-				className={cx(LINE, (menu || keys.focused === row.id) && "bg-hover", rowProps?.lifted === true && "opacity-40")}
+				className={cx(LINE, (menuOpen || keys.focused === row.id) && "bg-hover", rowProps?.lifted === true && "opacity-40")}
 				onClick={() => stage.open(row.id)}
 				onClickCapture={(event) => {
 					if (!event.metaKey || (event.target instanceof Element && event.target.closest("a, button, input, textarea, select, label") !== null)) return;
@@ -153,9 +151,8 @@ export function Line({ node, depth, controls, stage, hands, folds, onFold, keys,
 				</span></Tip>
 				<span className={cx("text-right font-mono text-fact tabular-nums text-faint", NARROW.age)}>{ageOf(row.ageHours) ?? ""}</span>
 				<span data-lead="" className={cx("flex items-center", NARROW.lead)} onClick={(event) => event.stopPropagation()}>{leadPress}</span>
-				<span ref={menuRoot} className={cx("relative flex items-center", NARROW.menu)} onClick={(event) => event.stopPropagation()}>
-					<IconButton name="dots" label={`More on ${row.id}`} size={13} box={28} active={menu} className={HIT_32} onClick={() => setMenu((held) => !held)} />
-					{menu ? <div className="absolute right-0 top-full z-[var(--z-menu)]" onClick={(event) => { event.stopPropagation(); setMenu(false); }}><Menu items={rowMenuOf(row, controls, hands)} label={row.id} /></div> : null}
+				<span className={cx("flex items-center", NARROW.menu)} onClick={(event) => event.stopPropagation()}>
+					<MenuButton items={rowMenuOf(row, controls, hands)} label={`More on ${row.id}`} onOpenChange={setMenuOpen} className={HIT_32} />
 				</span>
 			</div>
 			{refusal === undefined ? null : <div role="alert" className={cx(COLUMNS, "pb-1 text-note text-red")}><span className={REFUSAL}>{refusal}</span></div>}

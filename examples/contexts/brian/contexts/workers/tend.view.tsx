@@ -5,9 +5,10 @@ import {
 	DropLine,
 	Grip,
 	Confirm,
+	ContextMenu,
 	EmptyState,
 	IconButton,
-	Menu,
+	MenuButton,
 	Plate,
 	Press,
 	RegionActions,
@@ -152,7 +153,6 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	useEffect(() => {
 		setChosen((held) => (held === published ? null : held));
 	}, [published]);
-	const [groupMenu, setGroupMenu] = useState(false);
 	const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
 	const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 	const rename = useSessionRename(sessions);
@@ -166,7 +166,6 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders), [rows, groupBy, draw?.folders]);
 	/* ————— folders (the page's fifth grouping) ————— */
 	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
-	const [sortMenu, setSortMenu] = useState(false);
 	const [folderMenu, setFolderMenu] = useState<{ readonly id: string; readonly x: number; readonly y: number } | null>(null);
 	const [folderError, setFolderError] = useState<string | null>(null);
 	const foldered = groupBy === "folder";
@@ -502,45 +501,31 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 						<Press kind="ghost" size="comfortable" icon="plus" onClick={() => void newFolder()}>
 							New folder
 						</Press>
-						<span className="relative">
-							<Press kind="ghost" size="comfortable" icon="chevron_d" onClick={() => setSortMenu((held) => !held)}>
-								{sortWord}
-							</Press>
-							{sortMenu ? (
-								<span className="absolute right-0 top-7 z-[3]">
-									<Menu
-										items={FOLDER_SORTS.map((by) => ({
-											label: SORT_LABEL[by],
-											onSelect: () => {
-												setSortMenu(false);
-												void dispatch("sortFolder", { by }).catch(onFolderRefusal);
-											},
-										}))}
-									/>
-								</span>
-							) : null}
-						</span>
+						<MenuButton
+							items={FOLDER_SORTS.map((by) => ({
+								label: SORT_LABEL[by],
+								onSelect: () => {
+									void dispatch("sortFolder", { by }).catch(onFolderRefusal);
+								},
+							}))}
+							label="Sort"
+							icon="chevron_d"
+							press={{ word: sortWord }}
+						/>
 					</>
 				) : null}
-				<span className="relative">
-					<Press kind="ghost" size="comfortable" icon="chevron_d" onClick={() => setGroupMenu((held) => !held)}>
-						{GROUP_LABEL[groupBy]}
-					</Press>
-					{groupMenu ? (
-						<span className="absolute right-0 top-7 z-[3]">
-							<Menu
-								items={GROUPINGS.map((choice) => ({
-									label: GROUP_LABEL[choice],
-									onSelect: () => {
-										setChosen(choice);
-										setGroupMenu(false);
-										void dispatch("groupWorkers", { by: choice }).catch(onFolderRefusal);
-									},
-								}))}
-							/>
-						</span>
-					) : null}
-				</span>
+				<MenuButton
+					items={GROUPINGS.map((choice) => ({
+						label: GROUP_LABEL[choice],
+						onSelect: () => {
+							setChosen(choice);
+							void dispatch("groupWorkers", { by: choice }).catch(onFolderRefusal);
+						},
+					}))}
+					label="Group by"
+					icon="chevron_d"
+					press={{ word: GROUP_LABEL[groupBy] }}
+				/>
 				{settings === undefined || needsSetup ? null : (
 					<Press kind="ghost" size="comfortable" icon="settings" onClick={() => setConfiguring((held) => !held)}>
 						Configure
@@ -566,28 +551,28 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 				</p>
 			)}
 			{folderMenu === null ? null : (
-				<span className="fixed z-[var(--z-menu)]" style={{ left: folderMenu.x, top: folderMenu.y }}>
-					<Menu
-						items={[
-							{
-								label: "Rename folder…",
-								onSelect: () => {
-									const folder = plates.find((candidate) => candidate.id === folderMenu.id);
-									setRenamingFolder({ id: folderMenu.id, value: folder?.label ?? "" });
-									setFolderMenu(null);
-								},
+				<ContextMenu
+					items={[
+						{
+							label: "Rename folder…",
+							onSelect: () => {
+								const folder = plates.find((candidate) => candidate.id === folderMenu.id);
+								const label = folder === undefined || folder.label === null ? "" : folder.label;
+								setRenamingFolder({ id: folderMenu.id, value: label });
 							},
-							{
-								label: "Remove folder",
-								danger: true,
-								onSelect: () => {
-									setFolderMenu(null);
-									void dispatch("removeFolder", { folder: folderMenu.id }).catch(onFolderRefusal);
-								},
+						},
+						{
+							label: "Remove folder",
+							danger: true,
+							onSelect: () => {
+								void dispatch("removeFolder", { folder: folderMenu.id }).catch(onFolderRefusal);
 							},
-						]}
-					/>
-				</span>
+						},
+					]}
+					at={folderMenu}
+					label="Folder"
+					onClose={() => setFolderMenu(null)}
+				/>
 			)}
 			<NewWorker dispatch={dispatch} openRequest={openRequest} onSent={(goal) => setStarting((held) => [...held, goal])} />
 			{/* A cleanup that could not finish: one banner row, Retry = archive

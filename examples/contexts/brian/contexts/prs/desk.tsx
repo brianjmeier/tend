@@ -1,7 +1,7 @@
 // desk.tsx — a PR's desk: crumb · the row's state word · GitHub ↗ · ⋯; title · author · the worker's held or landed word on his own PR · the Next card (or a market PR's lead card) · the gates CI / Review / Rebase / Merge · the worker's question or drafted review · the worker's conversation or the composer whose press is the verb. The view decides; this file is kit pieces over it. Imports presentation, view, verbs, line, pending-work, PrFilters.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, Menu, type MenuItem, Press, type RegionProps, StateDot, Switch, useContextView, useControls } from "tend/kit";
+import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, useContextView, useControls } from "tend/kit";
 
 import type { WorkerCard as WorkerCardOf } from "./lib/worker-delegation";
 import { ageOf, dotClassOf, headlineFactsOf } from "./line";
@@ -213,7 +213,6 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProp
 	const pr = Number(staged);
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
-	const [menu, setMenu] = useState(false);
 	const [words, setWords] = useState("");
 	useEffect(() => {
 		if (Number.isFinite(pr)) void dispatchRef.current("refresh", {}).catch(() => {});
@@ -245,12 +244,7 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProp
 				</span>
 				{row.isMine ? <VerbPress verb={VERB.setDraft(row)} pr={row.number} controls={controls} /> : null}
 				<IconButton name="split" label="Open beside" size={16} onClick={() => stage.open(String(row.number), "beside")} />
-				<IconButton name="dots" label="More" size={16} active={menu} onClick={() => setMenu((held) => !held)} />
-				{menu ? (
-					<div className="absolute right-2 top-11 z-[3]" onClick={() => setMenu(false)}>
-						<Menu items={menuItems} />
-					</div>
-				) : null}
+				<MenuButton items={menuItems} label="More" size={16} />
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div className="mx-auto flex min-h-full w-[800px] max-w-full flex-col px-5 pb-5 pt-[26px]">

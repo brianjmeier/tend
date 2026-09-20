@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Composer, controlKey, type Controls, type DeskProps, EmptyState, IconButton, Link, Menu, type MenuItem, Press, Refusal, useControls, useDismiss } from "tend/kit";
+import { useState } from "react";
+import { Composer, controlKey, type Controls, type DeskProps, EmptyState, Link, MenuButton, type MenuItem, Press, Refusal, useControls } from "tend/kit";
 
 import type { WorkerCard } from "./lib/worker-delegation";
 import { DiscussionWord, EYEBROW, SeverityChip } from "./marks";
@@ -57,9 +57,6 @@ function FirstWords({ finding, controls }: { readonly finding: DrawnFinding; rea
 
 export function Desk({ draw, dispatch, staged, stage }: DeskProps<RetrospectiveDraw, WorkerCard>) {
 	const controls = useControls(dispatch);
-	const [menu, setMenu] = useState(false);
-	const menuRoot = useRef<HTMLDivElement>(null);
-	useDismiss(menu, (target) => target instanceof Element && menuRoot.current?.contains(target) === true, () => setMenu(false));
 	if (draw === null) return null;
 	const found = stagedFindingOf(draw, staged);
 	if (found === null) {
@@ -73,7 +70,7 @@ export function Desk({ draw, dispatch, staged, stage }: DeskProps<RetrospectiveD
 	const menuItems: MenuItem[] = [{ label: "Close", onSelect: () => stage.close() }];
 	return (
 		<div data-desk={finding.id} data-severity={finding.severity} className="flex min-h-0 flex-1 flex-col">
-			<div ref={menuRoot} className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
+			<div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
 				<span className="flex items-center gap-2 text-note text-muted">
 					<span className="font-semibold text-ink">Retrospective</span>
 					<span className="text-faint">›</span>
@@ -81,12 +78,7 @@ export function Desk({ draw, dispatch, staged, stage }: DeskProps<RetrospectiveD
 				</span>
 				<span className="flex-1" />
 				<DiscussionWord discussion={finding.discussion} />
-				<IconButton name="dots" label="More" size={16} active={menu} onClick={() => setMenu((held) => !held)} />
-				{menu ? (
-					<div className="absolute right-2 top-11 z-[3]" onClick={() => setMenu(false)}>
-						<Menu items={menuItems} />
-					</div>
-				) : null}
+				<MenuButton items={menuItems} label="More" size={16} />
 			</div>
 			<div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
 				<FindingHead finding={finding} run={run} />

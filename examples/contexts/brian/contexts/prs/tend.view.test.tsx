@@ -14,7 +14,7 @@
  * what Tend remembers.
  */
 
-import { setScreenWidth } from "./lib/test-dom";
+import { openMenu, setScreenWidth } from "./lib/test-dom";
 
 import { afterEach, describe, expect, jest, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
@@ -218,11 +218,11 @@ describe("the Pull requests page", () => {
 		   verbs overlay to its left (ruling 10). */
 		const lead = asked.querySelector("[data-lead]") as HTMLElement;
 		expect(within(lead).getByRole("button", { name: "Review" })).toBeDefined();
-		fireEvent.click(within(asked).getByRole("button", { name: "More on #3473" }));
-		expect(within(asked).getByRole("menuitem", { name: "Mute" })).toBeDefined();
+		openMenu(within(asked).getByRole("button", { name: "More on #3473" }));
+		expect(view.getByRole("menuitem", { name: "Mute" })).toBeDefined();
 		expect(within(asked).getAllByRole("link", { name: "#3473 on GitHub" })[0]).toBeDefined();
 		expect(within(asked).getByRole("button", { name: "More on #3473" })).toBeDefined();
-		expect(lead.contains(within(asked).getByRole("menuitem", { name: "Mute" }))).toBe(false);
+		expect(lead.contains(view.getByRole("menuitem", { name: "Mute" }))).toBe(false);
 		/* A market row carries no landing bar (ruling 12); the age of a row
 		   3473h old under Needs you is red (ruling 11). */
 		expect(asked.querySelector("[data-landing]")).toBeNull();
@@ -230,8 +230,8 @@ describe("the Pull requests page", () => {
 		/* Under Volunteers nobody waits on Brian: no lead press, Review under the pointer. */
 		const volunteer = plateOf(view, "volunteers").querySelector('[data-pr="3303"]') as HTMLElement;
 		expect(volunteer.querySelector("[data-lead]")).toBeNull();
-		fireEvent.click(within(volunteer).getByRole("button", { name: "More on #3303" }));
-		expect(within(volunteer).getByRole("menuitem", { name: "Review" })).toBeDefined();
+		openMenu(within(volunteer).getByRole("button", { name: "More on #3303" }));
+		expect(view.getByRole("menuitem", { name: "Review" })).toBeDefined();
 		expect(within(volunteer).getByText("138d").className).toContain("text-faint");
 		/* The stack's fold chip is a chevron and `N stacked` — the PRs under
 		   the root, never its lane row (R17). */
@@ -269,12 +269,12 @@ describe("the Pull requests page", () => {
 		   press: no Fix under the pointer, none in the ⋯ (ui-smells, found in
 		   the code) — a verb that starts nothing is not offered. */
 		expect(within(green).queryByRole("button", { name: "Fix" })).toBeNull();
-		fireEvent.click(within(green).getByRole("button", { name: "More on #3080" }));
-		expect(within(green).queryByRole("menuitem", { name: "Fix" })).toBeNull();
-		expect(within(green).getByRole("menuitem", { name: "Mute" })).toBeDefined();
+		openMenu(within(green).getByRole("button", { name: "More on #3080" }));
+		expect(view.queryByRole("menuitem", { name: "Fix" })).toBeNull();
+		expect(view.getByRole("menuitem", { name: "Mute" })).toBeDefined();
 		/* The ⋯ in three groups (R9): the verbs · GitHub · Copy. */
-		expect(within(green).getAllByRole("separator")).toHaveLength(2);
-		expect(within(green).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Mute", "Open on GitHub", "Copy PR number"]);
+		expect(view.getAllByRole("separator")).toHaveLength(2);
+		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Mute", "Open on GitHub", "Copy PR number"]);
 	});
 
 	test("a hover verb is offered only where the lane would take the press: Fix beside Auto merge on a green row that owes a fix, Review on a Volunteers row, neither where CI is not green or nobody asked", () => {
@@ -284,21 +284,21 @@ describe("the Pull requests page", () => {
 		fireEvent.click(headerOf(view, "later"));
 		const waiting = plateOf(view, "later").querySelector('[data-pr="3220"]') as HTMLElement;
 		expect(within(waiting).queryByRole("button", { name: "Review" })).toBeNull();
-		fireEvent.click(within(waiting).getByRole("button", { name: "More on #3220" }));
-		expect(within(waiting).getByRole("menuitem", { name: "Mute" })).toBeDefined();
+		openMenu(within(waiting).getByRole("button", { name: "More on #3220" }));
+		expect(view.getByRole("menuitem", { name: "Mute" })).toBeDefined();
 		const author = plateOf(view, "later").querySelector('[data-pr="3467"]') as HTMLElement;
 		expect(within(author).queryByRole("button", { name: "Review" })).toBeNull();
 		/* #3303 wants an approval with green CI: Review stands under the pointer. */
 		const volunteer = plateOf(view, "volunteers").querySelector('[data-pr="3303"]') as HTMLElement;
-		fireEvent.click(within(volunteer).getByRole("button", { name: "More on #3303" }));
-		expect(within(volunteer).getByRole("menuitem", { name: "Review" })).toBeDefined();
+		openMenu(within(volunteer).getByRole("button", { name: "More on #3303" }));
+		expect(view.getByRole("menuitem", { name: "Review" })).toBeDefined();
 		/* With Fixing on ask a red PR of his is Yours with no lead — the lane
 		   will take a press, so Fix stands under the pointer. */
 		const owing = pageOf(drawOf({ now: NOW, switches: { fixing: "on" }, prs: [mine(3080, { ci: "failing", waitingHours: 7 })] }));
 		const row = plateOf(owing, "yours").querySelector('[data-pr="3080"]') as HTMLElement;
 		expect(row.querySelector("[data-lead]")).toBeNull();
-		fireEvent.click(within(row).getByRole("button", { name: "More on #3080" }));
-		expect(within(row).getByRole("menuitem", { name: "Fix" })).toBeDefined();
+		openMenu(within(row).getByRole("button", { name: "More on #3080" }));
+		expect(view.getByRole("menuitem", { name: "Fix" })).toBeDefined();
 	});
 
 	test("the bar says what it is (R14): a plate whose rows carry bars prints the legend once over the bar column, a plate without bars prints none, each dash names its gate, and the bar hides under 1100px", () => {
@@ -359,8 +359,8 @@ describe("the Pull requests page", () => {
 		expect(stop.className).toContain("text-red");
 		/* Where Stop stands Mute does not: a mute would not stop the worker (ui-smells, found in the code). */
 		expect(within(working).queryByRole("button", { name: "Mute" })).toBeNull();
-		fireEvent.click(within(working).getByRole("button", { name: "More on #3300" }));
-		expect(within(working).queryByRole("menuitem", { name: "Mute" })).toBeNull();
+		openMenu(within(working).getByRole("button", { name: "More on #3300" }));
+		expect(view.queryByRole("menuitem", { name: "Mute" })).toBeNull();
 		expect(within(working).queryByText("fixer")).toBeNull();
 		const resting = pageOf(drawOf({ now: NOW, prs: [{ number: 3462, requestedReviewers: [ME], remembered: { session: { id: "sess-1", state: "resting" } } }] }));
 		expect(resting.queryByText("reviewer")).toBeNull();
@@ -402,8 +402,8 @@ describe("the Pull requests page", () => {
 		/* An unmuted market row offers Mute beside its verb, never in its place. */
 		fireEvent.click(headerOf(view, "later"));
 		const waiting = plateOf(view, "later").querySelector('[data-pr="3220"]') as HTMLElement;
-		fireEvent.click(within(waiting).getByRole("button", { name: "More on #3220" }));
-		fireEvent.click(within(waiting).getByRole("menuitem", { name: "Mute" }));
+		openMenu(within(waiting).getByRole("button", { name: "More on #3220" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Mute" }));
 		/* The door onto the desk is the row itself, never an "Open" press (ruling 9). */
 		expect(within(waiting).queryByRole("button", { name: "Open" })).toBeNull();
 		await waitFor(() => expect(calls).toEqual([{ action: "unmute", input: { pr: 3473 } }, { action: "mute", input: { pr: 3220 } }]));

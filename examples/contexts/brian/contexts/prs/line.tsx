@@ -1,7 +1,7 @@
 // line.tsx — one PR on one 40px line: dot · #id · title · [N stacked] · Next · gate bar · age · acts, every column but the title fixed so nothing moves between rows or under the pointer (PR lane density, 2026-09-14); the refusal under it on the same columns; stacks folded as children. Imports presentation, page, view, verbs, PrFilters.
 
-import { useRef, useState, type ReactNode } from "react";
-import { type AgeTone, controlKey, type Controls, cx, Icon, IconButton, LandingBar, type LifeState, Link, Loader, Menu, type RegionProps, StateDot, Switch, Tip, useDismiss, useRuntime } from "tend/kit";
+import { useState, type ReactNode } from "react";
+import { type AgeTone, controlKey, type Controls, cx, Icon, LandingBar, type LifeState, Link, Loader, MenuButton, type RegionProps, StateDot, Switch, Tip, useRuntime } from "tend/kit";
 
 import { countOf as countOfTree } from "./lib/lanes/tree";
 import type { Node } from "./page";
@@ -97,10 +97,8 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 	const hovered = hoverVerbsOf(row);
 	const stacked = countOfTree(node.children);
 	const open = !folds.has(row.number);
-	const [menu, setMenu] = useState(false);
-	const menuRoot = useRef<HTMLSpanElement>(null);
+	const [menuOpen, setMenuOpen] = useState(false);
 	const { openExternal } = useRuntime();
-	useDismiss(menu, (target) => target instanceof Element && (menuRoot.current?.contains(target) === true || target.closest(`[data-menu-sheet][aria-label="#${row.number}"]`) !== null), () => setMenu(false));
 	/* A lone PR's lane row folds with its plate: no chip counts it (R17). */
 	const chip = stacked > 0 ? <FoldChip count={stacked} open={open} onToggle={() => onFold(row.number)} /> : undefined;
 	const refusal = row.actionError ?? [...(lead === null ? [] : [lead]), ...hovered].map(failureOf(controls, row.number)).find(Boolean);
@@ -110,7 +108,7 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 	const line = (
 		<>
 			<div
-				className={cx(LINE, menu && "bg-hover")}
+				className={cx(LINE, menuOpen && "bg-hover")}
 				onClick={() => stage.open(key)}
 				onClickCapture={(event) => {
 					if (!event.metaKey || (event.target instanceof Element && event.target.closest("a, button, input, textarea, select, label") !== null)) return;
@@ -154,10 +152,7 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 					</span>
 					<span className="flex items-center gap-1">
 						{leadPress === undefined ? null : <span data-lead="">{leadPress}</span>}
-						<span ref={menuRoot} className="relative">
-							<IconButton name="dots" label={`More on #${row.number}`} size={13} box={28} active={menu} className={HIT_32} onClick={() => setMenu((held) => !held)} />
-							{menu ? <div className="absolute right-0 top-full z-[var(--z-menu)]" onClick={(event) => { event.stopPropagation(); setMenu(false); }}><Menu items={rowMenuOf(row, controls, openExternal)} label={`#${row.number}`} /></div> : null}
-						</span>
+						<MenuButton items={rowMenuOf(row, controls, openExternal)} label={`More on #${row.number}`} onOpenChange={setMenuOpen} className={HIT_32} />
 					</span>
 				</span>
 			</div>

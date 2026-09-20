@@ -10,7 +10,7 @@
  * desk tab never prints the session id.
  */
 
-import { setScreenWidth } from "./lib/test-dom"
+import { openMenu, setScreenWidth } from "./lib/test-dom"
 
 import { afterEach, describe, expect, jest, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react"
@@ -1427,8 +1427,8 @@ const foldered = (d: ReturnType<typeof daemon>) => {
     </TendViewProvider>,
   )
   /* The page starts By state; folders are the grouping the person chooses. */
-  fireEvent.click(within(titleActions).getByRole("button", { name: /By state/ }))
-  fireEvent.click(within(titleActions).getByRole("menuitem", { name: "By folder" }))
+  openMenu(view.getByRole("button", { name: "Group by" }))
+  fireEvent.click(view.getByRole("menuitem", { name: "By folder" }))
   return { view, verbs: within(titleActions) }
 }
 
@@ -1497,8 +1497,8 @@ describe("the Workers page, by folder", () => {
     fireEvent.keyDown(field, { key: "Enter" })
     expect(d.of("renameFolder")[0]!.input).toEqual({ folder: "f-deep", label: "Deep links v2" })
 
-    fireEvent.click(verbs.getByRole("button", { name: /^Manual/ }))
-    fireEvent.click(verbs.getByRole("menuitem", { name: "Newest" }))
+    openMenu(verbs.getByRole("button", { name: "Sort" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Newest" }))
     expect(d.of("sortFolder")[0]!.input).toEqual({ by: "newest" })
   })
 
@@ -1519,8 +1519,8 @@ describe("the Workers page, by folder", () => {
   test("no grip stands while the page is grouped by anything else", () => {
     const { view, verbs } = foldered(daemon())
     expect(view.queryAllByRole("button", { name: /^Carry / })).toHaveLength(2)
-    fireEvent.click(verbs.getByRole("button", { name: /By folder/ }))
-    fireEvent.click(verbs.getByRole("menuitem", { name: "By state" }))
+    openMenu(verbs.getByRole("button", { name: "Group by" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "By state" }))
     expect(view.queryAllByRole("button", { name: /^Carry / })).toHaveLength(0)
   })
 })
@@ -1537,8 +1537,8 @@ describe("the grouping the sidebar follows", () => {
     )
     /* Published as folders: the page is already foldered, no press needed. */
     expect(view.container.querySelector("[data-folder='f-deep']")).not.toBeNull()
-    fireEvent.click(within(titleActions).getByRole("button", { name: /By folder/ }))
-    fireEvent.click(within(titleActions).getByRole("menuitem", { name: "By branch" }))
+    openMenu(view.getByRole("button", { name: "Group by" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "By branch" }))
     expect(d.of("groupWorkers")[0]!.input).toEqual({ by: "branch" })
     /* The choice stands while the draw catches up. */
     expect(view.container.querySelector("[data-folder='f-deep']")).toBeNull()

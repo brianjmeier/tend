@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, Link, Loader, Menu, type MenuItem, Press, Prose, StateDot, useContextView, useControls, useNow, useScreen } from "tend/kit";
+import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, Link, Loader, MenuButton, type MenuItem, Press, Prose, StateDot, useContextView, useControls, useNow, useScreen } from "tend/kit";
 
 import { AskAnswer } from "./lib/ask-answer";
 import { shapeOf } from "./lib/asks";
@@ -215,7 +215,6 @@ export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: Desk
 	const hands = useHands(stage);
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
-	const [menu, setMenu] = useState(false);
 	const [words, setWords] = useState("");
 	useEffect(() => {
 		void dispatchRef.current("refresh", {}).catch(() => {});
@@ -251,12 +250,7 @@ export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: Desk
 				</span>
 				{pr === null ? null : <RefChip reference={pr} onOpen={() => hands.openPr(row)} />}
 				<IconButton name="split" label="Open beside" size={16} onClick={() => stage.open(row.id, "beside")} />
-				<IconButton name="dots" label="More" size={16} active={menu} onClick={() => setMenu((held) => !held)} />
-				{menu ? (
-					<div className="absolute right-2 top-11 z-[3]" onClick={() => setMenu(false)}>
-						<Menu items={[...menuItems, { label: "Close", onSelect: () => stage.close() }]} />
-					</div>
-				) : null}
+				<MenuButton items={[...menuItems, { label: "Close", onSelect: () => stage.close() }]} label="More" size={16} />
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div className={cx("mx-auto flex min-h-full w-[800px] max-w-full flex-col px-5 pb-5 pt-[26px]", screen.kind === "phone" && "px-4 pt-4")}>

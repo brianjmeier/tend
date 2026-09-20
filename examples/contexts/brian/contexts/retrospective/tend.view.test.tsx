@@ -13,7 +13,7 @@
  * a session key the worker's.
  */
 
-import { setScreenWidth } from "./lib/test-dom";
+import { openMenu, setScreenWidth } from "./lib/test-dom";
 
 import { afterEach, describe, expect, jest, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
@@ -350,8 +350,8 @@ describe("the finding's desk", () => {
 		expect(happened).toEqual([{ kind: "closed" }]);
 		cleanup();
 		const found = mountDesk(drawOf([reported]), "run-1:f1");
-		fireEvent.click(found.view.container.querySelector('[aria-label="More"]')!);
-		fireEvent.click([...found.view.container.querySelectorAll("[role=menuitem]")].find((item) => item.textContent?.includes("Close"))!);
+		openMenu(found.view.container.querySelector('[aria-label="More"]')!);
+		fireEvent.click(found.view.getByRole("menuitem", { name: "Close" }));
 		expect(found.happened).toEqual([{ kind: "closed" }]);
 	});
 

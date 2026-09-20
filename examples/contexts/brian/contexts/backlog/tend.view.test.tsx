@@ -10,7 +10,7 @@
  * conversation or the composer whose verb is Spec or Start.
  */
 
-import { setScreenWidth } from "./lib/test-dom";
+import { openMenu, setScreenWidth } from "./lib/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
@@ -201,12 +201,12 @@ describe("the Backlog page", () => {
 		const changed = { ...drawn, rows: drawn.rows.map((row) => (row.id === "THE-14" ? { ...row, changedSinceSpec: true, headline: "Changed since spec" } : row)) };
 		const { view, happened } = mount(changed);
 		const line = lineOf(view, "THE-14");
-		fireEvent.click(within(line).getByRole("button", { name: "More on THE-14" }));
-		fireEvent.click(within(line).getByRole("menuitem", { name: "Spec stands" }));
+		openMenu(within(line).getByRole("button", { name: "More on THE-14" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Spec stands" }));
 		expect(dispatched(happened)).toEqual([{ action: "keep", input: { id: "THE-14" } }]);
 		expect(within(lineOf(view, "THE-1")).queryByRole("button", { name: "More on THE-1" })).not.toBeNull();
-		fireEvent.click(within(lineOf(view, "THE-1")).getByRole("button", { name: "More on THE-1" }));
-		expect(within(lineOf(view, "THE-1")).queryByRole("menuitem", { name: "Spec stands" })).toBeNull();
+		openMenu(within(lineOf(view, "THE-1")).getByRole("button", { name: "More on THE-1" }));
+		expect(view.queryByRole("menuitem", { name: "Spec stands" })).toBeNull();
 	});
 
 	test("every situation wears its lead: Answer · Open · Post · Spec · Open PR · Unmute · Start, and none while a builder builds", () => {
@@ -317,8 +317,8 @@ describe("the Backlog page", () => {
 	test("the ⋯ menu offers the verbs, Open in Linear and Copy id", () => {
 		const { view } = mount(drawOf(world));
 		const line = lineOf(view, "THE-1");
-		fireEvent.click(within(line).getByRole("button", { name: "More on THE-1" }));
-		expect(within(line).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Spec again", "Not now", "Open in Linear", "Copy id"]);
+		openMenu(within(line).getByRole("button", { name: "More on THE-1" }));
+		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Spec again", "Not now", "Open in Linear", "Copy id"]);
 	});
 });
 
@@ -533,7 +533,7 @@ describe("the ticket desk", () => {
 		expect(view.container.querySelector("[data-state-word]")?.textContent).toBe("Specced");
 		fireEvent.click(view.getByLabelText("Open beside"));
 		expect(happened).toEqual([{ kind: "dispatched", action: "refresh", input: {} }, { kind: "opened", key: "THE-1", how: "beside" }]);
-		fireEvent.click(view.getByLabelText("More"));
+		openMenu(view.getByLabelText("More"));
 		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toContain("Open in Linear");
 	});
 
