@@ -191,8 +191,8 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
 } else if (layoutParam === "g3stations") {
   /* Page 5 G3: the settings tab open on Contexts, where the Shipped plate
      (state=stations) lists the two natives. */
-  setWorkspaceTree({ ...s2Tile([settingsTab("contexts")]), history: { entries: [settingsTab("contexts")], at: 0 } })
-  setWorkspaceActiveContext(settingsTab("contexts"))
+  setWorkspaceTree({ ...s2Tile([settingsTab("stations")]), history: { entries: [settingsTab("contexts")], at: 0 } })
+  setWorkspaceActiveContext(settingsTab("stations"))
 } else if (layoutParam === "g3settings") {
   setWorkspaceTree({ ...s2Tile(["p:settings"]), history: { entries: ["p:settings"], at: 0 } })
   setWorkspaceActiveContext("p:settings")
