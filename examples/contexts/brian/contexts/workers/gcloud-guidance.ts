@@ -1,7 +1,7 @@
 import type { AgentProgram } from "tend";
 
 import { withExtension } from "./launch-files";
-import { GCLOUD_AUTH_EXTENSION_SOURCE } from "./lib/gcloud-auth";
+import { GCLOUD_AUTH_EXTENSION_SOURCE } from "./gcloud-auth";
 
 /** The gcloud sign-in tools ride beside the skills: one launch file, one `--extension`. */
 export const withGcloudAuth = (agent: AgentProgram): AgentProgram =>

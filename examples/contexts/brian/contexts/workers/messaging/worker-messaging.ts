@@ -4,9 +4,9 @@
 // owns (whoever stands in its nodes — the relation runs one way: a session
 // standing in a node holds the kit's `hand` and `report`, not `message`).
 // The person addresses any session on the board.
-import type { Caller } from "./caller";
+import type { Caller } from "../lib/caller";
 import { deliveryInput } from "./message-delivery";
-import { isRetired, type RosterEntry } from "./roster-entry";
+import { isRetired, type RosterEntry } from "../lib/roster-entry";
 
 export type Addressee = {
 	readonly sessionId: string;

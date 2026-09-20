@@ -188,6 +188,12 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
 - `controller.ts` — the draw's types (`WorkersDraw`, `WorkerRegion`) and the
   pairing facts (`workerRoot`, `withDeskFacts`).
 
+The six folders beneath these: `workflows/` (the session-owned workflow kit),
+`replacement/` (a Worker changing the context that runs it), `desk/` (the
+pairing desk and its standing), `monitors/` (a Worker's monitors), `folders/`
+(the folders and who may file), `messaging/` (a Worker's words to another
+session).
+
 The view (`tend.view.tsx`) is the page — plates, rows, the selection, the
 folders' carry — beside `intake.tsx` (New worker and the starting row),
 `cleanup-offers.tsx` (the offer a done word raises), `retained-clones.tsx`
@@ -199,7 +205,7 @@ the sidebar and ⌘K rows, `presentation.ts` the shell's related sessions.
 ## Messages between sessions: one verb, the delivery chosen every time
 
 A Worker speaks to another session through `message { to, body, delivery }`
-(`lib/worker-messaging.ts`, `lib/message-delivery.ts`) and nothing else — never
+(`messaging/worker-messaging.ts`, `messaging/message-delivery.ts`) and nothing else — never
 the daemon's `sessions.send` or `sessions.prompt` directly. `to` is a session id
 or a roster slot. `delivery` is required and has no default (Brian, 2026-09-18:
 the sender must choose, and the tool explains the difference):
@@ -344,7 +350,7 @@ bounds, the store, the tick over a fake Tend, the four actions' decisions).
 ## Google Cloud, on Brian's say-so
 
 A Worker's pi program carries one extension of its own
-(`lib/gcloud-auth.ts`, ridden in by `withGcloudAuth` beside the skills):
+(`contexts/workers/gcloud-auth.ts`, ridden in by `withGcloudAuth` beside the skills):
 `ask_gcloud_auth { mode, scope }` and `ask_gcloud_revoke { mode }`, `mode`
 being `login` (the gcloud CLI's account) or `application-default` (ADC for
 client libraries). The tool's prompt guidelines make the scope a promise the
@@ -370,7 +376,7 @@ of Tend's own. `ask_gcloud_revoke` confirms, then `gcloud auth revoke` /
 `gcloud auth application-default revoke --quiet`; nothing revokes on its own,
 because another session may be using the same credential.
 
-Tests: `bun test examples/contexts/brian/lib/gcloud-auth.test.ts` (the
+Tests: `bun test examples/contexts/brian/contexts/workers/gcloud-auth.test.ts` (the
 extension against a fake gcloud, the envelope pinned to the protocol's
 decoder) and the row's and desk's secret cases in `tend.view.test.tsx` and
 `packages/renderer/src/sessions/SessionSurface.test.tsx`.

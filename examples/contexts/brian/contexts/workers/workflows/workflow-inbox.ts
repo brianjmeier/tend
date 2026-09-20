@@ -4,7 +4,7 @@
 // marked on disk since the ledger last looked.
 import type { Tend } from "tend";
 
-import { HOW_OF_DELIVERY, isDelivery } from "../lib/message-delivery";
+import { HOW_OF_DELIVERY, isDelivery } from "../messaging/message-delivery";
 import type { Inbox, Request } from "../lib/requests";
 import { ledgerEntry, type Delivered } from "./workflow-handoff";
 import type { WorkflowIo } from "./workflow-io";

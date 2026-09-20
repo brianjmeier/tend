@@ -4,7 +4,7 @@
 // No default, mandatory parameter"): `queue` is mail, `steer` is the daemon's
 // interrupting prompt. Workers' `message` and the workflow kit's `hand` speak
 // the same words.
-import { promptSessionContinuation, sendSessionContinuation } from "./session-continuation";
+import { promptSessionContinuation, sendSessionContinuation } from "../lib/session-continuation";
 
 export const DELIVERIES = ["queue", "steer"] as const;
 export type Delivery = (typeof DELIVERIES)[number];

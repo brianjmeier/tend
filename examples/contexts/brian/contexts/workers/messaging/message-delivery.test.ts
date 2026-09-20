@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { DELIVERIES, DELIVERY_DESCRIPTION, DELIVERY_REFUSAL, deliverMessage, deliveryInput, deliveryOf, HOW_OF_DELIVERY } from "./message-delivery";
 import { addressableOf, recipientOf } from "./worker-messaging";
-import type { RosterEntry } from "./worker-roster";
+import type { RosterEntry } from "../lib/worker-roster";
 
 const sessions = () => {
 	const calls: { verb: string; input: unknown }[] = [];

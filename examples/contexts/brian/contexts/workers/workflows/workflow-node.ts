@@ -8,7 +8,7 @@
 // the strings: they are template literals.
 import type { MachineDeclaration } from "tend";
 
-import { DELIVERIES, DELIVERY_DESCRIPTION, DELIVERY_REFUSAL, type Delivery } from "../lib/message-delivery";
+import { DELIVERIES, DELIVERY_DESCRIPTION, DELIVERY_REFUSAL, type Delivery } from "../messaging/message-delivery";
 import type { Artefact, EdgeHandoff, EdgeVia } from "./workflow-record";
 
 /** Why a node's `hand` refuses steer: the daemon prompts and revives only a context's own sessions (session-host.ts, "a context prompts only its own sessions"), and every node is its own context. Said where the agent reads it, and thrown before anything is stored. */
