@@ -2404,6 +2404,33 @@ describe("the walking skeleton", () => {
     expect(contextsOf(writer)[0].title).toBe("Fixed")
   })
 
+  test("renaming the entry to tend.station.ts keeps the edit reloadable", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "babysitters",
+      contextSource("pr-babysitters", "PR Babysitters", "v1"),
+    )
+    await host.tick()
+    expect(contextsOf(writer)[0].title).toBe("PR Babysitters")
+
+    await rename(
+      join(directory, "tend.context.ts"),
+      join(directory, "tend.station.ts"),
+    )
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      contextSource("pr-babysitters", "Renamed", "v2"),
+    )
+    await host.tick()
+    expect(contextsOf(writer)[0].conditions).toEqual([])
+    expect(contextsOf(writer)[0].title).toBe("PR Babysitters")
+    expect(contextsOf(writer)[0].pendingVersion).not.toBeNull()
+
+    await host.reload("pr-babysitters")
+    expect(contextsOf(writer)[0].title).toBe("Renamed")
+  })
+
   test("a failed entry-graph activation keeps the previous code and view together", async () => {
     const { contextsRoot, writer, host } = await openWorld()
     const directory = await writeContextDirectory(

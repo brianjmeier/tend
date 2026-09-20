@@ -1830,6 +1830,9 @@ export const startContextHosting = (options: {
         entryPath: entry.entryPath,
       }
       directories.set(entry.name, state)
+      if (basename(state.entryPath) !== basename(entry.entryPath)) {
+        state.entryPath = join(state.directory, basename(entry.entryPath))
+      }
       const owned = options.remoteContexts?.ownershipForSource(entry.name)
       if (owned !== undefined && state.delegatedContextId === undefined) {
         state.delegatedContextId = owned.contextId
