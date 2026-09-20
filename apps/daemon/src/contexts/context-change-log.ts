@@ -13,6 +13,7 @@
  */
 import { mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
+import { CONTEXT_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeTendToolInput, type ContextChange, type ContextChangeAuthor, type ContextChangeFiles, type ContextChangeMessage, type ContextHistoryInput, type ContextHistoryReceipt, type ContextLoadManifest } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createSerialWorker } from "../runtime/serial-worker"
@@ -30,7 +31,6 @@ export const contextChangeLimits = {
 } as const
 
 const DIRECTORY = "context-changes"
-const CONTEXT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 const DIGEST = /^[0-9a-f]{64}$/
 const REQUEST_ID = /^[A-Za-z0-9_-]+$/
 

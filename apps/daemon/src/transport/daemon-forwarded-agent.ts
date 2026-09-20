@@ -6,7 +6,7 @@
  * identity and its one-way replay epoch cross it — never the raw token.
  */
 
-import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { CONTEXT_ID, hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 
 export type ForwardedAgent = {
   readonly sessionId: string
@@ -15,7 +15,6 @@ export type ForwardedAgent = {
 }
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
-const CONTEXT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 const CREDENTIAL_EPOCH = /^[0-9a-f]{64}$/
 const AUTHORIZATION = /^Tend-Forwarded ([A-Za-z0-9_-]{1,512})$/
 

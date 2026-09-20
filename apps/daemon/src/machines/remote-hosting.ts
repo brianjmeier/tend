@@ -29,7 +29,7 @@ import { digestContextTransferBytes } from "../contexts/context-transfer"
 import { filename } from "../contexts/context-source-journal-format"
 import { decodeContextSourceManifest } from "../contexts/context-source-snapshot"
 import type { StateWriter } from "../state/state-writer"
-import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
+import { CONTEXT_ID, isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { ContextChange, ContextLoadManifest } from "../../../../packages/tend/src/index"
 import type { ContextChangeLog } from "../contexts/context-change-log"
 
@@ -121,7 +121,6 @@ const manifestIncoming =
 const transactionDirectory =
   /^\.(incoming|previous)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const stagedDirectory = /^[0-9a-f]{64}$/
-const contextName = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 const transferDigestValue = /^[0-9a-f]{64}$/
 const maximumFiles = 4_096
 const maximumBytes = 64 * 1024 * 1024
@@ -327,7 +326,7 @@ const decodeIdentity = (
 ): void => {
   if (
     input.machineId !== machineId ||
-    !contextName.test(input.contextId) ||
+    !CONTEXT_ID.test(input.contextId) ||
     !isVersionFingerprint(input.fingerprint) ||
     !transferDigestValue.test(input.transferDigest)
   ) {
@@ -674,7 +673,7 @@ export const startRemoteHostingController = (options: {
       { path: string; manifest?: HostManifest }
     >()
     for (const entry of activeEntries) {
-      if (!contextName.test(entry.name)) continue
+      if (!CONTEXT_ID.test(entry.name)) continue
       if (!entry.isDirectory()) throw refused()
       const path = join(options.contextsRoot, entry.name)
       const manifest = await inspectGeneration(path)
@@ -1277,7 +1276,7 @@ export const startRemoteHostingController = (options: {
         references.set(`${manifest.contextId}:${manifest.fingerprint}`, { contextId: manifest.contextId, generation: manifest.fingerprint })
       }
       for (const name of await readdir(options.contextsRoot)) {
-        if (!contextName.test(name)) throw refused()
+        if (!CONTEXT_ID.test(name)) throw refused()
         const manifest = await readManifest(join(options.contextsRoot, name), uid)
         if (!manifest) throw refused()
         retain(manifest)
@@ -1299,7 +1298,7 @@ export const startRemoteHostingController = (options: {
 
   const source = (contextId: string, options: { readonly files?: true } = {}) =>
     serialized(async () => {
-      if (!contextName.test(contextId)) throw refused()
+      if (!CONTEXT_ID.test(contextId)) throw refused()
       const active = locations(contextId).active
       const manifest = await readManifest(active, uid)
       const shipped = manifest?.removed === true ? undefined : manifest?.source
@@ -1316,7 +1315,7 @@ export const startRemoteHostingController = (options: {
 
   const publishedGeneration = (contextId: string): Promise<string | undefined> =>
     serialized(async () => {
-      if (!contextName.test(contextId)) return undefined
+      if (!CONTEXT_ID.test(contextId)) return undefined
       const manifest = await readManifest(locations(contextId).active, uid)
       if (manifest === undefined || manifest.removed === true || manifest.activatedRevision === undefined) return undefined
       const isDeclaredHere = manifest.machineId === options.machineId && manifest.contextId === contextId &&

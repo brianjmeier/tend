@@ -40,6 +40,7 @@ import {
   type ForwardedAgent,
 } from "./daemon-forwarded-agent"
 import { report } from "../runtime/report"
+import { CONTEXT_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 type UnixFetch = (
   input: string | URL | Request,
@@ -350,7 +351,6 @@ const contentType = (response: Response): string =>
 
 const namePattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/
 const sessionPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
-const contextPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 const fingerprintPattern = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
 const DAEMON_REQUEST_TIMEOUT_MS = 5_000
 const IDLE_READ_TIMEOUT_MS = 5 * 60_000
@@ -654,7 +654,7 @@ export const createDaemonChannelClient = (options: {
       )
     },
     view: async (contextId, fingerprint, callOptions) => {
-      if (!contextPattern.test(contextId) || !fingerprintPattern.test(fingerprint)) {
+      if (!CONTEXT_ID.test(contextId) || !fingerprintPattern.test(fingerprint)) {
         throw unavailable()
       }
       const transportGeneration = options.transportFailure?.snapshot()

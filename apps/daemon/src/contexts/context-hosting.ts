@@ -120,7 +120,7 @@ import type {
   AdapterRegistryUpdate,
   PreparedAdapterRegistry,
 } from "../sessions/session-host"
-import { TEND_BUILD_ID, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import { TEND_BUILD_ID, isContextId, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 import { report } from "../runtime/report"
 
 /** The kinds this reconciler owns on a context's condition list. */
@@ -135,8 +135,6 @@ const RECONCILER_KINDS: readonly FrameKind[] = [
 const isValidDirectoryName = (name: string): boolean =>
   /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(name) && Buffer.byteLength(name) <= 255 && !name.toLowerCase().endsWith(".bak")
 
-const isContextId = (value: unknown): value is string =>
-  typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(value)
 
 /** How many contexts one session may own at once — a daemon bound, not a
  *  rule about what an owner does with them. */
@@ -2453,8 +2451,8 @@ export const startContextHosting = (options: {
       assertHostingOpen()
       if (machineId !== "local") throw new Error("Source publication reservations require local hosting.")
       if (!isValidDirectoryName(claim.directoryName) ||
-          !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(claim.contextId) || !isVersionFingerprint(claim.requestKey) ||
-          (claim.expectedContextId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(claim.expectedContextId)) ||
+          !isContextId(claim.contextId) || !isVersionFingerprint(claim.requestKey) ||
+          (claim.expectedContextId !== undefined && !isContextId(claim.expectedContextId)) ||
           ![claim.parentIdentity.device, claim.parentIdentity.inode].every(value => /^(0|[1-9][0-9]{0,19})$/.test(value))) throw new Error("The source publication reservation claim is invalid.")
       const previous = sourceReservations.get(claim.directoryName)
       if (previous !== undefined) {
@@ -2644,7 +2642,7 @@ export const startContextHosting = (options: {
     return admitHosting(async () => {
       assertHostingOpen()
       if (machineId !== "local" || !isValidDirectoryName(directoryName) ||
-          !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(expectedContextId) || !/^[0-9a-f]{64}$/.test(expectedSourceDigest)) throw new Error("The replacement preflight is invalid.")
+          !isContextId(expectedContextId) || !/^[0-9a-f]{64}$/.test(expectedSourceDigest)) throw new Error("The replacement preflight is invalid.")
       if (sourceReservations.has(directoryName)) throw new Error("The source destination is already reserved.")
       const remoteOwner = options.remoteContexts?.publicationOwnershipForSource?.(directoryName)
       if (directories.get(directoryName)?.activation?.config.id !== expectedContextId && remoteOwner?.contextId !== expectedContextId) return { status: "rejected", reason: "expected-context" }

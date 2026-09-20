@@ -1,6 +1,7 @@
 /** The public load operation. Journal admissions are its only durable inventory. */
 import { lstat, mkdir, readdir, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
+import { isContextId } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeTendToolInput, type ContextChangeAuthor, type ContextLoadInput, type ContextLoadReceipt, type ContextSourceInput, type ContextSourceReceipt } from "../../../../packages/tend/src/index"
 import { contextChangeAuthorOf, stampContextChange, type ContextChangeLog, type StampedContextChange } from "./context-change-log"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
@@ -110,7 +111,7 @@ export const createContextLoadService = (options: {
         authority.sourceRoot !== admission.input.source.directory || authority.destinationRoot.directory !== contextsRoot ||
         format.hash(authority.destinationRoot.identity) !== format.hash(destinationIdentity) ||
         format.hash(authority.allowedOperations) !== format.hash([admission.input.operation.kind]) ||
-        (authority.originScope !== null && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(authority.originScope))) throw new Error("The context load admission authority is invalid.")
+        (authority.originScope !== null && !isContextId(authority.originScope))) throw new Error("The context load admission authority is invalid.")
     if (authority.publication && (!options.verifyPublication || format.hash(options.verifyPublication(authority.sourceMachineId, authority.publication)) !== format.hash(authority.publication))) throw new Error("The context load publication authority is invalid.")
     if (entries.has(admission.requestId)) throw new Error("The context load request ID is ambiguous.")
   }
@@ -209,7 +210,7 @@ export const createContextLoadService = (options: {
   }
   const executeLoad = async (origin: ContextLoadOrigin, raw: ContextLoadInput, lease?: MutationLease, publication?: PublicationRequest, suppliedCapture?: CapturedContextSource): Promise<ContextLoadReceipt> => {
     if (origin.kind !== "user" && origin.kind !== "context") throw new Error("Only the user and trusted context code can load contexts.")
-    if (origin.kind === "context" && (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(origin.contextId) || (!lease && !publication))) throw new Error("A trusted context load needs its live activation.")
+    if (origin.kind === "context" && (!isContextId(origin.contextId) || (!lease && !publication))) throw new Error("A trusted context load needs its live activation.")
     lease?.assertLive()
     const input = decodeTendToolInput("contexts.load", raw) as ContextLoadInput
     if (input.source.machine !== "local" && !publication) throw new UnsupportedContextLoad("Remote source loading requires its authenticated source daemon.")
