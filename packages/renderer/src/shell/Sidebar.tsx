@@ -24,7 +24,7 @@ import {
   SidebarSection,
   StateDot,
 } from "../../../kit/src/index"
-import type { TendBoardContext } from "../../../protocol/src/client"
+import type { TendBoardStation } from "../../../protocol/src/client"
 import { FRAME_WORD, frameBusy } from "./ContextPage"
 import { Opening } from "./Opening"
 import type { SidebarRowModel, SidebarSectionModel } from "./sidebar-model"
@@ -83,7 +83,7 @@ function FrameRow({
   phone,
   onRetry,
 }: {
-  readonly frame: NonNullable<TendBoardContext["frame"]>
+  readonly frame: NonNullable<TendBoardStation["frame"]>
   readonly phone?: boolean
   readonly onRetry: () => void
 }) {

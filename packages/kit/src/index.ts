@@ -204,7 +204,7 @@ export {
   type TendViewRuntime,
   type BoardAddress,
   type FrameKind,
-  type TendBoardContext,
+  type TendBoardStation,
   type TendBoardMachinePin,
   type TendBoardSession,
   type TendContextAction,

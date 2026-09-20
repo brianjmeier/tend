@@ -16,7 +16,7 @@ import { setScreenWidth } from "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin, type TendBoardSession, type TendContextLoadReceipt, type TendContextLoadRequest, type TendSettings, type TendInitialSources } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendBoardSession, type TendContextLoadReceipt, type TendContextLoadRequest, type TendSettings, type TendInitialSources } from "../../../protocol/src/client"
 import { BUILDER_CONTEXT_ID, DOCS_HREF } from "./palette-index"
 import { installUpdatesPort, type UpdatesPort } from "../platform/updates"
 import { NEW_CONTEXT_CAPACITY, NEW_CONTEXT_STORE_KEY, readNewContextRecord, unresolvedNewContextAttempts } from "./new-context-request"
@@ -57,7 +57,7 @@ const session = (id: string, alive = true): TendBoardSession => ({
   card: { context: null, agent: null },
 })
 
-const context = (id: string, title: string, extra: Partial<TendBoardContext> = {}): TendBoardContext => ({
+const context = (id: string, title: string, extra: Partial<TendBoardStation> = {}): TendBoardStation => ({
   id,
   title,
   updatedRevision: 0,
@@ -69,7 +69,7 @@ const context = (id: string, title: string, extra: Partial<TendBoardContext> = {
   ...extra,
 })
 
-const contexts: readonly TendBoardContext[] = [
+const contexts: readonly TendBoardStation[] = [
   context("workers", "Workers", { sessions: [session("w1"), session("w2", false)] }),
   context("prs", "Pull requests", { pendingVersion: { fingerprint: "prs-next" } }),
   context("planner", "Planner", { frame: { kind: "reload-failing", detail: "tend.context.ts(12,3): missing machine" } }),
@@ -89,7 +89,7 @@ type Calls = { readonly reloaded: string[]; readonly released: string[]; readonl
 const mount = (
   section: "machines" | "contexts" | "keyboard",
   facts: {
-    readonly contexts?: readonly TendBoardContext[]
+    readonly contexts?: readonly TendBoardStation[]
     readonly pins?: readonly TendBoardMachinePin[]
     readonly reloading?: ReadonlySet<string>
     readonly releasing?: ReadonlySet<string>

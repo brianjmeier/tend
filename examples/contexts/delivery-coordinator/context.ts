@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { join } from "node:path"
-import { defineContext, type ActionProps, type Tend } from "tend"
+import { defineStation, type ActionProps, type Tend } from "tend"
 import { deliveryContext, type DeliveryOptions } from "./lib/delivery/context"
 import { deliveryControl, deliveryFiles, type DeliveryFiles } from "./lib/delivery/state"
 import { coordinatorState } from "./state"
@@ -79,7 +79,7 @@ export const coordinatorContext = (options:CoordinatorOptions,files:DeliveryFile
       return result.value
     })
   }
-  return defineContext({
+  return defineStation({
     ...base,
     actions:{
       ...base.actions,

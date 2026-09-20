@@ -41,7 +41,7 @@ import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine }
 import { AnnotationContext, annotationText, type DiffNote, type AnnotationPort } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, withPromptBlock } from "../chat/prompt-blocks"
 import type { PiCommandInfo } from "../chat/chat-protocol"
-import type { TendBoardContext, TendBoardSession, TendClientPort, TendModelRef, TendUploadedFile } from "../../../protocol/src/client"
+import type { TendBoardStation, TendBoardSession, TendClientPort, TendModelRef, TendUploadedFile } from "../../../protocol/src/client"
 import {
   Banner,
   Chip,
@@ -238,7 +238,7 @@ export type SessionSurfaceProps = {
   readonly active?: boolean
   /** The session's context: its draw is the roster the children ride on,
    *  its defaults the model the ★ sets. */
-  readonly context: TendBoardContext
+  readonly context: TendBoardStation
   /** Every session on the snapshot, for the children's own facts. */
   readonly sessions: ReadonlyMap<string, TendBoardSession>
   /** A block to ride the words — a desk's selection. */

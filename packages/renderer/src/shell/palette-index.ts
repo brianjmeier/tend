@@ -11,7 +11,7 @@
  */
 
 import { STATE_WORD, type IconName, type LifeState } from "../../../kit/src/index"
-import type { TendBoardContext } from "../../../protocol/src/client"
+import type { TendBoardStation } from "../../../protocol/src/client"
 import type { ContextSearchPreview, ContextSearchRow } from "../../../protocol/src/presentation"
 import { searchScorer } from "./search-match"
 import { ageOf } from "../sessions/subagents"
@@ -82,7 +82,7 @@ export type PaletteSectionModel = {
 }
 
 export type PaletteWorld = {
-  readonly contexts: readonly TendBoardContext[]
+  readonly contexts: readonly TendBoardStation[]
   /** Every pane in reading order, named by its active tab. */
   readonly panes: readonly { readonly path: readonly number[]; readonly label: string }[]
   /** The focused pane's index in `panes`. */
@@ -117,11 +117,11 @@ export const DOCS_HREF = "https://github.com/brianjmeier/tend/tree/main/docs"
 export const BUILDER_CONTEXT_ID = "context-builder"
 
 /** Whether the shipped builder stands on the board. */
-export const builderInstalled = (contexts: readonly Pick<TendBoardContext, "id">[]): boolean =>
+export const builderInstalled = (contexts: readonly Pick<TendBoardStation, "id">[]): boolean =>
   contexts.some((context) => context.id === BUILDER_CONTEXT_ID)
 
 /** Where 'Add a context…' goes, said on its row. */
-export const addContextSub = (contexts: readonly Pick<TendBoardContext, "id">[]): string =>
+export const addContextSub = (contexts: readonly Pick<TendBoardStation, "id">[]): string =>
   builderInstalled(contexts) ? "the Context builder" : "Settings › Contexts"
 
 /** What 'Home layout' does right now (ledger 25 c / 51 b): the saved panes,
@@ -145,7 +145,7 @@ export const authoredSub = (row: Pick<ContextSearchRow, "subtitle" | "word" | "a
     .join(" · ")
 
 /** The session ⌘K's Verbs act on, wherever it lives. */
-const heldSession = (contexts: readonly TendBoardContext[], sessionId: string): TendBoardContext["sessions"][number] | undefined => {
+const heldSession = (contexts: readonly TendBoardStation[], sessionId: string): TendBoardStation["sessions"][number] | undefined => {
   for (const context of contexts) {
     const session = context.sessions.find((candidate) => candidate.id === sessionId)
     if (session !== undefined) return session
@@ -157,7 +157,7 @@ const heldSession = (contexts: readonly TendBoardContext[], sessionId: string): 
  *  whose target is that desk. Only search rows carry verbs; navigation
  *  rows are destinations alone. */
 const authoredRowOfTab = (
-  context: TendBoardContext,
+  context: TendBoardStation,
   tab: string,
 ): ContextSearchRow | undefined => {
   const search = context.presentation?.search
@@ -382,7 +382,7 @@ const isNeedsYou = (row: PaletteEntry): boolean => row.state === "needs"
 
 /** What ⌘K calls a context: its title; `<owner> › <title>` for one a
  *  session owns; nothing for an owned context whose owner has left. */
-export const contextLabel = (context: TendBoardContext, contexts: readonly TendBoardContext[]): string | undefined => {
+export const contextLabel = (context: TendBoardStation, contexts: readonly TendBoardStation[]): string | undefined => {
   if (!isOwnedContext(context)) return context.title
   const owner = ownerOf(context, contexts)
   if (owner === undefined) return undefined

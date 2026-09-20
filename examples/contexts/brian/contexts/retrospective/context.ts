@@ -3,7 +3,7 @@
 //   memory ← report · brief · view ← context
 //   settings · presentation beside
 
-import { defineContext, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend"
+import { defineStation, type ActionProps, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { dayWordOf, discussionBrief, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
 import { callerOf } from "./lib/caller"
@@ -42,14 +42,14 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
   const contextId = profile.state.contextId("retrospective")
   const { delegation } = createProfileWorkers(profile, { namespace: "retrospective", ...seams.workers })
   const now = seams.now ?? (() => Date.now())
-  const isWorking = (ctx: ContextProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
+  const isWorking = (ctx: StationProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
   /** The board as the activation saw it — and the session a press spawned since, which the activation's list cannot know yet. */
-  const glancesOf = (ctx: ContextProps, spawned: readonly string[]): SessionGlance[] => [
+  const glancesOf = (ctx: StationProps, spawned: readonly string[]): SessionGlance[] => [
     ...ctx.sessions.map((session) => ({ id: session.id, alive: session.alive, isWorking: laneWorking(session) })),
     ...spawned.map((id) => ({ id, alive: true, isWorking: true })),
   ]
   /** Words to a session already standing — the brief again to the run's worker, a message to a discussion: prompted while its turn runs; mailed and revived when it rests or came back from the archive — the same seam prs and the Backlog speak through. */
-  const tell = (tend: RetrospectiveTend, ctx: ContextProps, provided: ProvidedSession, words: string): Promise<void> =>
+  const tell = (tend: RetrospectiveTend, ctx: StationProps, provided: ProvidedSession, words: string): Promise<void> =>
     continueSession(tend.sessions, { id: provided.id, running: provided.how === "found" && isWorking(ctx, provided.id) }, words)
 
   let state: State | null = null
@@ -65,15 +65,15 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     await saveDurableFile(settings.statePath, encodeState(next))
     return next
   }
-  const draw = (tend: Tend<RetrospectiveDraw, WorkerCard>, standing: State, ctx: ContextProps, spawned: readonly string[] = []) => tend.draw(drawOf(standing, glancesOf(ctx, spawned), windowOf(now())))
+  const draw = (tend: Tend<RetrospectiveDraw, WorkerCard>, standing: State, ctx: StationProps, spawned: readonly string[] = []) => tend.draw(drawOf(standing, glancesOf(ctx, spawned), windowOf(now())))
   /** A press is answered after the draw that already shows what it spawned. */
-  const answered = async <T extends { spawned: readonly string[] }>(tend: Tend<RetrospectiveDraw, WorkerCard>, ctx: ContextProps, { spawned, ...result }: T): Promise<Omit<T, "spawned">> => {
+  const answered = async <T extends { spawned: readonly string[] }>(tend: Tend<RetrospectiveDraw, WorkerCard>, ctx: StationProps, { spawned, ...result }: T): Promise<Omit<T, "spawned">> => {
     await draw(tend, await load(), ctx, spawned)
     return result
   }
 
   /** One session in an isolated clone of the workspace repository, briefed and named the moment it starts — no reconcile ever runs here to name it later, so the spawn-time `worker:<slot>` would stand for the session's life. */
-  const delegateBriefed = async (tend: RetrospectiveTend, ctx: ContextProps, role: "background" | "frontline", goal: string, displayName: string) => {
+  const delegateBriefed = async (tend: RetrospectiveTend, ctx: StationProps, role: "background" | "frontline", goal: string, displayName: string) => {
     const worker = await delegation.delegate(tend, ctx, {
       role,
       goal,
@@ -85,14 +85,14 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
   }
 
   /** The run's worker: background, named for its window. */
-  const spawn = (tend: RetrospectiveTend, ctx: ContextProps, brief: string, window: Window) => delegateBriefed(tend, ctx, "background", brief, `Retrospective · ${dayWordOf(window.to)}`)
+  const spawn = (tend: RetrospectiveTend, ctx: StationProps, brief: string, window: Window) => delegateBriefed(tend, ctx, "background", brief, `Retrospective · ${dayWordOf(window.to)}`)
 
   /** A person's session on one finding: frontline, at the top of the Workers tree, briefed with the finding, the run's whole report and the person's first words. */
-  const spawnDiscussion = (tend: RetrospectiveTend, ctx: ContextProps, run: Run, finding: Finding, words: string) =>
+  const spawnDiscussion = (tend: RetrospectiveTend, ctx: StationProps, run: Run, finding: Finding, words: string) =>
     delegateBriefed(tend, ctx, "frontline", discussionBrief(finding, run, settings, words), `Discuss · Q${finding.question} · ${finding.subject}`)
 
   /** One session per finding, started by the person's first words: the one remembered for it when it stands or comes back from the archive is told the words — a new one otherwise, briefed with them and remembered on the run. */
-  const discuss = async (tend: RetrospectiveTend, ctx: ContextProps, id: string, words: string) => {
+  const discuss = async (tend: RetrospectiveTend, ctx: StationProps, id: string, words: string) => {
     const message = words.trim()
     if (message === "") throw new Error("Say something: the first message starts the discussion.")
     const standing = await load()
@@ -109,7 +109,7 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
   }
 
   /** One press: the window's records, the brief, one worker — the one already on the run when it has not reported, told again; a new one otherwise. */
-  const run = async (tend: RetrospectiveTend, ctx: ContextProps) => {
+  const run = async (tend: RetrospectiveTend, ctx: StationProps) => {
     const standing = await load()
     const window = windowOf(now())
     const records = withinWindow(await readLedger(LEDGERS, window.from), window)
@@ -132,7 +132,7 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     message: { type: "string", description: "Your words, from the finding's composer: the first message starts the discussion; a later one reaches the session already on it." },
   } as const
 
-  return defineContext<RetrospectiveDraw, WorkerCard>({
+  return defineStation<RetrospectiveDraw, WorkerCard>({
     id: contextId,
     title: "Retrospective",
     icon: "clock",

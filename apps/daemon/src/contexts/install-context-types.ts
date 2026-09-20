@@ -38,7 +38,7 @@ import { dirname, join } from "node:path"
 
 import ts from "typescript"
 
-import { CONTEXT_VIEW_MODULES } from "../../../../packages/protocol/src/context-view-surface"
+import { STATION_VIEW_MODULES } from "../../../../packages/protocol/src/context-view-surface"
 import {
   SERVED_MODULE_ENTRIES,
   VENDORED_TYPE_PACKAGES,
@@ -121,7 +121,7 @@ export const installContextTypesIfPossible = (
  *  mirrors lucide-react's public icon type without copying its 39 MiB package
  *  tree into every config directory. */
 const writeLucideFacade = (path: string): void => {
-  const names = CONTEXT_VIEW_MODULES["lucide-react"]
+  const names = STATION_VIEW_MODULES["lucide-react"]
   write(
     path,
     [

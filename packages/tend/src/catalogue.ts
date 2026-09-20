@@ -7,7 +7,7 @@
 import type { ConversationRead } from "../../protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../protocol/src/wire-vocabulary"
 import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
-import type { ContextChangeMessage, Tend } from "./handle"
+import type { StationChangeMessage, Tend } from "./handle"
 import { wellFormedName } from "./refusals"
 
 /** JSON Schema carried by the wire's derived tool descriptions. Draw values
@@ -22,15 +22,16 @@ type MethodName<Value, Prefix extends string = ""> = {
       : never
 }[keyof Value & string]
 
-/** Public lifecycle machinery is explicit and excluded from the call paths. */
-type TendLifecycleOnlyKey = "manage"
+/** Public lifecycle machinery and the deprecated `contexts` alias are not
+ *  call paths. */
+type TendNonToolKey = "manage" | "contexts"
 /** Handle-only powers: reachable by trusted context code, never a wire verb. */
-type TendHandleOnlyPath = "contexts.host" | "contexts.release"
+type TendHandleOnlyPath = "stations.host" | "stations.release"
 
 /** Every catalogue entry's path — the verbs and the reads —
  *  derived from the whole interface rather than copied. */
 export type TendToolName<Handle = Tend> = Exclude<
-  MethodName<Omit<Handle, TendLifecycleOnlyKey>>,
+  MethodName<Omit<Handle, TendNonToolKey>>,
   TendHandleOnlyPath
 >
 
@@ -42,8 +43,8 @@ export type TendReadName =
   | "sessions.transcript"
   | "sessions.agentInfo"
   | "board.read"
-  | "contexts.source"
-  | "contexts.history"
+  | "stations.source"
+  | "stations.history"
 
 /** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
@@ -612,7 +613,7 @@ export const TEND_TOOL_DEFINITIONS = [
     agent: { omit: [] },
   },
   {
-    name: "contexts.source",
+    name: "stations.source",
     kind: "read",
     description: "Read a running context's published source: the digest a replacement must name as expectedSourceDigest, the destination name, and the manifest of files it covers — with files: true, every file's bytes too. Refuses with the reason when the source is not publishable.",
     input: {
@@ -625,7 +626,7 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
-    name: "contexts.history",
+    name: "stations.history",
     kind: "read",
     description: "Read a context's change log, newest first: one entry per in-place change with when, who (the session, the user), the digests it moved between, the files added/changed/removed, and the commit message the change carried.",
     input: {
@@ -638,7 +639,7 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
-    name: "contexts.load",
+    name: "stations.load",
     kind: "verb",
     description: "Publish a context source directory under an explicit destination name and activate its declared machine. Remote source requires source.expectedManifest describing the intended bytes. Replacement requires the expected canonical context ID and source digest, and a change message: a commit subject (imperative, at most 72 characters) and a body saying what changed, why, and what was tested. Reuse requestId for recovery.",
     input: {
@@ -683,6 +684,17 @@ const catalogueMatchesInterface: CataloguedKinds extends Record<TendVerbName, "v
   : never = true
 void catalogueMatchesInterface
 
+/** A pre-rename `contexts.*` call still reaches the station tool it became;
+ *  a `contexts.*` name with no station tool is left as the caller wrote it. */
+export const stationToolNameFor = (name: string): string => {
+  const stationName = name.replace(/^contexts\./, "stations.")
+  return TEND_TOOL_DEFINITIONS.some(
+    (definition) => definition.name === stationName,
+  )
+    ? stationName
+    : name
+}
+
 /** Project targets implied by the caller without maintaining another shape. */
 export const tendToolInputSchema = (
   name: TendToolName,
@@ -723,7 +735,7 @@ const expectContextLoadInput = (decoded: Record<string, unknown>): void => {
   const source = decoded.source as Record<string, unknown>
   if (source.machine !== "local" && source.expectedManifest === undefined) throw new Error("Remote context source requires source.expectedManifest describing the intended bytes.")
   const operation = decoded.operation as Record<string, unknown>
-  const change = decoded.change as ContextChangeMessage | undefined
+  const change = decoded.change as StationChangeMessage | undefined
   if (operation.kind === "replace" && (change === undefined || change.subject.trim().length === 0)) {
     throw new Error("A context replacement carries a change message: a subject of 1–72 characters saying what the change does, and a body saying why and what was tested.")
   }
@@ -756,8 +768,8 @@ export const decodeTendToolInput = (
   omit: readonly string[] = [],
 ): Record<string, unknown> => {
   const decoded = decodeToolInput(tendToolInputSchema(name, omit), input, name)
-  if (name === "contexts.load") expectContextLoadInput(decoded)
-  if (name === "contexts.history") expectContextHistoryInput(decoded)
+  if (name === "stations.load") expectContextLoadInput(decoded)
+  if (name === "stations.history") expectContextHistoryInput(decoded)
   if (name === "sessions.transcript") expectTranscriptReadInput(decoded)
   return decoded
 }

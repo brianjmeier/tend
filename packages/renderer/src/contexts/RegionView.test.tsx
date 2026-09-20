@@ -16,7 +16,7 @@ import { join } from "node:path"
 import { StrictMode } from "react"
 
 import { buildContextViewModule } from "../../../../apps/daemon/src/contexts/context-view"
-import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
+import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
 import { installExternalLinkPort } from "../platform/external-links"
 import { loadView, RegionView, useConversationPresentation } from "./RegionView"
 import { readViewFailures, resetViewFailures } from "./view-failures"
@@ -35,7 +35,7 @@ describe("authored conversation presentation modules", () => {
   test("shares the existing import and adopts owner replacement without remounting children", async () => {
     const owner = aContext("conversation-owner", "one")
     const world = recordingClient(async href => `export default function Region() { return null }; export const conversation = { Footer: function Footer() { return ${JSON.stringify(href)} } }`)
-    function Host({ context }: { context: TendBoardContext }) {
+    function Host({ context }: { context: TendBoardStation }) {
       const loaded = useConversationPresentation(context, world.client.fetchViewBundle)
       const Footer = loaded?.presentation?.Footer
       return <><input aria-label="Preserved draft" defaultValue="unsent" />{Footer ? <Footer sessionId="s" epoch={1} model="" level="" modelIdentity={null} thinkingLevel={null} stats={null} statusLines={[]} /> : null}</>
@@ -56,7 +56,7 @@ describe("authored conversation presentation modules", () => {
     const owner = aContext("retry-conversation-owner", "same")
     let attempts = 0
     const fetch = async () => { if (++attempts === 1) throw new Error("temporary failure"); return `export default function Region(){return null}; export const conversation={Footer:()=>"ready"}` }
-    function Host({ context }: { context: TendBoardContext }) {
+    function Host({ context }: { context: TendBoardStation }) {
       const loaded = useConversationPresentation(context, fetch)
       return <p>{loaded?.error ?? (loaded?.presentation ? "recovered" : "default")}</p>
     }
@@ -76,7 +76,7 @@ describe("authored conversation presentation modules", () => {
     const first = aContext("late-conversation-owner", "first")
     const second = aContext("current-conversation-owner", "second")
     const fetch = (href: string) => href === first.view!.href ? previous.promise : Promise.reject(new Error("owner bundle unavailable"))
-    function Host({ context }: { context: TendBoardContext }) {
+    function Host({ context }: { context: TendBoardStation }) {
       const loaded = useConversationPresentation(context, fetch)
       return <p>{loaded?.error ?? (loaded?.presentation ? "custom" : "default")}</p>
     }
@@ -108,8 +108,8 @@ const aSession = (id: string, displayName: string): TendBoardSession => ({
 const aContext = (
   id: string,
   fingerprint: string | null,
-  overrides: Partial<TendBoardContext> = {},
-): TendBoardContext => ({
+  overrides: Partial<TendBoardStation> = {},
+): TendBoardStation => ({
   id,
   title: id,
   updatedRevision: 0,
@@ -152,7 +152,7 @@ const recordingClient = (sourceFor: (href: string) => Promise<string>) => {
 }
 
 const renderRegion = (
-  context: TendBoardContext,
+  context: TendBoardStation,
   client: Parameters<typeof RegionView>[0]["client"],
   revision = 1,
 ) =>
@@ -963,7 +963,7 @@ describe("recovering a failed view", () => {
     const framed = aContext("framed-failure", "fp1", {
       frame: { kind: "reconnecting", detail: "dev-brian answered nothing for 20s" },
     })
-    const region = (context: TendBoardContext, revision: number) => (
+    const region = (context: TendBoardStation, revision: number) => (
       <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
         <RegionView context={context} client={world.client} revision={revision} titleActions={host} />
       </TendViewProvider>

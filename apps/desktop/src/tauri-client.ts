@@ -1091,9 +1091,9 @@ export const createTauriTendClient = (
     /* One shot, no invocation id: the pin is a durable fact the next
        snapshot reports, so an answer lost in flight is read off the board
        rather than replayed from a receipt. */
-    releaseContext: ports.releaseContext,
+    releaseStation: ports.releaseContext,
     loadContext: ports.loadContext,
-    contextHistory: ports.contextHistory,
+    stationHistory: ports.stationHistory,
     configureContext: ports.configureContext,
     patchBoard: ports.patchBoard,
     boardArchive: ports.boardArchive,

@@ -166,7 +166,7 @@ describe("the user's hand on contexts.load (CB-01)", () => {
       activation: { machine: "local", fingerprint: "fp-1", revision: 1 },
       viewStatus: "absent",
     })
-    expect(calls).toEqual([{ name: "contexts.load", body: request }])
+    expect(calls).toEqual([{ name: "stations.load", body: request }])
   })
 
   test("refuses a malformed receipt before the page opens anything", async () => {
@@ -188,18 +188,18 @@ describe("contexts.history from the page", () => {
       calls.push({ name, body })
       return { contextId: "prs", changes: [change, { ...change, requestId: "reload-1", from: null, author: { kind: "user" }, subject: "Reloaded from disk", body: "" }] }
     })
-    const history = await ports.contextHistory("prs")
+    const history = await ports.stationHistory("prs")
     expect(history.map((entry) => entry.requestId)).toEqual(["replace-2", "reload-1"])
     expect(history[0]).toEqual(change)
     expect(history[1]?.author).toEqual({ kind: "user" })
-    expect(calls).toEqual([{ name: "contexts.history", body: { contextId: "prs" } }])
+    expect(calls).toEqual([{ name: "stations.history", body: { contextId: "prs" } }])
   })
 
   test("refuses a malformed entry rather than drawing it", async () => {
     for (const bad of [{ ...change, author: { kind: "session", id: "s" } }, { ...change, files: { added: [1], changed: [], removed: [], omitted: 0 } }, { ...change, subject: 4 }]) {
       const ports = wireVerbs(async () => ({ contextId: "prs", changes: [bad] }))
-      await expect(ports.contextHistory("prs")).rejects.toThrow(/malformed context change/)
+      await expect(ports.stationHistory("prs")).rejects.toThrow(/malformed context change/)
     }
-    await expect(wireVerbs(async () => ({ contextId: "prs" })).contextHistory("prs")).rejects.toThrow(/malformed context history/)
+    await expect(wireVerbs(async () => ({ contextId: "prs" })).stationHistory("prs")).rejects.toThrow(/malformed context history/)
   })
 })

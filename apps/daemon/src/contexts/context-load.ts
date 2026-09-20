@@ -1,8 +1,8 @@
 /** The public load operation. Journal admissions are its only durable inventory. */
 import { lstat, mkdir, readdir, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { isContextId } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeTendToolInput, type ContextChangeAuthor, type ContextLoadInput, type ContextLoadReceipt, type ContextSourceInput, type ContextSourceReceipt } from "../../../../packages/tend/src/index"
+import { isStationId } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodeTendToolInput, type StationChangeAuthor, type StationLoadInput, type StationLoadReceipt, type StationSourceInput, type StationSourceReceipt } from "../../../../packages/tend/src/index"
 import { contextChangeAuthorOf, stampContextChange, type ContextChangeLog, type StampedContextChange } from "./context-change-log"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { MutationLease } from "../sessions/tend-handle"
@@ -17,8 +17,8 @@ import { publicationHash, validatePublicationCapture, type PublicationRequest } 
 
 /** Who is loading: the user over the socket, or trusted context code — running
  *  for the session whose action called it when the host knows one. */
-export type ContextLoadOrigin = { readonly kind: "user" } | { readonly kind: "context"; readonly contextId: string; readonly actor?: ContextChangeAuthor }
-const authorOf = (origin: ContextLoadOrigin): ContextChangeAuthor =>
+export type ContextLoadOrigin = { readonly kind: "user" } | { readonly kind: "context"; readonly contextId: string; readonly actor?: StationChangeAuthor }
+const authorOf = (origin: ContextLoadOrigin): StationChangeAuthor =>
   origin.kind === "user" ? { kind: "user" } : contextChangeAuthorOf(origin.contextId, origin.actor)
 export class ContextLoadPendingError extends Error {}
 export class ContextLoadRefusedError extends Error {
@@ -111,7 +111,7 @@ export const createContextLoadService = (options: {
         authority.sourceRoot !== admission.input.source.directory || authority.destinationRoot.directory !== contextsRoot ||
         format.hash(authority.destinationRoot.identity) !== format.hash(destinationIdentity) ||
         format.hash(authority.allowedOperations) !== format.hash([admission.input.operation.kind]) ||
-        (authority.originScope !== null && !isContextId(authority.originScope))) throw new Error("The context load admission authority is invalid.")
+        (authority.originScope !== null && !isStationId(authority.originScope))) throw new Error("The context load admission authority is invalid.")
     if (authority.publication && (!options.verifyPublication || format.hash(options.verifyPublication(authority.sourceMachineId, authority.publication)) !== format.hash(authority.publication))) throw new Error("The context load publication authority is invalid.")
     if (entries.has(admission.requestId)) throw new Error("The context load request ID is ambiguous.")
   }
@@ -179,7 +179,7 @@ export const createContextLoadService = (options: {
       return captured.source
     } finally { directory.close() }
   })
-  const resultReceipt = async (result: CreationResult | ReplacementResult, input: ContextLoadInput): Promise<ContextLoadReceipt> => {
+  const resultReceipt = async (result: CreationResult | ReplacementResult, input: StationLoadInput): Promise<StationLoadReceipt> => {
     if (result.status === "rejected") throw new ContextLoadRefusedError(`Context load ${input.requestId} was refused: ${result.reason}.`)
     if (result.status === "pending") {
       if (result.error instanceof ContextLoadRefusedError) throw result.error
@@ -203,16 +203,16 @@ export const createContextLoadService = (options: {
   /** The message a replacement carries into its admission: the caller's
    *  subject and body, the author the daemon knows. A publication arrives
    *  already stamped by the daemon that saw its caller. */
-  const stampedChange = (origin: ContextLoadOrigin, input: ContextLoadInput, publication?: PublicationRequest): StampedContextChange | undefined => {
+  const stampedChange = (origin: ContextLoadOrigin, input: StationLoadInput, publication?: PublicationRequest): StampedContextChange | undefined => {
     if (publication !== undefined) return publication.input.change
     if (input.change === undefined) return undefined
     return stampContextChange(input.change, authorOf(origin))
   }
-  const executeLoad = async (origin: ContextLoadOrigin, raw: ContextLoadInput, lease?: MutationLease, publication?: PublicationRequest, suppliedCapture?: CapturedContextSource): Promise<ContextLoadReceipt> => {
+  const executeLoad = async (origin: ContextLoadOrigin, raw: StationLoadInput, lease?: MutationLease, publication?: PublicationRequest, suppliedCapture?: CapturedContextSource): Promise<StationLoadReceipt> => {
     if (origin.kind !== "user" && origin.kind !== "context") throw new Error("Only the user and trusted context code can load contexts.")
-    if (origin.kind === "context" && (!isContextId(origin.contextId) || (!lease && !publication))) throw new Error("A trusted context load needs its live activation.")
+    if (origin.kind === "context" && (!isStationId(origin.contextId) || (!lease && !publication))) throw new Error("A trusted context load needs its live activation.")
     lease?.assertLive()
-    const input = decodeTendToolInput("contexts.load", raw) as ContextLoadInput
+    const input = decodeTendToolInput("stations.load", raw) as StationLoadInput
     if (input.source.machine !== "local" && !publication) throw new UnsupportedContextLoad("Remote source loading requires its authenticated source daemon.")
     if (input.operation.kind === "create" && Object.keys(input.operation).length !== 1) throw new Error("Context creation takes no replacement expectations.")
     if (input.operation.kind === "replace" && (!Object.hasOwn(input.operation, "expectedContextId") || !Object.hasOwn(input.operation, "expectedSourceDigest"))) {
@@ -301,8 +301,8 @@ export const createContextLoadService = (options: {
   }))].sort()
   /** The read a replacement starts from: the owner's digest and manifest of
    *  one running context's source. Not journaled — it changes nothing. */
-  const source = async (raw: unknown): Promise<ContextSourceReceipt> => {
-    const input = decodeTendToolInput("contexts.source", raw) as ContextSourceInput
+  const source = async (raw: unknown): Promise<StationSourceReceipt> => {
+    const input = decodeTendToolInput("stations.source", raw) as StationSourceInput
     assertOpen()
     const inspection = await options.hosting.inspectSource({ contextId: input.contextId })
     if (inspection.status === "unavailable") throw new Error(`The source of context "${input.contextId}" cannot be read: ${inspection.reason}.`)
@@ -313,9 +313,9 @@ export const createContextLoadService = (options: {
       ...(latestChange === undefined ? {} : { latestChange }) }
   }
   return {
-    load: (origin: ContextLoadOrigin, input: ContextLoadInput, lease?: MutationLease) => executeLoad(origin, input, lease),
+    load: (origin: ContextLoadOrigin, input: StationLoadInput, lease?: MutationLease) => executeLoad(origin, input, lease),
     source,
-    loadPublication: async (peerMachineId: string, raw: unknown, capture?: CapturedContextSource): Promise<ContextLoadReceipt> => {
+    loadPublication: async (peerMachineId: string, raw: unknown, capture?: CapturedContextSource): Promise<StationLoadReceipt> => {
       if (!options.verifyPublication) throw new Error("Publication authority is unavailable.")
       const publication = options.verifyPublication(peerMachineId, raw)
       const { change, ...intended } = publication.input

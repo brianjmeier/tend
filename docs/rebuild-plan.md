@@ -266,7 +266,7 @@ procedure. It lets context code register an operation synchronously so hosting
 owns the operation before it can race a reload. It does not add a capability to
 the canvas or cross the wire.
 
-**Context loading** (approved 2026-09-05). `tend.contexts.load` is a
+**Context loading** (approved 2026-09-05). `tend.stations.load` is a
 catalogued write available to the user and trusted context code; direct agent
 tools omit it. An authored action may expose it under that action's ordinary
 authority. Its input is `{ requestId, source: { machine, directory, expectedManifest? },

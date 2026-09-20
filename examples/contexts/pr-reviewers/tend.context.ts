@@ -1,7 +1,7 @@
 import {
-  defineContext,
+  defineStation,
   local,
-  type ContextProps,
+  type StationProps,
   type Launch,
   type Tend,
 } from "tend"
@@ -63,7 +63,7 @@ const cardFor = (pullRequest: PullRequest): ReviewerCard => ({
  */
 export const observeReviewRequests = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
-  ctx: ContextProps,
+  ctx: StationProps,
   readPullRequests: () => Promise<PullRequest[]> = () =>
     incomingPullRequests(createCommandRunner(tend)),
   readPullRequest: (number: number) => Promise<PullRequest> = (number) =>
@@ -110,7 +110,7 @@ export const observeReviewRequests = async (
  */
 export const startReview = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
-  ctx: ContextProps,
+  ctx: StationProps,
   number: number,
   workspaces: ReviewWorkspaces = createReviewWorkspaces({
     runner: createCommandRunner(tend),
@@ -187,7 +187,7 @@ export const restoreReviewCheckout = async (
   await workspaces.prepare(number)
 }
 
-export default defineContext<ReviewerRegion, ReviewerCard>({
+export default defineStation<ReviewerRegion, ReviewerCard>({
   id: reviewerContextId,
   title: "PR Reviewers",
   machine: local({ terminal: zellij() }),

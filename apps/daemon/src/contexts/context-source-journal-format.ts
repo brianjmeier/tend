@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto"
 import { isAbsolute, normalize, relative } from "node:path"
-import type { ContextConfig } from "../../../../packages/tend/src/index"
+import type { StationConfig } from "../../../../packages/tend/src/index"
 import { decodeStampedContextChange, type StampedContextChange } from "./context-change-log"
-import { isContextId, isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
+import { isStationId, isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeCapturedContextSource, decodeContextSourceManifest, type CapturedContextSource, type ContextSourceManifest } from "./context-source-snapshot"
 import type { RecordedSourceTree, SourceDirectoryIdentity } from "./context-source-filesystem"
 import { decodePublicationRequest, validatePublicationCapture, type PublicationRequest } from "../machines/remote-source-publication-protocol"
@@ -112,13 +112,13 @@ export const admission = (v: unknown): Admission => {
   }
   return Object.freeze({ version: 1, authority: scope, requestId: identifier(o.requestId), input: normalized, inputDigest, capture })
 }
-export const preparedFacts = (config: ContextConfig, viewStatus: PreparedFacts["viewStatus"], artifactGeneration: string | null): PreparedFacts => facts({ id: config.id, title: config.title, machine: { transport: config.machine.transport, host: config.machine.transport === "ssh" ? config.machine.host : null, terminalId: config.machine.terminal.id, agentId: config.machine.agent?.id ?? null }, viewStatus, build: { bunVersion: Bun.version, artifactGeneration } })
+export const preparedFacts = (config: StationConfig, viewStatus: PreparedFacts["viewStatus"], artifactGeneration: string | null): PreparedFacts => facts({ id: config.id, title: config.title, machine: { transport: config.machine.transport, host: config.machine.transport === "ssh" ? config.machine.host : null, terminalId: config.machine.terminal.id, agentId: config.machine.agent?.id ?? null }, viewStatus, build: { bunVersion: Bun.version, artifactGeneration } })
 const facts = (v: unknown): PreparedFacts => {
   const o = object(v), machine = object(o.machine), build = object(o.build)
   if ((machine.transport !== "local" && machine.transport !== "ssh") || !["absent", "built", "failed"].includes(o.viewStatus as string)) return invalid()
   if (machine.transport === "local" && machine.host !== null) return invalid()
   if (typeof o.title !== "string" || !o.title.trim() || o.title !== o.title.trim() || o.title.length > 80 || /[\r\n]/.test(o.title)) return invalid()
-  if (!isContextId(o.id)) return invalid()
+  if (!isStationId(o.id)) return invalid()
   if (machine.transport === "ssh" && (typeof machine.host !== "string" || !machine.host.trim())) return invalid()
   return Object.freeze({ id: o.id, title: o.title, machine: Object.freeze({ transport: machine.transport, host: machine.transport === "ssh" ? adapterId(machine.host) : null, terminalId: adapterId(machine.terminalId), agentId: machine.agentId === null ? null : adapterId(machine.agentId) }), viewStatus: o.viewStatus as PreparedFacts["viewStatus"], build: Object.freeze({ bunVersion: string(build.bunVersion, 64), artifactGeneration: build.artifactGeneration === null ? null : digest(build.artifactGeneration) }) })
 }

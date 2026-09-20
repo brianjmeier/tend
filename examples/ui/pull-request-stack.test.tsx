@@ -2,7 +2,7 @@ import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
-import { TendViewProvider, type TendBoardContext } from "tend/kit"
+import { TendViewProvider, type TendBoardStation } from "tend/kit"
 
 import { PullRequestStack, stacksOf, type PullRequest } from "./pull-request-stack"
 
@@ -18,7 +18,7 @@ const pr = (number: number, title: string, head: string, base = "main", checks: 
   checks,
 })
 
-const context = (sessions: TendBoardContext["sessions"] = []): TendBoardContext => ({
+const context = (sessions: TendBoardStation["sessions"] = []): TendBoardStation => ({
   id: "prs",
   title: "PRs",
   updatedRevision: 0,
@@ -29,7 +29,7 @@ const context = (sessions: TendBoardContext["sessions"] = []): TendBoardContext 
   frame: null,
 })
 
-const mount = (pullRequests: PullRequest[], sessions: TendBoardContext["sessions"] = []) =>
+const mount = (pullRequests: PullRequest[], sessions: TendBoardStation["sessions"] = []) =>
   render(
     <TendViewProvider runtime={{ context: context(sessions), titleId: "prs-title" }}>
       <PullRequestStack pullRequests={pullRequests} act="babysit" cta="Babysit" empty="Nothing" dispatch={async () => ({})} />

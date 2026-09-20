@@ -3,7 +3,7 @@
 import { mkdir, open, readFile, realpath, rename, rm, rmdir, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
-import { defineContext, local, type ActionCaller, type Tend } from "tend"
+import { defineStation, local, type ActionCaller, type Tend } from "tend"
 
 type RequestInput = { requestId: string; version: number; question: string; expiresAt: number }
 type Key = { requestId: string; version: number }
@@ -138,7 +138,7 @@ const settle = (record: RequestRecord, status: "answered" | "withdrawn", respons
   if (response !== undefined) record.response = response
   return resultOf(record)
 }
-export default defineContext<Draw>({
+export default defineStation<Draw>({
   id: "human-request-settlement", title: "Settlement proof", machine: local({ terminal: {
     id: "fixture", spawn: () => ({ result: Promise.resolve(crypto.randomUUID()), retire: async () => {} }),
     alive: async (id) => stopped === undefined || !(JSON.parse(await readFile(stopped, "utf8")) as string[]).includes(id),

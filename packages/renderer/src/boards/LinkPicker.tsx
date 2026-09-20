@@ -14,7 +14,7 @@
 
 import { useCallback, useRef, useState } from "react"
 
-import type { TendBoardContext } from "../../../protocol/src/client"
+import type { TendBoardStation } from "../../../protocol/src/client"
 import { cx, FOCUS_RING, Icon } from "../../../kit/src/index"
 import { sessionStateWord } from "./glance"
 
@@ -34,7 +34,7 @@ export type LinkGroup = {
 
 /** The rows the picker offers: every session but the owner, by context. */
 export const linkChoices = (
-  contexts: readonly TendBoardContext[],
+  contexts: readonly TendBoardStation[],
   owner: string,
 ): LinkGroup[] =>
   contexts
@@ -57,7 +57,7 @@ export function LinkPicker({
   onChoose,
   onClose,
 }: {
-  readonly contexts: readonly TendBoardContext[]
+  readonly contexts: readonly TendBoardStation[]
   /** The conversation whose board this is — never a row. */
   readonly owner: string
   /** The session the shape is linked to now, if any — the checked row. */

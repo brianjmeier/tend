@@ -749,17 +749,17 @@ test("a drawing-only handle refuses managed work without starting an unowned res
 
 
 test("contexts.load hands admitted work to its daemon owner while retired handles cannot start another", async () => {
-  const writer = await openSeededWriter(), release = Promise.withResolvers<import("../../../../packages/tend/src/index").ContextLoadReceipt>()
+  const writer = await openSeededWriter(), release = Promise.withResolvers<import("../../../../packages/tend/src/index").StationLoadReceipt>()
   let retired = false, calls = 0
   const tend = makeTendHandle({ contextId: "pr-babysitters", writer, revoked: () => retired,
     loadContext: async (_input, lease) => { lease.assertLive(); calls++; return release.promise } })
   const input = { requestId: "one", source: { machine: "local", directory: "/tmp/source" }, destinationName: "new", operation: { kind: "create" as const } }
   const receipt = { requestId: "one", contextId: "new", sourceDigest: "a".repeat(64), destinationName: "new", activation: { machine: "local", fingerprint: "version", revision: 1 }, viewStatus: "absent" as const }
   try {
-    const loading = tend.contexts.load(input)
+    const loading = tend.stations.load(input)
     retired = true; release.resolve(receipt)
     expect(await loading).toEqual(receipt)
-    await expect(tend.contexts.load(input)).rejects.toThrow("retired")
+    await expect(tend.stations.load(input)).rejects.toThrow("retired")
     expect(calls).toBe(1)
   } finally { release.resolve(receipt); await writer.close() }
 })
@@ -778,17 +778,17 @@ test("contexts.host and contexts.release reach their daemon owner with the handl
   const owned = makeTendHandle({ contextId: "wf-review", writer, owned: true,
     hostContext: async () => receipt, releaseContext: async () => {}, loadContext: async () => { throw new Error("never") }, readContextSource: async () => { throw new Error("never") } })
   try {
-    expect(await hosting.contexts.host(input)).toEqual(receipt)
+    expect(await hosting.stations.host(input)).toEqual(receipt)
     expect(seen).toEqual([input])
-    await hosting.contexts.release({ contextId: "wf-review" })
+    await hosting.stations.release({ contextId: "wf-review" })
     expect(released).toEqual([{ contextId: "wf-review" }])
     retired = true
-    await expect(hosting.contexts.host(input)).rejects.toThrow("retired")
-    await expect(hosting.contexts.release({ contextId: "wf-review" })).rejects.toThrow("retired")
-    await expect(bare.contexts.host(input)).rejects.toThrow("Context hosting is unavailable on this daemon.")
-    await expect(bare.contexts.release({ contextId: "wf-review" })).rejects.toThrow("Context release is unavailable on this daemon.")
+    await expect(hosting.stations.host(input)).rejects.toThrow("retired")
+    await expect(hosting.stations.release({ contextId: "wf-review" })).rejects.toThrow("retired")
+    await expect(bare.stations.host(input)).rejects.toThrow("Context hosting is unavailable on this daemon.")
+    await expect(bare.stations.release({ contextId: "wf-review" })).rejects.toThrow("Context release is unavailable on this daemon.")
     /* An owned handle refuses every contexts.* verb with its reach, whatever it was wired with. */
-    for (const verb of [owned.contexts.host(input), owned.contexts.release({ contextId: "wf-review" }), owned.contexts.load({} as never), owned.contexts.source({} as never), owned.contexts.history({} as never)]) {
+    for (const verb of [owned.stations.host(input), owned.stations.release({ contextId: "wf-review" }), owned.stations.load({} as never), owned.stations.source({} as never), owned.stations.history({} as never)]) {
       await expect(verb).rejects.toThrow("A session-owned context has no contexts.* verbs; its owner hosts, loads and releases for it.")
     }
   } finally { await writer.close() }

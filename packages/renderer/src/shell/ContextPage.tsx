@@ -12,7 +12,7 @@ import { usePresentationMenu } from "./presentation-menu"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
 
 import { IconButton, Menu, PageHeader, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
-import type { TendBoardContext, TendBoardMachinePin, TendBoardSession, TendClientPort, TendContextChange } from "../../../protocol/src/client"
+import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationChange } from "../../../protocol/src/client"
 import { ContextHistoryMenu } from "./context-history-menu"
 import { ModelMenu } from "../sessions/model-menu"
 import { shortMachine } from "../sessions/names"
@@ -23,7 +23,7 @@ import { sessionState } from "./sidebar-model"
 import { useDismiss } from "./use-dismiss"
 
 /** An authored subtitle, or generic session and machine facts. */
-export const subtitleOf = (context: TendBoardContext, machine: string | undefined): string => {
+export const subtitleOf = (context: TendBoardStation, machine: string | undefined): string => {
   if (context.presentation?.subtitle !== undefined) return context.presentation.subtitle
   const related = childrenIndexOf(context.presentation, context.sessions)
   const known = new Set(context.sessions.map((session) => session.id))
@@ -43,7 +43,7 @@ export const subtitleOf = (context: TendBoardContext, machine: string | undefine
 /** The sessions 'Archive all resting' takes (h5; ledger 134): top-level,
  *  not alive — a declared child (live or returned) is its parent's, never
  *  a resting row of the plate. */
-export const restingSessionsOf = (context: TendBoardContext): readonly TendBoardSession[] => {
+export const restingSessionsOf = (context: TendBoardStation): readonly TendBoardSession[] => {
   const related = childrenIndexOf(context.presentation, context.sessions)
   const known = new Set(context.sessions.map((session) => session.id))
   return context.sessions.filter((session) => {
@@ -105,7 +105,7 @@ export function ContextPage({
   phone,
   inset,
 }: {
-  readonly context: TendBoardContext
+  readonly context: TendBoardStation
   readonly pin: TendBoardMachinePin | undefined
   /** The phone's bar carries the pane's trail (G21). */
   readonly nav?: PaneNav
@@ -113,7 +113,7 @@ export function ContextPage({
   readonly inset?: boolean
   /** The daemon's hands the ⋯ speaks through: the model list (off a live
    *  session's agent), the context default, the context's actions. */
-  readonly client: Pick<TendClientPort, "chat" | "configureContext" | "dispatchAction" | "contextHistory">
+  readonly client: Pick<TendClientPort, "chat" | "configureContext" | "dispatchAction" | "stationHistory">
   readonly verbs: Omit<ContextMenuVerbs, "defaultModel" | "history">
   readonly onRefuse: (error: unknown) => void
   /** The frame slot's verb (Reload while a version waits, Retry otherwise). */
@@ -158,12 +158,12 @@ export function ContextPage({
   /* The change log is read as the History opens (null until the daemon
      answers); a refusal reaches the shell's refuse hand and the list stays
      empty with its reason. */
-  const [history, setHistory] = useState<readonly TendContextChange[] | null>(null)
+  const [history, setHistory] = useState<readonly TendStationChange[] | null>(null)
   useEffect(() => {
     setHistory(null)
     if (menu !== "history") return
     let cancelled = false
-    void client.contextHistory(context.id).then(
+    void client.stationHistory(context.id).then(
       (changes) => {
         if (!cancelled) setHistory(changes)
       },

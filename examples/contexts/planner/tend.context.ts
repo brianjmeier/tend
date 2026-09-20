@@ -1,7 +1,7 @@
 import {
-  defineContext,
+  defineStation,
   local,
-  type ContextProps,
+  type StationProps,
   type Launch,
   type Tend,
 } from "tend"
@@ -33,7 +33,7 @@ const launchFor = (ticket: LinearTicket): Launch => ({
    renders all of it. */
 export const refreshPlanner = async (
   tend: Tend<PlannerRegion>,
-  ctx: ContextProps,
+  ctx: StationProps,
   readTickets: () => Promise<LinearTicket[]> = () =>
     assignedLinearTickets(createCommandRunner(tend)),
 ): Promise<void> => {
@@ -76,7 +76,7 @@ export const refreshPlanner = async (
 
 export const planTicket = async (
   tend: Tend<PlannerRegion>,
-  ctx: ContextProps,
+  ctx: StationProps,
   identifier: string,
   readTickets: () => Promise<LinearTicket[]> = () =>
     assignedLinearTickets(createCommandRunner(tend)),
@@ -119,7 +119,7 @@ export const planTicket = async (
   }
 }
 
-export default defineContext<PlannerRegion>({
+export default defineStation<PlannerRegion>({
   id: "planner",
   title: "Planner",
   machine: local({ terminal: zellij() }),

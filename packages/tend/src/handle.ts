@@ -218,7 +218,7 @@ export type ConversationAgentInfoAnswer = {
   stats: unknown
 }
 
-export type ContextLoadManifest = {
+export type StationLoadManifest = {
   readonly version: 1
   readonly files: readonly { readonly path: string; readonly byteLength: number; readonly sha256: string }[]
 }
@@ -227,19 +227,19 @@ export type ContextLoadManifest = {
  *  (at most 72 characters) and a body saying what changed, why, and what
  *  was tested. Required for `operation.kind: "replace"`; the daemon refuses
  *  a replace without one. */
-export type ContextChangeMessage = { subject: string; body?: string }
+export type StationChangeMessage = { subject: string; body?: string }
 
 /** Who changed a context, as the daemon knew the caller — never what the
  *  input claimed: a session whose action landed it, the user over the
  *  socket, or a context's own trusted code. */
-export type ContextChangeAuthor =
+export type StationChangeAuthor =
   | { kind: "session"; id: string; machine: string }
   | { kind: "user" }
   | { kind: "context"; id: string }
 
 /** The files a change touched, derived from the two manifests. Each list is
  *  bounded; `omitted` counts the paths that did not fit. */
-export type ContextChangeFiles = {
+export type StationChangeFiles = {
   added: readonly string[]
   changed: readonly string[]
   removed: readonly string[]
@@ -250,34 +250,34 @@ export type ContextChangeFiles = {
  *  an agent's landed replacement, a Reload from the app, a `host.reload` —
  *  leaves one. `from` is null before the daemon had a reading of the tree;
  *  `to` is null when the tree it activated could not be read as a source. */
-export type ContextChange = {
+export type StationChange = {
   at: string
   requestId: string
   contextId: string
   from: string | null
   to: string | null
-  files: ContextChangeFiles
-  author: ContextChangeAuthor
+  files: StationChangeFiles
+  author: StationChangeAuthor
   subject: string
   body: string
 }
 
-export type ContextHistoryInput = { contextId: string; /** At most this many entries, newest first; the daemon's bound otherwise. */ limit?: number }
+export type StationHistoryInput = { contextId: string; /** At most this many entries, newest first; the daemon's bound otherwise. */ limit?: number }
 
-export type ContextHistoryReceipt = { contextId: string; changes: readonly ContextChange[] }
+export type StationHistoryReceipt = { contextId: string; changes: readonly StationChange[] }
 
-export type ContextLoadInput = {
+export type StationLoadInput = {
   /** Stable operation identity; reuse it to recover the original captured source. */
   requestId: string
-  source: { machine: string; directory: string; /** Required for remote source: describes the author's intended bytes. */ expectedManifest?: ContextLoadManifest }
+  source: { machine: string; directory: string; /** Required for remote source: describes the author's intended bytes. */ expectedManifest?: StationLoadManifest }
   destinationName: string
   /** Replacement requires the expected canonical source identity and digest. */
   operation: { kind: "create" } | { kind: "replace"; expectedContextId: string; expectedSourceDigest: string }
   /** The commit message; required for a replace, refused on a create. */
-  change?: ContextChangeMessage
+  change?: StationChangeMessage
 }
 
-export type ContextLoadReceipt = {
+export type StationLoadReceipt = {
   requestId: string
   contextId: string
   sourceDigest: string
@@ -285,21 +285,21 @@ export type ContextLoadReceipt = {
   activation: { machine: string; fingerprint: string; revision: number }
   viewStatus: "absent" | "built" | "failed"
   /** The change log entry a replacement wrote. */
-  change?: ContextChange
+  change?: StationChange
 }
 
-export type ContextSourceInput = { contextId: string; /** Also return every file's bytes, base64. */ files?: boolean }
+export type StationSourceInput = { contextId: string; /** Also return every file's bytes, base64. */ files?: boolean }
 
 /** A context hosted from a directory outside the contexts root, for one
  *  of the caller's sessions. `owner.contextId` names the calling context;
  *  `expectedContextId` is the id the tree must declare. */
-export type ContextHostInput = {
+export type StationHostInput = {
   directory: string
   owner: { session: string; contextId: string }
   expectedContextId: string
 }
 
-export type ContextHostReceipt = {
+export type StationHostReceipt = {
   contextId: string
   /** The whole directory fingerprint the host activated. */
   fingerprint: string
@@ -308,20 +308,20 @@ export type ContextHostReceipt = {
 }
 
 /** A hosted context the caller lets go of, named by its id. */
-export type ContextReleaseInput = { contextId: string }
+export type StationReleaseInput = { contextId: string }
 
 /** A running context's published source as the configuration owner holds it:
  *  the digest a replacement must name as `expectedSourceDigest`, and the
  *  manifest of the files it covers. */
-export type ContextSourceReceipt = {
+export type StationSourceReceipt = {
   contextId: string
   destinationName: string
   sourceDigest: string
-  manifest: ContextLoadManifest
+  manifest: StationLoadManifest
   /** Present when asked for: the manifest's files, contents base64. */
   files?: readonly { readonly path: string; readonly contents: string }[]
   /** What last changed this context in place, when the daemon has a record. */
-  latestChange?: ContextChange
+  latestChange?: StationChange
 }
 
 /**
@@ -339,20 +339,20 @@ export interface Tend<Region = unknown, Card = unknown> {
   /** Verb: draw to the context — the region's interior. */
   draw(view: Region): Promise<void>
 
-  contexts: {
+  stations: {
     /** Verb: publish captured source and return its accepted activation. Local
      * creation is supported; replacement and remote loading currently refuse.
      * Trusted context code and the user hold this power; agents need an authored action. */
-    load(input: ContextLoadInput): Promise<ContextLoadReceipt>
+    load(input: StationLoadInput): Promise<StationLoadReceipt>
     /** Read: the digest and manifest of a running context's source, as the
      * configuration owner holds it — what a replacement names as
      * `expectedSourceDigest`. A source the owner cannot publish (a symlink
      * inside it, a dot-file) is refused with the reason. */
-    source(input: ContextSourceInput): Promise<ContextSourceReceipt>
+    source(input: StationSourceInput): Promise<StationSourceReceipt>
     /** Read: a context's change log, newest first — one entry per in-place
      * change with its author, digests, file delta, subject and body. A
      * hosting daemon answers what the owner shipped it. */
-    history(input: ContextHistoryInput): Promise<ContextHistoryReceipt>
+    history(input: StationHistoryInput): Promise<StationHistoryReceipt>
     /** Trusted context code only — no wire verb, no agent tool. Host an
      * ordinary context tree from a directory outside the contexts root,
      * owned by a session; it lives until released or its owner leaves the
@@ -360,14 +360,17 @@ export interface Tend<Region = unknown, Card = unknown> {
      * same fingerprint answers the standing activation; a new fingerprint
      * re-activates in place. The owned context's own handle refuses
      * `contexts.*` and `sessions.spawn`, and its tree declares no `loop`. */
-    host(input: ContextHostInput): Promise<ContextHostReceipt>
+    host(input: StationHostInput): Promise<StationHostReceipt>
     /** Trusted context code only — no wire verb, no agent tool. Release a
      * context this context hosts for one of its sessions: its code stops
      * and its record leaves; sessions still standing in it stay under
      * context-unavailable, nothing is killed. An id already released
      * answers quietly; anyone else's is refused. */
-    release(input: ContextReleaseInput): Promise<void>
+    release(input: StationReleaseInput): Promise<void>
   }
+
+  /** @deprecated */
+  contexts: Tend<Region, Card>["stations"]
 
   board: {
     /** Verb: draw on a conversation's whiteboard — geometry only, ops in
@@ -635,7 +638,7 @@ export type ConversationGlance = {
 }
 
 /** Reads are props (§5): what a closure needs to know arrives as this. */
-export type ContextProps = {
+export type StationProps = {
   /** Canonical execution machine of this activation: local or resolved user@hostname, never the authored SSH alias. */
   machine: string
   id: string
@@ -657,3 +660,5 @@ export type ContextProps = {
     parentId?: string
   }>
 }
+
+export type ContextProps = StationProps

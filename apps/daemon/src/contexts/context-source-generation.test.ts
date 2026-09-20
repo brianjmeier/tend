@@ -832,7 +832,7 @@ test("prepared view-only replacement preserves the running controller closure", 
 
 test("an authored action can replace its own activation without waiting for its own retirement", async () => {
   let setup: Awaited<ReturnType<typeof replacementWorld>>
-  const self = controller.replace("async run() { return { title, loadedFrom: import.meta.url } }", `async run(tend) { return await tend.contexts.load({ requestId: "self", source: { machine: "local", directory: "/unused" }, destinationName: "destination", operation: { kind: "create" } }) }`)
+  const self = controller.replace("async run() { return { title, loadedFrom: import.meta.url } }", `async run(tend) { return await tend.stations.load({ requestId: "self", source: { machine: "local", directory: "/unused" }, destinationName: "destination", operation: { kind: "create" } }) }`)
   setup = await replacementWorld(undefined, { loadContext: async () => {
     const receipt = await setup.host.installPreparedReplacement(setup.replacement)
     if ("status" in receipt) throw new Error(receipt.reason)

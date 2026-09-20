@@ -27,7 +27,7 @@ import {
   type RegionProps,
   type RegionStage,
   type SessionAffordances,
-  type TendBoardContext,
+  type TendBoardStation,
 } from "tend/kit"
 
 import DeliveryView, {
@@ -154,16 +154,16 @@ const propsOf = (over: Partial<RegionProps<DeliveryDraw>> = {}): RegionProps<Del
   ...over,
 })
 
-const boardSessions = (sessions: readonly Worker[]): TendBoardContext["sessions"] => sessions as unknown as TendBoardContext["sessions"]
+const boardSessions = (sessions: readonly Worker[]): TendBoardStation["sessions"] => sessions as unknown as TendBoardStation["sessions"]
 
 /** The declared actions as the shell's context carries them: an array of
  *  descriptors with the backend's own titles; `pause` and `resume` take no
  *  input, `spawn` does. */
 const TITLE: Readonly<Record<string, string>> = { inspect: "Inspect", spawn: "Spawn child", report: "Report", pause: "Pause", resume: "Resume admission" }
-const declaredFixture = (names: readonly string[]): NonNullable<TendBoardContext["actions"]> =>
+const declaredFixture = (names: readonly string[]): NonNullable<TendBoardStation["actions"]> =>
   names.map((name) => ({ name, title: TITLE[name] ?? name, takesInput: name === "spawn" || name === "report", ...(name === "inspect" ? { primary: true as const } : {}) }))
 
-const aContext = (props: RegionProps<DeliveryDraw>, actions?: readonly string[]): TendBoardContext => ({
+const aContext = (props: RegionProps<DeliveryDraw>, actions?: readonly string[]): TendBoardStation => ({
   id: "delivery",
   title: "Delivery",
   updatedRevision: 0,

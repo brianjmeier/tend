@@ -3,17 +3,17 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { TendApp } from "./App"
 import { reloadBoardPreferences } from "../boards/board-preferences"
-import { createFakeTendClient, type TendBoardContext, type TendClientState } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendClientState } from "../../../protocol/src/client"
 
 afterEach(() => { cleanup(); window.localStorage.clear(); reloadBoardPreferences() })
-const context = (id: string, pending = false): TendBoardContext => ({
+const context = (id: string, pending = false): TendBoardStation => ({
   id, title: id, updatedRevision: 0, draw: null, view: null,
   pendingVersion: pending ? { fingerprint: `${id}-next` } : null, sessions: [], frame: null,
 })
-const panel = (ids = ["alpha", "beta"]): TendBoardContext => ({
+const panel = (ids = ["alpha", "beta"]): TendBoardStation => ({
   ...context("control"), draw: { ids }, view: { href: "/v1/views/control/reload", fingerprint: "reload" },
 })
-const ready = (contexts: TendBoardContext[]): TendClientState => ({
+const ready = (contexts: TendBoardStation[]): TendClientState => ({
   status: "ready", settings: { contextsDirectory: "/tmp/contexts", appearance: "light" }, snapshot: { revision: 2, contexts },
 })
 const source = `

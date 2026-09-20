@@ -43,10 +43,10 @@ import {
   type ConversationRespondInput,
   type ConversationTranscriptInput,
   type ConversationSpawnDetails,
-  type ContextLoadInput,
-  type ContextHistoryReceipt,
-  type ContextLoadReceipt,
-  type ContextSourceReceipt,
+  type StationLoadInput,
+  type StationHistoryReceipt,
+  type StationLoadReceipt,
+  type StationSourceReceipt,
   type Launch,
   type SessionRef,
   type SpawnLink,
@@ -216,9 +216,9 @@ const gatewayProcedures = (
 
 export const buildProcedures = (options: {
   sessions: SessionHost
-  loadContext?: (input: ContextLoadInput) => Promise<ContextLoadReceipt>
-  readContextSource?: (input: unknown) => Promise<ContextSourceReceipt>
-  readContextHistory?: (input: unknown) => Promise<ContextHistoryReceipt>
+  loadContext?: (input: StationLoadInput) => Promise<StationLoadReceipt>
+  readContextSource?: (input: unknown) => Promise<StationSourceReceipt>
+  readContextHistory?: (input: unknown) => Promise<StationHistoryReceipt>
   machineFiles?: Pick<MachineFileStore, "upload" | "discard">
   drawContext(contextId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
@@ -276,10 +276,10 @@ export const buildProcedures = (options: {
     }
   }
   const verbs = {
-    "contexts.load": async (input, execution) => {
+    "stations.load": async (input, execution) => {
       requireUser(execution)
       if (!options.loadContext) throw new Error("Context loading is unavailable on this daemon.")
-      try { return await options.loadContext(input as ContextLoadInput) }
+      try { return await options.loadContext(input as StationLoadInput) }
       catch (error) {
         if (error instanceof ContextLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
         throw error
@@ -429,12 +429,12 @@ export const buildProcedures = (options: {
       requireUser(execution)
       return user.agentInfo(input as { id: string })
     },
-    "contexts.source": async (input, execution) => {
+    "stations.source": async (input, execution) => {
       requireUser(execution)
       if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
       return options.readContextSource(input)
     },
-    "contexts.history": async (input, execution) => {
+    "stations.history": async (input, execution) => {
       requireUser(execution)
       if (!options.readContextHistory) throw new Error("Context history is unavailable on this daemon.")
       return options.readContextHistory(input)

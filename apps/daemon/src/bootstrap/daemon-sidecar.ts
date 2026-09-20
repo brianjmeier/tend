@@ -80,7 +80,7 @@ import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeTendToolInput, type ContextSourceInput } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 
 /* The process-level owner of every defect nobody caught, installed before
@@ -418,7 +418,7 @@ const boot = bootDaemonWithRollback({
       readContextSource: async (_contextId, input) => {
         if (contextLoads) return contextLoads.source(input)
         if (!remoteHosting) throw new Error("Context source reading is unavailable on this daemon.")
-        const decoded = decodeTendToolInput("contexts.source", input) as ContextSourceInput
+        const decoded = decodeTendToolInput("stations.source", input) as StationSourceInput
         const shipped = await remoteHosting.source(decoded.contextId, decoded.files === true ? { files: true } : {})
         if (!shipped) throw new Error(`The source of context "${decoded.contextId}" cannot be read: the owner has not shipped its reading of this tree; reload the context on the owner and ask again.`)
         return { contextId: decoded.contextId, ...shipped }

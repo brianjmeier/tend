@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ContextLoadInput, ContextLoadReceipt, Tend } from "tend"
+import type { StationLoadInput, StationLoadReceipt, Tend } from "tend"
 
 import { createBuilder, digestOf } from "./builder"
 import { MAXIMUM_PUBLICATION_ATTEMPTS, publicationHistory } from "./publications"
@@ -11,11 +11,11 @@ import type { BuilderDraw } from "./types"
 
 const roots: string[] = []
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }) })
-const receiptOf = (input: ContextLoadInput): ContextLoadReceipt => ({
+const receiptOf = (input: StationLoadInput): StationLoadReceipt => ({
   requestId: input.requestId, contextId: "notes", sourceDigest: "a".repeat(64), destinationName: input.destinationName,
   activation: { machine: "local", fingerprint: "published-original", revision: 7 }, viewStatus: "built",
 })
-const fixture = async (load: (input: ContextLoadInput) => Promise<ContextLoadReceipt>) => {
+const fixture = async (load: (input: StationLoadInput) => Promise<StationLoadReceipt>) => {
   const root = await mkdtemp(join(tmpdir(), "tend-builder-publications-"))
   roots.push(root)
   const draftsRoot = join(root, "drafts")
@@ -30,7 +30,7 @@ const fixture = async (load: (input: ContextLoadInput) => Promise<ContextLoadRec
 }
 
 test("intent is saved before dispatch; reload recovers original inputs before reading edited source and restores the full receipt", async () => {
-  const inputs: ContextLoadInput[] = []
+  const inputs: StationLoadInput[] = []
   let pending = true
   const f = await fixture(async input => {
     inputs.push(input)
@@ -54,7 +54,7 @@ test("intent is saved before dispatch; reload recovers original inputs before re
 })
 
 test("only an explicit new attempt rotates the identity, and previous attempts stay selectable after discard", async () => {
-  const inputs: ContextLoadInput[] = []
+  const inputs: StationLoadInput[] = []
   let pending = true
   const f = await fixture(async input => { inputs.push(input); if (pending) throw new Error("Unconfirmed"); return receiptOf(input) })
   const builder = f.owner()
@@ -79,7 +79,7 @@ test("only an explicit new attempt rotates the identity, and previous attempts s
 })
 
 test("a receipt save failure leaves the original intent recoverable on restart", async () => {
-  const inputs: ContextLoadInput[] = []
+  const inputs: StationLoadInput[] = []
   let refuseSave = true
   const f = await fixture(async input => {
     inputs.push(input)
@@ -100,7 +100,7 @@ test("a receipt save failure leaves the original intent recoverable on restart",
 })
 
 test("the user's new attempt can publish a correction without erasing a previous refusal", async () => {
-  const inputs: ContextLoadInput[] = []
+  const inputs: StationLoadInput[] = []
   const f = await fixture(async input => {
     inputs.push(input)
     if (input.requestId === "refused-original") throw new Error("The original source was refused")
@@ -118,8 +118,8 @@ test("the user's new attempt can publish a correction without erasing a previous
 })
 
 test("concurrent owners cannot start or discard an in-flight publication", async () => {
-  let finish!: (receipt: ContextLoadReceipt) => void
-  const inputs: ContextLoadInput[] = []
+  let finish!: (receipt: StationLoadReceipt) => void
+  const inputs: StationLoadInput[] = []
   const f = await fixture(input => { inputs.push(input); return new Promise(resolve => { finish = resolve }) })
   const running = f.owner().activate({ id: "notes" })
   while (inputs.length === 0) await Bun.sleep(1)
@@ -132,7 +132,7 @@ test("concurrent owners cannot start or discard an in-flight publication", async
 })
 
 test("the history bound refuses before dispatch without evicting recovery identities", async () => {
-  const inputs: ContextLoadInput[] = []
+  const inputs: StationLoadInput[] = []
   const f = await fixture(async input => { inputs.push(input); return receiptOf(input) })
   const history = publicationHistory(f.draftsRoot)
   for (let index = 0; index < MAXIMUM_PUBLICATION_ATTEMPTS; index += 1) {
@@ -150,7 +150,7 @@ test("the history bound refuses before dispatch without evicting recovery identi
 })
 
 test("process death releases exclusion but retains the pre-dispatch intent", async () => {
-  const inputs: ContextLoadInput[] = []
+  const inputs: StationLoadInput[] = []
   const f = await fixture(async input => { inputs.push(input); return receiptOf(input) })
   const script = join(f.root, "publishing.ts")
   await writeFile(script, `import { createBuilder } from ${JSON.stringify(join(import.meta.dir, "builder.ts"))}
@@ -177,7 +177,7 @@ test("process death releases exclusion but retains the pre-dispatch intent", asy
     await child.exited
     await errors
   }
-  const original = JSON.parse(output.trim()) as ContextLoadInput
+  const original = JSON.parse(output.trim()) as StationLoadInput
   await rm(f.directory, { recursive: true })
   expect(await f.owner().activate({ id: "notes" })).toEqual(receiptOf(original))
   expect(inputs).toEqual([original])

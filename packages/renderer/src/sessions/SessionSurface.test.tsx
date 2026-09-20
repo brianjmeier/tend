@@ -17,7 +17,7 @@ import type { ReactNode } from "react"
 import { DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps } from "../../../kit/src/conversation"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendChatPort, type TendMachineFilesPort } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendMachineFilesPort } from "../../../protocol/src/client"
 import { installExternalLinkPort } from "../platform/external-links"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
 import { secretAskPlaceholder } from "../../../protocol/src/wire-vocabulary"
@@ -42,7 +42,7 @@ const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSess
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
 })
 
-const context = (draw: unknown = null): TendBoardContext => presentFixtureContext({
+const context = (draw: unknown = null): TendBoardStation => presentFixtureContext({
   id: "workers",
   title: "Workers",
   updatedRevision: 0,

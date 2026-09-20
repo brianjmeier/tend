@@ -43,7 +43,7 @@ import type {
   WireSnapshot,
 } from "../state/state-document"
 import { emptyRecord } from "../state/state-records"
-import type { ContextInboxItem } from "../../../../packages/tend/src/index"
+import type { StationInboxItem } from "../../../../packages/tend/src/index"
 import type { StateWriter } from "../state/state-writer"
 import type { SnapshotSource } from "../state/snapshot-merge"
 import { report } from "../runtime/report"
@@ -677,10 +677,10 @@ export const decodeContextInboxItems = (
   value: unknown,
   where: string,
   refuse: Refuse,
-): ContextInboxItem[] => {
+): StationInboxItem[] => {
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
   const ids = new Set<string>()
-  return value.map((item: unknown, index: number): ContextInboxItem => {
+  return value.map((item: unknown, index: number): StationInboxItem => {
     const at = `${where}[${index}]`
     const row = expectExact(item, ["id", "kind", "title", "what", "at"], at, refuse, ["source", "target", "unresolved", "reply"])
     const id = expectString(row.id, `${at}.id`, refuse)
@@ -691,7 +691,7 @@ export const decodeContextInboxItems = (
     if (row.unresolved !== undefined && typeof row.unresolved !== "boolean") {
       refuse(`${at}.unresolved must be a boolean`)
     }
-    let target: ContextInboxItem["target"]
+    let target: StationInboxItem["target"]
     if (row.target !== undefined) {
       if (!isRecord(row.target)) refuse(`${at}.target must be an object`)
       if (row.target.kind === "page") {

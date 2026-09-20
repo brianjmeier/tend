@@ -1,4 +1,4 @@
-import type { ContextLoadReceipt, ContextProps } from "tend"
+import type { StationLoadReceipt, StationProps } from "tend"
 
 export type ChildClaim = {
   key: string
@@ -21,7 +21,7 @@ export type SetupRequest = {
 export type DeliveryState = {
   arrivals?: Array<{ sessionId: string }>
   setups?: SetupRequest[]
-  ready?: ContextLoadReceipt
+  ready?: StationLoadReceipt
   sourceFingerprints?: Array<{ requestId: string; fingerprint: string }>
   ownedSourceFingerprint?: string
   children: ChildClaim[]
@@ -33,7 +33,7 @@ export type DeliveryDraw = {
   setups?: SetupRequest[]
   admission?: { mode: "running" | "paused"; generation: number }
   source: { directory: string; retained: boolean } | null
-  activationReceipt: ContextLoadReceipt | null
+  activationReceipt: StationLoadReceipt | null
   children: ChildClaim[]
-  sessions: ContextProps["sessions"]
+  sessions: StationProps["sessions"]
 }

@@ -10,12 +10,12 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { useState, type ReactNode } from "react"
 
-import type { TendBoardContext } from "../../protocol/src/client"
+import type { TendBoardStation } from "../../protocol/src/client"
 import { RegionActions, RegionIntake, Switch, TendViewProvider, useSelection } from "./index"
 
 afterEach(cleanup)
 
-const aContext = (overrides: Partial<TendBoardContext> = {}): TendBoardContext => ({
+const aContext = (overrides: Partial<TendBoardStation> = {}): TendBoardStation => ({
   id: "workers",
   title: "Workers",
   updatedRevision: 0,
@@ -27,7 +27,7 @@ const aContext = (overrides: Partial<TendBoardContext> = {}): TendBoardContext =
   ...overrides,
 })
 
-const aSession = (id: string): TendBoardContext["sessions"][number] => ({
+const aSession = (id: string): TendBoardStation["sessions"][number] => ({
   id,
   displayName: id,
   alive: true,
@@ -76,7 +76,7 @@ describe("the region's intake (h5, the page-3 card)", () => {
     /* The context answers when the seat is ready; the row is on the board
        first. A submit that never resolves stands for that minute. */
     function Standing() {
-      const [sessions, setSessions] = useState<TendBoardContext["sessions"]>([])
+      const [sessions, setSessions] = useState<TendBoardStation["sessions"]>([])
       const [slot, setSlot] = useState<HTMLElement | null>(null)
       return (
         <TendViewProvider runtime={{ context: aContext({ sessions }), titleId: "context-title-0", titleActions: slot, addsSessions: true }}>
@@ -104,7 +104,7 @@ describe("the region's intake (h5, the page-3 card)", () => {
   test("a refused dispatch still prints its refusal, even after an arrival closed the card (ledger 124)", async () => {
     let refuse: ((failure: unknown) => void) | undefined
     function Standing() {
-      const [sessions, setSessions] = useState<TendBoardContext["sessions"]>([])
+      const [sessions, setSessions] = useState<TendBoardStation["sessions"]>([])
       const [slot, setSlot] = useState<HTMLElement | null>(null)
       return (
         <TendViewProvider runtime={{ context: aContext({ sessions }), titleId: "context-title-0", titleActions: slot, addsSessions: true }}>

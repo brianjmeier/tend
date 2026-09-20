@@ -1,4 +1,4 @@
-import type { ActionProps, ActionSection, ContextProps, InferActionInput, Tend } from "tend";
+import type { ActionProps, ActionSection, StationProps, InferActionInput, Tend } from "tend";
 
 import {
 	fileWorkerInput,
@@ -46,7 +46,7 @@ export const folderActions = ({
 	roster: Pick<WorkerRoster, "entries">;
 	folders: FolderStore;
 	steward: StewardRule;
-	redrawn: (tend: Handle, ctx: ContextProps) => Promise<void>;
+	redrawn: (tend: Handle, ctx: StationProps) => Promise<void>;
 	redrawing: (section: Section) => Section;
 }) => {
 	/** The Workers the filing rules read: slot, session, and who delegated it.

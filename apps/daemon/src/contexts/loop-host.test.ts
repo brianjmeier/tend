@@ -8,7 +8,7 @@ import { startLoopHost, type LoopHost } from "./loop-host"
 import type { ContextRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { makeTendHandle } from "../sessions/tend-handle"
-import type { ContextProps, Tend } from "../../../../packages/tend/src/index"
+import type { StationProps, Tend } from "../../../../packages/tend/src/index"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -52,7 +52,7 @@ const openLoopWorld = async () => {
     contexts: [bareContext("c")],
   }))
   const handle = makeTendHandle({ contextId: "c", writer })
-  const props = (): ContextProps => ({ machine: "local", id: "c", title: "c", sessions: [] })
+  const props = (): StationProps => ({ machine: "local", id: "c", title: "c", sessions: [] })
   return { writer, handle, props }
 }
 
@@ -428,12 +428,12 @@ describe("startLoopHost", () => {
 
   test("the run receives the handle and fresh props", async () => {
     const { writer, handle } = await openLoopWorld()
-    let seen: ContextProps | undefined
+    let seen: StationProps | undefined
     const { timers } = fakeTimers()
     const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 30_000,
-      run: async (_tend: Tend, ctx: ContextProps) => {
+      run: async (_tend: Tend, ctx: StationProps) => {
         seen = ctx
       },
       handle,

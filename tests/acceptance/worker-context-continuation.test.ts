@@ -54,7 +54,7 @@ test("a real scoped worker creates, moves with its history and spawns a distinct
   const worker=await expectOk(world,"actions.delivery.spawn",{key:"original",brief:"Prepare the PR and continue into review",invocationId:"start-worker"})
   const planner=await expectOk(world,"sessions.spawn",{contextId:"planner",displayName:"Planner",conversation:{}})
   const before=sessionById(world,worker.id)
-  const [plannerTools, deniedCreate, deniedLoad]=await drive(world,planner.id,"planner",[{name:"tools"},{name:"actions.delivery.create",input:{requestId:"denied"}},{name:"contexts.load",input:{}}])
+  const [plannerTools, deniedCreate, deniedLoad]=await drive(world,planner.id,"planner",[{name:"tools"},{name:"actions.delivery.create",input:{requestId:"denied"}},{name:"stations.load",input:{}}])
   expect(deniedCreate.status).not.toBe(200)
   expect(deniedLoad.status).not.toBe(200)
   expect(JSON.stringify(plannerTools.body)).not.toContain("actions.delivery.create")

@@ -3,14 +3,14 @@ import "./test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useState, type ReactNode } from "react"
-import { TendViewProvider, type RegionProps, type TendBoardContext } from "tend/kit"
+import { TendViewProvider, type RegionProps, type TendBoardStation } from "tend/kit"
 
 import ContextBuilderView, { DRAFT_STATE, viewWordOf } from "./tend.view"
 import type { BuilderDraw, DraftRow } from "./types"
 
 afterEach(cleanup)
 
-const context = (sessions: TendBoardContext["sessions"] = []): TendBoardContext => ({
+const context = (sessions: TendBoardStation["sessions"] = []): TendBoardStation => ({
   id: "context-builder",
   title: "Context builder",
   updatedRevision: 0,
@@ -22,7 +22,7 @@ const context = (sessions: TendBoardContext["sessions"] = []): TendBoardContext 
 })
 
 /** The shell lends the header's slot the view's verb lands in. */
-function Page({ children, sessions = [] }: { readonly children: ReactNode; readonly sessions?: TendBoardContext["sessions"] }) {
+function Page({ children, sessions = [] }: { readonly children: ReactNode; readonly sessions?: TendBoardStation["sessions"] }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
     <TendViewProvider runtime={{ context: context(sessions), titleId: "context-builder-title", titleActions: slot }}>

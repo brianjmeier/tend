@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { compile } from "tailwindcss"
 
-import { MAXIMUM_CONTEXT_VIEW_BYTES } from "../../../../packages/protocol/src/context-view-surface"
+import { MAXIMUM_STATION_VIEW_BYTES } from "../../../../packages/protocol/src/context-view-surface"
 import { compareSpecificity, rulesOf, selectorsOf, specificityOf, type Specificity } from "./css-specificity"
 import { buildContextViewModule } from "./context-view"
 import {
@@ -383,7 +383,7 @@ describe("context-authored view styles", () => {
     /* Just under the limit as bare JavaScript; the embedded sheet — small
        now that a view's sheet carries no token block (ledger 188) — tips
        it over. */
-    const filler = "x".repeat(MAXIMUM_CONTEXT_VIEW_BYTES - 400)
+    const filler = "x".repeat(MAXIMUM_STATION_VIEW_BYTES - 400)
     writeFileSync(
       viewPath,
       [
@@ -403,10 +403,10 @@ describe("context-authored view styles", () => {
       await javascriptOnly.outputs[0]!.text(),
     ).byteLength
 
-    expect(javascriptBytes).toBeLessThan(MAXIMUM_CONTEXT_VIEW_BYTES)
+    expect(javascriptBytes).toBeLessThan(MAXIMUM_STATION_VIEW_BYTES)
     await expect(buildContextViewModule(viewPath)).rejects.toThrow(
       new RegExp(
-        `context view is \\d+ bytes built, and at most ${MAXIMUM_CONTEXT_VIEW_BYTES} cross the daemon socket`,
+        `context view is \\d+ bytes built, and at most ${MAXIMUM_STATION_VIEW_BYTES} cross the daemon socket`,
       ),
     )
   })

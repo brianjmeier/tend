@@ -1,7 +1,7 @@
 import { PiConversationToolBody } from "../../../examples/ui/conversation-pi"
 import { useEffect, useState } from "react"
 import { DefaultConversationFooter, Press, type ConversationFooterProps, type ConversationPresentation } from "../../../packages/kit/src/index"
-import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendChatPort } from "../../../packages/protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort } from "../../../packages/protocol/src/client"
 import type { RelatedSession } from "../../../packages/protocol/src/presentation"
 import { SessionSurface } from "../../../packages/renderer/src/sessions/SessionSurface"
 
@@ -57,7 +57,7 @@ export function ConfigurableChatFixture() {
       agentInfo: async () => ({}),
     }
     const session: TendBoardSession = { id: "configurable-fixture", displayName: "Configurable conversation", alive: true, machine: "local", terminal: "pi", mail: { revision: 0, count: 0 }, card: { context: null, agent: null }, conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }
-    const context: TendBoardContext = { id: "fixture-owner", title: "Fixture owner", updatedRevision: 1, view: null, pendingVersion: null, draw: null, frame: null, sessions: [session] }
+    const context: TendBoardStation = { id: "fixture-owner", title: "Fixture owner", updatedRevision: 1, view: null, pendingVersion: null, draw: null, frame: null, sessions: [session] }
     const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context] } }, { chat })
     return { client, session, context, subscriptions: () => subscriptions, responses: () => responses.length,
       connect() { ready = true; publish() },

@@ -1,7 +1,7 @@
 import { presentFixtureContext } from "../../../../tooling/visual/src/presentation-fixtures"
 import { describe, expect, test } from "bun:test"
 
-import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
+import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
 import { addVerbOf, authoredSub, BUILDER_CONTEXT_ID, DOCS_HREF, homeLayoutSub, paletteSections, type PaletteWorld } from "./palette-index"
 
 const session = (id: string, displayName: string): TendBoardSession => ({
@@ -18,8 +18,8 @@ const context = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[] = [],
-  extra: Partial<TendBoardContext> = {},
-): TendBoardContext => presentFixtureContext({
+  extra: Partial<TendBoardStation> = {},
+): TendBoardStation => presentFixtureContext({
   id,
   title,
   updatedRevision: 0,
@@ -185,7 +185,7 @@ describe("⌘K's index", () => {
   })
 
   test("a context a session owns is listed as `<owner> › <title>`, never as a context of its own; its owner gone from the snapshot, it is not listed (session-owned contexts)", () => {
-    const owned = (id: string, title: string, owner: string): TendBoardContext =>
+    const owned = (id: string, title: string, owner: string): TendBoardStation =>
       ({ ...context(id, title, [session("c-1", "reviewer")]), ownerSessionId: owner })
     const contexts = [context("workers", "Workers", [session("w-extract", "Extract")]), owned("review", "Review", "w-extract"), owned("stray", "Stray", "w-gone")]
     const rows = paletteSections("", world({ contexts })).find((section) => section.label === "Contexts")!.rows
@@ -335,7 +335,7 @@ describe("Needs you (L1)", () => {
     { id: "TEN-12", title: "TEN-12 · Deadline notifications", state: "needs", target: { desk: "TEN-12" } },
     { id: "TEN-13", title: "TEN-13 · Quiet one", state: "working", target: { desk: "TEN-13" } },
   ] } } })
-  const workers: TendBoardContext = { ...context("workers", "Workers", [needs("b1", "Asked builder"), session("b2", "Building")]), presentation: { navigation: { label: "Workers", rows: [
+  const workers: TendBoardStation = { ...context("workers", "Workers", [needs("b1", "Asked builder"), session("b2", "Building")]), presentation: { navigation: { label: "Workers", rows: [
     { id: "b1", title: "Asked builder", subtitle: "Asked by spec", state: "working", target: { session: "b1" } },
     { id: "b2", title: "Building", state: "working", target: { session: "b2" } },
   ] } } }

@@ -48,7 +48,7 @@ import {
 } from "node:path"
 
 import {
-  CONTEXT_VIEW_MODULES,
+  STATION_VIEW_MODULES,
   CARRIED_UI_DIRECTORY,
   DAEMON_SDK_SPECIFIERS,
   SHARED_UI_ALIAS,
@@ -63,9 +63,10 @@ import { digestEncodedContextTransferFiles } from "./context-transfer"
 
 export const CONTEXT_ENTRY_FILENAME = "tend.context.ts"
 export const CONTEXT_VIEW_FILENAME = "tend.view.tsx"
+export const STATION_ENTRY_FILENAMES = ["tend.station.ts", CONTEXT_ENTRY_FILENAME] as const
 const CONTEXT_ENTRY_EXTERNAL_SPECIFIERS = new Set(DAEMON_SDK_SPECIFIERS)
 const CONTEXT_VIEW_EXTERNAL_SPECIFIERS = new Set(
-  Object.keys(CONTEXT_VIEW_MODULES),
+  Object.keys(STATION_VIEW_MODULES),
 )
 
 const sitsOut = (name: string): boolean =>
@@ -114,21 +115,25 @@ export const discoverContextDirectories = async (
   for (const entry of entries) {
     if (sitsOut(entry.name)) continue
     const directory = join(contextsRoot, entry.name)
-    const entryPath = join(directory, CONTEXT_ENTRY_FILENAME)
     try {
       let isDirectory = entry.isDirectory()
       if (!isDirectory && entry.isSymbolicLink()) {
         isDirectory = (await stat(directory)).isDirectory()
       }
       if (!isDirectory) continue
-      if ((await stat(entryPath)).isFile()) {
-        found.push({ name: entry.name, directory, entryPath })
-      }
+      const entryName = await stationEntryNameInDirectory(directory)
+      if (entryName === undefined) continue
+      found.push({ name: entry.name, directory, entryPath: join(directory, entryName) })
     } catch (error) {
       if (isMissingOrLinkCycle(error)) continue
       const failure = sourceReadFailure(error)
       if (failure === undefined) throw error
-      found.push({ name: entry.name, directory, entryPath, failure: failure.message })
+      found.push({
+        name: entry.name,
+        directory,
+        entryPath: join(directory, STATION_ENTRY_FILENAMES[0]),
+        failure: failure.message,
+      })
     }
   }
   found.sort((left, right) => left.name.localeCompare(right.name))
@@ -161,6 +166,37 @@ const sourceReadFailure = (error: unknown): ContextSourceFailure | undefined => 
 const readContextSource = async <T>(read: () => Promise<T>): Promise<T> => {
   try { return await read() }
   catch (error) { throw sourceReadFailure(error) ?? error }
+}
+
+/** The entry name a directory or manifest holds, or undefined when it holds
+ *  none. Both names standing at once is refused where the author meets it. */
+export const stationEntryNameIn = (
+  holdsEntry: (filename: string) => boolean,
+  subject: string,
+): string | undefined => {
+  const present = STATION_ENTRY_FILENAMES.filter(holdsEntry)
+  if (present.length > 1) {
+    throw new ContextSourceFailure(
+      `${subject} holds both ${STATION_ENTRY_FILENAMES[0]} and ${STATION_ENTRY_FILENAMES[1]} — keep one.`,
+    )
+  }
+  return present[0]
+}
+
+/** The entry file a context directory holds: its new name, its old one, or
+ *  nothing. A stat that fails for any reason but absence still speaks. */
+export const stationEntryNameInDirectory = async (
+  directory: string,
+): Promise<string | undefined> => {
+  const present = new Set<string>()
+  for (const filename of STATION_ENTRY_FILENAMES) {
+    const stats = await stat(join(directory, filename)).catch((error) => {
+      if (isMissingOrLinkCycle(error)) return undefined
+      throw error
+    })
+    if (stats?.isFile() === true) present.add(filename)
+  }
+  return stationEntryNameIn((filename) => present.has(filename), directory)
 }
 
 export type DirectoryFingerprintResult =
@@ -384,6 +420,12 @@ export const collectContextTransferSnapshotInProcess = async (
   directory: string,
 ): Promise<ContextTransferSnapshot> => {
   const canonicalDirectory = await readContextSource(() => realpath(directory))
+  const entryName = await stationEntryNameInDirectory(directory)
+  if (entryName === undefined) {
+    throw new ContextSourceFailure(
+      `${directory} holds neither ${STATION_ENTRY_FILENAMES[0]} nor ${STATION_ENTRY_FILENAMES[1]}.`,
+    )
+  }
   const files = new Map<
     string,
     ContextTransferFile & { readonly realPath: string }
@@ -482,7 +524,7 @@ export const collectContextTransferSnapshotInProcess = async (
   await visit(directory, "", new Set())
 
   const entryGraph = await collectResolvedGraph(
-    join(directory, CONTEXT_ENTRY_FILENAME),
+    join(directory, entryName),
     CONTEXT_ENTRY_EXTERNAL_SPECIFIERS,
     "tend-context-transfer-entry-graph",
     "bun",
@@ -1049,14 +1091,14 @@ export const collectContextTransferSnapshotInProcess = async (
     }
     const sourceEntryIdentities = await sourceGraphIdentities(
       entryGraph,
-      CONTEXT_ENTRY_FILENAME,
+      entryName,
     )
     const sourceViewIdentities =
       viewGraph === undefined
         ? undefined
         : await sourceGraphIdentities(viewGraph, CONTEXT_VIEW_FILENAME)
     const snapshotEntryGraph = await collectResolvedGraph(
-      join(snapshotRoot, CONTEXT_ENTRY_FILENAME),
+      join(snapshotRoot, entryName),
       CONTEXT_ENTRY_EXTERNAL_SPECIFIERS,
       "tend-context-snapshot-entry-graph",
       "bun",

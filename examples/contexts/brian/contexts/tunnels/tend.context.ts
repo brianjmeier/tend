@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { defineContext, local, type InferActionInput, type Tend } from "tend";
+import { defineStation, local, type InferActionInput, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
 import { createTunnelsController, DEFAULT_REMOTE_HOST, type TunnelsDraw } from "./controller";
@@ -33,7 +33,7 @@ const redrawn = async (tend: Tend<TunnelsDraw>, runner: ManagedCommandRunner): P
 	return draw;
 };
 
-export default defineContext<TunnelsDraw>({
+export default defineStation<TunnelsDraw>({
 	id: "tunnels",
 	title: "Tunnels",
 	icon: "cable",

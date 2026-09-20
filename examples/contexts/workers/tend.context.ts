@@ -1,8 +1,8 @@
 import {
-  defineContext,
+  defineStation,
   local,
   type ActionInputSchema,
-  type ContextProps,
+  type StationProps,
   type ConversationSpawnDetails,
   type SpawnLink,
   type Tend,
@@ -46,7 +46,7 @@ const cardFor = (ticket: LinearTicket): WorkerCard => ({
 
 export const synchronizeWorkers = async (
   tend: Tend<unknown, WorkerCard>,
-  ctx: ContextProps,
+  ctx: StationProps,
   readTickets: () => Promise<LinearTicket[]> = () =>
     assignedLinearTickets(createCommandRunner(tend)),
   readDisposition: (identifier: string) => Promise<TicketDisposition> =
@@ -55,7 +55,7 @@ export const synchronizeWorkers = async (
 ): Promise<void> => {
   const tickets = await readTickets()
   const activeIdentifiers = new Set(tickets.map(({ identifier }) => identifier))
-  const sessionByIdentifier = new Map<string, Pick<ContextProps["sessions"][number], "id" | "displayName" | "subtitle" | "alive">>(
+  const sessionByIdentifier = new Map<string, Pick<StationProps["sessions"][number], "id" | "displayName" | "subtitle" | "alive">>(
     ctx.sessions.flatMap((session) => {
       const identifier = identifierFrom(session.displayName)
       return identifier === undefined ? [] : [[identifier, session] as const]
@@ -152,7 +152,7 @@ export const delegateWorker = async (
   return { id: spawned.id }
 }
 
-export default defineContext<unknown, WorkerCard>({
+export default defineStation<unknown, WorkerCard>({
   id: "workers",
   title: "Workers",
   machine: local({ terminal: zellij(), agent: pi() }),

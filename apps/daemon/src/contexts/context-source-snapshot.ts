@@ -3,6 +3,7 @@
  * authorization and activation are deliberately owned by later integration.
  */
 import { digestEncodedContextTransferFiles } from "./context-transfer"
+import { STATION_ENTRY_FILENAMES, stationEntryNameIn } from "./context-discovery"
 import type { ContextSourceDirectory, ContextSourceFilesystem } from "./context-source-filesystem"
 
 export type ContextSourceManifest = {
@@ -55,7 +56,9 @@ export const decodeContextSourceManifest = (input: unknown): ContextSourceManife
       if (paths.has(parts.slice(0, index).join("/"))) throw new Error("Context source paths collide.")
     }
   }
-  if (!files.some(file => file.path === "tend.context.ts")) throw new Error("The source manifest must contain tend.context.ts.")
+  if (stationEntryNameIn((name) => files.some(file => file.path === name), "The source manifest") === undefined) {
+    throw new Error(`The source manifest must contain ${STATION_ENTRY_FILENAMES[0]} or ${STATION_ENTRY_FILENAMES[1]}.`)
+  }
   files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
   return Object.freeze({ version: 1 as const, files: Object.freeze(files) })
 }

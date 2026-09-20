@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { BoardRecord } from "../../../boards/src/board-geometry"
-import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
+import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
 import { linkChipOf, linkOpeningOf } from "./link-open"
 
 const session = (id: string, boards?: Readonly<Record<string, BoardRecord>>): TendBoardSession => ({
@@ -16,7 +16,7 @@ const session = (id: string, boards?: Readonly<Record<string, BoardRecord>>): Te
     ? {}
     : { conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards } }),
 })
-const context = (id: string, sessions: readonly TendBoardSession[]): TendBoardContext => ({
+const context = (id: string, sessions: readonly TendBoardSession[]): TendBoardStation => ({
   id,
   title: id,
   updatedRevision: 0,

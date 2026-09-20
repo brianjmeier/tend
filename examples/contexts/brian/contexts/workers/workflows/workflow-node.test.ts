@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { local, ssh, type ActionProps, type ContextConfig, type Tend } from "tend";
+import { local, ssh, type ActionProps, type StationConfig, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
 import { readDraft } from "../replacement/context-replacement";
@@ -104,7 +104,7 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 		],
 	};
 	await records.write(record);
-	const { default: config } = (await import(join(directory, "tend.context.ts"))) as { default: ContextConfig };
+	const { default: config } = (await import(join(directory, "tend.context.ts"))) as { default: StationConfig };
 	expect(config.id).toBe(research.contextId);
 	expect(config.title).toBe("Research");
 	expect(config.machine.transport).toBe("local");
@@ -172,7 +172,7 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 
 	const promoted = join(root, "workflows", owner, "research-promoted");
 	writeTree(promoted, { ...research, contextId: "pr-research", owned: false });
-	const { default: standing } = (await import(join(promoted, "tend.context.ts"))) as { default: ContextConfig };
+	const { default: standing } = (await import(join(promoted, "tend.context.ts"))) as { default: StationConfig };
 	expect(standing.id).toBe("pr-research");
 	expect(Object.keys(standing.actions ?? {})).toEqual([]);
 });
@@ -202,7 +202,7 @@ const plannedRecord = (root: string, node: NodeFile, occupants: Record<string, s
 		occupants: occupants[id] ?? [], passed: (occupants[id] ?? []).map((session) => ({ session, model: "anthropic/claude-opus-5", thinkingLevel: "medium", enteredAt: "t0", messageRevisionAt: { entered: 1 } })),
 	})),
 });
-const loadTree = async (directory: string): Promise<ContextConfig> => ((await import(join(directory, "tend.context.ts"))) as { default: ContextConfig }).default;
+const loadTree = async (directory: string): Promise<StationConfig> => ((await import(join(directory, "tend.context.ts"))) as { default: StationConfig }).default;
 const storedIn = (root: string) => {
 	const handoffs = join(root, "workflows", owner, "handoffs");
 	const ids = () => readdirSync(handoffs).sort();

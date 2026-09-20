@@ -8,7 +8,7 @@
  */
 
 import type { BoardShape } from "../../../boards/src/board-geometry"
-import type { TendBoardContext } from "../../../protocol/src/client"
+import type { TendBoardStation } from "../../../protocol/src/client"
 import type { SessionOpening } from "../../../kit/src/index"
 
 /** Click = beside, ⌘-click (ctrl on other keyboards) = a tab here. */
@@ -40,7 +40,7 @@ const wordsOf = (shape: BoardShape): string | undefined =>
     ? shape.text.trim().split("\n")[0]
     : undefined
 
-export const linkChipOf = (sessionId: string, contexts: readonly TendBoardContext[]): LinkChip | undefined => {
+export const linkChipOf = (sessionId: string, contexts: readonly TendBoardStation[]): LinkChip | undefined => {
   for (const context of contexts) {
     for (const session of context.sessions) {
       const boards = session.conversation?.boards

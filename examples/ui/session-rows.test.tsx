@@ -2,13 +2,13 @@ import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
-import { TendViewProvider, type TendBoardContext } from "tend/kit"
+import { TendViewProvider, type TendBoardStation } from "tend/kit"
 
 import { nestLive, SessionRows } from "./session-rows"
 
 afterEach(cleanup)
 
-type Session = TendBoardContext["sessions"][number]
+type Session = TendBoardStation["sessions"][number]
 const session = (id: string, parentId?: string, alive = true): Session => ({
   id, displayName: id, alive, machine: "local", terminal: "zellij",
   mail: { revision: 0, count: 0 }, card: { context: null, agent: null },
@@ -19,7 +19,7 @@ for (const precomputed of [false, true]) {
   describe(`session rows with ${precomputed ? "precomputed" : "local"} nesting`, () => {
     const mount = (sessions: readonly Session[]) => {
       const opened: string[] = []
-      const context: TendBoardContext = {
+      const context: TendBoardStation = {
         id: "demo", title: "Demo", updatedRevision: 0, draw: null,
         view: null, pendingVersion: null, frame: null, sessions,
       }

@@ -13,7 +13,7 @@ import { cleanup, fireEvent, render, within } from "@testing-library/react"
 import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/src/board-card"
 import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import type { BoardPatchInput } from "../../../tend/src/index"
-import { createFakeTendClient, type TendBoardContext, type TendBoardSession } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardSession } from "../../../protocol/src/client"
 import { applyOpsLocally } from "./apply-ops"
 import { arrowEnds, BoardCanvas, fitCamera, sessionStateWord, wheelCamera } from "./BoardCanvas"
 import { readFileSync } from "node:fs"
@@ -400,14 +400,14 @@ describe("the Board", () => {
     const owned = [
       { id: "workers", title: "Workers", sessions: [{ ...worker, id: "w-extract" }] },
       { id: "review", title: "Review", ownerSessionId: "w-extract", sessions: [busy] },
-    ] as unknown as readonly TendBoardContext[]
+    ] as unknown as readonly TendBoardStation[]
     const view = render(
       <BoardCanvas client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} contexts={owned} />,
     )
     const state = () => view.container.querySelector('[data-glance="w"] [data-card="state"] text')?.textContent
     expect(state()).toBe("working · Review")
     /* The same session in a context nobody owns: the word alone. */
-    const plain = [{ id: "workers", title: "Workers", sessions: [{ ...worker, id: "w-extract" }, busy] }] as unknown as readonly TendBoardContext[]
+    const plain = [{ id: "workers", title: "Workers", sessions: [{ ...worker, id: "w-extract" }, busy] }] as unknown as readonly TendBoardStation[]
     view.rerender(<BoardCanvas client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} contexts={plain} />)
     expect(state()).toBe("working")
   })
@@ -416,7 +416,7 @@ describe("the Board", () => {
     const it = world()
     const reviewer: TendBoardSession = { ...worker, id: "sess-gone", displayName: "old reviewer" }
     const with_ = (sessions: readonly TendBoardSession[]) =>
-      [{ id: "workers", title: "Workers", sessions }] as unknown as readonly TendBoardContext[]
+      [{ id: "workers", title: "Workers", sessions }] as unknown as readonly TendBoardStation[]
     const view = render(
       <BoardCanvas
         client={it.client}
@@ -468,7 +468,7 @@ describe("the Board", () => {
     const contexts = [
       { id: "planner", title: "Planner", sessions: [session()] },
       { id: "workers", title: "Workers", sessions: [worker, idle] },
-    ] as unknown as readonly TendBoardContext[]
+    ] as unknown as readonly TendBoardStation[]
     const view = render(
       <BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} contexts={contexts} onDelegate={() => {}} />,
     )
@@ -676,7 +676,7 @@ describe("the Board", () => {
 
   /* A context's own board — a PR's drawing — reads from the snapshot's
      context and patches with the context as owner, never a session. */
-  const prs: TendBoardContext = {
+  const prs: TendBoardStation = {
     id: "prs",
     title: "Pull requests",
     updatedRevision: 1,
@@ -701,7 +701,7 @@ describe("the Board", () => {
 
   test("a board asked for by id before it exists stands empty until the first stroke creates it", async () => {
     const it = world()
-    const empty: TendBoardContext = { ...prs, boards: {} }
+    const empty: TendBoardStation = { ...prs, boards: {} }
     const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
     /* The strip shows the wanted board, the sheet stands under its id. */
     expect(view.getByRole("tab", { name: "pr:3075" }).getAttribute("aria-selected")).toBe("true")

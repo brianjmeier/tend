@@ -3,14 +3,14 @@ import "./test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useState } from "react"
-import { TendViewProvider, type IntakeRequest, type RegionProps, type TendBoardContext } from "tend/kit"
+import { TendViewProvider, type IntakeRequest, type RegionProps, type TendBoardStation } from "tend/kit"
 
 import WorkersView, { present } from "./tend.view"
 import type { WorkerCard } from "./types"
 
 afterEach(cleanup)
 
-const boardContext = (sessions: TendBoardContext["sessions"]): TendBoardContext => ({
+const boardContext = (sessions: TendBoardStation["sessions"]): TendBoardStation => ({
   id: "workers",
   title: "Workers",
   updatedRevision: 0,
@@ -32,7 +32,7 @@ const aWorker = (id: string, displayName: string, card: WorkerCard) => ({
 })
 
 const stage = { key: null, open: () => {}, close: () => {}, openSession: () => {} }
-const viewOf = (sessions: ReturnType<typeof aWorker>[], presentation?: TendBoardContext["presentation"], now?: number) => (
+const viewOf = (sessions: ReturnType<typeof aWorker>[], presentation?: TendBoardStation["presentation"], now?: number) => (
   <TendViewProvider
     runtime={{
       context: { ...boardContext(sessions), ...(presentation === undefined ? {} : { presentation }) },
@@ -43,7 +43,7 @@ const viewOf = (sessions: ReturnType<typeof aWorker>[], presentation?: TendBoard
     <WorkersView draw={null} sessions={sessions} frame={null} stage={stage} dispatch={async () => ({})} />
   </TendViewProvider>
 )
-const mount = (sessions: ReturnType<typeof aWorker>[], presentation?: TendBoardContext["presentation"]) =>
+const mount = (sessions: ReturnType<typeof aWorker>[], presentation?: TendBoardStation["presentation"]) =>
   render(viewOf(sessions, presentation))
 
 describe("the Workers view", () => {

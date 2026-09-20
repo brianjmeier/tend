@@ -1,4 +1,4 @@
-import type { ActionProps, ContextProps, Tend } from 'tend'
+import type { ActionProps, StationProps, Tend } from 'tend'
 import { openRoots, DRAFT_LIMIT, isVerifiedPlatform } from '../../file-authoring/rooted-read'
 import { readReference, selectExcerpt } from '../../file-authoring/file-reference'
 import { createTypeScriptCompletion, isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP, type TypeScriptConfiguration } from '../../file-authoring/typescript-completion'
@@ -65,7 +65,7 @@ export function createFilesBackend(tend: Tend<FilesDraw, FilesCard>, configurati
     const roots = openRoots(configured)
     try { return answer(readReference(roots, input)) } finally { roots.close() }
   }
-  const draw = async (ctx: ContextProps) => {
+  const draw = async (ctx: StationProps) => {
     for (const id of reveals.keys()) if (!ctx.sessions.some(session => session.id === id)) reveals.delete(id)
     await tend.draw({
       roots: configuration.roots.map(({ name, label }) => ({ name, label })),

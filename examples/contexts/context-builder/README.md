@@ -3,7 +3,7 @@
 A context whose sessions build contexts: an ordinary, takeable Pi session
 with selected, copy-owned guidance interviews you, copies a configured template
 into a draft directory as ordinary source, previews it with the bundler, and
-activates it through `tend.contexts.load`. Copy this directory into your
+activates it through `tend.stations.load`. Copy this directory into your
 existing Tend configuration and edit it as yours. This example documents that
 configured authoring flow; it does not claim a packaged first-install experience.
 
@@ -72,7 +72,7 @@ workflow.
 | `listTemplates` | you, its agents | The templates as rows: id, the title the entry's `defineContext` declares, README's first line. |
 | `create({ id, template, title? })` | you, its agents | Copies the template to `<drafts>/<id>` through a staged rename, rewrites the literal `id: "…"` (and the title) inside the entry's `defineContext({ … })` — a card word earlier in the file is left alone. Refuses a malformed id, an unknown template and an existing draft. |
 | `preview({ id })` | you, its agents | Runs Bun's bundler in a bounded child with the daemon's fences: the entry for the daemon target with `tend`, `tend/terminals` and `tend/agents` external and `tend/testing` refused; the view for the browser with React, the icons and `tend/kit` external, `node:`, bare builtins and the daemon SDK refused anywhere in its graph, `@ui/…` resolved against the shared ui roots, and the served size bound. A failure is answered as `{ status: "failed", detail }`, never thrown. |
-| `activate({ id, requestId? })` | you, its agents | On the first attempt, checks the declared id and preview, saves the request, then calls `tend.contexts.load` with local source and operation `create`. Later calls recover the saved request **before reading or compiling today's source**, including after edits or restart. An explicit saved `requestId` recovers that historical attempt, even after discard; an explicit initial id is also accepted. A confirmed active draft is not republished; explicit recovery returns its full saved receipt. |
+| `activate({ id, requestId? })` | you, its agents | On the first attempt, checks the declared id and preview, saves the request, then calls `tend.stations.load` with local source and operation `create`. Later calls recover the saved request **before reading or compiling today's source**, including after edits or restart. An explicit saved `requestId` recovers that historical attempt, even after discard; an explicit initial id is also accepted. A confirmed active draft is not republished; explicit recovery returns its full saved receipt. |
 | `startNewAttempt({ id })` | you only | Checks and previews today's draft, then saves and dispatches a new `create` request. Older requests remain in history and may still be pending; this does not cancel them, clear their reservations, or infer a `replace`. The daemon may refuse a reserved or occupied destination. |
 | `discard({ id })` | you, its agents | Removes draft files and their row. Publication history remains recoverable; discard neither cancels publication nor removes an activated context. |
 
@@ -117,7 +117,7 @@ conversation or the titled actions in ⌘K.
   `compiler` will plug in. What the mirror leaves out: the styles pipeline,
   and the full import chain in a refusal — here a refusal names the
   importing file and the specifier. The daemon compiles the captured source
-  again inside `tend.contexts.load` and reports the view in the receipt.
+  again inside `tend.stations.load` and reports the view in the receipt.
   The receipt is the authority. Compilation, activation, runtime behavior and
   view behavior remain distinct facts.
 - The tests here exercise the Builder with a fake `contexts.load`; they do not

@@ -22,7 +22,7 @@
  * `reveals(ctx)` into its own draw and is told (`cued`) when a cue changes.
  */
 
-import type { ActionProps, ContextProps, Tend } from "tend"
+import type { ActionProps, StationProps, Tend } from "tend"
 
 import { opt } from "./decode"
 import { openRoots, DRAFT_LIMIT, isVerifiedPlatform, UNVERIFIED_PLATFORM } from "./file-authoring/rooted-read"
@@ -63,12 +63,12 @@ export type DeskBackendConfiguration = {
    *  with a reason of the owner's is thrown here (a foreign checkout). */
   rootFor(
     sessionId: string,
-    ctx: ContextProps,
+    ctx: StationProps,
   ): Promise<DeskRoot | readonly DeskRoot[] | null> | DeskRoot | readonly DeskRoot[] | null
   /** Where the TypeScript server for a root lives, when it does. */
   typescriptFor?(root: DeskRoot): DeskTypeScript
   /** A cue changed: the owner redraws from `reveals(ctx)`. */
-  cued?(ctx: ContextProps): Promise<void>
+  cued?(ctx: StationProps): Promise<void>
 }
 
 export type RevealInput = {
@@ -179,7 +179,7 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
   }
 
   /** The roots a session may name, in the owner's order; null = none here. */
-  const rootsOf = async (sessionId: string, ctx: ContextProps): Promise<readonly DeskRoot[] | null> => {
+  const rootsOf = async (sessionId: string, ctx: StationProps): Promise<readonly DeskRoot[] | null> => {
     const answered = await configuration.rootFor(sessionId, ctx)
     if (answered === null) return null
     const roots = Array.isArray(answered) ? (answered as readonly DeskRoot[]) : [answered as DeskRoot]

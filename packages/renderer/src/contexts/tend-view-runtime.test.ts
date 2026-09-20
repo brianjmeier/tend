@@ -9,7 +9,7 @@ import * as ReactJsxDevRuntime from "react/jsx-dev-runtime"
 import * as ReactJsxRuntime from "react/jsx-runtime"
 import ts from "typescript"
 
-import { CONTEXT_VIEW_MODULES } from "../../../protocol/src/context-view-surface"
+import { STATION_VIEW_MODULES } from "../../../protocol/src/context-view-surface"
 import { buildContextViewModule } from "../../../../apps/daemon/src/contexts/context-view"
 import { collectContextTransferSnapshotInProcess } from "../../../../apps/daemon/src/contexts/context-discovery"
 import * as tendKit from "../../../kit/src/index"
@@ -44,10 +44,10 @@ describe("the tend/kit surface", () => {
 
   test("every promised name is a real export, and every value export is promised", () => {
     const namespace = tendKit as Record<string, unknown>
-    for (const name of CONTEXT_VIEW_MODULES["tend/kit"]) {
+    for (const name of STATION_VIEW_MODULES["tend/kit"]) {
       expect(namespace[name], `"${name}" is promised but not exported`).toBeDefined()
     }
-    const promised = new Set(CONTEXT_VIEW_MODULES["tend/kit"])
+    const promised = new Set(STATION_VIEW_MODULES["tend/kit"])
     for (const name of Object.keys(tendKit)) {
       expect(promised.has(name), `"${name}" is exported but not promised`).toBe(true)
     }
@@ -70,7 +70,7 @@ describe("the complete view runtime surface", () => {
   }
 
   test("every promised runtime name exists on the namespace that answers it", () => {
-    for (const [specifier, names] of Object.entries(CONTEXT_VIEW_MODULES)) {
+    for (const [specifier, names] of Object.entries(STATION_VIEW_MODULES)) {
       const namespace = namespaces[specifier]
       expect(
         namespace,
@@ -117,7 +117,7 @@ describe("the complete view runtime surface", () => {
   test.each(["react", "react-dom"] as const)(
     "%s editor values and synthetic exports agree in both directions",
     (specifier) => {
-      expect([...CONTEXT_VIEW_MODULES[specifier]].sort()).toEqual(
+      expect([...STATION_VIEW_MODULES[specifier]].sort()).toEqual(
         editorValueExports(specifier),
       )
     },
@@ -149,7 +149,7 @@ describe("the complete view runtime surface", () => {
   })
 
   test("lucide-react promises exactly the icons the runtime serves", () => {
-    expect(CONTEXT_VIEW_MODULES["lucide-react"]).toEqual([
+    expect(STATION_VIEW_MODULES["lucide-react"]).toEqual([
       "Archive",
       "ArrowUpRight",
       "Check",
@@ -171,7 +171,7 @@ describe("the complete view runtime surface", () => {
       Symbol.for("tend.view.lucide-react"),
     ) as Record<string, unknown>
     expect(Object.keys(published).sort()).toEqual(
-      [...CONTEXT_VIEW_MODULES["lucide-react"]].sort(),
+      [...STATION_VIEW_MODULES["lucide-react"]].sort(),
     )
   })
 })

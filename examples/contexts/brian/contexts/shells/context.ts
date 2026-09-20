@@ -1,4 +1,4 @@
-import { defineContext, type Launch } from "tend";
+import { defineStation, type Launch } from "tend";
 
 import type { WorkflowProfile } from "./lib/workflow-profile";
 
@@ -7,7 +7,7 @@ export const plainLoginShell: Launch = {
 	args: ["bash", "-l"],
 };
 
-export const createShellsContext = (profile: WorkflowProfile) => defineContext({
+export const createShellsContext = (profile: WorkflowProfile) => defineStation({
 	id: profile.state.contextId("shells"),
 	title: "Shells",
 	/* The icon the shell wears for this context (ledger 177). */

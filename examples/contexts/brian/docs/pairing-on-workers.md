@@ -228,5 +228,5 @@ a follow-up; until it lands, the question and the report carry the line.*
 | Subagent card facts (effort chip, the needs-you question on the wire) | Core (daemon projection + kit); Workers rows pick it up with no change. |
 | Ledger fix groups (session surface, kit rows/menus, shell, chat links, view styles, validation, sealed line) | Core; nothing to port. Each PR says so in its scope block. |
 | Redesigned pairing desk | Port into `contexts/pairing` now; becomes `lib/pairing-desk.tsx` with this proposal. |
-| CB-02 worker-created contexts (`tend.contexts.load`) | A later Workers action (`createContext`) once the Linux slice lands; separate proposal. |
+| CB-02 worker-created contexts (`tend.stations.load`) | A later Workers action (`createContext`) once the Linux slice lands; separate proposal. |
 | Delivery-workflow / delivery-coordinator examples | Reference only; Workers already owns delegation. |

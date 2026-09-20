@@ -5,7 +5,7 @@
 
 import { dirname, join } from "node:path";
 
-import { defineContext, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
+import { defineStation, type ActionProps, type StationProps, type InferActionInput, type Tend } from "tend";
 
 import { callerOf } from "./lib/caller";
 import { quietly } from "./lib/errors";
@@ -38,7 +38,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 	const { current, set } = activationOf<Activation>("PRs");
 
 	let store: Store | null = null;
-	const storeOf = async (tend: PrsTend, ctx: ContextProps): Promise<Store> => {
+	const storeOf = async (tend: PrsTend, ctx: StationProps): Promise<Store> => {
 		set({ tend, ctx });
 		if (store === null) {
 			store = makeStore(tendIoOf(settings, delegation, mailbox, current));
@@ -48,7 +48,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 	};
 
 	/** The PR a reporting session is on: the one whose memory holds it, else the one the ref it wears names when that PR is on the board — adopted under the fix lane, watched from that session on. */
-	const subjectOfReporter = async (standing: Store, ctx: ContextProps, sessionId: string): Promise<number | null> => {
+	const subjectOfReporter = async (standing: Store, ctx: StationProps, sessionId: string): Promise<number | null> => {
 		const remembered = standing.subjectOfSession(sessionId);
 		if (remembered !== null) return remembered.pr;
 		const worn = ctx.sessions.find((session) => session.id === sessionId)?.refs?.find((ref) => ref.kind === "pr");
@@ -87,7 +87,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 		await tend.draw(drawOf(standing));
 	};
 
-	return defineContext<PrsDraw, WorkerCard>({
+	return defineStation<PrsDraw, WorkerCard>({
 		id: contextId,
 		title: "Pull Requests",
 		icon: "git",

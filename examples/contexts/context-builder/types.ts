@@ -2,7 +2,7 @@
  * The builder's draw — what its region shows. Templates are the contexts a
  * draft can start from; drafts are ordinary source directories with the
  * facts the builder has established about them: what the bundler said, and
- * what `tend.contexts.load` answered. Nothing here is inferred by Tend.
+ * what `tend.stations.load` answered. Nothing here is inferred by Tend.
  */
 
 export type TemplateRow = {

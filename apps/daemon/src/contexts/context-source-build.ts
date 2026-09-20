@@ -5,13 +5,14 @@ import { CapturedSourceBuildFailure } from "./context-discovery-worker-protocol"
 export { CapturedSourceBuildFailure }
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { join, posix } from "node:path"
-import type { ContextConfig } from "../../../../packages/tend/src/index"
-import { MAXIMUM_CONTEXT_VIEW_BYTES } from "../../../../packages/protocol/src/context-view-surface"
+import type { StationConfig } from "../../../../packages/tend/src/index"
+import { MAXIMUM_STATION_VIEW_BYTES } from "../../../../packages/protocol/src/context-view-surface"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import { buildContextSourceInProcess, loadContextBundle } from "./context-build"
 import { buildContextViewModule } from "./context-view"
 import type { StyleCandidateFile } from "./context-view-styles"
 import { invokeContextDiscoveryWorker } from "./context-discovery-worker-client"
+import { STATION_ENTRY_FILENAMES } from "./context-discovery"
 import { decodeCapturedContextSource, type CapturedContextSource } from "./context-source-snapshot"
 
 export type CapturedBuildResult = {
@@ -86,9 +87,11 @@ export const buildCapturedContextSourceInProcess = async (input: CapturedContext
 
 const compileCaptured = async (source: CapturedContextSource, virtualRoot: string): Promise<CapturedBuildResult> => {
   const tsconfig = virtualRoot + "tsconfig.json"
-  const controller = capturedResolver(source, "tend.context.ts", "bun", virtualRoot)
+  const entryName = STATION_ENTRY_FILENAMES.find((name) => source.files.some((file) => file.path === name))
+  if (entryName === undefined) throw new Error("The captured source holds no station entry.")
+  const controller = capturedResolver(source, entryName, "bun", virtualRoot)
   let controllerBytes: Uint8Array
-  try { controllerBytes = await buildContextSourceInProcess(virtualRoot + "tend.context.ts", { plugin: controller.plugin, tsconfig }) }
+  try { controllerBytes = await buildContextSourceInProcess(virtualRoot + entryName, { plugin: controller.plugin, tsconfig }) }
   finally { controller.assertComplete() }
   let view: CapturedBuildResult["view"] = { status: "absent" }
   if (source.files.some(file => file.path === "tend.view.tsx")) {
@@ -113,7 +116,7 @@ export const buildCapturedContextSource = async (options: { readonly runtime: Da
   const raw = answer.view
   let view: CapturedBuildResult["view"]
   if (raw.status === "absent") view = { status: "absent" }
-  else if (raw.status === "built" && "source" in raw && typeof raw.source === "string" && Buffer.byteLength(raw.source) <= MAXIMUM_CONTEXT_VIEW_BYTES) view = { status: "built", source: raw.source }
+  else if (raw.status === "built" && "source" in raw && typeof raw.source === "string" && Buffer.byteLength(raw.source) <= MAXIMUM_STATION_VIEW_BYTES) view = { status: "built", source: raw.source }
   else if (raw.status === "failed" && "detail" in raw && typeof raw.detail === "string" && raw.detail.length <= 4096) view = { status: "failed", detail: raw.detail }
   else return invalid()
   return Object.freeze({ sourceDigest: answer.sourceDigest, controllerSource: answer.controllerSource, view: Object.freeze(view) })
@@ -121,7 +124,7 @@ export const buildCapturedContextSource = async (options: { readonly runtime: Da
 
 /** Evaluate the captured controller through the daemon's existing SDK gate.
  * The declared identity is not a publication claim or an activation receipt. */
-export const prepareCapturedContextSource = async (options: { readonly runtime: DaemonRuntime; readonly source: CapturedContextSource; readonly stateDirectory: string }): Promise<CapturedBuildResult & { readonly config: ContextConfig }> => {
+export const prepareCapturedContextSource = async (options: { readonly runtime: DaemonRuntime; readonly source: CapturedContextSource; readonly stateDirectory: string }): Promise<CapturedBuildResult & { readonly config: StationConfig }> => {
   const built = await buildCapturedContextSource(options)
   const root = join(options.stateDirectory, "context-builds")
   await mkdir(root, { recursive: true })

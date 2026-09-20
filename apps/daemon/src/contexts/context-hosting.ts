@@ -1,6 +1,6 @@
 import type { ReplacementRejection, ReplacementRejectionReason } from "./context-source-journal-format"
 import { shippableContextHistory, type ContextChangeLog, type StampedContextChange } from "./context-change-log"
-import type { ContextChange, ContextChangeAuthor } from "../../../../packages/tend/src/index"
+import type { StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 /**
  * Hosting (§2): a daemon discovering, running, supervising, and
@@ -68,8 +68,8 @@ import {
 import { openContextSourceFilesystem, type ContextSourceFilesystem, type RecordedSourceTree, type SourceDirectoryIdentity } from "./context-source-filesystem"
 import { decodeCapturedContextSource, type CapturedContextSource } from "./context-source-snapshot"
 import { buildContextViewModule } from "./context-view"
-import { MAXIMUM_RECENT_CONTEXT_VIEWS } from "../../../../packages/protocol/src/context-view-surface"
-import { CONTEXT_ENTRY_FILENAME, CONTEXT_VIEW_FILENAME } from "./context-discovery"
+import { MAXIMUM_RECENT_STATION_VIEWS } from "../../../../packages/protocol/src/context-view-surface"
+import { CONTEXT_ENTRY_FILENAME, CONTEXT_VIEW_FILENAME, stationEntryNameInDirectory } from "./context-discovery"
 import {
   clampDetail,
   startLoopHost,
@@ -104,15 +104,15 @@ import { writeOwnerFile } from "../state/owner-file"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { makeTendHandle } from "../sessions/tend-handle"
 import {
-  contextActionFacts,
+  stationActionFacts,
   parseEvery,
   type ActionCaller,
   type AgentProgram,
-  type ContextConfig,
-  type ContextHostInput,
-  type ContextHostReceipt,
-  type ContextProps,
-  type ContextReleaseInput,
+  type StationConfig,
+  type StationHostInput,
+  type StationHostReceipt,
+  type StationProps,
+  type StationReleaseInput,
   type SessionRef,
   type SessionRemovalReason,
 } from "../../../../packages/tend/src/index"
@@ -120,7 +120,7 @@ import type {
   AdapterRegistryUpdate,
   PreparedAdapterRegistry,
 } from "../sessions/session-host"
-import { TEND_BUILD_ID, isContextId, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import { TEND_BUILD_ID, isStationId, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 import { report } from "../runtime/report"
 
 /** The kinds this reconciler owns on a context's condition list. */
@@ -164,11 +164,11 @@ type OwnedContextRecord = {
 
 const isOwnedContextRecord = (value: unknown): value is OwnedContextRecord =>
   typeof value === "object" && value !== null &&
-  isContextId((value as { contextId: unknown }).contextId) &&
+  isStationId((value as { contextId: unknown }).contextId) &&
   typeof (value as { directory: unknown }).directory === "string" &&
   typeof (value as { fingerprint: unknown }).fingerprint === "string" &&
   typeof (value as { owner?: { session?: unknown } }).owner?.session === "string" &&
-  isContextId((value as { owner?: { contextId?: unknown } }).owner?.contextId)
+  isStationId((value as { owner?: { contextId?: unknown } }).owner?.contextId)
 
 /** The ownership ledger records a source directory as the owner spelled it — through the contexts root's symlink, on this setup — while the hosting speaks in real paths; the same directory under two spellings is the same owner. */
 const isSameDirectory = (left: string, right: string): boolean => {
@@ -194,7 +194,7 @@ type Activation =ContextActivationLifetime & {
    *  reload hands the same bytes to its successor, so a restored pin's
    *  controller is written back unchanged. */
   contextSource: Uint8Array
-  config: ContextConfig
+  config: StationConfig
   actionTools: readonly ActionTool[]
   /** The same list without the actions declared `access: "user"` (§6). */
   agentActionTools: readonly ActionTool[]
@@ -209,7 +209,7 @@ type ReadyVersion = {
   readonly versionFingerprint: string
   /** The entry graph paired with this version's view. */
   readonly activationFingerprint: string
-  readonly config: ContextConfig
+  readonly config: StationConfig
   /** The exact controller bytes this config was evaluated from; the pair
    *  never separates, whether it came from evaluation or a restored pin. */
   readonly contextSource: Uint8Array
@@ -247,7 +247,7 @@ export type PreparedContextCreate = {
   readonly expectedParentIdentity: SourceDirectoryIdentity
   readonly generation: {
     readonly buildId: string
-    readonly config: ContextConfig
+    readonly config: StationConfig
     readonly contextSource: Uint8Array
     readonly view: ContextPinView
     readonly fingerprints: DirectoryFingerprint
@@ -310,7 +310,7 @@ type DirectoryState = {
   directory: string
   entryPath: string
   fingerprint?: DirectoryFingerprint
-  evaluated?: { fingerprint: string; config: ContextConfig; source: Uint8Array }
+  evaluated?: { fingerprint: string; config: StationConfig; source: Uint8Array }
   failed?: { fingerprint: string; message: string }
   discoveryFailed?: { message: string }
   activation?: Activation
@@ -369,7 +369,7 @@ export type RemoteContextDelegate = {
      *  publishable (a symlink inside it). */
     readonly source?: { readonly destinationName: string; readonly sourceDigest: string; readonly manifest: CapturedContextSource["manifest"] }
     /** The owner's change log for the context, so the hosting daemon answers `contexts.history`. */
-    readonly history?: readonly ContextChange[]
+    readonly history?: readonly StationChange[]
   }, beforeSync?: () => Promise<void | boolean>): Promise<void>
   removeContext(contextId: string): Promise<boolean>
   releaseContext(contextId: string): Promise<void>
@@ -429,13 +429,13 @@ export type ContextHost = {
   preflightReplacement(input: ContextReplacementPreflight): Promise<{ readonly status: "ready" } | ReplacementRejection>
   /** The configuration owner's reading of one running context's source. */
   inspectSource(input: { readonly contextId: string }): Promise<ContextSourceInspection>
-  /** `tend.contexts.host` for the calling context: a directory outside
+  /** `tend.stations.host` for the calling context: a directory outside
    *  the root, owned by one of the caller's sessions, activated without
    *  journal, pin or view. */
-  hostOwned(contextId: string, input: ContextHostInput, lease: MutationLease): Promise<ContextHostReceipt>
-  /** `tend.contexts.release` for the calling context: a context it hosts
+  hostOwned(contextId: string, input: StationHostInput, lease: MutationLease): Promise<StationHostReceipt>
+  /** `tend.stations.release` for the calling context: a context it hosts
    *  for one of its sessions is retired and its record dropped. */
-  releaseOwned(contextId: string, input: ContextReleaseInput, lease: MutationLease): Promise<void>
+  releaseOwned(contextId: string, input: StationReleaseInput, lease: MutationLease): Promise<void>
   installPreparedReplacement(input: PreparedContextReplacement): Promise<ContextReplacementResult>
   /** Publish the network-free local/durable world, then keep the first remote
    *  convergence pass owned in the background. The daemon awaits only this
@@ -514,14 +514,14 @@ export const startContextHosting = (options: {
   contextsRoot: string
   stateDirectory: string
   writer: StateWriter
-  /** `tend.contexts.load` for hosted context code; `actor` is the caller the
+  /** `tend.stations.load` for hosted context code; `actor` is the caller the
    *  action ran for, when the load came through one. */
-  loadContext?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextLoadInput, lease: import("../sessions/tend-handle").MutationLease, actor?: ContextChangeAuthor) => Promise<import("../../../../packages/tend/src/index").ContextLoadReceipt>
-  /** `tend.contexts.source` for hosted context code: the owner answers from
+  loadContext?: (contextId: string, input: import("../../../../packages/tend/src/index").StationLoadInput, lease: import("../sessions/tend-handle").MutationLease, actor?: StationChangeAuthor) => Promise<import("../../../../packages/tend/src/index").StationLoadReceipt>
+  /** `tend.stations.source` for hosted context code: the owner answers from
    *  its root, a hosting daemon from what the owner last shipped it. */
-  readContextSource?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextSourceInput) => Promise<import("../../../../packages/tend/src/index").ContextSourceReceipt>
-  /** `tend.contexts.history` for hosted context code. */
-  readContextHistory?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextHistoryInput) => Promise<import("../../../../packages/tend/src/index").ContextHistoryReceipt>
+  readContextSource?: (contextId: string, input: import("../../../../packages/tend/src/index").StationSourceInput) => Promise<import("../../../../packages/tend/src/index").StationSourceReceipt>
+  /** `tend.stations.history` for hosted context code. */
+  readContextHistory?: (contextId: string, input: import("../../../../packages/tend/src/index").StationHistoryInput) => Promise<import("../../../../packages/tend/src/index").StationHistoryReceipt>
   /** The per-context change log (WC-08): a replacement or a reload that
    *  activates writes one entry here in the same step. */
   changes?: ContextChangeLog
@@ -611,12 +611,12 @@ export const startContextHosting = (options: {
     })
   /** Who an action runs for, as a change log entry names it: the user, or
    *  the authenticated session on the machine the board records for it. */
-  const actorOf = (caller: ActionCaller, props: ContextProps): ContextChangeAuthor => {
+  const actorOf = (caller: ActionCaller, props: StationProps): StationChangeAuthor => {
     if (caller.kind === "user") return { kind: "user" }
     const session = props.sessions.find(candidate => candidate.id === caller.sessionId)
     return { kind: "session", id: caller.sessionId, machine: session === undefined ? machineId : session.machine }
   }
-  const contextProps = (config: ContextConfig) => (): ContextProps => {
+  const contextProps = (config: StationConfig) => (): StationProps => {
     const record = writer
       .current()
       .contexts.find((context) => context.id === config.id)
@@ -987,7 +987,7 @@ export const startContextHosting = (options: {
   /** Whether this daemon hosts a declaration by delegating it to an SSH
    * machine. The one home for that rule: evaluation stores it per directory,
    * and a captured reload target answers from its own config. */
-  const declaresRemote = (config: ContextConfig): boolean =>
+  const declaresRemote = (config: StationConfig): boolean =>
     machineId === "local" && config.machine.transport === "ssh"
 
   const evaluate = async (state: DirectoryState, fingerprint: string) => {
@@ -1036,7 +1036,7 @@ export const startContextHosting = (options: {
     state: DirectoryState,
     pin: ContextPin,
   ): Promise<ContextPinRefusal | undefined> => {
-    let config: ContextConfig
+    let config: StationConfig
     try {
       config = await loadContextBundle({ bundlePath: pin.contextPath })
     } catch (error) {
@@ -1150,11 +1150,11 @@ export const startContextHosting = (options: {
 
   const pruneViewHistory = (state: DirectoryState): void => {
     const versions = state.views
-    if (versions === undefined || versions.length <= MAXIMUM_RECENT_CONTEXT_VIEWS) {
+    if (versions === undefined || versions.length <= MAXIMUM_RECENT_STATION_VIEWS) {
       return
     }
     const retained = new Set(
-      versions.slice(-MAXIMUM_RECENT_CONTEXT_VIEWS),
+      versions.slice(-MAXIMUM_RECENT_STATION_VIEWS),
     )
     /* A collision or failed reload can leave active and ready pairs outside
        the recent window. Preserve both exact versions while they can still
@@ -1252,7 +1252,7 @@ export const startContextHosting = (options: {
         : state.activation === undefined
           ? state.restored ?? state.ready
           : undefined
-    const willRunOf = (state: DirectoryState): ContextConfig | undefined =>
+    const willRunOf = (state: DirectoryState): StationConfig | undefined =>
       readyToRun(state)?.config ?? state.activation?.config
     const isRemote = (state: DirectoryState): boolean => {
       if (state === reloadTarget?.state) return declaresRemote(reloadTarget.ready.config)
@@ -1427,7 +1427,7 @@ export const startContextHosting = (options: {
             id: running.id,
             title: running.title,
             ...(running.icon === undefined ? {} : { icon: running.icon }),
-            actions: contextActionFacts(running),
+            actions: stationActionFacts(running),
             conditions,
             real: true,
             hasLoop: running.loop !== undefined,
@@ -1464,7 +1464,7 @@ export const startContextHosting = (options: {
           id: willRun.id,
           title: willRun.title,
           ...(willRun.icon === undefined ? {} : { icon: willRun.icon }),
-          actions: contextActionFacts(willRun),
+          actions: stationActionFacts(willRun),
           conditions,
           real: true,
           hasLoop: willRun.loop !== undefined,
@@ -2451,8 +2451,8 @@ export const startContextHosting = (options: {
       assertHostingOpen()
       if (machineId !== "local") throw new Error("Source publication reservations require local hosting.")
       if (!isValidDirectoryName(claim.directoryName) ||
-          !isContextId(claim.contextId) || !isVersionFingerprint(claim.requestKey) ||
-          (claim.expectedContextId !== undefined && !isContextId(claim.expectedContextId)) ||
+          !isStationId(claim.contextId) || !isVersionFingerprint(claim.requestKey) ||
+          (claim.expectedContextId !== undefined && !isStationId(claim.expectedContextId)) ||
           ![claim.parentIdentity.device, claim.parentIdentity.inode].every(value => /^(0|[1-9][0-9]{0,19})$/.test(value))) throw new Error("The source publication reservation claim is invalid.")
       const previous = sourceReservations.get(claim.directoryName)
       if (previous !== undefined) {
@@ -2642,7 +2642,7 @@ export const startContextHosting = (options: {
     return admitHosting(async () => {
       assertHostingOpen()
       if (machineId !== "local" || !isValidDirectoryName(directoryName) ||
-          !isContextId(expectedContextId) || !/^[0-9a-f]{64}$/.test(expectedSourceDigest)) throw new Error("The replacement preflight is invalid.")
+          !isStationId(expectedContextId) || !/^[0-9a-f]{64}$/.test(expectedSourceDigest)) throw new Error("The replacement preflight is invalid.")
       if (sourceReservations.has(directoryName)) throw new Error("The source destination is already reserved.")
       const remoteOwner = options.remoteContexts?.publicationOwnershipForSource?.(directoryName)
       if (directories.get(directoryName)?.activation?.config.id !== expectedContextId && remoteOwner?.contextId !== expectedContextId) return { status: "rejected", reason: "expected-context" }
@@ -2695,7 +2695,7 @@ export const startContextHosting = (options: {
       from: await options.changes.reading(contextId), to })
   }
   /** The change log rides beside every sync, so a hosting daemon answers the same history; a replacement's own entry follows with the next sync, since it is written once the generation activates. */
-  const shippedHistoryOf = async (contextId: string): Promise<{ history?: readonly ContextChange[] }> => {
+  const shippedHistoryOf = async (contextId: string): Promise<{ history?: readonly StationChange[] }> => {
     if (options.changes === undefined) return {}
     const history = shippableContextHistory(await options.changes.history(contextId))
     return history.length === 0 ? {} : { history }
@@ -2764,8 +2764,8 @@ export const startContextHosting = (options: {
     ])
     if (isUnder(canonical, root)) refuse("the directory is under the contexts root, where a declaration activates by discovery")
     if (isUnder(canonical, state)) refuse("the directory is under the daemon's state directory")
-    const entry = await stat(join(canonical, CONTEXT_ENTRY_FILENAME)).catch(() => undefined)
-    if (entry?.isFile() !== true) refuse(`the directory holds no ${CONTEXT_ENTRY_FILENAME}`)
+    const entryName = await stationEntryNameInDirectory(canonical)
+    if (entryName === undefined) refuse("the directory holds no tend.station.ts")
     try {
       const filesystem = sourceFilesystemOf()
       const opened = filesystem.openRoot(canonical)
@@ -2785,9 +2785,11 @@ export const startContextHosting = (options: {
    *  hold it to what a session-owned context may declare. */
   const buildOwned = async (canonical: string, contextId: string, fingerprint: DirectoryFingerprint): Promise<ReadyVersion> => {
     const refuse = (detail: string): never => ownedRefusal(contextId, detail)
+    const found = await stationEntryNameInDirectory(canonical)
+    const entryName = found === undefined ? refuse("the directory holds no tend.station.ts") : found
     const bundle = await buildContextBundle({
       runtime: options.runtime,
-      entryPath: join(canonical, CONTEXT_ENTRY_FILENAME),
+      entryPath: join(canonical, entryName),
       directoryName: `owned-${contextId}`,
       stateDirectory,
     })
@@ -2825,11 +2827,11 @@ export const startContextHosting = (options: {
     recordView(state, { fingerprint: fingerprint.whole, activationFingerprint: fingerprint.activation, view: { status: "absent" } })
   }
   const failureMessage = (error: unknown, fallback: string): string => clampDetail(messageOf(error), fallback)
-  const hostOwned = async (callerContextId: string, input: ContextHostInput, lease: MutationLease): Promise<ContextHostReceipt> => {
+  const hostOwned = async (callerContextId: string, input: StationHostInput, lease: MutationLease): Promise<StationHostReceipt> => {
     lease.assertLive()
     assertHostingOpen()
     const { directory, owner, expectedContextId } = input
-    if (!isContextId(expectedContextId)) throw new Error("The session-owned context id is invalid.")
+    if (!isStationId(expectedContextId)) throw new Error("The session-owned context id is invalid.")
     const refuse = (detail: string): never => ownedRefusal(expectedContextId, detail)
     if (owner.contextId !== callerContextId) refuse(`the owner is named as "${owner.contextId}", but "${callerContextId}" is asking`)
     return admitHosting(async () => {
@@ -2966,14 +2968,14 @@ export const startContextHosting = (options: {
     for (const state of orphans) await retireOwned(state)
     await publishWorld()
   })
-  /** `tend.contexts.release`: the caller lets go of a context it hosts for
+  /** `tend.stations.release`: the caller lets go of a context it hosts for
    *  one of its sessions, judged on the current document. The same path an
    *  orphan takes, one publication; an id already released answers quietly. */
-  const releaseOwned = async (callerContextId: string, input: ContextReleaseInput, lease: MutationLease): Promise<void> => {
+  const releaseOwned = async (callerContextId: string, input: StationReleaseInput, lease: MutationLease): Promise<void> => {
     lease.assertLive()
     assertHostingOpen()
     const { contextId } = input
-    if (!isContextId(contextId)) throw new Error("The session-owned context id is invalid.")
+    if (!isStationId(contextId)) throw new Error("The session-owned context id is invalid.")
     const refuse = (detail: string): never => {
       throw new Error(`The session-owned context "${contextId}" cannot be released: ${detail}.`)
     }

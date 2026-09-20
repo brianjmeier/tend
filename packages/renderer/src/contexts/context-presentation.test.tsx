@@ -1,18 +1,18 @@
 import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
-import type { TendBoardContext } from "../../../protocol/src/client"
+import type { TendBoardStation } from "../../../protocol/src/client"
 import { presentContext, usePresentedContexts } from "./context-presentation"
 import { sidebarSections } from "../shell/sidebar-model"
 import { presentPullRequests } from "../../../../examples/ui/pull-request-presentation"
 
 afterEach(cleanup)
-const context = (extra: Partial<TendBoardContext> = {}): TendBoardContext => ({
+const context = (extra: Partial<TendBoardStation> = {}): TendBoardStation => ({
   id: "arbitrary", title: "Arbitrary", updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null,
   sessions: [{ id: "s1", displayName: "A session", alive: true, machine: "local", terminal: "pi", mail: { revision: 0, count: 0 }, card: { context: null, agent: null } }],
   ...extra,
 })
-const rows = (context: TendBoardContext) => sidebarSections({ contexts: [context], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows
+const rows = (context: TendBoardStation) => sidebarSections({ contexts: [context], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows
 
 test("workflow-shaped draws stay opaque until an author explicitly presents them", () => {
   const value = context({ draw: { yourCall: [{ pr: 123, title: "Review" }], reviewing: [], fixing: [], yours: [] } })

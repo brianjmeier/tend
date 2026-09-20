@@ -5,7 +5,7 @@
 
 import { dirname, join } from "node:path"
 
-import { defineContext, type ActionProps, type ActionSection, type ContextProps, type InferActionInput, type Tend } from "tend"
+import { defineStation, type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { commentInput, createInput, filtersInput, idInput, modeInput, patchInput, searchInput, splitInput, wordsInput } from "./action-inputs"
 import * as verbs from "./actions"
@@ -77,7 +77,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   // One store, one Io: every write to a ticket goes through the store's, which stamps it — the verbs and the asks' adapter never hold an Io of their own.
   const store: Store = makeStore(backlogIo({ settings, now, contextId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
   let loaded: Promise<void> | null = null
-  const storeOf = async (tend: BacklogTend, ctx: ContextProps): Promise<Store> => {
+  const storeOf = async (tend: BacklogTend, ctx: StationProps): Promise<Store> => {
     set({ tend, ctx })
     loaded ??= store.load()
     await loaded
@@ -125,7 +125,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     },
   })
 
-  return defineContext<BacklogDraw, WorkerCard>({
+  return defineStation<BacklogDraw, WorkerCard>({
     id: contextId,
     title: "Backlog",
     icon: "list",

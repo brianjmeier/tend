@@ -1,4 +1,4 @@
-import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendChatPort } from "../../../packages/protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort } from "../../../packages/protocol/src/client"
 import { encodeBase64 } from "../../../packages/protocol/src/frames"
 import type { ConversationPage, ConversationRead } from "../../../packages/protocol/src/conversation-pages"
 import { presentFixtureContext } from "./presentation-fixtures"
@@ -12,7 +12,7 @@ export const createConversationPagesFixture = () => {
     card: { context: null, agent: null },
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
   }
-  const context: TendBoardContext = presentFixtureContext({
+  const context: TendBoardStation = presentFixtureContext({
     id: "synthetic-pages", title: "Synthetic pages", updatedRevision: 1,
     draw: null, view: null, pendingVersion: null, frame: null, sessions: [session],
   })

@@ -5,7 +5,7 @@
 
 import { isIconName, type IconName, type InboxKind } from "../../protocol/src/wire-vocabulary"
 import { isRequiredNode, validateInputSchema, type ActionInputSchema } from "./action-schema"
-import type { ContextProps, SessionRef, Tend } from "./handle"
+import type { StationProps, SessionRef, Tend } from "./handle"
 import { isMachineDeclaration, type MachineDeclaration } from "./machines"
 import {
   isNonNullObject,
@@ -18,7 +18,7 @@ import {
 export type LoopSection<Region, Card> = {
   /** `"<n>s"` or `"<n>m"` — the cadence sits beside the code it schedules. */
   every: string
-  run(tend: Tend<Region, Card>, ctx: ContextProps): Promise<void> | void
+  run(tend: Tend<Region, Card>, ctx: StationProps): Promise<void> | void
 }
 
 /** Who invoked this action, resolved from the verified wire credential and
@@ -28,16 +28,17 @@ export type ActionCaller =
   | { kind: "user" }
   | { kind: "agent"; sessionId: string }
 
-/** Who may reach an action. `"context"` means the user and agents currently
- *  owned by this context; `"all"` deliberately publishes it to agents in
- *  other contexts on the same daemon. Absent preserves the narrow
- *  `"context"` reach. */
+/** Who may reach an action. `"station"` means the user and agents currently
+ *  owned by this station; `"context"` is its older alias, kept until the
+ *  alpha after this one ships. `"all"` deliberately publishes it to agents
+ *  in other stations on the same daemon. Absent preserves the narrow
+ *  `"station"` reach. */
 export type ActionAccess = (typeof ACTION_ACCESSES)[number]
 
 /** An action's reads: the loop's props, plus the caller it is running for. */
-export type ActionProps = ContextProps & { caller: ActionCaller }
+export type ActionProps = StationProps & { caller: ActionCaller }
 
-const ACTION_ACCESSES = ["all", "context", "user"] as const
+const ACTION_ACCESSES = ["all", "station", "context", "user"] as const
 
 const isActionAccess = (value: unknown): value is ActionAccess =>
   ACTION_ACCESSES.some((access) => access === value)
@@ -79,7 +80,7 @@ export type ArrivalSection<Region, Card> = {
   run(
     tend: Tend<Region, Card>,
     session: SessionSummary,
-    ctx: ContextProps,
+    ctx: StationProps,
   ): Promise<void> | void
 }
 
@@ -103,20 +104,20 @@ export type SessionLifecycleSection<Region, Card> = {
       reason: SessionRemovalReason
       session: SessionSummary
     },
-    ctx: ContextProps,
+    ctx: StationProps,
   ): Promise<void> | void
 
   restore?(
     tend: Tend<Region, Card>,
     session: Omit<SessionSummary, "alive">,
-    ctx: ContextProps,
+    ctx: StationProps,
   ): Promise<void> | void
 }
 
 /** One authored notification. Declare `unresolved` for attention; absent,
  * `needs` is the shipped default. `pr` remains accepted vocabulary without
  * implying attention. */
-export type ContextInboxItem = {
+export type StationInboxItem = {
   id: string
   kind: InboxKind
   title: string
@@ -143,7 +144,7 @@ export type ContextInboxItem = {
     | { kind: "desk"; key: string; context?: string }
 }
 
-export type ContextConfig<Region = unknown, Card = unknown> = {
+export type StationConfig<Region = unknown, Card = unknown> = {
   /** Identity is declared, not located (§11). */
   id: string
   title: string
@@ -156,7 +157,7 @@ export type ContextConfig<Region = unknown, Card = unknown> = {
   /** Explicit synchronous projection of normalized immutable draw data.
    * Rows commit with draw. Replacing context code clears its old rows until
    * the new activation draws; read items retain the usual seven-day history. */
-  inbox?: (draw: Region) => readonly ContextInboxItem[]
+  inbox?: (draw: Region) => readonly StationInboxItem[]
   actions?: Record<string, ActionSection<Region, Card>>
   arrival?: ArrivalSection<Region, Card>
   sessionLifecycle?: SessionLifecycleSection<Region, Card>
@@ -165,8 +166,8 @@ export type ContextConfig<Region = unknown, Card = unknown> = {
 /** The titled actions as the board lists them (ledger 177): name · title ·
  *  primary · whether the schema names a required field. Untitled actions
  *  are an agent's alone and stay off the wire. Pure over the config. */
-export const contextActionFacts = (
-  config: Pick<ContextConfig, "actions">,
+export const stationActionFacts = (
+  config: Pick<StationConfig, "actions">,
 ): Array<{ name: string; title: string; primary?: true; takesInput: boolean }> =>
   Object.entries(config.actions ?? {}).flatMap(([name, action]) =>
     action.title === undefined
@@ -244,7 +245,7 @@ const expectActionSection = (name: string, action: unknown): void => {
     speakably(`${where} is primary, so it needs a title — the verb the + speaks.`)
   }
   if (action.access !== undefined && !isActionAccess(action.access)) {
-    speakably(`${where} access must be "all", "context", or "user".`)
+    speakably(`${where} access must be "all", "station", "context", or "user".`)
   }
   if (
     typeof action.description !== "string" ||
@@ -301,9 +302,9 @@ const expectSessionLifecycleSection = (section: unknown): void => {
   }
 }
 
-export const defineContext = <Region = unknown, Card = unknown>(
-  config: ContextConfig<Region, Card>,
-): ContextConfig<Region, Card> => {
+export const defineStation = <Region = unknown, Card = unknown>(
+  config: StationConfig<Region, Card>,
+): StationConfig<Region, Card> => {
   if (!isNonNullObject(config)) {
     speakably("defineContext needs a configuration object.")
   }
@@ -342,3 +343,10 @@ export const defineContext = <Region = unknown, Card = unknown>(
   }
   return Object.freeze(config)
 }
+
+/** @deprecated alias, dies in the alpha after this one ships */
+export const defineContext = defineStation
+
+export type ContextConfig<R = unknown, C = unknown> = StationConfig<R, C>
+
+export type ContextInboxItem = StationInboxItem

@@ -6,7 +6,7 @@ import { lifecycleStore } from "./store"
 import { lifecycleWorkspaces } from "./workspaces"
 import { scenarioEnvironment, scenarioProgram } from "./scenario-program"
 import { lifecycleContext } from "./context"
-import type { ContextProps, SessionMessage, Tend } from "tend"
+import type { StationProps, SessionMessage, Tend } from "tend"
 
 test("admitted intents survive reopening and concurrent updates preserve every slot", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-lifecycle-store-"))
@@ -46,7 +46,7 @@ const reconciliationFixture = async (send: () => Promise<void>) => {
       alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["unused"] }) },
     program: scenarioProgram(process.execPath, join(root, "unused.ts")), scenarioEnvironment: () => ({}),
   }
-  const props = (alive: boolean): ContextProps => ({ machine: "local", id: "workers", title: "Workers", sessions: [
+  const props = (alive: boolean): StationProps => ({ machine: "local", id: "workers", title: "Workers", sessions: [
     { machine: "local", id: "supervisor", displayName: "Supervisor", alive: true },
     { machine: "local", id: "lane", displayName: "Lane", alive },
   ] })

@@ -40,7 +40,7 @@ import {
   type ForwardedAgent,
 } from "./daemon-forwarded-agent"
 import { report } from "../runtime/report"
-import { CONTEXT_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 type UnixFetch = (
   input: string | URL | Request,
@@ -654,7 +654,7 @@ export const createDaemonChannelClient = (options: {
       )
     },
     view: async (contextId, fingerprint, callOptions) => {
-      if (!CONTEXT_ID.test(contextId) || !fingerprintPattern.test(fingerprint)) {
+      if (!STATION_ID.test(contextId) || !fingerprintPattern.test(fingerprint)) {
         throw unavailable()
       }
       const transportGeneration = options.transportFailure?.snapshot()

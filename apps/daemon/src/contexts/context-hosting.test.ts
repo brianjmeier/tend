@@ -42,7 +42,7 @@ import { collectContextTransferSnapshot, makeDirectoryFingerprinter } from "./co
 import { startLoopHost } from "./loop-host"
 import * as sourceFilesystemModule from "./context-source-filesystem"
 import { contextChangeLimits, createContextChangeLog, decodeShippedContextHistory, type ContextChangeLog } from "./context-change-log"
-import type { ContextChange } from "../../../../packages/tend/src/index"
+import type { StationChange } from "../../../../packages/tend/src/index"
 import {
   createRemoteContextCoordinator,
   type RemoteMachineGateway,
@@ -463,7 +463,7 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
 })
 
 test("the sync carries the context's change log bounded to what a hosting daemon accepts: a log past the wire cap ships its newest entries and its first, decodable on the other side", async () => {
-  const shipped: Array<{ directoryName: string; history?: readonly ContextChange[] }> = []
+  const shipped: Array<{ directoryName: string; history?: readonly StationChange[] }> = []
   const stateDirectory = join(await mkdtemp(join(tmpdir(), "tend-hosting-changes-")), "state")
   const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
   const paths = (prefix: string) => Array.from({ length: contextChangeLimits.listedPaths }, (_, index) => `${prefix}/shared-module-with-a-long-descriptive-name-${String(index).padStart(3, "0")}.ts`)
@@ -5368,7 +5368,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }`
-  /** A context whose actions front `tend.contexts.host` and `release` — the
+  /** A context whose actions front `tend.stations.host` and `release` — the
    *  way an owner reaches the verbs, since neither is a wire verb. */
   const ownerSource = (id: string) => `
 import { defineContext, local, type Terminal } from "tend"
@@ -5382,7 +5382,7 @@ export default defineContext({
       description: "Host a tree for one of my sessions.",
       input: { directory: "string", session: "string", contextId: "string", ownerContextId: { type: "string", optional: true } },
       run(tend, input) {
-        return tend.contexts.host({
+        return tend.stations.host({
           directory: input.directory,
           owner: { session: input.session, contextId: input.ownerContextId ?? ${JSON.stringify(id)} },
           expectedContextId: input.contextId,
@@ -5393,7 +5393,7 @@ export default defineContext({
       description: "Let a hosted tree go.",
       input: { contextId: "string" },
       async run(tend, input) {
-        await tend.contexts.release({ contextId: input.contextId })
+        await tend.stations.release({ contextId: input.contextId })
         return {}
       },
     },
@@ -5417,7 +5417,7 @@ export default defineContext({
     nest: {
       description: "Try to activate.", input: {},
       async run(tend) {
-        await tend.contexts.host({ directory: "/nowhere", owner: { session: "s", contextId: ${JSON.stringify(id)} }, expectedContextId: "deeper" })
+        await tend.stations.host({ directory: "/nowhere", owner: { session: "s", contextId: ${JSON.stringify(id)} }, expectedContextId: "deeper" })
         return {}
       },
     },

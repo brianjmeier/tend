@@ -1,4 +1,4 @@
-import { defineContext, local, type ActionInputSchema, type AgentProgram, type ContextProps, type SpawnLink, type Tend, type Terminal } from "tend"
+import { defineStation, local, type ActionInputSchema, type AgentProgram, type StationProps, type SpawnLink, type Tend, type Terminal } from "tend"
 import type { LifecycleState, LifecycleStore, Worker } from "./store"
 import type { LifecycleWorkspaces } from "./workspaces"
 import type { Scenario } from "./scenario-program"
@@ -61,7 +61,7 @@ export const lifecycleContext = (ports: {
     tend.sessions.draw(worker.sessionId, {
       title: `${worker.role} worker`, chips: [worker.workspace.repository, worker.workspace.branch], tone: "active",
     })
-  const reconcileNow = async (tend: Tend, ctx: ContextProps) => {
+  const reconcileNow = async (tend: Tend, ctx: StationProps) => {
     const sessions = new Map(ctx.sessions.map((session) => [session.id, session]))
     const current = await ports.store.update((state) => {
       const entries = state.entries.filter((entry) => !entry.archived)
@@ -105,12 +105,12 @@ export const lifecycleContext = (ports: {
     }
   }
   let reconciliation: Promise<void> = Promise.resolve()
-  const reconcile = (tend: Tend, ctx: ContextProps): Promise<void> => {
+  const reconcile = (tend: Tend, ctx: StationProps): Promise<void> => {
     const result = reconciliation.then(() => reconcileNow(tend, ctx))
     reconciliation = result.catch(() => {})
     return result
   }
-  const inspect = async (tend: Tend, input: { root?: string; sessionId?: string }, ctx: ContextProps) => {
+  const inspect = async (tend: Tend, input: { root?: string; sessionId?: string }, ctx: StationProps) => {
     await reconcile(tend, ctx)
     const { entries } = await ports.store.read()
     const sessions = new Map(ctx.sessions.map((session) => [session.id, session]))
@@ -135,7 +135,7 @@ export const lifecycleContext = (ports: {
     const children = entries.filter((entry) => !entry.archived && entry.supervisor === root.sessionId && entry !== root)
     return children.flatMap((child) => [...descendants(entries, child), child])
   }
-  return defineContext({
+  return defineStation({
     id: "workers", title: "Lifecycle workers", machine: local({ terminal: ports.terminal, agent: ports.program }),
     loop: { every: "1s", run: reconcile },
     arrival: { async run(tend, session) {

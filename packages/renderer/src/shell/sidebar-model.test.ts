@@ -2,7 +2,7 @@ import { prOpenCount, prRowsOf } from "../../../../examples/ui/pull-request-pres
 import { presentFixtureContext } from "../../../../tooling/visual/src/presentation-fixtures"
 import { describe, expect, test } from "bun:test"
 
-import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
+import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
 import {
   contextIcon,
   insideChildrenOf,
@@ -42,8 +42,8 @@ const context = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[],
-  extra: Partial<TendBoardContext> = {},
-): TendBoardContext => presentFixtureContext({
+  extra: Partial<TendBoardStation> = {},
+): TendBoardStation => presentFixtureContext({
   id,
   title,
   updatedRevision: 0,
@@ -364,7 +364,7 @@ test("authored navigation orders needs you, then live, then resting — a restin
     { id: "work", title: "Authored work", target: { desk: "work" }, state: "working" as const },
     { id: "late", title: "Authored late", target: { desk: "late" }, state: "resting" as const },
   ] }
-  const custom: TendBoardContext = { ...context("custom", "Custom", [builder]), presentation: { navigation } }
+  const custom: TendBoardStation = { ...context("custom", "Custom", [builder]), presentation: { navigation } }
   const options: Parameters<typeof sidebarSections>[0] = { contexts: [custom], machinePins: new Map(), folded: new Set(), budget: 2, expanded: new Set() }
   const [limited] = sidebarSections({ ...options, expanded: new Set() })
   expect(limited?.rows.map((row) => row.name)).toEqual(["Authored need", "Authored work"])
@@ -453,7 +453,7 @@ describe("the groups a context files its rows under", () => {
             session("w-2", "Trace the reconnect", { alive: false }),
             session("w-3", "Nobody filed me"),
           ]),
-          presentation: { grouping: groups } as TendBoardContext["presentation"],
+          presentation: { grouping: groups } as TendBoardStation["presentation"],
         },
       ],
       machinePins: new Map(),
@@ -489,7 +489,7 @@ describe("the groups a context files its rows under", () => {
 
   test("authored rows keep the column's order — needs you, then live, then resting — within the author's explicit group sequence", () => {
     const sessions = [session("w-1", "One"), session("w-2", "Two"), session("w-3", "Three")]
-    const custom: TendBoardContext = { ...context("custom", "Custom", sessions), presentation: {
+    const custom: TendBoardStation = { ...context("custom", "Custom", sessions), presentation: {
         navigation: { label: "Custom", rows: [
           { id: "two", title: "Two", target: { session: "w-2" }, state: "resting" },
           { id: "one", title: "One", target: { session: "w-1" }, state: "needs" },
@@ -527,7 +527,7 @@ describe("what a session is on", () => {
   const onTicket = (desk: string) => ({ kind: "ticket", id: desk, url: `https://linear.app/t/${desk}`, target: { context: "backlog", desk } })
   const backlog = (rows: readonly { id: string; title: string; state?: "needs" | "working" | "settled"; sessionId?: string }[], sessions: readonly TendBoardSession[] = []) =>
     context("backlog", "Backlog", sessions, { icon: "leaf", presentation: { navigation: { label: "Backlog", rows: rows.map((row) => ({ id: row.id, title: row.title, target: { desk: row.id }, ...(row.state === undefined ? {} : { state: row.state }), ...(row.sessionId === undefined ? {} : { sessionId: row.sessionId }) })) } } })
-  const sections = (contexts: readonly TendBoardContext[], budget?: number) =>
+  const sections = (contexts: readonly TendBoardStation[], budget?: number) =>
     sidebarSections({ contexts, machinePins: new Map(), folded: new Set(), expanded: new Set(), ...(budget === undefined ? {} : { budget }) })
   const names = (rows: readonly { name: string; children?: readonly { name: string }[] }[] | undefined) =>
     (rows ?? []).map((row) => [row.name, (row.children ?? []).map((child) => child.name)] as const)
@@ -535,7 +535,7 @@ describe("what a session is on", () => {
   test("a Workers session on a Backlog row is drawn once, under that row in Backlog, with Workers' own word", () => {
     const builder = session("b1", "Builder", { refs: [onTicket("TEN-12")], conversation: glance("waiting", 1) })
     const other = session("b2", "Other builder")
-    const workers: TendBoardContext = { ...context("workers", "Workers", [builder, other]), presentation: { navigation: { label: "Workers", rows: [
+    const workers: TendBoardStation = { ...context("workers", "Workers", [builder, other]), presentation: { navigation: { label: "Workers", rows: [
       { id: "b1", title: "Builder", target: { session: "b1" }, state: "working", subtitle: "Asked by spec" },
       { id: "b2", title: "Other builder", target: { session: "b2" }, state: "working" },
     ] } } }
@@ -565,7 +565,7 @@ describe("what a session is on", () => {
   test("a landing that leads back to itself is no landing: both stay home", () => {
     const a = session("a", "A", { refs: [{ kind: "x", id: "s", target: { context: "backlog", desk: "TEN-1" } }] })
     const s = session("s", "S", { refs: [{ kind: "x", id: "a", target: { context: "workers", desk: "session:a" } }] })
-    const workers: TendBoardContext = { ...context("workers", "Workers", [a]), presentation: { navigation: { label: "Workers", rows: [{ id: "a", title: "A", target: { session: "a" } }] } } }
+    const workers: TendBoardStation = { ...context("workers", "Workers", [a]), presentation: { navigation: { label: "Workers", rows: [{ id: "a", title: "A", target: { session: "a" } }] } } }
     const [backlogSection, workersSection] = sections([backlog([{ id: "TEN-1", title: "TEN-1", sessionId: "s" }], [s]), workers])
     expect(names(backlogSection!.rows)).toEqual([["TEN-1", []]])
     expect(names(workersSection!.rows)).toEqual([["A", []]])
@@ -575,7 +575,7 @@ describe("what a session is on", () => {
     const asking = session("b1", "Asking builder", { refs: [onTicket("TEN-12")], conversation: glance("waiting", 1) })
     const quiet = session("b2", "Quiet builder", { refs: [onTicket("TEN-13")], conversation: glance("waiting", 1) })
     const plain = context("plain", "Plain", [session("p1", "Needs a word", { conversation: glance("waiting", 1) }), session("p2", "Fine", { conversation: glance("running") })])
-    const workers: TendBoardContext = { ...context("workers", "Workers", [asking, quiet]), presentation: { navigation: { label: "Workers", rows: [
+    const workers: TendBoardStation = { ...context("workers", "Workers", [asking, quiet]), presentation: { navigation: { label: "Workers", rows: [
       { id: "b1", title: "Asking builder", target: { session: "b1" }, state: "needs" },
       { id: "b2", title: "Quiet builder", target: { session: "b2" }, state: "working", subtitle: "Asked by spec" },
     ] } } }
@@ -608,7 +608,7 @@ describe("what a session is on", () => {
     const builder = session("b1", "Builder", { refs: [onTicket("TEN-1")] })
     const helper = session("h1", "Helper", { parentId: "b1" })
     const reviewer = session("r1", "Reviewer", { refs: [{ kind: "session", id: "b1", target: { context: "workers", desk: "session:b1" } }] })
-    const workers: TendBoardContext = { ...context("workers", "Workers", [builder, helper]), presentation: { navigation: { label: "Workers", rows: [
+    const workers: TendBoardStation = { ...context("workers", "Workers", [builder, helper]), presentation: { navigation: { label: "Workers", rows: [
       { id: "b1", title: "Builder", target: { session: "b1" } },
       { id: "h1", title: "Helper", target: { session: "h1" } },
     ] } } }
@@ -622,9 +622,9 @@ describe("what a session is on", () => {
 })
 
 describe("the contexts a session owns (session-owned contexts)", () => {
-  const sections = (contexts: readonly TendBoardContext[]) =>
+  const sections = (contexts: readonly TendBoardStation[]) =>
     sidebarSections({ contexts, machinePins: new Map(), folded: new Set(), expanded: new Set() })
-  const owned = (id: string, title: string, owner: string, sessions: readonly TendBoardSession[] = []): TendBoardContext =>
+  const owned = (id: string, title: string, owner: string, sessions: readonly TendBoardSession[] = []): TendBoardStation =>
     ({ ...context(id, title, sessions), ownerSessionId: owner })
   const extract = () => session("w-extract", "Extract", { conversation: glance("running") })
 
@@ -667,7 +667,7 @@ describe("the contexts a session owns (session-owned contexts)", () => {
 
   test("owned contexts follow their owner wherever it is drawn — under an authored row, after the owner's live children, and under a landed row", () => {
     const helper = session("h1", "Helper", { parentId: "w-extract", conversation: glance("running") })
-    const workers: TendBoardContext = { ...context("workers", "Workers", [extract(), helper]), presentation: { navigation: { label: "Workers", rows: [
+    const workers: TendBoardStation = { ...context("workers", "Workers", [extract(), helper]), presentation: { navigation: { label: "Workers", rows: [
       { id: "w-extract", title: "Extract", target: { session: "w-extract" }, state: "working" },
       { id: "h1", title: "Helper", target: { session: "h1" }, state: "working" },
     ] } } }
@@ -689,7 +689,7 @@ describe("the contexts a session owns (session-owned contexts)", () => {
   test("an author places an owned context's row (`contextId`): it nests where the author says (`parent`), wears the context's state, and the context's own row is not drawn again; a row placed under it stands there, not under its roster parent", () => {
     const helper = session("h1", "Helper", { parentId: "w-extract", conversation: glance("running") })
     const reviewer = session("c-review", "review the diff", { parentId: "w-extract", conversation: glance("running") })
-    const workers: TendBoardContext = { ...context("workers", "Workers", [extract(), helper]), presentation: { navigation: { label: "Workers", rows: [
+    const workers: TendBoardStation = { ...context("workers", "Workers", [extract(), helper]), presentation: { navigation: { label: "Workers", rows: [
       { id: "w-extract", sessionId: "w-extract", title: "Extract", state: "working", target: { desk: "session:w-extract" } },
       { id: "h1", sessionId: "h1", title: "Helper", state: "working", target: { desk: "session:h1" } },
       { id: "unit:w-extract", title: "running · unit", state: "working", parent: "w-extract", target: { desk: "unit-plan:w-extract" } },
@@ -725,7 +725,7 @@ describe("the contexts a session owns (session-owned contexts)", () => {
 
   test("an authored row for a session this context holds keeps the wire's facts — age, glyph — under the author's words", () => {
     const held = session("w-extract", "Extract", { conversation: { ...glance("running"), boards: { proof: { name: "proof", revision: 1, shapes: [], selection: [] } } }, createdAt: new Date(Date.now() - 5 * 60_000).toISOString() })
-    const workers: TendBoardContext = { ...context("workers", "Workers", [held]), presentation: { navigation: { label: "Workers", rows: [
+    const workers: TendBoardStation = { ...context("workers", "Workers", [held]), presentation: { navigation: { label: "Workers", rows: [
       { id: "w-extract", sessionId: "w-extract", title: "Extract the items", state: "working", target: { desk: "session:w-extract" } },
     ] } } }
     const [section] = sections([workers])

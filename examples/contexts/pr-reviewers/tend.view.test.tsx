@@ -2,7 +2,7 @@ import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
-import { TendViewProvider, type RegionProps, type TendBoardContext } from "tend/kit"
+import { TendViewProvider, type RegionProps, type TendBoardStation } from "tend/kit"
 
 import PrReviewersView from "./tend.view"
 import type { PullRequest, ReviewerCard, ReviewerRegion } from "./types"
@@ -20,7 +20,7 @@ const pr = (number: number, title: string, head: string): PullRequest => ({
   checks: { state: "running", failing: [] },
 })
 
-const context = (sessions: TendBoardContext["sessions"] = []): TendBoardContext => ({
+const context = (sessions: TendBoardStation["sessions"] = []): TendBoardStation => ({
   id: "pr-reviewers",
   title: "PR Reviewers",
   updatedRevision: 0,
@@ -32,7 +32,7 @@ const context = (sessions: TendBoardContext["sessions"] = []): TendBoardContext 
 })
 
 const stage = { key: null, open: () => {}, close: () => {} }
-const mount = (draw: ReviewerRegion | null, sessions: TendBoardContext["sessions"] = [], dispatch: (action: string, input: object) => Promise<object> = async () => ({})) =>
+const mount = (draw: ReviewerRegion | null, sessions: TendBoardStation["sessions"] = [], dispatch: (action: string, input: object) => Promise<object> = async () => ({})) =>
   render(
     <TendViewProvider runtime={{ context: context(sessions), titleId: "prs-title" }}>
       <PrReviewersView draw={draw} sessions={[...sessions] as RegionProps<ReviewerRegion, ReviewerCard>["sessions"]} frame={null} stage={stage} dispatch={dispatch} />

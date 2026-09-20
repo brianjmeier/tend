@@ -11,14 +11,14 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
-import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin, type TendContextChange } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendStationChange } from "../../../protocol/src/client"
 import { ContextPage } from "./ContextPage"
 
 afterEach(cleanup)
 
 const pin: TendBoardMachinePin = { contextId: "prs", pinned: "brian@dev-brian", declared: "brian@dev-brian" }
 
-const context = (extra: Partial<TendBoardContext>): TendBoardContext => ({
+const context = (extra: Partial<TendBoardStation>): TendBoardStation => ({
   id: "prs",
   title: "Pull requests",
   updatedRevision: 0,
@@ -32,7 +32,7 @@ const context = (extra: Partial<TendBoardContext>): TendBoardContext => ({
 
 const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveResting: () => {}, openPage: () => {}, closeTab: () => {} }
 
-const mount = (extra: Partial<TendBoardContext>, onRetry?: () => void) =>
+const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void) =>
   render(
     <ContextPage
       context={context(extra)}
@@ -145,14 +145,14 @@ describe("the context page's frame in the header state slot", () => {
 describe("the context ⋯'s History (WC-08)", () => {
   test("History reads the change log and lists one row per change — date · author · subject · +a ~c −r — and a row opens to the body and the files", async () => {
     const asked: string[] = []
-    const changes: TendContextChange[] = [
+    const changes: TendStationChange[] = [
       { at: "2026-09-18T09:12:00.000Z", requestId: "replace-2", contextId: "prs", from: "a".repeat(64), to: "b".repeat(64),
         files: { added: ["lib/review-retry.ts"], changed: ["context.ts", "lib/handoff.ts"], removed: [], omitted: 0 },
         author: { kind: "session", id: "wf-review", machine: "brian@dev-brian" }, subject: "Retry a review the agent seat refused", body: "Why: the seat refused once and the PR stalled.\n\nTested: bun test lib/handoff.test.ts" },
       { at: "2026-09-17T18:40:00.000Z", requestId: "reload-1", contextId: "prs", from: null, to: "a".repeat(64),
         files: { added: ["context.ts", "tend.context.ts"], changed: [], removed: [], omitted: 3 }, author: { kind: "user" }, subject: "Reloaded from disk", body: "" },
     ]
-    const client = createFakeTendClient({ status: "connecting" }, { contextHistory: async (contextId) => { asked.push(contextId); return changes } })
+    const client = createFakeTendClient({ status: "connecting" }, { stationHistory: async (contextId) => { asked.push(contextId); return changes } })
     const view = render(
       <ContextPage context={context({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} />,
     )

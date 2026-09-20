@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { Menu, SessionHeader, type MenuEntry, type PaneNav, type RefChip } from "../../../kit/src/index"
-import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
+import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
 import { shortMachine, shortModel } from "../sessions/names"
 import { ageOf } from "../sessions/subagents"
 import { useNow } from "./clock"
@@ -34,7 +34,7 @@ export type SessionVerbs = {
 /** context · machine · model · age — what the wire carries of h3's crumb
  *  line (repo/branch is not on the snapshot: ledger 23; the age is the
  *  session's, ledger 18 a), in the drawing's spellings (ledger 46). */
-export const crumbOf = (session: TendBoardSession, context: TendBoardContext | undefined, now: number = Date.now()): string =>
+export const crumbOf = (session: TendBoardSession, context: TendBoardStation | undefined, now: number = Date.now()): string =>
   [
     context?.title,
     shortMachine(session.machine),
@@ -62,9 +62,9 @@ export function SessionPane({
   children,
 }: {
   readonly session: TendBoardSession
-  readonly context: TendBoardContext | undefined
+  readonly context: TendBoardStation | undefined
   /** Every context, for Move to…. */
-  readonly contexts: readonly TendBoardContext[]
+  readonly contexts: readonly TendBoardStation[]
   /** The sheet is in a window of its own. */
   readonly detached: boolean
   /** A shell whose attachment failed (G8, ledger 247): the word 'lost'. */

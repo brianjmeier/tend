@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { ContextLoadManifest } from "tend";
+import type { StationLoadManifest } from "tend";
 
 import { isRecord, opt } from "../lib/decode";
 import { loadDurableFile, saveDurableFile, type DurableFileLoad } from "../lib/durable-file";
@@ -38,7 +38,7 @@ export type StagedPromotion = {
 	readonly name: string;
 	readonly directory: string;
 	readonly sourceDigest: string;
-	readonly manifest: ContextLoadManifest;
+	readonly manifest: StationLoadManifest;
 	readonly stagedAt: string;
 };
 

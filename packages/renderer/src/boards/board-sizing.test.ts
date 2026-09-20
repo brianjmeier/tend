@@ -12,7 +12,7 @@ import {
   isUnreachable,
   liveSessionsOf,
 } from "./board-sizing"
-import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
+import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
 
 const aSession = (id: string, alive: boolean): TendBoardSession => ({
   id,
@@ -26,8 +26,8 @@ const aSession = (id: string, alive: boolean): TendBoardSession => ({
 
 const aContext = (
   sessions: readonly TendBoardSession[] = [],
-  frame: TendBoardContext["frame"] = null,
-): TendBoardContext => ({
+  frame: TendBoardStation["frame"] = null,
+): TendBoardStation => ({
   id: "workers",
   title: "Workers",
   updatedRevision: 0,

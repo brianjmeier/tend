@@ -13,8 +13,8 @@
  */
 import { mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { CONTEXT_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeTendToolInput, type ContextChange, type ContextChangeAuthor, type ContextChangeFiles, type ContextChangeMessage, type ContextHistoryInput, type ContextHistoryReceipt, type ContextLoadManifest } from "../../../../packages/tend/src/index"
+import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodeTendToolInput, type StationChange, type StationChangeAuthor, type StationChangeFiles, type StationChangeMessage, type StationHistoryInput, type StationHistoryReceipt, type StationLoadManifest } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createSerialWorker } from "../runtime/serial-worker"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
@@ -34,12 +34,12 @@ const DIRECTORY = "context-changes"
 const DIGEST = /^[0-9a-f]{64}$/
 const REQUEST_ID = /^[A-Za-z0-9_-]+$/
 
-export type ContextSourceReading = { readonly sourceDigest: string; readonly manifest: ContextLoadManifest }
+export type ContextSourceReading = { readonly sourceDigest: string; readonly manifest: StationLoadManifest }
 
 export type ContextChangeRecordInput = {
   readonly contextId: string
   readonly requestId: string
-  readonly author: ContextChangeAuthor
+  readonly author: StationChangeAuthor
   readonly subject: string
   readonly body: string
   readonly from: ContextSourceReading | null
@@ -50,8 +50,8 @@ type LogFile = {
   readonly version: 1
   readonly contextId: string
   readonly reading: ContextSourceReading | null
-  readonly first: ContextChange | null
-  readonly recent: readonly ContextChange[]
+  readonly first: StationChange | null
+  readonly recent: readonly StationChange[]
 }
 
 const invalid = (detail: string): never => { throw new Error(`The context change log is invalid: ${detail}.`) }
@@ -73,7 +73,7 @@ const subjectLine = (value: unknown): string => {
   return subject
 }
 
-export const decodeContextChangeAuthor = (value: unknown): ContextChangeAuthor => {
+export const decodeContextChangeAuthor = (value: unknown): StationChangeAuthor => {
   const author = record(value, "author")
   if (author.kind === "user") {
     if (Object.keys(author).length !== 1) return invalid("the user author carries extra keys")
@@ -84,7 +84,7 @@ export const decodeContextChangeAuthor = (value: unknown): ContextChangeAuthor =
     return Object.freeze({ kind: "session", id: text(author.id, "author.id", 128), machine: text(author.machine, "author.machine", 512) })
   }
   if (author.kind === "context") {
-    if (Object.keys(author).length !== 2 || !CONTEXT_ID.test(String(author.id))) return invalid("the context author is malformed")
+    if (Object.keys(author).length !== 2 || !STATION_ID.test(String(author.id))) return invalid("the context author is malformed")
     return Object.freeze({ kind: "context", id: author.id as string })
   }
   return invalid("the author kind is unknown")
@@ -92,7 +92,7 @@ export const decodeContextChangeAuthor = (value: unknown): ContextChangeAuthor =
 
 /** A replacement's message as the daemon carries it durably: the subject and
  *  body the caller wrote, the author the daemon stamped. */
-export type StampedContextChange = { readonly subject: string; readonly body: string; readonly author: ContextChangeAuthor }
+export type StampedContextChange = { readonly subject: string; readonly body: string; readonly author: StationChangeAuthor }
 
 export const decodeStampedContextChange = (value: unknown): StampedContextChange => {
   const change = record(value, "change")
@@ -100,12 +100,12 @@ export const decodeStampedContextChange = (value: unknown): StampedContextChange
   return Object.freeze({ subject: subjectLine(change.subject), body: text(change.body, "body", contextChangeLimits.bodyBytes), author: decodeContextChangeAuthor(change.author) })
 }
 
-export const stampContextChange = (message: ContextChangeMessage, author: ContextChangeAuthor): StampedContextChange =>
+export const stampContextChange = (message: StationChangeMessage, author: StationChangeAuthor): StampedContextChange =>
   ({ subject: message.subject, body: message.body === undefined ? "" : message.body, author })
 
 /** Who a load from context code is authored as: the caller its action ran
  *  for when the host knows one, the context itself otherwise. */
-export const contextChangeAuthorOf = (contextId: string, actor: ContextChangeAuthor | undefined): ContextChangeAuthor =>
+export const contextChangeAuthorOf = (contextId: string, actor: StationChangeAuthor | undefined): StationChangeAuthor =>
   actor === undefined ? { kind: "context", id: contextId } : actor
 
 const digestOrNull = (value: unknown, what: string): string | null => {
@@ -115,7 +115,7 @@ const digestOrNull = (value: unknown, what: string): string | null => {
   return digest
 }
 
-export const decodeContextChange = (value: unknown): ContextChange => {
+export const decodeContextChange = (value: unknown): StationChange => {
   const entry = record(value, "entry")
   const keys = ["at", "requestId", "contextId", "from", "to", "files", "author", "subject", "body"]
   if (Object.keys(entry).length !== keys.length || keys.some(key => !Object.hasOwn(entry, key))) return invalid("an entry has the wrong keys")
@@ -123,7 +123,7 @@ export const decodeContextChange = (value: unknown): ContextChange => {
   if (Number.isNaN(Date.parse(at))) return invalid("at is not a time")
   const requestId = text(entry.requestId, "requestId", contextChangeLimits.requestIdBytes)
   if (!REQUEST_ID.test(requestId)) return invalid("requestId is malformed")
-  if (!CONTEXT_ID.test(String(entry.contextId))) return invalid("contextId is malformed")
+  if (!STATION_ID.test(String(entry.contextId))) return invalid("contextId is malformed")
   const files = record(entry.files, "files")
   if (Object.keys(files).length !== 4 || !Number.isSafeInteger(files.omitted) || (files.omitted as number) < 0) return invalid("files is malformed")
   return Object.freeze({
@@ -137,7 +137,7 @@ export const decodeContextChange = (value: unknown): ContextChange => {
 
 /** The owner's shipped history as a hosting daemon accepts it: bounded in
  *  count and bytes, every entry naming the context it arrived for. */
-export const decodeShippedContextHistory = (value: unknown, contextId: string): readonly ContextChange[] => {
+export const decodeShippedContextHistory = (value: unknown, contextId: string): readonly StationChange[] => {
   if (!Array.isArray(value) || value.length > contextChangeLimits.recent + 1) return invalid("the shipped history is not a bounded list")
   if (Buffer.byteLength(JSON.stringify(value)) > contextChangeLimits.shippedBytes) return invalid("the shipped history is too large")
   const changes = value.map(decodeContextChange)
@@ -148,7 +148,7 @@ export const decodeShippedContextHistory = (value: unknown, contextId: string): 
 /** The owner's history as it fits on the wire: the oldest entries leave
  *  until the list weighs at most `shippedBytes`, the first entry staying
  *  last as the log keeps it. The owner never ships what the host refuses. */
-export const shippableContextHistory = (changes: readonly ContextChange[]): readonly ContextChange[] => {
+export const shippableContextHistory = (changes: readonly StationChange[]): readonly StationChange[] => {
   if (changes.length < 2) return changes
   const weights = changes.map(change => Buffer.byteLength(JSON.stringify(change)))
   let total = weights.reduce((sum, weight) => sum + weight + 1, 1)
@@ -163,7 +163,7 @@ export const shippableContextHistory = (changes: readonly ContextChange[]): read
 /** `git diff --stat` between two manifests: paths only in `to` were added,
  *  paths only in `from` removed, paths whose hash moved changed. Each list
  *  is bounded; what did not fit is counted in `omitted`. */
-export const contextChangeFiles = (from: ContextLoadManifest | null, to: ContextLoadManifest | null): ContextChangeFiles => {
+export const contextChangeFiles = (from: StationLoadManifest | null, to: StationLoadManifest | null): StationChangeFiles => {
   const before = new Map((from === null ? [] : from.files).map(file => [file.path, file.sha256]))
   const after = new Map((to === null ? [] : to.files).map(file => [file.path, file.sha256]))
   const added: string[] = [], changed: string[] = [], removed: string[] = []
@@ -185,7 +185,7 @@ export const contextChangeFiles = (from: ContextLoadManifest | null, to: Context
 }
 
 const digestOf = (reading: ContextSourceReading | null): string | null => (reading === null ? null : reading.sourceDigest)
-const manifestOf = (reading: ContextSourceReading | null): ContextLoadManifest | null => (reading === null ? null : reading.manifest)
+const manifestOf = (reading: ContextSourceReading | null): StationLoadManifest | null => (reading === null ? null : reading.manifest)
 
 const emptyLog = (contextId: string): LogFile => ({ version: 1, contextId, reading: null, first: null, recent: [] })
 
@@ -203,7 +203,7 @@ const decodeLog = (value: unknown, contextId: string): LogFile => {
 
 /** Newest first: the recent entries reversed, then the first entry when it
  *  has already left the recent window. */
-const newestFirst = (log: LogFile): readonly ContextChange[] => {
+const newestFirst = (log: LogFile): readonly StationChange[] => {
   const recent = [...log.recent].reverse()
   if (log.first === null || recent.some(change => change.requestId === log.first!.requestId)) return recent
   return [...recent, log.first]
@@ -211,13 +211,13 @@ const newestFirst = (log: LogFile): readonly ContextChange[] => {
 
 export type ContextChangeLog = {
   /** Append one entry; the same requestId answers the entry already written. */
-  record(input: ContextChangeRecordInput, at?: string): Promise<ContextChange>
-  history(contextId: string, limit?: number): Promise<readonly ContextChange[]>
-  find(contextId: string, requestId: string): Promise<ContextChange | undefined>
+  record(input: ContextChangeRecordInput, at?: string): Promise<StationChange>
+  history(contextId: string, limit?: number): Promise<readonly StationChange[]>
+  find(contextId: string, requestId: string): Promise<StationChange | undefined>
   /** The tree as the log last saw it activated, for the next Reload's delta. */
   reading(contextId: string): Promise<ContextSourceReading | null>
   /** A hosting daemon adopts the history its owner shipped, whole. */
-  receive(contextId: string, changes: readonly ContextChange[]): Promise<void>
+  receive(contextId: string, changes: readonly StationChange[]): Promise<void>
 }
 
 export const createContextChangeLog = (options: { scope: DaemonScope; stateDirectory: string; now?: () => string }): ContextChangeLog => {
@@ -230,7 +230,7 @@ export const createContextChangeLog = (options: { scope: DaemonScope; stateDirec
     await syncOwnerDirectory(options.stateDirectory)
   })()
   const pathOf = (contextId: string) => {
-    if (!CONTEXT_ID.test(contextId)) return invalid(`"${contextId}" is not a context id`)
+    if (!STATION_ID.test(contextId)) return invalid(`"${contextId}" is not a context id`)
     return join(directory, `${contextId}.json`)
   }
   const read = async (contextId: string): Promise<LogFile> => {
@@ -246,7 +246,7 @@ export const createContextChangeLog = (options: { scope: DaemonScope; stateDirec
     await prepare()
     await writeOwnerFile(pathOf(log.contextId), JSON.stringify(log), 0o600)
   }
-  const appended = (log: LogFile, change: ContextChange, reading: ContextSourceReading | null): LogFile => {
+  const appended = (log: LogFile, change: StationChange, reading: ContextSourceReading | null): LogFile => {
     const recent = [...log.recent, change]
     return { version: 1, contextId: log.contextId, reading,
       first: log.first === null ? change : log.first,
@@ -280,7 +280,7 @@ export const createContextChangeLog = (options: { scope: DaemonScope; stateDirec
 }
 
 /** `contexts.history` as the wire asks it, answered from the log. */
-export const answerContextHistory = async (log: ContextChangeLog, raw: unknown): Promise<ContextHistoryReceipt> => {
-  const input = decodeTendToolInput("contexts.history", raw) as ContextHistoryInput
+export const answerContextHistory = async (log: ContextChangeLog, raw: unknown): Promise<StationHistoryReceipt> => {
+  const input = decodeTendToolInput("stations.history", raw) as StationHistoryInput
   return { contextId: input.contextId, changes: await log.history(input.contextId, input.limit) }
 }

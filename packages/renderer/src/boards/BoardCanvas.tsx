@@ -107,7 +107,7 @@ import {
 import type { BoardOp } from "../../../tend/src/index"
 import type {
   BoardAddress,
-  TendBoardContext,
+  TendBoardStation,
   TendBoardSession,
   TendBoardViewerFace,
   TendBoardViewerIdentity,
@@ -1318,7 +1318,7 @@ export function BoardCanvas({
   readonly resolveSession?: (id: string) => TendBoardSession | undefined
   /** The snapshot's contexts: what the link picker offers, and where the
    *  canvas learns the names it prints for sessions that later leave. */
-  readonly contexts?: readonly TendBoardContext[]
+  readonly contexts?: readonly TendBoardStation[]
   /** Opens a linked session — beside the sheet's pane, or as a tab with ⌘
    *  (page 4 A). */
   readonly onOpenSession?: (id: string, how: SessionOpening) => void

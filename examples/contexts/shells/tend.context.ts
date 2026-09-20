@@ -1,4 +1,4 @@
-import { defineContext, local, type Launch } from "tend"
+import { defineStation, local, type Launch } from "tend"
 import { zellij } from "tend/terminals"
 
 export const plainLoginShell: Launch = {
@@ -6,7 +6,7 @@ export const plainLoginShell: Launch = {
   args: ["bash", "-l"],
 }
 
-export default defineContext({
+export default defineStation({
   id: "shells",
   title: "Shells",
   machine: local({ terminal: zellij() }),

@@ -4,7 +4,7 @@
 // replacement). The record of staged replacements is one durable file; the
 // press is an ordinary confirm ask to Brian, so the answer reaches the Worker
 // as mail and the landing verb trusts the asks record, never the agent.
-import type { ActionProps, ActionSection, ContextChangeMessage, ContextLoadManifest, ContextLoadReceipt, Tend } from "tend";
+import type { ActionProps, ActionSection, StationChangeMessage, StationLoadManifest, StationLoadReceipt, Tend } from "tend";
 
 import { confirmedAsk, requestIdOf, shortDigest, type Ask, type Party } from "../lib/asks";
 import { callerOf } from "../lib/caller";
@@ -25,11 +25,11 @@ export type StagedReplacement = {
 	readonly directory: string;
 	readonly expectedSourceDigest: string;
 	readonly sourceDigest: string;
-	readonly manifest: ContextLoadManifest;
+	readonly manifest: StationLoadManifest;
 	/** The commit message the Worker wrote for it; the daemon records it beside the landing (WC-08). */
-	readonly message: ContextChangeMessage;
+	readonly message: StationChangeMessage;
 	readonly stagedAt: string;
-	readonly landed: ContextLoadReceipt | null;
+	readonly landed: StationLoadReceipt | null;
 };
 
 type File = { version: 1; replacements: StagedReplacement[] };
@@ -63,7 +63,7 @@ export const replacementsRecord = (options: { path?: string; now?: () => string 
 			await saveDurableFile(path, { version: VERSION, replacements: [...record.replacements, opened] });
 			return opened;
 		},
-		land: async (askId: string, receipt: ContextLoadReceipt): Promise<StagedReplacement> => {
+		land: async (askId: string, receipt: StationLoadReceipt): Promise<StagedReplacement> => {
 			const record = await read();
 			const standing = record.replacements.find((candidate) => candidate.askId === askId);
 			if (standing === undefined) throw new Error(`No staged replacement for ask "${askId}".`);
@@ -94,19 +94,19 @@ export const landReplacementInput = {
 } as const;
 
 export type ContextSourceInput = { contextId: string };
-export type ReplaceContextInput = { contextId: string; directory?: string; message: ContextChangeMessage };
+export type ReplaceContextInput = { contextId: string; directory?: string; message: StationChangeMessage };
 export type LandReplacementInput = { askId: string };
 
 /** The ask Brian presses: the subject is the question, the body and the
  *  tree's numbers follow it. */
-export const replacementQuestion = (contextId: string, message: ContextChangeMessage, tree: { files: number; from: string; to: string }): string => {
+export const replacementQuestion = (contextId: string, message: StationChangeMessage, tree: { files: number; from: string; to: string }): string => {
 	const body = message.body === undefined ? "" : `\n\n${message.body}`;
 	return `Replace context ${contextId}: ${message.subject}?${body}\n\n${tree.files} files, ${shortDigest(tree.from)} → ${shortDigest(tree.to)}; Tend builds it first and refuses a tree that does not compile.`;
 };
 
 /** The message as the daemon will accept it: a one-line subject of at most
  *  72 characters, a body of at most 4 KB, both trimmed. */
-export const commitMessageOf = (message: ContextChangeMessage): ContextChangeMessage => {
+export const commitMessageOf = (message: StationChangeMessage): StationChangeMessage => {
 	const subject = message.subject.trim();
 	if (subject.length === 0 || subject.length > SUBJECT_CHARACTERS || /[\r\n]/.test(subject)) {
 		throw new Error(`The message subject is one line of at most ${SUBJECT_CHARACTERS} characters, in the imperative — what the change does.`);
@@ -150,7 +150,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 		run: async (tend: Tend<Region, Card>, input: ContextSourceInput, ctx: ActionProps) => {
 			const { sessionId } = agentOf(ctx);
 			const contextId = contextIdOf(input);
-			const read = await tend.contexts.source({ contextId, files: true });
+			const read = await tend.stations.source({ contextId, files: true });
 			const directory = draftDirectory(sessionId, contextId, options.environment);
 			await writeDraft(directory, read.files ?? []);
 			return { contextId: read.contextId, destinationName: read.destinationName, sourceDigest: read.sourceDigest, directory, files: read.manifest.files.length };
@@ -166,7 +166,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			const contextId = contextIdOf(input);
 			const message = commitMessageOf(input.message);
 			const directory = insideDrafts(input.directory ?? draftDirectory(sessionId, contextId, options.environment), sessionId, options.environment);
-			const current = await tend.contexts.source({ contextId });
+			const current = await tend.stations.source({ contextId });
 			const draft = await readDraft(directory);
 			if (draft.sourceDigest === current.sourceDigest) throw new Error(`The draft at ${directory} is the running source, unchanged (${shortDigest(current.sourceDigest)}). Edit it first.`);
 			const askId = askIdFor();
@@ -194,7 +194,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			confirmedAsk(options.asks, staged.askId, { again: "stage the replacement", refused: `the replacement of ${staged.contextId}`, fresh: "draft" });
 			const draft = await readDraft(staged.directory);
 			if (draft.sourceDigest !== staged.sourceDigest) throw new Error(`The draft at ${staged.directory} changed since Brian saw it (${shortDigest(staged.sourceDigest)} → ${shortDigest(draft.sourceDigest)}). Stage it again.`);
-			const receipt = await tend.contexts.load({
+			const receipt = await tend.stations.load({
 				requestId: requestIdOf("replace", staged.askId),
 				source: { machine: ctx.machine, directory: staged.directory, expectedManifest: staged.manifest },
 				destinationName: staged.destinationName,

@@ -20,7 +20,7 @@ import { readBoundedResponseBytes } from "../../../protocol/src/bounded-response
  * by the daemon; the page only renders its output and forwards input.
  */
 
-import { CONTEXT_VIEW_ROUTE_PATTERN } from "../../../protocol/src/context-view-surface"
+import { STATION_VIEW_ROUTE_PATTERN } from "../../../protocol/src/context-view-surface"
 import {
   DEVICE_UNPAIRED_CODE,
   SESSION_EXPIRED_CODE,
@@ -42,7 +42,7 @@ import { createPageAttachments } from "./page-attachments"
 import { REOPEN_LADDER_MS } from "../../../protocol/src/backoff"
 
 /** The daemon's own view route — the only address the credential rides to. */
-const VIEW_ROUTE = new RegExp(CONTEXT_VIEW_ROUTE_PATTERN)
+const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 
 export interface PageTendClientOptions {
   /** The session the network arm demands, renewed through here; absent on
@@ -601,9 +601,9 @@ export const createPageTendClient = (
         contextId,
         expectedFingerprint,
       })) as TendReloadReceipt,
-    releaseContext: ports.releaseContext,
+    releaseStation: ports.releaseContext,
     loadContext: ports.loadContext,
-    contextHistory: ports.contextHistory,
+    stationHistory: ports.stationHistory,
     configureContext: ports.configureContext,
     patchBoard: ports.patchBoard,
     boardArchive: ports.boardArchive,

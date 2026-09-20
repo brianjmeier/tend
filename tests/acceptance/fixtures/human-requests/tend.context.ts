@@ -2,7 +2,7 @@
  * Not a reusable store: overlapping generations, expiry and withdrawal remain unproven. */
 import { open, readFile, rename, rm } from "node:fs/promises"
 import { dirname } from "node:path"
-import { defineContext, local, type ActionCaller, type Tend, type Terminal } from "tend"
+import { defineStation, local, type ActionCaller, type Tend, type Terminal } from "tend"
 
 type RequestRecord = {
   id: string
@@ -85,7 +85,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fixture"] }),
 }
-export default defineContext<Draw>({
+export default defineStation<Draw>({
   id: "human-requests", title: "Human request proof", machine: local({ terminal }),
   inbox: (draw) => draw.requests.filter((record) => record.response === undefined).map((record) => ({
     id: record.id, kind: "needs", title: record.question,

@@ -24,9 +24,9 @@ import { builtinModules } from "node:module"
 import { basename, dirname, relative, resolve, sep } from "node:path"
 
 import {
-  CONTEXT_VIEW_MODULES,
+  STATION_VIEW_MODULES,
   DAEMON_SDK_SPECIFIERS,
-  MAXIMUM_CONTEXT_VIEW_BYTES,
+  MAXIMUM_STATION_VIEW_BYTES,
   SHARED_UI_ALIAS,
 } from "../../../../packages/protocol/src/context-view-surface"
 import { MAXIMUM_DETAIL_LENGTH } from "./loop-host"
@@ -58,7 +58,7 @@ const runtimeModuleSource = (
   ].join("\n")
 
 const contextViewModules = new Map(
-  Object.entries(CONTEXT_VIEW_MODULES).map(([specifier, names]) => [
+  Object.entries(STATION_VIEW_MODULES).map(([specifier, names]) => [
     specifier,
     runtimeModuleSource(specifier, names),
   ]),
@@ -75,7 +75,7 @@ const specifierAlternation = (specifiers: readonly string[]): RegExp =>
   new RegExp(`^(${specifiers.map(escapePattern).join("|")})$`)
 
 const externalSpecifierPattern = specifierAlternation(
-  Object.keys(CONTEXT_VIEW_MODULES),
+  Object.keys(STATION_VIEW_MODULES),
 )
 
 /**
@@ -282,9 +282,9 @@ export const buildContextViewModule = async (
     throw new Error(describeViewBuildFailure(error))
   }
   const bytes = new TextEncoder().encode(source).byteLength
-  if (bytes > MAXIMUM_CONTEXT_VIEW_BYTES) {
+  if (bytes > MAXIMUM_STATION_VIEW_BYTES) {
     throw new Error(
-      `context view is ${bytes} bytes built, and at most ${MAXIMUM_CONTEXT_VIEW_BYTES} cross the daemon socket`,
+      `context view is ${bytes} bytes built, and at most ${MAXIMUM_STATION_VIEW_BYTES} cross the daemon socket`,
     )
   }
   return source

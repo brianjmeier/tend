@@ -1,4 +1,4 @@
-import { defineContext, type ActionProps, type ActionSection, type ContextProps, type InferActionInput, type Tend } from "tend";
+import { defineStation, type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend";
 
 import {
 	addMonitorInput,
@@ -154,7 +154,7 @@ export const createWorkersContext = (
 	   only when it changed. */
 	const wornChips = new Map<string, string>();
 	/** A Worker's card with its monitors as one chip (R1), redrawn on change only. */
-	const wearMonitors = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection, monitors: MonitorFacts) => {
+	const wearMonitors = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, monitors: MonitorFacts) => {
 		const onBoard = new Set(ctx.sessions.map((session) => session.id));
 		const isOnBoard = (worker: WorkerSummary): worker is WorkerSummary & { sessionId: string } => worker.sessionId !== null && onBoard.has(worker.sessionId);
 		const wearing = projection.workers.filter(isOnBoard).map((worker) => ({ worker, worn: monitorsChip(monitors[worker.sessionId] ?? [])?.text ?? "" }));
@@ -218,7 +218,7 @@ export const createWorkersContext = (
 	/** The region as every draw carries it: the pairing facts, the monitors,
 	 *  the folders, and the record's open asks — each one to Brian from a
 	 *  session on this board an inbox row beside the roster's own. */
-	const regionOf = async (tend: Tend<WorkerRegion, WorkerCard>, projection: WorkersProjection, ctx: ContextProps): Promise<WorkerRegion> => {
+	const regionOf = async (tend: Tend<WorkerRegion, WorkerCard>, projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
 		const facts = withDeskFacts(projection, ctx.sessions, pairing(tend));
 		const [folders, workflowRecords] = await Promise.all([foldersOrNone(), workflowsOrNone()]);
@@ -233,14 +233,14 @@ export const createWorkersContext = (
 		};
 	};
 	/** Every draw of the region carries the pairing facts and the monitors. */
-	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection) => {
+	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => {
 		standing = projection;
 		await tend.draw(await regionOf(tend, projection, ctx));
 	};
 	/** The page again from the projection this activation last drew; reconciled afresh only before the first tick. */
-	const redrawn = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps) => publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+	const redrawn = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
 	/** The page from a fresh reconcile: the verb changed what the roster holds. */
-	const reconciled = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps) => publish(tend, ctx, await workerController.reconcile(tend, ctx));
+	const reconciled = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => publish(tend, ctx, await workerController.reconcile(tend, ctx));
 	const republishing = (section: ActionSection<WorkerRegion, WorkerCard>, republish: typeof redrawn): ActionSection<WorkerRegion, WorkerCard> => ({
 		...section,
 		run: async (tend, input, ctx) => {
@@ -257,7 +257,7 @@ export const createWorkersContext = (
 	/** A Worker another context asked for (Backlog's builder) is launched
 	 *  here as this context's own, and the request answered with its slot;
 	 *  an unreadable inbox costs this tick's launches, never the loop. */
-	const launchRequests = (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps) =>
+	const launchRequests = (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) =>
 		launchRequested(inbox, async (request) => {
 			const accepted = await workerController.enqueue(tend, ctx, {
 				role: request.input.role,
@@ -269,14 +269,14 @@ export const createWorkersContext = (
 			return { slot: accepted.slot };
 		});
 	/** The Workers that landed in a node since the roster was last read; never fails its caller. */
-	const landWorkflows = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps) => {
+	const landWorkflows = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => {
 		await quietly(roster.entries().then((entries) => workflows.land(tend, ctx, entries)));
 	};
 
 	/* ————— folders (the page's fifth grouping) ————— */
 	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing });
 
-	return defineContext<WorkerRegion, WorkerCard>({
+	return defineStation<WorkerRegion, WorkerCard>({
 		id,
 		title: "Workers",
 		/* The icon and the verbs are this file's (Brian: contexts are user

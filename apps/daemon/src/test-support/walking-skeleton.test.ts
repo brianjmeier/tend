@@ -688,9 +688,9 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.agentInfo",
       "sessions.messages",
       "sessions.await",
-      "contexts.source",
-      "contexts.history",
-      "contexts.load",
+      "stations.source",
+      "stations.history",
+      "stations.load",
       "actions.workers.plan",
     ])
     expect(answer.tools.at(-1)).toEqual({

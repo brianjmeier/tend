@@ -4,12 +4,12 @@
  * shipped guidance (`./guidance`) selected the way any context selects
  * guidance; its actions are what that agent and you use: list the
  * templates, create a draft as ordinary source, preview it with the
- * bundler, activate it through `tend.contexts.load`, discard it. No builder
+ * bundler, activate it through `tend.stations.load`, discard it. No builder
  * kind, no special route — the approved load verb and plain files.
  */
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { defineContext, local, type AgentProgram, type Tend, type Terminal } from "tend"
+import { defineStation, local, type AgentProgram, type Tend, type Terminal } from "tend"
 import { pi } from "tend/agents"
 import { zellij } from "tend/terminals"
 
@@ -61,7 +61,7 @@ export function contextBuilderContext(config: ContextBuilderConfiguration) {
     }
     return builder
   }
-  return defineContext<BuilderDraw>({
+  return defineStation<BuilderDraw>({
     id: "context-builder",
     title: "Context builder",
     icon: "wrench",

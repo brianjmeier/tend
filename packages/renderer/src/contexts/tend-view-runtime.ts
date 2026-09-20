@@ -34,7 +34,7 @@ import {
   X,
 } from "lucide-react"
 
-import { CONTEXT_VIEW_MODULES } from "../../../protocol/src/context-view-surface"
+import { STATION_VIEW_MODULES } from "../../../protocol/src/context-view-surface"
 import * as TendKit from "../../../kit/src/index"
 
 /**
@@ -93,7 +93,7 @@ const runtimes: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
  * against a half-set global.
  */
 export const publishContextViewRuntime = (): void => {
-  for (const specifier of Object.keys(CONTEXT_VIEW_MODULES)) {
+  for (const specifier of Object.keys(STATION_VIEW_MODULES)) {
     const runtime = runtimes[specifier]
     if (runtime === undefined) continue
     Reflect.set(globalThis, Symbol.for(`tend.view.${specifier}`), runtime)

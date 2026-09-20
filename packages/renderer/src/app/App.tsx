@@ -67,7 +67,7 @@ import {
   type ColumnWidth,
 } from "../boards/board-sizing"
 import type {
-  TendBoardContext,
+  TendBoardStation,
   TendBoardMachinePin,
   TendBoardSession,
   TendClientPort,
@@ -117,9 +117,9 @@ export interface TendAppProps {
    the daemon's own listing order stands. The one contract is
    applyCardOrder's: named ids first, newcomers follow in draw order. */
 const orderBoardContexts = (
-  contexts: readonly TendBoardContext[],
+  contexts: readonly TendBoardStation[],
   frozenIds: readonly string[] | null,
-): readonly TendBoardContext[] =>
+): readonly TendBoardStation[] =>
   applyCardOrder(
     contexts,
     (context) => context.id,
@@ -198,7 +198,7 @@ const SESSION_GROUP_SELECTOR = ".session-grid, .card-stack__items"
  * is no longer pending (or its context left the board). Custom views speak
  * more directly by presenting the receipt's immutable fingerprint. */
 const reloadTargetIsNoLongerPending = (
-  context: TendBoardContext | undefined,
+  context: TendBoardStation | undefined,
   target: TendReloadReceipt,
 ): boolean =>
   context === undefined ||
@@ -231,11 +231,11 @@ function ContextRegion({
   reloadContexts,
   applyContextConfiguration,
 }: {
-  readonly context: TendBoardContext
+  readonly context: TendBoardStation
   /** Whether the region offers to add a session — the phone lists what
    *  exists and adds nothing, Home's + row having gone by the same ruling. */
   readonly addsSessions: boolean
-  readonly wholeContext: TendBoardContext
+  readonly wholeContext: TendBoardStation
   readonly revision: number
   readonly index: number
   readonly client: TendClientPort
@@ -964,7 +964,7 @@ export function TendApp({
         next.delete(contextId)
         return next
       })
-    return client.releaseContext(contextId).then(settle, (error: unknown) => {
+    return client.releaseStation(contextId).then(settle, (error: unknown) => {
       settle()
       setReleaseRefusals((current) => ({
         ...current,
@@ -1357,7 +1357,7 @@ export function TendApp({
   ) => {
     void carryBoard({ sessionId, boardId }, screen)
   }
-  const affordancesFor = (context: TendBoardContext): SessionAffordances => ({
+  const affordancesFor = (context: TendBoardStation): SessionAffordances => ({
     /* Opening a session is the desktop's tab in the focused pane, and the
        phone's fold into focus. The floating-window machinery remains for
        the windows that already exist; neither screen opens new ones. */
@@ -1452,7 +1452,7 @@ export function TendApp({
 
   /* The runtime the stage and a desk are lent: the session verbs the
      cards speak, the context's own dispatcher. */
-  const runtimeFor = (context: TendBoardContext): TendViewRuntime => ({
+  const runtimeFor = (context: TendBoardStation): TendViewRuntime => ({
     context,
     titleId: "stage-title",
     affordances: affordancesFor(context),

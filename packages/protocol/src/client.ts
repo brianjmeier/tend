@@ -195,7 +195,7 @@ export interface TendContextDefaults {
   readonly model?: TendModelRef
 }
 
-export interface TendBoardContext {
+export interface TendBoardStation {
   /** Renderer-local output of this view’s explicit present export; never decoded from the wire. */
   readonly presentation?: import("./presentation").ContextPresentation
   readonly id: string
@@ -291,7 +291,7 @@ export interface TendInbox {
 
 export interface TendBoardSnapshot {
   readonly revision: number
-  readonly contexts: readonly TendBoardContext[]
+  readonly contexts: readonly TendBoardStation[]
   /** Absent only from a board built by hand: the stream always decodes a
    *  list, empty included. */
   readonly machinePins?: readonly TendBoardMachinePin[]
@@ -500,7 +500,7 @@ export interface TendContextLoadReceipt {
 /** One entry of a context's change log (WC-08): who changed it in place,
  *  when, between which digests, which files, and the commit message the
  *  change carried — `contexts.history`, newest first. */
-export interface TendContextChange {
+export interface TendStationChange {
   readonly at: string
   readonly requestId: string
   readonly contextId: string
@@ -697,13 +697,13 @@ export interface TendClientPort {
   readonly presence: TendBoardPresencePort
   /** Drop one context's machine pin so the next load honors its
    *  definition. Rejects with the daemon's speakable refusal. */
-  readonly releaseContext: (contextId: string) => Promise<void>
+  readonly releaseStation: (contextId: string) => Promise<void>
   /** Copy a local source directory under the contexts directory and
    *  activate it — `contexts.load`, the user's hand (CB-01). Rejects with
    *  the daemon's speakable refusal. */
   readonly loadContext: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
   /** A context's change log, newest first — `contexts.history`. */
-  readonly contextHistory: (contextId: string) => Promise<readonly TendContextChange[]>
+  readonly stationHistory: (contextId: string) => Promise<readonly TendStationChange[]>
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
   /** Files already copied into their destination machine's Tend store. */
@@ -745,7 +745,7 @@ export interface FakeTendClientOptions {
   ) => Promise<TendReloadReceipt>
   readonly releaseContext?: (contextId: string) => Promise<void>
   readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
-  readonly contextHistory?: (contextId: string) => Promise<readonly TendContextChange[]>
+  readonly stationHistory?: (contextId: string) => Promise<readonly TendStationChange[]>
   readonly configureContext?: (
     contextId: string,
     change: { readonly model: TendModelRef | null },
@@ -964,9 +964,9 @@ export const createFakeTendClient = (
        bundle, no action route — a test that renders a custom view passes its
        own. */
     reloadContext: options.reloadContext ?? noDaemon,
-    releaseContext: options.releaseContext ?? noDaemon,
+    releaseStation: options.releaseContext ?? noDaemon,
     loadContext: options.loadContext ?? noDaemon,
-    contextHistory: options.contextHistory ?? noDaemon,
+    stationHistory: options.stationHistory ?? noDaemon,
     configureContext: options.configureContext ?? noDaemon,
     patchBoard: options.patchBoard ?? noDaemon,
     boardArchive: options.boardArchive ?? boardArchiveUnavailable,

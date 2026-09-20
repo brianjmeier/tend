@@ -64,12 +64,12 @@ import {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { SnapshotSource } from "../state/snapshot-merge"
-import { CONTEXT_VIEW_ROUTE_PATTERN } from "../../../../packages/protocol/src/context-view-surface"
+import { STATION_VIEW_ROUTE_PATTERN } from "../../../../packages/protocol/src/context-view-surface"
 import type { ViewStore } from "../contexts/context-view-store"
 import type { PairedPhone } from "./caller"
 import type { ArmRoutes } from "../phone/phone-gateway"
 import { decodeForwardedAgent } from "./daemon-forwarded-agent"
-import { TEND_TOOL_DEFINITIONS } from "../../../../packages/tend/src/index"
+import { stationToolNameFor, TEND_TOOL_DEFINITIONS } from "../../../../packages/tend/src/index"
 import {
   isRecord,
   TEND_BUILD_ID,
@@ -88,7 +88,7 @@ import { reporterOf } from "../runtime/report"
  * within it, retries are safe everywhere.
  */
 const MAX_STORED_INVOCATIONS = 512
-const contextViewRoutePattern = new RegExp(CONTEXT_VIEW_ROUTE_PATTERN)
+const contextViewRoutePattern = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 /** Which listener a request came in on: the private socket, or the phone
  *  gateway (phone-gateway.ts), whose door hands the daemon a paired phone. */
 type WireArm = "socket" | "gateway"
@@ -1324,6 +1324,7 @@ export const startDaemonServer = async (options: {
     handle: typeof handleRpc = handleRpc,
   ): Promise<Response> => {
     if (!acceptingRpc || !handlers.accepting) return Promise.resolve(infrastructureResponse())
+    const procedureName = stationToolNameFor(name)
     const abort = new AbortController()
     const lifetime: RpcLifetime = { signal: abort.signal, arrivedAt: performance.now() }
     const cancel = () => {
@@ -1336,7 +1337,7 @@ export const startDaemonServer = async (options: {
     request.signal.addEventListener("abort", cancel, { once: true })
     owner.runFork(Effect.promise(async () => {
       try {
-        reply.resolve(await handle(request, name, lifetime, phone))
+        reply.resolve(await handle(request, procedureName, lifetime, phone))
       } catch (error) { reply.reject(error) }
       finally {
         try {

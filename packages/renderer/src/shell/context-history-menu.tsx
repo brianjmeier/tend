@@ -8,18 +8,18 @@
 import { useState } from "react"
 
 import { cx, FOCUS_RING } from "../../../kit/src/index"
-import type { TendContextChange } from "../../../protocol/src/client"
+import type { TendStationChange } from "../../../protocol/src/client"
 import { shortMachine } from "../sessions/names"
 
 /** Who made the change, as the row says it. */
-export const authorLabel = (author: TendContextChange["author"]): string => {
+export const authorLabel = (author: TendStationChange["author"]): string => {
   if (author.kind === "user") return "you"
   if (author.kind === "session") return `${author.id} · ${shortMachine(author.machine)}`
   return `context ${author.id}`
 }
 
 /** `+a ~c −r`, as `git log --stat` totals a commit; `+n more` when a list was cut. */
-export const statLabel = (files: TendContextChange["files"]): string => {
+export const statLabel = (files: TendStationChange["files"]): string => {
   const counts = [`+${files.added.length}`, `~${files.changed.length}`, `−${files.removed.length}`]
   return files.omitted === 0 ? counts.join(" ") : `${counts.join(" ")} +${files.omitted} more`
 }
@@ -35,7 +35,7 @@ export function ContextHistoryMenu({
   changes,
 }: {
   /** Null until the daemon has answered. */
-  readonly changes: readonly TendContextChange[] | null
+  readonly changes: readonly TendStationChange[] | null
 }) {
   const [open, setOpen] = useState<string | null>(null)
   const rows = changes === null ? [] : changes

@@ -28,7 +28,7 @@
 
 import { ICONS, STATE_WORD, type IconName, type LifeState } from "../../../kit/src/index"
 import type {
-  TendBoardContext,
+  TendBoardStation,
   TendBoardMachinePin,
   TendBoardSession,
   TendContextAction,
@@ -96,7 +96,7 @@ export type SidebarSectionModel = {
   /** Only a declared primary action provides a +. */
   readonly add: boolean
   readonly pending: boolean
-  readonly frame: TendBoardContext["frame"]
+  readonly frame: TendBoardStation["frame"]
   /** The navigation cue (UX-09, TDA-01): the context's view failed in the
    *  renderer — the dot beside the count, the sentence as its tooltip. */
   readonly cue?: { readonly state: "broken"; readonly word: string; readonly sentence: string }
@@ -131,7 +131,7 @@ const rankOf = (row: SidebarRowModel): number => {
 }
 
 /** The declared icon, with a neutral fallback for missing or unknown names. */
-export const contextIcon = (context: Pick<TendBoardContext, "id" | "title" | "icon">): IconName => {
+export const contextIcon = (context: Pick<TendBoardStation, "id" | "title" | "icon">): IconName => {
   if (context.icon !== undefined && Object.hasOwn(ICONS, context.icon)) return context.icon as IconName
   return "leaf"
 }
@@ -152,7 +152,7 @@ export type InsideChild = {
  * never counted by one surface and dropped by the next.
  */
 export const insideOf = (
-  context: Pick<TendBoardContext, "presentation" | "sessions">,
+  context: Pick<TendBoardStation, "presentation" | "sessions">,
   parentSessionId: string,
 ): readonly InsideChild[] => {
   const tree = childrenIndexOf(context.presentation, context.sessions)
@@ -177,17 +177,17 @@ export const insideOf = (
 /** The live children a surface can draw a session row for — `insideOf`
  *  without the seats the snapshot has not opened yet. */
 export const insideChildrenOf = (
-  context: Pick<TendBoardContext, "presentation" | "sessions">,
+  context: Pick<TendBoardStation, "presentation" | "sessions">,
   parentSessionId: string,
 ): readonly TendBoardSession[] =>
   insideOf(context, parentSessionId).flatMap((child) => (child.session === undefined ? [] : [child.session]))
 
 /** The context's + (ledger 177): the action it declares primary. */
-export const primaryActionOf = (context: Pick<TendBoardContext, "actions">): TendContextAction | undefined =>
+export const primaryActionOf = (context: Pick<TendBoardStation, "actions">): TendContextAction | undefined =>
   context.actions?.find((action) => action.primary === true)
 
 /** The declared primary title, or the generic session affordance. */
-export const addVerbOf = (context: Pick<TendBoardContext, "id" | "title" | "icon" | "actions">): string => {
+export const addVerbOf = (context: Pick<TendBoardStation, "id" | "title" | "icon" | "actions">): string => {
   const primary = primaryActionOf(context)
   if (primary !== undefined) return primary.title
   return "New session…"
@@ -205,7 +205,7 @@ export const sidebarSections = ({
   now,
   viewFailures,
 }: {
-  readonly contexts: readonly TendBoardContext[]
+  readonly contexts: readonly TendBoardStation[]
   readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
   /** Sections folded shut. */
   readonly folded: ReadonlySet<string>
@@ -245,19 +245,19 @@ type OwnedOf = ReadonlyMap<string, readonly SidebarRowModel[]>
  *  one its row wears. */
 const OWNED_STATE_ORDER: readonly LifeState[] = ["needs", "broken", "lost", "working", "queued", "settled", "returned", "resting", "gone"]
 
-export const ownedStateOf = (context: Pick<TendBoardContext, "sessions">): SidebarRowState => {
+export const ownedStateOf = (context: Pick<TendBoardStation, "sessions">): SidebarRowState => {
   const states = new Set(context.sessions.map(sessionState))
   return OWNED_STATE_ORDER.find((state) => states.has(state)) ?? "idle"
 }
 
 /** `word · title`: the dot's word is printed, since an idle dot draws nothing. */
-export const ownedRowOf = (context: Pick<TendBoardContext, "id" | "title" | "sessions">): SidebarRowModel => {
+export const ownedRowOf = (context: Pick<TendBoardStation, "id" | "title" | "sessions">): SidebarRowModel => {
   const state = ownedStateOf(context)
   return { tab: pageTab(context.id), name: `${stateWord(state)} · ${context.title}`, state }
 }
 
 /** Every owned context's row, by owner — less the ones an author placed. */
-const ownedRowsOf = (contexts: readonly TendBoardContext[], placed: ReadonlySet<string>): OwnedOf => {
+const ownedRowsOf = (contexts: readonly TendBoardStation[], placed: ReadonlySet<string>): OwnedOf => {
   const byOwner = new Map<string, SidebarRowModel[]>()
   for (const context of contexts) {
     const owner = ownerSessionIdOf(context)
@@ -296,7 +296,7 @@ type AuthoredRow = SidebarRowModel & {
 }
 
 type Home = {
-  readonly context: TendBoardContext
+  readonly context: TendBoardStation
   readonly navigation: ContextPresentation["navigation"]
   readonly rowOf: (session: TendBoardSession) => SidebarRowModel
   readonly isChild: (session: TendBoardSession) => boolean
@@ -319,10 +319,10 @@ type Home = {
 type ArrivalsOf = (tab: string) => readonly SidebarRowModel[]
 
 const homeOf = (
-  context: TendBoardContext,
+  context: TendBoardStation,
   clock: number,
   detachedSessionIds: ReadonlySet<string>,
-  everyContext: readonly TendBoardContext[],
+  everyContext: readonly TendBoardStation[],
 ): Home => {
     const navigation = context.presentation?.navigation
     /* The wire’s parentId (and explicit presentation, for older sessions) names each
@@ -354,7 +354,7 @@ const homeOf = (
     /* The context an authored row stands for, when a session owns it: the
        row wears that context's state, and the context's own row is not
        drawn again (`ownedRowsOf`). */
-    const placedContextOf = (id: string | undefined): TendBoardContext | undefined =>
+    const placedContextOf = (id: string | undefined): TendBoardStation | undefined =>
       id === undefined ? undefined : everyContext.find((candidate) => candidate.id === id && ownerSessionIdOf(candidate) !== undefined)
     const authoredRows: AuthoredRow[] = (navigation?.rows ?? []).map((row) => {
       const sessionId = "session" in row.target ? row.target.session : row.sessionId
@@ -592,7 +592,7 @@ const sectionOf = (
 }
 
 const cueOf = (
-  context: Pick<TendBoardContext, "view">,
+  context: Pick<TendBoardStation, "view">,
   failure: ViewFailureReport | undefined,
 ): Pick<SidebarSectionModel, "cue"> =>
   failure === undefined || context.view?.href !== failure.href

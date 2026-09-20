@@ -16,7 +16,7 @@ import { startContextHosting, type ContextHost } from "./context-hosting"
 import { ContextLoadRefusedError, createContextLoadService, ContextLoadPendingError } from "./context-load"
 import { answerContextHistory, createContextChangeLog } from "./context-change-log"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
-import type { ContextLoadInput } from "../../../../packages/tend/src/index"
+import type { StationLoadInput } from "../../../../packages/tend/src/index"
 import { openSourcePublicationAuthority } from "../machines/remote-source-publication-relay"
 import { createPublicationRequest } from "../machines/remote-source-publication-protocol"
 
@@ -107,7 +107,7 @@ const world = async () => {
   for (const path of [stateDirectory, contextsRoot, source]) await mkdir(path, { mode: 0o700 })
   await writeFile(join(source, "tend.context.ts"), controller())
   await writeFile(join(source, "tend.view.tsx"), 'export default function View(){return <div>Loaded view</div>}')
-  const input: ContextLoadInput = { requestId: "request", source: { machine: "local", directory: source }, destinationName: "destination", operation: { kind: "create" } }
+  const input: StationLoadInput = { requestId: "request", source: { machine: "local", directory: source }, destinationName: "destination", operation: { kind: "create" } }
   const open = async (extra: Partial<Parameters<typeof createContextLoadService>[0]> = {}, host?: (hosting: ContextHost) => ContextHost) => {
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
@@ -130,7 +130,7 @@ const replacementWorld = async (options: Partial<Parameters<typeof createContext
   await writeFile(join(setup.source, "tend.context.ts"), controller("loaded", "replacement"))
   const input = { ...setup.input, requestId: "replacement", change, operation: {
     kind: "replace", expectedContextId: original.contextId, expectedSourceDigest: original.sourceDigest,
-  } } satisfies ContextLoadInput
+  } } satisfies StationLoadInput
   return { setup, owner, original, input }
 }
 
@@ -141,7 +141,7 @@ test("contexts.load replaces local source with a usable generation and replays i
   expect(replaced.sourceDigest).not.toBe(original.sourceDigest)
   expect(await owner.hosting.invokeAction("loaded", "version", {})).toBe("replacement")
   await writeFile(join(setup.source, "tend.context.ts"), controller("successor", "later"))
-  const laterInput: ContextLoadInput = { ...input, requestId: "later", change, operation: {
+  const laterInput: StationLoadInput = { ...input, requestId: "later", change, operation: {
     kind: "replace", expectedContextId: replaced.contextId, expectedSourceDigest: replaced.sourceDigest,
   } }
   const later = await owner.loads.load(user, laterInput)
@@ -181,7 +181,7 @@ test("contexts.load accepts an identical replacement without exchanging the sour
   const owner = await setup.open(), original = await owner.loads.load(user, setup.input)
   expect(await owner.hosting.invokeAction("loaded", "version", {})).toBe(1)
   const canonical = join(setup.contextsRoot, setup.input.destinationName), identity = await lstat(canonical)
-  const input: ContextLoadInput = { ...setup.input, requestId: "identical", change, operation: {
+  const input: StationLoadInput = { ...setup.input, requestId: "identical", change, operation: {
     kind: "replace", expectedContextId: original.contextId, expectedSourceDigest: original.sourceDigest,
   } }
   const receipt = await owner.loads.load(user, input)
@@ -278,7 +278,7 @@ test("contexts.load repairs a rejected replacement pin write on restart before r
   } })
   const original = await owner.loads.load(user, setup.input)
   await writeFile(join(setup.source, "tend.context.ts"), controller("loaded", "replacement"))
-  const input: ContextLoadInput = { ...setup.input, requestId: "replacement", change, operation: {
+  const input: StationLoadInput = { ...setup.input, requestId: "replacement", change, operation: {
     kind: "replace", expectedContextId: original.contextId, expectedSourceDigest: original.sourceDigest,
   } }
   try { await expect(owner.loads.load(user, input)).rejects.toBeInstanceOf(ContextLoadPendingError) }
@@ -302,7 +302,7 @@ test("contexts.load shares one busy slot and retained capacity between create an
   } })
   const replacing = owner.loads.load(user, input)
   await entered.promise
-  const third: ContextLoadInput = { ...setup.input, requestId: "third", source: { machine: "local", directory: join(setup.root, "missing") } }
+  const third: StationLoadInput = { ...setup.input, requestId: "third", source: { machine: "local", directory: join(setup.root, "missing") } }
   try {
     await expect(owner.loads.load(user, third)).rejects.toThrow("busy")
     await expect(owner.loads.load(user, input)).rejects.toThrow("busy")
@@ -319,7 +319,7 @@ test("contexts.load shares one busy slot and retained capacity between create an
 test("an agent-facing authored action can replace itself, return its receipt, and lose its old handle", async () => {
   const setup = await world()
   await writeFile(join(setup.source, "tend.context.ts"), controller().replace('input:{},async run(){return "loaded"}', `input:{directory:{type:"string"},digest:{type:"string"}},async run(tend,input){
-    const receipt=await tend.contexts.load({requestId:"self-replace",source:{machine:"local",directory:input.directory},destinationName:"destination",operation:{kind:"replace",expectedContextId:"loaded",expectedSourceDigest:input.digest},change:{subject:"Rewrite the controller",body:"Why: the test replaces the running source.\\nTested: bun test context-load.test.ts"}});
+    const receipt=await tend.stations.load({requestId:"self-replace",source:{machine:"local",directory:input.directory},destinationName:"destination",operation:{kind:"replace",expectedContextId:"loaded",expectedSourceDigest:input.digest},change:{subject:"Rewrite the controller",body:"Why: the test replaces the running source.\\nTested: bun test context-load.test.ts"}});
     let revoked=false;try{await tend.draw({stale:true})}catch{revoked=true}return {receipt,revoked}
   }`))
   const owner = await setup.open(), original = await owner.loads.load(user, setup.input)
@@ -331,7 +331,7 @@ test("an agent-facing authored action can replace itself, return its receipt, an
   expect(answer.receipt.requestId).toBe("self-replace")
   expect(await owner.hosting.invokeAction("loaded", "version", {})).toBe("replacement")
   expect(owner.writer.current().contexts[0]?.draw).toBeNull()
-  const input: ContextLoadInput = { ...setup.input, requestId: "self-replace", change, operation: {
+  const input: StationLoadInput = { ...setup.input, requestId: "self-replace", change, operation: {
     kind: "replace", expectedContextId: original.contextId, expectedSourceDigest: original.sourceDigest,
   } }
   await expect(owner.loads.load({ kind: "context", contextId: "another" }, input, live)).rejects.toThrow("another context")
@@ -502,7 +502,7 @@ test("contexts.load requires replacement expectations and refuses remote source 
     { kind: "replace" },
     { kind: "replace", expectedContextId: "loaded" },
     { kind: "replace", expectedSourceDigest: "a".repeat(64) },
-  ]) await expect(owner.loads.load(user, { ...setup.input, source: missing, change, operation } as ContextLoadInput)).rejects.toThrow("requires expectedContextId and expectedSourceDigest")
+  ]) await expect(owner.loads.load(user, { ...setup.input, source: missing, change, operation } as StationLoadInput)).rejects.toThrow("requires expectedContextId and expectedSourceDigest")
   await expect(owner.loads.load(user, { ...setup.input, source: missing, change, operation: { kind: "replace", expectedContextId: "_invalid", expectedSourceDigest: "a".repeat(64) } })).rejects.toThrow("expectedContextId")
   await expect(owner.loads.load(user, { ...setup.input, source: { ...missing, machine: "remote@example" } })).rejects.toThrow("Remote")
   expect(owner.writer.current().contexts).toEqual([])
@@ -570,7 +570,7 @@ test("restart reserves a published load before discovery and resumes without its
 test("an agent-facing authored action and user RPC share load receipts; direct agent calls are refused", async () => {
   const setup = await world()
   const author = join(setup.contextsRoot, "author"); await mkdir(author)
-  await writeFile(join(author, "tend.context.ts"), controller("author").replace('async run(){return "loaded"}', `async run(tend){return tend.contexts.load(${JSON.stringify(setup.input)})}`))
+  await writeFile(join(author, "tend.context.ts"), controller("author").replace('async run(){return "loaded"}', `async run(tend){return tend.stations.load(${JSON.stringify(setup.input)})}`))
   const owner = await setup.open()
   const receipt = await owner.hosting.invokeAction("author", "version", {}, { sessionId: "agent-session", contextId: "author" })
   const socketPath = join(setup.root, "rpc.sock")
@@ -590,7 +590,7 @@ test("an agent-facing authored action and user RPC share load receipts; direct a
   expect(denied.status).toBe(400)
   expect(await denied.text()).toContain("cannot reach")
   const tools = await procedures["tools"]!({}, { caller: { kind: "agent", sessionId: "agent-session", contextId: "author" } } as never) as { tools: { name: string }[] }
-  expect(JSON.stringify(tools)).not.toContain('"contexts.load"')
+  expect(JSON.stringify(tools)).not.toContain('"stations.load"')
 }, 30_000)
 
 
@@ -697,7 +697,7 @@ test.each([
   captures = 0
   const input = { ...setup.input, requestId: "preflight", change, operation: {
     kind: "replace", expectedContextId: original.contextId, expectedSourceDigest: original.sourceDigest,
-  } } satisfies ContextLoadInput
+  } } satisfies StationLoadInput
   const bad = { ...input, source: { machine: "local" as const, directory: join(setup.root, "never-read") }, operation: { ...input.operation,
     ...(mismatch === "identity" ? { expectedContextId: "wrong" } : { expectedSourceDigest: "f".repeat(64) }),
   } }
@@ -743,7 +743,7 @@ test.each(["same-process", "restart"] as const)("a claim racing public preflight
   await writeFile(join(setup.source, "tend.context.ts"), controller("loaded", "corrected"))
   const input = { ...setup.input, requestId: "raced", change, operation: {
     kind: "replace", expectedContextId: original.contextId, expectedSourceDigest: original.sourceDigest,
-  } } satisfies ContextLoadInput
+  } } satisfies StationLoadInput
   const refused = await owner.loads.load(user, input).then(() => undefined, error => error)
   expect(refused).toBeInstanceOf(Error)
   expect(refused).not.toBeInstanceOf(ContextLoadPendingError)
@@ -781,7 +781,7 @@ test("retirement during replacement preflight refuses before capture and admissi
   captures = 0
   const input = { ...setup.input, requestId: "retired", change, operation: {
     kind: "replace", expectedContextId: original.contextId, expectedSourceDigest: original.sourceDigest,
-  } } satisfies ContextLoadInput
+  } } satisfies StationLoadInput
   const inventory = await readdir(join(setup.stateDirectory, "context-loads"))
   await expect(owner.loads.load(context, input, { assertLive() { if (retired) throw new Error("retired during preflight") } })).rejects.toThrow("retired during preflight")
   expect(captures).toBe(0)

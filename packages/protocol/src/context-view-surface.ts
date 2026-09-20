@@ -25,15 +25,15 @@
  * that, so a view fails with a sentence naming its size rather than as a bridge
  * that went quiet.
  */
-export const MAXIMUM_CONTEXT_VIEW_BYTES = 512 * 1024
+export const MAXIMUM_STATION_VIEW_BYTES = 512 * 1024
 
 /** The recent immutable versions the daemon retains behind the view route;
  *  the renderer's per-href import cache lives for the app's lifetime. */
-export const MAXIMUM_RECENT_CONTEXT_VIEWS = 16
+export const MAXIMUM_RECENT_STATION_VIEWS = 16
 
 /** The §8 bundle route. Rust compile-reads this source and ratchets its bridge
  *  allowlist against the same shape (`native/tend-shell/src/desktop/uds.rs`). */
-export const CONTEXT_VIEW_ROUTE_PATTERN =
+export const STATION_VIEW_ROUTE_PATTERN =
   "^/v1/views/([A-Za-z0-9][A-Za-z0-9_-]{0,79})/([A-Za-z0-9]+)$"
 
 /**
@@ -65,7 +65,7 @@ export const DAEMON_SDK_SPECIFIERS: readonly string[] = Object.freeze([
   "tend/testing",
 ])
 
-export const CONTEXT_VIEW_MODULES: Readonly<
+export const STATION_VIEW_MODULES: Readonly<
   Record<string, readonly string[]>
 > = Object.freeze({
   react: Object.freeze([

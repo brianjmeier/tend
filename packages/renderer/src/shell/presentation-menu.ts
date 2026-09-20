@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react"
-import type { TendBoardContext, TendClientPort } from "../../../protocol/src/client"
+import type { TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import type { MenuItem } from "../../../kit/src/index"
 import type { ContextMenuAction } from "../../../protocol/src/presentation"
 
 /** Optimistic controls belong to the renderer; labels and actions belong to the author. */
-export function usePresentationMenu(context: TendBoardContext, dispatch: TendClientPort["dispatchAction"], close: () => void, refuse: (error: unknown) => void): readonly MenuItem[] {
+export function usePresentationMenu(context: TendBoardStation, dispatch: TendClientPort["dispatchAction"], close: () => void, refuse: (error: unknown) => void): readonly MenuItem[] {
   const actions = context.presentation?.menu ?? []
   const [held, setHeld] = useState<Readonly<Record<string, boolean | string>>>({})
   useEffect(() => { setHeld({}) }, [context.id])

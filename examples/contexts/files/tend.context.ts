@@ -1,4 +1,4 @@
-import { defineContext, local, type AgentProgram, type Terminal, type Tend } from 'tend'
+import { defineStation, local, type AgentProgram, type Terminal, type Tend } from 'tend'
 import { zellij } from 'tend/terminals'
 import { pi } from 'tend/agents'
 import { createFilesBackend, type FilesConfiguration, type RevealInput } from './backend'
@@ -13,7 +13,7 @@ export function filesContext(config: FilesConfiguration & { terminal: Terminal; 
     return backend
   }
   const reference = { sessionId: 'string', machine: 'string', root: 'string', path: 'string' } as const
-  return defineContext<FilesDraw, FilesCard>({
+  return defineStation<FilesDraw, FilesCard>({
     id: 'files', title: 'Files', machine: local({ terminal: config.terminal, ...(config.agent ? { agent: config.agent } : {}) }),
     loop: { every: '2s', run: (tend, ctx) => owner(tend).draw(ctx) },
     actions: {

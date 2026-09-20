@@ -1257,7 +1257,7 @@ test("publication reads bound streamed source bytes and keep the owner secret ou
   }, requestTimeoutMs: 100 })
   await expect(client.rpc("source-publications.read", { key: "a".repeat(64) }, { publicationCredential: credential, maximumResponseBytes: 32 })).rejects.toThrow()
   expect(canceled).toBe(true)
-  await expect(client.rpc("contexts.load", {}, { publicationCredential: credential, maximumResponseBytes: 32 })).rejects.toThrow()
+  await expect(client.rpc("stations.load", {}, { publicationCredential: credential, maximumResponseBytes: 32 })).rejects.toThrow()
   expect(calls).toBe(1)
 })
 

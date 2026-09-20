@@ -15,7 +15,7 @@ import {
 } from "../boards/board-preferences"
 import {
   createFakeTendClient,
-  type TendBoardContext,
+  type TendBoardStation,
   type TendBoardSession,
   type TendClientState,
 } from "../../../protocol/src/client"
@@ -50,7 +50,7 @@ const aContext = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[] = [],
-): TendBoardContext => ({
+): TendBoardStation => ({
   id,
   title,
   updatedRevision: 0,
@@ -61,7 +61,7 @@ const aContext = (
   frame: null,
 })
 
-const ready = (contexts: readonly TendBoardContext[]): TendClientState => ({
+const ready = (contexts: readonly TendBoardStation[]): TendClientState => ({
   status: "ready",
   settings: { appearance: "dark", contextsDirectory: "/tmp/contexts" },
   snapshot: { revision: 1, contexts },

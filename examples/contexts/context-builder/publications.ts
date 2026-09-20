@@ -2,7 +2,7 @@
 import { Database } from "bun:sqlite"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
-import type { ContextLoadInput, ContextLoadReceipt } from "tend"
+import type { StationLoadInput, StationLoadReceipt } from "tend"
 
 import type { DraftRow } from "./types"
 
@@ -10,9 +10,9 @@ export const MAXIMUM_PUBLICATION_ATTEMPTS = 128
 
 export type PublicationAttempt = {
   readonly draft: Pick<DraftRow, "id" | "title" | "template" | "directory">
-  readonly input: ContextLoadInput
+  readonly input: StationLoadInput
   readonly digest: string
-  readonly receipt: ContextLoadReceipt | null
+  readonly receipt: StationLoadReceipt | null
   /** A rejection cannot establish whether the daemon admitted publication. */
   readonly failure: string | null
 }
@@ -47,7 +47,7 @@ export const publicationHistory = (draftsRoot: string) => {
       if (count >= MAXIMUM_PUBLICATION_ATTEMPTS) throw new Error(`The builder retains at most ${MAXIMUM_PUBLICATION_ATTEMPTS} publication attempts. No history was removed and no new request was sent.`)
       db.query("INSERT INTO attempts (request_id, value) VALUES (?, ?)").run(attempt.input.requestId, JSON.stringify(attempt))
     })()),
-    settle: (requestId: string, outcome: { receipt: ContextLoadReceipt } | { failure: string }): PublicationAttempt => using(db => db.transaction(() => {
+    settle: (requestId: string, outcome: { receipt: StationLoadReceipt } | { failure: string }): PublicationAttempt => using(db => db.transaction(() => {
       const current = readAttempt(db, requestId)
       if (current === null) throw new Error("The publication intent is missing; no outcome was saved.")
       const next = current.receipt !== null ? current : { ...current, ...outcome, ...("receipt" in outcome ? { failure: null } : {}) }

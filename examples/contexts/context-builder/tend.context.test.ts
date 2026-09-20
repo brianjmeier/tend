@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ActionProps, ContextLoadInput, ContextLoadReceipt, Tend } from "tend"
+import type { ActionProps, StationLoadInput, StationLoadReceipt, Tend } from "tend"
 import { conversationTestKit } from "tend/testing"
 
 import { TESTING_REFUSAL, bunCompiler, compileDetailOf, sharedUiRootsFor, type Compiler } from "./compile"
@@ -104,7 +104,7 @@ const terminal = { id: "test", spawn: () => ({ result: Promise.resolve("t"), ret
 /** A `Tend` for the builder: draws recorded, managed work run to
  *  completion then torn down, the conversation half the testing kit,
  *  and `contexts.load` scripted per test. */
-const fakeTend = (load: (input: ContextLoadInput) => Promise<ContextLoadReceipt>) => {
+const fakeTend = (load: (input: StationLoadInput) => Promise<StationLoadReceipt>) => {
   const kit = conversationTestKit()
   const draws: BuilderDraw[] = []
   const tend = {
@@ -125,11 +125,11 @@ const fakeTend = (load: (input: ContextLoadInput) => Promise<ContextLoadReceipt>
   return { tend, kit, draws, last: () => draws.at(-1)! }
 }
 
-const refusingLoad = async (): Promise<ContextLoadReceipt> => {
+const refusingLoad = async (): Promise<StationLoadReceipt> => {
   throw new Error("Source tree enumeration is unverified on this platform; only macOS arm64 is supported.")
 }
 
-const harness = async (compile: Compiler | undefined, load: (input: ContextLoadInput) => Promise<ContextLoadReceipt> = refusingLoad) => {
+const harness = async (compile: Compiler | undefined, load: (input: StationLoadInput) => Promise<StationLoadReceipt> = refusingLoad) => {
   const paths = await setup()
   const context = contextBuilderContext({ terminal, templatesRoot: paths.templatesRoot, draftsRoot: paths.draftsRoot, ...(compile === undefined ? {} : { compiler: () => compile }) })
   const fake = fakeTend(load)
@@ -325,14 +325,14 @@ describe("the Context builder context", () => {
     await expect(run("preview", { id: "ghost" })).rejects.toThrow('No draft "ghost"')
   })
 
-  test("activate loads the compiling draft through tend.contexts.load and keeps the receipt as the draft's facts", async () => {
-    const inputs: ContextLoadInput[] = []
+  test("activate loads the compiling draft through tend.stations.load and keeps the receipt as the draft's facts", async () => {
+    const inputs: StationLoadInput[] = []
     const { run, last, draftsRoot } = await harness(compiles, async (input) => {
       inputs.push(input)
       return { requestId: input.requestId, contextId: "notes", sourceDigest: "d".repeat(64), destinationName: input.destinationName, activation: { machine: "local", fingerprint: "f1", revision: 3 }, viewStatus: "built" }
     })
     await run("create", { id: "notes", template: "starter" })
-    const receipt = (await run("activate", { id: "notes" })) as ContextLoadReceipt
+    const receipt = (await run("activate", { id: "notes" })) as StationLoadReceipt
     expect(inputs).toEqual([{ requestId: expect.stringMatching(/^create-notes-[0-9a-f-]+$/), source: { machine: "local", directory: join(draftsRoot, "notes") }, destinationName: "notes", operation: { kind: "create" } }])
     expect(receipt.contextId).toBe("notes")
     expect(last().drafts[0]).toMatchObject({
@@ -346,7 +346,7 @@ describe("the Context builder context", () => {
   })
 
   test("a refused activation is the draft's failure; an unchanged retry reuses the request id, and an active draft is not loaded again", async () => {
-    const inputs: ContextLoadInput[] = []
+    const inputs: StationLoadInput[] = []
     let refuse = true
     const { run, last, draftsRoot } = await harness(compiles, async (input) => {
       inputs.push(input)
@@ -373,7 +373,7 @@ describe("the Context builder context", () => {
   })
 
   test("edits preserve the recovery id; only the user's new-attempt action creates a fresh request", async () => {
-    const inputs: ContextLoadInput[] = []
+    const inputs: StationLoadInput[] = []
     const { run, last, draftsRoot } = await harness(compiles, async (input) => {
       inputs.push(input)
       return refusingLoad()

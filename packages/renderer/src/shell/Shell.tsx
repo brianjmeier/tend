@@ -43,7 +43,7 @@ import {
 import { startBoard } from "../boards/board-commands"
 import { useViewFailures } from "../contexts/view-failures"
 import type {
-  TendBoardContext,
+  TendBoardStation,
   TendBoardMachinePin,
   TendBoardSession,
   TendClientPort,
@@ -152,7 +152,7 @@ export type ShellProps = {
   readonly client: TendClientPort
   readonly state: TendClientState
   /** The snapshot's contexts, in the board's order, cards in this person's order. */
-  readonly contexts: readonly TendBoardContext[]
+  readonly contexts: readonly TendBoardStation[]
   readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
   readonly directorySuggestions?: DirectorySuggestionsPort
   /** Contexts whose reload is in flight. */
@@ -182,7 +182,7 @@ export type ShellProps = {
    *  sheet's facts (h4). */
   readonly renderSession: (
     session: TendBoardSession,
-    context: TendBoardContext,
+    context: TendBoardStation,
     facts: {
       /** This tab is the selected leaf in its pane. Split panes can both be active. */
       readonly active: boolean
@@ -284,7 +284,7 @@ function ArchiveTab({
 }: {
   readonly client: TendClientPort
   readonly state: TendClientState
-  readonly contexts: readonly TendBoardContext[]
+  readonly contexts: readonly TendBoardStation[]
   readonly bar: { readonly phone?: boolean; readonly nav?: PaneNav; readonly inset?: boolean }
 }) {
   const archive = useArchive(client, state.snapshot)
@@ -834,7 +834,7 @@ export function Shell({
     if (boardId === undefined || onCarryOutBoard === undefined) return
     onCarryOutBoard(session.id, boardId, { x: window.screenX + 120, y: window.screenY + 120 })
   }
-  const archiveResting = (context: TendBoardContext) => {
+  const archiveResting = (context: TendBoardStation) => {
     const resting = restingSessionsOf(context)
     setConfirm({
       title: `Archive ${resting.length} resting in ${context.title}?`,
@@ -847,7 +847,7 @@ export function Shell({
   /* Delegate… from a box (h4/h5): the session's own context page opens
      beside the sheet's pane with its intake — Goal = the box's words, the
      shape linked at spawn. */
-  const delegateFromShape = (session: TendBoardSession, context: TendBoardContext, shape: BoardShape, boardId: string, at: readonly number[]) => {
+  const delegateFromShape = (session: TendBoardSession, context: TendBoardStation, shape: BoardShape, boardId: string, at: readonly number[]) => {
     openTab(pageTab(context.id), "beside", at)
     const input = context.presentation?.boardIntake?.({ session: session.id, board: boardId, shape })
     if (input !== undefined) requestIntake(context.id, input)
@@ -866,7 +866,7 @@ export function Shell({
     if (detachedSessionIds.has(chip.owner)) onBringBack?.(chip.owner)
     void client.patchBoard({ session: chip.owner, board: chip.boardId, ops: [{ op: "select", ids: [chip.shape] }] }).catch(refuse)
   }
-  const contextVerbs = (context: TendBoardContext) => ({
+  const contextVerbs = (context: TendBoardStation) => ({
     defaultModel: () => openTab(pageTab(context.id)),
     release: () => void onRelease(context.id).catch(refuse),
     reload: () => onReload([context.id]),
@@ -1263,7 +1263,7 @@ export function Shell({
    */
   const sessionBody = (
     session: TendBoardSession,
-    context: TendBoardContext,
+    context: TendBoardStation,
     path: readonly number[],
     active: boolean,
     nav: PaneNav,

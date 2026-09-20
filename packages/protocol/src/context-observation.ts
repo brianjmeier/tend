@@ -1,5 +1,5 @@
 import type {
-  TendBoardContext,
+  TendBoardStation,
   TendBoardConversation,
   TendBoardSession,
   TendClientState,
@@ -11,7 +11,7 @@ export type TendObservedSession = Readonly<Pick<TendBoardSession,
   readonly conversation?: Readonly<Pick<TendBoardConversation, "program" | "status" | "model">>
 }
 
-export type TendObservedContext = Readonly<Pick<TendBoardContext,
+export type TendObservedStation = Readonly<Pick<TendBoardStation,
   "id" | "title" | "updatedRevision" | "frame" | "actions"
 >> & {
   readonly sessions: readonly TendObservedSession[]
@@ -19,10 +19,10 @@ export type TendObservedContext = Readonly<Pick<TendBoardContext,
 
 /** Last received facts. Only connection="ready" means the stream is connected;
  * neither connection nor a frame is a claim about authored work completion. */
-export type TendObservedContexts = {
+export type TendObservedStations = {
   readonly connection: TendClientState["status"]
   readonly revision: number
-  readonly contexts: readonly TendObservedContext[]
+  readonly contexts: readonly TendObservedStation[]
 }
 
 const freezeFacts = <Value>(value: Value): Value => {
@@ -32,7 +32,7 @@ const freezeFacts = <Value>(value: Value): Value => {
 }
 
 /** A public view receives facts, never opaque draws or the client itself. */
-export const observeContexts = (state: TendClientState): TendObservedContexts | undefined => {
+export const observeContexts = (state: TendClientState): TendObservedStations | undefined => {
   const snapshot = state.snapshot
   if (snapshot === undefined) return undefined
   return freezeFacts({

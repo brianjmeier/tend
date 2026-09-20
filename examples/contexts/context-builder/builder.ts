@@ -1,13 +1,13 @@
 /**
  * The builder's owner — one per activation, holding the drafts it knows and
  * composing three ordinary things: copying files, the preview compiler, and
- * the approved `tend.contexts.load`. It invents no workflow: a draft is a
+ * the approved `tend.stations.load`. It invents no workflow: a draft is a
  * directory, its state is what the compiler and the load receipt said.
  */
 import { createHash } from "node:crypto"
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { basename, join, relative, sep } from "node:path"
-import type { ContextLoadReceipt, Tend } from "tend"
+import type { StationLoadReceipt, Tend } from "tend"
 
 import type { Compiler } from "./compile"
 import { publicationHistory, type PublicationAttempt } from "./publications"
@@ -25,7 +25,7 @@ export type BuilderConfiguration = {
 export type CreateInput = { readonly id: string; readonly template: string; readonly title?: string }
 export type ActivateInput = { readonly id: string; readonly requestId?: string }
 
-/** What `tend.contexts.load` accepts as a request identity. */
+/** What `tend.stations.load` accepts as a request identity. */
 export const wellFormedRequestId = /^[A-Za-z0-9_-]{1,128}$/
 
 const speakably = (message: string): never => {
@@ -253,11 +253,11 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     return attempt
   }
 
-  const publish = async (attempt: PublicationAttempt): Promise<ContextLoadReceipt> => {
+  const publish = async (attempt: PublicationAttempt): Promise<StationLoadReceipt> => {
     if (attempt.receipt !== null) return attempt.receipt
-    let receipt: ContextLoadReceipt
+    let receipt: StationLoadReceipt
     try {
-      receipt = await tend.contexts.load(attempt.input)
+      receipt = await tend.stations.load(attempt.input)
     } catch (error) {
       history.settle(attempt.input.requestId, { failure: messageOf(error).slice(0, 2_000) })
       await draw()
@@ -270,7 +270,7 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     return receipt
   }
 
-  const activate = ({ id, requestId }: ActivateInput): Promise<ContextLoadReceipt> => history.exclusive(async () => {
+  const activate = ({ id, requestId }: ActivateInput): Promise<StationLoadReceipt> => history.exclusive(async () => {
     if (requestId !== undefined && !wellFormedRequestId.test(requestId)) speakably("A request id is letters, digits, hyphens and underscores, at most 128.")
     const saved = history.read().attempts
     const current = currentAttempt(saved, id)
@@ -290,7 +290,7 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     return publish(current ?? await prepareAttempt(id, requestId ?? `create-${id}-${crypto.randomUUID()}`))
   })
 
-  const startNewAttempt = (id: string): Promise<ContextLoadReceipt> => history.exclusive(async () =>
+  const startNewAttempt = (id: string): Promise<StationLoadReceipt> => history.exclusive(async () =>
     publish(await prepareAttempt(id, `create-${id}-${crypto.randomUUID()}`)),
   )
 

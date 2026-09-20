@@ -22,7 +22,7 @@ import {
 import { BoardCanvas } from "./LazyBoardCanvas"
 import { DESKTOP_HAND } from "./BoardHands"
 import { startBoard } from "./board-commands"
-import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
+import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
 import { Toast, useContextView, type DeskProps, type RegionStage } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
 import { sessionOfKey } from "../../../kit/src/session-key"
@@ -73,7 +73,7 @@ class DeskErrorBoundary extends Component<
  *  the desk that happens to be showing it. */
 export const conversationFor = (
   client: TendClientPort,
-  contexts: () => readonly TendBoardContext[],
+  contexts: () => readonly TendBoardStation[],
   stage: () => RegionStage,
   recents: () => readonly TendModelRef[] | undefined,
   machinePins: () => ReadonlyMap<string, TendBoardMachinePin> | undefined,
@@ -124,7 +124,7 @@ const firstBoardsInFlight = new Set<string>()
  *  same picker; a session board finds its session the way Conversation does. */
 export const boardsFor = (
   client: TendClientPort,
-  contexts: () => readonly TendBoardContext[],
+  contexts: () => readonly TendBoardStation[],
 ): NonNullable<DeskProps["Boards"]> =>
   function Boards({ address, boardId, onOpenCard, place, reachOf }) {
     const all = contexts()
@@ -226,10 +226,10 @@ export function DeskStage({
 }: {
   readonly client: TendClientPort
   /** The context whose view holds the desk, as the snapshot holds it. */
-  readonly context: TendBoardContext
+  readonly context: TendBoardStation
   /** Every context on the same board, so a desk may show an ordinary worker
    *  conversation without pretending that the desk owns the worker. */
-  readonly contexts: readonly TendBoardContext[]
+  readonly contexts: readonly TendBoardStation[]
   /** Where each context is held (the authored SSH alias rides a chat's file links). */
   readonly machinePins?: ReadonlyMap<string, TendBoardMachinePin>
   /** The key on the stage. */

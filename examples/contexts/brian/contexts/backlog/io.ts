@@ -3,7 +3,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 
-import type { ContextProps, Tend } from "tend"
+import type { StationProps, Tend } from "tend"
 
 import { ticketAnswers } from "./asks"
 import { buildersOf, withTarget } from "./builders"
@@ -28,7 +28,7 @@ import type { TicketSource } from "./sources/contract"
 export type BacklogTend = Tend<BacklogDrawLike, WorkerCard> & WorkerTend & ManagedCommandHost
 
 /** The daemon's `tend` and `ctx` as of the last activation: the store is built once, and the Io reads the latest, never the one it was built with. */
-export type Activation = { tend: BacklogTend; ctx: ContextProps }
+export type Activation = { tend: BacklogTend; ctx: StationProps }
 
 /** The open asks of the shared record; a record that cannot be read holds none. */
 export const openAsksOf = (record: AsksRecord): Ask[] => {

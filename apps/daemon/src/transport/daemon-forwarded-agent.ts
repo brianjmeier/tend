@@ -6,7 +6,7 @@
  * identity and its one-way replay epoch cross it — never the raw token.
  */
 
-import { CONTEXT_ID, hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { STATION_ID, hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 
 export type ForwardedAgent = {
   readonly sessionId: string
@@ -29,7 +29,7 @@ const valid = (value: unknown): value is ForwardedAgent => {
     typeof value.sessionId === "string" &&
     SESSION_ID.test(value.sessionId) &&
     typeof value.contextId === "string" &&
-    CONTEXT_ID.test(value.contextId) &&
+    STATION_ID.test(value.contextId) &&
     (value.credentialEpoch === undefined ||
       (typeof value.credentialEpoch === "string" &&
         CREDENTIAL_EPOCH.test(value.credentialEpoch)))

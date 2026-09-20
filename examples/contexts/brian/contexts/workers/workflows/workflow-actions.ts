@@ -78,7 +78,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 	/** A node dropped from the list: its context released if it was ever hosted, its tree gone. */
 	const removeNodes = async (tend: Tend<Region, Card>, removed: readonly WorkflowNode[]): Promise<void> => {
 		for (const node of removed) {
-			if (node.activated !== null) await tend.contexts.release({ contextId: node.contextId });
+			if (node.activated !== null) await tend.stations.release({ contextId: node.contextId });
 			await rm(node.directory, { recursive: true, force: true });
 		}
 	};
@@ -136,7 +136,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 	/** One node's tree hosted through the daemon: its activation, or the failure sentence lock names. */
 	const hostNode = async (tend: Tend<Region, Card>, owner: string, contextId: string, node: WorkflowNode): Promise<{ activated: NodeActivation } | { failed: string }> => {
 		try {
-			const receipt = await tend.contexts.host({ directory: node.directory, owner: { session: owner, contextId }, expectedContextId: node.contextId });
+			const receipt = await tend.stations.host({ directory: node.directory, owner: { session: owner, contextId }, expectedContextId: node.contextId });
 			return { activated: { fingerprint: receipt.fingerprint, digest: node.digest, revision: receipt.revision } };
 		} catch (error) {
 			return { failed: `${node.id}: ${messageOf(error)}` };

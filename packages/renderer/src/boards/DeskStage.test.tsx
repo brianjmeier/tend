@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import type { BoardRecord } from "../../../boards/src/board-geometry"
-import { createFakeTendClient, type TendBoardContext, type TendBoardSession } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardSession } from "../../../protocol/src/client"
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { boardsFor, conversationFor, DeskStage, DESK_LOADING_WORDS } from "./DeskStage"
 import { TendViewProvider } from "../../../kit/src/index"
@@ -36,7 +36,7 @@ const hand: TendBoardSession = {
   } as unknown as NonNullable<TendBoardSession["conversation"]>,
 }
 
-const prs: TendBoardContext = {
+const prs: TendBoardStation = {
   id: "prs",
   title: "Pull requests",
   updatedRevision: 1,
@@ -80,7 +80,7 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
     expect(view.getByRole("textbox") === editor).toBe(true)
     expect(fetched).toEqual([owner.view.href])
   })
-  const withView = (href: string): TendBoardContext => ({ ...prs, view: { href, fingerprint: href.slice(-6) } })
+  const withView = (href: string): TendBoardStation => ({ ...prs, view: { href, fingerprint: href.slice(-6) } })
   const held = () => {
     const pending = new Map<string, { resolve: (source: string) => void; reject: (failure: unknown) => void }>()
     const client = createFakeTendClient({ status: "ready" } as never, {
@@ -88,7 +88,7 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
     })
     return { client, pending }
   }
-  const mount = (client: ReturnType<typeof held>["client"], context: TendBoardContext) =>
+  const mount = (client: ReturnType<typeof held>["client"], context: TendBoardStation) =>
     render(<DeskStage client={client} context={context} contexts={[context]} staged="pr:3075" stage={noStage} active />)
 
   test("while the view loads the desk prints the word at once in one status with the S leaf, and a view that changes underneath shows the wait again, never the old desk", async () => {

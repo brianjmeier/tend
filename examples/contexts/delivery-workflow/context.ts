@@ -1,6 +1,6 @@
 import { cp, mkdir, rename, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { defineContext, type MachineDeclaration, type Tend, type ActionProps, type ContextProps } from "tend"
+import { defineStation, type MachineDeclaration, type Tend, type ActionProps, type StationProps } from "tend"
 import { deliveryControl, deliveryFiles, deliveryState, type DeliveryFiles } from "./state"
 import { sourceFingerprint } from "./source"
 import type { ChildClaim, DeliveryDraw, SetupPolicy } from "./types"
@@ -47,13 +47,13 @@ export const deliveryContext = (options: DeliveryOptions, files: DeliveryFiles =
     catch (error) { failures.push(error); abort = "Abort refused" }
     throw new AggregateError(failures, `${abort} for accepted session ${id}: ${failures.map(messageOf).join("; ")}`)
   }
-  const inspect = async (ctx: ContextProps): Promise<DeliveryDraw> => {
+  const inspect = async (ctx: StationProps): Promise<DeliveryDraw> => {
     const state = await store.observe()
     const admission = await control.read()
     const source = destinationDirectory === null ? null : { directory: destinationDirectory, retained: await exists(destinationDirectory) }
     return { ...(options.setup ? { arrivals: state.arrivals ?? [], setups: state.setups ?? [] } : {}), contextId: ctx.id, sessions: ctx.sessions, children: state.children, admission, activationReceipt: state.ready ?? null, source }
   }
-  return defineContext<DeliveryDraw>({
+  return defineStation<DeliveryDraw>({
     id: options.id, title: options.id, machine: options.machine,
     loop: { every: "2s", run: async (tend, ctx) => { await tend.draw(await inspect(ctx)) } },
     ...(options.setup ? { arrival: {
@@ -252,7 +252,7 @@ export const deliveryContext = (options: DeliveryOptions, files: DeliveryFiles =
                 ;(state.sourceFingerprints ??= []).push(recorded)
                 await save()
               }
-              const receipt = await control.dispatch(permit, () => tend.contexts.load({ requestId: input.requestId,
+              const receipt = await control.dispatch(permit, () => tend.stations.load({ requestId: input.requestId,
                 source: { machine: "local", directory: target.sourceDirectory },
                 destinationName: target.destinationName, operation: { kind: "create" } }))
               if (receipt.contextId !== target.contextId) throw new Error("The activated context has a different declared identity.")

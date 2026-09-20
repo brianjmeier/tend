@@ -32,7 +32,7 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import type { TendBoardContext, TendClientPort } from "../../../protocol/src/client"
+import type { TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
 import { DefaultContextView } from "../shell/DefaultContextView"
 import { useNow } from "../shell/clock"
@@ -138,7 +138,7 @@ export const loadView = (
 
 /** Uses the same immutable view import as the region and desk. It never owns
  * a conversation subscription, and an import replacement never keys the host. */
-export function useConversationPresentation(context: TendBoardContext, fetchViewBundle: TendClientPort["fetchViewBundle"]) {
+export function useConversationPresentation(context: TendBoardStation, fetchViewBundle: TendClientPort["fetchViewBundle"]) {
   const href = context.view?.href ?? null
   const [loaded, setLoaded] = useState<{ href: string; presentation?: ConversationPresentation; error?: string } | null>(null)
   useEffect(() => {
@@ -166,7 +166,7 @@ export const noStage: RegionStage = {
 /** The §8 props, built from a snapshot context — one builder for the region
  *  and the desk, so the two never disagree about what a view is shown. */
 export const regionPropsOf = (
-  context: TendBoardContext,
+  context: TendBoardStation,
   dispatch: RegionProps["dispatch"],
   stage: RegionStage,
 ): RegionProps => ({
@@ -328,7 +328,7 @@ export function RegionView({
   reloadContexts,
   applyContextConfiguration,
 }: {
-  readonly context: TendBoardContext
+  readonly context: TendBoardStation
   readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchAction">
   /** The snapshot's monotonic revision — a loader retry/reset signal, never
    *  part of the context-authored RegionProps. */
@@ -363,7 +363,7 @@ export function RegionView({
   const [loaded, setLoaded] = useState<{
     readonly href: string
     readonly module: ViewModule
-    readonly context: TendBoardContext
+    readonly context: TendBoardStation
     readonly revision: number
   } | null>(null)
   const [failure, setFailure] = useState<{
@@ -391,7 +391,7 @@ export function RegionView({
   const [settled, setSettled] = useState<string | null>(null)
   const lastCompatible = useRef<{
     readonly href: string
-    readonly context: TendBoardContext
+    readonly context: TendBoardStation
     readonly revision: number
   } | null>(null)
 

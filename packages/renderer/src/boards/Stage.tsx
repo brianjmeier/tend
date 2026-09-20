@@ -25,7 +25,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { TendAppearance } from "../platform/appearance"
-import type { TendBoardSession, TendClientPort, TendBoardContext } from "../../../protocol/src/client"
+import type { TendBoardSession, TendClientPort, TendBoardStation } from "../../../protocol/src/client"
 import {
   readBoardPreferences,
   setChatColumn,
@@ -94,12 +94,12 @@ export function Stage({
   readonly session: TendBoardSession | undefined
   /** The session's context as the snapshot holds it — its defaults are the
    *  chat's to show and set. Absent with the session. */
-  readonly context?: TendBoardContext
+  readonly context?: TendBoardStation
   /** Any session on the snapshot by id — a Board's linked shapes
    *  print their session's name and state from it. */
   readonly resolveSession?: (id: string) => TendBoardSession | undefined
   /** The snapshot's contexts — what a Board's link picker offers. */
-  readonly contexts?: readonly TendBoardContext[]
+  readonly contexts?: readonly TendBoardStation[]
   /** Opens another session — a press on a linked shape: beside the sheet's
    *  pane, or as a tab with ⌘ (page 4 A). The phone ignores `how`. */
   readonly onOpenSession?: (id: string, how: SessionOpening) => void

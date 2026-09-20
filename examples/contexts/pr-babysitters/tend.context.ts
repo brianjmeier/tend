@@ -1,7 +1,7 @@
 import {
-  defineContext,
+  defineStation,
   local,
-  type ContextProps,
+  type StationProps,
   type Launch,
   type Tend,
 } from "tend"
@@ -59,7 +59,7 @@ const cardFor = (pullRequest: PullRequest): BabysitterCard => ({
  */
 export const observePullRequests = async (
   tend: Tend<BabysitterRegion, BabysitterCard>,
-  ctx: ContextProps,
+  ctx: StationProps,
   readPullRequests: () => Promise<PullRequest[]> = () =>
     authoredPullRequests(createCommandRunner(tend)),
   readPullRequest: (number: number) => Promise<PullRequest> = (number) =>
@@ -105,7 +105,7 @@ export const observePullRequests = async (
  */
 export const babysitPullRequest = async (
   tend: Tend<BabysitterRegion, BabysitterCard>,
-  ctx: ContextProps,
+  ctx: StationProps,
   number: number,
   readPullRequest: (number: number) => Promise<PullRequest> = (candidate) =>
     pullRequestByNumber(candidate, createCommandRunner(tend)),
@@ -137,7 +137,7 @@ export const babysitPullRequest = async (
   return { id: spawned.id }
 }
 
-export default defineContext<BabysitterRegion, BabysitterCard>({
+export default defineStation<BabysitterRegion, BabysitterCard>({
   id: "pr-babysitters",
   title: "PR Babysitters",
   machine: local({ terminal: zellij() }),

@@ -34,7 +34,7 @@ export const workflowPromotion = <Region, Card>(io: WorkflowIo<Region, Card>) =>
 	/** The owned copy let go after a promotion; the daemon's refusal, when it has one, so the result can say the copy still stands. */
 	const releaseRefusal = async (tend: Tend<Region, Card>, node: WorkflowNode): Promise<string | null> => {
 		try {
-			await tend.contexts.release({ contextId: node.contextId });
+			await tend.stations.release({ contextId: node.contextId });
 			return null;
 		} catch (error) {
 			return `The owned copy "${node.contextId}" still stands: ${messageOf(error)}`;
@@ -77,7 +77,7 @@ export const workflowPromotion = <Region, Card>(io: WorkflowIo<Region, Card>) =>
 			confirmedAsk(io.asks, staged.askId, { again: "promote", refused: `promoting node "${node.id}"`, fresh: "promote" });
 			const copy = await readDraft(staged.directory);
 			if (copy.sourceDigest !== staged.sourceDigest) throw new Error(`The tree at ${staged.directory} changed since Brian saw it (${shortDigest(staged.sourceDigest)} → ${shortDigest(copy.sourceDigest)}). Promote again.`);
-			const receipt = await tend.contexts.load({
+			const receipt = await tend.stations.load({
 				requestId: requestIdOf("promote", staged.askId),
 				source: { machine: ctx.machine, directory: staged.directory, expectedManifest: staged.manifest },
 				destinationName: staged.name,

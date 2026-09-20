@@ -25,7 +25,7 @@ import { realTimers, type Timers } from "../runtime/timers"
 import { narrateCondition } from "./condition-narration"
 import { loopFailureBackoff, schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import type { StateWriter } from "../state/state-writer"
-import type { ContextProps, Tend } from "../../../../packages/tend/src/index"
+import type { StationProps, Tend } from "../../../../packages/tend/src/index"
 
 
 /** The one line a recorded detail may fill. Anything composing a message
@@ -69,10 +69,10 @@ export type LoopHostOptions = {
   scope: DaemonScope
   contextId: string
   everyMs: number
-  run: (tend: Tend, ctx: ContextProps) => Promise<void> | void
+  run: (tend: Tend, ctx: StationProps) => Promise<void> | void
   handle: Tend
   writer: StateWriter
-  contextProps: () => ContextProps
+  contextProps: () => StationProps
   timers?: Timers
   /** Hosting uses this while preparing an atomic code/view activation. */
   deferFirstRun?: boolean

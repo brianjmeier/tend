@@ -14,7 +14,7 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ActionProps, ContextProps, Tend } from "tend"
+import type { ActionProps, StationProps, Tend } from "tend"
 
 import { createDeskBackend, NO_WORKSPACE, type DeskRoot } from "./desk-backend"
 import { isVerifiedPlatform } from "./file-authoring/rooted-read"
@@ -248,7 +248,7 @@ nativeTest("completion is decided per root: off with the owner's reason, off whe
   writeFileSync(join(one, "a.ts"), "const a = 1\n")
   const root: DeskRoot = { name: "worker:one", label: "monorepo · main", absolutePath: one }
   const configuration = { roots: { "worker:one": one }, root: "worker:one", executable: process.execPath, args: [], tsserverPath: join(one, "tsserver.js") }
-  const sessions: ContextProps["sessions"] = [{ id: "one", machine: "local", displayName: "one", alive: true }]
+  const sessions: StationProps["sessions"] = [{ id: "one", machine: "local", displayName: "one", alive: true }]
   const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions, caller: { kind: "user" } }
   const input = { sessionId: "one", machine: "local", root: "worker:one", path: "a.ts", editorId: "e", version: 1, text: "const a = 1\n", line: 1, column: 0 }
 

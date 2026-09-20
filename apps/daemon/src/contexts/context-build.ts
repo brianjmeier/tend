@@ -137,7 +137,7 @@ const CONTEXT_EVALUATION_TIMEOUT_MESSAGE =
  */
 export type ContextBundle = {
   /** The validated value the bundle's top level exported. */
-  config: tendSdk.ContextConfig
+  config: tendSdk.StationConfig
   /** The exact controller source that activation evaluated. */
   source: Uint8Array
 }
@@ -154,7 +154,7 @@ export const loadContextBundle = async (options: {
   bundlePath: string
   /** Hosting's real clock; tests inject the same narrow timer seam loops use. */
   timers?: Timers
-}): Promise<tendSdk.ContextConfig> => {
+}): Promise<tendSdk.StationConfig> => {
   let module: { default?: unknown }
   const timeout = new Error(CONTEXT_EVALUATION_TIMEOUT_MESSAGE)
   const timers = options.timers ?? realTimers
@@ -181,7 +181,7 @@ export const loadContextBundle = async (options: {
   /* Re-validating through defineContext itself: the same gate the author's
      own call went through, applied to whatever was actually exported. */
   try {
-    return tendSdk.defineContext(module.default as tendSdk.ContextConfig)
+    return tendSdk.defineStation(module.default as tendSdk.StationConfig)
   } catch (error) {
     throw new Error(
       describeFailure("The context's exported value is invalid", error),

@@ -119,7 +119,7 @@ beforeAll(() => {
       `    every: "30s",`,
       `    async run(tend, ctx) {`,
       `      await tend.manage(() => managed)`,
-      `      const loaded = await tend.contexts.load({ requestId: "load-sample", source: { machine: "local", directory: "/tmp/authored" }, destinationName: "sample", operation: { kind: "create" } })`,
+      `      const loaded = await tend.stations.load({ requestId: "load-sample", source: { machine: "local", directory: "/tmp/authored" }, destinationName: "sample", operation: { kind: "create" } })`,
       `      const loadedId: string = loaded.contextId`,
       `      void loadedId`,
       `      // @ts-expect-error Managed work must register synchronously.`,

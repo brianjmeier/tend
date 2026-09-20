@@ -30,7 +30,7 @@ import {
 } from "../../../protocol/src/wire-vocabulary"
 import { decodeConversationAsk, decodeSessionRefs } from "../../../protocol/src/decode"
 import type {
-  TendBoardContext,
+  TendBoardStation,
   TendBoardConversation,
   TendBoardMachinePin,
   TendBoardSession,
@@ -266,7 +266,7 @@ const decodeContextActions = (value: unknown, where: string): readonly TendConte
   })
 }
 
-const decodeContext = (value: unknown, where: string): TendBoardContext => {
+const decodeContext = (value: unknown, where: string): TendBoardStation => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   expectKeys(
@@ -284,7 +284,7 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
     ["defaults", "boards", "icon", "actions", "ownerSessionId"],
     where,
   )
-  let defaults: TendBoardContext["defaults"]
+  let defaults: TendBoardStation["defaults"]
   if (Object.hasOwn(record, "defaults")) {
     if (!isRecord(record.defaults)) refuse(`${where}.defaults must be an object`)
     expectKeys(record.defaults, [], ["model"], `${where}.defaults`)
@@ -301,7 +301,7 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
       }
     }
   }
-  let view: TendBoardContext["view"] = null
+  let view: TendBoardStation["view"] = null
   if (record.view !== null) {
     if (!isRecord(record.view)) refuse(`${where}.view must be null or an object`)
     const viewRecord = record.view
@@ -314,7 +314,7 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
       ),
     }
   }
-  let pendingVersion: TendBoardContext["pendingVersion"] = null
+  let pendingVersion: TendBoardStation["pendingVersion"] = null
   if (record.pendingVersion !== null) {
     if (!isRecord(record.pendingVersion)) {
       refuse(`${where}.pendingVersion must be null or an object`)
@@ -332,7 +332,7 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
       ),
     }
   }
-  let frame: TendBoardContext["frame"] = null
+  let frame: TendBoardStation["frame"] = null
   if (record.frame !== null) {
     if (!isRecord(record.frame)) {
       refuse(`${where}.frame must be null or an object`)

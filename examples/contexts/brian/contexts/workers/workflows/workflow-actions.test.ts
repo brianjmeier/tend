@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { local, type ActionProps, type BoardOp, type ContextLoadInput, type ContextLoadReceipt, type Tend } from "tend";
+import { local, type ActionProps, type BoardOp, type StationLoadInput, type StationLoadReceipt, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
 import type { Ask } from "../lib/asks";
@@ -32,7 +32,7 @@ const arrow = (id: string, from: string, to: string): BoardShape => ({ id, kind:
 const fakeTend = (shapes: BoardShape[]) => {
 	const calls: { verb: string; input: unknown }[] = [];
 	const patches: BoardOp[][] = [];
-	const loads: ContextLoadInput[] = [];
+	const loads: StationLoadInput[] = [];
 	const activations: unknown[] = [];
 	const releases: string[] = [];
 	const apply = (op: BoardOp) => {
@@ -41,7 +41,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 		if (op.op === "link") shapes.splice(0, shapes.length, ...shapes.map((shape) => (shape.id === op.id ? { ...shape, link: { session: op.session } } : shape)));
 		if (op.op === "unlink") shapes.splice(0, shapes.length, ...shapes.map((shape) => { if (shape.id !== op.id) return shape; const { link: _, ...rest } = shape; return rest as BoardShape; }));
 	};
-	const receipt: ContextLoadReceipt = { requestId: "", contextId: "review", sourceDigest: "x".repeat(64), destinationName: "review", activation: { machine: "local", fingerprint: "fp-9", revision: 3 }, viewStatus: "built" };
+	const receipt: StationLoadReceipt = { requestId: "", contextId: "review", sourceDigest: "x".repeat(64), destinationName: "review", activation: { machine: "local", fingerprint: "fp-9", revision: 3 }, viewStatus: "built" };
 	const tend = {
 		board: {
 			read: async (input: { session: string; board: string }) => ({ boards: { [input.board]: { revision: patches.length, shapes: [...shapes] } }, owner: { session: input.session } }),
@@ -58,7 +58,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 		},
 		contexts: {
 			host: async (input: unknown) => { activations.push(input); return { contextId: (input as { expectedContextId: string }).expectedContextId, fingerprint: `fp-${activations.length}`, revision: activations.length }; },
-			load: async (input: ContextLoadInput) => { loads.push(input); return { ...receipt, requestId: input.requestId }; },
+			load: async (input: StationLoadInput) => { loads.push(input); return { ...receipt, requestId: input.requestId }; },
 			release: async (input: { contextId: string }) => { releases.push(input.contextId); },
 		},
 	} as unknown as Tend<unknown, unknown>;
@@ -343,7 +343,7 @@ test("promote copies the tree with contextId ← name and owned: false behind a 
 	f.asks.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: true });
 	await expect(f.actions.landPromotion.run(f.tend, { askId: "ask:1" } as never, home(OWNER))).rejects.toThrow("changed since Brian saw it");
 	writeFileSync(join(build.promotion!.directory, "node.json"), `${JSON.stringify(copy, null, "\t")}\n`);
-	const landed = (await f.actions.landPromotion.run(f.tend, { askId: "ask:1" } as never, home(OWNER))) as ContextLoadReceipt & { moved: string[]; released: boolean };
+	const landed = (await f.actions.landPromotion.run(f.tend, { askId: "ask:1" } as never, home(OWNER))) as StationLoadReceipt & { moved: string[]; released: boolean };
 	expect(landed).toEqual({ ...f.receipt, requestId: "promote-1", moved: [SUB], released: true });
 	expect(f.releases).toEqual([nodeContextId(OWNER, "build")]);
 	expect(f.loads).toEqual([{

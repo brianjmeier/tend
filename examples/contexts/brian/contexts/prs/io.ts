@@ -3,7 +3,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import type { ContextProps, Tend } from "tend";
+import type { StationProps, Tend } from "tend";
 
 import { appendLedger, ledgerPath } from "./lib/ledger";
 import type { Mailbox } from "./lib/lanes/mailbox";
@@ -19,7 +19,7 @@ import type { PrsDraw } from "./view";
 
 export type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHost;
 /** The activation the Io reads through: the daemon's `tend` and the sessions as of now. */
-export type Activation = { tend: PrsTend; ctx: ContextProps };
+export type Activation = { tend: PrsTend; ctx: StationProps };
 
 const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending";
 const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed";

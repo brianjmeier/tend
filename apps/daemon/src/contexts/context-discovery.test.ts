@@ -53,6 +53,46 @@ describe("discoverContextDirectories", () => {
     ])
   })
 
+  test("the old tend.context.ts entry still loads by its own path", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    expect(await discoverContextDirectories(root)).toEqual([
+      {
+        name: "workers",
+        directory,
+        entryPath: join(directory, "tend.context.ts"),
+      },
+    ])
+  })
+
+  test("the new tend.station.ts entry loads by its own path", async () => {
+    const root = await temporaryRoot()
+    const directory = join(root, "workers")
+    await mkdir(directory, { recursive: true })
+    await writeFile(join(directory, "tend.station.ts"), "// workers\n")
+    expect(await discoverContextDirectories(root)).toEqual([
+      {
+        name: "workers",
+        directory,
+        entryPath: join(directory, "tend.station.ts"),
+      },
+    ])
+  })
+
+  test("a directory holding both entry names refuses, naming the pair to keep one", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    await writeFile(join(directory, "tend.station.ts"), "// both\n")
+    expect(await discoverContextDirectories(root)).toEqual([
+      {
+        name: "workers",
+        directory,
+        entryPath: join(directory, "tend.station.ts"),
+        failure: `${directory} holds both tend.station.ts and tend.context.ts — keep one.`,
+      },
+    ])
+  })
+
   test("discovers a direct context-directory symlink by its board name", async () => {
     const root = await temporaryRoot()
     const contexts = join(root, "contexts")

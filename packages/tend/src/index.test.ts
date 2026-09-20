@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import {
-  defineContext,
+  defineStation,
   decodeTendToolInput,
   local,
   parseEvery,
@@ -12,7 +12,7 @@ import {
   type TendToolName,
   type TendVerbName,
   type Terminal,
-  contextActionFacts,
+  stationActionFacts,
 } from "./index"
 import { fakeTerminalSpawn } from "../../../apps/daemon/src/test-support/test-terminal"
 
@@ -35,48 +35,48 @@ test("the context-load catalogue validates the expected replacement identity", (
   const input = { requestId: "replace", source: { machine: "local", directory: "/authoring" }, destinationName: "destination",
     operation: { kind: "replace", expectedContextId: "old-context", expectedSourceDigest: "a".repeat(64) },
     change: { subject: "Allow a self review before undrafting", body: "Why: the handoff undrafted too early.\nTested: bun test handoff.test.ts" } }
-  expect(decodeTendToolInput("contexts.load", input)).toEqual(input)
+  expect(decodeTendToolInput("stations.load", input)).toEqual(input)
   for (const expectedContextId of ["_invalid", "with space", "a".repeat(81)]) {
-    expect(() => decodeTendToolInput("contexts.load", { ...input, operation: { ...input.operation, expectedContextId } })).toThrow("expectedContextId")
+    expect(() => decodeTendToolInput("stations.load", { ...input, operation: { ...input.operation, expectedContextId } })).toThrow("expectedContextId")
   }
 })
 
 test("a replace demands a commit subject of at most 72 characters; a create refuses a change message", () => {
   const replace = { requestId: "replace", source: { machine: "local", directory: "/authoring" }, destinationName: "destination",
     operation: { kind: "replace", expectedContextId: "old-context", expectedSourceDigest: "a".repeat(64) } }
-  expect(() => decodeTendToolInput("contexts.load", replace)).toThrow(/change message/)
-  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "   " } })).toThrow(/change message/)
-  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "" } })).toThrow(/subject/)
-  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "s".repeat(73) } })).toThrow(/subject/)
-  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "Fine", author: { kind: "user" } } })).toThrow(/author/)
-  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "Two\nlines" } })).toThrow(/one line of at most 72 characters/)
-  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "Carriage\rreturn" } })).toThrow(/one line of at most 72 characters/)
-  expect(() => decodeTendToolInput("contexts.load", { ...replace, change: { subject: "Fine", body: "é".repeat(4096) } })).toThrow(/body is at most 4096 bytes/)
-  expect(decodeTendToolInput("contexts.load", { ...replace, change: { subject: "Fine", body: "b".repeat(4096) } })).toMatchObject({ change: { subject: "Fine", body: "b".repeat(4096) } })
-  expect(decodeTendToolInput("contexts.load", { ...replace, change: { subject: "s".repeat(72) } })).toMatchObject({ change: { subject: "s".repeat(72) } })
+  expect(() => decodeTendToolInput("stations.load", replace)).toThrow(/change message/)
+  expect(() => decodeTendToolInput("stations.load", { ...replace, change: { subject: "   " } })).toThrow(/change message/)
+  expect(() => decodeTendToolInput("stations.load", { ...replace, change: { subject: "" } })).toThrow(/subject/)
+  expect(() => decodeTendToolInput("stations.load", { ...replace, change: { subject: "s".repeat(73) } })).toThrow(/subject/)
+  expect(() => decodeTendToolInput("stations.load", { ...replace, change: { subject: "Fine", author: { kind: "user" } } })).toThrow(/author/)
+  expect(() => decodeTendToolInput("stations.load", { ...replace, change: { subject: "Two\nlines" } })).toThrow(/one line of at most 72 characters/)
+  expect(() => decodeTendToolInput("stations.load", { ...replace, change: { subject: "Carriage\rreturn" } })).toThrow(/one line of at most 72 characters/)
+  expect(() => decodeTendToolInput("stations.load", { ...replace, change: { subject: "Fine", body: "é".repeat(4096) } })).toThrow(/body is at most 4096 bytes/)
+  expect(decodeTendToolInput("stations.load", { ...replace, change: { subject: "Fine", body: "b".repeat(4096) } })).toMatchObject({ change: { subject: "Fine", body: "b".repeat(4096) } })
+  expect(decodeTendToolInput("stations.load", { ...replace, change: { subject: "s".repeat(72) } })).toMatchObject({ change: { subject: "s".repeat(72) } })
   const create = { ...replace, requestId: "create", operation: { kind: "create" } }
-  expect(decodeTendToolInput("contexts.load", create)).toEqual(create)
-  expect(() => decodeTendToolInput("contexts.load", { ...create, change: { subject: "Create it" } })).toThrow(/creation carries no change message/)
+  expect(decodeTendToolInput("stations.load", create)).toEqual(create)
+  expect(() => decodeTendToolInput("stations.load", { ...create, change: { subject: "Create it" } })).toThrow(/creation carries no change message/)
 })
 
 test("contexts.history takes a context id and a positive integer limit", () => {
-  expect(decodeTendToolInput("contexts.history", { contextId: "workers" })).toEqual({ contextId: "workers" })
-  expect(decodeTendToolInput("contexts.history", { contextId: "workers", limit: 5 })).toEqual({ contextId: "workers", limit: 5 })
-  expect(() => decodeTendToolInput("contexts.history", { contextId: "workers", limit: 0 })).toThrow(/positive integer/)
-  expect(() => decodeTendToolInput("contexts.history", { contextId: "workers", limit: 1.5 })).toThrow(/positive integer/)
-  expect(() => decodeTendToolInput("contexts.history", { contextId: "not an id!" })).toThrow(/contextId/)
+  expect(decodeTendToolInput("stations.history", { contextId: "workers" })).toEqual({ contextId: "workers" })
+  expect(decodeTendToolInput("stations.history", { contextId: "workers", limit: 5 })).toEqual({ contextId: "workers", limit: 5 })
+  expect(() => decodeTendToolInput("stations.history", { contextId: "workers", limit: 0 })).toThrow(/positive integer/)
+  expect(() => decodeTendToolInput("stations.history", { contextId: "workers", limit: 1.5 })).toThrow(/positive integer/)
+  expect(() => decodeTendToolInput("stations.history", { contextId: "not an id!" })).toThrow(/contextId/)
 })
 
 test("remote context loading requires the intended manifest and preserves local input compatibility", () => {
   const localInput = { requestId: "create", source: { machine: "local", directory: "/authoring" }, destinationName: "new-child", operation: { kind: "create" } }
   const remoteInput = { ...localInput, source: { ...localInput.source, machine: "brian@devbox" } }
   const expectedManifest = { version: 1, files: [{ path: "tend.context.ts", byteLength: 18, sha256: "a".repeat(64) }] }
-  expect(decodeTendToolInput("contexts.load", localInput)).toEqual(localInput)
-  expect(() => decodeTendToolInput("contexts.load", remoteInput)).toThrow("expectedManifest")
+  expect(decodeTendToolInput("stations.load", localInput)).toEqual(localInput)
+  expect(() => decodeTendToolInput("stations.load", remoteInput)).toThrow("expectedManifest")
   const intended = { ...remoteInput, source: { ...remoteInput.source, expectedManifest } }
-  expect(decodeTendToolInput("contexts.load", intended)).toEqual(intended)
-  expect(() => decodeTendToolInput("contexts.load", { ...intended, source: { ...intended.source, ownerId: "claimed" } })).toThrow()
-  expect(() => decodeTendToolInput("contexts.load", { ...intended, source: { ...intended.source,
+  expect(decodeTendToolInput("stations.load", intended)).toEqual(intended)
+  expect(() => decodeTendToolInput("stations.load", { ...intended, source: { ...intended.source, ownerId: "claimed" } })).toThrow()
+  expect(() => decodeTendToolInput("stations.load", { ...intended, source: { ...intended.source,
     expectedManifest: { ...expectedManifest, files: [{ ...expectedManifest.files[0], sha256: "malformed" }] } } })).toThrow()
 })
 
@@ -98,10 +98,10 @@ void futureTopLevelVerb
 const lifecycleIsNotAVerb: TendVerbName = "manage"
 void lifecycleIsNotAVerb
 // @ts-expect-error Hosting is trusted context code's alone — no wire verb, no agent tool.
-const handleOnlyIsNotAVerb: TendVerbName = "contexts.host"
+const handleOnlyIsNotAVerb: TendVerbName = "stations.host"
 void handleOnlyIsNotAVerb
 // @ts-expect-error Releasing a hosted context is handle-only too.
-const releaseIsNotAVerb: TendVerbName = "contexts.release"
+const releaseIsNotAVerb: TendVerbName = "stations.release"
 void releaseIsNotAVerb
 
 test("the public tool data names every Tend verb and read exactly once", () => {
@@ -132,14 +132,14 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "sessions.agentInfo",
     "sessions.messages",
     "sessions.await",
-    "contexts.source",
-    "contexts.history",
-    "contexts.load",
+    "stations.source",
+    "stations.history",
+    "stations.load",
   ])
   expect(new Set(names).size).toBe(names.length)
   expect(names).not.toContain("manage")
-  expect(names).not.toContain("contexts.host")
-  expect(names).not.toContain("contexts.release")
+  expect(names).not.toContain("stations.host")
+  expect(names).not.toContain("stations.release")
   expect(
     TEND_TOOL_DEFINITIONS.every(
       ({ input }) =>
@@ -164,8 +164,8 @@ test("the catalogue is twenty writes and seven reads, each wearing its kind", ()
     "sessions.agentInfo",
     "sessions.messages",
     "sessions.await",
-    "contexts.source",
-    "contexts.history",
+    "stations.source",
+    "stations.history",
   ])
 })
 
@@ -301,25 +301,25 @@ test("the advertised spawn schema expresses the runtime string laws", () => {
 
 describe("defineContext", () => {
   test("a minimal context — id, title, machine — is the whole requirement", () => {
-    const context = defineContext(minimalConfig())
+    const context = defineStation(minimalConfig())
     expect(context.id).toBe("pr-babysitters")
     expect(context.title).toBe("PR Babysitters")
   })
 
   test("the returned value is frozen — configuration is declared, not mutated", () => {
-    const context = defineContext(minimalConfig())
+    const context = defineStation(minimalConfig())
     expect(Object.isFrozen(context)).toBe(true)
   })
 
   test("an unknown key is refused, named", () => {
     expect(() =>
-      defineContext({ ...minimalConfig(), extras: true } as never),
+      defineStation({ ...minimalConfig(), extras: true } as never),
     ).toThrow(/extras/)
   })
 
   test("the pre-rename commands key is refused with its own migration sentence", () => {
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         commands: {
           "babysit-pr": {
@@ -336,24 +336,24 @@ describe("defineContext", () => {
 
   test("a missing required field is refused, named", () => {
     const { id: _, ...withoutId } = minimalConfig()
-    expect(() => defineContext(withoutId as never)).toThrow(/id/)
+    expect(() => defineStation(withoutId as never)).toThrow(/id/)
   })
 
   test("an id with a dot cannot name an action route", () => {
     expect(() =>
-      defineContext({ ...minimalConfig(), id: "pr.babysitters" }),
+      defineStation({ ...minimalConfig(), id: "pr.babysitters" }),
     ).toThrow(/id/)
   })
 
   test("an id with spaces is refused", () => {
     expect(() =>
-      defineContext({ ...minimalConfig(), id: "pr babysitters" }),
+      defineStation({ ...minimalConfig(), id: "pr babysitters" }),
     ).toThrow(/id/)
   })
 
   test("a machine that is not local() or ssh() is refused", () => {
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         machine: { terminal: fakeTerminal() } as never,
       }),
@@ -362,7 +362,7 @@ describe("defineContext", () => {
 
   test("a frozen look-alike is refused too — only local() and ssh() mint a machine", () => {
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         machine: Object.freeze({ transport: "local", terminal: fakeTerminal() }) as never,
       }),
@@ -371,13 +371,13 @@ describe("defineContext", () => {
 
   test("a loop needs its every and its run", () => {
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         loop: { every: "30s" } as never,
       }),
     ).toThrow(/run/)
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         loop: { run: async () => {} } as never,
       }),
@@ -385,7 +385,7 @@ describe("defineContext", () => {
   })
 
   test("a loop with both is accepted", () => {
-    const context = defineContext({
+    const context = defineStation({
       ...minimalConfig(),
       loop: { every: "30s", run: async () => {} },
     })
@@ -394,7 +394,7 @@ describe("defineContext", () => {
 
   test("an action needs description, input, and run", () => {
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         actions: {
           "babysit-pr": { input: {}, run: async () => ({}) } as never,
@@ -404,7 +404,7 @@ describe("defineContext", () => {
   })
 
   test("a whole action is accepted", () => {
-    const context = defineContext({
+    const context = defineStation({
       ...minimalConfig(),
       actions: {
         "babysit-pr": {
@@ -418,7 +418,7 @@ describe("defineContext", () => {
   })
 
   test("an action may declare who reaches it, and nothing else", () => {
-    const context = defineContext({
+    const context = defineStation({
       ...minimalConfig(),
       actions: {
         "babysit-pr": {
@@ -445,7 +445,7 @@ describe("defineContext", () => {
     expect(context.actions?.review?.access).toBe("all")
     expect(context.actions?.report?.access).toBe("context")
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         actions: {
           "babysit-pr": {
@@ -457,10 +457,10 @@ describe("defineContext", () => {
         },
       } as never),
     ).toThrow(
-      'The action "babysit-pr" access must be "all", "context", or "user".',
+      'The action "babysit-pr" access must be "all", "station", "context", or "user".',
     )
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         actions: {
           "babysit-pr": {
@@ -476,7 +476,7 @@ describe("defineContext", () => {
 
   test("an action name with a dot cannot ride the route namespace", () => {
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         actions: {
           "babysit.pr": {
@@ -491,12 +491,12 @@ describe("defineContext", () => {
 
   test("an arrival is an object with a run, like a loop", () => {
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         arrival: (async () => {}) as never,
       }),
     ).toThrow(/arrival/)
-    const context = defineContext({
+    const context = defineStation({
       ...minimalConfig(),
       arrival: { run: async () => {} },
     })
@@ -505,7 +505,7 @@ describe("defineContext", () => {
 
   test("a sessionLifecycle needs its remove, and takes restore beside it", () => {
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         sessionLifecycle: (async () => {}) as never,
       }),
@@ -513,14 +513,14 @@ describe("defineContext", () => {
       "sessionLifecycle must be an object with a remove(tend, event, ctx) closure.",
     )
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         sessionLifecycle: { restore: async () => {} } as never,
       }),
     ).toThrow(
       "sessionLifecycle must be an object with a remove(tend, event, ctx) closure.",
     )
-    const context = defineContext({
+    const context = defineStation({
       ...minimalConfig(),
       sessionLifecycle: { remove: async () => {}, restore: async () => {} },
     })
@@ -530,13 +530,13 @@ describe("defineContext", () => {
 
   test("sessionLifecycle refuses an unknown key and a restore that is not a closure", () => {
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         sessionLifecycle: { remove: async () => {}, cleanup: async () => {} } as never,
       }),
     ).toThrow('sessionLifecycle does not know the key "cleanup".')
     expect(() =>
-      defineContext({
+      defineStation({
         ...minimalConfig(),
         sessionLifecycle: { remove: async () => {}, restore: "later" } as never,
       }),
@@ -546,7 +546,7 @@ describe("defineContext", () => {
   })
 
   test("a section that is absent is simply not there — no silent default", () => {
-    const context = defineContext(minimalConfig())
+    const context = defineStation(minimalConfig())
     expect(context.loop).toBeUndefined()
     expect(context.actions).toBeUndefined()
     expect(context.arrival).toBeUndefined()
@@ -606,18 +606,18 @@ describe("parseEvery", () => {
 
 describe("the definition's icon and titled actions (ledger 177)", () => {
   test("an icon must be one of the kit's names; a title is one short line; one primary at most, and titled", () => {
-    expect(() => defineContext({ ...minimalConfig(), icon: "sparkle" } as never)).toThrow(/icon must be one of the kit's icon names/)
-    expect(defineContext({ ...minimalConfig(), icon: "users" }).icon).toBe("users")
+    expect(() => defineStation({ ...minimalConfig(), icon: "sparkle" } as never)).toThrow(/icon must be one of the kit's icon names/)
+    expect(defineStation({ ...minimalConfig(), icon: "users" }).icon).toBe("users")
     const action = (extra: object) => ({ description: "d", input: {}, run: () => undefined, ...extra })
-    expect(() => defineContext({ ...minimalConfig(), actions: { a: action({ title: " x " }) } } as never)).toThrow(/title must be one trimmed line/)
-    expect(() => defineContext({ ...minimalConfig(), actions: { a: action({ primary: true }) } } as never)).toThrow(/is primary, so it needs a title/)
+    expect(() => defineStation({ ...minimalConfig(), actions: { a: action({ title: " x " }) } } as never)).toThrow(/title must be one trimmed line/)
+    expect(() => defineStation({ ...minimalConfig(), actions: { a: action({ primary: true }) } } as never)).toThrow(/is primary, so it needs a title/)
     expect(() =>
-      defineContext({ ...minimalConfig(), actions: { a: action({ title: "A", primary: true }), b: action({ title: "B", primary: true }) } } as never),
+      defineStation({ ...minimalConfig(), actions: { a: action({ title: "A", primary: true }), b: action({ title: "B", primary: true }) } } as never),
     ).toThrow(/Only one action can be primary/)
   })
 
   test("contextActionFacts lists the titled actions with whether their schema needs a field", () => {
-    const config = defineContext({
+    const config = defineStation({
       ...minimalConfig(),
       actions: {
         delegate: { description: "d", input: { goal: { type: "string" }, model: { type: "string", optional: true } }, title: "New worker…", primary: true, run: () => undefined },
@@ -625,7 +625,7 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
         inspect: { description: "i", input: { slot: { type: "string" } }, run: () => undefined },
       },
     })
-    expect(contextActionFacts(config)).toEqual([
+    expect(stationActionFacts(config)).toEqual([
       { name: "delegate", title: "New worker…", takesInput: true, primary: true },
       { name: "refresh", title: "Refresh", takesInput: false },
     ])
@@ -635,7 +635,7 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
 
 test("an inbox projection is explicit authored code, never data hidden in a draw", () => {
   const inbox = (draw: { title: string }) => [{ id: "one", kind: "needs" as const, title: draw.title, what: "Choose", at: "2026-09-03T08:00:00Z" }]
-  expect(defineContext({ ...minimalConfig(), inbox }).inbox).toBe(inbox)
-  expect(defineContext(minimalConfig()).inbox).toBeUndefined()
-  expect(() => defineContext({ ...minimalConfig(), inbox: [] } as never)).toThrow("inbox must be a synchronous projection")
+  expect(defineStation({ ...minimalConfig(), inbox }).inbox).toBe(inbox)
+  expect(defineStation(minimalConfig()).inbox).toBeUndefined()
+  expect(() => defineStation({ ...minimalConfig(), inbox: [] } as never)).toThrow("inbox must be a synchronous projection")
 })

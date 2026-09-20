@@ -1,7 +1,7 @@
 /** Inert destination with the same local terminal identity as the request fixture. */
-import { defineContext, local } from "tend"
+import { defineStation, local } from "tend"
 
-export default defineContext({
+export default defineStation({
   id: "human-request-destination", title: "Moved requester destination",
   machine: local({ terminal: {
     id: "fixture",

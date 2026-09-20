@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react"
-import type { TendBoardContext, TendClientPort } from "../../../protocol/src/client"
+import type { TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import type { ContextPresenter } from "../../../protocol/src/presentation"
 import { loadView } from "./RegionView"
 import { validPresentation } from "./presentation-validation"
 
 /** A presentation failure cannot take down the context's view or session list. */
-export const presentContext = (context: TendBoardContext, present?: ContextPresenter): TendBoardContext => {
+export const presentContext = (context: TendBoardStation, present?: ContextPresenter): TendBoardStation => {
   if (present === undefined) return context
   try {
     const presentation = present({ draw: context.draw, sessions: context.sessions })
@@ -17,8 +17,8 @@ export const presentContext = (context: TendBoardContext, present?: ContextPrese
   }
 }
 
-const EMPTY: readonly TendBoardContext[] = []
-export function usePresentedContexts(contexts: readonly TendBoardContext[] = EMPTY, fetch: TendClientPort["fetchViewBundle"]) {
+const EMPTY: readonly TendBoardStation[] = []
+export function usePresentedContexts(contexts: readonly TendBoardStation[] = EMPTY, fetch: TendClientPort["fetchViewBundle"]) {
   const [presenters, setPresenters] = useState<ReadonlyMap<string, ContextPresenter>>(new Map())
   const hrefs = [...new Set(contexts.flatMap((context) => context.view === null ? [] : [context.view.href]))]
   // A new reading retries a failed load even when its immutable href is unchanged.

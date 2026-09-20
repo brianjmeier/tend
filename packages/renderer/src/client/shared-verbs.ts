@@ -14,7 +14,7 @@ import { decodeSessionRefs } from "../../../protocol/src/decode"
 import type {
   TendBoardViewerFace,
   TendArchiveListing,
-  TendContextChange,
+  TendStationChange,
   TendContextLoadReceipt,
   TendArchivedSession,
   TendArchivedBoard,
@@ -96,9 +96,9 @@ const decodeContextLoadReceipt = (value: unknown): TendContextLoadReceipt => {
 }
 
 const isStringList = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((item) => typeof item === "string")
-const isChangeAuthor = (value: unknown): value is TendContextChange["author"] =>
+const isChangeAuthor = (value: unknown): value is TendStationChange["author"] =>
   isObject(value) && ((value.kind === "user") || (value.kind === "session" && typeof value.id === "string" && typeof value.machine === "string") || (value.kind === "context" && typeof value.id === "string"))
-const decodeContextChange = (value: unknown): TendContextChange => {
+const decodeContextChange = (value: unknown): TendStationChange => {
   if (
     !isObject(value) ||
     typeof value.at !== "string" ||
@@ -123,7 +123,7 @@ const decodeContextChange = (value: unknown): TendContextChange => {
     author: value.author, subject: value.subject, body: value.body,
   }
 }
-const decodeContextHistory = (value: unknown): readonly TendContextChange[] => {
+const decodeContextHistory = (value: unknown): readonly TendStationChange[] => {
   if (!isObject(value) || !Array.isArray(value.changes)) throw new Error("The daemon answered a malformed context history.")
   return value.changes.map(decodeContextChange)
 }
@@ -265,9 +265,9 @@ const decodeUploadedFile = (value: unknown): TendUploadedFile => {
 export type ChatVerbs = Omit<TendChatPort, "subscribe">
 
 export interface ProcedurePorts {
-  readonly releaseContext: TendClientPort["releaseContext"]
+  readonly releaseContext: TendClientPort["releaseStation"]
   readonly loadContext: TendClientPort["loadContext"]
-  readonly contextHistory: TendClientPort["contextHistory"]
+  readonly stationHistory: TendClientPort["stationHistory"]
   readonly configureContext: TendClientPort["configureContext"]
   readonly patchBoard: TendClientPort["patchBoard"]
   readonly boardArchive: TendClientPort["boardArchive"]
@@ -293,8 +293,8 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     },
     /* The request rides whole — the daemon's schema is the arbiter — and
        only the facts the page acts on come back decoded (CB-01). */
-    loadContext: async (request) => decodeContextLoadReceipt(await call("contexts.load", request)),
-    contextHistory: async (contextId) => decodeContextHistory(await call("contexts.history", { contextId })),
+    loadContext: async (request) => decodeContextLoadReceipt(await call("stations.load", request)),
+    stationHistory: async (contextId) => decodeContextHistory(await call("stations.history", { contextId })),
     configureContext: async (contextId, change) => {
       await call("contexts.configure", { contextId, model: change.model })
     },

@@ -39,7 +39,7 @@ import {
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeConversationAsk, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import type { MessageAuthor, SessionMessage } from "../../../../packages/tend/src/index"
-import type { ContextInboxItem } from "../../../../packages/tend/src/index"
+import type { StationInboxItem } from "../../../../packages/tend/src/index"
 import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
 import {
@@ -277,7 +277,7 @@ export type ContextRecord = {
   /** The context's region draw — opaque. */
   draw: unknown
   /** Materialized authored inbox projection; the draw remains opaque. */
-  inboxItems?: readonly ContextInboxItem[]
+  inboxItems?: readonly StationInboxItem[]
   view: { href: string; fingerprint: string } | null
   /** A passing whole code/view version waiting for explicit reload. */
   pendingVersion: { fingerprint: string } | null

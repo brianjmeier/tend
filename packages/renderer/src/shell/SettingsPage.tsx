@@ -21,7 +21,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import { Banner, cx, EmptyState, FOCUS_RING, Icon, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
-import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendSettings, TendInitialSources } from "../../../protocol/src/client"
+import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendSettings, TendInitialSources } from "../../../protocol/src/client"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import { openExternalHref } from "../platform/external-links"
 import { shortMachine } from "../sessions/names"
@@ -123,7 +123,7 @@ export const NEW_CONTEXT_AT_CAPACITY = (unresolved: number): string =>
  *  has one, else reloading · outdated · active. A frame that is failing
  *  carries its detail, printed under the row the loud way. */
 export const contextStanding = (
-  context: Pick<TendBoardContext, "frame" | "pendingVersion">,
+  context: Pick<TendBoardStation, "frame" | "pendingVersion">,
   reloading: boolean,
 ): { readonly dot: LifeState; readonly word: string; readonly failure?: string } => {
   if (context.frame !== null) {
@@ -143,7 +143,7 @@ export type MachineRow = {
   readonly machine: string
   /** The contexts pinned here, in pin order; a pin whose context has left
    *  the board keeps its id for a title. */
-  readonly contexts: readonly { readonly pin: TendBoardMachinePin; readonly context: TendBoardContext | undefined }[]
+  readonly contexts: readonly { readonly pin: TendBoardMachinePin; readonly context: TendBoardStation | undefined }[]
 }
 
 /** One row per machine (TDA-17), grouped from the pins. The wire says
@@ -153,7 +153,7 @@ export type MachineRow = {
  *  it prints its own standing. */
 export const machineRows = (
   pins: readonly TendBoardMachinePin[],
-  contexts: readonly TendBoardContext[],
+  contexts: readonly TendBoardStation[],
 ): readonly MachineRow[] => {
   const byId = new Map(contexts.map((context) => [context.id, context]))
   const machines = new Map<string, MachineRow["contexts"][number][]>()
@@ -289,7 +289,7 @@ export function SettingsPage({
   readonly settings: TendSettings | undefined
   readonly initialSources?: TendInitialSources
   /** The snapshot's contexts: the Contexts list and the machines' tenants. */
-  readonly contexts: readonly TendBoardContext[]
+  readonly contexts: readonly TendBoardStation[]
   readonly pins: readonly TendBoardMachinePin[]
   /** Contexts whose reload is in flight. */
   readonly reloading: ReadonlySet<string>

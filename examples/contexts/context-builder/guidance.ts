@@ -48,7 +48,7 @@ Use only the tools listed for your context. Guidance grants nothing.
    shared ui directory beside the drafts root. A failed preview is a fact,
    not an error: read the detail, fix the source, run it again. Do not
    activate a draft whose preview fails.
-7. \`activate({ id })\` publishes the draft through \`tend.contexts.load\` and
+7. \`activate({ id })\` publishes the draft through \`tend.stations.load\` and
    answers with the receipt. Report it as it is: the context id, the machine
    and fingerprint, and \`viewStatus\` — \`failed\` means the context runs with
    the default region, not that it is ready. A refusal names its reason;

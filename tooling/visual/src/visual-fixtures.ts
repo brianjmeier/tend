@@ -16,7 +16,7 @@ import type {
   FakeTendClientOptions,
   TendBoardArchivePort,
   TendArchivedSession,
-  TendBoardContext,
+  TendBoardStation,
   TendBoardMachinePin,
   TendChatPort,
   TendAttachmentPort,
@@ -251,7 +251,7 @@ const session = (
   id: string,
   displayName: string,
   alive = true,
-): TendBoardContext["sessions"][number] => ({
+): TendBoardStation["sessions"][number] => ({
   id,
   displayName,
   alive,
@@ -264,9 +264,9 @@ const session = (
 const context = (
   id: string,
   title: string,
-  sessions: TendBoardContext["sessions"],
-  frame: TendBoardContext["frame"] = null,
-): TendBoardContext => ({
+  sessions: TendBoardStation["sessions"],
+  frame: TendBoardStation["frame"] = null,
+): TendBoardStation => ({
   id,
   title,
   updatedRevision: 0,
@@ -277,7 +277,7 @@ const context = (
   frame,
 })
 
-const populatedContexts: readonly TendBoardContext[] = [
+const populatedContexts: readonly TendBoardStation[] = [
   context("pr-babysitters", "PR Babysitters", [
     session("sess-15", "PR #15 · registro auth"),
     session("sess-16", "PR #16 · netlify move"),
@@ -310,14 +310,14 @@ const populatedContexts: readonly TendBoardContext[] = [
   },
 ]
 
-const pendingContexts: readonly TendBoardContext[] = populatedContexts.map(
+const pendingContexts: readonly TendBoardStation[] = populatedContexts.map(
   (entry, index) =>
     index === 0
       ? { ...entry, pendingVersion: { fingerprint: "pending-pair" } }
       : entry,
 )
 
-const framedContexts: readonly TendBoardContext[] = [
+const framedContexts: readonly TendBoardStation[] = [
   context(
     "pr-babysitters",
     "PR Babysitters",
@@ -352,7 +352,7 @@ const framedContexts: readonly TendBoardContext[] = [
    print, the agent's in the hand, chips in their tones — plus one foreign
    shape the default card must ignore rather than crash on, and a dead card
    whose revive affordance shows. */
-const cardContexts: readonly TendBoardContext[] = [
+const cardContexts: readonly TendBoardStation[] = [
   context("pr-babysitters", "PR Babysitters", [
     {
       ...session("sess-15", "PR #15 · registro auth"),
@@ -402,7 +402,7 @@ const cardContexts: readonly TendBoardContext[] = [
    line, and one whose mailbox has never been spoken to. Open the drawer from
    the card's mail button — the bodies come from this fixture's client
    options, never from the snapshot. */
-const mailContexts: readonly TendBoardContext[] = [
+const mailContexts: readonly TendBoardStation[] = [
   context("workers", "Workers", [
     {
       ...session("sess-w1", "TICKET-114 · wheel focus ring"),
@@ -455,7 +455,7 @@ const mailbox: readonly TendSessionMessage[] = [
 /* A crowded board, and the width rule running down it: every third context
    is a resting history — no session alive in it — so the wide columns and
    the ordinary ones stand side by side to be compared. */
-const denseContexts: readonly TendBoardContext[] = Array.from(
+const denseContexts: readonly TendBoardStation[] = Array.from(
   { length: 6 },
   (_, contextIndex) => {
     const resting = contextIndex % 3 === 2
@@ -481,7 +481,7 @@ const denseContexts: readonly TendBoardContext[] = Array.from(
    worker on the snapshot, one selected. */
 const conversationGlance = (
   status: "idle" | "running" | "waiting",
-): NonNullable<TendBoardContext["sessions"][number]["conversation"]> => ({
+): NonNullable<TendBoardStation["sessions"][number]["conversation"]> => ({
   program: "pi",
   status,
   revision: 3,
@@ -490,7 +490,7 @@ const conversationGlance = (
   model: "litellm/gpt-5.6-sol",
 })
 
-const whiteboardContexts: readonly TendBoardContext[] = [
+const whiteboardContexts: readonly TendBoardStation[] = [
   context("planner", "Planner", [
     {
       ...session("sess-plan", "Notifications rollout"),
@@ -550,7 +550,7 @@ const whiteboardContexts: readonly TendBoardContext[] = [
 /* A running conversation with a queue: the agent is mid-answer, one steer
    waits for the next tool call, one follow-up for the settle — the rows
    below the live work say "sent, not read" without a daemon. */
-const queuedContexts: readonly TendBoardContext[] = [
+const queuedContexts: readonly TendBoardStation[] = [
   context("planner", "Planner", [
     { ...session("sess-plan", "Notifications rollout"), conversation: conversationGlance("running") },
   ]),
@@ -620,7 +620,7 @@ const queuedChat: TendChatPort = {
 /* A compacted conversation keeps the durable turns on the stream while the
    transcript folds everything before the summary behind its usual earlier
    control. This fixture exists for browser QA of both halves of that seam. */
-const compactedContexts: readonly TendBoardContext[] = [
+const compactedContexts: readonly TendBoardStation[] = [
   context("planner", "Planner", [
     {
       ...session("sess-compact", "Cycle 26 priorities"),
@@ -729,8 +729,8 @@ const s2Session = (
   id: string,
   displayName: string,
   status: "idle" | "running" | "waiting" | "exited",
-  extra: Partial<TendBoardContext["sessions"][number]> = {},
-): TendBoardContext["sessions"][number] => ({
+  extra: Partial<TendBoardStation["sessions"][number]> = {},
+): TendBoardStation["sessions"][number] => ({
   ...session(id, displayName, status !== "exited"),
   machine: "dev-brian",
   conversation: {
@@ -745,7 +745,7 @@ const s2Session = (
    ui/public/fixture-views (throwaway, never committed): the harness renders
    the Workers / Pull requests / … pages the daemon would serve. A missing
    build falls back to the default interior wearing the failure. */
-const fixtureView = (id: string): Pick<TendBoardContext, "view"> => ({
+const fixtureView = (id: string): Pick<TendBoardStation, "view"> => ({
   view: { href: `/fixture-views/${id}.js`, fingerprint: `fixture-${id}` },
 })
 export const fetchFixtureView = (href: string): Promise<string> =>
@@ -756,7 +756,7 @@ export const fetchFixtureView = (href: string): Promise<string> =>
    artboard's own pixels, so the harness camera at 1:1 (visual.tsx) lays
    it where the drawing has it. The person's selection is the first box;
    `shell-presence` hands the diamond to the agent instead. */
-const s2Board = (selectedBy: "user" | { readonly session: string }): NonNullable<TendBoardContext["sessions"][number]["conversation"]>["boards"] => ({
+const s2Board = (selectedBy: "user" | { readonly session: string }): NonNullable<TendBoardStation["sessions"][number]["conversation"]>["boards"] => ({
   proof: {
     name: "diagram-proof",
     revision: 7,
@@ -786,7 +786,7 @@ const since = (minutes: number): { createdAt: string; lastActiveAt: string } => 
   lastActiveAt: new Date(Date.now() - Math.min(minutes, 3) * 60_000).toISOString(),
 })
 
-const s2Contexts: readonly TendBoardContext[] = [
+const s2Contexts: readonly TendBoardStation[] = [
   {
   ...context("workers", "Workers", [
     s2Session("w-demo", "Demo Deep-Link Comment Selection", "idle", since(5 * 60)),
@@ -987,7 +987,7 @@ const s2Chat = (extractTranscript: string): TendChatPort => ({
 
 /* The Subagents drawing: Extract runs with three background workers on
    the Workers roster (the context draw), each a session of its own. */
-const s2PresenceContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =>
+const s2PresenceContexts: readonly TendBoardStation[] = s2Contexts.map((entry) =>
   entry.id !== "workers"
     ? entry
     : {
@@ -1000,7 +1000,7 @@ const s2PresenceContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =
       },
 )
 
-const s2SubagentContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =>
+const s2SubagentContexts: readonly TendBoardStation[] = s2Contexts.map((entry) =>
   entry.id !== "workers"
     ? entry
     : {
@@ -1053,7 +1053,7 @@ const s2SubagentContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =
    sheet has a card linked to it: the child card prints the goal it had and
    `gone`; the board's card prints its own text and `gone`, no name line,
    no ↗ — never the join key. */
-const goneLinkContexts: readonly TendBoardContext[] = s2SubagentContexts.map((entry) => {
+const goneLinkContexts: readonly TendBoardStation[] = s2SubagentContexts.map((entry) => {
   if (entry.id !== "workers") return entry
   const draw = entry.draw as { readonly workers: readonly unknown[] }
   const reviewer = {
@@ -1099,7 +1099,7 @@ const goneLinkContexts: readonly TendBoardContext[] = s2SubagentContexts.map((en
    sidebar nests them under Extract's row (`working · Review`, `idle ·
    Build`); ⌘K lists them as `Extract … › Review`; and the drawn sheet's
    card on the reviewer prints `working · Review` on its state line. */
-const ownedContexts: readonly TendBoardContext[] = [
+const ownedContexts: readonly TendBoardStation[] = [
   ...s2SubagentContexts.map((entry) => {
     if (entry.id !== "workers") return entry
     const boards = s2Board("user")!
@@ -1123,7 +1123,7 @@ const ownedContexts: readonly TendBoardContext[] = [
               },
             },
       ),
-    } satisfies TendBoardContext
+    } satisfies TendBoardStation
   }),
   {
     ...context("review", "Review", [
@@ -1254,7 +1254,7 @@ const wfRecord = (moment: WorkflowMoment): WorkflowRecord => {
    owner card beside them are Workers' own shapes (v4 §3) — the card linked
    to the owner while it is home, the Build box carrying the link once the
    owner stands there. */
-const wfBoard = (moment: WorkflowMoment): NonNullable<TendBoardContext["sessions"][number]["conversation"]>["boards"] => {
+const wfBoard = (moment: WorkflowMoment): NonNullable<TendBoardStation["sessions"][number]["conversation"]>["boards"] => {
   const active = moment !== "defined" && moment !== "planned"
   const traversed = moment === "traversed"
   const shapes: BoardRecord["shapes"] = [
@@ -1275,7 +1275,7 @@ const wfBoard = (moment: WorkflowMoment): NonNullable<TendBoardContext["sessions
    region beside the conversation (v4 §2). */
 const WF_DESK = '{"v":1,"opened":["board","chat"],"sizes":{"board":5,"chat":4},"tucked":[]}'
 const WF_PLAN_DESK = '{"v":1,"opened":["plan","chat"],"sizes":{"plan":5,"chat":4},"tucked":[]}'
-const workflowContexts = (moment: WorkflowMoment, desk: string = WF_DESK): readonly TendBoardContext[] => {
+const workflowContexts = (moment: WorkflowMoment, desk: string = WF_DESK): readonly TendBoardStation[] => {
   const record = wfRecord(moment)
   const traversed = moment === "traversed"
   const workers = s2SubagentContexts.find((entry) => entry.id === "workers")!
@@ -1287,7 +1287,7 @@ const workflowContexts = (moment: WorkflowMoment, desk: string = WF_DESK): reado
     conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "reading the diff against the brief" },
   })
   /* Standing in Build wears Build's model; the sub-worker in Review wears Review's. */
-  const wearing = (session: TendBoardContext["sessions"][number]): TendBoardContext["sessions"][number] => {
+  const wearing = (session: TendBoardStation["sessions"][number]): TendBoardStation["sessions"][number] => {
     if (session.id !== WF_OWNER || session.conversation === undefined) return session
     return {
       ...session,
@@ -1301,8 +1301,8 @@ const workflowContexts = (moment: WorkflowMoment, desk: string = WF_DESK): reado
   }
   /* Standing in a node is standing in its context: the rank worker, spawned
      into Build, is Build's session now, not Workers'. */
-  const inBuild = (session: TendBoardContext["sessions"][number]): boolean => traversed && session.id === "c-rank"
-  const standingIn = (node: WorkflowNode): TendBoardContext["sessions"] => {
+  const inBuild = (session: TendBoardStation["sessions"][number]): boolean => traversed && session.id === "c-rank"
+  const standingIn = (node: WorkflowNode): TendBoardStation["sessions"] => {
     if (!traversed) return []
     if (node.id === "review") return [reviewerSession]
     if (node.id === "build") return workers.sessions.filter(inBuild)
@@ -1348,12 +1348,12 @@ export const WORKFLOW_NODE_DESK = `workflow:${wfContextId("build")}`
    rank worker and the reviewer standing in Build and Review, the deadline
    worker the Worker's direct child, and the record on the draw so the page
    draws the workflow row with the nodes and their occupants under it. */
-const workflowRegionContexts = (): readonly TendBoardContext[] => {
+const workflowRegionContexts = (): readonly TendBoardStation[] => {
   const traversed = workflowContexts("traversed")
   const draw = brianWorkersContext.draw as { readonly workers: readonly { readonly slot: string }[] }
   const reviewer = { slot: "s-review", sessionId: "c-review", role: "background", origin: "agent", supervisor: "w-extract", root: "s-extract", depth: 1, goal: "review the diff", state: "running", createdAt: wfMinutes(6) }
   /* The owner stands in Build, working; the rank worker is Build's session now, not Workers'. */
-  const standing = (session: TendBoardContext["sessions"][number]): TendBoardContext["sessions"][number] =>
+  const standing = (session: TendBoardStation["sessions"][number]): TendBoardStation["sessions"][number] =>
     session.id !== "w-extract" || session.conversation === undefined
       ? session
       : { ...session, conversation: { ...session.conversation, status: "running", model: "anthropic/claude-opus-5", thinkingLevel: "high", statusLine: "building the notifier; two sub-workers out", boards: wfBoard("traversed") } }
@@ -1379,7 +1379,7 @@ const workflowRegionContexts = (): readonly TendBoardContext[] => {
    the first box and an arrow from the box to the card — the card wears its
    path:from–to and machine · root, never the bytes. The note moves down
    under the card, out of the arrow's way. */
-const evidenceCardContexts: readonly TendBoardContext[] = s2Contexts.map((entry) => {
+const evidenceCardContexts: readonly TendBoardStation[] = s2Contexts.map((entry) => {
   if (entry.id !== "workers") return entry
   const boards = s2Board("user")!
   const proof = boards.proof!
@@ -1450,7 +1450,7 @@ const evidenceCardContexts: readonly TendBoardContext[] = s2Contexts.map((entry)
 /* Page 5 G7/G8: a shell in the Shells context — no conversation, so its
    pane is the terminal. `shell-terminal` attaches and prints the drawn
    scrollback; `shell-terminal-lost` meets the refusing transport. */
-const s2TerminalContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =>
+const s2TerminalContexts: readonly TendBoardStation[] = s2Contexts.map((entry) =>
   entry.id !== "shells"
     ? entry
     : {
@@ -1510,7 +1510,7 @@ const s2Pins: readonly TendBoardMachinePin[] = [
 const FIXTURE_NOW = Date.now()
 
 const ready = (
-  contexts: readonly TendBoardContext[],
+  contexts: readonly TendBoardStation[],
   appearance: TendSettings["appearance"] = "light",
   machinePins: readonly TendBoardMachinePin[] = [],
   inbox?: TendInbox,
@@ -1874,7 +1874,7 @@ const s2DeskBoard = {
   ...s2PrsBoard,
   yours: s2PrsBoard.yours.map((row) => (row.pr === 3075 ? { ...row, ...s2DeskRow3075 } : row)),
 }
-const s2DeskContexts: readonly TendBoardContext[] = s2Contexts.map((entry) => (entry.id === "prs" ? { ...entry, draw: s2DeskBoard } : entry))
+const s2DeskContexts: readonly TendBoardStation[] = s2Contexts.map((entry) => (entry.id === "prs" ? { ...entry, draw: s2DeskBoard } : entry))
 
 /* ————— the Worker desk: Brian's Workers view (examples/contexts/brian) ————— */
 
@@ -1892,7 +1892,7 @@ const s2DeskContexts: readonly TendBoardContext[] = s2Contexts.map((entry) => (e
 
 /** When this fixture's filings were last seen — a stamp, never a clock. */
 const WORKERS_FILED_AT = "2026-09-10T09:00:00.000Z"
-const brianWorkersContext: TendBoardContext = {
+const brianWorkersContext: TendBoardStation = {
   ...s2Contexts[0]!,
   draw: {
     ...(s2Draws.workers as object),
@@ -1920,7 +1920,7 @@ const brianWorkersContext: TendBoardContext = {
   },
   ...fixtureView("brian-workers"),
 }
-const s2WorkersDeskContexts: readonly TendBoardContext[] = [brianWorkersContext, ...s2Contexts.slice(1)]
+const s2WorkersDeskContexts: readonly TendBoardStation[] = [brianWorkersContext, ...s2Contexts.slice(1)]
 
 /* state=backlog; layout=b1backlog stands Brian's Backlog page up (the view
    built by fixture-views.ts from examples/contexts/brian/contexts/backlog/
@@ -1969,7 +1969,7 @@ const backlogDraw: BacklogDrawLike = {
   restingUntil: null,
   inbox: [],
 }
-const backlogContexts: readonly TendBoardContext[] = [
+const backlogContexts: readonly TendBoardStation[] = [
   ...s2Contexts,
   {
     ...context("backlog", "Backlog", [
@@ -2028,7 +2028,7 @@ const prsLanesDraw: PrsDrawLike & { readonly inbox: readonly unknown[] } = {
   restingUntil: null,
   inbox: [],
 }
-const prsLanesContexts: readonly TendBoardContext[] = s2Contexts.map((held) =>
+const prsLanesContexts: readonly TendBoardStation[] = s2Contexts.map((held) =>
   held.id === "prs"
     ? { ...held, sessions: [s2Session("fix-5185", "fix lane · #5185", "running", since(22)), s2Session("fix-5172", "fix lane · #5172", "idle", since(3 * 60))], draw: prsLanesDraw }
     : held,
@@ -2039,7 +2039,7 @@ const prsLanesContexts: readonly TendBoardContext[] = s2Contexts.map((held) =>
    which is a fair thing for an agent to point at — a file on the box it was
    working from — and the desk draws it as something that will not open
    rather than letting it fail under the hand. */
-const cardDeskContext: TendBoardContext = {
+const cardDeskContext: TendBoardStation = {
   ...brianWorkersContext,
   sessions: brianWorkersContext.sessions.map((session) =>
     session.id !== "w-extract" || session.conversation === undefined
@@ -2090,7 +2090,7 @@ const cardDeskContext: TendBoardContext = {
         },
   ),
 }
-const s2CardDeskContexts: readonly TendBoardContext[] = [cardDeskContext, ...s2Contexts.slice(1)]
+const s2CardDeskContexts: readonly TendBoardStation[] = [cardDeskContext, ...s2Contexts.slice(1)]
 /* The same world with the Extract Worker's desk already written down
    (DK-08): the daemon's opaque bytes on the session record, exactly as
    `sessions.desk` would have left them. The harness holds the string and
@@ -2100,25 +2100,25 @@ const s2CardDeskContexts: readonly TendBoardContext[] = [cardDeskContext, ...s2C
    rail, and the file it held open. */
 const REMEMBERED_EXTRACT_DESK =
   '{"v":1,"opened":["files","board","chat"],"sizes":{"files":6,"board":4,"chat":3},"tucked":["board"],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
-const rememberedWorkersContext: TendBoardContext = {
+const rememberedWorkersContext: TendBoardStation = {
   ...brianWorkersContext,
   sessions: brianWorkersContext.sessions.map((session) =>
     session.id === "w-extract" ? { ...session, desk: REMEMBERED_EXTRACT_DESK } : session,
   ),
 }
-const s2RememberedDeskContexts: readonly TendBoardContext[] = [rememberedWorkersContext, ...s2Contexts.slice(1)]
+const s2RememberedDeskContexts: readonly TendBoardStation[] = [rememberedWorkersContext, ...s2Contexts.slice(1)]
 /* And the same desk left on a region this build does not have — a terminal,
    which the `+` menu still only names. The desk opens on what it can and
    prints what it dropped above the row rather than failing whole (DK-08). */
 const LOST_EXTRACT_DESK =
   '{"v":1,"opened":["files","terminal","chat"],"sizes":{"files":6,"terminal":4,"chat":3},"tucked":[],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
-const lostWorkersContext: TendBoardContext = {
+const lostWorkersContext: TendBoardStation = {
   ...brianWorkersContext,
   sessions: brianWorkersContext.sessions.map((session) =>
     session.id === "w-extract" ? { ...session, desk: LOST_EXTRACT_DESK } : session,
   ),
 }
-const s2LostDeskContexts: readonly TendBoardContext[] = [lostWorkersContext, ...s2Contexts.slice(1)]
+const s2LostDeskContexts: readonly TendBoardStation[] = [lostWorkersContext, ...s2Contexts.slice(1)]
 /* state=workers-mixed; layout=g6intake: the same page with one row under
    each of By state's plates (WK-01) — the ask (Needs you), the run
    (Working), the settled lanes the assistant closed (Done), and two lanes
@@ -2126,14 +2126,14 @@ const s2LostDeskContexts: readonly TendBoardContext[] = [lostWorkersContext, ...
    within three minutes, so these two are slid back past IDLE_DAYS. */
 const daysAgo = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString()
 const IDLE_SLID: Readonly<Record<string, number>> = { "w-invest": 8, "w-demo": 6 }
-const mixedWorkersContext: TendBoardContext = {
+const mixedWorkersContext: TendBoardStation = {
   ...brianWorkersContext,
   sessions: brianWorkersContext.sessions.map((session) => ({
     ...session,
     ...(session.id in IDLE_SLID ? { createdAt: daysAgo(IDLE_SLID[session.id]! + 1), lastActiveAt: daysAgo(IDLE_SLID[session.id]!) } : {}),
   })),
 }
-const s2MixedWorkersContexts: readonly TendBoardContext[] = [mixedWorkersContext, ...s2Contexts.slice(1)]
+const s2MixedWorkersContexts: readonly TendBoardStation[] = [mixedWorkersContext, ...s2Contexts.slice(1)]
 /* HR-02 (D-06): the three states a request row takes apart from unread —
    read but still open (it stays in Needs you and says 'read'); settled by
    its context (the word, no Reply); still open while its target left the
@@ -2162,12 +2162,12 @@ s2InboxStates.items.forEach((item) => {
    on, held away while the definition says otherwise — and every reach: two
    contexts on a machine that has dropped, one of them still running work
    and one of them not. */
-const unreachableFrame = (machineId: string): TendBoardContext["frame"] => ({
+const unreachableFrame = (machineId: string): TendBoardStation["frame"] => ({
   kind: "reconnecting",
   detail: `The machine "${machineId}" is unreachable.`,
 })
 
-const machineContexts: readonly TendBoardContext[] = [
+const machineContexts: readonly TendBoardStation[] = [
   ...populatedContexts,
   /* Out of reach, work still standing on it: a full column, and the pin
      dimmed. */
@@ -2222,13 +2222,13 @@ const unavailable = (
    the other pages keep their built views. */
 export type ViewFailureFixture = "fetch" | "module" | "crash"
 const failingViewHref = (kind: ViewFailureFixture): string => `/fixture-views/workers-failing-${kind}.js`
-const failedViewContexts = (kind: ViewFailureFixture): readonly TendBoardContext[] =>
+const failedViewContexts = (kind: ViewFailureFixture): readonly TendBoardStation[] =>
   s2Contexts.map((entry) =>
     entry.id === "workers"
       ? { ...entry, view: { href: failingViewHref(kind), fingerprint: `fixture-workers-failing-${kind}` } }
       : entry,
   )
-const viewFailureContexts: Readonly<Record<ViewFailureFixture, readonly TendBoardContext[]>> = {
+const viewFailureContexts: Readonly<Record<ViewFailureFixture, readonly TendBoardStation[]>> = {
   fetch: failedViewContexts("fetch"),
   module: failedViewContexts("module"),
   crash: failedViewContexts("crash"),
@@ -2264,7 +2264,7 @@ export const failingViewBundle =
    crash the daemon goes away behind. */
 export type ViewRecoveryFixture = "fetch-retried" | "crash-again" | "reload-fixed"
 const recoveringViewHref = (kind: ViewRecoveryFixture): string => `/fixture-views/workers-recovering-${kind}.js`
-const recoveringViewContexts = (kind: ViewRecoveryFixture): readonly TendBoardContext[] =>
+const recoveringViewContexts = (kind: ViewRecoveryFixture): readonly TendBoardStation[] =>
   s2Contexts.map((entry) =>
     entry.id === "workers"
       ? {
@@ -2275,7 +2275,7 @@ const recoveringViewContexts = (kind: ViewRecoveryFixture): readonly TendBoardCo
         }
       : entry,
   )
-const viewRecoveryContexts: Readonly<Record<ViewRecoveryFixture, readonly TendBoardContext[]>> = {
+const viewRecoveryContexts: Readonly<Record<ViewRecoveryFixture, readonly TendBoardStation[]>> = {
   "fetch-retried": recoveringViewContexts("fetch-retried"),
   "crash-again": recoveringViewContexts("crash-again"),
   "reload-fixed": recoveringViewContexts("reload-fixed"),

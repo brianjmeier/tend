@@ -5,14 +5,14 @@
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import type { ContextLoadManifest } from "tend";
+import type { StationLoadManifest } from "tend";
 
 import { inside, stateRoot } from "../lib/private-state";
 
 export type ContextDraftFile = { readonly path: string; readonly contents: string };
 
 /** A tree as a remote source declares it: the manifest, the digest, the files base64-encoded. */
-export type ContextDraft = { manifest: ContextLoadManifest; sourceDigest: string; files: ContextDraftFile[] };
+export type ContextDraft = { manifest: StationLoadManifest; sourceDigest: string; files: ContextDraftFile[] };
 
 const NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
 const MAXIMUM_FILES = 4096;

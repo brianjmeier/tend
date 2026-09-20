@@ -30,7 +30,7 @@ import { createPortal } from "react-dom"
 
 import type { ContextSearchPreview } from "../../protocol/src/presentation"
 import type { ConversationPresentation } from "./conversation"
-import type { BoardAddress, TendBoardContext, TendBoardSession, TendMailboxPage } from "../../protocol/src/client"
+import type { BoardAddress, TendBoardStation, TendBoardSession, TendMailboxPage } from "../../protocol/src/client"
 import {
   EMPTY_SELECTION,
   pickKey,
@@ -50,7 +50,7 @@ import { useDismiss } from "./use-dismiss"
 /* The wire's own shapes a view reads (the same names `tend/ui` served). */
 export type {
   BoardAddress,
-  TendBoardContext,
+  TendBoardStation,
   TendBoardMachinePin,
   TendBoardSession,
   TendContextAction,
@@ -348,7 +348,7 @@ export interface SessionAffordances {
 }
 
 export interface TendViewRuntime {
-  readonly context: TendBoardContext
+  readonly context: TendBoardStation
   readonly titleId: string
   readonly affordances?: SessionAffordances
   readonly cardOrder?: readonly string[]
@@ -389,7 +389,7 @@ export function TendViewProvider({ runtime, children }: { readonly runtime: Tend
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>
 }
 
-export const useContextView = (): TendBoardContext => useRuntime().context
+export const useContextView = (): TendBoardStation => useRuntime().context
 
 /** The stamp a view prints its ages against: the shell's ticking clock
  *  where there is one, this machine's otherwise. */

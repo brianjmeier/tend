@@ -10,12 +10,12 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
-import { createFakeTendClient, type TendBoardContext } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation } from "../../../protocol/src/client"
 import { ContextPage } from "./ContextPage"
 
 afterEach(cleanup)
 
-const context = (id: string): TendBoardContext => ({
+const context = (id: string): TendBoardStation => ({
   id,
   title: "Backlog",
   updatedRevision: 0,

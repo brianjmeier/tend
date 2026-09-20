@@ -4,7 +4,7 @@
  * — the authoring surface imports nothing from the daemon.
  */
 
-import { CONTEXT_ID } from "../../protocol/src/wire-vocabulary"
+import { STATION_ID } from "../../protocol/src/wire-vocabulary"
 
 export const speakably: (message: string) => never = (message) => {
   throw new Error(message)
@@ -24,7 +24,7 @@ export const refuseUnknownKeys = (
   }
 }
 
-export const wellFormedName = CONTEXT_ID
+export const wellFormedName = STATION_ID
 
 export const isOneTrimmedLine = (text: string, atMost: number): boolean =>
   text.length > 0 && text === text.trim() && text.length <= atMost && !/[\r\n]/.test(text)

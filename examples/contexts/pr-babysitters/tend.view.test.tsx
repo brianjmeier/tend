@@ -2,7 +2,7 @@ import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
-import { TendViewProvider, type TendBoardContext } from "tend/kit"
+import { TendViewProvider, type TendBoardStation } from "tend/kit"
 
 import PrBabysittersView from "./tend.view"
 import type { BabysitterRegion, PullRequest } from "./types"
@@ -20,7 +20,7 @@ const pr = (number: number, title: string, head: string, base = "main", checks: 
   checks,
 })
 
-const context = (sessions: TendBoardContext["sessions"] = []): TendBoardContext => ({
+const context = (sessions: TendBoardStation["sessions"] = []): TendBoardStation => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
   updatedRevision: 0,

@@ -12,7 +12,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
 import { presentFixtureContext } from "../../../../tooling/visual/src/presentation-fixtures"
 import { TendViewProvider, type RegionStage } from "../../../kit/src/index"
-import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
+import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
 import { ClockContext, makeMinuteClock, MINUTE_MS } from "./clock"
 import { DefaultContextView } from "./DefaultContextView"
 import { manualTimers } from "./manual-timers.test-support"
@@ -33,7 +33,7 @@ const session = (id: string, displayName: string, extra: Partial<TendBoardSessio
   ...extra,
 })
 
-const context = (sessions: readonly TendBoardSession[], draw: unknown = null): TendBoardContext =>
+const context = (sessions: readonly TendBoardSession[], draw: unknown = null): TendBoardStation =>
   presentFixtureContext({
     id: "workers",
     title: "Workers",
@@ -45,7 +45,7 @@ const context = (sessions: readonly TendBoardSession[], draw: unknown = null): T
     frame: null,
   })
 
-const mount = (context: TendBoardContext, now?: number, stage?: RegionStage) =>
+const mount = (context: TendBoardStation, now?: number, stage?: RegionStage) =>
   render(
     <TendViewProvider runtime={{ context, titleId: "workers-title", ...(stage === undefined ? {} : { stage }) }}>
       <DefaultContextView {...(now === undefined ? {} : { now })} />

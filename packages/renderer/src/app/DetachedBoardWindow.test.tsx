@@ -11,7 +11,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import { reloadBoardPreferences } from "../boards/board-preferences"
-import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendClientState } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendClientState } from "../../../protocol/src/client"
 import { DetachedBoardWindow } from "./DetachedBoardWindow"
 import { installDetachedWindowPort, type BoardRef, type DetachedWindowPort } from "../boards/own-window"
 
@@ -48,7 +48,7 @@ const other = (): TendBoardSession => ({
   ...aSession("ses_2", "rank worker"),
   conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0 },
 })
-const aContext = (sessions: readonly TendBoardSession[]): TendBoardContext => ({
+const aContext = (sessions: readonly TendBoardSession[]): TendBoardStation => ({
   id: "workers",
   title: "Workers",
   updatedRevision: 0,

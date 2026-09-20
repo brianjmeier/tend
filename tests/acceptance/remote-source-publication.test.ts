@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
-import type { ContextLoadReceipt } from "../../packages/tend/src/index"
+import type { StationLoadReceipt } from "../../packages/tend/src/index"
 import { STATE_DOCUMENT_FILENAME } from "../../apps/daemon/src/state/state-writer"
 
 const daemonSource = resolve(import.meta.dir, "../../apps/daemon/src")
@@ -20,7 +20,7 @@ let source=originalSource.replace("captured-before-offline",input.version??"capt
 if(input.local)source=source.replace("defineContext,ssh","defineContext,local").replace('ssh({host:"dev-brian",terminal})','local({terminal})');
 const expectedManifest={version:1,files:[{path:"tend.context.ts",byteLength:Buffer.byteLength(source),sha256:createHash("sha256").update(source).digest("hex")}]};
 if(input.write){await mkdir(directory,{recursive:true});await writeFile(join(directory,"tend.context.ts"),source)}
-return tend.contexts.load({requestId:input.requestId,source:{machine:${JSON.stringify(peer)},directory,expectedManifest},destinationName:input.destinationName,operation:input.replacement?{kind:"replace",...input.replacement}:{kind:"create"},...(input.replacement?{change:{subject:"Replace the published child in place",body:"Acceptance: the authored replacement carries its change message."}}:{})})
+return tend.stations.load({requestId:input.requestId,source:{machine:${JSON.stringify(peer)},directory,expectedManifest},destinationName:input.destinationName,operation:input.replacement?{kind:"replace",...input.replacement}:{kind:"create"},...(input.replacement?{change:{subject:"Replace the published child in place",body:"Acceptance: the authored replacement carries its change message."}}:{})})
 }}}})`
 
 const configurationDaemonSource = (paths: { state: string; contexts: string; socket: string; remoteSocket: string; loseAck: string; lostAck: string; interruptRetirement: string; retired: string }) => {
@@ -149,7 +149,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
       await Bun.sleep(50)
     }
     expect(completed?.status, completed?.text).toBe(200)
-    const receipt = completed!.value as ContextLoadReceipt
+    const receipt = completed!.value as StationLoadReceipt
     expect(receipt).toMatchObject({ requestId: publication.requestId, contextId: "published-child", destinationName: publication.destinationName,
       activation: { machine: peer }, viewStatus: "absent" })
     expect(await readFile(join(macContexts, publication.destinationName, "tend.context.ts"), "utf8")).toBe(childSource)
@@ -175,7 +175,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     const changedBytes = await rpc("actions.author.publish", { ...publication, requestId: "new-changed-source", write: false, invocationId: "changed-source" })
     expect(changedBytes.status, changedBytes.text).toBe(400); expect(changedBytes.text).toContain("expected")
     expect((await readdir(join(remoteState, "source-publications"))).filter(name => name.startsWith("request-"))).toHaveLength(1)
-    const replace = async (previous: ContextLoadReceipt, requestId: string, version: string, local = false) => {
+    const replace = async (previous: StationLoadReceipt, requestId: string, version: string, local = false) => {
       const replacement = { ...publication, requestId, version, local, replacement: { expectedContextId: previous.contextId, expectedSourceDigest: previous.sourceDigest } }
       if (local) await writeFile(interruptRetirement, "armed")
       let answer = await rpc("actions.author.publish", { ...replacement, invocationId: `${requestId}-start` })
@@ -200,7 +200,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
         const remotePeers = await Promise.all((await readdir(join(remoteState, "source-publication-authority-peers"))).map(async name => [name, await readFile(join(remoteState, "source-publication-authority-peers", name), "utf8")]))
         throw new Error(`replacement ${requestId} remained ${answer.status}: ${answer.text}; pending=${pending}; remoteGrant=${remoteGrant}; remotePeers=${JSON.stringify(remotePeers)}`)
       }
-      return { input: replacement, receipt: answer.value as ContextLoadReceipt }
+      return { input: replacement, receipt: answer.value as StationLoadReceipt }
     }
     const remoteReplacement = await replace(receipt, "remote-replace", "remote-replacement")
     expect(remoteReplacement.receipt.activation.machine).toBe(peer)

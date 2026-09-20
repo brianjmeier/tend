@@ -41,17 +41,17 @@ import type {
   ConversationRespondInput,
   ConversationSpawnDetails,
   ConversationTranscriptReader,
-  ContextConfig,
-  ContextHostInput,
-  ContextHostReceipt,
-  ContextLoadInput,
-  ContextLoadReceipt,
-  ContextReleaseInput,
-  ContextChangeAuthor,
-  ContextHistoryInput,
-  ContextHistoryReceipt,
-  ContextSourceInput,
-  ContextSourceReceipt,
+  StationConfig,
+  StationHostInput,
+  StationHostReceipt,
+  StationLoadInput,
+  StationLoadReceipt,
+  StationReleaseInput,
+  StationChangeAuthor,
+  StationHistoryInput,
+  StationHistoryReceipt,
+  StationSourceInput,
+  StationSourceReceipt,
   Launch,
   SessionAwaitAnswer,
   SessionAwaitInput,
@@ -306,18 +306,18 @@ export const makeTendHandle = (options: {
    *  refuse rather than paint over the version that replaced it. */
   revoked?: () => boolean
   managedWork?: ManagedWorkScope
-  inbox?: ContextConfig["inbox"]
+  inbox?: StationConfig["inbox"]
   /** `actor` is who this handle runs for when an action invoked it (§6): the
    *  caller the daemon authenticated, never anything the input said. */
-  loadContext?: (input: ContextLoadInput, lease: MutationLease, actor?: ContextChangeAuthor) => Promise<ContextLoadReceipt>
-  readContextSource?: (input: ContextSourceInput) => Promise<ContextSourceReceipt>
-  readContextHistory?: (input: ContextHistoryInput) => Promise<ContextHistoryReceipt>
-  actor?: ContextChangeAuthor
-  /** `tend.contexts.host` for trusted context code; absent on an owned
+  loadContext?: (input: StationLoadInput, lease: MutationLease, actor?: StationChangeAuthor) => Promise<StationLoadReceipt>
+  readContextSource?: (input: StationSourceInput) => Promise<StationSourceReceipt>
+  readContextHistory?: (input: StationHistoryInput) => Promise<StationHistoryReceipt>
+  actor?: StationChangeAuthor
+  /** `tend.stations.host` for trusted context code; absent on an owned
    *  handle, so an owned context hosts nothing of its own. */
-  hostContext?: (input: ContextHostInput, lease: MutationLease) => Promise<ContextHostReceipt>
-  /** `tend.contexts.release`: the same reach, letting a hosted context go. */
-  releaseContext?: (input: ContextReleaseInput, lease: MutationLease) => Promise<void>
+  hostContext?: (input: StationHostInput, lease: MutationLease) => Promise<StationHostReceipt>
+  /** `tend.stations.release`: the same reach, letting a hosted context go. */
+  releaseContext?: (input: StationReleaseInput, lease: MutationLease) => Promise<void>
   /** A session-owned context's handle: its reach is a Worker's, so every
    *  `contexts.*` verb refuses with that reason rather than as a daemon gap. */
   owned?: boolean
@@ -378,41 +378,44 @@ export const makeTendHandle = (options: {
     })
   }
 
+  const stations: Tend["stations"] = {
+    load: async input => {
+      assertLive()
+      assertReach()
+      if (!options.loadContext) throw new Error("Context loading is unavailable on this daemon.")
+      return options.loadContext(input, lease, options.actor)
+    },
+    source: async input => {
+      assertLive()
+      assertReach()
+      if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
+      return options.readContextSource(input)
+    },
+    history: async input => {
+      assertLive()
+      assertReach()
+      if (!options.readContextHistory) throw new Error("Context history is unavailable on this daemon.")
+      return options.readContextHistory(input)
+    },
+    host: async input => {
+      assertLive()
+      assertReach()
+      if (!options.hostContext) throw new Error("Context hosting is unavailable on this daemon.")
+      return options.hostContext(input, lease)
+    },
+    release: async input => {
+      assertLive()
+      assertReach()
+      if (!options.releaseContext) throw new Error("Context release is unavailable on this daemon.")
+      return options.releaseContext(input, lease)
+    },
+  }
+
   return {
     manage,
     draw: drawRegion,
-    contexts: {
-      load: async input => {
-        assertLive()
-        assertReach()
-        if (!options.loadContext) throw new Error("Context loading is unavailable on this daemon.")
-        return options.loadContext(input, lease, options.actor)
-      },
-      source: async input => {
-        assertLive()
-        assertReach()
-        if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
-        return options.readContextSource(input)
-      },
-      history: async input => {
-        assertLive()
-        assertReach()
-        if (!options.readContextHistory) throw new Error("Context history is unavailable on this daemon.")
-        return options.readContextHistory(input)
-      },
-      host: async input => {
-        assertLive()
-        assertReach()
-        if (!options.hostContext) throw new Error("Context hosting is unavailable on this daemon.")
-        return options.hostContext(input, lease)
-      },
-      release: async input => {
-        assertLive()
-        assertReach()
-        if (!options.releaseContext) throw new Error("Context release is unavailable on this daemon.")
-        return options.releaseContext(input, lease)
-      },
-    },
+    stations,
+    contexts: stations,
     board: {
       patch: async (input) => {
         assertLive()

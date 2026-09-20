@@ -21,7 +21,7 @@ import { installExternalLinkPort } from "../platform/external-links"
 import { DOCS_HREF } from "./palette-index"
 import {
   createFakeTendClient,
-  type TendBoardContext,
+  type TendBoardStation,
   type TendBoardSession,
   type TendClientState,
   type TendSessionVerbsPort,
@@ -51,8 +51,8 @@ const context = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[] = [],
-  extra: Partial<TendBoardContext> = {},
-): TendBoardContext => presentFixtureContext({
+  extra: Partial<TendBoardStation> = {},
+): TendBoardStation => presentFixtureContext({
   id,
   title,
   updatedRevision: 0,
@@ -1093,7 +1093,7 @@ describe("the sidebar and the panes", () => {
    it does — zero contexts, one, many — and the docs left it for Settings
    and ⌘K, so nothing on it is underlined at rest. */
 describe("the resting stage", () => {
-  const withContexts = (contexts: readonly TendBoardContext[], pins: readonly { contextId: string; pinned: string; declared: string | null }[] = []): TendClientState => {
+  const withContexts = (contexts: readonly TendBoardStation[], pins: readonly { contextId: string; pinned: string; declared: string | null }[] = []): TendClientState => {
     const state = world()
     return { ...state, snapshot: { ...state.snapshot!, contexts, machinePins: pins } }
   }
@@ -1307,8 +1307,8 @@ describe("recovering a failed view through the shell", () => {
     const [workers, ...others] = state.snapshot!.contexts
     /* The bundle the daemon serves is not a component; the authored fix
        waits as the pending version the Reload takes. */
-    const broken: TendBoardContext = { ...workers!, view: { href: "/v1/views/workers/not-a-component", fingerprint: "not-a-component" }, pendingVersion: { fingerprint: "fixed" } }
-    const fixed: TendBoardContext = { ...broken, view: { href: "/v1/views/workers/fixed", fingerprint: "fixed" }, pendingVersion: null }
+    const broken: TendBoardStation = { ...workers!, view: { href: "/v1/views/workers/not-a-component", fingerprint: "not-a-component" }, pendingVersion: { fingerprint: "fixed" } }
+    const fixed: TendBoardStation = { ...broken, view: { href: "/v1/views/workers/fixed", fingerprint: "fixed" }, pendingVersion: null }
     const reloads: string[] = []
     const client = createFakeTendClient(
       { ...state, snapshot: { ...state.snapshot!, contexts: [broken, ...others] } },
@@ -1345,7 +1345,7 @@ describe("recovering a failed view through the shell", () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const state = world()
     const [workers, ...others] = state.snapshot!.contexts
-    const crashing: TendBoardContext = { ...workers!, view: { href: "/v1/views/workers/crash-then-lost", fingerprint: "crash-then-lost" } }
+    const crashing: TendBoardStation = { ...workers!, view: { href: "/v1/views/workers/crash-then-lost", fingerprint: "crash-then-lost" } }
     const snapshot = { ...state.snapshot!, contexts: [crashing, ...others] }
     const client = createFakeTendClient(
       { ...state, snapshot },

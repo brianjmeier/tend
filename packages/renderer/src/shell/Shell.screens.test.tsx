@@ -16,7 +16,7 @@ import { cleanup, fireEvent, render, waitFor, within, type RenderResult } from "
 
 import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
-import { createFakeTendClient, type TendAttachmentPort, type TendBoardContext, type TendBoardSession, type TendChatPort, type TendClientState } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendAttachmentPort, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendClientState } from "../../../protocol/src/client"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
 
 afterEach(cleanup)
@@ -39,7 +39,7 @@ const session = (id: string, displayName: string): TendBoardSession => ({
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
 })
 
-const context = (id: string, title: string, sessions: readonly TendBoardSession[] = []): TendBoardContext => ({
+const context = (id: string, title: string, sessions: readonly TendBoardSession[] = []): TendBoardStation => ({
   id,
   title,
   updatedRevision: 0,

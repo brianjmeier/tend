@@ -7,7 +7,7 @@
 import { useState } from "react"
 
 import { Banner, Confirm, cx, EmptyState, FOCUS_RING, Icon, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
-import type { TendBoardContext } from "../../../protocol/src/client"
+import type { TendBoardStation } from "../../../protocol/src/client"
 import type { ArchiveRow, ArchiveSessionRow, ArchiveSurface } from "./use-archive"
 
 export function ArchivePage({
@@ -25,7 +25,7 @@ export function ArchivePage({
   readonly nav?: PaneNav
   readonly phone?: boolean
   readonly inset?: boolean
-  readonly contexts: readonly TendBoardContext[]
+  readonly contexts: readonly TendBoardStation[]
   readonly onRestore: (row: ArchiveRow) => void
   readonly onRemove: (row: ArchiveSessionRow) => void
   readonly onClear: () => void

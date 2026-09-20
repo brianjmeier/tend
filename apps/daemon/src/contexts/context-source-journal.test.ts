@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readdir, rm, readFile, writeFile, truncate, rename, lst
 import { realpathSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { defineContext, local, ssh } from "../../../../packages/tend/src/index"
+import { defineStation, local, ssh } from "../../../../packages/tend/src/index"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { openContextSourceFilesystem } from "./context-source-filesystem"
@@ -29,7 +29,7 @@ const capture = (title = "Original", id = "captured") => {
   const raw = [{ path: "tend.context.ts", bytes: Buffer.from(source) }], files = raw.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
   return { manifest: createContextSourceManifest(raw), files, sourceDigest: digestEncodedContextTransferFiles(files) }
 }
-const fakePrepare: typeof prepareCapturedContextSource = async ({ source }) => ({ sourceDigest: source.sourceDigest, controllerSource: "", view: { status: "absent" }, config: defineContext({ id: "captured", title: "Original", machine: local({ terminal: { id: "fake", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) } }) }) })
+const fakePrepare: typeof prepareCapturedContextSource = async ({ source }) => ({ sourceDigest: source.sourceDigest, controllerSource: "", view: { status: "absent" }, config: defineStation({ id: "captured", title: "Original", machine: local({ terminal: { id: "fake", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) } }) }) })
 const world = async () => {
   const root = await mkdtemp(join(realpathSync(tmpdir()), "tend-source-journal-")); roots.push(root)
   const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(root), identity = filesystem.identity(directory); filesystem.close()
@@ -365,7 +365,7 @@ test("oversized admission and unknown crash temporary refuse before parsing or m
 
 test("valid Unicode declaration titles retain the SDK character contract", async () => {
   const { options, source, input } = await world()
-  const journal = await openContextSourceJournal({ ...options, prepare: async args => { const result = await fakePrepare(args); return { ...result, config: defineContext({ ...result.config, title: "界".repeat(30) }) } } })
+  const journal = await openContextSourceJournal({ ...options, prepare: async args => { const result = await fakePrepare(args); return { ...result, config: defineStation({ ...result.config, title: "界".repeat(30) }) } } })
   const result = await journal.stage(journal.scope, "unicode", input, source)
   expect(result.status).toBe("staged")
   await journal.close()
@@ -456,7 +456,7 @@ test("prepared SSH and adapter facts preserve valid SDK strings within the recor
   const host = "alias".repeat(150)
   const journal = await openContextSourceJournal({ ...options, prepare: async args => {
     const prepared = await fakePrepare(args)
-    return { ...prepared, config: defineContext({ ...prepared.config, machine: ssh({ host, terminal: prepared.config.machine.terminal }) }) }
+    return { ...prepared, config: defineStation({ ...prepared.config, machine: ssh({ host, terminal: prepared.config.machine.terminal }) }) }
   } })
   const result = await journal.stage(journal.scope, "ssh-facts", input, source)
   expect(result.status).toBe("staged")

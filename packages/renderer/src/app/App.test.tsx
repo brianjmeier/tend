@@ -29,7 +29,7 @@ import {
   createFakeTendClient,
   type TendArchivedBoard,
   type TendArchivedSession,
-  type TendBoardContext,
+  type TendBoardStation,
   type TendBoardMachinePin,
   type TendBoardSession,
   type TendChatPort,
@@ -141,8 +141,8 @@ const aContext = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[] = [],
-  frame: TendBoardContext["frame"] = null,
-): TendBoardContext => ({
+  frame: TendBoardStation["frame"] = null,
+): TendBoardStation => ({
   id,
   title,
   updatedRevision: 0,
@@ -154,7 +154,7 @@ const aContext = (
 })
 
 const ready = (
-  contexts: readonly TendBoardContext[],
+  contexts: readonly TendBoardStation[],
   settings: TendSettings = someSettings,
 ): TendClientState => ({
   status: "ready",
@@ -402,7 +402,7 @@ describe("the board", () => {
   })
 
   test("keeps a stale board visible but prevents its actions until the connection returns", async () => {
-    const context: TendBoardContext = {
+    const context: TendBoardStation = {
       ...aContext("workers", "Workers"),
       view: {
         href: "/v1/views/workers/stale-action",
@@ -1111,7 +1111,7 @@ describe("explicit reload", () => {
   test("unmount aborts an in-flight reload publication wait", async () => {
     let started = false
     let aborted = false
-    const context: TendBoardContext = {
+    const context: TendBoardStation = {
       ...aContext("workers", "Workers"),
       pendingVersion: { fingerprint: "next" },
     }
@@ -1146,7 +1146,7 @@ describe("explicit reload", () => {
       contextId: string
       expectedFingerprint: string
     }> = []
-    const pending = (id: string, title: string): TendBoardContext => ({
+    const pending = (id: string, title: string): TendBoardStation => ({
       ...aContext(id, title),
       pendingVersion: { fingerprint: `${id}-next` },
     })
@@ -1183,11 +1183,11 @@ describe("explicit reload", () => {
   })
 
   test("a committed default view settles even when its receipt names a later revision", async () => {
-    const oldContext: TendBoardContext = {
+    const oldContext: TendBoardStation = {
       ...aContext("workers", "Workers"),
       pendingVersion: { fingerprint: "workers-next" },
     }
-    const newContext: TendBoardContext = {
+    const newContext: TendBoardStation = {
       ...oldContext,
       pendingVersion: null,
     }
@@ -1220,7 +1220,7 @@ describe("explicit reload", () => {
   })
 
   test("a committed custom view settles even when its receipt names a later revision", async () => {
-    const oldContext: TendBoardContext = {
+    const oldContext: TendBoardStation = {
       ...aContext("workers", "Workers"),
       view: {
         href: "/v1/views/workers/revision-a",
@@ -1228,7 +1228,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: "revision-b" },
     }
-    const newContext: TendBoardContext = {
+    const newContext: TendBoardStation = {
       ...oldContext,
       view: {
         href: "/v1/views/workers/revision-b",
@@ -1281,7 +1281,7 @@ describe("explicit reload", () => {
        settles (here: its failure, after bounded retries) and further
        snapshots arrive without the receipt's fingerprint, the person gets
        their sessions back. */
-    const stalled: TendBoardContext = {
+    const stalled: TendBoardStation = {
       ...aContext("reviewers", "PR Reviewers", [
         aSession("s-review", "reviewing"),
       ]),
@@ -1333,7 +1333,7 @@ describe("explicit reload", () => {
   })
 
   test("a committed reload keeps its presentation fence across a stream outage", async () => {
-    const oldContext: TendBoardContext = {
+    const oldContext: TendBoardStation = {
       ...aContext("workers", "Workers"),
       view: {
         href: "/v1/views/workers/outage-a",
@@ -1341,7 +1341,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: "outage-b" },
     }
-    const newContext: TendBoardContext = {
+    const newContext: TendBoardStation = {
       ...oldContext,
       view: {
         href: "/v1/views/workers/outage-b",
@@ -1400,7 +1400,7 @@ describe("explicit reload", () => {
   })
 
   test("a removed reload target settles without a later board revision", async () => {
-    const oldContext: TendBoardContext = {
+    const oldContext: TendBoardStation = {
       ...aContext("workers", "Workers"),
       pendingVersion: { fingerprint: "workers-next" },
     }
@@ -1431,11 +1431,11 @@ describe("explicit reload", () => {
   })
 
   test("a newer pending default version does not strand the accepted reload", async () => {
-    const oldContext: TendBoardContext = {
+    const oldContext: TendBoardStation = {
       ...aContext("workers", "Workers"),
       pendingVersion: { fingerprint: "workers-two" },
     }
-    const newerPending: TendBoardContext = {
+    const newerPending: TendBoardStation = {
       ...oldContext,
       pendingVersion: { fingerprint: "workers-three" },
     }
@@ -1464,7 +1464,7 @@ describe("explicit reload", () => {
   })
 
   test("a newer pending custom version does not strand the presented reload", async () => {
-    const oldContext: TendBoardContext = {
+    const oldContext: TendBoardStation = {
       ...aContext("workers", "Workers"),
       view: {
         href: "/v1/views/workers/coalesced-a",
@@ -1472,7 +1472,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: "coalesced-b" },
     }
-    const newerPending: TendBoardContext = {
+    const newerPending: TendBoardStation = {
       ...oldContext,
       view: {
         href: "/v1/views/workers/coalesced-b",
@@ -1517,7 +1517,7 @@ describe("explicit reload", () => {
   test.each(["toString", "constructor", "__proto__"])(
     "prototype-named context id %s owns its exact reload presentation fence",
     async (contextId) => {
-      const oldContext: TendBoardContext = {
+      const oldContext: TendBoardStation = {
         ...aContext(contextId, "Prototype context"),
         pendingVersion: { fingerprint: "prototype-next" },
       }
@@ -1553,7 +1553,7 @@ describe("explicit reload", () => {
   )
 
   test("an unplaced target acknowledges the committed default presentation once settled", async () => {
-    const pending = (id: string, title: string): TendBoardContext => ({
+    const pending = (id: string, title: string): TendBoardStation => ({
       ...aContext(id, title),
       pendingVersion: { fingerprint: `${id}-next` },
     })
@@ -1606,7 +1606,7 @@ describe("explicit reload", () => {
       id: string,
       title: string,
       fingerprint: string,
-    ): TendBoardContext => ({
+    ): TendBoardStation => ({
       ...aContext(id, title),
       view: {
         href: `/v1/views/${id}/${fingerprint}-old`,
@@ -1618,7 +1618,7 @@ describe("explicit reload", () => {
       pending("workers", "Workers", "workers-next"),
       pending("planner", "Planner", "planner-next"),
     ]
-    const newContexts: TendBoardContext[] = [
+    const newContexts: TendBoardStation[] = [
       {
         ...oldContexts[0]!,
         view: {
@@ -1679,7 +1679,7 @@ describe("explicit reload", () => {
     const receiptCalled = new Promise<void>((resolve) => {
       receiptStarted = resolve
     })
-    const oldContext: TendBoardContext = {
+    const oldContext: TendBoardStation = {
       ...aContext("workers", "Workers"),
       view: {
         href: "/v1/views/workers/hidden-a",
@@ -1687,7 +1687,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: "hidden-b" },
     }
-    const newContext: TendBoardContext = {
+    const newContext: TendBoardStation = {
       ...oldContext,
       title: "Workers next",
       view: {
@@ -1696,7 +1696,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: null,
     }
-    const mismatchedContext: TendBoardContext = {
+    const mismatchedContext: TendBoardStation = {
       ...newContext,
       title: "Workers mismatch",
       view: {
@@ -1781,13 +1781,13 @@ describe("explicit reload", () => {
     let finishBundle!: (source: string) => void
     let actionWasCommittedBeforeRpc = false
     const dispatched: string[] = []
-    const oldContext: TendBoardContext = {
+    const oldContext: TendBoardStation = {
       ...aContext("workers", "Workers"),
       draw: { version: "A" },
       view: { href: "/v1/views/workers/ui-gap-a", fingerprint: "ui-gap-a" },
       pendingVersion: { fingerprint: "ui-gap-b" },
     }
-    const newContext: TendBoardContext = {
+    const newContext: TendBoardStation = {
       ...oldContext,
       draw: { version: "B" },
       view: { href: "/v1/views/workers/ui-gap-b", fingerprint: "ui-gap-b" },
@@ -1878,7 +1878,7 @@ describe("explicit reload", () => {
   })
 
   test("a refused reload leaves the action available and says why", async () => {
-    const context: TendBoardContext = {
+    const context: TendBoardStation = {
       ...aContext("workers", "Workers"),
       pendingVersion: { fingerprint: "next" },
     }
@@ -1922,7 +1922,7 @@ describe("explicit reload", () => {
     const retryReleased = new Promise<void>((resolve) => {
       releaseRetry = resolve
     })
-    const oldContext: TendBoardContext = {
+    const oldContext: TendBoardStation = {
       ...aContext("retry-view", "Retry view"),
       view: {
         href: "/v1/views/retry-view/retry-a",
@@ -1930,7 +1930,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: "retry-b" },
     }
-    const newContext: TendBoardContext = {
+    const newContext: TendBoardStation = {
       ...oldContext,
       view: {
         href: "/v1/views/retry-view/retry-b",
@@ -2016,7 +2016,7 @@ describe("explicit reload", () => {
   ])("%s settles into the existing fallback after bounded retries", async (_, mode, failure) => {
     let finishRpc!: () => void
     let replacementFetches = 0
-    const oldContext: TendBoardContext = {
+    const oldContext: TendBoardStation = {
       ...aContext(`bounded-${mode}`, `Bounded ${mode}`),
       view: {
         href: `/v1/views/bounded-${mode}/bounded-${mode}-a`,
@@ -2024,7 +2024,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: `bounded-${mode}-b` },
     }
-    const newContext: TendBoardContext = {
+    const newContext: TendBoardStation = {
       ...oldContext,
       view: {
         href: `/v1/views/bounded-${mode}/bounded-${mode}-b`,
@@ -2160,7 +2160,7 @@ describe("⌘K jumps to contexts and sessions", () => {
       aSession("sess-15", "PR #15 · registro auth"),
       aSession("sess-16", "PR #16 · netlify move"),
     ]
-    const context: TendBoardContext = {
+    const context: TendBoardStation = {
       ...aContext("pr-babysitters", "PR Babysitters", sessions),
       view: {
         href: "/v1/views/pr-babysitters/search-whole",
@@ -3009,7 +3009,7 @@ describe("dragging a workspace tab", () => {
 describe("links that leave Tend", () => {
   /* The default draw's own object rows carry the links a context knows —
      a pull request on GitHub, an issue on Linear. */
-  const withLinks = (): TendBoardContext => ({
+  const withLinks = (): TendBoardStation => ({
     ...aContext("pr-babysitters", "PR Babysitters"),
     draw: {
       sections: [
@@ -3109,7 +3109,7 @@ describe("the appearance across a restart", () => {
 
 describe("the machine pin", () => {
   const pinnedBoard = (
-    contexts: readonly TendBoardContext[],
+    contexts: readonly TendBoardStation[],
     machinePins: readonly TendBoardMachinePin[],
   ): TendClientState => ({
     status: "ready",

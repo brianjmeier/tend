@@ -21,10 +21,10 @@
  * difference.
  */
 
-import type { TendBoardContext } from "../../../protocol/src/client"
+import type { TendBoardStation } from "../../../protocol/src/client"
 
 /** Sessions of this context that are running now. */
-export const liveSessionsOf = (context: TendBoardContext): number =>
+export const liveSessionsOf = (context: TendBoardStation): number =>
   context.sessions.filter((session) => session.alive).length
 
 /**
@@ -32,7 +32,7 @@ export const liveSessionsOf = (context: TendBoardContext): number =>
  * the only frame that says so, and it says nothing else — the detail is the
  * unreachable sentence, which the pin's own dimming replaces.
  */
-export const isUnreachable = (context: TendBoardContext): boolean =>
+export const isUnreachable = (context: TendBoardStation): boolean =>
   context.frame?.kind === "reconnecting"
 
 /**
@@ -43,13 +43,13 @@ export const isUnreachable = (context: TendBoardContext): boolean =>
  * this — live work keeps its column, because losing sight of a machine must
  * never hide the work standing on it.
  */
-export const isStubContext = (context: TendBoardContext): boolean =>
+export const isStubContext = (context: TendBoardStation): boolean =>
   isUnreachable(context) && liveSessionsOf(context) === 0
 
 export type ColumnWidth = "stub" | "wide" | "standard"
 
 /** The width this context earns, by the signals above. */
-export const columnWidthOf = (context: TendBoardContext): ColumnWidth =>
+export const columnWidthOf = (context: TendBoardStation): ColumnWidth =>
   isStubContext(context)
     ? "stub"
     : liveSessionsOf(context) > 0

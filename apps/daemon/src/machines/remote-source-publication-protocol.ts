@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { posix } from "node:path"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
-import type { ContextLoadReceipt } from "../../../../packages/tend/src/index"
+import type { StationLoadReceipt } from "../../../../packages/tend/src/index"
 import { decodeContextSourceManifest, decodeCapturedContextSource, type ContextSourceManifest, type CapturedContextSource } from "../contexts/context-source-snapshot"
 import { decodeContextChange, decodeStampedContextChange, type StampedContextChange } from "../contexts/context-change-log"
 
@@ -33,7 +33,7 @@ export type PublicationRequest = {
   readonly inputDigest: string
   readonly sourceDigest: string
 }
-export type PublicationOutcome = { readonly status: "completed"; readonly receipt: ContextLoadReceipt }
+export type PublicationOutcome = { readonly status: "completed"; readonly receipt: StationLoadReceipt }
   | { readonly status: "rejected"; readonly code: "conflict" | "unsupported" | "invalid-source"; readonly message: string }
 export type PublicationSettlement = { readonly version: 1; readonly key: string; readonly inputDigest: string; readonly outcome: PublicationOutcome }
 export const publicationLimits = { records: 64, decodedBytes: 256 * 1024 * 1024, encodedBytes: 384 * 1024 * 1024, requestBytes: 96 * 1024 * 1024, settlementBytes: 16 * 1024 } as const

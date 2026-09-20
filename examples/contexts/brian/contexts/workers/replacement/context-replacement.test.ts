@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ActionProps, ContextLoadInput, ContextLoadReceipt, Tend } from "tend";
+import type { ActionProps, StationLoadInput, StationLoadReceipt, Tend } from "tend";
 
 import type { Ask } from "../lib/asks";
 import { asksRecord } from "../lib/asks-record";
@@ -50,15 +50,15 @@ test("contextSource copies the owner's source into a draft; replaceContext refus
 	const owner = { "tend.context.ts": entry("one"), "lib/helper.ts": "export const helper = 1\n" };
 	const ownerDigest = DAEMON_DIGEST_OF_OWNER;
 	expect(digestTree(bytesOf(owner))).toBe(ownerDigest);
-	const loads: ContextLoadInput[] = [];
-	const receipt: ContextLoadReceipt = { requestId: "replace-1", contextId: "workers", sourceDigest: "x".repeat(64), destinationName: "workers",
+	const loads: StationLoadInput[] = [];
+	const receipt: StationLoadReceipt = { requestId: "replace-1", contextId: "workers", sourceDigest: "x".repeat(64), destinationName: "workers",
 		activation: { machine: "brian@dev", fingerprint: "fp-2", revision: 9 }, viewStatus: "built" };
 	const tend = {
 		contexts: {
 			source: async (input: { contextId: string; files?: boolean }) => ({ contextId: input.contextId, destinationName: "workers", sourceDigest: ownerDigest,
 				manifest: { version: 1, files: bytesOf(owner).map((file) => ({ path: file.path, byteLength: file.bytes.byteLength, sha256: "0".repeat(64) })) },
 				...(input.files ? { files: encoded(owner) } : {}) }),
-			load: async (input: ContextLoadInput) => { loads.push(input); return { ...receipt, requestId: input.requestId }; },
+			load: async (input: StationLoadInput) => { loads.push(input); return { ...receipt, requestId: input.requestId }; },
 		},
 	} as unknown as Tend<unknown, unknown>;
 	let askNumber = 0;
