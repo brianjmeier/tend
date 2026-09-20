@@ -15,6 +15,7 @@ export type WorkflowProfile = Readonly<{
 		machine(withAgent?: boolean): ProfileMachine;
 		typescript: { executable: string; args: readonly string[] };
 	};
+	identity: { login: string };
 	models: {
 		resolve(requested?: string): string | undefined;
 		naming(runner?: ManagedCommandRunner): ConversationNamer;
@@ -41,6 +42,7 @@ export const createWorkflowProfile = (): WorkflowProfile => ({
 			ssh({ host: "dev-example", terminal: zellij(), ...(withAgent ? { agent: devboxPi() } : {}) }),
 		typescript: { executable: "typescript-language-server", args: ["--stdio"] },
 	},
+	identity: { login: "brianjmeier" },
 	models: {
 		resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 		naming: (runner) => {

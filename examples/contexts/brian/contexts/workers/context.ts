@@ -92,7 +92,7 @@ export const createWorkersContext = (
 	const id = profile.state.contextId("workers");
 	const machine = profile.execution.machine();
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile);
-	const prsSettings = prsSettingsOf();
+	const prsSettings = prsSettingsOf(process.env, profile.identity.login);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.contextId("prs") });
 	const login = prsSettings.me;
 	/* This context's inbox (lib/requests): what other contexts ask of it. */

@@ -11,11 +11,11 @@ export type Settings = { me: string; reviewBot: string; owner: string; repo: str
 
 const prsStatePath = (environment: Readonly<Record<string, string | undefined>> = process.env) => join(defaultRosterRoot(environment, "prs"), "prs.json");
 
-export const settingsOf = (environment: Readonly<Record<string, string | undefined>> = process.env): Settings => {
+export const settingsOf = (environment: Readonly<Record<string, string | undefined>> = process.env, login = "brianjmeier"): Settings => {
 	const repository = environment.PRS_REPOSITORY ?? defaultRepository;
 	const [owner = "", repo = ""] = repository.split("/");
 	return {
-		me: environment.PRS_DEV_LOGIN ?? "brianjmeier",
+		me: environment.PRS_DEV_LOGIN ?? login,
 		reviewBot: environment.PRS_REVIEW_BOT ?? "coderabbitai",
 		owner,
 		repo,

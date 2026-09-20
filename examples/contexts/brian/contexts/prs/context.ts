@@ -25,7 +25,7 @@ import { inboxOf, type PrsDraw } from "./view";
 
 export type { PrsDraw, Row } from "./view";
 
-export const createPrsContext = (profile: WorkflowProfile, settings: Settings = settingsOf()) => {
+export const createPrsContext = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.identity.login)) => {
 	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs" });
 	const contextId = profile.state.contextId("prs");
 	const babysitting = babysittingOf(settings, { me: contextId, prs: contextId });
