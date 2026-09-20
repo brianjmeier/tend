@@ -1,5 +1,5 @@
 import type { ManagedCommandRunner } from "./lib/managed-command";
-import { PORT_MAX, PORT_MIN, type TunnelRequestVerb } from "./lib/tunnel-requests";
+import { isTunnelPort, PORT_MAX, PORT_MIN, type TunnelRequestVerb } from "./lib/tunnel-requests";
 
 export type TunnelRequest = { readonly verb: TunnelRequestVerb; readonly port: number };
 
@@ -13,7 +13,7 @@ const MAILBOX_TIMEOUT_MS = 12_000;
 /** The port a run of digits names, if it lies in the forwardable range. */
 export const tunnelPortOf = (digits: string): number | undefined => {
 	const port = /^\d+$/.test(digits) ? Number(digits) : Number.NaN;
-	return port >= PORT_MIN && port <= PORT_MAX ? port : undefined;
+	return isTunnelPort(port) ? port : undefined;
 };
 
 const isMailboxRequest = (line: string): boolean => line.length > 0 && !line.startsWith("#");

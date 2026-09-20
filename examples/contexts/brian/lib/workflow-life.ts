@@ -102,8 +102,6 @@ export const handoffLineOf = (record: WorkflowRecord, node: WorkflowNode, handof
 
 export const titleOf = (record: WorkflowRecord, id: string): string => record.nodes.find((node) => node.id === id)?.title ?? id
 
-export const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`
-
 /** The edges that land something in a node's prompt, with the artefact each carries. */
 const arrivalsInto = (record: WorkflowRecord, node: WorkflowNode): readonly { readonly edge: WorkflowEdge; readonly from: WorkflowNode }[] =>
 	record.edges.flatMap((edge) => {

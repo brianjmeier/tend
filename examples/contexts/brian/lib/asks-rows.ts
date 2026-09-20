@@ -4,17 +4,17 @@
 import type { ConversationAsk } from "tend/kit";
 
 import { isOpen, isTo, openAskFrom, shapeOf, wordsOf, type Ask } from "./asks";
-import { clip } from "./text";
+import { clip, goalTitle } from "./text";
 
 /** A session row while an ask of its stands: the state word, whether it is Brian's to answer, the question as the hand line, and the shape the row answers in. */
-export type RowAsk = { id: string; word: string; needsYou: boolean; hand: string; ask: ConversationAsk };
+export type RowAsk = { id: string; headline: string; needsYou: boolean; hand: string; ask: ConversationAsk };
 
 export const rowAskOf = (asks: readonly Ask[], sessionId: string | null): RowAsk | null => {
 	if (sessionId === null) return null;
 	const standing = openAskFrom(asks, sessionId);
 	if (standing === null) return null;
 	const words = wordsOf(standing);
-	return { id: standing.id, word: words.text, needsYou: words.needsYou, hand: standing.question, ask: shapeOf(standing) };
+	return { id: standing.id, headline: words.text, needsYou: words.needsYou, hand: standing.question, ask: shapeOf(standing) };
 };
 
 /** The row as the daemon's inbox takes it (`ContextInboxItem`), spelled here so a view bundle never imports the SDK. */
@@ -31,7 +31,7 @@ export type AskInboxRow = {
 
 const WHAT_CLIP = 120;
 
-const clipWhat = (text: string): string => clip(text.split("\n", 1)[0]!.trim(), WHAT_CLIP);
+const clipWhat = (text: string): string => clip(goalTitle(text).trim(), WHAT_CLIP);
 
 /** The open asks to Brian from sessions on this board, as `needs` rows the Inbox keeps until they are answered — each with the row's Reply and the asking session as its target. */
 export const inboxRowsOf = (asks: readonly Ask[], sessions: readonly { id: string; displayName: string }[]): AskInboxRow[] => {

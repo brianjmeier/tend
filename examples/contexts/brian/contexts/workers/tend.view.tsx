@@ -28,6 +28,7 @@ import type { WorkerCard, WorkerRegion } from "./controller";
 import { NewWorker, StartingRow } from "./intake";
 import { AskAnswer } from "./lib/ask-answer";
 import { messageOf } from "./lib/errors";
+import { useSessionRename } from "./lib/session-rename";
 import { clip } from "./lib/text";
 import { FOLDER_SORTS, SORT_LABEL, type FolderSort } from "./lib/worker-folders";
 import { planKey, workflowKey } from "./lib/workflow-panel";
@@ -139,7 +140,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	const [groupMenu, setGroupMenu] = useState(false);
 	const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
 	const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-	const [renaming, setRenaming] = useState<{ readonly id: string; readonly value: string } | null>(null);
+	const rename = useSessionRename(sessions);
 	const screen = useMemo(() => workersScreen(draw, sessions), [draw, sessions]);
 	/* The page's clock, to the minute: the ages print minutes at finest and
 	   the idle rule reads days, so a render inside the same minute keeps the
@@ -237,7 +238,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	const drawnUnder = (top: WorkerRow): WorkerRow[] => {
 		const out: WorkerRow[] = [];
 		const walk = (row: WorkerRow) => {
-			if (row.sessionId !== null && renaming?.id !== row.sessionId) out.push(row);
+			if (row.sessionId !== null && rename.renamingId !== row.sessionId) out.push(row);
 			if (!closed.has(row.slot)) row.children.forEach(walk);
 		};
 		walk(top);
@@ -323,14 +324,6 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		setStarting((held) => (held.some((goal) => goals.has(goal)) ? held.filter((goal) => !goals.has(goal)) : held));
 	}, [goals]);
 
-	const commitRename = () => {
-		if (renaming === null) return;
-		const session = byId.get(renaming.id);
-		const name = renaming.value.trim();
-		setRenaming(null);
-		if (session === undefined || affordances === undefined || name.length === 0) return;
-		void affordances.rename(session, name).catch(() => {});
-	};
 	/* A row whose OWN conversation asks answers on line two (R10): the ask
 	   in ink where the hand stood, the answer at its right end in the ask's
 	   shape, through the context's `answer`; a refusal joins the page's
@@ -373,6 +366,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		const place = placeOfRow(row);
 		const openPlace = place === null ? undefined : (how: SessionOpening) => stage.open(place, how);
 		const openDesk = id === null ? openPlace : (how: SessionOpening) => stage.open(sessionKey(id), how);
+		const editing = id === null ? undefined : rename.editingOf(id);
 		return {
 			...(zone === undefined || !foldered
 				? {}
@@ -400,23 +394,14 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 						open: !closed.has(row.slot),
 						onToggle: () => setClosed((held) => toggled(held, row.slot)),
 					}),
-			...(renaming !== null && renaming.id === id
-				? {
-						editing: {
-							value: renaming.value,
-							onInput: (value: string) => setRenaming({ id: renaming.id, value }),
-							onCommit: commitRename,
-							onCancel: () => setRenaming(null),
-						},
-					}
-				: {}),
+			...(editing === undefined ? {} : { editing }),
 			/* One destination, three placements (DK-05): `openDesk` above is
 			   the whole of it — the row here, ▣ beside, ⌘-click as a tab, and
 			   the ⋯ menu's own splits, which land on the same desk (DK-09). */
 			...(openDesk === undefined ? {} : { onOpen: () => openDesk("replace") }),
 			...pressesOf(row, id, openDesk),
 			actionLayout: "visible",
-			onRename: id === null ? undefined : () => setRenaming({ id, value: row.name }),
+			onRename: id === null ? undefined : () => rename.begin(id, row.name),
 			onOpenBeside: openDesk === undefined ? undefined : () => openDesk("beside"),
 			onMore: id === null ? undefined : (event: MouseEvent<HTMLButtonElement>) => {
 				stage.sessionMenu?.(id, { x: event.clientX, y: event.clientY });
@@ -645,7 +630,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 											onToggle={() => setFolded((held) => toggled(held, key))}
 											className="min-w-0 flex-1"
 											{...(zone === undefined ? {} : { ...carry.zoneProps(zone), dropping: carry.target?.zone === zone })}
-											{...(own && renaming === null && renamingFolder !== null && renamingFolder.id === plate.id
+											{...(own && rename.renamingId === null && renamingFolder !== null && renamingFolder.id === plate.id
 												? {
 														editing: {
 															value: renamingFolder.value,

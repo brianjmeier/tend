@@ -56,8 +56,6 @@ export const replacementsRecord = (options: { path?: string; now?: () => string 
 		return loaded.value;
 	};
 	return {
-		path,
-		now,
 		find: async (askId: string): Promise<StagedReplacement | null> => (await read()).replacements.find((candidate) => candidate.askId === askId) ?? null,
 		stage: async (staged: Omit<StagedReplacement, "stagedAt" | "landed">): Promise<StagedReplacement> => {
 			const record = await read();

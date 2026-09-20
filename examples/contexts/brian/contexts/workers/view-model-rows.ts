@@ -9,6 +9,7 @@ import {
 } from "./lib/worker-folders";
 import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
+import { groupBy } from "./lib/group-by";
 import { DAYS_FROM_HOURS, clip } from "./lib/text";
 import { ROW_WORD, sessionLife, type RowLife } from "./lib/worker-life";
 import type { Ask } from "./lib/asks";
@@ -238,7 +239,7 @@ export const dotOf = (row: Pick<WorkerRow, "life" | "work">): RowLife =>
 const withRecordAsk = (row: WorkerRow, standing: RowAsk | null): WorkerRow => {
 	if (standing === null) return row;
 	const work: RowWork = standing.needsYou ? "needs" : row.work;
-	return { ...row, work, word: standing.word, own: { work, word: standing.word }, hand: standing.hand, ask: standing.ask };
+	return { ...row, work, word: standing.headline, own: { work, word: standing.headline }, hand: standing.hand, ask: standing.ask };
 };
 
 /** The row's ask (R10): the glance's shape, when its question stands
@@ -542,12 +543,12 @@ export const topRowsOf = (
  *  are not drawn. */
 export const platesOf = (
 	rows: readonly WorkerRow[],
-	groupBy: GroupBy,
+	grouping: GroupBy,
 	folders: FolderRecord = NO_FOLDERS,
 ): WorkerPlate[] => {
-	if (groupBy === "none") return [{ label: null, work: null, rows: [...rows] }];
-	if (groupBy === "folder") return folderPlatesOf(rows, folders);
-	if (groupBy === "state") {
+	if (grouping === "none") return [{ label: null, work: null, rows: [...rows] }];
+	if (grouping === "folder") return folderPlatesOf(rows, folders);
+	if (grouping === "state") {
 		return WORK_ORDER.flatMap((work) => {
 			const plateRows = rows.filter((row) => row.work === work);
 			return plateRows.length === 0 ? [] : [{ label: WORK_LABEL[work], work, rows: plateRows }];
@@ -555,19 +556,15 @@ export const platesOf = (
 	}
 	/* By branch folds on the whole branch, never the chip's tail (WK-04). */
 	const keyOf = (row: WorkerRow): string | null =>
-		groupBy === "branch" ? row.branch : row.machine;
-	const plates = new Map<string, WorkerRow[]>();
-	const unknown: WorkerRow[] = [];
-	for (const row of rows) {
-		const key = keyOf(row);
-		if (key === null) unknown.push(row);
-		else plates.set(key, [...(plates.get(key) ?? []), row]);
-	}
+		grouping === "branch" ? row.branch : row.machine;
+	const isKnown = (row: WorkerRow) => keyOf(row) !== null;
+	const plates = groupBy(rows.filter(isKnown), (row) => keyOf(row)!);
+	const unknown = rows.filter((row) => !isKnown(row));
 	return [
 		...[...plates].map(([label, plateRows]) => ({ label, work: null, rows: plateRows })),
 		...(unknown.length === 0
 			? []
-			: [{ label: groupBy === "branch" ? "No branch" : "No machine", work: null, rows: unknown }]),
+			: [{ label: grouping === "branch" ? "No branch" : "No machine", work: null, rows: unknown }]),
 	];
 };
 

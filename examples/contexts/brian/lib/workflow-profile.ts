@@ -4,19 +4,15 @@ import { zellij } from "tend/terminals";
 import { createPiNamer, type ConversationNamer } from "./conversation-naming";
 import { devboxPi } from "./devbox-agent";
 import type { ManagedCommandRunner } from "./managed-command";
-import { workProfileAccess, type ProfileAccess } from "./profile-access";
-import { githubNameOf, MANAGED_REPOSITORIES, type ManagedRepository } from "./managed-workspaces";
+import { MANAGED_REPOSITORIES, type ManagedRepository } from "./managed-workspaces";
 import { validModelRoute } from "./model-route";
 import { validNamespace } from "./private-state";
 
 export type ProfileMachine = MachineDeclaration;
 
 export type WorkflowProfile = Readonly<{
-	id: "work";
-	label: "Work";
 	execution: {
 		machine(withAgent?: boolean): ProfileMachine;
-		access: ProfileAccess;
 		typescript: { executable: string; args: readonly string[] };
 	};
 	models: {
@@ -26,7 +22,6 @@ export type WorkflowProfile = Readonly<{
 	repositories: {
 		default: ManagedRepository;
 		allowed: readonly ManagedRepository[];
-		pr: { name: string; workspace: ManagedRepository };
 	};
 	state: {
 		contextId(name: "workers" | "prs" | "shells" | "backlog" | "retrospective"): string;
@@ -41,12 +36,9 @@ const profileNamespace = (name: string): string => {
 
 /** The one installed workflow dependency bundle. */
 export const createWorkflowProfile = (): WorkflowProfile => ({
-	id: "work",
-	label: "Work",
 	execution: {
 		machine: (withAgent = true) =>
 			ssh({ host: "dev-example", terminal: zellij(), ...(withAgent ? { agent: devboxPi() } : {}) }),
-		access: workProfileAccess,
 		typescript: { executable: "typescript-language-server", args: ["--stdio"] },
 	},
 	models: {
@@ -59,7 +51,6 @@ export const createWorkflowProfile = (): WorkflowProfile => ({
 	repositories: {
 		default: "monorepo",
 		allowed: MANAGED_REPOSITORIES,
-		pr: { name: githubNameOf("monorepo"), workspace: "monorepo" },
 	},
 	state: { contextId: (name) => name, namespace: profileNamespace },
 });

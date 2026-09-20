@@ -14,7 +14,7 @@ import { REPOSITORIES, type ManagedRepositories, type ManagedRepository } from "
 import { ensurePrivateDirectory, stateRoot, UUID_SLOT, validNamespace, validSlot } from "./private-state";
 import { cloneInto, loadExisting, publishCheckout, withTemporary, type ManagedRoot, type PreparedWorkspace } from "./workspace-checkout";
 import { assertCheckout, inside, readOwnedMetadata, SLOT_ERROR, standingAt, type SlotIdentity } from "./workspace-metadata";
-import { claimSpare, trimSpares, warmSettled, warmSpare } from "./workspace-spares";
+import { claimSpare, trimSpares, warmSpare } from "./workspace-spares";
 
 export {
 	githubNameOf,
@@ -69,12 +69,6 @@ export interface ManagedWorkspaces {
 	 * is gone and an activation can find a rostered clone left behind.
 	 */
 	list(): Promise<string[]>;
-	/**
-	 * Await the background spare-cloning this root has in flight. Callers never
-	 * need it — a spare that is not ready is simply not claimed — it is the
-	 * seam tests and an orderly shutdown use to let the warm finish.
-	 */
-	settled?(): Promise<void>;
 	/** Reclaim excess speculative clones without creating any checkout. */
 	pruneSpares?(keep: 0 | 1): Promise<void>;
 }
@@ -211,7 +205,6 @@ export const createManagedWorkspaces = ({
 	return {
 		prepare,
 		inspectCleanup,
-		settled: () => warmSettled(configured),
 		pruneSpares: async (keep) => {
 			await trimSpares(await ownedRoot(), keep);
 		},

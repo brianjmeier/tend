@@ -15,7 +15,7 @@ import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { babysittingOf, registerBabysitter } from "./lib/prs-babysit";
 import { settingsOf } from "./lib/prs-settings";
-import { tendIoOf, workerContext, type Activation, type PrsTend } from "./io";
+import { tendIoOf, type Activation, type PrsTend } from "./io";
 import type { Settings } from "./lanes";
 import { mailboxOf } from "./mailbox";
 import type { Mode } from "./memory";
@@ -115,7 +115,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				await standing.tick();
 				await tend.draw(drawOf(standing));
 				/* Retire takes a worker's clone with its record; this is the backstop for the clones a Stop, a kill, or an older retire kept — there is no fold here for a person to reach them. */
-				await quietly(delegation.discardRetired(tend as PrsTend, workerContext(ctx)));
+				await quietly(delegation.discardRetired(tend as PrsTend, ctx));
 			},
 		},
 		sessionLifecycle: {

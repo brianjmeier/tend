@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { workerBrief } from "./specialist-prompts"
+import { workerBrief } from "./worker-brief"
 import { createWorkerDelegation, type WorkerTend } from "./worker-delegation"
 
 test("automatic naming sends a name-only identity so the session subtitle is preserved", async () => {

@@ -1,4 +1,5 @@
 import type { WorkerSummary } from "./worker-delegation";
+import { goalTitle } from "./text";
 import { slotFromDisplayName } from "./worker-identity";
 
 /**
@@ -28,7 +29,7 @@ type Sessions = ReadonlyMap<string, { displayName: string }>;
 const WHAT_CLIP = 120;
 
 const clipWhat = (text: string): string => {
-	const line = text.split("\n", 1)[0]!.trim();
+	const line = goalTitle(text).trim();
 	return line.length <= WHAT_CLIP ? line : `${line.slice(0, WHAT_CLIP - 1)}…`;
 };
 

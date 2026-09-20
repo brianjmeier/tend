@@ -2,16 +2,11 @@
 
 import { join } from "node:path"
 
-import { REPOSITORIES, type ManagedRepository } from "./lib/managed-workspaces"
+import { managedRepositoryOf, type ManagedRepository } from "./lib/managed-workspaces"
 import { defaultRosterRoot } from "./lib/worker-roster"
 
 /** `me` is the adapter's word for Brian whoever he is on the source (the rules read it, never a login); `branch` is the prefix a builder's branch takes; `workspaceRepo` the managed repository builders clone; `productChannel` the Slack channel a spec worker asks product questions in. */
 export type Settings = { me: string; capacity: number; statePath: string; branch: string; team: string; workspaceRepo: ManagedRepository; productChannel: string }
-
-const managedRepositoryOf = (name: string): ManagedRepository => {
-  if (!Object.hasOwn(REPOSITORIES, name)) throw new Error(`BACKLOG_WORKSPACE_REPO must be one of: ${Object.keys(REPOSITORIES).join(", ")}.`)
-  return name as ManagedRepository
-}
 
 const backlogStatePath = (environment: Readonly<Record<string, string | undefined>> = process.env) => join(defaultRosterRoot(environment, "backlog"), "backlog.json")
 
@@ -21,6 +16,6 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
   statePath: backlogStatePath(environment),
   branch: environment.BACKLOG_BRANCH_PREFIX ?? "brian",
   team: environment.BACKLOG_TEAM ?? "THE",
-  workspaceRepo: managedRepositoryOf(environment.BACKLOG_WORKSPACE_REPO ?? "monorepo"),
+  workspaceRepo: managedRepositoryOf(environment.BACKLOG_WORKSPACE_REPO ?? "monorepo", "BACKLOG_WORKSPACE_REPO"),
   productChannel: environment.BACKLOG_PRODUCT_CHANNEL ?? "product",
 })

@@ -1,4 +1,5 @@
 import { exactKeys, isRecord, isStringArray, isTimestamp, opt } from "./decode";
+import { listShapeOf } from "./private-list";
 import { createPrivateList } from "./worker-roster";
 import type { MonitorPrevious, MonitorRun, MonitorStatus } from "./monitor-runtime";
 
@@ -174,13 +175,7 @@ const exactMonitor = (value: unknown): MonitorRecord => {
 	return monitor;
 };
 
-const exactMonitors = (value: unknown): MonitorRecord[] => {
-	const record = exactly(value, ["version", "monitors"]);
-	if (record.version !== 1 || !Array.isArray(record.monitors)) return shape();
-	const monitors = record.monitors.map(exactMonitor);
-	if (new Set(monitors.map((monitor) => monitor.id)).size !== monitors.length) return shape();
-	return monitors;
-};
+const exactMonitors = listShapeOf("monitors", exactMonitor, (monitor) => monitor.id, SHAPE_ERROR);
 
 /** The store over `<root>/monitors.json`, `root` the roster's own. */
 export const createMonitorStore = ({ root }: { root: string }): MonitorStore => {

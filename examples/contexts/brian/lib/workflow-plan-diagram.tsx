@@ -14,7 +14,8 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type Re
 import { Chip, cx, Icon, IconButton, Press, StateDot, useScreen, type RegionStage } from "tend/kit"
 
 import { arrowHead, BOX, FLYOUT_W, forkPath, PHONE, planLayout, softPath, stackLayout, type PlacedNode, type PlanLayout, type PlanRoute, type Port, type StackedNode, type StackLayout } from "./workflow-diagram"
-import { arrivalText, mailsInto, modelShort, nodeLife, plural, titleOf, unitLife, workflowKey, type Names, type UnitLife } from "./workflow-life"
+import { countWord } from "./text"
+import { arrivalText, mailsInto, modelShort, nodeLife, titleOf, unitLife, workflowKey, type Names, type UnitLife } from "./workflow-life"
 import { handoffHeader, workflowName } from "./workflow-plan"
 import type { ArtefactKind, WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record"
 
@@ -210,7 +211,7 @@ function FrameLabel({ record, unit, left }: { readonly record: WorkflowRecord; r
 			<span className="text-faint">·</span>
 			<span className="font-semibold text-ink">{workflowName(record)}</span>
 			<span className="text-faint">·</span>
-			<span className="font-mono text-[10.5px]">{plural(record.nodes.length, "node")} · {plural(record.edges.length, "edge")}</span>
+			<span className="font-mono text-[10.5px]">{countWord(record.nodes.length, "node")} · {countWord(record.edges.length, "edge")}</span>
 		</span>
 	)
 }

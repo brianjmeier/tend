@@ -5,7 +5,7 @@ import { admissionOf, legacyWorkerAdmissionPolicy, type WorkerAdmissionPolicy } 
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
-import { workerBrief } from "./specialist-prompts";
+import { workerBrief } from "./worker-brief";
 import { createSupervisorMail, type MailFailure } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
 import { createWorkerLifecycle } from "./worker-lifecycle";
@@ -37,7 +37,7 @@ import type { Seen, WorkerContext, WorkerTend } from "./worker-tend";
 export type { MailAuthor, Seen, WorkerCard, WorkerContext, WorkerSession, WorkerTend } from "./worker-tend";
 export type { MailSummary } from "./worker-mailbox";
 export type { DelegateWorkerInput, WorkerAdmissionPolicy, WorkspaceChoice } from "./delegation-admission";
-export { goalTitle } from "./delegation-admission";
+export { goalTitle } from "./text";
 export type {
 	WorkerGroup,
 	WorkerGroupHead,

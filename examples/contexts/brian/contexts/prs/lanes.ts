@@ -6,6 +6,7 @@ import type { Head } from "./facts"
 import { quietly } from "./lib/errors"
 import type { Settings } from "./lib/prs-settings"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
+import { failedWhyOf } from "./lib/lanes/memory"
 import type { Filed } from "./lib/lanes/store"
 import type { LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import { doesOweFix, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isDraft, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isReviewWanted } from "./rules"
@@ -28,7 +29,7 @@ export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName>
 /** The ref a worker wears from spawn: the PR it is on, so its report can find the PR even when no memory holds the session. */
 const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url })
 
-export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh(), launch: { model?: string; thinkingLevel?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, brief, pr.gh.head, pr.gh.headRef, handoff, [refOf(pr)], launch)
+export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh(), launch: { model?: string; thinkingLevel?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch })
 
 // A review of ours is announced before it starts — the claim other agents read — unless our own claim already stands at this head. The posted review closes it with the marker in its own body, never a second comment; a start that fails withdraws it by comment, best-effort, since a claim decays in a day by protocol.
 export const AGENT = "tend"
@@ -64,7 +65,7 @@ export const postReview = async (pr: PullRequest, review: Review, io: Io): Promi
 
 /** The close a review that gives up leaves on the PR: the claim is withdrawn with the count and the last reason — the lock a bricked review would otherwise hold for a day. An error retrying cannot fix says so instead of a count. */
 export const giveUpComment = (pr: PullRequest, outcome: Outcome): string => {
-  const why = pr.memory.failedWhy ?? "quit without reporting"
+  const why = failedWhyOf(pr.memory)
   const said = outcome.kind === "failed" && outcome.error?.retryable === false
     ? `failed: ${why} — retrying cannot fix that, so the claim is withdrawn`
     : `failed ${pr.memory.failedCount} times at this head — last: ${why}; the claim is withdrawn`

@@ -3,6 +3,7 @@
 import { askOnTicket, waitOnTicket } from "./asks"
 import { choicesOf, clauseDrawn, type Filters } from "./filters"
 import { wordsOf, type Ask } from "./lib/asks"
+import { isSameRef } from "./lib/lanes/memory"
 import type { WornRef } from "./memory"
 import type { BacklogDrawLike, DrawnRow } from "./presentation"
 import type { Facets } from "./sources/contract"
@@ -23,9 +24,8 @@ const rowWaitOf = (asks: readonly Ask[], row: Row): string | null => {
   return standing === null ? null : wordsOf(standing).text
 }
 
-const isSameRef = (one: WornRef) => (other: WornRef) => one.kind === other.kind && one.id === other.id
 /** Each ref once: what the ticket keeps first, then what its builder's session wears now. */
-const wornOnce = (refs: readonly WornRef[]): WornRef[] => refs.filter((ref, index) => refs.findIndex(isSameRef(ref)) === index)
+const wornOnce = (refs: readonly WornRef[]): WornRef[] => refs.filter((ref, index) => refs.findIndex((other) => isSameRef(ref, other)) === index)
 
 /** What the draw reads beside the store: the filters file, the refs Workers' roster says a builder wears, the source's facets once read, the open asks, and the clock. */
 export type DrawWorld = {

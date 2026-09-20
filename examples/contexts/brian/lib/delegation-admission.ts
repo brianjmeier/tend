@@ -7,6 +7,7 @@
 import { CONTROLS } from "./decode";
 import { isManagedRepository, MANAGED_REPOSITORIES, type ManagedRepository } from "./managed-workspaces";
 import { validModelRoute } from "./model-route";
+import { goalTitle } from "./text";
 import type { WorkerLaunchLink, WorkerLaunchRef, WorkerOrigin, WorkerRole } from "./worker-roster";
 
 export type WorkspaceChoice =
@@ -75,10 +76,6 @@ export const validGoal = (value: string, noun = "worker goal"): string => {
 	}
 	return normalized;
 };
-
-/** A display name is a name: it wears the goal's first line and nothing of
- *  the brief that may follow it. */
-export const goalTitle = (goal: string): string => goal.split("\n", 1)[0]!;
 
 /** A link names a board and a shape; the session is the caller's when absent. */
 export const validLink = (link: WorkerLaunchLink): WorkerLaunchLink => {

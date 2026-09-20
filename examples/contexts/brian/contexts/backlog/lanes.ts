@@ -45,7 +45,7 @@ export const specLane: Lane = {
   needsWorker: true,
   rules: [isCaughtUp, isListed, ...unclaimed, isNotSpecced, isNotGivenUp, isAllowed],
   // The worker is started wearing the ticket's ref; the context fills in the desk it targets.
-  work: (subject, io, handoff) => startWorker<Subject, Proposal, LaneName, Report>(subject, "spec", io, specBrief(subject, io.settings), stampOf(subject), branchOf(subject, io.settings), handoff, [refOf(subject)]),
+  work: (subject, io, handoff) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings), stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: [refOf(subject)] }),
 }
 
 export const startLane: Lane = {

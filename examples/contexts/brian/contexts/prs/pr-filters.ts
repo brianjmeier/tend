@@ -1,6 +1,7 @@
 import type { ContextSearchSection, ContextSearchVerb, LifeState } from "tend/kit";
 import { matchSearchFields, type SearchField } from "./lib/search-fields";
 import { searchText as prSearchText } from "./lib/search-fields";
+import { countWord } from "./lib/text";
 
 export type PrFilters = { readonly authors: readonly string[]; readonly statuses: readonly string[]; readonly prs?: readonly number[] };
 export const NO_PR_FILTERS: PrFilters = { authors: [], statuses: [] };
@@ -113,7 +114,7 @@ export const prSearchCatalog = (records: readonly PrSearchRecord[], repository?:
 			// The subtitle counts in "PRs", not "pull requests": the palette matches
 			// subtitles too, and "pull requests" must reach the filter row alone.
 			...authors.map((author) => ({
-				id: `author:${author}`, title: `PRs by @${author}`, subtitle: `Filter by author · ${authorCounts.get(author)} ${authorCounts.get(author) === 1 ? "PR" : "PRs"}`,
+				id: `author:${author}`, title: `PRs by @${author}`, subtitle: `Filter by author · ${countWord(authorCounts.get(author)!, "PR")}`,
 				keywords: [author, "author"], target: { desk: prFilterKey({ authors: [author], statuses: [] }) },
 			})),
 			...statuses.map((status) => ({ id: `status:${status}`, title: `${status} PRs`, subtitle: "Filter by status", keywords: [status, "status"], target: { desk: prFilterKey({ authors: [], statuses: [status] }) } })),

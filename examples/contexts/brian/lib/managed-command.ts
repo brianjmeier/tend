@@ -70,11 +70,7 @@ export const runJson = async (
 	return parsed;
 };
 
-type Defaults = {
-	timeoutMs?: number;
-	termGraceMs?: number;
-	maxOutputBytes?: number;
-};
+type Defaults = { timeoutMs?: number };
 
 /** The patience one command gets by default; the budgeted runner escalates
  *  from it on a read that timed out. */
@@ -148,14 +144,6 @@ export const createManagedCommandRunner = (
 			options.timeoutMs ?? defaults.timeoutMs ?? DEFAULT_TIMEOUT_MS,
 			DEFAULT_TIMEOUT_MS,
 		);
-		const termGraceMs = positiveBound(
-			defaults.termGraceMs ?? DEFAULT_TERM_GRACE_MS,
-			DEFAULT_TERM_GRACE_MS,
-		);
-		const maxOutputBytes = positiveBound(
-			defaults.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,
-			DEFAULT_MAX_OUTPUT_BYTES,
-		);
 		return tend.manage(() => {
 			const child = Bun.spawn([...argv], {
 				...(options.cwd === undefined ? {} : { cwd: options.cwd }),
@@ -168,8 +156,8 @@ export const createManagedCommandRunner = (
 			const exited = child.exited;
 			const completed = Promise.all([
 				exited,
-				drain(child.stdout, maxOutputBytes),
-				drain(child.stderr, maxOutputBytes),
+				drain(child.stdout, DEFAULT_MAX_OUTPUT_BYTES),
+				drain(child.stderr, DEFAULT_MAX_OUTPUT_BYTES),
 			]);
 			let completionSettled = false;
 			void completed.then(
@@ -212,7 +200,7 @@ export const createManagedCommandRunner = (
 					clearTimeout(timeout);
 					if (!completionSettled) {
 						signalGroup("SIGTERM");
-						if (!(await waitsFor(completed, termGraceMs))) signalGroup("SIGKILL");
+						if (!(await waitsFor(completed, DEFAULT_TERM_GRACE_MS))) signalGroup("SIGKILL");
 					}
 					await completed.catch(() => {});
 				},

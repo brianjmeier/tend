@@ -2,6 +2,7 @@
 
 import type { ChipTone, ContextPresenter, DotState } from "tend/kit"
 
+import { countWord } from "./lib/text"
 import type { Question, Severity } from "./memory"
 import { latestRun, type DiscussionState, type DrawnEdit, type DrawnRun, type RetrospectiveDraw, type RunState } from "./view"
 
@@ -36,8 +37,7 @@ export const DISCUSSION_DOT: Readonly<Record<DiscussionState, DotState>> = { wor
 
 export const dateWordOf = (at: string): string => at.slice(0, 10)
 
-const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
-const findingsWordOf = (run: DrawnRun): string => count(run.findings.length, "finding", "findings")
+const findingsWordOf = (run: DrawnRun): string => countWord(run.findings.length, "finding")
 
 /** The run's state word as the row and the header print it beside the dot: `Reported · 2 findings`, `Running`, `Gone · session no longer on the daemon`. */
 export const runWordOf = (run: DrawnRun): string => {
@@ -72,7 +72,7 @@ const latestWordOf = (run: DrawnRun): string => (run.state === "reported" ? find
 const subtitleOf = (draw: RetrospectiveDraw): string => {
   const latest = latestRun(draw)
   if (latest === null) return "No run yet"
-  return [count(draw.runs.length, "run", "runs"), `last ${dateWordOf(latest.at)}`, latestWordOf(latest)].join(" · ")
+  return [countWord(draw.runs.length, "run"), `last ${dateWordOf(latest.at)}`, latestWordOf(latest)].join(" · ")
 }
 
 export const presentRetrospective: ContextPresenter<RetrospectiveDraw | null> = ({ draw }) => (draw === null ? {} : { subtitle: subtitleOf(draw) })

@@ -47,8 +47,6 @@ export const openAsksOf = (record: AsksRecord): Ask[] => {
 const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending"
 const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed"
 
-const workerContext = (ctx: ContextProps) => ({ sessions: ctx.sessions.map((session) => ({ id: session.id, displayName: session.displayName, alive: session.alive, ...(session.conversation === undefined ? {} : { conversation: session.conversation }) })) })
-
 export type IoWorld = {
   settings: Settings
   now: () => number
@@ -113,7 +111,7 @@ export const backlogIo = (world: IoWorld): Io => {
     // Our own spec sessions off this context's roster, and the builders off Workers' through the requests.
     roster: async () => {
       const { tend, ctx } = current()
-      const projection = await delegation.reconcile(tend, workerContext(ctx))
+      const projection = await delegation.reconcile(tend, ctx)
       const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]))
       const own = projection.workers.flatMap((worker) => {
         if (worker.sessionId === null || isGone(worker.state)) return []
@@ -128,7 +126,7 @@ export const backlogIo = (world: IoWorld): Io => {
       findOrCreate: async (remembered, { goal, refs = [] }) => {
         const { tend, ctx } = current()
         const delegate = async () => {
-          const worker = await delegation.delegate(tend, workerContext(ctx), {
+          const worker = await delegation.delegate(tend, ctx, {
             role: "background",
             goal,
             origin: { kind: "context", contextId, goal: goal.split("\n")[0] ?? goal },
@@ -150,7 +148,7 @@ export const backlogIo = (world: IoWorld): Io => {
       stop: (session) => current().tend.sessions.archive(session.id),
       retire: async (session) => {
         const { tend, ctx } = current()
-        await delegation.archive(tend, workerContext(ctx), { sessionId: session.id })
+        await delegation.archive(tend, ctx, { sessionId: session.id })
       },
     },
     reports: { take: async (session) => reports.take(session.id) ?? builders.take(session) },

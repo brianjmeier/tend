@@ -184,7 +184,7 @@ export const tendOf = async (world: World) => {
   files.set(statePath, memoriesText)
 
   const io: Io = {
-    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "repo", capacity: world.capacity ?? 30, statePath, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }) },
+    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }) },
     now: () => nowMs,
     file: {
       read: async (path) => files.get(path) ?? null,

@@ -11,7 +11,7 @@
  * the one place it appears in the drawing.
  */
 
-export { arrivalText, findNode, handoffLineOf, handoffsOf, modelLine, modelShort, nodeLife, planKey, planOfKey, recordOf, stayLife, staysOf, unitLife, workflowKey, workflowOfKey } from "./workflow-life"
-export type { NodeHeadline, NodeLife, NodeOnRecord, UnitHeadline, UnitLife } from "./workflow-life"
-export { boxTone, edgeTone, WorkflowPlan } from "./workflow-plan-diagram"
-export { NodePanel, WorkflowDesk } from "./workflow-node-panel"
+export { nodeLife, planKey, planOfKey, recordOf, unitLife, workflowKey, workflowOfKey } from "./workflow-life"
+export type { UnitLife } from "./workflow-life"
+export { WorkflowPlan } from "./workflow-plan-diagram"
+export { WorkflowDesk } from "./workflow-node-panel"

@@ -1,6 +1,6 @@
 import { sessionKey, type ContextNavigationRow, type ContextPresenter, type ContextSearchRow } from "tend/kit";
 import type { WorkersDraw } from "./controller";
-import { clip } from "./lib/text";
+import { clip, countWord } from "./lib/text";
 import { presentWorkers } from "./presentation";
 import { workersScreen } from "./view-model";
 import { ageOf, dotOf, nodeOfSlot, topRowsOf, workflowOfSlot, type WorkerRow } from "./view-model-rows";
@@ -57,7 +57,7 @@ export function presentProfileWorkers(
 	});
 	return {
 		...presentWorkers({ draw, sessions }),
-		subtitle: `Work · Devbox · ${sessions.length} ${sessions.length === 1 ? "worker" : "workers"}`,
+		subtitle: `Work · Devbox · ${countWord(sessions.length, "worker")}`,
 		navigation: {
 			label: "Workers",
 			/* The sidebar's dot is the page's (`dotOf`): a parent amber for a

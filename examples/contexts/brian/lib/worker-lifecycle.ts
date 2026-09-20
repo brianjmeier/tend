@@ -10,7 +10,7 @@ import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./wor
 
 export { cloneInUseOf } from "./clone-in-use";
 export { isRetired } from "./roster-entry";
-export { supervisedDescendants } from "./supervised-descendants";
+export { supervisedDescendants, type Supervised } from "./supervised-descendants";
 export { slotFromDisplayName } from "./worker-roster";
 
 /**
@@ -142,7 +142,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions)) {
 			// The one archive path: each nested call runs core's verb and this
 			// same hook, so every descendant's clone is reclaimed the same way.
-			await tend.sessions.archive(child.sessionId!);
+			await tend.sessions.archive(child.sessionId);
 		}
 
 		if (entry.discardClone === true) await discardOrKeep(tend, ctx.sessions, entries, entry);
@@ -227,7 +227,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	const reconcileCleanup = async (
 		tend: Handle,
 		sessions: readonly LifecycleSession[],
-		entries?: readonly RosterEntry[],
+		entries: readonly RosterEntry[],
 	): Promise<CleanupFailure[]> => {
 		const failures: CleanupFailure[] = [];
 		const attempt = async (slot: string): Promise<void> => {
@@ -239,8 +239,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			}
 		};
 		const visible = new Set(sessions.map((session) => session.id));
-		const known = entries ?? (await roster.entries());
-		const bySlot = new Map(known.map((entry) => [entry.slot, entry]));
+		const bySlot = new Map(entries.map((entry) => [entry.slot, entry]));
 		const isOnBoard = (entry: RosterEntry): boolean => entry.sessionId !== undefined && visible.has(entry.sessionId);
 		const isReclaimable = (entry: RosterEntry): boolean =>
 			hasUnretainedClone(entry) && !isOnBoard(entry) && (entry.archived === true || entry.departed !== true);
@@ -252,7 +251,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 
 		const queuedSlots = new Set(queued.map((intent) => intent.slot));
-		const stale = known.filter(
+		const stale = entries.filter(
 			(entry) =>
 				entry.archived === true &&
 				hasUnretainedClone(entry) &&

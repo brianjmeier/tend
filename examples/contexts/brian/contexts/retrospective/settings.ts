@@ -2,29 +2,18 @@
 
 import { join } from "node:path"
 
-import { REPOSITORIES, type ManagedRepository } from "./lib/managed-workspaces"
+import { githubNameOf, managedRepositoryOf, type ManagedRepository } from "./lib/managed-workspaces"
 import { defaultRosterRoot } from "./lib/worker-roster"
 
 /** `repo` is the repository as GitHub names it (`owner/name`), read off the managed repository's origin; `workspaceRepo` the managed repository the worker clones so `gh` resolves the repo from its checkout. */
 export type Settings = { repo: string; workspaceRepo: ManagedRepository; team: string; productChannel: string; alertChannel: string; statePath: string }
 
-const managedRepositoryOf = (name: string): ManagedRepository => {
-  if (!Object.hasOwn(REPOSITORIES, name)) throw new Error(`RETROSPECTIVE_WORKSPACE_REPO must be one of: ${Object.keys(REPOSITORIES).join(", ")}.`)
-  return name as ManagedRepository
-}
-
-const repoNameOf = (workspaceRepo: ManagedRepository): string => {
-  const match = /^git@github\.com:([^/]+)\/([^/]+)\.git$/.exec(REPOSITORIES[workspaceRepo].origin)
-  if (match === null) throw new Error(`The managed repository origin is not a GitHub SSH origin: ${workspaceRepo}.`)
-  return `${match[1]}/${match[2]}`
-}
-
 const retrospectiveStatePath = (environment: Readonly<Record<string, string | undefined>> = process.env) => join(defaultRosterRoot(environment, "retrospective"), "retrospective.json")
 
 export const settingsOf = (environment: Readonly<Record<string, string | undefined>> = process.env): Settings => {
-  const workspaceRepo = managedRepositoryOf(environment.RETROSPECTIVE_WORKSPACE_REPO ?? environment.BACKLOG_WORKSPACE_REPO ?? "monorepo")
+  const workspaceRepo = managedRepositoryOf(environment.RETROSPECTIVE_WORKSPACE_REPO ?? environment.BACKLOG_WORKSPACE_REPO ?? "monorepo", "RETROSPECTIVE_WORKSPACE_REPO")
   return {
-    repo: environment.RETROSPECTIVE_REPO ?? repoNameOf(workspaceRepo),
+    repo: environment.RETROSPECTIVE_REPO ?? githubNameOf(workspaceRepo),
     workspaceRepo,
     team: environment.RETROSPECTIVE_TEAM ?? environment.BACKLOG_TEAM ?? "THE",
     productChannel: environment.RETROSPECTIVE_PRODUCT_CHANNEL ?? environment.BACKLOG_PRODUCT_CHANNEL ?? "product",

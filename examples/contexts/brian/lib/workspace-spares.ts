@@ -27,7 +27,7 @@ const SPARE_STAND = /^\.spare-[a-z0-9-]+-[a-f0-9]{16}$/;
 /** The background spare clones in flight, at most one per root.
  *  Module state on purpose: instances are created per call, the work is per
  *  disk, and two instances must not clone the same spare twice. Keyed by the
- *  configured root, not the canonical one, so `warmSettled` can name the
+ *  configured root, not the canonical one, so a second instance sees the
  *  same warm without touching the filesystem. */
 const warming = new Map<string, Promise<void>>();
 
@@ -70,11 +70,6 @@ export const warmSpare = (
 				warming.delete(root.configured);
 			}),
 	);
-};
-
-/** The warm this configured root has in flight, once it is over. */
-export const warmSettled = async (configured: string): Promise<void> => {
-	await warming.get(configured);
 };
 
 /** Take the standing spare, if one stands. The rename is the whole claim:

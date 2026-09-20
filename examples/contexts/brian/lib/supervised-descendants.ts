@@ -1,10 +1,11 @@
+import { groupBy } from "./group-by";
 import { isRetired, type RosterEntry } from "./roster-entry";
 import type { LifecycleSession } from "./worker-lifecycle";
 
 const MAX_DEPTH = 32;
 
 /** A background Worker under a supervisor, with the session it stands in. */
-type Supervised = RosterEntry & { supervisor: string; sessionId: string };
+export type Supervised = RosterEntry & { supervisor: string; sessionId: string };
 
 /**
  * The supervised background subtree, deepest-first.
@@ -18,7 +19,7 @@ export const supervisedDescendants = (
 	entries: readonly RosterEntry[],
 	rootSessionId: string,
 	sessions: readonly LifecycleSession[],
-): RosterEntry[] => {
+): Supervised[] => {
 	const visible = new Set(sessions.map((session) => session.id));
 	const isSupervisedHere = (entry: RosterEntry): entry is Supervised =>
 		entry.role === "background" &&
@@ -26,13 +27,8 @@ export const supervisedDescendants = (
 		entry.sessionId !== undefined &&
 		!isRetired(entry) &&
 		visible.has(entry.sessionId);
-	const supervised = new Map<string, Supervised[]>();
-	for (const entry of entries.filter(isSupervisedHere)) {
-		const siblings = supervised.get(entry.supervisor);
-		if (siblings === undefined) supervised.set(entry.supervisor, [entry]);
-		else siblings.push(entry);
-	}
-	const found: Array<{ entry: RosterEntry; depth: number }> = [];
+	const supervised = groupBy(entries.filter(isSupervisedHere), (entry) => entry.supervisor);
+	const found: Array<{ entry: Supervised; depth: number }> = [];
 	const seen = new Set<string>([rootSessionId]);
 	let frontier = [{ sessionId: rootSessionId, depth: 0 }];
 	while (frontier.length > 0 && frontier[0]!.depth < MAX_DEPTH) {

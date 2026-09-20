@@ -64,10 +64,10 @@ exec pi --workflow-profile tend --mode rpc --session "$@"
 ' tend-devbox-pi "$session" "$@"
 `;
 
-export const devboxPi = (options?: { args?: string[] }): AgentProgram => ({
+export const devboxPi = (): AgentProgram => ({
 	id: "devbox-pi",
 	command: ({ sessionFile }: { sessionFile: string }) => ({
 		executable: "/bin/sh",
-		args: ["-c", DEVBOX_PI_AGENT_SCRIPT, "tend-devbox-pi", sessionFile, ...(options?.args ?? [])],
+		args: ["-c", DEVBOX_PI_AGENT_SCRIPT, "tend-devbox-pi", sessionFile],
 	}),
 });

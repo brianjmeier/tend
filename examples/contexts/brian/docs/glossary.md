@@ -17,7 +17,7 @@ renamed; the entry stays so the collision is on the record.
 ### Worker depth — how far down the delegation tree
 
 `WorkerSummary.depth`, `depthOf()`, `depthLimit`
-(`lib/worker-delegation.ts`)
+(`lib/worker-delegation.ts`; `depthOf` lives in its sibling `lib/worker-projection.ts`)
 
 A **small integer counting levels of delegation.** A Worker a context launches
 is depth 0. A Worker that one delegates is depth 1. `depthLimit` is a ceiling on

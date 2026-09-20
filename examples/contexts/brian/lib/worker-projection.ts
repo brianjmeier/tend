@@ -12,6 +12,7 @@ import type { MailSummary } from "./worker-mailbox";
 import type { WorkerSession } from "./worker-tend";
 import type { WorkerResult } from "./worker-diagnostics";
 import { omit } from "./decode";
+import { groupBy } from "./group-by";
 
 /**
  * The lifecycle states the region speaks (§5.4).
@@ -231,17 +232,6 @@ export const grouped = (state: WorkerState): boolean => state !== "departed" && 
 const isSupervised = (worker: WorkerSummary): worker is WorkerSummary & { supervisor: string } =>
 	worker.supervisor !== null;
 
-const groupedBy = <T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> => {
-	const groups = new Map<string, T[]>();
-	for (const item of items) {
-		const key = keyOf(item);
-		const group = groups.get(key);
-		if (group === undefined) groups.set(key, [item]);
-		else group.push(item);
-	}
-	return groups;
-};
-
 /** A Worker's own recency: it last said something, or it was delegated. */
 const recencyOf = (worker: WorkerSummary): string => worker.outcome?.at ?? worker.createdAt ?? "";
 
@@ -258,7 +248,7 @@ const byDelegation = (left: WorkerSummary, right: WorkerSummary): number =>
  * rather than dropped, because this region may not hide a Worker.
  */
 const treeOrder = (members: readonly WorkerSummary[], head: WorkerSummary): WorkerSummary[] => {
-	const children = groupedBy(members.filter(isSupervised), (member) => member.supervisor);
+	const children = groupBy(members.filter(isSupervised), (member) => member.supervisor);
 	for (const siblings of children.values()) siblings.sort(byDelegation);
 	const ordered: WorkerSummary[] = [];
 	const seen = new Set<string>();
@@ -288,7 +278,7 @@ const treeOrder = (members: readonly WorkerSummary[], head: WorkerSummary): Work
  * happened in them; members come in reading order down the tree.
  */
 const groupsOf = (workers: readonly WorkerSummary[]): WorkerGroup[] => {
-	const byRoot = groupedBy(workers.filter((worker) => grouped(worker.state)), (worker) => worker.root);
+	const byRoot = groupBy(workers.filter((worker) => grouped(worker.state)), (worker) => worker.root);
 	const recencyOfRoot = new Map(
 		Array.from(byRoot, ([root, members]) => [
 			root,

@@ -11,7 +11,6 @@ import { findOrCreateSession } from "./lib/find-or-create-session";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation";
 import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./lib/worker-delegation";
-import { managedRepositoryOf } from "./lib/prs-settings";
 import type { Io, Settings } from "./lanes";
 import type { Mailbox } from "./mailbox";
 import { GitHubRateLimited } from "./store";
@@ -23,9 +22,6 @@ export type Activation = { tend: PrsTend; ctx: ContextProps };
 
 const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending";
 const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed";
-
-/** The daemon's sessions as the delegation reads them. */
-export const workerContext = (ctx: ContextProps) => ({ sessions: ctx.sessions.map((session) => ({ id: session.id, displayName: session.displayName, alive: session.alive, ...(session.conversation === undefined ? {} : { conversation: session.conversation }) })) });
 
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox, current: () => Activation): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
@@ -69,7 +65,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		},
 		roster: async () => {
 			const { tend, ctx } = current();
-			const projection = await delegation.reconcile(tend, workerContext(ctx));
+			const projection = await delegation.reconcile(tend, ctx);
 			const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]));
 			return projection.workers.flatMap((worker) => {
 				if (worker.sessionId === null || isGone(worker.state)) return [];
@@ -82,11 +78,11 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			findOrCreate: async (remembered, { goal, branch, refs = [], model, thinkingLevel }) => {
 				const { tend, ctx } = current();
 				const delegate = async () => {
-					const worker = await delegation.delegate(tend, workerContext(ctx), {
+					const worker = await delegation.delegate(tend, ctx, {
 						role: "background",
 						goal,
 						origin: { kind: "context", contextId: "prs", goal: goal.split("\n")[0] ?? goal },
-						workspace: { mode: "isolated", repository: managedRepositoryOf(settings.workspaceRepo), branch },
+						workspace: { mode: "isolated", repository: settings.workspaceRepo, branch },
 						...(refs.length === 0 ? {} : { refs }),
 						...(model === undefined ? {} : { model }),
 						...(thinkingLevel === undefined ? {} : { thinkingLevel }),
@@ -107,7 +103,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			/* A merged PR's worker leaves with its clone: the work is on GitHub, and a clone nobody can reach is only weight. */
 			retire: async (session) => {
 				const { tend, ctx } = current();
-				await delegation.cleanUp(tend, workerContext(ctx), { sessionId: session.id });
+				await delegation.cleanUp(tend, ctx, { sessionId: session.id });
 			},
 		},
 		reports: { take: (session) => mailbox.take(session.id) },

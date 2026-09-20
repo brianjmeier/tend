@@ -20,7 +20,7 @@ import {
 	type MonitorRecord,
 	type MonitorStore,
 } from "./worker-monitors";
-import type { RosterEntry, WorkerRoster } from "./worker-roster";
+import { isRetired, type RosterEntry, type WorkerRoster } from "./worker-roster";
 
 /**
  * The Workers loop's monitor pass (docs/worker-monitors.md): every tick, run
@@ -103,7 +103,7 @@ const failed = (record: MonitorRecord, at: string, durationMs: number, error: un
 };
 
 /** A roster entry still standing: not archived, not departed. */
-export const isLive = (entry: RosterEntry): boolean => entry.archived !== true && entry.departed !== true;
+export const isLive = (entry: RosterEntry): boolean => !isRetired(entry);
 
 export type MonitorAttempt = {
 	timeoutMs: number;

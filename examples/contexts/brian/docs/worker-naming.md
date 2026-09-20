@@ -64,7 +64,7 @@ loop's failure (the region says so) and the roster still stamps what was read,
 so the lane is not asked again until it has genuinely moved on. A model that
 answers nothing usable leaves the spawn-time name standing, stamped the same.
 
-**D5 — thresholds** (`NAMING` in `lib/worker-delegation.ts`): first name at
+**D5 — thresholds** (`NAMING` in `lib/lane-naming.ts`, beside `lib/worker-delegation.ts`): first name at
 revision ≥ 2 (a prompt and an answer); a failed or empty naming attempt retries
 at +40 revisions and +6 items. A successful name is generated once, within the
 first settled turn, and remains a stable locator.

@@ -10,10 +10,9 @@ import {
 	type RegionProps,
 	Row,
 	useNow,
-	useSessionAffordances,
 } from "tend/kit";
 
-import { quietly } from "./lib/errors";
+import { useSessionRename } from "./lib/session-rename";
 
 /**
  * Shells on the Stage 2 kit (h5): every session is a terminal, one row each
@@ -28,27 +27,9 @@ const stateOf = (session: ShellSession) => (session.alive ? ("settled" as const)
 
 export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
 	const now = useNow();
-	const affordances = useSessionAffordances();
-	const [renaming, setRenaming] = useState<{ readonly id: string; readonly value: string } | null>(null);
+	const rename = useSessionRename(sessions);
 	/* The empty state's + opens the same intake (h8, ledger 140). */
 	const [openRequest, setOpenRequest] = useState(0);
-	const commitRename = () => {
-		if (renaming === null) return;
-		const session = sessions.find((candidate) => candidate.id === renaming.id);
-		const name = renaming.value.trim();
-		setRenaming(null);
-		if (session === undefined || affordances === undefined || name.length === 0) return;
-		void quietly(affordances.rename(session, name));
-	};
-	const editingOf = (session: ShellSession) =>
-		renaming === null || renaming.id !== session.id
-			? undefined
-			: {
-					value: renaming.value,
-					onInput: (value: string) => setRenaming({ id: session.id, value }),
-					onCommit: commitRename,
-					onCancel: () => setRenaming(null),
-				};
 	return (
 		<>
 			<RegionIntake
@@ -80,6 +61,7 @@ export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
 					<Plate label="Shells" count={sessions.length} className="sticky top-0 z-[1] bg-surface" />
 					{sessions.map((session) => {
 						const state = stateOf(session);
+						const editing = rename.editingOf(session.id);
 						return (
 							<div
 								key={session.id}
@@ -96,18 +78,9 @@ export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
 									word={state}
 									age={ageOf(session.createdAt ?? null, now)}
 									chips={[session.machine]}
-									{...(renaming?.id === session.id
-										? {
-												editing: {
-													value: renaming.value,
-													onInput: (value: string) => setRenaming({ id: session.id, value }),
-													onCommit: commitRename,
-													onCancel: () => setRenaming(null),
-												},
-											}
-										: {})}
+									{...(editing === undefined ? {} : { editing })}
 									onOpen={() => stage.openSession?.(session.id, "replace")}
-									onRename={() => setRenaming({ id: session.id, value: session.displayName })}
+									onRename={() => rename.begin(session.id, session.displayName)}
 									onOpenBeside={() => stage.openSession?.(session.id, "beside")}
 									onMore={(event: MouseEvent<HTMLButtonElement>) =>
 										stage.sessionMenu?.(session.id, { x: event.clientX, y: event.clientY })

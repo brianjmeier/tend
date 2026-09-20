@@ -67,7 +67,7 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   `afterAct`: `read` — the act quickens the next read, which the tick makes
   before the lanes look, so they see the act now (Backlog — Linear prices
   nothing) — or `wait` for the cadence (prs — GitHub's hour is priced).
-  `startWorker(subject, lane, …)` wakes the lane's own session, else the one
+  `startWorker(subject, lane, io, { brief, stamp, branch, … })` wakes the lane's own session, else the one
   the store's `handoff` hands over, else delegates a new one; its draft and
   lane types are the subject's (`DraftOf`, `LaneOf`), so the lane it is asked
   for is checked against the subject's lanes and no caller spells them. `LaneIo`

@@ -14,7 +14,8 @@ import { readLedger, type LedgerRecord } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation"
-import type { WorkerCard, WorkerTend } from "./lib/worker-delegation"
+import { countWord } from "./lib/text"
+import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import { decodeState, discussing, discussionOf, EMPTY_STATE, encodeState, findingNamed, reportedOf, runOfSession, STATE, unreportedRun, withRun, type Finding, type Run, type State } from "./memory"
 import { reportInput, reportOf, type ReportInput } from "./report"
@@ -32,15 +33,7 @@ export type RetrospectiveSeams = {
 }
 
 const LEDGERS = ["prs", "backlog"] as const
-const WORKING: ReadonlySet<string> = new Set(["running", "compacting", "waiting"])
-
 const runIdOf = (at: number): string => `run-${new Date(at).toISOString()}`
-
-/** The brief's first line: what the worker is for, as its origin names it. */
-const headlineOf = (goal: string): string => goal.split("\n")[0] ?? goal
-
-/** The session's turn is under way, in conversation truth: running, compacting or blocked on a dialog. */
-const isTurnUnderWay = (session: ContextProps["sessions"][number]): boolean => session.alive && (session.conversation === undefined || WORKING.has(session.conversation.status))
 
 /** The url the ledger gave each subject in the window — a subject the source gave none is left out, never made up. */
 const subjectsOf = (records: readonly LedgerRecord[]): Record<string, string> => Object.fromEntries(records.filter((record) => record.subject.url !== NO_URL).map((record) => [record.subject.id, record.subject.url]))
@@ -49,10 +42,10 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
   const contextId = profile.state.contextId("retrospective")
   const { delegation } = createProfileWorkers(profile, { namespace: "retrospective", ...seams.workers })
   const now = seams.now ?? (() => Date.now())
-  const isWorking = (ctx: ContextProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && isTurnUnderWay(session))
+  const isWorking = (ctx: ContextProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
   /** The board as the activation saw it — and the session a press spawned since, which the activation's list cannot know yet. */
   const glancesOf = (ctx: ContextProps, spawned: readonly string[]): SessionGlance[] => [
-    ...ctx.sessions.map((session) => ({ id: session.id, alive: session.alive, isWorking: isTurnUnderWay(session) })),
+    ...ctx.sessions.map((session) => ({ id: session.id, alive: session.alive, isWorking: laneWorking(session) })),
     ...spawned.map((id) => ({ id, alive: true, isWorking: true })),
   ]
   /** Words to a session already standing — the brief again to the run's worker, a message to a discussion: prompted while its turn runs; mailed and revived when it rests or came back from the archive — the same seam prs and the Backlog speak through. */
@@ -86,7 +79,7 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     const worker = await delegation.delegate(tend, ctx, {
       role,
       goal,
-      origin: { kind: "context", contextId, goal: headlineOf(goal) },
+      origin: { kind: "context", contextId, goal: goalTitle(goal) },
       workspace: { mode: "isolated", repository: settings.workspaceRepo },
     })
     await tend.sessions.rename(worker.sessionId, { displayName })
@@ -132,7 +125,7 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     const at = now()
     const started: Run = { id: runIdOf(at), at, session: provided.id, report: null, discarded: [], discussions: {}, subjects: subjectsOf(records) }
     await save({ runs: [started, ...standing.runs] })
-    return { run: started.id, spawned: [provided.id], records: records.length, words: `Retrospective started over ${records.length} ${records.length === 1 ? "record" : "records"}.` }
+    return { run: started.id, spawned: [provided.id], records: records.length, words: `Retrospective started over ${countWord(records.length, "record")}.` }
   }
 
   const discardInput = { run: { type: "string", description: "The run's id, as the page names it." }, edit: { type: "number", description: "The edit's index in the run's report, from 0." } } as const

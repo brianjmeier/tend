@@ -168,7 +168,10 @@ The context (`tend.context.ts` → `context.ts`) is the loop, the arrival,
 the lifecycle hook and the delegation verbs (`delegate`, `done`, `message`,
 `babysit`, `archive`, `cleanUp`, `deleteClone`, `cleanupClones`, the asks,
 the tunnels, the replacement and workflow verbs, the monitors), over these
-siblings:
+siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
+`worker-tend.ts`, `delegation-admission.ts`, `worker-projection.ts`,
+`worker-mailbox.ts`, `supervisor-mail.ts`, `lane-naming.ts`, `model-catalog.ts`,
+`worker-launch.ts`, `worker-recovery.ts` and `worker-retirement.ts`):
 
 - `action-inputs.ts` — what each verb takes: every input schema, and
   `workspaceChoice`.
@@ -280,7 +283,10 @@ from that row, so it never prints the session id). The root is the roster's — 
 Worker's managed clone, or the shared checkout it joined, named
 `worker:<slot>` — so nothing is configured twice. A Worker still provisioning
 has no Files yet; a foreign one (dragged in from elsewhere) never has, and the
-desk says so.
+desk says so. `worker-desk.tsx` keeps the desk itself; what the file actions
+answer is `desk-answers.ts`, the editor's dispatches `desk-transport.ts`, the
+`[tend file]` block `desk-attachment.ts`, the file tree `desk-file-tree.tsx`,
+⌘P `desk-file-door.tsx` and the desk's standing `desk-standing.ts`.
 
 Five actions serve the desk (`lib/desk-backend.ts`, root-agnostic):
 `filesList`, `filesRead`, `filesSave` and `filesComplete` are user-only and

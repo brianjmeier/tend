@@ -64,7 +64,7 @@ describe("what the record says → what the row reads", () => {
 		expect(wordsOf(toYou)).toEqual({ text: "Asks you", needsYou: true });
 		expect(wordsOf(onTicket)).toEqual({ text: "Asked on THE-1", needsYou: false });
 		expect(wordsOf(inThread)).toEqual({ text: "Asked #product", needsYou: false });
-		expect(rowAskOf(record1.openAsks(), "sess-builder")).toMatchObject({ id: "ask:1", word: "Asks you", needsYou: true, hand: "Split the migration into two PRs?" });
+		expect(rowAskOf(record1.openAsks(), "sess-builder")).toMatchObject({ id: "ask:1", headline: "Asks you", needsYou: true, hand: "Split the migration into two PRs?" });
 		expect(rowAskOf(record1.openAsks(), "sess-nobody")).toBeNull();
 	});
 
@@ -196,7 +196,7 @@ describe("the verbs", () => {
 		expect(asked.words).toContain("End your turn");
 		const standing = w.record.find(asked.id)!;
 		expect(standing).toMatchObject({ from: { kind: "session", id: "sess-builder" }, about: { kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }, to: { kind: "you" }, kind: "confirm", answer: null });
-		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ word: "Asks you", ask: { requestId: asked.id, kind: "select", options: ["Yes", "No"] } });
+		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asks you", ask: { requestId: asked.id, kind: "select", options: ["Yes", "No"] } });
 		await w.answer({ sessionId: "sess-builder", requestId: asked.id, value: "Yes" });
 		expect(w.mail.sent).toEqual([{ id: "sess-builder", body: `Brian answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }]);
 		expect(w.record.find(asked.id)?.answer).toMatchObject({ by: { kind: "you" }, confirmed: true, deliveredAt: expect.any(String), deliveryError: null });
@@ -248,7 +248,7 @@ describe("the verbs", () => {
 		const w = world();
 		const asked = await w.askAs(builder, { to: { kind: "slack", channel: "#product", thread: "1726400000.000100" }, question: "Which export format do you want?" });
 		expect(asked.words).toContain("monitor");
-		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ word: "Asked #product", needsYou: false });
+		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asked #product", needsYou: false });
 		await expect(w.askAs(builder, { to: { kind: "slack", channel: "#product" }, question: "?" })).rejects.toThrow("Name the thread");
 		await expect(w.askAs(builder, { to: { kind: "you" }, question: "?", kind: "select", options: ["Only one"] })).rejects.toThrow("at least two options");
 		await expect(w.askAs(builder, { to: { kind: "you" }, question: "   " })).rejects.toThrow("between 1 and");

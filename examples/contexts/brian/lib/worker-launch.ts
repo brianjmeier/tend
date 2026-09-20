@@ -10,9 +10,9 @@ import { messageOf, quietly } from "./errors";
 import { boundedDisplayName } from "./display-name";
 import { deterministicSlot, managedDefaultBranch, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
 import { parseModelRoute } from "./model-route";
+import { goalTitle } from "./text";
 import {
 	boundedText,
-	goalTitle,
 	validGoal,
 	validLink,
 	validOrigin,

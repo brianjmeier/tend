@@ -77,7 +77,10 @@ export const sessionToWake = <S extends Remembered<D, L>, D, L extends string>(s
 export type DraftOf<S> = S extends Remembered<infer D, string> ? D : never
 export type LaneOf<S> = S extends Remembered<unknown, infer L> ? L : never
 
-export const startWorker = async <S extends Remembered<D, L>, D = DraftOf<S>, L extends string = LaneOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, brief: string, stamp: Stamp, branch: string, handoff: Handoff<S, L> = fresh(), refs: Ref[] = [], launch: { model?: string; thinkingLevel?: string } = {}): Promise<Outcome<D, L>> => {
+/** What a start takes beside the subject, the lane and the Io: the brief the worker is told, the stamp the outcome is filed under, the branch it works on; a handoff from another lane's session (fresh by default), the refs its session wears and the route it launches with when the lane names one. */
+export type Start<S, L extends string> = { brief: string; stamp: Stamp; branch: string; handoff?: Handoff<S, L>; refs?: Ref[]; launch?: { model?: string; thinkingLevel?: string } }
+
+export const startWorker = async <S extends Remembered<D, L>, D = DraftOf<S>, L extends string = LaneOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, { brief, stamp, branch, handoff = fresh(), refs = [], launch = {} }: Start<S, NoInfer<L>>): Promise<Outcome<D, L>> => {
   const wake = sessionToWake(subject, lane, handoff)
   const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: brief, branch, refs, ...launch })
   if (!isNew) await io.workers.send(session, brief)

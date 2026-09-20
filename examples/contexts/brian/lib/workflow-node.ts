@@ -99,7 +99,8 @@ export const LEFT = "left";
 export const HANDED = "handed";
 
 /** The tree's `lib/workflow-node.ts`. */
-const WORKFLOW_NODE_KIT_SOURCE = `import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+const WORKFLOW_NODE_KIT_SOURCE = `import { randomUUID } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { defineContext, type ActionProps, type ActionSection, type MachineDeclaration, type Tend } from "tend";
 
@@ -195,7 +196,7 @@ const mail = (node: NodeFile, kind: "traversed" | "left" | "handed", input: unkn
 	mkdirSync(node.inbox, { recursive: true });
 	const id = node.contextId + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 	const line = { id, kind, from: node.contextId, to: node.home, input, openedAt: new Date().toISOString(), outcome: { state: "pending" } };
-	const temporary = join(node.inbox, id + ".json.tmp-" + process.pid);
+	const temporary = join(node.inbox, id + ".json.tmp-" + randomUUID());
 	writeFileSync(temporary, JSON.stringify(line, null, 2) + "\\n");
 	renameSync(temporary, join(node.inbox, id + ".json"));
 	return id;
@@ -270,7 +271,7 @@ const allStored = (node: NodeFile): Stored[] =>
 
 const saveStored = (node: NodeFile, stored: Stored): Stored => {
 	mkdirSync(join(node.handoffs, stored.id), { recursive: true });
-	const temporary = storedFile(node, stored.id) + ".tmp-" + process.pid;
+	const temporary = storedFile(node, stored.id) + ".tmp-" + randomUUID();
 	writeFileSync(temporary, JSON.stringify(stored, null, "\\t") + "\\n");
 	renameSync(temporary, storedFile(node, stored.id));
 	return stored;

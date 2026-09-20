@@ -37,7 +37,7 @@ describe("a store reading a budgeted GitHub", () => {
     let nowMs = 0
     let reads = 0
     const io: Io = {
-      settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "b", capacity: 1, statePath: "unused" },
+      settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, statePath: "unused" },
       now: () => nowMs,
       file: { read: async () => null, write: async () => {} },
       github: { graphql: async () => { reads += 1; return answers() }, post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
