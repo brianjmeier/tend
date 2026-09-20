@@ -78,7 +78,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   act on GitHub; a `ready` is a fix committed and held — handled at this
   head so nothing restarts — until **Push** tells the worker `Push it.` and
   it files `pushed`; a `reviewed` with `land` is posted as filed, one
-  without waits as a draft for Post. Every landing and hold goes to the
+  without waits as a draft for Post — and from the self-review lane, a
+  `land` at the PR's current head also marks the draft ready for review,
+  while a hold mails the findings back to the authoring worker instead of
+  waiting for Post alone. Every landing and hold goes to the
   ledger (`lib/ledger.ts`, `ledger/prs.jsonl` under the state root) for the
   retrospective to read a week later.
   - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix (a conflict, red
@@ -96,6 +99,19 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     claimed by another agent · not reviewed at this head · not given up at this
     head · pressed or switch on → a claim comment on the PR, then a worker with
     `reviewBrief`.
+  - **self-review** (Self-reviewing): caught up · mine · a draft · handed over
+    (a session stands on it — the babysit adoption is the arming; a draft
+    Brian writes by hand has no worker and waits on Your drafts) · not muted ·
+    nobody on it · no open question · no held review at this head · not
+    self-reviewed at this head (the author's push is the fix lane's stamp and
+    never counts) · not given up → a claim comment, then a reviewer that never
+    saw the author's reasoning (its own session, never a handoff; the route is
+    the `selfReview` setting) with `selfReviewBrief`; a held review's draft at
+    an older head rides back in as `rereviewBrief`. Only its `land: true` at
+    the current head marks the PR ready and lets the ordinary watch begin; a
+    hold mails the author the findings (the row reads `fixing`), the author's
+    pushed head restarts the review there (`self-review` while it runs), and
+    Brian reads each review on the PR's desk like any other.
     An ADR is never reviewed by the switch (`ADR gated`): asked, it stands
     under Needs you for a Review press; unasked, under Later. A pressed
     review of one gives its verdict like any other.
@@ -126,18 +142,27 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   volunteer row waits under Later as `@login's agent is reviewing`; an ask
   of Brian stays under Needs you with the agent named after it. Our own
   standing claim is not repeated; a start the daemon refuses withdraws it by
-  a close comment, best-effort — the claim decays. Brian's press outranks a
-  claim.
+  a close comment, best-effort — the claim decays. And a review that gives
+  up — the fourth failure at the head, or the first one waking the worker
+  cannot fix — closes its own claim on the PR with the count and the last
+  reason, so a bricked review never holds a PR for the day the marker
+  would decay in. Brian's press outranks a claim.
 
   **Re-review asks**: the author's comment mentioning `@me` with `re-review`,
   `rereview`, `another round` or `review again` (the words pr-review-agent
   answers), posted after my last review, asks me like GitHub's re-request
   button does; a review of mine after it answers it. Like the button, it
   does not reopen a head I already reviewed — Review does.
-  A worker that fails or quits without a report is woken once more at that
-  head, on the same session; one that stalls is archived and a fresh worker
-  starts once at that head. A second failure there gives the PR back to
-  Brian (`failed twice at this head`), and his press re-arms one try.
+  A worker that fails, quits without a report, or leaves the board without
+  a word — archived from outside — is a failure at the head it was on, the
+  reason kept with it. A failure waking can fix is retried three times: the
+  quit on its own session, the stall on a fresh worker. An error waking
+  cannot fix — the provider's budget cap or broken credentials, read off
+  the dead worker's transcript (`lib/worker-diagnostics.ts`) — is never
+  retried, and pauses new review claims for an hour rather than lock PR
+  after PR behind a cap. The fourth failure — or the first unretriable one
+  — gives the PR back to Brian (`failed N times at this head · why`), and
+  his press re-arms one try.
   A start asks the daemon for the session, never memory alone
   (`lib/find-or-create-session.ts`): the remembered one when it is still on
   the board, the same one restored when it is in the archive, and a new one
@@ -153,7 +178,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   when due (60 s → 120 s → 240 s while nothing changes; a press quickens),
   settle the workers' reports, count a session that stopped with no report as
   a failure (one that had reported was saying its last words: its stop is a
-  rest, never a failure that wipes its question), reap stalled sessions (20
+  rest, never a failure that wipes its question) — and one the roster no
+  longer lists at all as the same failure: archived from outside is a quit
+  nobody heard — reap stalled sessions (20
   minutes silent or 2 hours old), then run every lane in order within
   capacity.
 - **context.ts** — the only file that knows Tend: builds `Io` from
@@ -175,12 +202,12 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 
 | Situation | Plate | Press | Headline |
 |---|---|---|---|
-| the worker's report could not be read | Needs you | — (the desk offers Fix / Review / Stop) | `report refused · needs \`land\`` — outranks the quit, the wake and the second quit that follow; a report that reads or Brian's press takes it off, a moved head does not |
+| the worker's report could not be read | Needs you | — (the desk offers Fix / Review / Stop) | `report refused · needs \`land\`` — outranks the quit, the wakes and the give-up that follow; a report that reads or Brian's press takes it off, a moved head does not |
 | the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
-| a worker is on it | Working | Stop | `fixing` / `reviewing` |
+| a worker is on it | Working | Stop | `fixing` / `reviewing` / `self-review` |
 | the fixer held its commit | Needs you | Push | `Fix ready · held: touches the deadline migration` |
 | the reviewer held its review | Needs you | Post | `Review ready · Approved · held: first time reviewing this author` / `Review ready · Changes requested · held: it blocks a reviewer` |
-| the worker failed twice at this head | Needs you | Fix / Review | `failed twice at this head` |
+| the worker failed repeatedly at this head | Needs you | Fix / Review | `failed 4 times at this head · quit without reporting` |
 | mine, muted | Muted (collapsed) | Unmute | `muted · yours to finish` |
 | mine, a draft | Your drafts | Ready for review | `draft` |
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |
@@ -254,7 +281,10 @@ moves the session, the tick here binds the watch).
 
 `PRS_DEV_LOGIN`, `PRS_REPOSITORY` (owner/name), `PRS_WORKSPACE_REPO`,
 `PRS_REVIEW_BOT` (default `coderabbitai`), `PRS_CAPACITY` (workers at once,
-default 30). The two switches live in `prs.json`, set from the page's header:
+default 30), `PRS_SELF_REVIEW_MODEL` and `PRS_SELF_REVIEW_THINKING_LEVEL` (the
+self-reviewer's route on a draft handed over for babysitting; unset is the
+profile's own main model and default thinking). The two switches live in
+`prs.json`, set from the page's header:
 two rails, each named by the lane's glyph and its word in the eyebrow voice
 (the Review eye, the Fix bolt — `REVIEW` · `FIX`, no pill, no wash), then
 off · on as one choice (R11).

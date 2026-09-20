@@ -181,11 +181,11 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				if (worker.sessionId === null || isGone(worker.state)) return [];
 				const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt);
 				const checkout = worker.workspace === undefined || worker.workspace.mode === "foreign" ? "" : worker.workspace.cwd;
-				return [{ id: worker.sessionId, running: isWorking(worker.state), checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt }];
+				return [{ id: worker.sessionId, running: isWorking(worker.state), checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt, ...(worker.lastError === undefined ? {} : { error: worker.lastError }) }];
 			});
 		},
 		workers: {
-			findOrCreate: async (remembered, { goal, branch, refs = [] }) => {
+			findOrCreate: async (remembered, { goal, branch, refs = [], model, thinkingLevel }) => {
 				const { tend, ctx } = current();
 				const delegate = async () => {
 					const worker = await delegation.delegate(tend, workerContext(ctx), {
@@ -194,6 +194,8 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 						origin: { kind: "context", contextId: "prs", goal: goal.split("\n")[0] ?? goal },
 						workspace: { mode: "isolated", repository: managedRepositoryOf(settings.workspaceRepo), branch },
 						...(refs.length === 0 ? {} : { refs }),
+						...(model === undefined ? {} : { model }),
+						...(thinkingLevel === undefined ? {} : { thinkingLevel }),
 					});
 					return { id: worker.sessionId };
 				};

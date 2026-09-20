@@ -20,13 +20,13 @@ const world: World = {
     { id: "THE-2", title: "Rename the relay", status: "inProgress", priority: "medium", remembered: { specced: true, sessions: { start: { id: "builder-2" } }, ask: { question: "Keep the old name as an alias?", kind: "confirm" } } },
     { id: "THE-3", title: "Fold the sidebar", status: "prioritized", priority: "medium", remembered: { landing: { by: "start", land: false, why: "touches auth" }, specced: true, sessions: { start: { id: "builder-3", state: "resting" } } } },
     { id: "THE-4", title: "Split the queue", status: "inProgress", priority: "urgent", remembered: { draft: { body: "## Spec\nSplit it." } } },
-    { id: "THE-5", title: "Retire Planner", status: "backlog", remembered: { failedTwice: true } },
+    { id: "THE-5", title: "Retire Planner", status: "backlog", remembered: { gaveUp: true } },
     { id: "THE-6", title: "A ticket nobody read", status: "backlog", priority: "low", project: "Tend" },
     /* The builder opened its PR and is still remembered: the ticket is with its pull request now — In review, the PR its lead, the builder a crew chip. */
     { id: "THE-7", title: "Ship the desk", status: "inReview", priority: "high", remembered: { specced: true, sessions: { start: { id: "builder-7", state: "resting" } }, pr: { id: "#212", url: "https://github.com/acme/repo/pull/212" } } },
     { id: "THE-8", title: "Waits on its builder", status: "inProgress", priority: "low", remembered: { specced: true, sessions: { spec: { id: "spec-8", state: "resting" }, start: { id: "builder-8" } }, wait: "Waiting on builder" } },
     { id: "THE-9", title: "Not this quarter", status: "backlog", remembered: { muted: true } },
-    { id: "THE-10", title: "A start the daemon refused", status: "inProgress", remembered: { specced: true, refusal: "no seat free on dev-brian" } },
+    { id: "THE-10", title: "A start the daemon refused", status: "inProgress", remembered: { specced: true, refusal: "no seat free on dev-example" } },
   ],
 }
 

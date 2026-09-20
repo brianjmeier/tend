@@ -249,7 +249,7 @@ describe("what a row says", () => {
     expect(tend.row("THE-1").sessions.start).toMatchObject({ id: builder })
   })
 
-  test("a row's life: needs where a press waits on Brian or a worker failed twice, working while a lane is on it, broken for a start the daemon refused, resting otherwise", async () => {
+  test("a row's life: needs where a press waits on Brian or a worker gave up, working while a lane is on it, broken for a start the daemon refused, resting otherwise", async () => {
     const tend = await standing([
       { id: "THE-1", status: "inProgress" },
       { id: "THE-2", status: "inProgress" },
@@ -266,11 +266,11 @@ describe("what a row says", () => {
     expect(needsYou(tend.row("THE-1"))).toBe(true)
     await tend.store.actions.spec("THE-2")
     await tend.tick()
-    tend.report("sess-2", { kind: "failed", reason: "no access" })
-    await tend.tick()
-    tend.report("sess-2", { kind: "failed", reason: "still no access" })
-    await tend.tick()
-    expect(tend.row("THE-2")).toMatchObject({ headline: "Failed twice", state: "needs" })
+    for (let failures = 1; failures <= 4; failures += 1) {
+      tend.report("sess-2", { kind: "failed", reason: "no access" })
+      await tend.tick()
+    }
+    expect(tend.row("THE-2")).toMatchObject({ headline: "Failed 4 times", state: "needs" })
     expect(needsYou(tend.row("THE-2"))).toBe(true)
     await tend.store.actions.start("THE-3")
     tend.linearNow([{ id: "THE-1", status: "inProgress" }, { id: "THE-2", status: "inProgress" }, { id: "THE-3", status: "inProgress", blockedBy: ["THE-2"] }, { id: "THE-4", status: "prioritized" }])
@@ -420,20 +420,23 @@ describe("speccing", () => {
     expect(tend.row("THE-1")).toMatchObject({ headline: "Speccing", isSpecced: false })
   })
 
-  test("a spec worker that quits twice at the same text gives the ticket back to Brian; his press re-arms one try", async () => {
+  test("a spec worker that quits is woken up to three times at the same text; the fourth quit gives the ticket back to Brian, and his press re-arms one try", async () => {
     const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
     await tend.tick()
-    tend.report("sess-1", { kind: "failed", reason: "no access" })
-    await tend.tick()
-    expect(tend.row("THE-1")).toMatchObject({ press: "stop", headline: "Speccing" })
+    for (let wakes = 1; wakes <= 3; wakes += 1) {
+      tend.report("sess-1", { kind: "failed", reason: "no access" })
+      await tend.tick()
+      expect(tend.row("THE-1")).toMatchObject({ press: "stop", headline: "Speccing" })
+      expect(spoken(tend)).toHaveLength(wakes)
+    }
     tend.report("sess-1", { kind: "failed", reason: "still no access" })
     await tend.tick()
-    expect(tend.row("THE-1")).toMatchObject({ press: "spec", headline: "Failed twice", headlineTone: "bad" })
+    expect(tend.row("THE-1")).toMatchObject({ press: "spec", headline: "Failed 4 times", headlineTone: "bad" })
     await tend.tick()
-    expect(spoken(tend)).toHaveLength(1)
+    expect(spoken(tend)).toHaveLength(3)
     await tend.store.actions.spec("THE-1")
     await tend.tick()
-    expect(spoken(tend)).toHaveLength(2)
+    expect(spoken(tend)).toHaveLength(4)
   })
 
   test("a clone that fails on a full disk does not count as a failure at this text — the row says why in red, the next tick tries again, and the spec worker starts once the disk is back", async () => {

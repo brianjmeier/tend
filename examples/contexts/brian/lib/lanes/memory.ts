@@ -4,8 +4,11 @@
 export type Stamp = string
 export type Key = string | number
 
-/** A session on the subject. `handle` is the request it was asked through, while the daemon has not yet named its id: the roster answers by handle until then. `reported`: it filed its report and the roster still shows it running — it is saying its last words, and the stop that follows is a rest, not a quit. */
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; handle?: string; reported?: boolean }
+/** Why a worker died, as the roster's diagnostics read it off its transcript: `retryable: false` is an error waking it cannot fix — a budget cap, broken credentials. */
+export type FailureError = { category: string; message: string; retryable: boolean; httpStatus?: number }
+
+/** A session on the subject. `handle` is the request it was asked through, while the daemon has not yet named its id: the roster answers by handle until then. `reported`: it filed its report and the roster still shows it running — it is saying its last words, and the stop that follows is a rest, not a quit. `seenLive`: the roster has listed it at least once — a session it never listed was still being stood up, not lost. `error`: the diagnostics' reading of its death, where it left one. */
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError }
 
 /** What a worker left on the subject that outlives its session — a builder's pull request — in the shape a session wears it. */
 export type Ref = { kind: string; id: string; url?: string }
@@ -47,9 +50,11 @@ export type Memory<D, L extends string = string> = {
   reportedAt: number
   /** The worker's last report, where it could not be read; null once one reads. */
   refusal: Refusal | null
-  /** The stamp a worker last failed or quit at, and the stamp it was already woken once at: a second failure there gives up. */
+  /** The stamp a worker last failed or quit at, how many times in a row it failed there, and the last failure's reason: the first failures wake the worker again, the one at MAX_ATTEMPTS gives the subject back to the person — as does the first one waking cannot fix (`failedRetryable: false`), however many came before it. */
   failedAt: Stamp | null
-  retriedAt: Stamp | null
+  failedCount: number
+  failedWhy: string | null
+  failedRetryable: boolean
   mutedAt: Stamp | "*" | null
   pending: L | null
   actionError: string | null
@@ -61,20 +66,24 @@ export type Memory<D, L extends string = string> = {
 }
 
 export const emptyMemory = <D, L extends string = string>(): Memory<D, L> =>
-  ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], acted: {}, actedAt: 0, landing: null, reportedAt: 0, refusal: null, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
+  ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], acted: {}, actedAt: 0, landing: null, reportedAt: 0, refusal: null, failedAt: null, failedCount: 0, failedWhy: null, failedRetryable: true, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
 
 /** A subject as the store holds it: its memory, and when the read that produced it began — the store stamps `readAt`, so a rule can tell a read that predates Tend's last act on the subject. */
 export type Remembered<D, L extends string = string> = { memory: Memory<D, L>; readAt?: number }
 
+/** How many failures a stamp tolerates: the start and three wakes; the fourth failure gives up. */
+export const MAX_ATTEMPTS = 4
+
 export type Outcome<D, L extends string = string> =
   /** `from`: the lane that handed the session over — it moves, one session standing in one lane. */
   | { kind: "started"; session: Session; stamp: Stamp; from?: L }
-  /** `acted`: the handling changed the subject on the source — a push — so the next read must begin after it. `landing`: the worker's word on whether that work landed or held. */
-  | { kind: "handled"; session: Session; stamp: Stamp; by: L; refs?: Ref[]; acted?: boolean; landing?: Landing }
+  /** `acted`: the handling changed the subject on the source — a push — so the next read must begin after it. `landing`: the worker's word on whether that work landed or held. `keepDraft`: this handling is no answer to the draft that stands (another lane's work — the author's push under a held self-review), so the draft stays. */
+  | { kind: "handled"; session: Session; stamp: Stamp; by: L; refs?: Ref[]; acted?: boolean; landing?: Landing; keepDraft?: boolean }
   /** Held for a person's eyes: the draft waits for Post, and `landing` says why the worker held it. */
   | { kind: "drafted"; session: Session; stamp: Stamp; draft: D; landing?: Landing }
   | { kind: "question"; session: Session; question: string }
-  | { kind: "failed"; session: Session | null; stamp: Stamp }
+  /** `error`: the diagnostics' reading of the death where the worker left one — `retryable: false` gives up at once. `why`: the worker-filed reason, where it said one. */
+  | { kind: "failed"; session: Session | null; stamp: Stamp; error?: FailureError | null; why?: string }
   | { kind: "retired"; session: null }
   /** The lane acted on the source — a comment — and remembers at most the stamp it did so at. */
   | { kind: "acted"; stamp?: Stamp }
@@ -104,18 +113,25 @@ export const landingOf = <D, L extends string>(outcome: Outcome<D, L>): (Landing
   return { ...outcome.landing, stamp: outcome.stamp, session: outcome.session }
 }
 
-// A press stands until the lane's expected outcome; a failure keeps it for one wake at that stamp, then lets go. The session an outcome carries is filed under the lane whose worker it is.
+// A press stands until the lane's expected outcome; a failure keeps it while a wake remains at that stamp, then lets go. The session an outcome carries is filed under the lane whose worker it is.
 export const remember = <D, L extends string>(memory: Memory<D, L>, outcome: Outcome<D, L>, lane: L): Memory<D, L> => {
   if (outcome.kind === "acted") return { ...memory, mode: "off", acted: outcome.stamp === undefined ? memory.acted : { ...memory.acted, [lane]: outcome.stamp } }
-  if (outcome.kind === "retired") return { ...memory, mode: "off", pending: null, actionError: null, refusal: null, pressed: false, sessions: {}, draft: null, question: null, instruction: null, refs: [], landing: null, failedAt: null, retriedAt: null }
+  if (outcome.kind === "retired") return { ...memory, mode: "off", pending: null, actionError: null, refusal: null, pressed: false, sessions: {}, draft: null, question: null, instruction: null, refs: [], landing: null, failedAt: null, failedCount: 0, failedWhy: null, failedRetryable: true }
   const sessions = withSession(memory.sessions, lane, outcome.session)
-  const settled: Memory<D, L> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions, draft: null, question: null, instruction: null, failedAt: null, retriedAt: null }
+  const settled: Memory<D, L> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions, draft: null, question: null, instruction: null, failedAt: null, failedCount: 0, failedWhy: null, failedRetryable: true }
   switch (outcome.kind) {
-    case "started":  return { ...memory, mode: "off", pending: null, actionError: null, sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from), retriedAt: memory.failedAt === outcome.stamp ? outcome.stamp : memory.retriedAt }
-    case "failed":   return { ...settled, pressed: memory.pressed && memory.retriedAt !== outcome.stamp, failedAt: outcome.stamp, retriedAt: memory.retriedAt, draft: memory.draft, question: memory.question, instruction: memory.instruction }
+    case "started":  return { ...memory, mode: "off", pending: null, actionError: null, sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from) }
+    case "failed": {
+      // A new stamp starts the count over. A failed session stays remembered — stopped, so the retry wakes it; a stall's is dropped, so the retry starts afresh.
+      const count = memory.failedAt === outcome.stamp ? memory.failedCount + 1 : 1
+      const retryable = outcome.error?.retryable !== false
+      const why = (outcome.why ?? outcome.error?.message ?? (outcome.session === null ? "stalled without a word" : "quit without reporting")).slice(0, 160)
+      const session = outcome.session === null ? null : { ...outcome.session, running: false }
+      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, failedAt: outcome.stamp, failedCount: count, failedWhy: why, failedRetryable: retryable, draft: memory.draft, question: memory.question, instruction: memory.instruction }
+    }
     case "question": return { ...settled, question: outcome.question, instruction: memory.instruction }
     case "drafted":  return { ...settled, draft: outcome.draft, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }
-    case "handled":  return { ...settled, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, refs: withRefs(memory.refs, outcome.refs), landing: withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
+    case "handled":  return { ...settled, draft: outcome.keepDraft === true ? memory.draft : null, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, refs: withRefs(memory.refs, outcome.refs), landing: outcome.keepDraft === true && memory.draft !== null ? memory.landing : withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
     case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), instruction: outcome.instruction, landing: null }
   }
 }
@@ -126,7 +142,7 @@ export const asReported = <D, L extends string>(outcome: Outcome<D, L>): Outcome
   return { ...outcome, session: { ...outcome.session, reported: true } }
 }
 
-/** A start the machine refused — the clone, the disk, the spawn — is no failure of the subject's: no worker ran and nothing was judged, so failedAt and retriedAt stand as they were. The row says why; the lane tries again. */
+/** A start the machine refused — the clone, the disk, the spawn — is no failure of the subject's: no worker ran and nothing was judged, so failedAt, failedCount and failedWhy stand as they were. The row says why; the lane tries again. */
 export const unstarted = <D, L extends string>(memory: Memory<D, L>, actionError: string): Memory<D, L> =>
   ({ ...memory, pending: null, actionError })
 
@@ -164,7 +180,7 @@ export const isBusy = <D, L extends string>(memory: Memory<D, L>) => sessionsOf(
 /** The memory as one lane reads it: a press for another lane is no press here. */
 export const asReadBy = <D, L extends string>(memory: Memory<D, L>, lane: L): Memory<D, L> =>
   memory.pressedFor === null || memory.pressedFor === lane ? memory : { ...memory, pressed: false }
-export const hasGivenUp = <D>(memory: Memory<D>, stamp: Stamp) => memory.failedAt === stamp && memory.retriedAt === stamp
+export const hasGivenUp = <D>(memory: Memory<D>, stamp: Stamp) => memory.failedAt === stamp && (memory.failedRetryable === false || memory.failedCount >= MAX_ATTEMPTS)
 export const isMutedAt = <D>(memory: Memory<D>, stamp: Stamp) => memory.mutedAt === "*" || memory.mutedAt === stamp
 export const isHandledBy = <D, L extends string>(memory: Memory<D, L>, stamp: Stamp, lane: L) => memory.handled[lane] === stamp
 /** The lane's work stands, whatever the stamp: specced is specced until undone. */
@@ -207,7 +223,10 @@ const isLegacy = (raw: object, stamps: LegacyStamps<string>): raw is LegacyMemor
 /** Only the fields a memory has today: what an older file kept beside them — a watch, a waiting proposal — is gone with the feature. */
 const known = <D, L extends string>(raw: Record<string, unknown>): Memory<D, L> => {
   const empty = emptyMemory<D, L>()
-  return { ...empty, ...Object.fromEntries(Object.entries(raw).filter(([field]) => field in empty)) }
+  const memory = { ...empty, ...Object.fromEntries(Object.entries(raw).filter(([field]) => field in empty)) }
+  // A file from the one-retry days kept `retriedAt` beside `failedAt` — given up where they matched: read it as two failures of the budget.
+  if (typeof raw.failedCount !== "number") memory.failedCount = raw.failedAt == null ? 0 : raw.failedAt === raw.retriedAt ? 2 : 1
+  return memory
 }
 
 // A session no lane claims was the lane that handled or was pressed for it, else the first legacy lane's; a stamp no lane claims was every lane's — a handler no memory names was every lane's.

@@ -4,8 +4,8 @@ import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isR
 import { doesPass, rule, wait, type Rule } from "./rules"
 
 export type Workers = {
-  /** The remembered session when the daemon still has it — on the board, or back from the archive — else a new one started on the goal, wearing `refs` — the subject it is on — so a report from a session no memory holds can still be matched to it. */
-  findOrCreate: (remembered: Session | null, input: { goal: string; branch: string; refs?: Ref[] }) => Promise<{ session: Session; isNew: boolean }>
+  /** The remembered session when the daemon still has it — on the board, or back from the archive — else a new one started on the goal, wearing `refs` — the subject it is on — so a report from a session no memory holds can still be matched to it. `model`/`thinkingLevel` choose the new session's route; absent means the profile's own. */
+  findOrCreate: (remembered: Session | null, input: { goal: string; branch: string; refs?: Ref[]; model?: string; thinkingLevel?: string }) => Promise<{ session: Session; isNew: boolean }>
   send: (session: Session, body: string) => Promise<void>
   /** Off the board, into the archive: what it said is kept, and nothing is sent to it again. */
   stop: (session: Session) => Promise<void>
@@ -55,7 +55,7 @@ export const memoryRules = <S extends Remembered<unknown, L>, L extends string =
   /** Handled at this stamp; or, `durable`, handled at all — the lane's work stands until a press or a worker undoes it. */
   isNotHandled:      (lane: L, how: { durable?: boolean; reason?: string } = {}) =>
     rule<S>("isNotHandled", how.reason ?? "handled at this stamp", (s) => s.memory.pressed || !(how.durable === true ? isHandledFor(s.memory, lane) : isHandledBy(s.memory, stampOf(s), lane))),
-  isNotGivenUp:      rule<S>("isNotGivenUp",      "failed twice at this head", (s) => s.memory.pressed || !hasGivenUp(s.memory, stampOf(s))),
+  isNotGivenUp:      rule<S>("isNotGivenUp",      "gave up at this head",    (s) => s.memory.pressed || !hasGivenUp(s.memory, stampOf(s))),
   isAllowed:         rule<S>("isAllowed",         "switch off",                (s) => s.memory.pressed || s.memory.mode !== "off"),
 })
 
@@ -73,9 +73,9 @@ export const sessionToWake = <S extends Remembered<D, L>, D, L extends string>(s
   return handed ?? { session: null }
 }
 
-export const startWorker = async <S extends Remembered<D, L>, D, L extends string, R>(subject: S, lane: L, io: LaneIo<R>, brief: string, stamp: Stamp, branch: string, handoff: Handoff<S, L> = fresh(), refs: Ref[] = []): Promise<Outcome<D, L>> => {
+export const startWorker = async <S extends Remembered<D, L>, D, L extends string, R>(subject: S, lane: L, io: LaneIo<R>, brief: string, stamp: Stamp, branch: string, handoff: Handoff<S, L> = fresh(), refs: Ref[] = [], launch: { model?: string; thinkingLevel?: string } = {}): Promise<Outcome<D, L>> => {
   const wake = sessionToWake(subject, lane, handoff)
-  const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: brief, branch, refs })
+  const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: brief, branch, refs, ...launch })
   if (!isNew) await io.workers.send(session, brief)
   const now = io.now()
   return { kind: "started", session: { ...session, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp, ...(wake.from === undefined ? {} : { from: wake.from }) }

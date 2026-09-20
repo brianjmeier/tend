@@ -32,7 +32,7 @@ on the devbox) carries two actions, `requestTunnel { port }` and
 `open 3000` / `close 3000` — to `~/.local/state/tend-tunnels/requests` on the
 devbox and answering "Requested. The tunnels context on Brian's Mac serves the
 mailbox within 60 s." This loop takes the mailbox on its next tick (over
-`ssh dev-brian`), opens or closes each port, and records the outcome under
+`ssh dev-example`), opens or closes each port, and records the outcome under
 "Devbox requests" in the region. The Worker has no way to read that outcome
 itself.
 
@@ -60,4 +60,4 @@ it — here, the Tend daemon. Start the daemon from a shell that exports them
 (`~/.zshrc` does), or `open` refuses naming the missing variable.
 
 - `TEND_TUNNEL_SCRIPT` — the script's path (default `~/.local/bin/tunnel`).
-- `TEND_TUNNELS_REMOTE_HOST` — the ssh alias the loop polls (default `dev-brian`).
+- `TEND_TUNNELS_REMOTE_HOST` — the ssh alias the loop polls (default `dev-example`).

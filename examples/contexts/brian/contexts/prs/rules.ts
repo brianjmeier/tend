@@ -36,6 +36,7 @@ export const { isCaughtUp, isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion,
 export const isMine              = rule("isMine",              "theirs",                (pr, me) => pr.gh.author === me)
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => pr.gh.author !== me)
 export const isOpen              = rule("isOpen",              "draft",                 (pr) => !pr.gh.isDraft && !pr.gh.isMerged)
+export const isDraft             = rule("isDraft",             "not a draft",           (pr) => pr.gh.isDraft && !pr.gh.isMerged)
 export const isMerged            = rule("isMerged",            "still open",            (pr) => pr.gh.isMerged)
 export const doesOweFix          = rule("doesOweFix",          "nothing owed",          (pr, me) =>
   pr.gh.hasConflicts || pr.gh.isCiFailing || pr.gh.hasChangesRequested || wasDequeued(pr) || threadsAwaitingAuthor(pr.gh, me).length > 0)
@@ -44,6 +45,11 @@ export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",  
 export const isReviewWanted      = rule("isReviewWanted",      "not asked",             (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
 export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || wasDequeued(pr) || !isHandledAtHead(pr) || isRedAtPushedHead(pr))
 export const isNotReviewedAtHead = rule("isNotReviewedAtHead", "reviewed at this head", (pr) => pr.memory.pressed || (!isReviewedAtHead(pr) && !isHandledAtHead(pr)))
+/** The self-review's own stamp, and a posted review's (Post of a held self-review marks `review`): the author's push — fix's stamp — is what a new head is re-reviewed at, never a reason to skip it. */
+export const isNotSelfReviewedAtHead = rule("isNotSelfReviewedAtHead", "self-reviewed at this head", (pr) =>
+  pr.memory.pressed || (pr.memory.handled["self-review"] !== pr.gh.head && pr.memory.handled.review !== pr.gh.head))
+/** A held self-review's draft at this head waits on the author; a draft of an older head rides the re-review the moved head restarts. */
+export const hasNoDraftAtHead  = rule("hasNoDraftAtHead",  "self-review waits on the author", (pr) => pr.memory.draft === null || pr.memory.draft.head !== pr.gh.head)
 export const isNotClaimedByAnother = rule("isNotClaimedByAnother", "another agent is on it", (pr, me) => pr.memory.pressed || !isClaimedByAnother(pr, me))
 export const isOurHead            = rule("isOurHead",            "not our push",          isOurHeadCommit)
 export const isReviewBotBehind    = rule("isReviewBotBehind",    "review bot is current",  (pr) => pr.gh.reviewBotReviewedAt !== pr.gh.head)
@@ -52,3 +58,11 @@ export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked"
 export const isParentNotOwingFix = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !doesOweFix.holds(pr.parent, me))
 
 export const NUDGE_AFTER_MS = 30 * 60_000
+
+/** New review claims pause while a provider wall stands: the last failure a worker died of was one waking it cannot fix — a budget cap, broken credentials — so another claim would brick the same way and lock another PR for a day. Set where the failure is given up; time lifts it. */
+const PROVIDER_WALL_MS = 60 * 60_000
+let providerWallUntil = 0
+export const noteProviderWall = (now: number) => { providerWallUntil = now + PROVIDER_WALL_MS }
+/** Tests reset it between worlds; the wall itself is process-local on purpose: a restart that forgets it re-detects the next wall one claim later. */
+export const resetProviderWall = () => { providerWallUntil = 0 }
+export const isProviderUp = wait("isProviderUp", "provider wall — reviews paused", (pr) => providerWallUntil <= (pr.readAt ?? Infinity))

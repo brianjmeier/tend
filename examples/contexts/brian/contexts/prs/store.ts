@@ -1,11 +1,12 @@
 // store.ts — the lane store over one GitHub query: its read, its budget, the stack tree, and the presses only a PR has. Imports facts, memory, rules, lanes, view, lib/lanes.
 
+import { quietly } from "./lib/errors"
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
-import { lanes, postReview, rereviewBrief, settle, stackOrder, startReviewer, type Io } from "./lanes"
+import { lanes, giveUpComment, postReview, rereviewBrief, settle, stackOrder, startReviewer, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { EMPTY_MEMORY, presses, remember, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
-import { isMine } from "./rules"
+import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
 
 export { CADENCE_MS } from "./lib/lanes/store"
@@ -91,6 +92,13 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     state: STATE,
     ledger: { context: "prs", subjectOf: (pr) => ({ id: `#${pr.gh.number}`, url: pr.gh.url, title: pr.gh.title }) },
     settle,
+    // Giving up is said where the PR's people look: a review's claim is a lock other agents honor, so it closes on the PR with the reason rather than decay for a day; and a provider wall pauses new claims for the hour, so one cap does not brick PR after PR.
+    onGiveUp: async (pr, lane, outcome, io) => {
+      const category = outcome.kind === "failed" ? outcome.error?.category : undefined
+      if (category === "budget" || category === "authentication") noteProviderWall(io.now())
+      // Best-effort, as every claim withdraw is: a refused close is no reason to lose the tick — the marker decays in a day, the row already says why.
+      if ((lane === "review" || lane === "self-review") && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, outcome)))
+    },
     handoff: wokenWhicheverLane,
     pace: {
       floorMs: (now) => budgetFloorMs(budget, now),

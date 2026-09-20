@@ -188,7 +188,7 @@ const resetFromGitHub = async (
 };
 
 /* The clock face is written in UTC and says so. These contexts are hosted on
-   the daemon their machine runs — dev-brian keeps UTC — while Brian reads the
+   the daemon their machine runs — dev-example keeps UTC — while Brian reads the
    frame on a laptop three hours behind it. An unlabelled face rendered in the
    writer's zone reads on the reader's as a rest of hours: the seventeen-minute
    wait for the GraphQL hour arrived as "resting until 14:34" on an 11:17

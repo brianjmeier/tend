@@ -569,7 +569,7 @@ function NextCard({ next, then, gates, press }: { readonly next: string; readonl
 const isWorkersWord = (row: Row): boolean => row.press === "push" || row.plate === "landed";
 
 /** The lane whose word the card carries, in the rail's own word: the fixer's on his own PR. */
-const LANE_WORD: Readonly<Record<LaneName, string>> = { fix: "Fix", review: "Review", nudge: "Nudge", cleanup: "Cleanup" };
+const LANE_WORD: Readonly<Record<LaneName, string>> = { fix: "Fix", review: "Review", "self-review": "Self-review", nudge: "Nudge", cleanup: "Cleanup" };
 
 /** The worker's word on his own PR at this head, above the Next card under the lane's eyebrow: `Fix ready · held: <why>` with Push, amber-bordered while it needs him; `Pushed · <why>` at rest once it landed. */
 function WorkerCard({ row, press }: { readonly row: Row; readonly press: ReactNode }) {

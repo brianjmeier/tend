@@ -5,6 +5,7 @@
  * this file, keep the tests.
  */
 
+import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type Session, type Subject } from "../memory"
 import { countOf, flatten, pageOf, PLATES } from "../page"
 import { leadWordOf, NOT_DONE, type BacklogDrawLike, type DrawnRow, type FilterClause } from "../presentation"
@@ -93,8 +94,8 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
     landing: landingOf(remembered, stamp),
     question: remembered.ask?.question ?? null,
     instruction: remembered.backToSpec === undefined ? null : questionsText(remembered.backToSpec),
-    failedAt: remembered.failedTwice === true ? stamp : null,
-    retriedAt: remembered.failedTwice === true ? stamp : null,
+    failedAt: remembered.gaveUp === true ? stamp : null,
+    failedCount: remembered.gaveUp === true ? MAX_ATTEMPTS : 0,
     pending: remembered.pending ?? null,
     actionError: remembered.refusal ?? null,
     mutedAt: remembered.muted === true ? "*" : null,

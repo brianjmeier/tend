@@ -33,7 +33,7 @@ export type Remembered = {
   ask?: { id?: string; from?: string; question: string; kind?: "text" | "select" | "confirm"; options?: string[] }
   /** The builder sent it back with questions. */
   backToSpec?: string[]
-  failedTwice?: boolean
+  gaveUp?: boolean
   pending?: "spec" | "start"
   refusal?: string
   muted?: boolean

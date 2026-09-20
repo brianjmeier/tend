@@ -75,7 +75,7 @@ const tickets: WorldTicket[] = [
 	{ id: "THE-2", title: "Rename the relay", status: "inProgress", priority: "high", remembered: { specced: true, sessions: { start: { id: "builder-2" } }, ask: { id: "ask-2", from: "builder-2", question: "Keep the old name as an alias?", kind: "confirm" } } },
 	{ id: "THE-3", title: "Fold the sidebar", status: "prioritized", priority: "medium", remembered: { landing: { by: "start", land: false, why: "touches auth" }, specced: true, sessions: { start: { id: "builder-3", state: "resting" } } } },
 	{ id: "THE-4", title: "Split the queue", status: "inProgress", priority: "urgent", remembered: { draft: { body: "## Spec\nSplit it." } } },
-	{ id: "THE-5", title: "Retire Planner", status: "backlog", remembered: { failedTwice: true } },
+	{ id: "THE-5", title: "Retire Planner", status: "backlog", remembered: { gaveUp: true } },
 	{ id: "THE-6", title: "A ticket nobody read", status: "backlog", priority: "low", project: "Tend" },
 	{ id: "THE-7", title: "Ship the desk", status: "inReview", priority: "high", remembered: { specced: true, sessions: { start: { id: "builder-7", state: "resting" } }, pr: { id: "#212", url: "https://github.com/acme/repo/pull/212" } } },
 	{ id: "THE-8", title: "Not this quarter", status: "backlog", remembered: { muted: true } },
@@ -83,7 +83,7 @@ const tickets: WorldTicket[] = [
 	{ id: "THE-10", title: "The board's children", status: "inProgress", priority: "none", remembered: { specced: true } },
 	{ id: "THE-11", title: "A child on the same plate", status: "inProgress", parent: "THE-10", remembered: { specced: true, sessions: { start: { id: "builder-11" } } } },
 	{ id: "THE-12", title: "A child filed later", status: "backlog", parent: "THE-10" },
-	{ id: "THE-13", title: "A start the daemon refused", status: "inProgress", priority: "low", remembered: { specced: true, refusal: "no seat free on dev-brian" } },
+	{ id: "THE-13", title: "A start the daemon refused", status: "inProgress", priority: "low", remembered: { specced: true, refusal: "no seat free on dev-example" } },
 	{ id: "THE-14", title: "A spec the worker landed", status: "inProgress", priority: "low", remembered: { specced: true, landing: { by: "spec", land: true, why: "one screen, the ticket named the file" } } },
 	{ id: "THE-15", title: "A build the worker landed", status: "inReview", priority: "low", remembered: { specced: true, landing: { by: "start", land: true, why: "two files, tests green" }, sessions: { start: { id: "builder-15", state: "resting" } }, pr: { id: "#214", url: "https://github.com/acme/repo/pull/214" } } },
 ];
@@ -220,7 +220,7 @@ describe("the Backlog page", () => {
 		expect(leadOf(view, "THE-4")).toBe("Post");
 		expect(headlineOf(view, "THE-4")).toBe("Spec ready · held: held for your eyes");
 		expect(leadOf(view, "THE-5")).toBe("Spec");
-		expect(headlineOf(view, "THE-5")).toBe("Failed twice");
+		expect(headlineOf(view, "THE-5")).toBe("Failed 4 times");
 		expect(leadOf(view, "THE-6")).toBe("Spec");
 		expect(headlineOf(view, "THE-6")).toBe("No spec");
 		expect(leadOf(view, "THE-7")).toBe("Open PR");
@@ -284,7 +284,7 @@ describe("the Backlog page", () => {
 
 	test("a start the daemon refused shows under its row", () => {
 		const { view } = mount(drawOf(world));
-		expect(view.getByRole("alert").textContent).toBe("no seat free on dev-brian");
+		expect(view.getByRole("alert").textContent).toBe("no seat free on dev-example");
 	});
 
 	test("a sub-issue draws under its parent on the parent's plate, indented in the title cell, the root wearing `N inside`; the fold hides it; a child on another plate is its own root", () => {

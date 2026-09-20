@@ -211,7 +211,7 @@ test("the spec session Brian presses for is spawned wearing its ticket — THE-1
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Speccing", sessions: { spec: { id: spec.id } } })
 })
 
-test("the daemon's inbox lists every row that needs Brian as the row says it — a spec worker that failed twice among them — and nothing while none does", async () => {
+test("the daemon's inbox lists every row that needs Brian as the row says it — a spec worker that gave up among them — and nothing while none does", async () => {
   const f = await fixture()
   await f.loop()
   expect(f.lastDraw().inbox).toEqual([])
@@ -222,10 +222,12 @@ test("the daemon's inbox lists every row that needs Brian as the row says it —
   await f.loop()
   expect(f.lastDraw().rows[0]).toMatchObject({ headline: "Speccing", state: "working" })
   expect(f.lastDraw().inbox).toEqual([])
-  await f.invoke("report", { kind: "failed", reason: "still no access" }, { kind: "agent", sessionId: spec.id })
-  await f.loop()
-  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Failed twice", state: "needs" })
-  expect(f.lastDraw().inbox).toEqual([{ id: "ticket:THE-1", kind: "needs", title: "THE-1 Emit Deadline events", what: "Failed twice", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "THE-1" } }])
+  for (let failures = 2; failures <= 4; failures += 1) {
+    await f.invoke("report", { kind: "failed", reason: "still no access" }, { kind: "agent", sessionId: spec.id })
+    await f.loop()
+  }
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Failed 4 times", state: "needs" })
+  expect(f.lastDraw().inbox).toEqual([{ id: "ticket:THE-1", kind: "needs", title: "THE-1 Emit Deadline events", what: "Failed 4 times", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "THE-1" } }])
 })
 
 test("Spec stands is an action of the context: a ticket changed since its spec is specced at today's text on the press, no worker starts and no comment is written", async () => {

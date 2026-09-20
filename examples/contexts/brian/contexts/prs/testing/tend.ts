@@ -9,6 +9,7 @@
 import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, type Report, type Session } from "../memory"
+import { resetProviderWall } from "../rules"
 import { GitHubRateLimited, makeStore } from "../store"
 import { inboxOf } from "../view"
 import { BASE_HEAD, seenRows } from "./board"
@@ -128,6 +129,7 @@ const checkoutOf = (pr: number, session: NonNullable<WorldPull["remembered"]>["s
 /** A Pull requests store standing on a world, with fake seams: no GitHub, no roster, no clones. */
 export const tendOf = async (world: World) => {
   const dev = world.me ?? DEV
+  resetProviderWall()
   let nowMs = Date.parse(world.now ?? NOW)
   const pulls = new Map(world.prs.map((pull) => [pull.number, { ...pull }]))
   const pull = (number: number): WorldPull => {
@@ -149,6 +151,8 @@ export const tendOf = async (world: World) => {
   const lost = new Set<string>()
   const shelved = new Set<string>()
   const ledger: LedgerRecord[] = []
+  /** What we commented, said back to us on the next read — as GitHub would. */
+  const said = new Map<number, { body: string; at: string }[]>()
 
   const memoriesText = JSON.stringify({
     version: 3,
@@ -180,7 +184,7 @@ export const tendOf = async (world: World) => {
   files.set(statePath, memoriesText)
 
   const io: Io = {
-    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "repo", capacity: world.capacity ?? 30, statePath },
+    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "repo", capacity: world.capacity ?? 30, statePath, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }) },
     now: () => nowMs,
     file: {
       read: async (path) => files.get(path) ?? null,
@@ -192,18 +196,29 @@ export const tendOf = async (world: World) => {
         const meanwhile = whileAnswering
         whileAnswering = null
         if (meanwhile !== null) await meanwhile()
-        return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged).map((candidate) => nodeOf(candidate, world, nowMs)) } } }
+        return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged).map((candidate) => {
+          const node = nodeOf(candidate, world, nowMs)
+          const own = said.get(candidate.number) ?? []
+          if (own.length === 0) return node
+          return { ...node, comments: { nodes: [...node.comments.nodes, ...own.map((comment) => ({ author: { login: dev }, body: comment.body, createdAt: comment.at }))] } }
+        }) } } }
       },
       post: async (number, review, at, verdict) => { happened.push({ kind: "posted", pr: number, head: at, event: verdict, body: review.summary }) },
       autoMerge: async (number, on) => { happened.push({ kind: "autoMerge", pr: number, on }) },
+      setDraft: async (number, draft) => {
+        happened.push({ kind: "setDraft", pr: number, draft })
+        pulls.set(number, { ...pull(number), isDraft: draft })
+      },
       comment: async (number, body) => {
         if (commentRefusal !== null) throw new Error(commentRefusal)
         happened.push({ kind: "commented", pr: number, body })
+        // The claim markers come back at us on the next read, as GitHub would show them; a plain comment (the bot ask) is not modeled here — the memory's stamp covers it.
+        if (/^<!--\s*[a-z0-9_-]+:(claim|close)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { body, at: iso(nowMs) }])
       },
     },
     roster: async () => [...roster.values()],
     workers: {
-      findOrCreate: async (remembered, { goal, branch }) => {
+      findOrCreate: async (remembered, { goal, branch, model, thinkingLevel }) => {
         if (remembered !== null && roster.has(remembered.id) && !lost.has(remembered.id) && !shelved.has(remembered.id)) return { session: remembered, isNew: false }
         if (remembered !== null && shelved.has(remembered.id)) {
           shelved.delete(remembered.id)
@@ -218,7 +233,7 @@ export const tendOf = async (world: World) => {
         spawns += 1
         const session: Session = { id: `sess-${spawns}`, running: true, checkout: `/clones/${branch}`, startedAt: nowMs, lastActiveAt: nowMs }
         roster.set(session.id, session)
-        happened.push({ kind: "started", pr: Number(/#(\d+)/.exec(goal)?.[1] ?? 0), session: session.id, checkout: session.checkout, goal })
+        happened.push({ kind: "started", pr: Number(/#(\d+)/.exec(goal)?.[1] ?? 0), session: session.id, checkout: session.checkout, goal, ...(model === undefined ? {} : { model }), ...(thinkingLevel === undefined ? {} : { thinkingLevel }) })
         return { session, isNew: true }
       },
       send: async (session, body) => {
@@ -288,11 +303,11 @@ export const tendOf = async (world: World) => {
     /** The daemon moved this session to the archive after the roster was read. */
     daemonArchives: (session: string) => { shelved.add(session) },
     github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },
-    worker: (session: string, state: WorkerState) => {
+    worker: (session: string, state: WorkerState, error?: Session["error"]) => {
       const live = roster.get(session)
       if (live === undefined) throw new Error(`No worker ${session} on the roster.`)
       if (state === "archived") roster.delete(session)
-      else roster.set(session, { ...live, running: state === "running", lastActiveAt: state === "running" ? nowMs : live.lastActiveAt })
+      else roster.set(session, { ...live, running: state === "running", lastActiveAt: state === "running" ? nowMs : live.lastActiveAt, ...(error === undefined ? {} : { error }) })
     },
     press: {
       review: (pr: number, words?: string) => store.actions.review(pr, words ?? null),

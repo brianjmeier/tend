@@ -153,7 +153,7 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   they stand as a state (`No spec` · `Speccing` · `Spec ready · held: …` ·
   `Specced · …` · `Changed since spec` · `Back to spec` · `Build ready ·
   held: …` · `Built · #N · …` · `Building` · `In review` · `Blocked by` ·
-  `Failed twice` · `Not now`); `held:` is lowercase after the state word,
+  `Failed 4 times` · `Not now`); `held:` is lowercase after the state word,
   and the reason after a landing rides the row until the ticket's text
   changes. `PLATE_OF_STATUS` files a status onto `now · next · later`.
   `drawnRowOf` is the row with the desk's facts off the ticket itself —

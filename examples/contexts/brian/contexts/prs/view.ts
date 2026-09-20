@@ -4,7 +4,7 @@ import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type He
 import { fixLane, reviewLane, type Lane } from "./lanes"
 import { currentSession, hasLandedAt, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches, type Verdict } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
-import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, stops, waits, type Holds } from "./rules"
+import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, leadingRefusal, stops, waits, type Holds } from "./rules"
 
 /** `landed`: the worker's work landed at this head — a push, a posted review — and the row says its reason until the head moves. */
 export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
@@ -142,11 +142,17 @@ const gaveUpOnTheirs: Holds = (pr, me) => !isMine.holds(pr, me) && hasGivenUp(pr
 // The refusals that stand once Brian has pressed — GitHub's, never the switch's or a head stamp's — so a verb is offered only where a press starts something (ui-smells, found in the code).
 const pressed = (pr: PullRequest): PullRequest => ({ ...pr, memory: { ...pr.memory, pressed: true } })
 const refusalsOf = (lane: Lane, pr: PullRequest, me: string): string[] => stops(lane.rules, pressed(pr), me).map((rule) => rule.reason)
-const GAVE_UP = "failed twice at this head"
-const gaveUpHeadline = (lane: Lane) => (pr: PullRequest, me: string) => [GAVE_UP, ...refusalsOf(lane, pr, me)].join(" · ")
+const GAVE_UP = (pr: PullRequest): string => {
+  const { failedCount, failedWhy, failedRetryable } = pr.memory
+  const times = failedCount === 1 ? "once" : `${failedCount} times`
+  return [`failed ${times} at this head`, failedRetryable === false ? "retrying cannot fix it" : null, failedWhy].filter((part) => part !== null && part !== "").join(" · ")
+}
+const gaveUpHeadline = (lane: Lane) => (pr: PullRequest, me: string) => [GAVE_UP(pr), ...refusalsOf(lane, pr, me)].join(" · ")
 const gaveUpOnMineRefused: Holds   = (pr, me) => gaveUpOnMine(pr, me) && refusalsOf(fixLane, pr, me).length > 0
 const gaveUpOnTheirsRefused: Holds = (pr, me) => gaveUpOnTheirs(pr, me) && refusalsOf(reviewLane, pr, me).length > 0
 const isLeftToYou: Holds    = (pr, me) => isMine.holds(pr, me) && doesOweFix.holds(pr, me) && !pr.memory.pressed && pr.memory.mode === "off"
+/** The worker on it says what it is: a self-reviewer reading a draft, else a fixer of ours or a reviewer of theirs. */
+const workingHeadline = (pr: PullRequest, me: string): string => (isRunning(pr.memory.sessions["self-review"]) ? "self-review" : isMine.holds(pr, me) ? "fixing" : "reviewing")
 const canLand: Holds        = (pr, me) => isMine.holds(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
 const isTheirsToReview: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.holds(pr, me) && isNotReviewedAtHead.holds(pr, me)
 const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isAsked(pr, me)
@@ -208,16 +214,16 @@ type Situation = { holds: Holds; plate: Plate; press: Press; headline: ((pr: Pul
 export const SITUATIONS: Situation[] = [
   { holds: (pr) => isMuted(pr), plate: "muted", press: "unmute", headline: () => "muted", tone: "none" },
   { holds: (pr) => Boolean(pr.memory.pending), plate: "working", press: "stop", headline: pendingHeadline, tone: "warn" },
-  // A worker's report the context could not read outranks what the worker does next — the quit, the one wake, the second quit — so the cause stays on the row until a report reads or Brian presses.
+  // A worker's report the context could not read outranks what the worker does next — the quit, the wakes, the give-up — so the cause stays on the row until a report reads or Brian presses.
   { holds: wasRefused,   plate: "needsYou",   press: null,        headline: refusedHeadline,                                            tone: "bad" },
   { holds: asksYou,      plate: "needsYou",   press: "answer",    headline: (pr) => `asks you · ${pr.memory.question}`,                    tone: "warn" },
-  { holds: isWorking,    plate: "working",    press: "stop",      headline: (pr, me) => (isMine.holds(pr, me) ? "fixing" : "reviewing"), tone: "ok" },
+  { holds: isWorking,    plate: "working",    press: "stop",      headline: workingHeadline,                                                    tone: "ok" },
   { holds: isFixHeld,    plate: "needsYou",   press: "push",      headline: (pr) => heldHeadline("Fix ready", pr),                      tone: "warn" },
   { holds: hasDraft,     plate: "needsYou",   press: "post",      headline: draftHeadline,                                              tone: "warn" },
   { holds: gaveUpOnMineRefused, plate: "later",    press: null,   headline: gaveUpHeadline(fixLane),                                    tone: "bad" },
-  { holds: gaveUpOnMine, plate: "needsYou",   press: "fix",       headline: () => GAVE_UP,                                              tone: "bad" },
+  { holds: gaveUpOnMine, plate: "needsYou",   press: "fix",       headline: (pr) => GAVE_UP(pr),                                              tone: "bad" },
   { holds: gaveUpOnTheirsRefused, plate: "later",  press: null, headline: gaveUpHeadline(reviewLane),                                 tone: "bad" },
-  { holds: gaveUpOnTheirs, plate: "needsYou", press: "review",    headline: () => GAVE_UP,                                              tone: "bad" },
+  { holds: gaveUpOnTheirs, plate: "needsYou", press: "review",    headline: (pr) => GAVE_UP(pr),                                              tone: "bad" },
   { holds: isMutedByMe,  plate: "yours",      press: "unmute",    headline: () => "muted · yours to finish",                             tone: "none" },
   { holds: isMyDraft,    plate: "yourDrafts",      press: null,        headline: () => "draft",                                               tone: "none" },
   { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       headline: "next",                                                     tone: "next" },

@@ -1,7 +1,7 @@
 // store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them; every landing or hold a report carries goes to the ledger. Imports rules, memory, lane.
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
-import { asReported, decodeState, emptyMemory, encodeState, heard, isBusy, isRunning, isStalled, landingOf, presses, refused, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isRunning, isStalled, landingOf, presses, refused, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { reasonsOf, stops } from "./rules"
 
 export const CADENCE_MS = [60_000, 120_000, 240_000] as const
@@ -56,6 +56,8 @@ export type StoreSpec<F, S extends Remembered<D, L>, D, L extends string, W exte
   settle: (subject: S, report: R, filed: Filed<L>, io: Io) => Promise<Outcome<D, L>>
   /** Which session a lane goes on with when it has none of its own; `fresh` unless the context says otherwise. */
   handoff?: Handoff<S, L>
+  /** The failure budget at this stamp is spent — or the error is one waking the worker cannot fix: the lane gives the subject back, and the context says so where the subject's people look (the PRs context closes its review claim on the pull request). */
+  onGiveUp?: (subject: S, lane: L, outcome: Outcome<D, L>, io: Io) => Promise<void>
 }
 
 export type StoreState<S, D, L extends string, W extends string, K extends Key> = {
@@ -117,11 +119,16 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     try { await io.ledger.append({ at: io.now(), context: spec.ledger.context, lane, subject: spec.ledger.subjectOf(subject), stamp: landing.stamp, land: landing.land, why: landing.why, session: landing.session.id }) }
     catch (error) { await write(key, { ...memoryOf(key), actionError: `Could not write ${source.label(key)}'s ${landing.land ? "landing" : "hold"} to the ledger: ${messageOf(error)}.` }) }
   }
-  /** The outcome folded into the memory as it stands (`andThen` what the fold does not know — a report's moment), written, then its landing into the ledger. */
+  /** The outcome folded into the memory as it stands (`andThen` what the fold does not know — a report's moment), written, then its landing into the ledger. A failure that spends the budget is told to the context once, here, so every way of failing — a report, a quit, a stall, a vanishing — says so in one place. */
   const remembered = async (key: K, outcome: Outcome<D, L>, lane: L, andThen: (memory: Memory<D, L>) => Memory<D, L> = (memory) => memory) => {
+    const wasGivenUp = outcome.kind === "failed" && hasGivenUp(memoryOf(key), outcome.stamp)
     const memory = andThen(remember(memoryOf(key), outcome, lane))
     await write(key, didAct(outcome) ? withAct(memory) : memory)
     await recordLanding(key, outcome, lane)
+    if (outcome.kind === "failed" && !wasGivenUp && hasGivenUp(memoryOf(key), outcome.stamp) && spec.onGiveUp !== undefined) {
+      const subject = subjectOf(key)
+      if (subject !== undefined) await spec.onGiveUp(subject, lane, outcome, io)
+    }
   }
 
   /** The source's facts about one subject, changed by a press the source will confirm on the next read. */
@@ -148,17 +155,25 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     const sessions = sessionsOf(memory).flatMap(([lane, session]): [L, Session][] => {
       const live = liveOf(session, roster)
       if (live === undefined) return []
-      return [[lane, { ...session, id: live.id, running: live.running, lastActiveAt: Math.max(live.lastActiveAt, session.lastActiveAt), reported: session.reported === true && live.running }]]
+      return [[lane, { ...session, id: live.id, running: live.running, lastActiveAt: Math.max(live.lastActiveAt, session.lastActiveAt), reported: session.reported === true && live.running, seenLive: true, ...(live.error === undefined ? {} : { error: live.error }) }]]
     })
     return { ...memory, sessions: Object.fromEntries(sessions) as Partial<Record<L, Session>> }
   }
 
   // The sessions the roster showed stopped since the last read; the ones of our own lanes that filed no report quit on their own. One that had filed its report was saying its last words: its stop is the rest that report settled to.
-  let stoppedNow = new Map<K, Set<L>>()
-  const noteStopped = (key: K, lane: L) => { stoppedNow.set(key, new Set(stoppedNow.get(key) ?? []).add(lane)) }
+  let stoppedNow = new Map<K, Map<L, Session>>()
+  const noteStopped = (key: K, lane: L, session: Session) => { stoppedNow.set(key, new Map(stoppedNow.get(key) ?? []).set(lane, session)) }
   const hasQuit = (before: Session | undefined, now: Session) => before !== undefined && before.running && before.reported !== true && !now.running
-  const lanesStopped = (before: Memory<D, L> | undefined, synced: Memory<D, L>): L[] =>
-    before === undefined ? [] : sessionsOf(synced).filter(([lane, session]) => isOwned(lane) && hasQuit(before.sessions[lane], session)).map(([lane]) => lane)
+  const lanesStopped = (before: Memory<D, L> | undefined, synced: Memory<D, L>): [L, Session][] =>
+    before === undefined ? [] : sessionsOf(synced).filter(([lane, session]) => isOwned(lane) && hasQuit(before.sessions[lane], session))
+
+  // A session the roster listed last read and no longer lists at all left the board without a word — archived from outside. That is the same failure a quit is, at the stamp it was on; one the roster never listed was still being stood up, and one already failed or reported is let go.
+  const lanesVanished = (before: Memory<D, L> | undefined, synced: Memory<D, L>): [L, Session][] =>
+    before === undefined ? [] : sessionsOf(before).flatMap(([lane, session]): [L, Session][] => {
+      if (!isOwned(lane) || session.seenLive !== true || session.running !== true || session.reported === true) return []
+      const still = sessionsOf(synced).some(([keptLane, kept]) => keptLane === lane && kept.id === session.id)
+      return still ? [] : [[lane, { ...session, running: false }]]
+    })
 
   const ghostsWithASession = (open: S[], memories: Map<K, Memory<D, L>>): S[] =>
     [...memories]
@@ -169,7 +184,11 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   const rosterMemories = async (): Promise<Map<K, Memory<D, L>>> => {
     const roster = await io.roster()
     const memories = new Map([...state.memories].map(([key, memory]) => [key, withRoster(memory, roster)]))
-    for (const [key, memory] of memories) lanesStopped(state.memories.get(key), memory).forEach((lane) => noteStopped(key, lane))
+    for (const [key, memory] of memories) {
+      const before = state.memories.get(key)
+      lanesStopped(before, memory).forEach(([lane, session]) => noteStopped(key, lane, session))
+      lanesVanished(before, memory).forEach(([lane, session]) => noteStopped(key, lane, session))
+    }
     return memories
   }
 
@@ -237,27 +256,25 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     }
   }
 
-  // A session of our own that stopped and filed nothing quit on its own: a failure at the stamp it was on.
-  const settleQuit = async (key: K, lane: L) => {
+  // A session of our own that stopped or left the board and filed nothing quit on its own: a failure at the stamp it was on, carrying the diagnostics' reading of its death where it left one.
+  const settleQuit = async (key: K, lane: L, quit: Session) => {
     const subject = subjectOf(key)
-    const session = subject?.memory.sessions[lane]
-    const hasQuit = subject !== undefined && session !== undefined && !session.running
-    if (hasQuit) await write(key, remember(subject.memory, { kind: "failed", session, stamp: source.stampOf(subject) }, lane))
+    if (subject === undefined) return
+    await remembered(key, { kind: "failed", session: { ...quit, running: false }, stamp: source.stampOf(subject), error: quit.error ?? null }, lane)
   }
   const settleQuits = async () => {
     const quit = stoppedNow
     stoppedNow = new Map()
-    for (const [key, lanes] of quit) for (const lane of lanes) await settleQuit(key, lane)
+    for (const [key, lanes] of quit) for (const [lane, session] of lanes) await settleQuit(key, lane, session)
   }
 
-  // A stopped session has left the board: the failure is at this stamp, and the one retry there starts afresh. Only our own are ours to stop.
+  // A stopped session has left the board: the failure is at this stamp, and the retry starts afresh. Only our own are ours to stop.
   const reapStalled = async () => {
     for (const subject of state.subjects) {
       const stalled = sessionsOf(subject.memory).filter(([lane, session]) => isOwned(lane) && isStalled(session, io.now()))
       for (const [lane, session] of stalled) {
         await io.workers.stop(session)
-        const standing = subjectOf(source.keyOf(subject)) ?? subject
-        await write(source.keyOf(subject), remember(standing.memory, { kind: "failed", session: null, stamp: source.stampOf(subject) }, lane))
+        await remembered(source.keyOf(subject), { kind: "failed", session: null, stamp: source.stampOf(subject), error: session.error ?? null }, lane)
       }
     }
   }

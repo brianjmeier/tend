@@ -124,6 +124,8 @@ export type World = {
 	switches?: { fixing?: Mode; reviewing?: Mode };
 	/** How many workers may run at once. */
 	capacity?: number;
+	/** The self-reviewer's route on a handed-over draft; absent means the profile's own. */
+	selfReview?: { model?: string; thinkingLevel?: string };
 	prs: WorldPull[];
 };
 
@@ -165,7 +167,7 @@ export type InboxSeen = { id: string; what: string; at: string; unresolved: bool
 
 /** What Tend did out in the world: workers started, spoken to and stopped, GitHub written to. */
 export type Happened =
-	| { kind: "started"; pr: number; session: string; checkout: string; goal: string }
+	| { kind: "started"; pr: number; session: string; checkout: string; goal: string; model?: string; thinkingLevel?: string }
 	| { kind: "cloned"; pr: number }
 	| { kind: "spoken"; session: string; words: string }
 	| { kind: "woken"; session: string }
@@ -173,6 +175,7 @@ export type Happened =
 	| { kind: "stopped"; session: string }
 	| { kind: "posted"; pr: number; head: string; event: string; body: string }
 	| { kind: "commented"; pr: number; body: string }
+	| { kind: "setDraft"; pr: number; draft: boolean }
 	| { kind: "autoMerge"; pr: number; on: boolean };
 
 /** What Tend remembers about a PR after the fact, as a person would ask. */

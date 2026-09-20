@@ -33,6 +33,12 @@ export const modelName = (value: unknown): string | undefined => {
 		? `${m.provider}/${m.id}`
 		: undefined;
 };
+/** A provider saying the money is out: LiteLLM's `budget_exceeded` 429, an exhausted quota or credit balance — an error waking the worker cannot fix. */
+export const BUDGET_EXHAUSTED = /budget_exceeded|budget has been exceeded|budget.{0,40}(exceed|exhaust)|(exceed|exhaust).{0,30}budget/i;
+
+const CATEGORY_OF_STATUS: Record<number, string> = { 400: "invalid_request", 401: "authentication", 403: "authentication", 429: "rate_limit" };
+const categoryOfStatus = (httpStatus: number | undefined): string => (httpStatus === undefined ? "provider" : CATEGORY_OF_STATUS[httpStatus] ?? "provider");
+
 export function resultFromTranscript(
 	snapshot: WorkerTranscript,
 	at: string,
@@ -63,20 +69,15 @@ export function resultFromTranscript(
 		);
 		const status = message.match(/\b([45]\d{2})\b/);
 		const httpStatus = status ? Number(status[1]) : undefined;
-		const retryable = httpStatus === 429 || (httpStatus !== undefined && httpStatus >= 500);
+		// A provider saying the money is out reads as a 429, but waking the worker fixes nothing — the cap is a person's to raise. It is never retried.
+		const budget = BUDGET_EXHAUSTED.test(message);
+		const retryable = !budget && (httpStatus === 429 || (httpStatus !== undefined && httpStatus >= 500));
 		return {
 			...base,
 			status: "failed",
 			summary: message,
 			error: {
-				category:
-					httpStatus === 400
-						? "invalid_request"
-						: httpStatus === 401 || httpStatus === 403
-							? "authentication"
-							: httpStatus === 429
-								? "rate_limit"
-								: "provider",
+				category: budget ? "budget" : categoryOfStatus(httpStatus),
 				message,
 				retryable,
 				...(httpStatus === undefined ? {} : { httpStatus }),

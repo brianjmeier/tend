@@ -357,6 +357,16 @@ through its own Slack tool first, behind the permission, then recorded with
 thread, and Brian's paste on the row (`Asked #product`, no dot) is the
 fallback.
 
+## The change record
+
+Every in-place replacement of a context carries a commit message —
+`replaceContext { contextId, message: { subject, body } }`: the subject is
+the one line Brian presses on, the body why the change is made and what was
+tested. The daemon keeps a per-context change log, answered by
+`contexts.history { contextId }` newest first and shown under the context
+page's ⋯ menu as **History**. A Reload from disk records itself there too.
+`landReplacement`'s receipt carries the entry it wrote.
+
 ## Hand-offs from other contexts
 
 `delegate` is served to every context's agents (`access: "all"`), so a lane

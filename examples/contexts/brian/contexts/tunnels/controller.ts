@@ -71,7 +71,7 @@ export const MAILBOX_TIMEOUT_MS = 12_000;
  *  is not free, and an expired gcloud login does not fix itself in a minute. */
 export const MAILBOX_RETRY_MS = 10 * 60_000;
 export const OUTCOME_HISTORY = 20;
-export const DEFAULT_REMOTE_HOST = "dev-brian";
+export const DEFAULT_REMOTE_HOST = "dev-example";
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 

@@ -14,7 +14,7 @@ export type Plate = "now" | "next" | "later" | "notNow"
 export type Tone = "bad" | "warn" | "ok" | "none"
 /** `open`: the builder held its branch for Brian's eyes; Open tells it to open the pull request. */
 export type Press = "spec" | "start" | "open" | "answer" | "post" | "stop" | "unmute" | null
-/** The row's life, the kit's words: needs — a press waits on Brian, or a worker failed twice · working — a lane is on it · broken — a start the daemon refused · resting otherwise; a wait on another party rests. */
+/** The row's life, the kit's words: needs — a press waits on Brian, or a worker gave up at this text · working — a lane is on it · broken — a start the daemon refused · resting otherwise; a wait on another party rests. */
 export type RowState = "needs" | "working" | "broken" | "resting"
 
 export { PLATE_OF_STATUS }
@@ -46,6 +46,7 @@ export type Row = {
 }
 
 const asksYou: Holds     = (s) => s.memory.question !== null
+const gaveUpHeadline = (s: Subject): string => `Failed ${s.memory.failedCount} times`
 const hasDraft: Holds    = (s) => s.memory.draft !== null
 const isBlocked: Holds   = (s) => s.ticket.blockedBy.length > 0
 const isInReview: Holds  = (s) => s.ticket.status === "inReview"
@@ -93,8 +94,8 @@ export const SITUATIONS: Situation[] = [
   { holds: hasBuildLanded,                   press: null,     headline: builtHeadline,                            tone: "ok",   state: "resting" },
   { holds: isInReview,                       press: null,     headline: () => "In review",                        tone: "ok",   state: "resting" },
   { holds: hasBuilder,                       press: null,     headline: () => "Building",                         tone: "ok",   state: "working" },
-  { holds: (s) => hasGivenUp(s) && !isSpeccedFor(s), press: "spec", headline: () => "Failed twice",              tone: "bad",  state: "needs" },
-  { holds: hasGivenUp,                       press: "start",  headline: () => "Failed twice",                     tone: "bad",  state: "needs" },
+  { holds: (s) => hasGivenUp(s) && !isSpeccedFor(s), press: "spec", headline: gaveUpHeadline,                    tone: "bad",  state: "needs" },
+  { holds: hasGivenUp,                       press: "start",  headline: gaveUpHeadline,                           tone: "bad",  state: "needs" },
   { holds: isBackToSpec,                     press: "spec",   headline: () => "Back to spec",                     tone: "warn", state: "resting" },
   { holds: (s) => !isSpeccedFor(s),          press: "spec",   headline: () => "No spec",                          tone: "none", state: "resting" },
   { holds: isBlocked,                        press: null,     headline: blockedHeadline,                          tone: "warn", state: "resting" },

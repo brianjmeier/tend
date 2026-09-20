@@ -131,17 +131,17 @@ describe("others' PRs file by what Brian owes them", () => {
 	});
 });
 
-describe("a PR a worker failed twice on at its head", () => {
+describe("a PR a worker failed repeatedly on at its head", () => {
 	test("offers the press only where the lane would let it through: not asked, the row says so and rests in Later with no press; asked, Review stands under Needs you", () => {
 		const gaveUp = (over: Partial<WorldPull> = {}) => seenPr(world({ number: 3546, ci: "green", remembered: { hasGivenUpAtHead: true }, ...over }), 3546);
-		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "failed twice at this head · not asked", tone: "bad" });
-		expect(gaveUp({ requestedReviewers: [ME] })).toMatchObject({ plate: "needsYou", press: "Review", headline: "failed twice at this head", tone: "bad" });
+		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "failed 4 times at this head · not asked", tone: "bad" });
+		expect(gaveUp({ requestedReviewers: [ME] })).toMatchObject({ plate: "needsYou", press: "Review", headline: "failed 4 times at this head", tone: "bad" });
 	});
 
 	test("on his own: owing nothing, the row says so and rests in Later with no press; red CI, Fix stands under Needs you", () => {
 		const gaveUp = (over: Partial<WorldPull> = {}) => seenPr(world(mine(3547, { remembered: { hasGivenUpAtHead: true }, ...over })), 3547);
-		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "failed twice at this head · nothing owed" });
-		expect(gaveUp({ ci: "failing" })).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed twice at this head" });
+		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "failed 4 times at this head · nothing owed" });
+		expect(gaveUp({ ci: "failing" })).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head" });
 	});
 });
 
@@ -154,7 +154,7 @@ describe("a report the context could not read", () => {
 		expect(refusedOn({ requestedReviewers: [ME] })).toMatchObject({ plate: "needsYou", press: null, headline: "report refused · needs `land`", tone: "bad" });
 	});
 
-	test("outranks what the worker does next — its quit, the one wake, the second quit — so the cause stays on the row; a mute and Brian's own press outrank it", () => {
+	test("outranks what the worker does next — its quit, the wakes, the give-up — so the cause stays on the row; a mute and Brian's own press outrank it", () => {
 		expect(refusedOn({ author: ME, remembered: { fix: { state: "running" } } })).toMatchObject({ plate: "needsYou", headline: "report refused · needs `land`" });
 		expect(refusedOn({ author: ME, remembered: { hasGivenUpAtHead: true } })).toMatchObject({ plate: "needsYou", headline: "report refused · needs `land`" });
 		expect(refusedOn({ requestedReviewers: [ME], remembered: { fix: { state: "question", question: "which policy?" } } })).toMatchObject({ headline: "report refused · needs `land`" });

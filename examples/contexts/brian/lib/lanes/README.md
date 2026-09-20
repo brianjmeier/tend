@@ -29,7 +29,8 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   stop, never by the quit, the wake or the moved stamp that follow it). The rail is
   `Mode = off · on`. `remember(memory, outcome, lane)` folds an `Outcome` in
   under the lane whose worker it is — a `handled` or `drafted` outcome may
-  carry a `landing`, and one that carries none leaves the last word standing
+  carry a `landing`, a `handled` may keep the draft that stands (`keepDraft`:
+  another lane's work is no answer to it), and one that carries none leaves the last word standing
   unless it is the same lane's newer word at the same stamp, which supersedes
   it; `presses` are Brian's. One versioned file holds the
   switches and every memory; `decodeState` reads a `true`, `ask` or `auto`

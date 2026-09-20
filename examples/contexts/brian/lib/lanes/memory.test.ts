@@ -104,15 +104,45 @@ describe("how a memory moves", () => {
     expect(memory).toMatchObject({ sessions: { review: session("specifier") }, handled: {}, instruction: "which database?" })
   })
 
-  test("a start the machine refused leaves failedAt and retriedAt alone: the row says why, the press is let go, the first start that goes through clears it, and refusals never give up where a woken worker's second failure does", () => {
+  test("a start the machine refused leaves the failure count alone: the row says why, the press is let go, the first start that goes through clears it, and refusals never give up where failures do", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "failed", session: null, stamp: "h1" }, "fix")
     memory = unstarted({ ...memory, pending: "fix" }, "Could not start fix for #1: No space left on device. Try again.")
-    expect(memory).toMatchObject({ pending: null, actionError: "Could not start fix for #1: No space left on device. Try again.", failedAt: "h1", retriedAt: null })
+    expect(memory).toMatchObject({ pending: null, actionError: "Could not start fix for #1: No space left on device. Try again.", failedAt: "h1", failedCount: 1 })
     expect(hasGivenUp(unstarted(unstarted(memory, "again"), "and again"), "h1")).toBe(false)
     const woken = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
-    expect(woken).toMatchObject({ actionError: null, failedAt: "h1", retriedAt: "h1" })
-    expect(hasGivenUp(remember(woken, { kind: "failed", session: null, stamp: "h1" }, "fix"), "h1")).toBe(true)
+    expect(woken).toMatchObject({ actionError: null, failedAt: "h1", failedCount: 1 })
+    expect(hasGivenUp(remember(woken, { kind: "failed", session: null, stamp: "h1" }, "fix"), "h1")).toBe(false)
+  })
+
+  test("three failures at a stamp wake the worker again, the fourth gives up — and an error waking cannot fix gives up at once", () => {
+    let memory: Memory<null, Lane> = emptyMemory()
+    for (let failures = 1; failures <= 3; failures += 1) {
+      memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
+      expect(memory).toMatchObject({ failedAt: "h1", failedCount: failures, failedWhy: "quit without reporting" })
+      expect(hasGivenUp(memory, "h1")).toBe(false)
+    }
+    memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
+    expect(hasGivenUp(memory, "h1")).toBe(true)
+    expect(hasGivenUp(memory, "h2")).toBe(false)
+
+    let walled: Memory<null, Lane> = emptyMemory()
+    walled = remember(walled, { kind: "failed", session: session("s"), stamp: "h1", error: { category: "budget", message: "429: Budget has been exceeded!", retryable: false, httpStatus: 429 } }, "review")
+    expect(walled).toMatchObject({ failedAt: "h1", failedCount: 1, failedWhy: "429: Budget has been exceeded!", failedRetryable: false })
+    expect(hasGivenUp(walled, "h1")).toBe(true)
+
+    let recovered: Memory<null, Lane> = emptyMemory()
+    recovered = remember(recovered, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
+    expect(recovered).toMatchObject({ failedCount: 1, failedRetryable: true })
+  })
+
+  test("a file from the one-retry days reads its failedAt and retriedAt as failures counted: given up where they matched, one failure otherwise", () => {
+    const text = JSON.stringify({ version: 4, switches: { fixing: "on" }, memories: { "7": { failedAt: "h1", retriedAt: "h1" }, "8": { failedAt: "h1", retriedAt: null }, "9": {} } })
+    const { memories } = decodeState<null, "fixing", number, Lane>(text, { ...SPEC, switches: ["fixing"] as const })
+    expect(memories.get(7)).toMatchObject({ failedAt: "h1", failedCount: 2 })
+    expect(memories.get(8)).toMatchObject({ failedAt: "h1", failedCount: 1 })
+    expect(memories.get(9)).toMatchObject({ failedAt: null, failedCount: 0 })
+    expect(hasGivenUp(memories.get(7)!, "h1")).toBe(false)
   })
 
   test("a quit keeps the worker's open question the way it keeps the draft and the person's words: the failure is noted, the question still waits", () => {
@@ -157,6 +187,14 @@ describe("how a memory moves", () => {
     expect(memory).toMatchObject({ draft: "the review", landing: { by: "review", stamp: "h1", land: false } })
   })
 
+  test("a handling that says keepDraft leaves the draft standing — another lane's push is no answer to the held review, and its word stands too; one without takes both with it", () => {
+    let memory = remember(emptyMemory<string, Lane>(), { kind: "drafted", session: session("s"), stamp: "h1", draft: "the review", landing: { land: false, why: "why" } }, "review")
+    memory = remember(memory, { kind: "handled", session: session("a"), stamp: "h2", by: "fix", acted: true, landing: { land: true, why: "pushed" }, keepDraft: true }, "fix")
+    expect(memory).toMatchObject({ draft: "the review", handled: { fix: "h2" }, landing: { by: "review", land: false } })
+    memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "review" }, "review")
+    expect(memory).toMatchObject({ draft: null })
+  })
+
   test("Stop forgets only the running sessions of the lanes named; a resting one is kept", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "started", session: session("ours", true), stamp: "h1" }, "fix")
@@ -175,7 +213,7 @@ describe("how a memory moves", () => {
     let memory: Memory<null, Lane> = refused(emptyMemory(), "needs `land`", 5)
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     memory = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
-    expect(memory).toMatchObject({ refusal: { why: "needs `land`", at: 5 }, reportedAt: 0, failedAt: "h1", retriedAt: "h1" })
+    expect(memory).toMatchObject({ refusal: { why: "needs `land`", at: 5 }, reportedAt: 0, failedAt: "h1", failedCount: 1 })
     expect(refusalOf(memory)).toEqual({ why: "needs `land`", at: 5 })
     expect(heard(memory, 9)).toMatchObject({ refusal: null, reportedAt: 9 })
     expect(refusalOf(heard(memory, 9))).toBe(NO_REFUSAL)

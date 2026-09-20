@@ -6,6 +6,7 @@
  */
 
 import type { GitHubFacts, Thread as Fact } from "../facts"
+import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { flatten, pageOf, PLATES } from "../page"
 import { withParents } from "../store"
@@ -109,7 +110,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
     handled: { ...(remembered.isHandledAtHead ? { review: head } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: head }) },
     landing: landingOf(remembered, head),
     refusal: remembered.refusal === undefined ? null : { why: remembered.refusal, at: now },
-    ...(remembered.hasGivenUpAtHead ? { failedAt: head, retriedAt: head } : {}),
+    ...(remembered.hasGivenUpAtHead ? { failedAt: head, failedCount: MAX_ATTEMPTS, failedWhy: null } : {}),
     mutedAt,
   }
 }
