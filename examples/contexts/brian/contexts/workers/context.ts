@@ -17,7 +17,7 @@ import {
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkerRegion, type WorkersProjection, type WorkerSummary } from "./controller";
 import { deskActions } from "./desk-actions";
 import { folderActions } from "./folder-actions";
-import { babysittingOf } from "./lib/prs-babysit";
+import { babysittingOf } from "./lib/babysit";
 import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
 import { isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
 import { launchRequested } from "./lib/delegate-requests";

@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createPrBabysitting, type Advance, type Babysitter, type Handoff } from "./pr-babysitting";
+import { createPrBabysitting, type Advance, type Babysitter, type Handoff } from "./babysit";
 import { requests } from "./requests";
 
 const garbage: string[] = [];

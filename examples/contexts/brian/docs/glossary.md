@@ -161,7 +161,7 @@ still different questions asked at different moments.
   tick launches it as its own — clone, roster, lifecycle — and answers with the
   slot; the asking context finds the session through Workers' roster and never
   speaks to, stops or reaps it.
-- **Handoff** (`lib/pr-babysitting.ts`) — the `babysit` request: a Worker that
+- **Handoff** (`lib/babysit.ts`) — the `babysit` request: a Worker that
   opened a PR asks PRs to watch it from the same session and checkout. The
   source context compacts and moves the session; only PRs binds the watch and
   settles the request, which then stands as the PR's reservation.

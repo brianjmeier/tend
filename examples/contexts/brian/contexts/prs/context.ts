@@ -13,7 +13,7 @@ import { boardActions } from "./lib/board-actions";
 import { createProfileWorkers } from "./lib/profile-workers";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
-import { babysittingOf, registerBabysitter } from "./lib/prs-babysit";
+import { babysittingOf, registerBabysitter } from "./lib/babysit";
 import { settingsOf } from "./lib/prs-settings";
 import { tendIoOf, type Activation, type PrsTend } from "./io";
 import type { Settings } from "./lanes";
