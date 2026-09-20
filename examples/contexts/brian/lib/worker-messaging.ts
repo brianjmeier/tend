@@ -6,8 +6,7 @@
 // The person addresses any session on the board.
 import type { Caller } from "./caller";
 import { deliveryInput } from "./message-delivery";
-import { isLive } from "./monitor-runner";
-import type { RosterEntry } from "./worker-roster";
+import { isRetired, type RosterEntry } from "./roster-entry";
 
 export type Addressee = {
 	readonly sessionId: string;
@@ -28,7 +27,7 @@ export type MessageInput = { readonly to: string; readonly body: string; readonl
 
 type Standing = RosterEntry & { sessionId: string };
 
-const isStanding = (entry: RosterEntry): entry is Standing => entry.sessionId !== undefined && isLive(entry);
+const isStanding = (entry: RosterEntry): entry is Standing => entry.sessionId !== undefined && !isRetired(entry);
 
 const isSubWorkerOf = (entry: RosterEntry, caller: string): boolean => entry.role === "background" && entry.supervisor === caller;
 

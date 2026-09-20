@@ -1,15 +1,16 @@
+import { CLONE_RETENTION } from "./clone-retention";
+import { createCloneDisposal } from "./clone-disposal";
+import { cloneInUseOf } from "./clone-in-use";
 import { omit } from "./decode";
 import { messageOf } from "./errors";
-import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
-import { isManagedRepository, WorkspacePreservedError, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
-import {
-	slotFromDisplayName,
-	type CleanupQueue,
-	type CleanupIntent,
-	type RosterEntry,
-	type WorkerRoster,
-} from "./worker-roster";
+import { isManagedRepository, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
+import { isRetired, type RosterEntry } from "./roster-entry";
+import { supervisedDescendants } from "./supervised-descendants";
+import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
 
+export { cloneInUseOf } from "./clone-in-use";
+export { isRetired } from "./roster-entry";
+export { supervisedDescendants } from "./supervised-descendants";
 export { slotFromDisplayName } from "./worker-roster";
 
 /**
@@ -52,58 +53,6 @@ interface LifecycleTend {
 
 export type CleanupFailure = { slot: string; message: string };
 
-const MAX_DEPTH = 32;
-
-/**
- * The supervised background subtree, deepest-first.
- *
- * Supervision is a live link: only a background Worker this context can still
- * see is walked, so a Worker that moved away detaches itself and its subtree
- * from the cascade exactly as the lifecycle table requires. A frontline Worker
- * is a peer, never a descendant, so the walk never crosses one.
- */
-export const supervisedDescendants = (
-	entries: readonly RosterEntry[],
-	rootSessionId: string,
-	sessions: readonly LifecycleSession[],
-): RosterEntry[] => {
-	const visible = new Set(sessions.map((session) => session.id));
-	const supervised = new Map<string, RosterEntry[]>();
-	for (const entry of entries) {
-		if (
-			entry.role !== "background" ||
-			entry.supervisor === null ||
-			entry.sessionId === undefined ||
-			entry.archived === true ||
-			entry.departed === true ||
-			!visible.has(entry.sessionId)
-		) {
-			continue;
-		}
-		const siblings = supervised.get(entry.supervisor);
-		if (siblings === undefined) supervised.set(entry.supervisor, [entry]);
-		else siblings.push(entry);
-	}
-	const found: Array<{ entry: RosterEntry; depth: number }> = [];
-	const seen = new Set<string>([rootSessionId]);
-	let frontier = [{ sessionId: rootSessionId, depth: 0 }];
-	while (frontier.length > 0 && frontier[0]!.depth < MAX_DEPTH) {
-		const next: Array<{ sessionId: string; depth: number }> = [];
-		for (const { sessionId, depth } of frontier) {
-			for (const child of supervised.get(sessionId) ?? []) {
-				if (seen.has(child.sessionId!)) continue;
-				seen.add(child.sessionId!);
-				found.push({ entry: child, depth: depth + 1 });
-				next.push({ sessionId: child.sessionId!, depth: depth + 1 });
-			}
-		}
-		frontier = next;
-	}
-	return found
-		.sort((left, right) => right.depth - left.depth)
-		.map(({ entry }) => entry);
-};
-
 const managedRepository = (value: string, slot: string): ManagedRepository => {
 	if (!isManagedRepository(value)) {
 		throw new Error(`Worker ${slot} records a repository Tend does not manage.`);
@@ -111,45 +60,26 @@ const managedRepository = (value: string, slot: string): ManagedRepository => {
 	return value;
 };
 
-/** The checkout an entry works in, when it has one. */
-const checkoutOf = (entry: Pick<RosterEntry, "workspace">): string | undefined =>
-	entry.workspace !== undefined && "cwd" in entry.workspace ? entry.workspace.cwd : undefined;
+/** An isolated clone nothing has yet said must stay. */
+const hasUnretainedClone = (entry: RosterEntry): boolean =>
+	entry.workspace?.mode === "isolated" && entry.cloneRetention === undefined;
 
-/** Off the board for good: archived, or departed to another context. */
-export const isRetired = (entry: Pick<RosterEntry, "archived" | "departed">): boolean =>
-	entry.archived === true || entry.departed === true;
+/** Off the board with an isolated clone to its name: what the user's Clean
+ *  up and Delete may touch. */
+const isRemovedWithClone = (entry: RosterEntry, visible: ReadonlySet<string>): boolean =>
+	isRetired(entry) &&
+	entry.workspace?.mode === "isolated" &&
+	(entry.sessionId === undefined || !visible.has(entry.sessionId));
 
-/** How many live entries of this roster work in each checkout. */
-const liveCheckoutsOf = (entries: readonly RosterEntry[]): ReadonlyMap<string, number> => {
-	const counts = new Map<string, number>();
-	for (const entry of entries.filter((each) => each.archived !== true)) {
-		const cwd = checkoutOf(entry);
-		if (cwd !== undefined) counts.set(cwd, (counts.get(cwd) ?? 0) + 1);
-	}
-	return counts;
-};
-
-/**
- * Whether a Worker's clone is still somebody's workspace: its own session
- * is on the board, another live entry of this roster shares the checkout,
- * or a session in another context — the PRs babysitter after a handoff —
- * works in it. A clone in use is nobody's to reclaim or delete, and no fold
- * lists it as retained. The roster is indexed once; the predicate answers
- * per entry.
- */
-export const cloneInUseOf = (
+/** The entry a session stands for: by the join key its name still wears, else by id. */
+const entryFor = (
 	entries: readonly RosterEntry[],
-	held: ReadonlySet<string>,
-	visibleSessions: ReadonlySet<string>,
-): ((entry: RosterEntry) => boolean) => {
-	const live = liveCheckoutsOf(entries);
-	return (entry) => {
-		const cwd = checkoutOf(entry);
-		if (entry.workspace?.mode !== "isolated" || cwd === undefined) return false;
-		if (entry.sessionId !== undefined && visibleSessions.has(entry.sessionId)) return true;
-		const others = (live.get(cwd) ?? 0) - (entry.archived === true ? 0 : 1);
-		return held.has(cwd) || others > 0;
-	};
+	session: { id: string; displayName: string },
+): RosterEntry | undefined => {
+	const slot = slotFromDisplayName(session.displayName);
+	return slot === undefined
+		? entries.find((entry) => entry.sessionId === session.id)
+		: entries.find((entry) => entry.slot === slot);
 };
 
 export const createWorkerLifecycle = <Handle extends LifecycleTend>({
@@ -171,97 +101,13 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	now?: () => string;
 }) => {
 	const HELD_ELSEWHERE = CLONE_RETENTION.heldElsewhere.sentence;
-	/** The checkouts other contexts' live sessions work in, read when asked. */
-	const heldCheckouts = async (): Promise<ReadonlySet<string>> => (heldElsewhere === undefined ? new Set() : heldElsewhere());
-	/** Remove the clone, local work and all, and prove it is gone. */
-	const discard = async (tend: Handle, slot: string): Promise<void> => {
-		const workspaces = isolatedWorkspaces(tend);
-		await workspaces.remove(slot, { discardLocalWork: true });
-		if ((await workspaces.list()).includes(slot)) throw new Error("The clone is still on disk.");
-	};
-	const entryFor = (
-		entries: readonly RosterEntry[],
-		session: { id: string; displayName: string },
-	): RosterEntry | undefined => {
-		const slot = slotFromDisplayName(session.displayName);
-		return slot === undefined
-			? entries.find((entry) => entry.sessionId === session.id)
-			: entries.find((entry) => entry.slot === slot);
-	};
-
-	/** Remove the clone and prove it is gone before the intent may be dropped. */
-	const reclaim = async (tend: Handle, slot: string): Promise<void> => {
-		const workspaces = isolatedWorkspaces(tend);
-		await workspaces.remove(slot);
-		if ((await workspaces.list()).includes(slot)) {
-			throw new Error(`The managed clone for worker ${slot} is still on disk.`);
-		}
-	};
-
-	/* The record carries the sentence and its fragment together (R7), so a
-	   row never has to look the sentence back up. */
-	const settle = async (slot: string, retained?: CloneRetention): Promise<void> => {
-		await roster.patch(slot, (entry) => ({
-			...omit(entry, "cloneRetention", "discardClone"), archived: true,
-			...(retained === undefined ? {} : { cloneRetention: { at: now(), reason: retained.sentence, fragment: retained.fragment } }),
-		}));
-		await cleanup.mutate((intents) => ({
-			intents: intents.filter((intent) => intent.slot !== slot),
-			result: undefined,
-		}));
-	};
-
-	/** A failed proof or cleanup preserves the clone without trapping the session. */
-	const reclaimOrRetain = async (tend: Handle, slot: string): Promise<void> => {
-		let retained: CloneRetention | undefined;
-		try { await reclaim(tend, slot); }
-		catch (error) {
-			retained = error instanceof WorkspacePreservedError
-				? { fragment: error.assessment.fragment, sentence: error.assessment.reason }
-				: couldNotVerify(messageOf(error));
-		}
-		await settle(slot, retained);
-	};
-
-	const queue = async (intent: CleanupIntent): Promise<void> => {
-		await cleanup.mutate((intents) => ({
-			intents: [...intents.filter((current) => current.slot !== intent.slot), intent],
-			result: undefined,
-		}));
-	};
-
-	/**
-	 * The clone goes with the record, local work included: permanent
-	 * deletion of the archived record, and an archive Clean up asked for
-	 * (`discardClone`). A clone another session still works in is that
-	 * session's: the record settles and the clone stays, recorded as held.
-	 * Nothing here refuses: a removal that fails leaves the clone recorded
-	 * as retained, for Reclaim or Delete on the page, and the record still
-	 * goes.
-	 */
-	const discardOrKeep = async (
-		tend: Handle,
-		sessions: readonly LifecycleSession[],
-		entries: readonly RosterEntry[],
-		entry: RosterEntry,
-	): Promise<void> => {
-		if (entry.workspace?.mode !== "isolated") {
-			await settle(entry.slot);
-			return;
-		}
-		/* The record's own session is the one leaving; only the others count. */
-		const others = new Set(sessions.filter((session) => session.id !== entry.sessionId).map((session) => session.id));
-		if (cloneInUseOf(entries, await heldCheckouts(), others)(entry)) {
-			await settle(entry.slot, CLONE_RETENTION.heldElsewhere);
-			return;
-		}
-		try {
-			await discard(tend, entry.slot);
-			await settle(entry.slot);
-		} catch (error) {
-			await settle(entry.slot, couldNotVerify(messageOf(error)));
-		}
-	};
+	const { heldCheckouts, discard, queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep } = createCloneDisposal<Handle>({
+		roster,
+		cleanup,
+		isolatedWorkspaces,
+		...(heldElsewhere === undefined ? {} : { heldElsewhere }),
+		now,
+	});
 
 	/**
 	 * The `remove` hook. Intent first, then the deepest-first cascade through
@@ -359,10 +205,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			...omit(candidate, "archived", "cloneRetention"),
 			sessionId: session.id,
 		}));
-		await cleanup.mutate((intents) => ({
-			intents: intents.filter((intent) => intent.slot !== entry.slot),
-			result: undefined,
-		}));
+		await forgetIntent(entry.slot);
 	};
 
 	/**
@@ -398,26 +241,23 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		const visible = new Set(sessions.map((session) => session.id));
 		const known = entries ?? (await roster.entries());
 		const bySlot = new Map(known.map((entry) => [entry.slot, entry]));
-		const reclaimable = (slot: string): boolean => {
-			const entry = bySlot.get(slot);
-			if (entry === undefined) return false;
-			if (entry.workspace?.mode !== "isolated" || entry.cloneRetention !== undefined) return false;
-			if (entry.sessionId !== undefined && visible.has(entry.sessionId)) return false;
-			return entry.archived === true || entry.departed !== true;
-		};
+		const isOnBoard = (entry: RosterEntry): boolean => entry.sessionId !== undefined && visible.has(entry.sessionId);
+		const isReclaimable = (entry: RosterEntry): boolean =>
+			hasUnretainedClone(entry) && !isOnBoard(entry) && (entry.archived === true || entry.departed !== true);
 
 		const queued = await cleanup.intents();
 		for (const intent of queued) {
-			if (reclaimable(intent.slot)) await attempt(intent.slot);
+			const entry = bySlot.get(intent.slot);
+			if (entry !== undefined && isReclaimable(entry)) await attempt(intent.slot);
 		}
 
+		const queuedSlots = new Set(queued.map((intent) => intent.slot));
 		const stale = known.filter(
 			(entry) =>
 				entry.archived === true &&
-				entry.cloneRetention === undefined &&
-				entry.workspace?.mode === "isolated" &&
+				hasUnretainedClone(entry) &&
 				!provenGone.has(entry.slot) &&
-				!queued.some((intent) => intent.slot === entry.slot),
+				!queuedSlots.has(entry.slot),
 		);
 		if (stale.length > 0) {
 			const present = new Set(await isolatedWorkspaces(tend).list());
@@ -454,14 +294,12 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		const isInUse = cloneInUseOf(entries, await heldCheckouts(), visible);
 		const outcomeOf = async (slot: string): Promise<{ workerId: string; reason: string } | null> => {
 			const entry = entries.find((candidate) => candidate.slot === slot);
-			if (entry === undefined || !isRetired(entry) || entry.workspace?.mode !== "isolated" || (entry.sessionId !== undefined && visible.has(entry.sessionId))) {
+			if (entry === undefined || !isRemovedWithClone(entry, visible)) {
 				return { workerId: slot, reason: "Only removed Workers with an isolated managed clone can be cleaned up." };
 			}
 			if (isInUse(entry)) return { workerId: slot, reason: HELD_ELSEWHERE };
-			if (discarding) await discardOrKeep(tend, sessions, entries, entry);
-			else await reclaimOrRetain(tend, slot);
-			const current = (await roster.entries()).find((candidate) => candidate.slot === slot);
-			return current?.cloneRetention === undefined ? null : { workerId: slot, reason: current.cloneRetention.reason };
+			const retained = discarding ? await discardOrKeep(tend, sessions, entries, entry) : await reclaimOrRetain(tend, slot);
+			return retained === undefined ? null : { workerId: slot, reason: retained.sentence };
 		};
 		for (const slot of selected) {
 			const outcome = await outcomeOf(slot);
@@ -475,10 +313,10 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	const deleteClone = async (tend: Handle, sessions: readonly LifecycleSession[], slot: string) => {
 		const entries = await roster.entries();
 		const entry = entries.find(candidate => candidate.slot === slot);
-		if (entry === undefined || !isRetired(entry) || entry.workspace?.mode !== "isolated" || sessions.some(session => session.id === entry.sessionId)) {
+		const visible = new Set(sessions.map((session) => session.id));
+		if (entry === undefined || !isRemovedWithClone(entry, visible)) {
 			throw new Error("Only removed Workers with an isolated managed clone can be deleted.");
 		}
-		const visible = new Set(sessions.map((session) => session.id));
 		if (cloneInUseOf(entries, await heldCheckouts(), visible)(entry)) throw new Error(HELD_ELSEWHERE);
 		await discard(tend, slot);
 		await settle(slot);

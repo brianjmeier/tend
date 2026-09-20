@@ -39,52 +39,78 @@ export const BUDGET_EXHAUSTED = /budget_exceeded|budget has been exceeded|budget
 const CATEGORY_OF_STATUS: Record<number, string> = { 400: "invalid_request", 401: "authentication", 403: "authentication", 429: "rate_limit" };
 const categoryOfStatus = (httpStatus: number | undefined): string => (httpStatus === undefined ? "provider" : CATEGORY_OF_STATUS[httpStatus] ?? "provider");
 
+/** The message an item carries: its `message` when it wraps one, itself otherwise. */
+const spokenIn = (item: unknown): Record<string, unknown> => {
+	const outer = recordOf(item);
+	return outer.message ? recordOf(outer.message) : outer;
+};
+
+const isSaid = (message: Record<string, unknown>): boolean => message.role === "user" || message.role === "assistant";
+
+/** The latest thing said in the transcript, by either side. Only the newest
+ *  assistant response of the current turn may determine its outcome: tool
+ *  failures, quoted user errors and old failures followed by a new prompt do
+ *  not, and a user message newer than any assistant one means no verdict. */
+const latestSaidIn = (items: readonly unknown[]): Record<string, unknown> | undefined => {
+	for (let index = items.length - 1; index >= 0; index--) {
+		const said = spokenIn(items[index]);
+		if (isSaid(said)) return said;
+	}
+	return undefined;
+};
+
+const hasErrored = (message: Record<string, unknown>): boolean =>
+	message.stopReason === "error" || typeof message.errorMessage === "string";
+
+const errorMessageOf = (message: Record<string, unknown>): string =>
+	diagnosticText(
+		typeof message.errorMessage === "string" && message.errorMessage.trim().length > 0
+			? message.errorMessage
+			: "Agent request failed without an error message.",
+	);
+
+const httpStatusIn = (message: string): number | undefined => {
+	const status = message.match(/\b([45]\d{2})\b/);
+	return status ? Number(status[1]) : undefined;
+};
+
+/* A provider saying the money is out reads as a 429, but waking the worker
+   fixes nothing — the cap is a person's to raise. It is never retried. */
+const failedResult = (base: WorkerResult, message: string): WorkerResult => {
+	const httpStatus = httpStatusIn(message);
+	const budget = BUDGET_EXHAUSTED.test(message);
+	const retryable = !budget && (httpStatus === 429 || (httpStatus !== undefined && httpStatus >= 500));
+	return {
+		...base,
+		status: "failed",
+		summary: message,
+		error: {
+			category: budget ? "budget" : categoryOfStatus(httpStatus),
+			message,
+			retryable,
+			...(httpStatus === undefined ? {} : { httpStatus }),
+		},
+	};
+};
+
 export function resultFromTranscript(
 	snapshot: WorkerTranscript,
 	at: string,
 	reported = false,
 ): WorkerResult {
+	const model = modelName(snapshot.model);
 	const base: WorkerResult = {
 		status: reported ? "succeeded" : "unknown",
 		at,
 		summary: reported ? "Worker reported and returned." : "Worker came to rest without reporting.",
-		...(modelName(snapshot.model) ? { model: modelName(snapshot.model)! } : {}),
+		...(model ? { model } : {}),
 		...(snapshot.thinkingLevel ? { thinkingLevel: snapshot.thinkingLevel } : {}),
 		...(snapshot.revision === undefined ? {} : { revision: snapshot.revision }),
 	};
-	// Only the latest assistant response in the current turn may determine its outcome.
-	// Tool failures, quoted user errors, and old failures followed by a new prompt do not.
-	for (let i = snapshot.items.length - 1; i >= 0; i--) {
-		const outer = recordOf(snapshot.items[i]);
-		const m = outer.message ? recordOf(outer.message) : outer;
-		if (m.role === "user") break;
-		if (m.role !== "assistant") continue;
-		if (m.stopReason === "aborted")
-			return { ...base, status: "cancelled", summary: "Worker turn was aborted." };
-		if (m.stopReason !== "error" && typeof m.errorMessage !== "string") break;
-		const message = diagnosticText(
-			typeof m.errorMessage === "string" && m.errorMessage.trim().length > 0
-				? m.errorMessage
-				: "Agent request failed without an error message.",
-		);
-		const status = message.match(/\b([45]\d{2})\b/);
-		const httpStatus = status ? Number(status[1]) : undefined;
-		// A provider saying the money is out reads as a 429, but waking the worker fixes nothing — the cap is a person's to raise. It is never retried.
-		const budget = BUDGET_EXHAUSTED.test(message);
-		const retryable = !budget && (httpStatus === 429 || (httpStatus !== undefined && httpStatus >= 500));
-		return {
-			...base,
-			status: "failed",
-			summary: message,
-			error: {
-				category: budget ? "budget" : categoryOfStatus(httpStatus),
-				message,
-				retryable,
-				...(httpStatus === undefined ? {} : { httpStatus }),
-			},
-		};
-	}
-	return base;
+	const latest = latestSaidIn(snapshot.items);
+	if (latest === undefined || latest.role !== "assistant") return base;
+	if (latest.stopReason === "aborted") return { ...base, status: "cancelled", summary: "Worker turn was aborted." };
+	return hasErrored(latest) ? failedResult(base, errorMessageOf(latest)) : base;
 }
 
 export type WorkerModel = {

@@ -23,6 +23,8 @@ export type WorkerInboxRow = {
 	target?: { kind: "session"; id: string };
 };
 
+type Sessions = ReadonlyMap<string, { displayName: string }>;
+
 const WHAT_CLIP = 120;
 
 const clipWhat = (text: string): string => {
@@ -34,71 +36,44 @@ const clipWhat = (text: string): string => {
  *  the name still wears the `worker:<slot>` join key or no session exists. */
 export const workerTitle = (
 	worker: Pick<WorkerSummary, "goal" | "sessionId">,
-	sessions: ReadonlyMap<string, { displayName: string }>,
+	sessions: Sessions,
 ): string => {
 	const session = worker.sessionId === null ? undefined : sessions.get(worker.sessionId);
 	if (session === undefined) return worker.goal;
 	return slotFromDisplayName(session.displayName) === undefined ? session.displayName : worker.goal;
 };
 
-export const workerInboxRows = (
-	workers: readonly WorkerSummary[],
-	sessions: ReadonlyMap<string, { displayName: string }>,
-): WorkerInboxRow[] =>
-	workers.flatMap((worker): WorkerInboxRow[] => {
-		/* The Worker said it is done: what becomes of it is Brian's call, so
-		   the row asks for him and stays until he makes it. */
-		if (worker.done !== undefined && worker.state !== "archived" && worker.state !== "departed") {
-			return [
-				{
-					id: `done:${worker.slot}`,
-					kind: "needs",
-					title: workerTitle(worker, sessions),
-					what: `done: ${clipWhat(worker.done.summary)}${worker.done.pr === null ? "" : ` · PR #${worker.done.pr}`}`,
-					at: worker.done.at,
-					unresolved: true,
-					...(worker.sessionId === null ? {} : { target: { kind: "session" as const, id: worker.sessionId } }),
-				},
-			];
-		}
-		if (worker.state === "returned" && worker.result?.status === "failed") {
-			return [
-				{
-					id: `failed:${worker.slot}`,
-					kind: "failed",
-					title: workerTitle(worker, sessions),
-					what: `failed: ${clipWhat(worker.result.summary)}`,
-					at: worker.result.at,
-					...(worker.sessionId === null
-						? {}
-						: { target: { kind: "session" as const, id: worker.sessionId } }),
-				},
-			];
-		}
-		if (worker.state === "returned" && worker.outcome !== undefined) {
-			return [
-				{
-					id: `returned:${worker.slot}`,
-					kind: "returned",
-					title: workerTitle(worker, sessions),
-					what: `returned: ${clipWhat(worker.outcome.summary)}`,
-					at: worker.outcome.at,
-					...(worker.sessionId === null
-						? {}
-						: { target: { kind: "session", id: worker.sessionId } }),
-				},
-			];
-		}
-		if (worker.state === "failed" && worker.failure !== undefined) {
-			return [
-				{
-					id: `failed:${worker.slot}`,
-					kind: "failed",
-					title: workerTitle(worker, sessions),
-					what: `launch failed: ${clipWhat(worker.failure.message)}`,
-					at: worker.failure.at,
-				},
-			];
-		}
-		return [];
-	});
+/** Where the row opens: the Worker's session, when it has one. */
+const targetOf = (worker: Pick<WorkerSummary, "sessionId">): Pick<WorkerInboxRow, "target"> =>
+	worker.sessionId === null ? {} : { target: { kind: "session", id: worker.sessionId } };
+
+const isOnTheBoard = (worker: WorkerSummary): boolean => worker.state !== "archived" && worker.state !== "departed";
+
+/* The Worker said it is done: what becomes of it is Brian's call, so the
+   row asks for him and stays until he makes it. */
+const doneRowOf = (worker: WorkerSummary, sessions: Sessions): WorkerInboxRow | undefined => {
+	if (worker.done === undefined || !isOnTheBoard(worker)) return undefined;
+	const pr = worker.done.pr === null ? "" : ` · PR #${worker.done.pr}`;
+	return { id: `done:${worker.slot}`, kind: "needs", title: workerTitle(worker, sessions), what: `done: ${clipWhat(worker.done.summary)}${pr}`, at: worker.done.at, unresolved: true, ...targetOf(worker) };
+};
+
+const returnedRowOf = (worker: WorkerSummary, sessions: Sessions): WorkerInboxRow | undefined => {
+	if (worker.state !== "returned") return undefined;
+	if (worker.result?.status === "failed") {
+		return { id: `failed:${worker.slot}`, kind: "failed", title: workerTitle(worker, sessions), what: `failed: ${clipWhat(worker.result.summary)}`, at: worker.result.at, ...targetOf(worker) };
+	}
+	if (worker.outcome === undefined) return undefined;
+	return { id: `returned:${worker.slot}`, kind: "returned", title: workerTitle(worker, sessions), what: `returned: ${clipWhat(worker.outcome.summary)}`, at: worker.outcome.at, ...targetOf(worker) };
+};
+
+const launchFailedRowOf = (worker: WorkerSummary, sessions: Sessions): WorkerInboxRow | undefined =>
+	worker.state === "failed" && worker.failure !== undefined
+		? { id: `failed:${worker.slot}`, kind: "failed", title: workerTitle(worker, sessions), what: `launch failed: ${clipWhat(worker.failure.message)}`, at: worker.failure.at }
+		: undefined;
+
+/** The Worker's one row, by the first of its words that stands: done, returned, launch failed. */
+const rowOf = (worker: WorkerSummary, sessions: Sessions): WorkerInboxRow | undefined =>
+	doneRowOf(worker, sessions) ?? returnedRowOf(worker, sessions) ?? launchFailedRowOf(worker, sessions);
+
+export const workerInboxRows = (workers: readonly WorkerSummary[], sessions: Sessions): WorkerInboxRow[] =>
+	workers.flatMap((worker) => rowOf(worker, sessions) ?? []);

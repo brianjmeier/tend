@@ -95,7 +95,7 @@ var homedir = function() {
   reader of the domain would recognise. The build decided the module boundary.
 - **It is a recurring tax, and the codebase already shows the scar.** Brian's
   config, written before this context existed, contains
-  `lib/specialist-identity.ts:19`:
+  `lib/specialist-identity.ts:19` (the module has since been deleted as unread; the scar is the point):
 
   > *"This module is deliberately pure: the region's React imports it too, so
   > it may never reach for the filesystem."*
