@@ -11,7 +11,7 @@ import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { groupBy } from "./lib/group-by";
 import { DAYS_FROM_HOURS, clip } from "./lib/text";
-import { ROW_WORD, sessionLife, type RowLife } from "./lib/worker-life";
+import { ROW_WORD, sessionLife, type RowLife } from "./desk/worker-life";
 import type { Ask } from "./lib/asks";
 import { rowAskOf, type RowAsk } from "./lib/asks-rows";
 import { nodeLife, unitLife, type UnitLife } from "./workflows/workflow-panel";

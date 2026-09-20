@@ -270,7 +270,7 @@ delegates one.
 
 ## The desk
 
-A Worker's desk (`lib/worker-desk.tsx`, and `docs/pairing-on-workers.md` for how
+A Worker's desk (`desk/worker-desk.tsx`, and `docs/pairing-on-workers.md` for how
 it got there) stands over that Worker's own workspace, and since DK-07 it is the
 only desk in the tree — there is no pairing context and no second copy. Since
 DK-05 the row has **one destination in three placements**: pressing it opens

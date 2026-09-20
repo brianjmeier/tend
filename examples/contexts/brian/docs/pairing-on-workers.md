@@ -2,13 +2,13 @@
 
 > **Superseded in part, 2026-09-10 (DK-07).** The local pairing preview context
 > (`contexts/pairing/`) and the shipped `examples/contexts/pairing` view were deleted: there is one
-> desk and it is the Worker's. `lib/pairing-desk.tsx` is now `lib/worker-desk.tsx` exporting
+> desk and it is the Worker's. `lib/pairing-desk.tsx` is now `contexts/workers/desk/worker-desk.tsx` exporting
 > `WorkerDesk`; the shipped example kept only its backend half and is `examples/contexts/files`.
 > Everything below describing `contexts/pairing/*` is history — the plan by which the desk became
 > shared, not the tree as it stands. The supporting types and backend are now
 > `lib/desk-types.ts` and `lib/desk-backend.ts`; the desk's own siblings are `lib/desk-answers.ts`,
-> `lib/desk-transport.ts`, `lib/desk-attachment.ts`, `lib/desk-file-tree.tsx`, `lib/desk-file-door.tsx`
-> and `lib/desk-standing.ts`. See [the current integration](desk-upgrade-2026-09-11.md).
+> `contexts/workers/desk/desk-transport.ts`, `contexts/workers/desk/desk-attachment.ts`, `lib/desk-file-tree.tsx`, `contexts/workers/desk/desk-file-door.tsx`
+> and `contexts/workers/desk/desk-standing.ts`. See [the current integration](desk-upgrade-2026-09-11.md).
 
 Written 2026-09-09 against this snapshot, after the pairing desk redesign
 (Tend `examples/contexts/pairing`, PR to follow). The goal Brian named: the
@@ -104,7 +104,7 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
   to `lib/desk-types.ts` (`contexts/pairing/types.ts` re-exports them):
   `lib` may not import `../` — the examples type-check walks each context's
   `lib` link as its own path.
-- **`lib/worker-desk.tsx`** (proposed as `lib/pairing-desk.tsx`) — Built as proposed (`WorkerDesk`, the
+- **`contexts/workers/desk/worker-desk.tsx`** (proposed as `lib/pairing-desk.tsx`) — Built as proposed (`WorkerDesk`, the
   shipped desk under `chrome="host"`), parameterised by `files[sessionId]`
   and `reveal[sessionId]`, plus two optional props the table did not name:
   `roots` (several to switch between, for the preview) and `crumb` (the line

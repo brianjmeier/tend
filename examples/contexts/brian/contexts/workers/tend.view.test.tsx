@@ -21,7 +21,7 @@ import { sessionKey, TendViewProvider, type ConversationToolBodyProps, type Desk
 import WorkersView, { Desk, present, conversation } from "./tend.view"
 import type { WorkerRegion } from "./context"
 import type { WorkerCard, WorkerSummary } from "./controller"
-import { NO_FILES } from "./lib/worker-desk"
+import { NO_FILES } from "./desk/worker-desk"
 import type { DeskReveal } from "./lib/desk-types"
 import type { WorkflowRecord } from "./workflows/workflow-record"
 import { planKey, workflowKey } from "./workflows/workflow-panel"

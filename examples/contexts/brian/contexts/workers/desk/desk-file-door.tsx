@@ -6,8 +6,8 @@ import { useEffect, useState } from "react"
 
 import { Palette, type FileEditorResource, type PaletteRowProps } from "tend/kit"
 
-import { fold, type useListings } from "./desk-file-tree"
-import type { FilesListEntry } from "./desk-types"
+import { fold, type useListings } from "../lib/desk-file-tree"
+import type { FilesListEntry } from "../lib/desk-types"
 
 /** What the door's peek shows of a file: enough to recognise it, never a
  *  reading surface — the file region is that. */

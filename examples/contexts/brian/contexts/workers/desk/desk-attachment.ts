@@ -6,7 +6,7 @@
 
 import type { FileEditorShare } from "tend/kit"
 
-import { TEND_FILE_HEADER, rangeWords } from "./desk-types"
+import { TEND_FILE_HEADER, rangeWords } from "../lib/desk-types"
 
 const shortRevision = (revision: string): string => revision.slice(0, 7)
 

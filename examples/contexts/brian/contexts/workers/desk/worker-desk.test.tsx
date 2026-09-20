@@ -11,8 +11,8 @@
  * a machine or a language server.
  */
 
-import "./test-dom"
-import { setScreenWidth } from "./test-dom"
+import "../lib/test-dom"
+import { setScreenWidth } from "../lib/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { useEffect, useState, type ReactNode, type ComponentType } from "react"
@@ -31,11 +31,11 @@ import {
   settleLayout,
   writeArrangement,
   type DeskArrangement,
-} from "./desk-arrangement"
+} from "../lib/desk-arrangement"
 
 import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./worker-desk"
-import { TEND_FILE_HEADER, type DeskFiles, type DeskLsp, type DeskReveal, type FilesListEntry } from "./desk-types"
-import type { Card } from "./card"
+import { TEND_FILE_HEADER, type DeskFiles, type DeskLsp, type DeskReveal, type FilesListEntry } from "../lib/desk-types"
+import type { Card } from "../lib/card"
 
 /** The owner's draw as this harness stands it in: one labelled root, the
  *  LSP word, the cues and the tree moves — the pairing preview's shape,
