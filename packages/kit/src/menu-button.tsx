@@ -155,10 +155,15 @@ export function MenuButton({
     () => tell(false),
   )
   if (phone) {
+    const close = () => tell(false)
+    const sheetItems = items.map((item): MenuEntry => {
+      if (isMenuSeparator(item) || item.switch !== undefined || item.choice !== undefined) return item
+      return { ...item, onSelect: () => { item.onSelect?.(); close() } }
+    })
     return (
       <>
         <button {...triggerProps} data-menu-trigger={open ? "" : undefined} onClick={() => tell(!open)} />
-        {open ? createPortal(<MenuSheet items={items} title={title} label={popupLabel} autoFocus />, document.body) : null}
+        {open ? createPortal(<MenuSheet items={sheetItems} title={title} label={popupLabel} autoFocus />, document.body) : null}
       </>
     )
   }

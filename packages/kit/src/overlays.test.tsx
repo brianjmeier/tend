@@ -323,6 +323,35 @@ describe("a menu button", () => {
     expect(document.body.querySelector("[data-menu-sheet]")).toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(trigger))
   })
+
+  test("on the phone an ordinary row runs once and the sheet lets go, while a switch row keeps it standing", async () => {
+    setScreenWidth(390)
+    let ran = 0
+    let toggles = 0
+    const items: MenuEntry[] = [
+      { label: "Mute", switch: { on: false, onToggle: () => { toggles += 1 } } },
+      { label: "Open on GitHub", onSelect: () => { ran += 1 } },
+    ]
+    const view = render(<MenuButton items={items} label="#3473" />)
+    const trigger = view.getByRole("button", { name: "#3473" })
+    trigger.focus()
+    await act(async () => {
+      fireEvent.click(trigger)
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(view.getByRole("menuitemcheckbox"))
+      await frame()
+    })
+    expect(toggles).toBe(1)
+    expect(document.body.querySelector("[data-menu-sheet]")).not.toBeNull()
+    await act(async () => {
+      fireEvent.click(view.getByRole("menuitem", { name: "Open on GitHub" }))
+      await frame()
+    })
+    expect(ran).toBe(1)
+    expect(document.body.querySelector("[data-menu-sheet]")).toBeNull()
+  })
 })
 
 describe("a context menu", () => {
