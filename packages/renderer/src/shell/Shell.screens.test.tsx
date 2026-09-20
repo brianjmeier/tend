@@ -11,8 +11,8 @@
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
-import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
+import { afterEach, describe, expect, jest, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
 
 import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
@@ -26,6 +26,7 @@ afterEach(() => {
   reloadBoardPreferences()
   setScreenWidth(1440)
   delete document.documentElement.dataset.shell
+  jest.useRealTimers()
 })
 
 const session = (id: string, displayName: string): TendBoardSession => ({
@@ -103,8 +104,18 @@ const forward = (view: RenderResult) => within(header(view)).getByRole("button",
 /* The sidebar's row (the first in DOM order; a page's kit Row is a button too). */
 const rowOf = (view: RenderResult, name: string) => view.getAllByRole("button", { name: new RegExp(`^${name}( |$)`) })[0]!
 
+const tipTexts = () => [...document.body.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent)
+const hover = async (element: Element) => {
+  await act(async () => {
+    fireEvent.pointerEnter(element, { pointerType: "mouse" })
+    fireEvent.mouseEnter(element)
+    fireEvent.mouseMove(element)
+    jest.advanceTimersByTime(400)
+  })
+}
+
 describe("the phone (390px)", () => {
-  test("Home is the sidebar as a screen; a row opens the page under its bar with ‹ ›; ‹ walks back and lands on Home", () => {
+  test("Home is the sidebar as a screen; a row opens the page under its bar with ‹ ›; ‹ walks back and lands on Home", async () => {
     setScreenWidth(390)
     const view = mount()
     expect(home(view)).not.toBeNull()
@@ -118,7 +129,9 @@ describe("the phone (390px)", () => {
     /* No strip on the phone: the header is the bar, with the trail. */
     expect(view.container.querySelector("[data-pane-strip]")).toBeNull()
     expect(header(view).textContent).toContain("Extract Sprint")
-    expect(back(view).getAttribute("title")).toBe("Home · ⌘[")
+    jest.useFakeTimers()
+    await hover(back(view))
+    expect(tipTexts()).toContain("Home · ⌘[")
     expect((forward(view) as HTMLButtonElement).disabled).toBe(true)
 
     fireEvent.click(back(view))
@@ -126,7 +139,8 @@ describe("the phone (390px)", () => {
     /* Home is the stack's base: a second page opened from Home walks back
        to Home, never to the page before it. */
     fireEvent.click(rowOf(view, "Assess Deadline"))
-    expect(back(view).getAttribute("title")).toBe("Home · ⌘[")
+    await hover(back(view))
+    expect(tipTexts()).toContain("Home · ⌘[")
     fireEvent.click(back(view))
     expect(home(view)).not.toBeNull()
     /* The bar's search press opens the Home PAGE (rulings 4, G19-C). */
@@ -329,7 +343,7 @@ describe("the window's chrome under ⌘ zoom (the Tauri shell)", () => {
 })
 
 describe("the pane's trail (G21)", () => {
-  test("‹ › in the strip walk what the pane showed; ⌘[ ⌘] too; the trail persists with the tree", () => {
+  test("‹ › in the strip walk what the pane showed; ⌘[ ⌘] too; the trail persists with the tree", async () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = mount()
     const strip = () => view.container.querySelector("[data-pane-strip]") as HTMLElement
@@ -341,10 +355,13 @@ describe("the pane's trail (G21)", () => {
     fireEvent.click(view.getAllByRole("button", { name: /^Assess Deadline/ })[0]!)
     /* The trail: a session replaced the session before it — the trail keeps both. */
     expect(stripBack().disabled).toBe(false)
-    expect(stripBack().getAttribute("title")).toBe("Extract Sprint · ⌘[")
+    jest.useFakeTimers()
+    await hover(stripBack())
+    expect(tipTexts()).toContain("Extract Sprint · ⌘[")
     fireEvent.click(stripBack())
     expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
-    expect(stripForward().getAttribute("title")).toBe("Assess Deadline · ⌘]")
+    await hover(stripForward())
+    expect(tipTexts()).toContain("Assess Deadline · ⌘]")
     fireEvent.keyDown(window, { key: "]", metaKey: true })
     expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w2")
     fireEvent.keyDown(window, { key: "[", metaKey: true })

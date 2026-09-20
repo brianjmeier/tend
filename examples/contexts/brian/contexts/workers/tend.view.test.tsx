@@ -12,7 +12,7 @@
 
 import { setScreenWidth } from "./lib/test-dom"
 
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, jest, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
@@ -1078,29 +1078,40 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(hand.className).toContain("text-ink")
     expect(within(row).queryByText("reading the ticket")).toBeNull()
     /* No Answer lead on line one; the options are line two's end, each cut
-       at 16 characters with the whole option as its title. */
+       at 16 characters with the whole option as its tooltip. */
     expect(within(row).queryByRole("button", { name: "Answer" })).toBeNull()
     const lead = row.querySelector("[data-hand-lead]") as HTMLElement
     expect(hand.nextElementSibling).toBe(lead)
     const presses = within(lead).getAllByRole("button")
     expect(presses.map((press) => press.textContent)).toEqual(["dashboard-only", "shared with the…"])
-    expect(presses[1]!.getAttribute("title")).toBe("shared with the notifications worker")
+    jest.useFakeTimers()
+    await act(async () => {
+      fireEvent.pointerEnter(presses[1]!, { pointerType: "mouse" })
+      fireEvent.mouseEnter(presses[1]!)
+      fireEvent.mouseMove(presses[1]!)
+      jest.advanceTimersByTime(400)
+    })
+    expect([...document.body.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent)).toContain("shared with the notifications worker")
+    jest.useRealTimers()
     expect(presses[0]!.querySelector("svg")).not.toBeNull()
     /* Pressing an option answers that request with that option, through the
        context's `answer`; the row is busy while it is in flight and did
        not open. */
     fireEvent.click(presses[1]!)
     await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r1", value: "shared with the notifications worker" }]))
-    expect(presses[0]!.getAttribute("aria-busy")).toBe("true")
-    expect((presses[0]! as HTMLButtonElement).disabled).toBe(true)
+    /* A busy press drops its tooltip for the reason's native title, so the
+       pressed options are fresh elements. */
+    const working = within(lead).getAllByRole("button")
+    expect(working[0]!.getAttribute("aria-busy")).toBe("true")
+    expect((working[0]! as HTMLButtonElement).disabled).toBe(true)
     expect(opened).toEqual([])
     await act(async () => a.release())
-    await waitFor(() => expect(presses[0]!.getAttribute("aria-busy")).not.toBe("true"))
+    await waitFor(() => expect(working[0]!.getAttribute("aria-busy")).not.toBe("true"))
     /* The ask still stands until the draw says so — nothing is faked — but
        an answered ask stays answered: no second press until the glance
        carries the next request. */
     expect(row.querySelector("[data-hand-lead]")).not.toBeNull()
-    expect((presses[0]! as HTMLButtonElement).disabled).toBe(true)
+    expect((working[0]! as HTMLButtonElement).disabled).toBe(true)
     view.rerender(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={regionOf([asks])} sessions={[answered(asks)]} frame={null} dispatch={a.dispatch} stage={stageOf(opened, [])} />

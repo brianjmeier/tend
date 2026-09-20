@@ -7,8 +7,8 @@
 
 import "../../test-support/test-dom"
 
-import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { afterEach, describe, expect, jest, test } from "bun:test"
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/src/board-card"
 import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
@@ -20,6 +20,11 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 afterEach(cleanup)
+afterEach(() => {
+  jest.useRealTimers()
+})
+
+const tipTexts = () => [...document.body.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent)
 
 const conversation = (boards?: Record<string, BoardRecord>, status = "idle") =>
   ({
@@ -913,8 +918,16 @@ describe("the Board", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
-    expect((view.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(true)
-    expect(view.getByRole("button", { name: "Undo" }).getAttribute("title")).toBe("Nothing to undo")
+    const undo = view.getByRole("button", { name: "Undo" }) as HTMLButtonElement
+    expect(undo.disabled).toBe(true)
+    /* A disabled press refuses the pointer, so its reason stands on focus. */
+    jest.useFakeTimers()
+    await act(async () => {
+      fireEvent.focus(undo)
+      jest.advanceTimersByTime(400)
+    })
+    expect(tipTexts()).toContain("Nothing to undo")
+    jest.useRealTimers()
     fireEvent.click(view.getByRole("button", { name: "Delete" }))
     expect(it.patches[0]?.ops).toEqual([{ op: "remove", id: "deliver" }])
     /* Painted gone at once; ⌘Z brings it back at its index, painted at once. */
