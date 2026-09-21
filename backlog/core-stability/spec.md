@@ -45,3 +45,4 @@ configurable capture; CS-01 supplies the log file it exports.
 | [CS-10 — Every Worker that was running is working again after a reset](issues/10-work-resumes-after-reset.md) | feature | needs-triage |
 | [CS-11 — An agent hears the daemon's sentence, not "Tend's agent tools are unavailable."](issues/11-agent-hears-the-refusal.md) | bug | done |
 | [CS-12 — The full suite answers in minutes, not half an hour](issues/12-full-suite-in-minutes.md) | task | needs-triage |
+| [CS-13 — The boot sweep's revive outlives the remote handover](issues/13-boot-revive-outlives-the-handover.md) | bug | needs-triage |

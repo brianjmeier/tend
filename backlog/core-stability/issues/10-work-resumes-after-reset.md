@@ -95,3 +95,4 @@ each has a test.
 2026-09-17 — Opened while designing session-owned workflow contexts: "dies
 with its Worker" met "the Worker survives a restart", and the general form
 is that nothing today resumes *work*, only processes.
+- 2026-09-21 — The alpha.43 install showed the sweep's revives failing during the remote handover and not retried; that narrow bug is CS-13.
