@@ -1,5 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
-import { dirname, join, posix, resolve } from "node:path"
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { basename, dirname, join, posix, resolve, sep } from "node:path"
 
 export type ContextSourceBundle = {
   readonly version: 1
@@ -69,7 +69,21 @@ export const contextSourceRewrites = [
   },
 ] as const
 
-export const NATIVE_STATIONS = ["shells", "pr-babysitters"] as const
+export const NATIVE_STATIONS = ["workers"] as const
+
+const NATIVE_STATION_SOURCES = {
+  workers: "examples/contexts/brian/contexts/workers",
+} as const
+
+/* A shipped station carries no settings.json: the values in the source tree
+   are the example's (a host, a login, repositories), and a fresh install
+   must stand as "needs setup" until the person or an agent answers. */
+const isShipped = (path: string): boolean => {
+  const name = basename(path)
+  return !path.split(sep).includes("node_modules") && name !== ".DS_Store" &&
+    name !== "settings.json" && name !== "test-dom.ts" &&
+    !name.endsWith(".test.ts") && !name.endsWith(".test.tsx")
+}
 
 export const contextSourceInventory = [
   "README.md",
@@ -151,14 +165,11 @@ export const writeContextSourceBundle = async (
     await mkdir(dirname(destination), { recursive: true })
     await writeFile(destination, file.utf8)
   }))
-  await Promise.all(NATIVE_STATIONS.flatMap((name) =>
-    bundle.files
-      .filter((file) => file.path.startsWith(`${name}/`))
-      .map(async (file) => {
-        const destination = join(directory, "native", file.path)
-        await mkdir(dirname(destination), { recursive: true })
-        await writeFile(destination, file.utf8)
-      }),
-  ))
+  await mkdir(join(directory, "native"), { recursive: true })
+  await Promise.all(NATIVE_STATIONS.map(async (name) => {
+    const source = join(projectRoot, NATIVE_STATION_SOURCES[name])
+    const destination = join(directory, "native", name)
+    await cp(source, destination, { recursive: true, dereference: true, filter: isShipped })
+  }))
   await writeFile(join(directory, "manifest.json"), bytes)
 }

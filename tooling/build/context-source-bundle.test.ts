@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { cp, chmod, mkdir, realpath, writeFile } from "node:fs/promises"
 import { createDaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { openStateWriter } from "../../apps/daemon/src/state/state-writer"
@@ -27,6 +28,16 @@ const filesIn = async (directory: string): Promise<string[]> =>
     .filter((entry) => entry.isFile())
     .map((entry) => entry.name)
     .sort()
+
+const pathsUnder = async (root: string): Promise<string[]> => {
+  const found: string[] = []
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    const path = join(root, entry.name)
+    if (entry.isDirectory()) found.push(...await pathsUnder(path))
+    else found.push(path)
+  }
+  return found
+}
 
 test("the source bundle is deterministic and carries every file in the selected copy-owned examples", async () => {
   const [first, second] = await Promise.all([
@@ -78,18 +89,25 @@ test("the bundled resource materializes editable source for ordinary recovery lo
   }
 })
 
-test("each native station is written whole under native and the manifest keeps its shape", async () => {
+test("Workers is the only native station written whole under native and the manifest keeps its shape", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-context-sources-"))
   try {
     const directory = join(root, "resource")
     await writeContextSourceBundle(projectRoot, directory)
-    const manifest = JSON.parse(await readFile(join(directory, "manifest.json"), "utf8")) as Record<string, unknown>
+    const manifest = JSON.parse(await readFile(join(directory, "manifest.json"), "utf8")) as { files: { path: string }[] }
     expect(Object.keys(manifest).sort()).toEqual([
       "configuration", "files", "initialCopies", "preparation", "version",
     ])
-    for (const path of ["shells/tend.context.ts", "pr-babysitters/tend.context.ts"]) {
-      expect(await readFile(join(directory, "native", path))).toEqual(await readFile(join(directory, path)))
-    }
+    expect(manifest.files.some((file) => file.path.startsWith("workers/"))).toBe(false)
+    const written = await pathsUnder(join(directory, "native"))
+    expect(written).toContain(join(directory, "native", "workers", "tend.context.ts"))
+    expect(written).toContain(join(directory, "native", "workers", "lib", "worker-delegation.ts"))
+    expect(written.some((path) => /\.test\.(ts|tsx)$/.test(path))).toBe(false)
+    expect(written.some((path) => path.endsWith("test-dom.ts"))).toBe(false)
+    expect(written.some((path) => path.endsWith(".DS_Store"))).toBe(false)
+    expect(existsSync(join(directory, "native", "workers", "settings.json"))).toBe(false)
+    expect(existsSync(join(directory, "native", "shells"))).toBe(false)
+    expect(existsSync(join(directory, "native", "pr-babysitters"))).toBe(false)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
