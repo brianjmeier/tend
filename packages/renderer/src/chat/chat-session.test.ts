@@ -1246,8 +1246,9 @@ describe("the chat controller", () => {
     w.flush()
 
     expect(w.controller.getModel().status).toBe("compacting")
+    const picture = { type: "file" as const, machine: "local", id: "held.png", name: "held.png", mimeType: "image/png", sizeBytes: 2 }
     const first = w.controller.prompt("first after compaction")
-    const second = w.controller.prompt("second after compaction")
+    const second = w.controller.prompt("second after compaction", [picture])
     w.flush()
 
     expect(w.calls.some((call) => call.startsWith("prompt:"))).toBe(false)
@@ -1276,6 +1277,7 @@ describe("the chat controller", () => {
       "followUp",
       "followUp",
     ])
+    expect(w.promptInputs[1]).toMatchObject({ attachments: [picture] })
   })
 
   test("a completed compaction prints the context summary in the transcript", () => {
@@ -1484,8 +1486,10 @@ describe("the chat controller", () => {
       sizeBytes: 2,
     }
     await w.controller.prompt("with a picture", [picture])
-    expect(w.calls.filter((call) => call.startsWith("prompt:")).length).toBe(2)
-    expect(w.promptInputs.at(-1)).toMatchObject({ message: "with a picture", mode: "steer", attachments: [picture] })
+    expect(w.promptInputs).toMatchObject([
+      { message: "steer this", mode: "steer" },
+      { message: "with a picture", mode: "steer", attachments: [picture] },
+    ])
     w.flush()
     expect(w.controller.getModel().notices).toEqual([])
   })

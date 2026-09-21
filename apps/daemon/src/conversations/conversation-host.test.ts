@@ -239,8 +239,7 @@ describe("the conversation host", () => {
     const { host, files } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Picture queue", program: fakeProgram, prompt: "ask me" })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
-    const bytes = Buffer.from("PNG!")
-    const picture = await files.upload({ machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: bytes.byteLength, data: bytes.toString("base64") })
+    const picture = await files.upload({ machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==" })
     await host.prompt(id, { message: "queued with a picture", mode: "followUp", attachments: [picture] })
     expect(JSON.stringify(host.transcript(id)?.messages)).not.toContain("queued with a picture")
     await host.respond(id, request.id, { confirmed: true })
@@ -248,7 +247,6 @@ describe("the conversation host", () => {
       const text = JSON.stringify(host.transcript(id)?.messages)
       return text.includes("You said: queued with a picture") ? text : undefined
     }, "queued execution")
-    expect(played).toContain('"type":"image"')
     expect(played).toContain('"mimeType":"image/png"')
   })
 

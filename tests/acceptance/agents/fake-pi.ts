@@ -140,6 +140,14 @@ const queueUpdate = () => emit({ type: "queue_update",
   steeringMessages: queued.filter(entry => entry.mode === "steer").map(entry => entry.message),
   followUpMessages: queued.filter(entry => entry.mode === "followUp").map(entry => entry.message),
 })
+const imagesOf = (command: Json): Json[] => (Array.isArray(command.images) ? command.images : [])
+const userContent = (message: string, images: Json[]): string | Json[] =>
+  images.length === 0 ? message : [{ type: "text", text: message }, ...images]
+const enqueue = (command: Json, mode: "steer" | "followUp"): void => {
+  queued.push({ message: String(command.message ?? ""), mode, images: imagesOf(command) })
+  queueUpdate()
+  respond(command, { success: true })
+}
 
 const settle = (assistant: Json): void => {
   emit({ type: "message_end", message: assistant })
@@ -151,8 +159,7 @@ const settle = (assistant: Json): void => {
   const next = queued.shift()
   if (next) {
     queueUpdate()
-    /* Like pi: a queued message keeps its images beside its words. */
-    appendMessage({ role: "user", content: next.images.length === 0 ? next.message : [{ type: "text", text: next.message }, ...next.images] })
+    appendMessage({ role: "user", content: userContent(next.message, next.images) })
     playTurn(next.message)
   }
 }
@@ -281,26 +288,21 @@ const handle = (command: Json): void => {
       }
       if (streaming) {
         if (command.streamingBehavior === "steer" || command.streamingBehavior === "followUp") {
-          queued.push({ message: String(command.message ?? ""), mode: command.streamingBehavior, images: Array.isArray(command.images) ? command.images : [] })
-          queueUpdate()
-          respond(command, { success: true })
+          enqueue(command, command.streamingBehavior)
           return
         }
         respond(command, { success: false, error: "already streaming; use steer or follow_up" })
         return
       }
       const message = String(command.message ?? "")
-      appendMessage({ role: "user", content: message })
+      appendMessage({ role: "user", content: userContent(message, imagesOf(command)) })
       respond(command, { success: true })
       playTurn(message)
       return
     }
     case "steer":
     case "follow_up": {
-      const message = String(command.message ?? "")
-      queued.push({ message, mode: type === "steer" ? "steer" : "followUp", images: Array.isArray(command.images) ? command.images : [] })
-      respond(command, { success: true })
-      queueUpdate()
+      enqueue(command, type === "steer" ? "steer" : "followUp")
       return
     }
     case "abort": {

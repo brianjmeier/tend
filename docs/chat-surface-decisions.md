@@ -437,8 +437,10 @@ machine-bound handle can be retained by a future attachment-bearing draft or com
 by a background upload without inventing a session upload action.
 Once the composer says the item is attached, deletion of the original — in
 particular macOS's short-lived screenshot files — cannot invalidate it.
-Steers and follow-ups remain text-only and refuse attachments rather than
-silently losing them.
+Steers, follow-ups and messages held through compaction carry attachments like
+an ordinary prompt: pi queues images beside a steer or follow-up (since 0.52,
+below the floor Tend's spawn probe demands), and the other files are manifest
+lines in the words (CH-08 — the earlier text-only refusal rested on an older pi).
 
 **Why:** a local path is meaningless to a remote agent, and retaining a
 browser `File` until Send leaves temporary sources in the custody of the OS.

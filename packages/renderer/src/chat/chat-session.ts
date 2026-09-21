@@ -1115,9 +1115,6 @@ export const createChatController = (
     if (consumeDraft !== undefined && !model.synced) refuse("The conversation is still connecting. Try sending again in a moment.")
     if (message.trim() === "" && attachments.length === 0) refuse("A prompt needs words or an attachment.")
     const compacting = model.status === "compacting"
-    if (attachments.length > 0 && compacting) {
-      refuse("Attachments cannot queue during compaction — send them after it finishes.")
-    }
     const receipt = outgoing.add(nextKey("u"), message, attachments, compacting ? "followUp" : mode, compacting)
     if (compacting) afterCompaction.push(receipt)
     if (consumeDraft !== undefined) draft.edit("")

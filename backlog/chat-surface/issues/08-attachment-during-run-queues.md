@@ -31,13 +31,14 @@ what the agent would have taken: the daemon's `prompt`, `chat-session.ts` `sendP
 ## Outcome
 
 A send with attachments during a run queues like any follow-up ("Queued…", or steers while
-an ask stands), and pi takes the words and the images together when the turn ends. The one
-refusal that remains is compaction (pi takes no words then).
+an ask stands), and pi takes the words and the images together when the turn ends. A message
+held through compaction keeps its attachments too — the hold already carried them; only the
+refusal was left.
 
 ## Acceptance criteria
 
-- [x] The three refusals go (daemon `prompt`, `chat-session.ts`, `SessionSurface.tsx`);
-  compaction keeps `Attachments cannot queue during compaction — send them after it finishes.`
+- [x] The four refusals go (daemon `prompt`, `chat-session.ts` mid-run and during compaction,
+  `SessionSurface.tsx`); the compaction hold test proves a held message keeps its attachments.
 - [x] Daemon test: a picture on a follow-up queued during a held turn plays with its image
   (fake-pi keeps images beside a queued message, like pi).
 - [x] Renderer test: a picture mid-run steers with its attachment; no notice.

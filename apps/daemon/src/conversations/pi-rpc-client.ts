@@ -49,10 +49,11 @@ const REPLAY_CAP = 1_000
 
 /** The read-only commands the probe requires — every read the daemon's
  *  verbs and the panel's floor depend on. `get_entries` marks the modern
- *  surface (it arrived with `agent_settled` and the durable cursor); a pi
- *  that lacks any of these cannot host a Tend conversation, and finding
- *  that out at spawn beats finding it out mid-conversation. Mutating
- *  commands are deliberately not probed: a probe must not change anything. */
+ *  surface (it arrived with `agent_settled` and the durable cursor, 0.80.3,
+ *  well past images on steer/follow_up, 0.52); a pi that lacks any of these
+ *  cannot host a Tend conversation, and finding that out at spawn beats
+ *  finding it out mid-conversation. Mutating commands are deliberately not
+ *  probed: a probe must not change anything. */
 export const REQUIRED_PI_COMMANDS = Object.freeze([
   "get_state",
   "get_entries",
