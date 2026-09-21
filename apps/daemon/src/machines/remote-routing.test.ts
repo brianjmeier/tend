@@ -752,7 +752,7 @@ test("ordinary replay-capable remote calls carry their stable invocation identit
   ])
 })
 
-test("an ambiguous remote response stays an infrastructure failure for replay", async () => {
+test("an ambiguous remote response stays an infrastructure failure for replay, carrying the machine sentence", async () => {
   const machineId = "brian@dev.internal"
   const { routed } = world({
     remoteRpc: async () => {
@@ -765,7 +765,7 @@ test("an ambiguous remote response stays an infrastructure failure for replay", 
       { contextId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
       { invocationId: '["user","lost-1"]', caller: { kind: "user" } },
     ),
-  ).rejects.toBeInstanceOf(ProcedureInfrastructureFailure)
+  ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
 })
 
 test("a lost ordinary remote spawn response replays without spawning twice", async () => {

@@ -27,6 +27,7 @@ import {
 import type { InstallationView } from "../bootstrap/installation-view"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { messageOf } from "../../../../packages/protocol/src/errors"
 
 export type RemoteRoutingPort = {
   activate(
@@ -428,7 +429,7 @@ export const createRemoteProcedureRouter = (options: {
         invocationIdOf(execution) !== undefined &&
         isMachineUnavailable(error, target.machineId)
       ) {
-        throw new ProcedureInfrastructureFailure()
+        throw new ProcedureInfrastructureFailure(messageOf(error))
       }
       throw error
     }
@@ -1008,7 +1009,7 @@ export const createRemoteProcedureRouter = (options: {
           invocationIdOf(execution) !== undefined &&
           isMachineUnavailable(error, machineId)
         ) {
-          throw new ProcedureInfrastructureFailure()
+          throw new ProcedureInfrastructureFailure(messageOf(error))
         }
         throw error
       }
