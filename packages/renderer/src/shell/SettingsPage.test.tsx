@@ -17,6 +17,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendBoardSession, type TendContextLoadReceipt, type TendContextLoadRequest, type TendSettings, type TendInitialSources, type TendStation } from "../../../protocol/src/client"
+import { stationHeldElsewhere } from "../../../protocol/src/station-refusals"
 import { BUILDER_CONTEXT_ID, DOCS_HREF } from "./palette-index"
 import { installUpdatesPort, type UpdatesPort } from "../platform/updates"
 import { NEW_CONTEXT_CAPACITY, NEW_CONTEXT_STORE_KEY, readNewContextRecord, unresolvedNewContextAttempts } from "./new-context-request"
@@ -89,6 +90,7 @@ type Calls = {
   readonly released: string[]
   readonly opened: string[]
   readonly loaded: TendContextLoadRequest[]
+  readonly customized: string[]
   listed: number
 }
 
@@ -104,12 +106,14 @@ const mount = (
     /** The daemon's answer to `contexts.load`; every request is recorded in `calls.loaded` first. */
     readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
     /** The daemon's answer to `stations.list`; every read is counted in `calls.listed`. */
-    readonly stations?: readonly TendStation[]
+    readonly stations?: readonly TendStation[] | (() => Promise<readonly TendStation[]>)
+    /** The daemon's answer to `stations.customize`; every call is recorded in `calls.customized`. */
+    readonly customizeStation?: (name: string) => Promise<void>
     /** Where the page keeps the New station… record; absent, the window's local storage. */
     readonly storage?: Storage
   } = {},
 ) => {
-  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], listed: 0 }
+  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], customized: [], listed: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }, snapshot: { revision: 1, contexts: [] } },
     {
@@ -126,7 +130,16 @@ const mount = (
         : {
             listStations: () => {
               calls.listed += 1
-              return Promise.resolve(facts.stations!)
+              const answer = facts.stations!
+              return typeof answer === "function" ? answer() : Promise.resolve(answer)
+            },
+          }),
+      ...(facts.customizeStation === undefined
+        ? {}
+        : {
+            customizeStation: (name: string) => {
+              calls.customized.push(name)
+              return facts.customizeStation!(name)
             },
           }),
     },
@@ -690,6 +703,20 @@ describe("Contexts (TDA-18)", () => {
     expect(calls.loaded).toEqual([])
   })
 
+  test("a load held elsewhere opens Machines", async () => {
+    const { view } = mount("stations", {
+      contexts: [],
+      loadContext: () => Promise.reject(stationHeldElsewhere("alpha", "dev-box")),
+    })
+    const { section, press, name } = newContext(view)
+    name("/Users/sample/alpha")
+    fireEvent.click(press)
+    const banner = await within(section).findByRole("alert")
+    expect(banner.textContent).toContain('"alpha" is loaded on dev-box. Unload it there (Settings › Machines › Release) before loading it here.')
+    fireEvent.click(within(banner).getByRole("button", { name: "Open Machines" }))
+    expect(view.container.querySelector("[data-machines]")).not.toBeNull()
+  })
+
   test("once the shipped builder is discovered, New station… opens its page — the same press, live — and the section says so", () => {
     const builder = context(BUILDER_CONTEXT_ID, "Context builder", {
       actions: [{ name: "start", title: "Start builder…", primary: true, takesInput: true }],
@@ -752,7 +779,7 @@ describe("Shipped stations (TDA-18)", () => {
     const rows = [...view.container.querySelectorAll<HTMLElement>("[data-station-row]")]
     expect(rows.map((row) => row.dataset.stationRow)).toEqual(["workers", "pr-babysitters"])
     expect(calls.listed).toBe(1)
-    expect(within(rows[0]!).getByText("native")).toBeDefined()
+    expect(within(rows[0]!).getByText("shipped")).toBeDefined()
     expect(view.queryByRole("switch")).toBeNull()
     fireEvent.click(within(rows[0]!).getByRole("button", { name: "Open Workers" }))
     expect(calls.opened).toEqual(["workers"])
@@ -770,7 +797,7 @@ describe("Shipped stations (TDA-18)", () => {
     const folded = row.querySelector("[data-station-facts]") as HTMLElement
     expect(folded).not.toBeNull()
     expect(folded.parentElement).toBe(row)
-    expect(within(folded).getByText("native")).toBeDefined()
+    expect(within(folded).getByText("shipped")).toBeDefined()
     expect(within(folded).getByText("active")).toBeDefined()
     expect(within(folded).getByRole("button", { name: "Open Workers" })).toBeDefined()
     handheld.view.unmount()
@@ -786,6 +813,39 @@ describe("Shipped stations (TDA-18)", () => {
     expect(view.queryByText("Planner copy")).toBeNull()
     const yours = view.container.querySelector("[data-discovered-contexts]") as HTMLElement
     expect(within(yours).getByText("Yours")).toBeDefined()
-    expect(within(yours).queryByText("native")).toBeNull()
+    expect(within(yours).queryByText("shipped")).toBeNull()
+  })
+
+  test("Customize copies a shipped station and the row moves to Yours", async () => {
+    let origin: TendStation["origin"] = "native"
+    const { view, calls } = mount("stations", {
+      contexts: [context("alpha", "Alpha")],
+      stations: () => Promise.resolve([{ name: "alpha", origin, contextId: "alpha", title: "Alpha" }]),
+      customizeStation: () => {
+        origin = "written"
+        return Promise.resolve()
+      },
+    })
+    await loaded(view)
+    const shipped = view.container.querySelector("[data-shipped-stations]") as HTMLElement
+    const yours = view.container.querySelector("[data-discovered-contexts]") as HTMLElement
+    expect(within(shipped).getByRole("button", { name: "Customize Alpha" })).toBeDefined()
+    fireEvent.click(within(shipped).getByRole("button", { name: "Customize Alpha" }))
+    await waitFor(() => expect(view.container.querySelector("[data-station-row='alpha']")).toBeNull())
+    expect(calls.customized).toEqual(["alpha"])
+    expect(within(yours).getByRole("button", { name: "Open Alpha" })).toBeDefined()
+  })
+
+  test("a shipped station's refusal is the daemon's sentence", async () => {
+    const { view } = mount("stations", {
+      stations: [{ name: "alpha", origin: "native", contextId: "alpha", title: "Alpha" }],
+      customizeStation: () => Promise.reject(new Error('The station "alpha" already has a copy in the stations directory.')),
+    })
+    await loaded(view)
+    const shipped = view.container.querySelector("[data-shipped-stations]") as HTMLElement
+    fireEvent.click(within(shipped).getByRole("button", { name: "Customize Alpha" }))
+    const banner = await within(shipped).findByRole("alert")
+    expect(banner.textContent).toContain('The station "alpha" already has a copy in the stations directory.')
+    expect(within(banner).queryByRole("button", { name: "Open Machines" })).toBeNull()
   })
 })

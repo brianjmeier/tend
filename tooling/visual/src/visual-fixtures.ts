@@ -26,6 +26,7 @@ import type {
   TendSettings,
   TendInbox,
   TendInboxItem,
+  TendStation,
 } from "../../../packages/protocol/src/client"
 import { LOCAL_BUILD_SKEW_ISSUE } from "../../../apps/desktop/src/tauri-client"
 import { S2_DRAWS } from "../../../packages/renderer/src/shell/s2-draws.generated"
@@ -2631,13 +2632,23 @@ const workflowClientOptions: FakeTendClientOptions = {
 
 /* The Shipped plate's daemon (`layout=g3stations`): the rows the plate
    lists — the shipped `workers` and a written copy. */
-const stationsClient: FakeTendClientOptions = {
-  listStations: () =>
-    Promise.resolve([
-      { name: "workers", title: "Workers", origin: "native", contextId: "workers" },
-      { name: "notes", title: "Notes", origin: "written", contextId: "notes" },
-    ]),
-}
+const stationsClient: FakeTendClientOptions = (() => {
+  const rows: TendStation[] = [
+    { name: "workers", title: "Workers", origin: "native", contextId: "workers" },
+    { name: "notes", title: "Notes", origin: "written", contextId: "notes" },
+  ]
+  return {
+    listStations: () => Promise.resolve(rows.map((row) => ({ ...row }))),
+    customizeStation: (name) =>
+      new Promise((resolve) => {
+        setTimeout(() => {
+          const index = rows.findIndex((entry) => entry.name === name)
+          if (index !== -1) rows[index] = { ...rows[index]!, origin: "written" }
+          resolve()
+        }, 500)
+      }),
+  }
+})()
 
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "workflow-defined": workflowClientOptions,

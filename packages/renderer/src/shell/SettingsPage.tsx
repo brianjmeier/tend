@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { Banner, Chip, cx, EmptyState, FOCUS_RING, Icon, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendSettings, TendInitialSources, TendStation } from "../../../protocol/src/client"
+import { StationHeldElsewhere } from "../../../protocol/src/station-refusals"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import { openExternalHref } from "../platform/external-links"
 import { shortMachine } from "../sessions/names"
@@ -182,8 +183,32 @@ export const stationStanding = (
 export const stationTitle = (station: TendStation): string =>
   station.title === undefined ? station.name : station.title
 
-const stationRefusal = (error: unknown): string =>
-  error instanceof Error ? error.message : "Tend could not reach the station."
+const stationRefusal = (error: unknown): string => {
+  if (typeof error === "string") return error
+  if (error instanceof Error) return error.message
+  return "Tend could not reach the station."
+}
+
+const Refusal = ({
+  error,
+  onMachines,
+  onRetry,
+}: {
+  readonly error: unknown
+  readonly onMachines: () => void
+  readonly onRetry?: () => void
+}) => (
+  <Banner tone="lost" {...(onRetry === undefined ? {} : { onRetry })}>
+    <span className="inline-flex flex-wrap items-center gap-[10px]">
+      {stationRefusal(error)}
+      {error instanceof StationHeldElsewhere ? (
+        <Press kind="quiet" size="sm" icon="bolt" label="Open Machines" onClick={onMachines}>
+          Open Machines
+        </Press>
+      ) : null}
+    </span>
+  </Banner>
+)
 
 /** The sentence beside Release (TDA-17): what it releases and where the
  *  context goes; or why it cannot yet. */
@@ -331,7 +356,7 @@ export function SettingsPage({
   const [failure, setFailure] = useState<string | null>(null)
   const [stations, setStations] = useState<readonly TendStation[]>([])
   const [stationsBusy, setStationsBusy] = useState<ReadonlySet<string>>(new Set())
-  const [stationsFailures, setStationsFailures] = useState<ReadonlyMap<string, string>>(new Map())
+  const [stationsFailures, setStationsFailures] = useState<ReadonlyMap<string, unknown>>(new Map())
   const [stationsRevision, setStationsRevision] = useState(0)
   /* The phone starts on the index (null); a pane on the first section. */
   const [ownSection, setOwnSection] = useState<SettingsSection | null>(initialSection ?? (phone ? null : "appearance"))
@@ -379,7 +404,7 @@ export function SettingsPage({
     verb()
       .then(
         () => {},
-        (error: unknown) => setStationsFailures((held) => new Map(held).set(name, stationRefusal(error))),
+        (error: unknown) => setStationsFailures((held) => new Map(held).set(name, error)),
       )
       .finally(() => {
         setStationsBusy((names) => {
@@ -402,7 +427,7 @@ export function SettingsPage({
   const [template, setTemplate] = useState(pendingCopy?.directory ?? "")
   const [sourceSelection, setSourceSelection] = useState(0)
   const [installing, setInstalling] = useState(false)
-  const [loadFailure, setLoadFailure] = useState<string | null>(null)
+  const [loadFailure, setLoadFailure] = useState<unknown | null>(null)
   /* The attempt the last send carried, so the banner's Retry sends it again. */
   const [lastSent, setLastSent] = useState<NewContextAttempt | null>(null)
   /** On disk first; a record the storage refused is not the page's to act on. */
@@ -422,7 +447,7 @@ export function SettingsPage({
           persist(settleNewContext())
           onOpenContext(receipt.contextId)
         },
-        (error: unknown) => setLoadFailure(error instanceof Error ? error.message : "Tend could not copy the shipped template."),
+        (error: unknown) => setLoadFailure(error instanceof Error ? error : "Tend could not copy the shipped template."),
       )
       .finally(() => setInstalling(false))
   }
@@ -537,16 +562,29 @@ export function SettingsPage({
                 const refusal = stationsFailures.get(station.name)
                 const facts = (
                   <>
-                    <Chip>native</Chip>
+                    <Chip>shipped</Chip>
                     <span className="font-mono text-fact text-muted">{standing.word}</span>
                   </>
                 )
-                const presses =
-                  contextId === undefined ? null : (
-                    <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenContext(contextId)}>
-                      Open
+                const presses = (
+                  <>
+                    <Press
+                      kind="quiet"
+                      size={pressSize}
+                      icon="package"
+                      label={`Customize ${title}`}
+                      disabled={stationsBusy.has(station.name)}
+                      onClick={() => runStationVerb(station.name, () => client.customizeStation(station.name))}
+                    >
+                      Customize
                     </Press>
-                  )
+                    {contextId === undefined ? null : (
+                      <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenContext(contextId)}>
+                        Open
+                      </Press>
+                    )}
+                  </>
+                )
                 return (
                   <div key={station.name} data-station-row={station.name} data-station-standing={standing.word}>
                     {phone ? (
@@ -566,7 +604,7 @@ export function SettingsPage({
                         {presses}
                       </div>
                     )}
-                    {refusal === undefined ? null : <Banner tone="lost">{refusal}</Banner>}
+                    {refusal === undefined ? null : <Refusal error={refusal} onMachines={() => setSection("machines")} />}
                   </div>
                 )
               })}
@@ -705,11 +743,7 @@ export function SettingsPage({
                     ))}
                   </ul>
                 )}
-                {loadFailure === null ? null : (
-                  <Banner tone="lost" onRetry={retryLast}>
-                    {loadFailure}
-                  </Banner>
-                )}
+                {loadFailure === null ? null : <Refusal error={loadFailure} onMachines={() => setSection("machines")} onRetry={retryLast} />}
                 <p className="m-0 text-meta text-muted">
                   {newContextOffer(settings?.contextsDirectory)} {NEW_CONTEXT_TEMPLATE} <DocsLink />
                 </p>
