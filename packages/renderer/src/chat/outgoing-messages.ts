@@ -9,17 +9,27 @@ import type { ChatEntry, QueuedMessage } from "./chat-session"
  *  share. */
 export const witnessOf = (text: string): string => textFingerprint(text)
 
+const reasonOf = (error: unknown): string =>
+  error instanceof Error ? error.message : "The send could not be confirmed."
+
 /** What the daemon says about a payload it carried head-first: the witness
  *  for the whole message, and for the words submitted before Tend's own
  *  attachment manifest was appended to them. */
 export type Witness = { whole?: string; submitted?: string }
 
-export type Delivery = "sending" | "accepted" | "uncertain"
+/** sending = the first attempt is on the wire; retrying = an attempt failed
+ *  and the next waits its backoff or is on the wire; failed = the ladder is
+ *  spent, only the person's Retry sends again. */
+export type Delivery = "sending" | "accepted" | "retrying" | "failed"
 export type OutgoingMessage = {
   readonly key: string
   readonly text: string
   readonly attachments: readonly TendUploadedFile[]
   readonly mode?: "steer" | "followUp"
+  /** The daemon's exactly-once key for this send: every attempt, automatic
+   *  or the person's Retry, carries the same one, so a message whose answer
+   *  was lost in flight is never prompted twice. */
+  readonly invocationId: string
   delivery: Delivery
   error?: string
   observed: boolean
@@ -36,7 +46,7 @@ export class OutgoingMessages {
   private remoteQueue: QueuedMessage[] = []
 
   add(key: string, text: string, attachments: readonly TendUploadedFile[] = [], mode?: "steer" | "followUp", held = false): OutgoingMessage {
-    const message: OutgoingMessage = { key, text, attachments: [...attachments], mode, delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
+    const message: OutgoingMessage = { key, text, attachments: [...attachments], mode, invocationId: crypto.randomUUID(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
     this.pending.set(key, message)
     return message
   }
@@ -83,14 +93,36 @@ export class OutgoingMessages {
     return message
   }
 
+  /** A restart already declared the send failed: a late answer from the
+   *  epoch before cannot undo that; only a fresh attempt can. */
   accept(message: OutgoingMessage): void {
-    if (message.delivery !== "uncertain") message.delivery = "accepted"
+    if (message.delivery === "failed") return
+    message.delivery = "accepted"
+    delete message.error
   }
 
-  uncertain(message: OutgoingMessage, error: unknown): void {
+  retrying(message: OutgoingMessage, error: unknown): void {
     if (message.observed) return
-    message.delivery = "uncertain"
-    message.error = error instanceof Error ? error.message : "The send could not be confirmed."
+    message.delivery = "retrying"
+    message.error = reasonOf(error)
+  }
+
+  failed(message: OutgoingMessage, error: unknown): void {
+    if (message.observed) return
+    message.delivery = "failed"
+    message.error = reasonOf(error)
+  }
+
+  /** The person's Retry: a failed message is adopted into the current
+   *  epoch — the stream ahead is the one that can now confirm it — and
+   *  goes back on the wire. Anything but a failed message answers nothing. */
+  retry(key: string): OutgoingMessage | undefined {
+    const message = this.pending.get(key)
+    if (message === undefined || message.delivery !== "failed") return undefined
+    message.epoch = this.epoch
+    message.delivery = "sending"
+    delete message.error
+    return message
   }
 
   changeEpoch(held: ReadonlySet<string>): void {
@@ -102,7 +134,7 @@ export class OutgoingMessages {
         continue
       }
       message.observed = false
-      this.uncertain(message, new Error("The session restarted before delivery was confirmed."))
+      this.failed(message, new Error("The session restarted before delivery was confirmed."))
     }
   }
 

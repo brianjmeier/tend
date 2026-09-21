@@ -19,6 +19,7 @@ const world = (options?: {
   draft?: (draft: string) => Promise<void>
   draftDebounceMs?: number
   productionReconnect?: boolean
+  deliveryRetryDelayMs?: number
   prompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>
 }) => {
   let emit: ((line: TendChatStreamLine) => void) | undefined
@@ -77,6 +78,7 @@ const world = (options?: {
     schedule: (run) => scheduled.push(run),
     ...(options?.productionReconnect === true ? {} : { reconnectDelayMs: 5 }),
     draftDebounceMs: options?.draftDebounceMs ?? 5,
+    deliveryRetryDelayMs: options?.deliveryRetryDelayMs ?? 1,
   })
   let renders = 0
   controller.subscribe(() => {
@@ -195,10 +197,10 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, [{ role: "user", content: "again" }], 2))
     w.flush()
     expect(userRows(w)).toHaveLength(2)
-    expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "uncertain" })
+    expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "failed" })
     delivery.resolve()
     await sending
-    expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "uncertain" })
+    expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "failed" })
     w.controller.stop()
   })
 
@@ -240,23 +242,92 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
-  test("a timeout retains the message and checking delivery never sends it again", async () => {
+  test("a failed send walks the ladder under one invocation id and lands when the machine answers", async () => {
+    let refusals = 2
     const w = world({
-      prompt: async () => { throw new Error("lost response") },
-      transcript: async () => ({ epoch: 1, revision: 3, status: "idle", items: [{ role: "user", content: "keep my words" }] }),
+      prompt: async () => {
+        if (refusals === 0) return
+        refusals -= 1
+        throw new Error('The machine "dev-brian" is unreachable.')
+      },
     })
     w.emit(snapshotAt(1, []))
     w.flush()
-    await expect(w.controller.prompt("keep my words")).rejects.toThrow("lost response")
-    const key = userRows(w)[0]!.key
-    expect(userRows(w)[0]).toMatchObject({ delivery: "uncertain", text: "keep my words" })
-    w.controller.draft("a new thought")
-    w.emit(snapshotAt(2, []))
+    const sending = w.controller.prompt("keep my words")
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(userRows(w)[0]).toMatchObject({ delivery: "retrying", deliveryError: 'The machine "dev-brian" is unreachable.' })
+    await sending
+    expect(userRows(w)[0]).toMatchObject({ delivery: "accepted", text: "keep my words" })
+    expect(userRows(w)[0]!.deliveryError).toBeUndefined()
+    expect(w.promptInputs).toHaveLength(3)
+    const ids = new Set(w.promptInputs.map(input => input.invocationId))
+    expect(ids.size).toBe(1)
+    expect([...ids][0]).toMatch(/^[0-9a-f-]{36}$/)
+    w.controller.stop()
+  })
+
+  test("the transcript echoing the words ends the ladder without another send", async () => {
+    const w = world({
+      deliveryRetryDelayMs: 50,
+      prompt: async () => { throw new Error("lost response") },
+    })
+    w.emit(snapshotAt(1, []))
     w.flush()
-    expect(userRows(w)[0]!.key).toBe(key)
-    await w.controller.checkDelivery()
-    expect(userRows(w)).toMatchObject([{ key, local: false }])
+    const sending = w.controller.prompt("keep my words")
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(userRows(w)[0]).toMatchObject({ delivery: "retrying" })
+    w.emit({ kind: "progress", revision: 2, event: { type: "message_end", message: { role: "user", content: "keep my words" } } })
+    w.flush()
+    await sending
+    await new Promise(resolve => setTimeout(resolve, 80))
+    expect(userRows(w)).toMatchObject([{ text: "keep my words", local: false }])
+    expect(w.prompts).toHaveLength(1)
+    w.controller.stop()
+  })
+
+  test("a spent ladder stands failed with its reason; Retry walks it again under the same id", async () => {
+    let reachable = false
+    const w = world({
+      prompt: async () => { if (!reachable) throw new Error('The machine "dev-brian" is unreachable.') },
+    })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await expect(w.controller.prompt("keep my words")).rejects.toThrow("unreachable")
+    expect(w.prompts).toHaveLength(6)
+    const row = userRows(w)[0]!
+    expect(row).toMatchObject({ delivery: "failed", deliveryError: 'The machine "dev-brian" is unreachable.' })
+    w.controller.draft("a new thought")
+    /* Retry while still unreachable spends the ladder again. */
+    await expect(w.controller.retryDelivery(row.key)).rejects.toThrow("unreachable")
+    expect(w.prompts).toHaveLength(12)
+    expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "failed" })
+    reachable = true
+    await w.controller.retryDelivery(row.key)
+    expect(w.prompts).toHaveLength(13)
+    expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "accepted" })
+    expect(new Set(w.promptInputs.map(input => input.invocationId)).size).toBe(1)
     expect(w.controller.getModel().draft).toBe("a new thought")
+    /* Retry answers nothing for a row that is not failed. */
+    await w.controller.retryDelivery(row.key)
+    expect(w.prompts).toHaveLength(13)
+    w.controller.stop()
+  })
+
+  test("a restart mid-ladder declares the send failed and the ladder yields to Retry", async () => {
+    const w = world({
+      deliveryRetryDelayMs: 30,
+      prompt: async () => { throw new Error("lost response") },
+    })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const sending = w.controller.prompt("keep my words")
+    await new Promise(resolve => setTimeout(resolve, 0))
+    w.emit({ kind: "hello", epoch: 2 })
+    w.emit(snapshotAt(1, [], 2))
+    w.flush()
+    expect(userRows(w)[0]).toMatchObject({ delivery: "failed", deliveryError: "The session restarted before delivery was confirmed." })
+    await sending
+    await new Promise(resolve => setTimeout(resolve, 50))
     expect(w.prompts).toHaveLength(1)
     w.controller.stop()
   })
@@ -1346,12 +1417,13 @@ describe("the chat controller", () => {
       state: { epoch: 1, revision: 1, status: "running", messages: [] },
     })
     refusing.flush()
-    /* A plain error cannot prove non-delivery. Keep the row for checking. */
+    /* A plain error cannot prove non-delivery: the row stays, its ladder
+       spent, with its Retry. */
     refuseNext = true
     await expect(refusing.controller.followUp("never lands")).rejects.toThrow()
     refuseNext = false
     refusing.flush()
-    expect(refusing.controller.getModel().queued).toMatchObject([{ text: "never lands", delivery: "uncertain" }])
+    expect(refusing.controller.getModel().queued).toMatchObject([{ text: "never lands", delivery: "failed" }])
   })
 
   test("prompting mid-run steers; images mid-run refuse without a wire call", async () => {
@@ -1408,7 +1480,7 @@ describe("the chat controller", () => {
     await w.controller.prompt("read this", [attachment])
 
     expect(w.promptInputs).toEqual([
-      { message: "read this", attachments: [attachment] },
+      { message: "read this", attachments: [attachment], invocationId: expect.any(String) },
     ])
   })
 })

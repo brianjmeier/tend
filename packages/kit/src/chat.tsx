@@ -121,18 +121,22 @@ export function MailTurn({ children }: { readonly children: ReactNode }) {
   )
 }
 
+export type UserTurnDelivery = "sending" | "accepted" | "retrying" | "failed"
+
 /** A user turn: a paper-deep block, right-aligned; the fork pencil only on
  *  hover (h3). A queued turn is an ordinary bubble with a muted caption
  *  under it — 'Steering…' / 'Queued…' — that goes when pi reads it
- *  (Brian's ruling, ledger 65 / the queued-rows ruling). */
+ *  (Brian's ruling, ledger 65 / the queued-rows ruling). A send walks its
+ *  own retry ladder under the same caption slot — 'Sending…', then
+ *  'Retrying…' with the reason — and a spent ladder stands as 'Not
+ *  delivered' with one Retry press. */
 export function UserTurn({
   children,
   queued,
   pending,
   delivery,
   deliveryError,
-  onCheckDelivery,
-  checkingDelivery,
+  onRetry,
   onFork,
 }: {
   readonly children: ReactNode
@@ -141,12 +145,14 @@ export function UserTurn({
   readonly queued?: "steer" | "follow-up"
   /** Sent, not yet echoed by the daemon. */
   readonly pending?: boolean
-  readonly delivery?: "sending" | "accepted" | "uncertain"
+  readonly delivery?: UserTurnDelivery
   readonly deliveryError?: string
-  readonly onCheckDelivery?: () => void
-  readonly checkingDelivery?: boolean
+  /** Sends a failed message again. */
+  readonly onRetry?: () => void
   readonly onFork?: () => void
 }) {
+  const progress = delivery ?? (pending ? "sending" : undefined)
+  const inFlight = progress === "sending" || progress === "retrying"
   return (
     <div
       className="group mb-[10px] mt-[6px] flex min-w-0 items-start justify-end gap-1"
@@ -168,31 +174,65 @@ export function UserTurn({
             /* The turn's own ground (TDA-31): paper-deep in light; in dark a
                lifted grey, since paper-deep sinks under the paper there. */
             "max-w-full rounded-pane bg-turn px-3 py-2 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch",
-            (delivery === "sending" || (delivery === undefined && pending)) && "opacity-60",
+            inFlight && "opacity-60",
           )}
         >
           {children}
         </div>
-        {delivery === "uncertain" ? (
-          <div className="mt-1 max-w-full text-meta text-muted">
-            <span role="status">Delivery unconfirmed</span>
-            {deliveryError === undefined ? null : <p className="mt-1">{deliveryError}</p>}
-            {onCheckDelivery === undefined ? null : (
-              <Press kind="ghost" size="sm" disabled={checkingDelivery} onClick={onCheckDelivery}>
-                {checkingDelivery ? "Checking…" : "Check delivery"}
-              </Press>
-            )}
-          </div>
-        ) : delivery === "sending" || (delivery === undefined && pending) ? (
-          <span role="status" className="mt-[3px] pr-1 text-meta text-faint">Sending…</span>
-        ) : queued === undefined ? null : (
-          <span className="mt-[3px] pr-1 text-meta text-faint" data-queued-caption="">
-            {queued === "steer" ? "Steering…" : "Queued…"}
-          </span>
-        )}
+        <TurnCaption
+          queued={queued}
+          delivery={progress}
+          reason={deliveryError}
+          onRetry={onRetry}
+        />
       </div>
     </div>
   )
+}
+
+/** The line under a turn: a send's own progress, or the queue's caption
+ *  once it is in the daemon's hands. An accepted send with nothing queued
+ *  says nothing. */
+function TurnCaption({
+  queued,
+  delivery,
+  reason,
+  onRetry,
+}: {
+  readonly queued?: "steer" | "follow-up"
+  readonly delivery?: UserTurnDelivery
+  readonly reason?: string
+  readonly onRetry?: () => void
+}) {
+  const detail = reason === undefined ? null : <p className="text-right">{reason}</p>
+  switch (delivery) {
+    case "failed":
+      return (
+        <div className="mt-1 flex max-w-full flex-col items-end gap-1 text-meta text-muted">
+          <span role="status" className="text-red">Not delivered</span>
+          {detail}
+          {onRetry === undefined ? null : (
+            <Press kind="ghost" size="sm" icon="refresh" onClick={onRetry}>Retry</Press>
+          )}
+        </div>
+      )
+    case "retrying":
+      return (
+        <div className="mt-[3px] flex max-w-full flex-col items-end pr-1 text-meta text-faint">
+          <span role="status">Retrying…</span>
+          {detail}
+        </div>
+      )
+    case "sending":
+      return <span role="status" className="mt-[3px] pr-1 text-meta text-faint">Sending…</span>
+    default:
+      if (queued === undefined) return null
+      return (
+        <span className="mt-[3px] pr-1 text-meta text-faint" data-queued-caption="">
+          {queued === "steer" ? "Steering…" : "Queued…"}
+        </span>
+      )
+  }
 }
 
 export function Prose({ children }: { readonly children: ReactNode }) {

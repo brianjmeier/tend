@@ -151,7 +151,6 @@ export type ChatModel = {
   /** The visible draft; local edits stay protected until their saved echo. */
   draft: string
   draftVersion: number
-  checkingDelivery: boolean
   modelName: string | null
   /** Pi's model fields exactly as the snapshot supplied them. Missing wire
    *  fields stay null; display formatting must never manufacture identity. */
@@ -504,7 +503,10 @@ export type ChatController = {
     attachments?: readonly TendUploadedFile[]
     mode?: "steer" | "followUp"
   }) => Promise<void> | null
-  checkDelivery: () => Promise<void>
+  /** The person's Retry on a failed send: the same words under the same
+   *  invocation id walk the ladder again. Resolves on acceptance; rejects
+   *  when the ladder is spent again. */
+  retryDelivery: (key: string) => Promise<void>
   prompt: (
     message: string,
     attachments?: TendUploadedFile[],
@@ -536,12 +538,20 @@ export type ChatControllerOptions = {
   reconnectDelayMs?: number
   /** Quiet-window before composer words cross the wire. */
   draftDebounceMs?: number
+  /** How long a failed send waits before its next attempt. */
+  deliveryRetryDelayMs?: number
 }
 
 /** Fast transient failures stay invisible; a sustained outage backs off to
  *  one reconnect every fifteen seconds while the visible transcript stays. */
 const CHAT_RECONNECT_DELAYS_MS = [250, 500, 1_000, 2_000, 4_000, 8_000, 15_000] as const
 const CHAT_RECONNECT_ERROR_AFTER = CHAT_RECONNECT_DELAYS_MS.length
+
+/** A failed send walks this ladder on its own — half a minute for a machine
+ *  to come back — then stands failed until the person's Retry walks it
+ *  again. Every attempt carries the message's one invocation id, so the
+ *  daemon prompts at most once however many times the words cross. */
+const CHAT_DELIVERY_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const
 
 export const createChatController = (
   port: TendChatPort,
@@ -561,7 +571,6 @@ export const createChatController = (
     epoch: null,
     draft: "",
     draftVersion: 0,
-    checkingDelivery: false,
     modelName: null,
     modelIdentity: null,
     thinkingLevel: null,
@@ -1033,22 +1042,47 @@ export const createChatController = (
     publishNow()
   }
 
+  const attempt = async (message: OutgoingMessage): Promise<void> => {
+    await port.prompt(sessionId, {
+      message: message.text,
+      invocationId: message.invocationId,
+      ...(message.attachments.length === 0 ? {} : { attachments: message.attachments }),
+      ...(message.mode === undefined ? {} : { mode: message.mode }),
+    })
+    outgoing.accept(message)
+  }
+
+  const retryDelay = (failures: number): number =>
+    options?.deliveryRetryDelayMs ?? ladderDelay(CHAT_DELIVERY_RETRY_DELAYS_MS, failures - 1)
+
+  const wait = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+
+  /* Stream confirmation wins over a lost or failed RPC answer: a message the
+     transcript has echoed is delivered whatever the wire said, so the ladder
+     stops the moment it is observed. Until then a failed attempt proves
+     nothing about delivery — which is exactly why every attempt carries the
+     same invocation id. A restart mid-ladder declares the send failed and
+     the ladder yields to the person's Retry. */
+  const isSettled = (message: OutgoingMessage): boolean =>
+    stopped || message.observed || message.delivery === "failed"
   const deliver = async (message: OutgoingMessage): Promise<void> => {
-    try {
-      await port.prompt(sessionId, {
-        message: message.text,
-        ...(message.attachments.length === 0 ? {} : { attachments: message.attachments }),
-        ...(message.mode === undefined ? {} : { mode: message.mode }),
-      })
-      outgoing.accept(message)
-    } catch (error) {
-      // Stream confirmation wins over a lost or failed RPC response. Otherwise
-      // retain custody: a plain Error does not prove the prompt was not sent.
-      if (message.observed) return
-      outgoing.uncertain(message, error)
-      throw error
-    } finally {
-      if (!stopped) publishNow()
+    for (let failures = 1; ; failures += 1) {
+      try {
+        await attempt(message)
+        publishNow()
+        return
+      } catch (error) {
+        if (isSettled(message)) return
+        if (failures > CHAT_DELIVERY_RETRY_DELAYS_MS.length) {
+          outgoing.failed(message, error)
+          publishNow()
+          throw error
+        }
+        outgoing.retrying(message, error)
+        publishNow()
+      }
+      await wait(retryDelay(failures))
+      if (isSettled(message)) return
     }
   }
 
@@ -1533,22 +1567,11 @@ export const createChatController = (
     draft: holdDraft,
     submit: ({ draftVersion, message, attachments, mode }) =>
       sendPrompt(message, attachments, mode ?? (model.status === "running" ? "steer" : undefined), draftVersion),
-    checkDelivery: async () => {
-      if (model.checkingDelivery || stopped) return
-      const epoch = model.epoch
-      model = { ...model, checkingDelivery: true }
+    retryDelivery: async (key) => {
+      const message = stopped ? undefined : outgoing.retry(key)
+      if (message === undefined) return
       publishNow()
-      try {
-        const answer = await boundedRead({ read: "recent" }) as ConversationSnapshot & { items?: unknown[] }
-        if (stopped || epoch !== model.epoch || answer.epoch !== epoch) return
-        if (typeof answer.revision !== "number" || answer.revision < lastRevision || !Array.isArray(answer.items)) return
-        applySnapshot({ ...answer, messages: answer.items })
-      } catch (error) {
-        notice("error", error instanceof Error ? error.message : "Delivery could not be checked.")
-      } finally {
-        model = { ...model, checkingDelivery: false }
-        if (!stopped) publishNow()
-      }
+      await deliver(message)
     },
     prompt: async (message, attachments, options) => {
       await sendPrompt(message, attachments, model.status === "running" || options?.steer === true ? "steer" : undefined)

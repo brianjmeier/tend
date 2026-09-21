@@ -60,6 +60,7 @@ type StreamHandlers = Parameters<TendChatPort["subscribe"]>[1]
 /** The stream's subscribers, so a test can push a later snapshot. */
 let pushSnapshot: (id: string, state: Snapshot) => void = () => {}
 let pushProgress: (id: string, revision: number, event: Snapshot) => void = () => {}
+let pushLine: (id: string, line: Parameters<StreamHandlers["onLine"]>[0]) => void = () => {}
 
 const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: unknown[]; forks: string[]; aborts: number }, byId: Readonly<Record<string, Snapshot>> = {}): TendChatPort => {
   const drafts = new Map<string, string>()
@@ -72,6 +73,11 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   pushProgress = (id, revision, event) => {
     for (const subscriber of subscribers) {
       if (subscriber.id === id) subscriber.handlers.onLine({ kind: "progress", revision, event })
+    }
+  }
+  pushLine = (id, line) => {
+    for (const subscriber of subscribers) {
+      if (subscriber.id === id) subscriber.handlers.onLine(line)
     }
   }
   const stateFor = (id: string): Snapshot => {
@@ -111,7 +117,8 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
         }
       }
     },
-    prompt: async (_id, input) => {
+    /* The words as spoken; the invocation id is the transport's own key. */
+    prompt: async (_id, { invocationId: _invocationId, ...input }) => {
       spoken.prompts.push(input)
     },
     fork: async (_id, entryId) => {
@@ -204,14 +211,12 @@ describe("dropping files on the conversation", () => {
 })
 
 describe("the composer", () => {
-  test("an unconfirmed send stays beside its recovery action while a newer draft stays editable", async () => {
-    const delivery = Promise.withResolvers<void>()
-    let sends = 0
-    let reads = 0
+  test("a failed send retries on its own, stands as Not delivered after a restart, and Retry sends the same words again while a newer draft stays editable", async () => {
+    const deliveries: ReturnType<typeof Promise.withResolvers<void>>[] = []
+    const inputs: Parameters<TendChatPort["prompt"]>[1][] = []
     const { view } = mount({ status: "idle", messages: [] }, {
       chat: {
-        prompt: () => { sends += 1; return delivery.promise },
-        transcript: async () => { reads += 1; return { epoch: 1, revision: 10, status: "idle", draft: "", items: [{ role: "user", content: "first message" }] } },
+        prompt: (_id, input) => { inputs.push(input); const delivery = Promise.withResolvers<void>(); deliveries.push(delivery); return delivery.promise },
       },
     })
     await ready(view)
@@ -219,18 +224,27 @@ describe("the composer", () => {
     fireEvent.click(view.getByRole("button", { name: "Send" }))
     expect(document.activeElement).toBe(field(view))
     fireEvent.input(field(view), { target: { value: "my next thought" } })
-    delivery.reject(new Error("Response lost"))
-    await waitFor(() => expect(view.getByText("Delivery unconfirmed")).toBeDefined())
+    deliveries[0]!.reject(new Error('The machine "dev-brian" is unreachable.'))
+    await waitFor(() => expect(view.getByText("Retrying…")).toBeDefined())
+    expect(view.getByText('The machine "dev-brian" is unreachable.')).toBeDefined()
+    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
     expect(field(view).value).toBe("my next thought")
+    /* The session restarts before the next attempt: the ladder yields. */
+    act(() => { pushLine("s1", { kind: "hello", epoch: 2 }); pushSnapshot("s1", { epoch: 2, revision: 1, status: "idle", messages: [] }) })
+    await waitFor(() => expect(view.getByText("Not delivered")).toBeDefined())
+    expect(view.getByText("The session restarted before delivery was confirmed.")).toBeDefined()
     expect(view.getByText("first message")).toBeDefined()
-    const check = view.getByRole("button", { name: "Check delivery" })
-    check.focus()
-    fireEvent.click(check)
-    await waitFor(() => expect(view.queryByText("Delivery unconfirmed")).toBeNull())
+    const retry = view.getByRole("button", { name: "Retry" })
+    retry.focus()
+    fireEvent.click(retry)
+    await waitFor(() => expect(view.queryByText("Not delivered")).toBeNull())
+    expect(view.getByText("Sending…")).toBeDefined()
+    expect(inputs).toHaveLength(2)
+    expect(inputs[1]).toMatchObject({ message: "first message", invocationId: inputs[0]!.invocationId })
+    deliveries[1]!.resolve()
+    await waitFor(() => expect(view.queryByText("Sending…")).toBeNull())
     expect(view.getAllByText("first message")).toHaveLength(1)
     expect(field(view).value).toBe("my next thought")
-    expect(sends).toBe(1)
-    expect(reads).toBe(1)
     expect(document.activeElement).toBe(field(view))
   })
 

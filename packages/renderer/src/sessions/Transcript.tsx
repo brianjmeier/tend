@@ -290,9 +290,10 @@ function AgentParts({
 /** pi-ask-user's tool, the one that asks dialogs. */
 export const isAsker = (tool: ToolCallView): boolean => /ask/i.test(tool.toolName)
 
-type DeliveryActions = { readonly onCheckDelivery?: () => void; readonly checkingDelivery?: boolean }
+/** Sends a failed message (by its row key) again. */
+type DeliveryActions = { readonly onRetry?: (key: string) => void }
 
-function EntryRow({ entry, onFork, hostsAsk, onCheckDelivery, checkingDelivery }: { readonly entry: ChatEntry; readonly onFork?: (entryId: string) => void; readonly hostsAsk?: boolean } & DeliveryActions) {
+function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEntry; readonly onFork?: (entryId: string) => void; readonly hostsAsk?: boolean } & DeliveryActions) {
   switch (entry.kind) {
     case "user":
       return (
@@ -300,8 +301,7 @@ function EntryRow({ entry, onFork, hostsAsk, onCheckDelivery, checkingDelivery }
           pending={entry.local}
           delivery={entry.delivery}
           deliveryError={entry.deliveryError}
-          onCheckDelivery={onCheckDelivery}
-          checkingDelivery={checkingDelivery}
+          {...(onRetry === undefined ? {} : { onRetry: () => onRetry(entry.key) })}
           {...(entry.entryId !== null && onFork !== undefined ? { onFork: () => onFork(entry.entryId!) } : {})}
         >
           <UserWords text={entry.text} imageCount={entry.imageCount} attachmentNames={entry.attachmentNames} />
@@ -361,9 +361,9 @@ export function LiveTailRows({ live }: { readonly live: LiveTail }) {
   )
 }
 
-export function QueuedRow({ queued, onCheckDelivery, checkingDelivery }: { readonly queued: QueuedMessage } & DeliveryActions) {
+export function QueuedRow({ queued, onRetry }: { readonly queued: QueuedMessage } & DeliveryActions) {
   return (
-    <UserTurn queued={queued.mode === "steer" ? "steer" : "follow-up"} delivery={queued.delivery} deliveryError={queued.deliveryError} onCheckDelivery={onCheckDelivery} checkingDelivery={checkingDelivery}>
+    <UserTurn queued={queued.mode === "steer" ? "steer" : "follow-up"} delivery={queued.delivery} deliveryError={queued.deliveryError} {...(onRetry === undefined ? {} : { onRetry: () => onRetry(queued.key) })}>
       <UserWords text={queued.text} imageCount={0} />
     </UserTurn>
   )

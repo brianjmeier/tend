@@ -607,12 +607,16 @@ export interface TendChatPort {
   ) => () => void
   /** The pull-read: `sessions.transcript`, answered tolerantly. */
   readonly transcript: (sessionId: string, query?: ConversationRead, signal?: AbortSignal) => Promise<unknown>
+  /** `invocationId` makes the send exactly-once at the daemon (its
+   *  invocation store, daemon-server §6): a re-send under the same id
+   *  replays the stored answer instead of prompting twice. */
   readonly prompt: (
     sessionId: string,
     input: {
       readonly message: string
       readonly attachments?: readonly TendUploadedFile[]
       readonly mode?: "steer" | "followUp"
+      readonly invocationId?: string
     },
   ) => Promise<void>
   /** Replace the conversation's daemon-backed unsent composer text. */

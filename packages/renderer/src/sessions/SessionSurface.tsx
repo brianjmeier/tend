@@ -313,12 +313,13 @@ function Connected({
   const sessionId = session.id
   const alive = session.alive
   const model = useChatModel(controller)
-  const checkDelivery = useCallback(async () => {
+  const retryDelivery = useCallback((key: string) => {
     const focused = document.activeElement
-    await controller.checkDelivery()
-    // The recovery button disappears on confirmation. Return its focus to
-    // the composer only if the user has not already moved somewhere else.
-    if (focused !== null && !focused.isConnected && document.activeElement === document.body) textarea.current?.focus()
+    void controller.retryDelivery(key).catch(() => {}).then(() => {
+      // The Retry press leaves with the failed state. Return its focus to
+      // the composer only if the user has not already moved somewhere else.
+      if (focused !== null && !focused.isConnected && document.activeElement === document.body) textarea.current?.focus()
+    })
   }, [controller])
   const { palette, refresh } = useAgentPalette(controller, model, alive)
   const running = model.status === "running" && alive
@@ -1188,7 +1189,7 @@ function Connected({
           {[
             ...shown.flatMap((entry) => [
               <div key={entry.key} data-entry-key={entry.key} data-turn={entry.kind === "assistant" ? "agent" : undefined}>
-                <Entry entry={entry} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />
+                <Entry entry={entry} onRetry={retryDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />
                 {/* An entry the page carried head-first says so in Tend's own
                     words, under the row and never inside it, and the rest
                     comes back as the entry itself, unasked. */}
@@ -1212,7 +1213,7 @@ function Connected({
           {asksLoose.map(askNode)}
           {/* Unread: after the live work and any ask that blocks it. */}
           {model.queued.map((queued) => (
-            <QueuedRow key={queued.key} queued={queued} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} />
+            <QueuedRow key={queued.key} queued={queued} onRetry={retryDelivery} />
           ))}
         </div>
       </div>
