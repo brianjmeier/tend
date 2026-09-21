@@ -166,11 +166,14 @@ crate lives in `native/tend-shell/`, with `desktop/` supervision and a shared
 `tests/acceptance/` contains cross-feature scenarios. Unit tests are colocated.
 See `architecture.md` for the detailed map and dependency rules.
 
-Gates: `bun run test` (the shards: core, ui, examples), `bun run test:gate`
-before a bump (real binaries, sidecars, bounds and every `*.gate.ts`),
-`bun run check-types`, `bun run check-deps`, desktop, mobile and sidecar
-builds, and Cargo tests in `native/tend-shell/`. Generated
-native output stays in ignored `.cache/`; it must not enter Bun discovery.
+Gates: `bun run test` (the five shards: core, contexts, machines, ui,
+examples) and `bun run test:gate` (real binaries, sidecars, bounds and every
+`*.gate.ts`) both run on every pull request; the gate also runs on main, on
+every tag, nightly and by hand. The whole pipeline targets under five minutes
+with a seven-minute ceiling — not yet verified. Also `bun run check-types`,
+`bun run check-deps`, desktop, mobile and sidecar builds, and Cargo tests in
+`native/tend-shell/`. Generated native output stays in ignored `.cache/`; it
+must not enter Bun discovery.
 The rebuild archive (`claude/two-props-daily-driver` at `da96f33b`) remains for
 deliberate salvage only. Never touch the installed `~/.config/tend/` tree.
 

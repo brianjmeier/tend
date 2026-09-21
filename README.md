@@ -128,14 +128,14 @@ bun run tauri:dev                  # the whole app
 bun run tauri:build                # the packaged macOS app
 ```
 
-Gates — run them locally before opening a PR. CI does not run the unit
-suites today (`.github/workflows/` holds the release, fault-harness and
-streaming-performance jobs), so a green PR is your run of these:
+Gates — run them locally before opening a PR. CI runs them too:
+`.github/workflows/tests.yml` runs all five shards and
+`.github/workflows/gate.yml` runs the full gate on every pull request.
 
 ```sh
-bun run test              # the shards: core, ui, examples, in parallel (tooling/test-shards.ts)
+bun run test              # the five shards: core, contexts, machines, ui, examples, in parallel (tooling/test-shards.ts)
 bun test                  # the same files in one process, from the root; not the gate's *.gate.ts
-bun run test:gate         # real binaries, sidecars and bounds; before a bump, not every edit (.github/workflows/gate.yml)
+bun run test:gate         # real binaries, sidecars and bounds; every pull request, plus main, tags, nightly and manual (.github/workflows/gate.yml)
 bun run check-types       # core + ui + examples
 bun run build
 bun run build:mobile

@@ -1670,10 +1670,10 @@ change to the seal is a change to both `seal.ts` and `seal.rs` with
 `interop.rs` as the judge; a new relay host is no code at all, only a URL in
 Settings.
 
-When editing, run the gates from the README: `bun run test` (the three
-shards — core, ui, examples — each a `bun test` of its own, spawned in
-parallel by `tooling/test-shards.ts`, which refuses when a test file
-belongs to no shard and is not in the gate), `bun run check-types`,
+When editing, run the gates from the README: `bun run test` (the five
+shards — core, contexts, machines, ui, examples — each a `bun test` of its
+own, spawned in parallel by `tooling/test-shards.ts`, which refuses when a
+test file belongs to no shard and is not in the gate), `bun run check-types`,
 `bun run check-deps`, and `cargo test` from `native/tend-shell/`; judge by
 zero failures, never totals. Plain `bun test` from the root still runs
 every shard's files in one process; only the gate's `*.gate.ts` files are
@@ -1681,6 +1681,8 @@ outside it, since Bun runs those only when they are named. `bun run
 test:gate` is what needs a real binary, sidecar or bound — the packaged
 daemon, the real-socket fault harness, the runtime-resources cycle, the
 streaming benchmark, the phone home sidecar and every `*.gate.ts` — and
-runs before a version bump, not on every edit. CI runs the shards on every
-pull request (`.github/workflows/tests.yml`) and the gate nightly, on
-every tag and by hand (`.github/workflows/gate.yml`).
+runs before a version bump. CI runs both the five fast shards
+(`.github/workflows/tests.yml`) and the full gate
+(`.github/workflows/gate.yml`) on every pull request; the gate also runs on
+`main`, on every tag, nightly, and by hand. The whole pipeline targets
+under five minutes with a seven-minute ceiling — not yet verified.
