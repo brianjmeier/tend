@@ -19,13 +19,13 @@ export type WorkflowProfile = Readonly<{
 		machine(withAgent?: boolean): ProfileMachine;
 		typescript: { executable: string; args: readonly string[] };
 	};
-	identity: { login: string };
+	identity: { login?: string };
 	models: {
 		resolve(requested?: string): string | undefined;
 		naming(runner?: ManagedCommandRunner): ConversationNamer;
 	};
 	repositories: {
-		default: ManagedRepository;
+		default?: ManagedRepository;
 		allowed: readonly ManagedRepository[];
 		catalog: ManagedRepositories;
 	};

@@ -170,14 +170,18 @@ edited as well in **Settings › Stations**:
 - `machine` — `local`, or the host Workers run on. `local` means this machine
   (macOS or Linux): zellij and pi, both on `PATH`. A host runs the workers over
   ssh.
-- `login` — the GitHub login Workers act as. Required.
+- `login` — the GitHub login Workers act as. Optional; without it a Worker
+  cannot babysit its own PR, and the refusal names this setting.
 - `repositories` — one `owner/name` per line; the first is the default.
-  Required.
+  Optional; with none a delegation refuses, naming this setting.
 - `namingModel` — the model that names conversations. Optional.
 
-A missing required setting refuses the station's activation with the sentence
-naming the file. A shipped Workers is configured through **Customize** first:
-the copy is the user's configuration, and its settings file lives in it.
+The shipped Workers carries `{"machine": "local", "repositories": []}`: it runs
+on this machine as soon as the app opens. Add your GitHub login and a
+repository — in **Settings › Stations**, or `workers/settings.json` by hand or
+by an agent — before delegating. A shipped Workers is configured through
+**Customize** first: the copy is the user's configuration, and its settings
+file lives in it.
 
 ## Files
 

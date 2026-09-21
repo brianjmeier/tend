@@ -105,7 +105,8 @@ test("Workers is the only native station written whole under native and the mani
     expect(written.some((path) => /\.test\.(ts|tsx)$/.test(path))).toBe(false)
     expect(written.some((path) => path.endsWith("test-dom.ts"))).toBe(false)
     expect(written.some((path) => path.endsWith(".DS_Store"))).toBe(false)
-    expect(existsSync(join(directory, "native", "workers", "settings.json"))).toBe(false)
+    expect(JSON.parse(await readFile(join(directory, "native", "workers", "settings.json"), "utf8")))
+      .toEqual({ machine: "local", repositories: [] })
     expect(existsSync(join(directory, "native", "shells"))).toBe(false)
     expect(existsSync(join(directory, "native", "pr-babysitters"))).toBe(false)
   } finally {

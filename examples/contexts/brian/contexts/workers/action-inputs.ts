@@ -102,7 +102,7 @@ export const delegateInput = (profile: WorkflowProfile) =>
 				mode: { type: "string", enum: ["shared", "isolated"] },
 				repository: {
 					type: "string",
-					enum: [...profile.repositories.allowed],
+					...(profile.repositories.allowed.length === 0 ? {} : { enum: [...profile.repositories.allowed] }),
 					optional: true,
 					description: "Repository to work in. Defaults to this profile's configured repository.",
 				},

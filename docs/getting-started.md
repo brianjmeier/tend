@@ -35,13 +35,14 @@ Install the multiplexer on the machine that will run sessions: the desktop for a
 1. Open Tend. The app starts one durable daemon for your user and shows Home.
    The connection state in the header names what it is waiting on; a daemon
    that failed to start leaves its reason in the log under the state directory
-   (`tend diagnose` prints its tail). The shipped station — Workers — stands
-   as **needs setup** until it is configured: **Customize** copies it into
-   your stations directory (your copy is the configuration), then
-   **Configure** in Settings › Stations, or `workers/settings.json` by hand
-   or by an agent — `machine` names where Workers runs (`local` is this
+   (`tend diagnose` prints its tail). The shipped station — Workers — runs on
+   this machine as soon as the app opens; add your GitHub login and a
+   repository in Settings › Stations (or `workers/settings.json`) before
+   delegating. **Customize** copies it into your stations directory (your copy
+   is the configuration), then **Configure** in Settings › Stations writes its
+   `settings.json` — `machine` names where Workers runs (`local` is this
    machine, macOS or Linux, with zellij and pi on PATH; a host name means
-   ssh), with the GitHub login and the repositories beside it.
+   ssh).
 2. Home is empty until a context exists. Choose **New context…**: the shipped
    Context builder is installed through the same path every context uses and
    opens as a session.

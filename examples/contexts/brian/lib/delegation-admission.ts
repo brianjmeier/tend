@@ -8,6 +8,7 @@ import { CONTROLS } from "./decode";
 import { isManagedRepository, REPOSITORIES, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import { validModelRoute } from "./model-route";
 import { goalTitle } from "./text";
+import { REPOSITORY_NOT_CONFIGURED } from "./workflow-settings";
 import type { WorkerLaunchLink, WorkerLaunchRef, WorkerOrigin, WorkerRole } from "./worker-roster";
 
 export type WorkspaceChoice =
@@ -164,24 +165,37 @@ export const validWorkspaceChoice = (
 
 /** The profile-specific boundary around every durable Worker launch. */
 export type WorkerAdmissionPolicy = {
-	defaultRepository: ManagedRepository;
+	defaultRepository?: ManagedRepository;
 	allowedRepositories: readonly ManagedRepository[];
 	catalog: ManagedRepositories;
 	/** Returns the route a Worker may launch with, or refuses the request. */
 	resolveModel(requested?: string): string | undefined;
 };
 
+/** The repository a workspace choice resolves to — its own, else the policy's
+ *  default — or the refusal naming the setting that would supply one. */
+export const admittedRepositoryOf = (
+	choice: { repository?: ManagedRepository },
+	policy: WorkerAdmissionPolicy,
+): ManagedRepository => {
+	const repository = choice.repository ?? policy.defaultRepository;
+	if (repository === undefined) throw new Error(REPOSITORY_NOT_CONFIGURED);
+	return repository;
+};
+
 /** The policy's door, checked once when the delegation is made: the routes
  *  and repositories a launch may pass with. */
 export const admissionOf = (policy: WorkerAdmissionPolicy) => {
-	if (!isManagedRepository(policy.defaultRepository, policy.catalog)) {
-		throw new Error("The worker policy default repository is invalid.");
-	}
-	if (
-		policy.allowedRepositories.some((repository) => !isManagedRepository(repository, policy.catalog)) ||
-		!policy.allowedRepositories.includes(policy.defaultRepository)
-	) {
-		throw new Error("The worker policy repositories are invalid.");
+	if (policy.defaultRepository !== undefined) {
+		if (!isManagedRepository(policy.defaultRepository, policy.catalog)) {
+			throw new Error("The worker policy default repository is invalid.");
+		}
+		if (
+			policy.allowedRepositories.some((repository) => !isManagedRepository(repository, policy.catalog)) ||
+			!policy.allowedRepositories.includes(policy.defaultRepository)
+		) {
+			throw new Error("The worker policy repositories are invalid.");
+		}
 	}
 
 	const resolveModel = (requested: string | undefined): string | undefined => {
@@ -204,7 +218,7 @@ export const admissionOf = (policy: WorkerAdmissionPolicy) => {
 
 	const assertAllowedRepository = (choice: WorkspaceChoice): void => {
 		if (choice.mode === "attached") return;
-		const repository = choice.repository ?? policy.defaultRepository;
+		const repository = admittedRepositoryOf(choice, policy);
 		if (!policy.allowedRepositories.includes(repository)) {
 			throw new Error("The managed workspace repository is not allowed.");
 		}

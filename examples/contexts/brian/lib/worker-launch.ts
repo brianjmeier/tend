@@ -12,6 +12,7 @@ import { deterministicSlot, managedDefaultBranch, type ManagedRepository, type M
 import { parseModelRoute } from "./model-route";
 import { goalTitle } from "./text";
 import {
+	admittedRepositoryOf,
 	boundedText,
 	validGoal,
 	validLink,
@@ -140,7 +141,7 @@ export const createWorkerLaunches = ({
 				slot,
 			};
 		}
-		const repository = choice.repository ?? policy.defaultRepository;
+		const repository = admittedRepositoryOf(choice, policy);
 		const namespace = choice.mode === "shared" ? SHARED_NAMESPACE : ISOLATED_NAMESPACE;
 		const branch = choice.branch ?? managedDefaultBranch(repository, policy.catalog);
 		const workspaceSlot = choice.mode === "shared" ? sharedSlot(repository, branch) : slot;
@@ -195,7 +196,7 @@ export const createWorkerLaunches = ({
 				? requestedWorkspace
 				: {
 						...requestedWorkspace,
-						repository: requestedWorkspace.repository ?? policy.defaultRepository,
+						repository: admittedRepositoryOf(requestedWorkspace, policy),
 					};
 		assertAllowedRepository(choice);
 		const entries = reconciledEntries(await roster.entries(), ctx.sessions);

@@ -32,6 +32,7 @@ import { createMonitorActions } from "./monitors/monitor-actions";
 import { monitorsChip, type MonitorFacts } from "./monitors/monitor-facts";
 import { createMonitorRunner } from "./monitors/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
+import { LOGIN_NOT_CONFIGURED } from "./lib/workflow-settings";
 import { projectWorkers, workerCard } from "./lib/worker-delegation";
 import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers";
 import { askActions, responseIn } from "./lib/asks-actions";
@@ -89,7 +90,7 @@ export const createWorkersContext = (
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile);
 	const prsSettings = prsSettingsOf(process.env, profile.identity.login);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.contextId("prs") });
-	const login = prsSettings.me;
+	const login = profile.identity.login;
 	/* This context's inbox (lib/requests): what other contexts ask of it. */
 	const inbox = requests(id);
 	/* The folders, beside the roster in this context's private state. */
@@ -375,6 +376,7 @@ export const createWorkersContext = (
 				description: "After opening your own PR as a draft, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. The PR stays a draft: PRs' self-review lane reviews it and marks it ready — never run `gh pr ready` or mark it ready yourself. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
 				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) => {
+					if (login === undefined) throw new Error(LOGIN_NOT_CONFIGURED);
 					const babysitter = babysitterOf(callerOf(ctx.caller), input.sessionId);
 					const accepted = await babysitting.request(tend, ctx, input.pr, babysitter);
 					/* The session wears the PR it opened from here on (the ruling:

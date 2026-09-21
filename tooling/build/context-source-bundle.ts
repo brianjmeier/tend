@@ -75,13 +75,16 @@ const NATIVE_STATION_SOURCES = {
   workers: "examples/contexts/brian/contexts/workers",
 } as const
 
-/* A shipped station carries no settings.json: the values in the source tree
-   are the example's (a host, a login, repositories), and a fresh install
-   must stand as "needs setup" until the person or an agent answers. */
+const NATIVE_STATION_SETTINGS = {
+  workers: { machine: "local", repositories: [] },
+} as const
+
+/* The writer copies every shipped file, then rewrites settings.json: the
+   source tree's is the example's values, never a fresh install's. */
 const isShipped = (path: string): boolean => {
   const name = basename(path)
   return !path.split(sep).includes("node_modules") && name !== ".DS_Store" &&
-    name !== "settings.json" && name !== "test-dom.ts" &&
+    name !== "test-dom.ts" &&
     !name.endsWith(".test.ts") && !name.endsWith(".test.tsx")
 }
 
@@ -152,6 +155,13 @@ export const buildContextSourceBundle = async (
   return new TextEncoder().encode(`${JSON.stringify(bundle)}\n`)
 }
 
+const writeShippedSettings = async (
+  stationDirectory: string,
+  settings: Record<string, unknown>,
+): Promise<void> => {
+  await writeFile(join(stationDirectory, "settings.json"), `${JSON.stringify(settings, null, 2)}\n`)
+}
+
 export const writeContextSourceBundle = async (
   projectRoot: string,
   directory = resolve(projectRoot, "native/tend-shell/binaries/tend-context-sources"),
@@ -170,6 +180,7 @@ export const writeContextSourceBundle = async (
     const source = join(projectRoot, NATIVE_STATION_SOURCES[name])
     const destination = join(directory, "native", name)
     await cp(source, destination, { recursive: true, dereference: true, filter: isShipped })
+    await writeShippedSettings(destination, NATIVE_STATION_SETTINGS[name])
   }))
   await writeFile(join(directory, "manifest.json"), bytes)
 }

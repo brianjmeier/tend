@@ -4,10 +4,18 @@
 
 export type WorkflowSettings = {
 	machine: string;
-	login: string;
+	login?: string;
 	repositories: readonly string[];
 	namingModel?: string;
 };
+
+/** What a delegation with no repository configured refuses with, wherever it resolves one. */
+export const REPOSITORY_NOT_CONFIGURED =
+	"No repository is configured for Workers — add one in Settings › Stations or in workers/settings.json.";
+
+/** What a Worker asked to act as a login with none configured refuses with. */
+export const LOGIN_NOT_CONFIGURED =
+	"No GitHub login is configured for Workers — add one in Settings › Stations or in workers/settings.json.";
 
 /** The model that names conversations: the profile's own, and the example's. */
 export const NAMING_MODEL = "litellm/openai/us/gpt-5.6-luna";

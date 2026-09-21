@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test"
 
+import { createWorkersContext } from "./context"
+import { admissionOf } from "./lib/delegation-admission"
+import { admissionPolicyOf } from "./lib/profile-workers"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 
-test("Workers' required settings answer with their defaults: no machine means local, and the first repository is the default", () => {
+test("Workers' settings answer with their defaults: no machine means local, and the first repository is the default", () => {
   const settings = workersSettingsOf({ login: "me", repositories: ["me/app"] })
   expect(settings.machine).toBe("local")
   expect(settings.repositories).toEqual(["me/app"])
@@ -16,4 +19,19 @@ test("a local station declares zellij and pi; a named host declares ssh to it", 
   expect(local.execution.machine().agent?.id).toBe("pi")
   const box = createWorkflowProfile(workersSettingsOf({ machine: "box", login: "me", repositories: ["me/app"] }))
   expect(box.execution.machine()).toMatchObject({ transport: "ssh", host: "box" })
+})
+
+test("a Workers with nothing configured stands at import on this machine and refuses a delegation that resolves no repository", () => {
+  const settings = workersSettingsOf({})
+  expect(settings.machine).toBe("local")
+  expect(settings.repositories).toEqual([])
+  const profile = createWorkflowProfile(settings)
+  expect(profile.repositories.default).toBeUndefined()
+  expect(profile.execution.machine()).toMatchObject({ transport: "local" })
+  expect(profile.execution.machine().agent?.id).toBe("pi")
+  expect(() => createWorkersContext(profile)).not.toThrow()
+  const admission = admissionOf(admissionPolicyOf(profile))
+  expect(() => admission.assertAllowedRepository({ mode: "isolated" })).toThrow(
+    "No repository is configured for Workers — add one in Settings › Stations or in workers/settings.json.",
+  )
 })
