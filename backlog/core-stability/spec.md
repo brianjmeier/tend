@@ -46,3 +46,4 @@ configurable capture; CS-01 supplies the log file it exports.
 | [CS-11 — An agent hears the daemon's sentence, not "Tend's agent tools are unavailable."](issues/11-agent-hears-the-refusal.md) | bug | done |
 | [CS-12 — The full suite answers in minutes, not half an hour](issues/12-full-suite-in-minutes.md) | task | needs-triage |
 | [CS-13 — The boot sweep's revive outlives the remote handover](issues/13-boot-revive-outlives-the-handover.md) | bug | needs-triage |
+| [CS-14 — A remote spawn or revive waits for the agent to stand, not five seconds](issues/14-remote-spawn-waits-for-the-agent.md) | bug | done |

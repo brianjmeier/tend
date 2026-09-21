@@ -17,6 +17,7 @@
  * rather than resynchronized by guesswork.
  */
 
+import { CONVERSATION_PROBE_TIMEOUT_MS } from "./timeouts"
 import { Deferred, Effect, Exit, FiberId } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
@@ -35,7 +36,6 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
  * a remote agent evaluates a Nix dev shell before pi even boots. A ready
  * agent answers the probe the moment it stands, and a dead one settles the
  * race through its exit — the timeout only bounds a truly hung child. */
-const PROBE_TIMEOUT_MS = 120_000
 const KILL_ESCALATION_MS = 2_000
 /** How long a closing client waits for pi's exit before draining its requests
  *  without it: the kill escalation plus the time a killed process takes to
@@ -504,7 +504,7 @@ export const spawnPiRpc = async (
   try {
     for (const probe of REQUIRED_PI_COMMANDS) {
       const answer = await Promise.race([
-        request({ type: probe }, { timeoutMs: options.probeTimeoutMs ?? PROBE_TIMEOUT_MS }), death.promise,
+        request({ type: probe }, { timeoutMs: options.probeTimeoutMs ?? CONVERSATION_PROBE_TIMEOUT_MS }), death.promise,
       ])
       if ("stderrTail" in answer || exitSettled) {
         const exit = "stderrTail" in answer ? answer : await death.promise

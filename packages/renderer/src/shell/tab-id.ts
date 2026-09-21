@@ -129,8 +129,11 @@ export const tabIsLive = (
     case "terminal":
       return live.sessionIds.has(ref.sessionId)
     case "page":
-    case "desk":
       return live.contextIds.has(ref.contextId)
+    case "desk": {
+      const session = sessionOfKey(ref.key)
+      return session === null ? live.contextIds.has(ref.contextId) : live.sessionIds.has(session)
+    }
     default:
       return true
   }

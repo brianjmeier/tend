@@ -591,6 +591,7 @@ test("remote verbs and actions cross the tunnel with the retained invocation id"
         launch: { executable: "pi" },
         invocationId: "invocation-1",
       },
+      deadlineMs: 130_000,
     },
     {
       name: "actions.workers.run",
@@ -2039,6 +2040,26 @@ test("a forwarded archive, kill or restore outlives the owner's bounded lifecycl
     { name: "sessions.kill", deadlineMs: 70_000 },
     { name: "sessions.restore", deadlineMs: 70_000 },
     { name: "sessions.rename", deadlineMs: undefined },
+  ])
+})
+
+test("a forwarded spawn or revive waits for the agent to stand, not five seconds (CS-14)", async () => {
+  const { remoteCalls, routed } = world()
+
+  await routed.procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Stood remotely", conversation: {} })
+  await routed.procedures["sessions.revive"]!({ id: "session-remote" })
+
+  /* Standing a conversation on the devbox evaluates a Nix shell, launches
+     pi and probes it — the probe alone is bounded at two minutes. The flat
+     five-second deadline reported that honest slowness as "unreachable"
+     while the far side finished the spawn. */
+  expect(
+    remoteCalls
+      .filter(({ name }) => name === "sessions.spawn" || name === "sessions.revive")
+      .map(({ name, deadlineMs }) => ({ name, deadlineMs })),
+  ).toEqual([
+    { name: "sessions.spawn", deadlineMs: 130_000 },
+    { name: "sessions.revive", deadlineMs: 130_000 },
   ])
 })
 

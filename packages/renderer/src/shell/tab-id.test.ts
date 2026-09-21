@@ -114,6 +114,11 @@ describe("tab ids", () => {
     expect(tabIsLive(sessionTab("sess-9"), live)).toBe(false)
     expect(tabIsLive(deskTab("workers", "k"), live)).toBe(true)
     expect(tabIsLive(deskTab("gone", "k"), live)).toBe(false)
+    /* A session's own desk leaves with the session (DK-13); a tree saved
+       with the bare id keeps the context rule. */
+    expect(tabIsLive(sessionDeskTab("workers", "sess-1"), live)).toBe(true)
+    expect(tabIsLive(sessionDeskTab("workers", "sess-9"), live)).toBe(false)
+    expect(tabIsLive(deskTab("workers", "sess-9"), live)).toBe(true)
     expect(tabIsLive(HOME_TAB, live)).toBe(true)
     expect(tabIsLive("p:inbox", live)).toBe(false)
     expect(tabIsLive(emptyTab("n"), live)).toBe(true)
