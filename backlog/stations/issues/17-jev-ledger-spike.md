@@ -30,7 +30,7 @@ his press. The result is a table on this ticket.
 ## Acceptance criteria
 
 - [ ] The script lives under `poc/` and reads `TYPESAFE_API_KEY` from the environment; it sends only PRs from `brianjmeier/tend`, never a Theo repository, and no memory text.
-- [ ] For each remembered landing: the six noul values, Jev's implied land/hold at 0.6, the worker's `land`, Brian's press if any, and latency.
+- [ ] For each remembered landing: the six noul values, Jev's implied land/hold read as a band — below 0.3 hold, above 0.7 land, between the two undecided —, the worker's `land`, Brian's press if any, and latency.
 - [ ] The table on this ticket states: agreement with the worker on holds, agreement on lands, how often confidence separated the two, cost of the run.
 - [ ] A second question for [ST-18](18-rules-proposed-not-written.md): are Jev's answers steady enough across runs on the same PR to be read as typed facts by a deterministic rule (run-to-run agreement per criterion)?
 - [ ] A one-paragraph verdict: which of ST-13 step 2, ST-14 and ST-16 stays, and which closes. If agreement on holds is below the worker's own consistency, all three close and this ticket records why.
@@ -40,3 +40,11 @@ his press. The result is a table on this ticket.
 - 2026-09-18 — Filed the day Jev access arrived, as the simplification lens
   asked: one spike that can close three tickets is cheaper than three
   tickets that each add a mechanism.
+- 2026-09-20 — Brian's rulings. The hold `why` and the PR body may leave the
+  machine only under ZDR; until TypeSafe enables it, the spike and the
+  dynamic station view carry a heading saying ZDR is not on, and Brian
+  chooses which repositories to run them over at his own risk. The number is
+  read as a band, 0.3–0.7, not a 0.6 line: an answer in the band is
+  "undecided", three-valued on purpose. The key comes through
+  [CFG-05](../../configuration/issues/05-provider-credentials.md), never a
+  lib client reading the environment.

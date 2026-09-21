@@ -246,3 +246,4 @@ No second agent program or centralized workflow-policy engine belongs in this wo
 - [CFG-02 — Make Pi extension interpretation configurable](issues/02-pi-extension-integrations.md)
 - [CFG-03 — Make agent guidance selectable and user-owned](issues/03-user-owned-guidance.md)
 - [CFG-04 — Respect authored names, navigation and attention](issues/04-authored-presentation-facts.md)
+- [CFG-05 — Provider credentials: one seam, every host](issues/05-provider-credentials.md)
