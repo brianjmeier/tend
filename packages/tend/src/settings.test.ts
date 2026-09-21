@@ -48,6 +48,9 @@ describe("setting builders", () => {
     expect(() => setting.secret("Token" as never)).toThrow(
       "setting.secret(...) needs an options object naming its title.",
     )
+    expect(() => setting.switch(null as never)).toThrow(
+      "setting.switch(...) needs an options object naming its title.",
+    )
   })
 
   test("a title is one trimmed line", () => {
@@ -61,6 +64,9 @@ describe("setting builders", () => {
       "setting.machine(...) needs a title: one trimmed line, at most 60 characters.",
     )
     expect(() => setting.secret({ title: "x".repeat(61) })).toThrow(/one trimmed line/)
+    expect(() => setting.switch({ title: "two\nlines" })).toThrow(
+      "setting.switch(...) needs a title: one trimmed line, at most 60 characters.",
+    )
   })
 
   test("an unknown option key is refused, named", () => {
@@ -69,6 +75,9 @@ describe("setting builders", () => {
     ).toThrow('setting.text(...) does not know the key "extra".')
     expect(() => setting.machine({ title: "A", optional: true } as never)).toThrow(
       'setting.machine(...) does not know the key "optional".',
+    )
+    expect(() => setting.switch({ title: "A", optional: true } as never)).toThrow(
+      'setting.switch(...) does not know the key "optional".',
     )
   })
 
@@ -82,6 +91,9 @@ describe("setting builders", () => {
     expect(() =>
       setting.list({ title: "A", default: ["ok", 2] } as never),
     ).toThrow("setting.list(...)'s default must be a list of strings.")
+    expect(() => setting.switch({ title: "A", default: "yes" } as never)).toThrow(
+      "setting.switch(...)'s default must be true or false.",
+    )
   })
 })
 
@@ -175,6 +187,34 @@ describe("settingsOf", () => {
     expect(admitted.tags).not.toBe(schema.tags.default)
   })
 
+  test("a switch is true or false, always admitted", () => {
+    const schema = {
+      signIn: setting.switch({ title: "Sign in with gcloud" }),
+      tunnels: setting.switch({ title: "Open tunnels", default: true }),
+    } satisfies SettingsSchema
+
+    expect(() => settingsOf(schema, { signIn: "yes" }, "workers")).toThrow(
+      'The setting "signIn" of "workers" must be true or false.',
+    )
+    expect(settingsOf(schema, {}, "workers")).toEqual({ signIn: false, tunnels: true })
+    expect(settingsOf(schema, { signIn: true, tunnels: false }, "workers")).toEqual({
+      signIn: true,
+      tunnels: false,
+    })
+  })
+
+  test("a switch's value is typed boolean whether or not it is defaulted", () => {
+    const schema = {
+      signIn: setting.switch({ title: "Sign in with gcloud" }),
+      tunnels: setting.switch({ title: "Open tunnels", default: true }),
+    } satisfies SettingsSchema
+    const admitted: SettingsOf<typeof schema> = settingsOf(schema, {}, "workers")
+    const signIn: boolean = admitted.signIn
+    const tunnels: boolean = admitted.tunnels
+
+    expect([signIn, tunnels]).toEqual([false, true])
+  })
+
   test("the admitted values are typed from the schema", () => {
     const admitted: SettingsOf<typeof workersSchema> = settingsOf(
       workersSchema,
@@ -218,6 +258,9 @@ describe("isSettingsSchema", () => {
     expect(isSettingsSchema({ bad: { kind: "text", title: "" } })).toBe(false)
     expect(isSettingsSchema({ bad: { kind: "list", title: "Bad", default: "x" } })).toBe(false)
     expect(isSettingsSchema({ bad: { kind: "text", title: "Bad", extra: 1 } })).toBe(false)
+    expect(isSettingsSchema({ good: { kind: "switch", title: "Good" } })).toBe(true)
+    expect(isSettingsSchema({ bad: { kind: "switch", title: "Bad", default: "yes" } })).toBe(false)
+    expect(isSettingsSchema({ bad: { kind: "switch", title: "Bad", optional: true } })).toBe(false)
   })
 })
 
@@ -230,7 +273,7 @@ describe("defineStation with settings", () => {
   test("a malformed settings record is refused", () => {
     expect(() =>
       defineStation({ ...minimalConfig(), settings: { bad: { kind: "nope" } } as never }),
-    ).toThrow("settings must be a record of setting.text/list/machine/secret declarations.")
+    ).toThrow("settings must be a record of setting.text/list/machine/secret/switch declarations.")
   })
 
   test("machineOf is admitted beside the settings it reads", () => {

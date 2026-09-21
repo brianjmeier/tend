@@ -16,6 +16,7 @@ export type SettingField =
   | { kind: "list"; title: string; optional?: true; default?: readonly string[] }
   | { kind: "machine"; title: string }
   | { kind: "secret"; title: string; optional?: true }
+  | { kind: "switch"; title: string; default?: boolean }
 
 export type SettingsSchema = Readonly<Record<string, SettingField>>
 
@@ -23,18 +24,21 @@ type TextOptions = { title: string; optional?: true; default?: string }
 type ListOptions = { title: string; optional?: true; default?: readonly string[] }
 type MachineOptions = { title: string }
 type SecretOptions = { title: string; optional?: true }
+type SwitchOptions = { title: string; default?: boolean }
 
 const TITLE_AT_MOST = 60
 const TEXT_OPTION_KEYS = ["title", "optional", "default"]
 const LIST_OPTION_KEYS = ["title", "optional", "default"]
 const MACHINE_OPTION_KEYS = ["title"]
 const SECRET_OPTION_KEYS = ["title", "optional"]
+const SWITCH_OPTION_KEYS = ["title", "default"]
 
 const FIELD_KEYS: Record<SettingField["kind"], readonly string[]> = {
   text: ["kind", "title", "optional", "default"],
   list: ["kind", "title", "optional", "default"],
   machine: ["kind", "title"],
   secret: ["kind", "title", "optional"],
+  switch: ["kind", "title", "default"],
 }
 
 const HOST = /^[a-z0-9][a-z0-9.-]*$/i
@@ -91,14 +95,32 @@ export const setting = {
       kind: "secret"
     } & O
   },
+  switch: <const O extends SwitchOptions>(options: O): { kind: "switch" } & O => {
+    const admitted = expectOptions(options, "setting.switch(...)", SWITCH_OPTION_KEYS)
+    if (admitted.default !== undefined && typeof admitted.default !== "boolean") {
+      speakably("setting.switch(...)'s default must be true or false.")
+    }
+    return Object.freeze({ kind: "switch" as const, ...admitted }) as {
+      kind: "switch"
+    } & O
+  },
 }
 
 type OrAbsent<F, Value> = F extends { optional: true } ? Value | undefined : Value
 
 type Filled<F, Value> = F extends { default: unknown } ? Value : OrAbsent<F, Value>
 
-type SettingValue<F extends SettingField> =
-  F extends { kind: "list" } ? Filled<F, readonly string[]> : Filled<F, string>
+type ValueOfKind = {
+  text: string
+  list: readonly string[]
+  machine: string
+  secret: string
+  switch: boolean
+}
+
+type SettingValue<F extends SettingField> = F extends { kind: "switch" }
+  ? boolean
+  : Filled<F, ValueOfKind[F["kind"]]>
 
 export type SettingsOf<S extends SettingsSchema> = {
   readonly [K in keyof S]: SettingValue<S[K]>
@@ -128,6 +150,10 @@ const admittedValue = (
     }
     return value
   }
+  if (field.kind === "switch") {
+    if (typeof value !== "boolean") speakably(`${where} must be true or false.`)
+    return value
+  }
   speakably("Secret settings are not supported yet (CFG-05).")
 }
 
@@ -142,6 +168,7 @@ const admittedSetting = (
     return { present: true, value: admittedValue(field, value, where) }
   }
   if (field.kind === "machine") return { present: true, value: "local" }
+  if (field.kind === "switch") return { present: true, value: field.default ?? false }
   if (field.kind === "secret") {
     speakably("Secret settings are not supported yet (CFG-05).")
   }
@@ -222,6 +249,13 @@ const isSettingField = (value: unknown): value is SettingField => {
       (value.default === undefined ||
         (Array.isArray(value.default) &&
           value.default.every((item) => typeof item === "string")))
+    )
+  }
+  if (value.kind === "switch") {
+    return (
+      hasOnlyKnownKeys(value, FIELD_KEYS.switch) &&
+      hasOneTrimmedTitle(value) &&
+      (value.default === undefined || typeof value.default === "boolean")
     )
   }
   return false
