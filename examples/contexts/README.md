@@ -30,9 +30,11 @@ account and agent setup only if that is useful to you.
 The [Context Builder](context-builder/README.md) is itself editable source. Its
 current source example needs configured template and draft locations. The existing
 app installation affordance still asks for its source directory. The released
-application hosts Shells and PR Babysitters from its bundle as native stations;
-Settings lists them under Shipped with a switch and a Detach that copies the
-source here.
+application hosts one native station from its bundle — Workers, the general
+one under [brian/contexts/workers](brian/contexts/workers/README.md) with
+nothing of Brian's in it; Settings lists it under Shipped with Configure (its
+settings live in an overlay folder of yours), Fix with an agent, and Customize,
+which copies the source here.
 
 ## Copy, configure and verify
 

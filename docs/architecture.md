@@ -528,10 +528,7 @@ copy lands over a standing overlay with the overlay's files winning. Natives
 update with the app because a pin records the build that activated the disk
 pair: the first boot under a different `TEND_BUILD_ID` re-activates the
 bundle's current source and answers an `unpinned-activation` frame for that
-one pass. Detach is off-then-create through `contexts.load`: the switch is
-written, discovery drops the native, the load copies the bundle's source into
-the user's root under the same name, and a failed create restores the switch.
-The dev harness and remote daemons are given no native root, so they host no
+one pass. The dev harness and remote daemons are given no native root, so they host no
 natives.
 
 ### Sessions
