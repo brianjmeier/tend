@@ -205,7 +205,13 @@ export const errorResponse = (
     { status: refusal?.status ?? 400 },
   )
 
-const infrastructureResponse = (): Response => new Response(null, { status: 500 })
+/** 500: the outcome is unknown and nothing was retained. A failure that
+ *  has a sentence — the machine that could not be reached — carries it, so
+ *  the person reads that rather than a decoder's shrug. */
+const infrastructureResponse = (failure?: unknown): Response =>
+  failure instanceof ProcedureInfrastructureFailure && failure.message !== ""
+    ? Response.json({ error: { message: failure.message } }, { status: 500 })
+    : new Response(null, { status: 500 })
 
 const answerResponse = (answer: StoredInvocationAnswer): Response => {
   if (answer.outcome === "result") return Response.json(answer.result)
@@ -1283,7 +1289,7 @@ export const startDaemonServer = async (options: {
       })
     }).catch(error => error instanceof ConversationReadFailure || error instanceof StreamObjectError
       ? errorResponse(error.message, { status: 400, code: error.code })
-      : infrastructureResponse())
+      : infrastructureResponse(error))
   }
 
   const handleRegisterPublicationOwner: typeof handleRpc = (request, _name, lifetime, phone) => registerPublicationOwner(request, lifetime, phone)

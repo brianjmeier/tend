@@ -886,6 +886,7 @@ describe("POST /v1/rpc/<name>", () => {
     })
     const stamped = await rpc(socketPath, "sessions.prompt", { id: "s", message: "hi", invocationId: "prompt-1" })
     expect(stamped.status).toBe(500)
+    expect((await stamped.json()).error).toEqual({ message: 'The machine "brian@dev.internal" is unreachable.' })
     expect(writer.current().invocations[userInvocationKey("prompt-1")]).toBeUndefined()
     const plain = await rpc(socketPath, "sessions.prompt", { id: "s", message: "hi" })
     expect(plain.status).toBe(400)

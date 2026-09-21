@@ -286,6 +286,16 @@ export const callProcedure = async (
   ) {
     throw decodeConversationReadFailure(payload.error.code, payload.error.message) ?? decodeStationRefusal(payload.error.code, payload.error.message) ?? new DefinitiveProcedureRefusal(payload.error.message)
   }
+  /* A 500 with a sentence: the outcome is still unknown, but the daemon
+     said why (the machine it could not reach), and that is what shows. */
+  if (
+    status === 500 &&
+    isRecord(payload) &&
+    isRecord(payload.error) &&
+    typeof payload.error.message === "string"
+  ) {
+    throw new AmbiguousProcedureOutcome(payload.error.message)
+  }
   throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
 }
 

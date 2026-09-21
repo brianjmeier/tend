@@ -1499,6 +1499,15 @@ describe("the explicit diagnostic carrier", () => {
   const bodyOf = (request: BridgeRequest): unknown =>
     JSON.parse(new TextDecoder().decode(Uint8Array.from(request.body ?? [])))
 
+  test("a 500 that carries the daemon's sentence rejects with it; a bodyless 500 stays the native-service shrug", async () => {
+    const spoken = createHarness({
+      daemonRequest: () => ({ status: 500, body: { error: { message: 'The machine "brian@dev.internal" is unreachable.' } } }),
+    })
+    await expect(callProcedure(spoken.invoke, "sessions.prompt", body)).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+    const mute = createHarness({ daemonRequest: () => ({ status: 500, rawBody: "" }) })
+    await expect(callProcedure(mute.invoke, "sessions.prompt", body)).rejects.toThrow("Tend received an invalid response from its native service.")
+  })
+
   test("a supplied parent rides as the outer request's own member, and the body is byte-identical without one", async () => {
     const world = createHarness({
       daemonRequest: () => ({ status: 200, body: answered }),
