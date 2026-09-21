@@ -47,15 +47,15 @@ import {
  *  hello is checked against what was configured, not against the constant
  *  it was derived from. */
 const BUILD = "0.0.1-test+bun-core"
-/** Every relay this file starts runs on a clock of its own — its `now`,
- *  its grace and its pinger, and the bound on its stop — so a test moves
- *  one relay's time without touching another's, and nothing waits on the
- *  wall clock. The clock starts at the wall clock's instant so a stamp a
- *  home sends (a pairing code's expiry) compares sensibly, and it moves
- *  only when the test says so. */
+/** Every relay started through this wrapper is stamped as `BUILD` and runs
+ *  on a clock of its own — its `now`, its grace and its pinger, and the
+ *  bound on its stop — so a test moves one relay's time without touching
+ *  another's, and nothing waits on the wall clock. The clock starts at the wall clock's instant
+ *  so a stamp a home sends (a pairing code's expiry) compares sensibly,
+ *  and it moves only when the test says so. */
 const clocks = new WeakMap<Relay, TestClock>()
 const startRelay = (options: RelayOptions = {}, clock = testClock({ now: Date.now() })): Relay => {
-  const relay = startBunRelay({ now: clock.now, timers: clock.timers, wait: clock.wait, ...options })
+  const relay = startBunRelay({ build: BUILD, now: clock.now, timers: clock.timers, wait: clock.wait, ...options })
   clocks.set(relay, clock)
   return relay
 }
@@ -72,7 +72,8 @@ const closeOf = (socket: WebSocket): Promise<{ code: number; reason: string }> =
 /** A relay's stop waits out its goodbye and its bound on its clock. */
 const stopRelay = async (relay: Relay): Promise<void> => {
   const stopping = relay.stop()
-  await clockOf(relay).advance(RELAY_STOP_GOODBYE_MS + RELAY_STOP_BOUND_MS)
+  const clock = clocks.get(relay)
+  if (clock !== undefined) await clock.advance(RELAY_STOP_GOODBYE_MS + RELAY_STOP_BOUND_MS)
   await stopping
 }
 
@@ -2829,7 +2830,7 @@ runRelaySuite("bun", async () => {
     generation: 0,
     secretDigest: await sha256Hex("machine-c-secret-long-enough"),
   })
-  const relay = startRelay({
+  const relay = startBunRelay({
     hostname: "127.0.0.1",
     port: 0,
     publicUrl: "https://relay.test",
@@ -2846,7 +2847,6 @@ runRelaySuite("bun", async () => {
     wsUrl: `ws://127.0.0.1:${relay.port}`,
     publicUrl: "https://relay.test",
     homes: async () => relay.connectedHomes(),
-    now: clockOf(relay).now,
   }
 }, {
   departedHomeFence: true,
