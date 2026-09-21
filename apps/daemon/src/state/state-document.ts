@@ -315,6 +315,9 @@ export type StoredInvocationAnswer =
   | {
       outcome: "error"
       message: string
+      /** A structured refusal the page branches on (a station held on
+       *  another machine). Absent on every plain refusal. */
+      code?: string
       /** A refused ACTION keeps what was asked, when, and by whose hand
        *  (ledger 190, PR-03): the inbox lists it as a failed launch and
        *  Retry re-dispatches it. Absent on every other refusal. */
@@ -1200,7 +1203,7 @@ const decodeInvocation = (
     return { outcome: "result", result: record.result }
   }
   if (record.outcome === "error") {
-    expectKeys(record, ["outcome", "message"], ["failed"], where)
+    expectKeys(record, ["outcome", "message"], ["failed", "code"], where)
     let failed: FailedLaunch | undefined
     if (Object.hasOwn(record, "failed")) {
       if (!isRecord(record.failed)) refuse(`${where}.failed must be an object`)
@@ -1218,6 +1221,7 @@ const decodeInvocation = (
     return {
       outcome: "error",
       message: expectString(record.message, `${where}.message`),
+      ...(Object.hasOwn(record, "code") ? { code: expectString(record.code, `${where}.code`) } : {}),
       ...(failed === undefined ? {} : { failed }),
     }
   }

@@ -121,6 +121,7 @@ import type {
   PreparedAdapterRegistry,
 } from "../sessions/session-host"
 import { TEND_BUILD_ID, isStationId, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import { stationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { report } from "../runtime/report"
 
 /** The kinds this reconciler owns on a context's condition list. */
@@ -357,6 +358,7 @@ export type RemoteContextDelegate = {
   ownershipClaims(): readonly {
     readonly contextId: string
     readonly sourceName: string
+    readonly host: string
   }[]
   /** Prepare source before invoking the handoff; false keeps retirement pending. */
   syncContext(input: {
@@ -1199,6 +1201,7 @@ export const startContextHosting = (options: {
   let durableOwnershipClaims: readonly {
     readonly contextId: string
     readonly sourceName: string
+    readonly host: string
   }[] = []
 
   let discoveredNames = new Set<string>()
@@ -2579,9 +2582,9 @@ export const startContextHosting = (options: {
         assertReservation()
         const remoteOwner = options.remoteContexts?.ownershipForSource(directoryName)
         const resumedRemote = remote && publishedSource !== undefined && permittedReservation !== undefined && remoteOwner?.contextId === generation.config.id
-        if (directories.has(directoryName) ||
-            (remoteOwner !== undefined && !resumedRemote) ||
-            durableOwnershipClaims.some(claim => claim.sourceName === directoryName && (!resumedRemote || claim.contextId !== generation.config.id))) refuse("the destination is already owned")
+        const durableHolder = durableOwnershipClaims.find(claim => claim.sourceName === directoryName && (!resumedRemote || claim.contextId !== generation.config.id))
+        if (durableHolder !== undefined) throw stationHeldElsewhere(directoryName, durableHolder.host)
+        if (directories.has(directoryName) || (remoteOwner !== undefined && !resumedRemote)) refuse("the destination is already owned")
         const claims = collectClaims({ contextId: generation.config.id, sourceName: directoryName })
         if (contested(claims, generation.config.id)) throw new Error(duplicateContextMessage(generation.config.id))
       }

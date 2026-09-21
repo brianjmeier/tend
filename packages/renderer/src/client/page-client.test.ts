@@ -9,6 +9,7 @@ import "../../test-support/test-dom"
 import { describe, expect, test } from "bun:test"
 
 import { TEND_BUILD_ID } from "../../../protocol/src/wire-vocabulary"
+import { StationHeldElsewhere } from "../../../protocol/src/station-refusals"
 import type { TendGatewayStatus } from "../../../protocol/src/client"
 import {
   REOPEN_HEAL_MS,
@@ -681,4 +682,21 @@ test("transcript reads negotiate the object codec and retain typed stale-cursor 
   const client = createPageTendClient({ fetch: transport.fetch })
   expect(await client.chat.transcript("s")).toEqual(value)
   await expect(client.chat.transcript("s", { read: "older", cursor: "stale" })).rejects.toMatchObject({ code: "stale-cursor", message: "Timeline changed." })
+})
+
+test("a station held on another machine rejects with the host named", async () => {
+  const sentence = '"alpha" is loaded on dev-box. Unload it there (Settings › Machines › Release) before loading it here.'
+  const { fetch } = fakeFetch(call => call.path === "/v1/rpc/stations.load"
+    ? new Response(JSON.stringify({ error: { code: "station-held-elsewhere", message: sentence } }), { status: 400 })
+    : Response.json({}))
+  const client = createPageTendClient({ fetch })
+  const refusal = await client.loadContext({
+    requestId: "load-1",
+    source: { machine: "local", directory: "/tmp/alpha" },
+    destinationName: "alpha",
+    operation: { kind: "create" },
+  }).then(() => undefined, error => error)
+  expect(refusal).toBeInstanceOf(StationHeldElsewhere)
+  expect((refusal as StationHeldElsewhere).host).toBe("dev-box")
+  expect((refusal as StationHeldElsewhere).message).toBe(sentence)
 })

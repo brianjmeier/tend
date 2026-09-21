@@ -596,7 +596,7 @@ test("a remote identity replacement proves its transfer before retiring the prev
   const failures: Array<{ id: string; detail: string | null }> = []
   const world = await openGatedWorld({
     ready: async () => {}, ownershipForSource: () => active ? { contextId: active } : undefined,
-    ownershipClaims: () => active ? [{ contextId: active, sourceName: "remote-dir" }] : [],
+    ownershipClaims: () => active ? [{ contextId: active, sourceName: "remote-dir", host: "dev-box" }] : [],
     syncContext: async (input, beforeSync) => {
       if (breakCollection) await writeFile(join(input.directory, "tend.context.ts"),
         'import "../outside"\n' + sshContextSource(input.contextId, "Remote", "isolated"))
@@ -1803,7 +1803,7 @@ describe("the walking skeleton", () => {
 
   test.each([false, true])("a queued reload refreshes durable claims without another poll (captured rename: %s)", async (renamed) => {
     const targetId = renamed ? "middle" : "alpha"
-    let claims: Array<{ contextId: string; sourceName: string }> = []
+    let claims: Array<{ contextId: string; sourceName: string; host: string }> = []
     const { contextsRoot, writer, host, holdNextWrite } = await openGatedWorld({
       ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => claims,
       syncContext: async () => {}, releaseContext: async () => {}, removeContext: async () => true,
@@ -1820,7 +1820,7 @@ describe("the walking skeleton", () => {
     await held.entered
     const reload = host.reload("alpha").then(() => undefined, error => error)
     if (renamed) await writeFile(join(alpha, "tend.context.ts"), staticContextSource("newest", "Later source"))
-    claims = [{ contextId: targetId, sourceName: "offline-remote" }]
+    claims = [{ contextId: targetId, sourceName: "offline-remote", host: "dev-box" }]
     held.release()
     await blocking
     expect(await reload).toMatchObject({ message: `The context "${targetId}" has duplicate declarations.` })
@@ -3295,7 +3295,7 @@ describe("the walking skeleton", () => {
         ownershipForSource: (sourceName) =>
           !suspended && sourceName === "shared-home" ? { contextId: "shared" } : undefined,
         ownershipClaims: () => suspended ? [] : [
-          { contextId: "shared", sourceName: "shared-home" },
+          { contextId: "shared", sourceName: "shared-home", host: "dev-box" },
         ],
         syncContext: async () => {},
         releaseContext: async () => {},
@@ -3338,7 +3338,7 @@ describe("the walking skeleton", () => {
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: name => !suspended && name === "shared-home" ? { contextId: "shared" } : undefined,
-        ownershipClaims: () => suspended ? [] : [{ contextId: "shared", sourceName: "shared-home" }],
+        ownershipClaims: () => suspended ? [] : [{ contextId: "shared", sourceName: "shared-home", host: "dev-box" }],
         syncContext: async () => { sideEffects.push("sync") },
         releaseContext: async () => { sideEffects.push("release") },
         removeContext: async () => { sideEffects.push("remove"); return false },
@@ -4119,7 +4119,7 @@ describe("the walking skeleton", () => {
         ready: async () => {},
         ownershipForSource: () => undefined,
         ownershipClaims: () => [
-          { contextId: "shared", sourceName: "old-remote-home" },
+          { contextId: "shared", sourceName: "old-remote-home", host: "dev-box" },
         ],
         syncContext: async () => {
           throw new Error("the competing local source must not sync remotely")
@@ -5203,7 +5203,7 @@ describe("the walking skeleton", () => {
             : undefined,
         ownershipClaims: () =>
           pinnedRemotely
-            ? [{ contextId: "roamer", sourceName: "roamer-home" }]
+            ? [{ contextId: "roamer", sourceName: "roamer-home", host: "dev-box" }]
             : [],
         syncContext: async () => {},
         releaseContext: async (contextId) => {

@@ -368,6 +368,7 @@ export type RemoteContextCoordinator = {
   ownershipClaims(): readonly {
     readonly contextId: string
     readonly sourceName: string
+    readonly host: string
   }[]
   syncContext(input: RemoteContextInput, beforeSync?: () => Promise<void | boolean>): Promise<void>
   reconcileSources(
@@ -895,6 +896,7 @@ export const createRemoteContextCoordinator = (options: {
         .map((declaration) => ({
           contextId: declaration.contextId,
           sourceName: declaration.directoryName,
+          host: declaration.host,
         }))
         .sort(
           (left, right) =>

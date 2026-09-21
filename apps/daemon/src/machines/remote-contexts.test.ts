@@ -1098,7 +1098,7 @@ test("a later Work sync intentionally resumes a suspended same-id declaration", 
   await world.coordinator.suspendContext("workers")
   await world.coordinator.syncContext({ ...input, fingerprint: "fp-2" })
   expect(world.coordinator.ownershipClaims()).toEqual([
-    { contextId: "workers", sourceName: "workers-home" },
+    { contextId: "workers", sourceName: "workers-home", host: "dev-brian" },
   ])
   expect(world.coordinator.clientForContext("workers")).toBeDefined()
   expect(world.merger.current().contexts.filter(({ id }) => id === "workers")).toHaveLength(1)
@@ -1294,7 +1294,7 @@ test("confirmed unchanged ownership restores an active generation lost with the 
   expect(calls).toEqual(["host.activate", "host.sync", "host.activate"])
   expect(activeFingerprint as string | null).toBe("fp-1")
   expect(coordinator.ownershipClaims()).toEqual([
-    { contextId: "workers", sourceName: "workers-home" },
+    { contextId: "workers", sourceName: "workers-home", host: "dev-brian" },
   ])
   expect(durableEntries).toHaveLength(1)
   await coordinator.stop()
@@ -1821,7 +1821,7 @@ test("a rejected initial ownership write publishes no remote claim and an exact 
     }),
   ])
   expect(coordinator.ownershipClaims()).toEqual([
-    { contextId: "workers", sourceName: "workers-home" },
+    { contextId: "workers", sourceName: "workers-home", host: "dev-brian" },
   ])
   expect(coordinator.ownershipForSource("workers-home")).toEqual({
     contextId: "workers",
@@ -1927,7 +1927,7 @@ test("a rejected replacement ownership write preserves the exact durable generat
 
   expect(durableEntries).toEqual(priorDurable)
   expect(coordinator.ownershipClaims()).toEqual([
-    { contextId: "workers", sourceName: "workers-home" },
+    { contextId: "workers", sourceName: "workers-home", host: "dev-brian" },
   ])
   expect(coordinator.ownershipForSource("workers-home")).toEqual({
     contextId: "workers",
@@ -1959,7 +1959,7 @@ test("a rejected replacement ownership write preserves the exact durable generat
     },
   ])
   expect(coordinator.ownershipClaims()).toEqual([
-    { contextId: "workers", sourceName: "workers-renamed" },
+    { contextId: "workers", sourceName: "workers-renamed", host: "dev-brian-renamed" },
   ])
   expect(coordinator.ownershipForSource("workers-home")).toBeUndefined()
   expect(coordinator.ownershipForSource("workers-renamed")).toEqual({
@@ -2049,7 +2049,7 @@ test("a failed ownership removal keeps the retired claim authoritative until an 
   )
 
   expect(coordinator.ownershipClaims()).toEqual([
-    { contextId: "workers", sourceName: "workers-home" },
+    { contextId: "workers", sourceName: "workers-home", host: "dev-brian" },
   ])
   expect(coordinator.machineForContext("workers")).toBe(
     "brian@dev.internal",
@@ -2222,11 +2222,11 @@ test("an unreachable retirement stays durable across restart and retries on reco
     const unreachable = open()
     await unreachable.ready()
     expect(unreachable.ownershipClaims()).toEqual([
-      { contextId: "workers", sourceName: "workers-home" },
+      { contextId: "workers", sourceName: "workers-home", host: "dev-brian" },
     ])
     await unreachable.reconcileSources([])
     expect(unreachable.ownershipClaims()).toEqual([
-      { contextId: "workers", sourceName: "workers-home" },
+      { contextId: "workers", sourceName: "workers-home", host: "dev-brian" },
     ])
     expect(unreachable.machineForContext("workers")).toBe(
       "brian@dev.internal",
@@ -2340,7 +2340,7 @@ test("reconciliation drains every removed source before reporting the first reti
   await expect(reconciliation).rejects.toThrow("alpha retirement failed")
   expect(retirementCalls).toEqual(["alpha", "beta"])
   expect(coordinator.ownershipClaims()).toEqual([
-    { contextId: "alpha", sourceName: "alpha-source" },
+    { contextId: "alpha", sourceName: "alpha-source", host: "dev-brian" },
   ])
   await coordinator.stop()
 })
@@ -4100,7 +4100,7 @@ test("an initially unreachable declaration stays durable and heals in the backgr
     },
   ])
   expect(coordinator.ownershipClaims()).toEqual([
-    { contextId: "workers", sourceName: "workers" },
+    { contextId: "workers", sourceName: "workers", host: "dev-brian" },
   ])
   expect(deployments).toBe(1)
 
@@ -5297,7 +5297,7 @@ test("coordinator stop cancels and joins an admitted removal without forgetting 
   expect(removalSignal?.aborted).toBe(true)
   expect(removed).toBe(false)
   expect(coordinator.ownershipClaims()).toEqual([
-    { contextId: "workers", sourceName: "workers" },
+    { contextId: "workers", sourceName: "workers", host: "dev-brian" },
   ])
 })
 

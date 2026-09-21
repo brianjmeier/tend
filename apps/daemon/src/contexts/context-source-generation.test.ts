@@ -13,6 +13,7 @@ import { readContextPin, writeContextPin, type ContextPinView } from "./context-
 import { startContextHosting, type ContextHost, type RemoteContextDelegate, type PreparedContextReplacement } from "./context-hosting"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { openContextSourceFilesystem, type ContextSourceFilesystem } from "./context-source-filesystem"
 import { OwnerFileCommitUncertainError } from "../state/owner-file"
 
@@ -445,7 +446,7 @@ test.each(["stop", "root"] as const)("%s disposal joins a held publication and q
   expect(setup.writer.current().contexts).toEqual([])
 }, 30_000)
 
-const claimDelegate = (claims: Array<{ contextId: string; sourceName: string }>): RemoteContextDelegate => ({
+const claimDelegate = (claims: Array<{ contextId: string; sourceName: string; host: string }>): RemoteContextDelegate => ({
   ready: async () => {},
   ownershipForSource: name => claims.find(claim => claim.sourceName === name),
   ownershipClaims: () => claims,
@@ -458,7 +459,7 @@ const claimDelegate = (claims: Array<{ contextId: string; sourceName: string }>)
 })
 
 test("custody arriving during the final destination probe refuses publication", async () => {
-  const claims: Array<{ contextId: string; sourceName: string }> = []
+  const claims: Array<{ contextId: string; sourceName: string; host: string }> = []
   const delegate = claimDelegate(claims)
   const lookup = delegate.ownershipForSource
   let claimsRead = false, custodyArrived = false, publications = 0
@@ -471,26 +472,29 @@ test("custody arriving during the final destination probe refuses publication", 
         // The next real lstat yields after this root inspection. Deliver the
         // remote ownership update during that final absence probe.
         custodyArrived = true
-        queueMicrotask(() => claims.push({ contextId: "generation", sourceName: "destination" }))
+        queueMicrotask(() => claims.push({ contextId: "generation", sourceName: "destination", host: "dev-box" }))
       }
       return root
     },
   }
-  await expect(setup.host.installPreparedCreate({ ...setup.input, filesystem, publishSource: async () => {
+  const refusal = await setup.host.installPreparedCreate({ ...setup.input, filesystem, publishSource: async () => {
     publications++
     return setup.input.publishSource()
-  } })).rejects.toThrow("already owned")
+  } }).then(() => undefined, error => error)
+  expect(refusal).toBeInstanceOf(StationHeldElsewhere)
+  expect((refusal as StationHeldElsewhere).host).toBe("dev-box")
+  expect((refusal as Error).message).toBe('"destination" is loaded on dev-box. Unload it there (Settings › Machines › Release) before loading it here.')
   expect(custodyArrived).toBe(true)
   expect(publications).toBe(0)
   await expect(stat(setup.paths.canonical)).rejects.toThrow()
 }, 30_000)
 
 test.each(["destination", "another-source"])("remote custody appearing during publication refuses %s without deleting source", async sourceName => {
-  const claims: Array<{ contextId: string; sourceName: string }> = []
+  const claims: Array<{ contextId: string; sourceName: string; host: string }> = []
   const setup = await installWorld(sourceFiles, "local", claimDelegate(claims))
   const outcome = await setup.host.installPreparedCreate({ ...setup.input, publishSource: async () => {
     const record = await setup.input.publishSource()
-    claims.push({ contextId: "generation", sourceName })
+    claims.push({ contextId: "generation", sourceName, host: "dev-box" })
     return record
   } }).then(() => undefined, error => error)
   expect(outcome).toBeInstanceOf(Error)
@@ -611,10 +615,10 @@ test("a reservation retains its active generation and pin across source disappea
 }, 30_000)
 
 test.each(["delegated", "durable-before-discovery"] as const)("a reservation protects prior remote ownership from pin release: %s", async ownership => {
-  const claims: Array<{ contextId: string; sourceName: string }> = []
+  const claims: Array<{ contextId: string; sourceName: string; host: string }> = []
   const delegate = claimDelegate(claims)
   if (ownership === "durable-before-discovery") delegate.ready = async () => {
-    if (claims.length === 0) claims.push({ contextId: "prior-remote", sourceName: "destination" })
+    if (claims.length === 0) claims.push({ contextId: "prior-remote", sourceName: "destination", host: "dev-box" })
   }
   const released: string[] = [], synced: string[] = []
   delegate.releaseContext = async id => { released.push(id) }

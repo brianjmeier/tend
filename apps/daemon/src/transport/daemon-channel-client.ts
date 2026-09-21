@@ -35,6 +35,7 @@ import { decodeConversationAsk, decodeSessionRefs, decoderWith } from "../../../
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
+import { decodeStationRefusal } from "../../../../packages/protocol/src/station-refusals"
 import {
   encodeForwardedAgent,
   type ForwardedAgent,
@@ -638,7 +639,7 @@ export const createDaemonChannelClient = (options: {
                 throw unavailable()
               }
               if (typed) {
-                const failure = decodeConversationReadFailure(error.code, message)
+                const failure = decodeConversationReadFailure(error.code, message) ?? decodeStationRefusal(error.code, message)
                 if (!failure) refuse()
                 throw failure
               }

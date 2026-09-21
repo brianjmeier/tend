@@ -3207,6 +3207,14 @@ test("a procedure declaring object encoding negotiates compressed bounded answer
   expect(await failure.json()).toEqual({ error: { code: "stale-cursor", message: "Timeline changed." } })
 })
 
+test("a station held on another machine answers with its code and a host-naming sentence", async () => {
+  const { stationHeldElsewhere } = await import("../../../../packages/protocol/src/station-refusals")
+  const { socketPath } = await startTestDaemon({ "test.load": async () => { throw stationHeldElsewhere("alpha", "dev-box") } })
+  const response = await rpc(socketPath, "test.load")
+  expect(response.status).toBe(400)
+  expect(await response.json()).toEqual({ error: { code: "station-held-elsewhere", message: '"alpha" is loaded on dev-box. Unload it there (Settings › Machines › Release) before loading it here.' } })
+})
+
 const sealRequest = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), machineRouteId: "b".repeat(26) }
 const sealPath = "/v1/machines/seal-binding"
 test("machine seal binding is an exact public read on the private socket alone", async () => {

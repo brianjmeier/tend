@@ -2,6 +2,7 @@
 import { lstat, mkdir, readdir, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { isStationId } from "../../../../packages/protocol/src/wire-vocabulary"
+import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { decodeTendToolInput, type StationChangeAuthor, type StationLoadInput, type StationLoadReceipt, type StationSourceInput, type StationSourceReceipt } from "../../../../packages/tend/src/index"
 import { contextChangeAuthorOf, stampContextChange, type ContextChangeLog, type StampedContextChange } from "./context-change-log"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
@@ -191,7 +192,7 @@ export const createContextLoadService = (options: {
   const resultReceipt = async (result: CreationResult | ReplacementResult, input: StationLoadInput): Promise<StationLoadReceipt> => {
     if (result.status === "rejected") throw new ContextLoadRefusedError(`Context load ${input.requestId} was refused: ${result.reason}.`)
     if (result.status === "pending") {
-      if (result.error instanceof ContextLoadRefusedError) throw result.error
+      if (result.error instanceof ContextLoadRefusedError || result.error instanceof StationHeldElsewhere) throw result.error
       const detail = result.error instanceof Error ? result.error.message : result.reason
       throw new ContextLoadPendingError(`Context load ${input.requestId} is pending: ${detail}. Retry the same request ID.`)
     }

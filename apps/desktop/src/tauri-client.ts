@@ -1,4 +1,5 @@
 import { decodeConversationReadFailure } from "../../../packages/protocol/src/conversation-pages"
+import { decodeStationRefusal } from "../../../packages/protocol/src/station-refusals"
 import { isStreamObjectContentType } from "../../../packages/protocol/src/stream-objects"
 import { decodeStreamObjectBytes } from "../../../packages/protocol/src/stream-objects"
 /**
@@ -283,7 +284,7 @@ export const callProcedure = async (
     isRecord(payload.error) &&
     typeof payload.error.message === "string"
   ) {
-    throw decodeConversationReadFailure(payload.error.code, payload.error.message) ?? new DefinitiveProcedureRefusal(payload.error.message)
+    throw decodeConversationReadFailure(payload.error.code, payload.error.message) ?? decodeStationRefusal(payload.error.code, payload.error.message) ?? new DefinitiveProcedureRefusal(payload.error.message)
   }
   throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
 }

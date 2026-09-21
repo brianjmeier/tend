@@ -2,6 +2,7 @@ import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachin
 import { acceptsStreamObjects } from "../../../../packages/protocol/src/stream-objects"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
+import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { STREAM_BOARD_MAX_BYTES, STREAM_CHAT_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { createLatestObjectStream, createObjectEncodingRuntime } from "./object-encoding"
 import { encodeConversationEvents, encodeFiniteObject } from "./encoded-events"
@@ -199,10 +200,11 @@ export const errorResponse = (
 
 const infrastructureResponse = (): Response => new Response(null, { status: 500 })
 
-const answerResponse = (answer: StoredInvocationAnswer): Response =>
-  answer.outcome === "result"
-    ? Response.json(answer.result)
-    : errorResponse(answer.message)
+const answerResponse = (answer: StoredInvocationAnswer): Response => {
+  if (answer.outcome === "result") return Response.json(answer.result)
+  if (answer.code === undefined) return errorResponse(answer.message)
+  return errorResponse(answer.message, { status: 400, code: answer.code })
+}
 
 /** One request's trace (TEL-01): the daemon's own span under the carrier's
  *  parent, told in contiguous stages on the daemon's monotonic clock —
@@ -802,6 +804,7 @@ export const startDaemonServer = async (options: {
       return { outcome: "result", result: result === undefined ? {} : result }
     } catch (error) {
       if (error instanceof ProcedureInfrastructureFailure || error instanceof ConversationReadFailure) throw error
+      if (error instanceof StationHeldElsewhere) return { outcome: "error", message: speakable(error), code: error.code }
       return { outcome: "error", message: speakable(error) }
     }
   }

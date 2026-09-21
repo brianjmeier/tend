@@ -1,4 +1,5 @@
 import { decodeConversationReadFailure } from "../../../protocol/src/conversation-pages"
+import { decodeStationRefusal } from "../../../protocol/src/station-refusals"
 import { STREAM_OBJECT_ACCEPT, isStreamObjectContentType } from "../../../protocol/src/stream-objects"
 import { decodeStreamObjectBytes, STREAM_INPUT_MAX_BYTES } from "../../../protocol/src/stream-objects"
 import { readBoundedResponseBytes } from "../../../protocol/src/bounded-response"
@@ -266,7 +267,7 @@ export const createPageTendClient = (
       } catch {
         // The status line above already speaks.
       }
-      throw decodeConversationReadFailure(code, message) ?? new Error(message)
+      throw decodeConversationReadFailure(code, message) ?? decodeStationRefusal(code, message) ?? new Error(message)
     }
     return text === "" ? {} : (JSON.parse(text) as unknown)
   }

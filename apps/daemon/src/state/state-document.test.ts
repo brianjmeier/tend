@@ -917,6 +917,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
       invocations: {
         ...document.invocations,
         "inv-3": { outcome: "error", message: "git timed out", failed: { verb: "actions.workers.delegate", input: { goal: "x" }, at: "2026-09-03T10:06:00.000Z", caller: "agent" } },
+        "inv-4": { outcome: "error", message: '"alpha" is loaded on dev-box. Unload it there (Settings › Machines › Release) before loading it here.', code: "station-held-elsewhere" },
       },
       composer: { recents: [{ provider: "litellm", modelId: "kimi" }] },
     }
