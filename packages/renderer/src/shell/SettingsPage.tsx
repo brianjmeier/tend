@@ -543,6 +543,10 @@ export function SettingsPage({
   const machineNames = machines.map((machine) => machine.machine)
   const pinsById = new Map(pins.map((pin) => [pin.contextId, pin]))
   const natives = stations.filter((station) => station.origin === "native")
+  /* A shipped station is hosted like any other, so its context is in the
+     snapshot — it stands under Shipped, never a second time under Yours. */
+  const isShipped = (context: TendBoardStation): boolean => stationOf(natives, context.id) !== undefined
+  const yours = contexts.filter((context) => !isShipped(context))
   const stationContexts = new Map(contexts.map((context) => [context.id, context]))
   const facts: Readonly<Record<SettingsSection, string>> = {
     appearance: live?.appearance ?? "",
@@ -594,7 +598,7 @@ export function SettingsPage({
             <section aria-label="Shipped stations" className={cx("min-w-0", phone ? "" : "px-[10px]")} data-shipped-stations="">
               <Plate label="Shipped" count={natives.length} className={phone ? "" : "mt-0 px-0"} />
               <p className={cx("m-0 text-meta text-muted", phone ? "px-4" : "")}>
-                Shipped stations run from the app and update with it. Customize copies one into the stations directory above, where it becomes yours and stops updating.
+                Shipped stations run from the app and update with it. Configure keeps one shipped — your settings live beside it in the stations directory above; Customize copies its code there, where it becomes yours and stops updating.
               </p>
               {natives.map((station) => {
                 const title = stationTitle(station)
@@ -693,11 +697,11 @@ export function SettingsPage({
                 version waits. Rebuild-on-demand, Reveal and Remove have no
                 verb behind them and are not drawn. */}
             <section aria-label="Discovered contexts" className={cx("min-w-0", phone ? "" : "px-[10px]")} data-discovered-contexts="">
-              <Plate label="Yours" count={contexts.length} className={phone ? "" : "mt-0 px-0"} />
-              {contexts.length === 0 ? (
+              <Plate label="Yours" count={yours.length} className={phone ? "" : "mt-0 px-0"} />
+              {yours.length === 0 ? (
                 <EmptyState icon="leaf">No stations yet</EmptyState>
               ) : (
-                contexts.map((context) => {
+                yours.map((context) => {
                   const pin = pinsById.get(context.id)
                   const station = stationOf(stations, context.id)
                   const stationSettings = station === undefined ? undefined : station.settings
