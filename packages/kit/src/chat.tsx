@@ -121,7 +121,7 @@ export function MailTurn({ children }: { readonly children: ReactNode }) {
   )
 }
 
-export type UserTurnDelivery = "sending" | "accepted" | "retrying" | "failed"
+export type UserTurnDelivery = "sending" | "accepted" | "failed"
 
 /** A user turn: a paper-deep block, right-aligned; the fork pencil only on
  *  hover (h3). A queued turn is an ordinary bubble with a muted caption
@@ -151,8 +151,7 @@ export function UserTurn({
   readonly onRetry?: () => void
   readonly onFork?: () => void
 }) {
-  const progress = delivery ?? (pending ? "sending" : undefined)
-  const inFlight = progress === "sending" || progress === "retrying"
+  const inFlight = delivery === "sending" || (delivery === undefined && pending)
   return (
     <div
       className="group mb-[10px] mt-[6px] flex min-w-0 items-start justify-end gap-1"
@@ -181,7 +180,7 @@ export function UserTurn({
         </div>
         <TurnCaption
           queued={queued}
-          delivery={progress}
+          delivery={inFlight ? "sending" : delivery}
           reason={deliveryError}
           onRetry={onRetry}
         />
@@ -190,9 +189,10 @@ export function UserTurn({
   )
 }
 
-/** The line under a turn: a send's own progress, or the queue's caption
- *  once it is in the daemon's hands. An accepted send with nothing queued
- *  says nothing. */
+/** The line under a turn: a send's own progress (a reason under it means
+ *  an attempt failed and the next is coming), or the queue's caption once
+ *  it is in the daemon's hands. An accepted send with nothing queued says
+ *  nothing. */
 function TurnCaption({
   queued,
   delivery,
@@ -216,15 +216,13 @@ function TurnCaption({
           )}
         </div>
       )
-    case "retrying":
+    case "sending":
       return (
         <div className="mt-[3px] flex max-w-full flex-col items-end pr-1 text-meta text-faint">
-          <span role="status">Retrying…</span>
+          <span role="status">{reason === undefined ? "Sending…" : "Retrying…"}</span>
           {detail}
         </div>
       )
-    case "sending":
-      return <span role="status" className="mt-[3px] pr-1 text-meta text-faint">Sending…</span>
     default:
       if (queued === undefined) return null
       return (

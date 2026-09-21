@@ -6,6 +6,7 @@ beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { afterEach, describe, expect, test, spyOn } from "bun:test"
 import { createHash } from "node:crypto"
+import { MachineUnavailable } from "../machines/machine-failures"
 import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises"
 import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
@@ -875,6 +876,20 @@ describe("POST /v1/rpc/<name>", () => {
     expect(message).not.toMatch(/[\n\r]/)
     expect(message.length).toBeLessThanOrEqual(REFUSAL_SENTENCE_MAX_CHARS)
     expect(writer.current().invocations[userInvocationKey("inv-lock")]).toMatchObject({ outcome: "error", message })
+  })
+
+  test("an unreachable machine answers a stamped call with 500 and nothing retained, and a plain call with its sentence", async () => {
+    const { socketPath, writer } = await startTestDaemon({
+      "sessions.prompt": async () => {
+        throw new MachineUnavailable({ machineId: "brian@dev.internal" })
+      },
+    })
+    const stamped = await rpc(socketPath, "sessions.prompt", { id: "s", message: "hi", invocationId: "prompt-1" })
+    expect(stamped.status).toBe(500)
+    expect(writer.current().invocations[userInvocationKey("prompt-1")]).toBeUndefined()
+    const plain = await rpc(socketPath, "sessions.prompt", { id: "s", message: "hi" })
+    expect(plain.status).toBe(400)
+    expect((await plain.json()).error).toEqual({ message: 'The machine "brian@dev.internal" is unreachable.' })
   })
 
   test("an own prototype-named procedure dispatches as ordinary data", async () => {

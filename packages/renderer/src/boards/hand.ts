@@ -8,13 +8,11 @@
 
 import type { TendBoardViewer, TendBoardViewerIdentity } from "../../../protocol/src/client"
 import type { Screen } from "../../../kit/src/screen"
+import { mintId } from "../platform/ids"
 
 /** One handle per page load: the daemon keys heartbeats by it, so two
  *  renderers wearing the same face never share (or end) one hand. */
-export const RENDERER_HAND_ID: string =
-  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : Math.random().toString(36).slice(2)
+export const RENDERER_HAND_ID: string = mintId()
 
 /** The hand a screen announces: the desktop's on the Mac's own screens (the
  *  stage, a window of its own), a phone's or a tablet's on the companion. */

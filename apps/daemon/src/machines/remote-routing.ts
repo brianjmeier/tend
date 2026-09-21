@@ -403,11 +403,8 @@ export const createRemoteProcedureRouter = (options: {
     execution?: ProcedureExecutionContext,
     callOptions?: { readonly deadlineMs?: number },
   ): Promise<unknown> => {
+    const client = requireClient(target)
     try {
-      /* Inside the try: a machine with no adopted client must answer an
-         invocation-stamped call with 500 and nothing retained, or the same
-         id would replay "unreachable" after the machine is back. */
-      const client = requireClient(target)
       return await client.rpc(name, remoteInput(input, execution), {
         ...(execution?.signal === undefined ? {} : { signal: execution.signal }),
         ...(execution?.caller?.kind === "agent" &&

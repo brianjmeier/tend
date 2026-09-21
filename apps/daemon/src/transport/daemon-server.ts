@@ -1,4 +1,5 @@
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
+import { MachineUnavailable } from "../machines/machine-failures"
 import { acceptsStreamObjects } from "../../../../packages/protocol/src/stream-objects"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -810,6 +811,9 @@ export const startDaemonServer = async (options: {
       return { outcome: "result", result: result === undefined ? {} : result }
     } catch (error) {
       if (error instanceof ProcedureInfrastructureFailure || error instanceof ConversationReadFailure) throw error
+      /* An unreachable machine is no answer to a stamped call: retained, the
+         same id would replay "unreachable" after the machine is back. */
+      if (error instanceof MachineUnavailable && execution?.invocationId !== undefined) throw new ProcedureInfrastructureFailure(error.message)
       if (error instanceof StationHeldElsewhere) return { outcome: "error", message: speakable(error), code: error.code }
       return { outcome: "error", message: speakable(error) }
     }

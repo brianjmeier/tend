@@ -552,6 +552,7 @@ const CHAT_RECONNECT_ERROR_AFTER = CHAT_RECONNECT_DELAYS_MS.length
  *  again. Every attempt carries the message's one invocation id, so the
  *  daemon prompts at most once however many times the words cross. */
 const CHAT_DELIVERY_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const
+const CHAT_DELIVERY_FAILED_AFTER = CHAT_DELIVERY_RETRY_DELAYS_MS.length
 
 export const createChatController = (
   port: TendChatPort,
@@ -639,8 +640,23 @@ export const createChatController = (
     for (const resolve of waiting) resolve()
   }
   let scheduled = false
+  /* A ladder between rungs. Every publication wakes the sleepers whose
+     wait is over, so a transcript echo, a restart or stop() ends the wait
+     at once instead of when its timer fires. */
+  const sleepers = new Set<{ readonly isOver: () => boolean; readonly wake: () => void }>()
+  const sleep = (ms: number, isOver: () => boolean): Promise<void> =>
+    new Promise(resolve => {
+      const sleeper = { isOver, wake: () => { clearTimeout(timer); sleepers.delete(sleeper); resolve() } }
+      const timer = setTimeout(sleeper.wake, ms)
+      sleepers.add(sleeper)
+    })
+  const wakeSettledLadders = (): void => {
+    for (const sleeper of sleepers) if (sleeper.isOver()) sleeper.wake()
+  }
+
   const publishNow = (): void => {
     scheduled = false
+    wakeSettledLadders()
     if (stopped) { finishPublication(); return }
     model = {
       ...model,
@@ -1042,46 +1058,43 @@ export const createChatController = (
     publishNow()
   }
 
-  const attempt = async (message: OutgoingMessage): Promise<void> => {
+  const sendOnce = async (message: OutgoingMessage): Promise<void> => {
+    const epoch = outgoing.attempt(message)
     await port.prompt(sessionId, {
       message: message.text,
       invocationId: message.invocationId,
       ...(message.attachments.length === 0 ? {} : { attachments: message.attachments }),
       ...(message.mode === undefined ? {} : { mode: message.mode }),
     })
-    outgoing.accept(message)
+    outgoing.accept(message, epoch)
   }
 
-  const retryDelay = (failures: number): number =>
-    options?.deliveryRetryDelayMs ?? ladderDelay(CHAT_DELIVERY_RETRY_DELAYS_MS, failures - 1)
-
-  const wait = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+  const rungDelay = (rung: number): number =>
+    options?.deliveryRetryDelayMs ?? ladderDelay(CHAT_DELIVERY_RETRY_DELAYS_MS, rung)
 
   /* Stream confirmation wins over a lost or failed RPC answer: a message the
      transcript has echoed is delivered whatever the wire said, so the ladder
      stops the moment it is observed. Until then a failed attempt proves
      nothing about delivery — which is exactly why every attempt carries the
-     same invocation id. A restart mid-ladder declares the send failed and
-     the ladder yields to the person's Retry. */
+     same invocation id. */
   const isSettled = (message: OutgoingMessage): boolean =>
     stopped || message.observed || message.delivery === "failed"
   const deliver = async (message: OutgoingMessage): Promise<void> => {
-    for (let failures = 1; ; failures += 1) {
+    for (let rung = 0; ; rung += 1) {
       try {
-        await attempt(message)
-        publishNow()
+        await sendOnce(message)
         return
       } catch (error) {
         if (isSettled(message)) return
-        if (failures > CHAT_DELIVERY_RETRY_DELAYS_MS.length) {
+        if (rung === CHAT_DELIVERY_FAILED_AFTER) {
           outgoing.failed(message, error)
-          publishNow()
           throw error
         }
         outgoing.retrying(message, error)
+      } finally {
         publishNow()
       }
-      await wait(retryDelay(failures))
+      await sleep(rungDelay(rung), () => isSettled(message))
       if (isSettled(message)) return
     }
   }
@@ -1702,6 +1715,7 @@ export const createChatController = (
     stop: () => {
       draft.flush()
       stopped = true
+      wakeSettledLadders()
       finishPublication()
       invalidateReads()
       forgetHistory()

@@ -292,6 +292,8 @@ export const isAsker = (tool: ToolCallView): boolean => /ask/i.test(tool.toolNam
 
 /** Sends a failed message (by its row key) again. */
 type DeliveryActions = { readonly onRetry?: (key: string) => void }
+const retryOf = (onRetry: DeliveryActions["onRetry"], key: string) =>
+  onRetry === undefined ? {} : { onRetry: () => onRetry(key) }
 
 function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEntry; readonly onFork?: (entryId: string) => void; readonly hostsAsk?: boolean } & DeliveryActions) {
   switch (entry.kind) {
@@ -301,7 +303,7 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEn
           pending={entry.local}
           delivery={entry.delivery}
           deliveryError={entry.deliveryError}
-          {...(onRetry === undefined ? {} : { onRetry: () => onRetry(entry.key) })}
+          {...retryOf(onRetry, entry.key)}
           {...(entry.entryId !== null && onFork !== undefined ? { onFork: () => onFork(entry.entryId!) } : {})}
         >
           <UserWords text={entry.text} imageCount={entry.imageCount} attachmentNames={entry.attachmentNames} />
@@ -363,7 +365,7 @@ export function LiveTailRows({ live }: { readonly live: LiveTail }) {
 
 export function QueuedRow({ queued, onRetry }: { readonly queued: QueuedMessage } & DeliveryActions) {
   return (
-    <UserTurn queued={queued.mode === "steer" ? "steer" : "follow-up"} delivery={queued.delivery} deliveryError={queued.deliveryError} {...(onRetry === undefined ? {} : { onRetry: () => onRetry(queued.key) })}>
+    <UserTurn queued={queued.mode === "steer" ? "steer" : "follow-up"} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)}>
       <UserWords text={queued.text} imageCount={0} />
     </UserTurn>
   )

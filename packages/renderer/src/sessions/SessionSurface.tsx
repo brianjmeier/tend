@@ -315,11 +315,12 @@ function Connected({
   const model = useChatModel(controller)
   const retryDelivery = useCallback((key: string) => {
     const focused = document.activeElement
-    void controller.retryDelivery(key).catch(() => {}).then(() => {
-      // The Retry press leaves with the failed state. Return its focus to
-      // the composer only if the user has not already moved somewhere else.
+    // The Retry press leaves with the failed state. Return its focus to
+    // the composer only if the user has not already moved somewhere else.
+    const refocus = () => {
       if (focused !== null && !focused.isConnected && document.activeElement === document.body) textarea.current?.focus()
-    })
+    }
+    void controller.retryDelivery(key).then(refocus, refocus)
   }, [controller])
   const { palette, refresh } = useAgentPalette(controller, model, alive)
   const running = model.status === "running" && alive

@@ -61,8 +61,6 @@ const world = (options?: {
   readonly localArchived?: unknown[]
   readonly remoteArchived?: unknown[]
   readonly additionalMachineIds?: string[]
-  /** The remote machine is known but has no adopted client yet. */
-  readonly remoteDisconnected?: boolean
   readonly remoteRpc?: (
     name: string,
     input: Record<string, unknown>,
@@ -196,7 +194,7 @@ const world = (options?: {
     clientForContext: (contextId: string) =>
       contextId === "workers" ? client : undefined,
     clientForMachine: (machineId: string) =>
-      machineId === "brian@dev.internal" && options?.remoteDisconnected !== true ? client : undefined,
+      machineId === "brian@dev.internal" ? client : undefined,
     terminalForContext: (contextId: string) =>
       contextId === "workers" ? "zellij" : undefined,
     machineIds: () => [
@@ -768,21 +766,6 @@ test("an ambiguous remote response stays an infrastructure failure for replay", 
       { invocationId: '["user","lost-1"]', caller: { kind: "user" } },
     ),
   ).rejects.toBeInstanceOf(ProcedureInfrastructureFailure)
-})
-
-test("a machine with no adopted client is an infrastructure failure for an invocation-stamped prompt, and a plain refusal otherwise", async () => {
-  const { routed, remoteCalls } = world({ remoteDisconnected: true })
-
-  await expect(
-    routed.procedures["sessions.prompt"]!(
-      { id: "session-remote", message: "hi" },
-      { invocationId: '["user","prompt-1"]', caller: { kind: "user" } },
-    ),
-  ).rejects.toBeInstanceOf(ProcedureInfrastructureFailure)
-  await expect(
-    routed.procedures["sessions.prompt"]!({ id: "session-remote", message: "hi" }),
-  ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
-  expect(remoteCalls).toHaveLength(0)
 })
 
 test("a lost ordinary remote spawn response replays without spawning twice", async () => {

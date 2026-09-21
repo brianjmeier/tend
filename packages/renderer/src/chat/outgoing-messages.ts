@@ -1,5 +1,6 @@
 import type { TendUploadedFile } from "../../../protocol/src/client"
 import { ATTACHMENT_MANIFEST_HEADER, textFingerprint } from "../../../protocol/src/conversation-pages"
+import { mintId } from "../platform/ids"
 import type { ChatEntry, QueuedMessage } from "./chat-session"
 
 /** A page may carry a long turn head-first, so the words the transcript
@@ -12,15 +13,17 @@ export const witnessOf = (text: string): string => textFingerprint(text)
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : "The send could not be confirmed."
 
+const RESTARTED = new Error("The session restarted before delivery was confirmed.")
+
 /** What the daemon says about a payload it carried head-first: the witness
  *  for the whole message, and for the words submitted before Tend's own
  *  attachment manifest was appended to them. */
 export type Witness = { whole?: string; submitted?: string }
 
-/** sending = the first attempt is on the wire; retrying = an attempt failed
- *  and the next waits its backoff or is on the wire; failed = the ladder is
- *  spent, only the person's Retry sends again. */
-export type Delivery = "sending" | "accepted" | "retrying" | "failed"
+/** sending = on the wire or waiting its backoff (with the last attempt's
+ *  reason in `error` once one has failed); failed = the ladder is spent,
+ *  only the person's Retry sends again. */
+export type Delivery = "sending" | "accepted" | "failed"
 export type OutgoingMessage = {
   readonly key: string
   readonly text: string
@@ -46,7 +49,7 @@ export class OutgoingMessages {
   private remoteQueue: QueuedMessage[] = []
 
   add(key: string, text: string, attachments: readonly TendUploadedFile[] = [], mode?: "steer" | "followUp", held = false): OutgoingMessage {
-    const message: OutgoingMessage = { key, text, attachments: [...attachments], mode, invocationId: crypto.randomUUID(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
+    const message: OutgoingMessage = { key, text, attachments: [...attachments], mode, invocationId: mintId(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
     this.pending.set(key, message)
     return message
   }
@@ -93,17 +96,28 @@ export class OutgoingMessages {
     return message
   }
 
-  /** A restart already declared the send failed: a late answer from the
-   *  epoch before cannot undo that; only a fresh attempt can. */
-  accept(message: OutgoingMessage): void {
-    if (message.delivery === "failed") return
+  /** An attempt begins by adopting the message into the current epoch —
+   *  only the stream ahead can confirm it — and answers that epoch, so the
+   *  acceptance can tell whether the session restarted underneath it. */
+  attempt(message: OutgoingMessage): number {
+    message.epoch = this.epoch
+    return this.epoch
+  }
+
+  /** The daemon took the words. Unless the session restarted while they
+   *  crossed: then whether pi still has them is unknown, and only the
+   *  person's Retry sends again. */
+  accept(message: OutgoingMessage, attemptEpoch: number): void {
+    if (attemptEpoch !== this.epoch) {
+      this.failed(message, RESTARTED)
+      return
+    }
     message.delivery = "accepted"
     delete message.error
   }
 
   retrying(message: OutgoingMessage, error: unknown): void {
     if (message.observed) return
-    message.delivery = "retrying"
     message.error = reasonOf(error)
   }
 
@@ -113,18 +127,20 @@ export class OutgoingMessages {
     message.error = reasonOf(error)
   }
 
-  /** The person's Retry: a failed message is adopted into the current
-   *  epoch — the stream ahead is the one that can now confirm it — and
-   *  goes back on the wire. Anything but a failed message answers nothing. */
+  /** The person's Retry: a failed message goes back on the wire. Anything
+   *  but a failed message answers nothing. */
   retry(key: string): OutgoingMessage | undefined {
     const message = this.pending.get(key)
     if (message === undefined || message.delivery !== "failed") return undefined
-    message.epoch = this.epoch
     message.delivery = "sending"
     delete message.error
     return message
   }
 
+  /** The session restarted. A send still on its ladder keeps walking — the
+   *  next attempt adopts the new epoch and is safe under its id — but one
+   *  the daemon had accepted and pi never echoed may be lost with the old
+   *  child, and only the person can say it again. */
   changeEpoch(held: ReadonlySet<string>): void {
     this.epoch += 1
     this.remoteQueue = []
@@ -134,7 +150,7 @@ export class OutgoingMessages {
         continue
       }
       message.observed = false
-      this.failed(message, new Error("The session restarted before delivery was confirmed."))
+      if (message.delivery === "accepted") this.failed(message, RESTARTED)
     }
   }
 

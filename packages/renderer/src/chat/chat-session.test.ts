@@ -197,10 +197,12 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, [{ role: "user", content: "again" }], 2))
     w.flush()
     expect(userRows(w)).toHaveLength(2)
-    expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "failed" })
+    expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "sending" })
     delivery.resolve()
     await sending
-    expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "failed" })
+    /* The daemon took the words while the child restarted: whether pi
+       still has them is unknown, so only the person's Retry sends again. */
+    expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "failed", deliveryError: "The session restarted before delivery was confirmed." })
     w.controller.stop()
   })
 
@@ -255,7 +257,7 @@ describe("the chat controller", () => {
     w.flush()
     const sending = w.controller.prompt("keep my words")
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(userRows(w)[0]).toMatchObject({ delivery: "retrying", deliveryError: 'The machine "dev-brian" is unreachable.' })
+    expect(userRows(w)[0]).toMatchObject({ delivery: "sending", deliveryError: 'The machine "dev-brian" is unreachable.' })
     await sending
     expect(userRows(w)[0]).toMatchObject({ delivery: "accepted", text: "keep my words" })
     expect(userRows(w)[0]!.deliveryError).toBeUndefined()
@@ -266,23 +268,36 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
-  test("the transcript echoing the words ends the ladder without another send", async () => {
+  test("the transcript echoing the words ends the ladder at once, without another send", async () => {
     const w = world({
-      deliveryRetryDelayMs: 50,
+      deliveryRetryDelayMs: 60_000,
       prompt: async () => { throw new Error("lost response") },
     })
     w.emit(snapshotAt(1, []))
     w.flush()
     const sending = w.controller.prompt("keep my words")
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(userRows(w)[0]).toMatchObject({ delivery: "retrying" })
+    expect(userRows(w)[0]).toMatchObject({ delivery: "sending", deliveryError: "lost response" })
     w.emit({ kind: "progress", revision: 2, event: { type: "message_end", message: { role: "user", content: "keep my words" } } })
     w.flush()
     await sending
-    await new Promise(resolve => setTimeout(resolve, 80))
     expect(userRows(w)).toMatchObject([{ text: "keep my words", local: false }])
     expect(w.prompts).toHaveLength(1)
     w.controller.stop()
+  })
+
+  test("stop() ends a ladder's wait at once", async () => {
+    const w = world({
+      deliveryRetryDelayMs: 60_000,
+      prompt: async () => { throw new Error("lost response") },
+    })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const sending = w.controller.prompt("keep my words")
+    await new Promise(resolve => setTimeout(resolve, 0))
+    w.controller.stop()
+    await sending
+    expect(w.prompts).toHaveLength(1)
   })
 
   test("a spent ladder stands failed with its reason; Retry walks it again under the same id", async () => {
@@ -313,22 +328,43 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
-  test("a restart mid-ladder declares the send failed and the ladder yields to Retry", async () => {
+  test("a restart mid-ladder is the machine coming back: the ladder keeps walking and the next attempt lands in the new epoch", async () => {
+    let reachable = false
     const w = world({
-      deliveryRetryDelayMs: 30,
-      prompt: async () => { throw new Error("lost response") },
+      prompt: async () => { if (!reachable) throw new Error('The machine "dev-brian" is unreachable.') },
     })
-    w.emit(snapshotAt(1, []))
+    w.emit(snapshotAt(1, [{ role: "user", content: "keep my words" }]))
     w.flush()
     const sending = w.controller.prompt("keep my words")
     await new Promise(resolve => setTimeout(resolve, 0))
     w.emit({ kind: "hello", epoch: 2 })
+    /* The old history says the same words; it cannot confirm this send. */
+    w.emit(snapshotAt(1, [{ role: "user", content: "keep my words" }], 2))
+    w.flush()
+    expect(userRows(w)[1]).toMatchObject({ delivery: "sending", local: true })
+    reachable = true
+    await sending
+    expect(userRows(w)[1]).toMatchObject({ delivery: "accepted", local: true })
+    w.emit({ kind: "progress", revision: 2, event: { type: "message_end", message: { role: "user", content: "keep my words" } } })
+    w.flush()
+    expect(userRows(w).map(row => row.local)).toEqual([false, false])
+    w.controller.stop()
+  })
+
+  test("a restart after the daemon took the words but before pi echoed them needs the person: Retry sends under the same id", async () => {
+    const w = world()
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await w.controller.prompt("keep my words")
+    const row = userRows(w)[0]!
+    expect(row.delivery).toBe("accepted")
+    w.emit({ kind: "hello", epoch: 2 })
     w.emit(snapshotAt(1, [], 2))
     w.flush()
-    expect(userRows(w)[0]).toMatchObject({ delivery: "failed", deliveryError: "The session restarted before delivery was confirmed." })
-    await sending
-    await new Promise(resolve => setTimeout(resolve, 50))
-    expect(w.prompts).toHaveLength(1)
+    expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "failed", deliveryError: "The session restarted before delivery was confirmed." })
+    await w.controller.retryDelivery(row.key)
+    expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "accepted" })
+    expect(new Set(w.promptInputs.map(input => input.invocationId)).size).toBe(1)
     w.controller.stop()
   })
 
