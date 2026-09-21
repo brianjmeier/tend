@@ -1452,14 +1452,6 @@ export const createConversationHost = (options: {
     if (input.message.trim() === "" && (input.attachments?.length ?? 0) === 0) {
       speakably("A prompt needs words or an attachment.")
     }
-    if (
-      input.mode !== undefined &&
-      input.attachments !== undefined
-    ) {
-      /* pi's steer/follow_up carry text only — dropping the images and
-         reporting success would be a lie. */
-      speakably("Attachments ride only an ordinary prompt, not a steer or follow-up.")
-    }
     const attachmentLines: string[] = []
     const images: PiImage[] = []
     if ((input.attachments?.length ?? 0) > MAX_ATTACHMENTS_PER_PROMPT) {

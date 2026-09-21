@@ -22,4 +22,4 @@ polish that the M0 sign-off never saw and nothing depends on.
 | [CH-05 — Floating chat windows](issues/05-floating-windows.md) | task | needs-triage |
 | [CH-06 — Remove a queued prompt](issues/06-queue-removal.md) | task | needs-info |
 | [CH-07 — Print a skill load as its own trace, not a file read](issues/07-skill-trace.md) | task | done |
-| [CH-08 — An attachment sent during a run is queued, not refused](issues/08-attachment-during-run-queues.md) | bug | needs-triage |
+| [CH-08 — An attachment sent during a run is queued, not refused](issues/08-attachment-during-run-queues.md) | bug | done |

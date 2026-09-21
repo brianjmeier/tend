@@ -1,7 +1,7 @@
 # CH-08 — An attachment sent during a run is queued, not refused
 
 ID: CH-08
-Status: needs-triage
+Status: done
 Type: bug
 Priority: unprioritized
 Created: 2026-09-21
@@ -21,32 +21,28 @@ follow-up ("Queued…"); a file is the only thing the composer refuses.
 
 ## Root cause
 
-pi's `steer` / `follow_up` carry text only, and the daemon refuses rather than drop the
-images and report success. The renderer refuses earlier with the friendlier sentence. Nothing
-holds the attachment until the run settles.
+The daemon refused because "pi's `steer` / `follow_up` carry text only" — true once, stale now:
+the installed pi (0.85.1 on the Mac, 0.84.2 on dev-brian) passes `images` through on a steer
+or follow-up (`agent-session.js` `_queueFollowUp(expandedText, currentImages)`), and the
+non-image files were never more than manifest lines in the message text. Three layers refused
+what the agent would have taken: the daemon's `prompt`, `chat-session.ts` `sendPrompt`, and
+`SessionSurface`'s early toast.
 
 ## Outcome
 
-A send with attachments during a run is queued like any follow-up: the bubble shows
-"Queued…", the daemon holds the words and the claimed files, and when the run settles it
-delivers them as one ordinary prompt with the attachments — exactly once, in order with the
-other queued follow-ups. A steer (interrupting) with attachments may still be refused with
-the daemon's sentence, since a steer cannot carry files; the composer offers queueing instead
-of refusing.
+A send with attachments during a run queues like any follow-up ("Queued…", or steers while
+an ask stands), and pi takes the words and the images together when the turn ends. The one
+refusal that remains is compaction (pi takes no words then).
 
 ## Acceptance criteria
 
-- [ ] `chat-session.ts` `send` with attachments and `mode: "follow-up"` queues (no refusal);
-  `SessionSurface`'s early toast goes.
-- [ ] The daemon holds an attachment-carrying follow-up until the turn ends and delivers it
-  as an ordinary prompt with the claimed files, ordered with text follow-ups; a test: words
-  queued, then a file queued, then the run ends → two prompts in that order, the second with
-  the image.
-- [ ] Compaction keeps its own refusal sentence (`Attachments cannot queue during compaction`)
-  or joins the same queue — decide and pin.
-- [ ] Harness: the chat-send fixture gains a "run in progress + attach" state; evidence at
-  desktop and phone widths.
+- [x] The three refusals go (daemon `prompt`, `chat-session.ts`, `SessionSurface.tsx`);
+  compaction keeps `Attachments cannot queue during compaction — send them after it finishes.`
+- [x] Daemon test: a picture on a follow-up queued during a held turn plays with its image
+  (fake-pi keeps images beside a queued message, like pi).
+- [x] Renderer test: a picture mid-run steers with its attachment; no notice.
 
 ## Comments
 
 - 2026-09-21 — Filed from Brian's report during the alpha.43 QA.
+- 2026-09-21 — Fixed the same evening: the refusal was stale against pi, not a missing queue.

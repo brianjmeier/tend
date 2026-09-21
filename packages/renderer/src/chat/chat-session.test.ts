@@ -1462,7 +1462,7 @@ describe("the chat controller", () => {
     expect(refusing.controller.getModel().queued).toMatchObject([{ text: "never lands", delivery: "failed" }])
   })
 
-  test("prompting mid-run steers; images mid-run refuse without a wire call", async () => {
+  test("prompting mid-run steers, and a picture rides the steer (CH-08)", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
     w.emit({
@@ -1474,26 +1474,20 @@ describe("the chat controller", () => {
     await w.controller.prompt("steer this")
     expect(w.calls).toContain("prompt:steer")
 
-    /* Mid-run files refuse — loudly, so the composer can restore them. */
-    await expect(
-      w.controller.prompt("with a picture", [
-        {
-          type: "file",
-          machine: "local",
-          id: "picture.png",
-          name: "picture.png",
-          mimeType: "image/png",
-          sizeBytes: 2,
-        },
-      ]),
-    ).rejects.toThrow()
-    expect(w.calls.filter((call) => call.startsWith("prompt:")).length).toBe(1)
+    /* pi queues images with a steer or follow-up; nothing here refuses them. */
+    const picture = {
+      type: "file" as const,
+      machine: "local",
+      id: "picture.png",
+      name: "picture.png",
+      mimeType: "image/png",
+      sizeBytes: 2,
+    }
+    await w.controller.prompt("with a picture", [picture])
+    expect(w.calls.filter((call) => call.startsWith("prompt:")).length).toBe(2)
+    expect(w.promptInputs.at(-1)).toMatchObject({ message: "with a picture", mode: "steer", attachments: [picture] })
     w.flush()
-    expect(
-      w.controller
-        .getModel()
-        .notices.some((notice) => notice.message.includes("Attachments ride only")),
-    ).toBe(true)
+    expect(w.controller.getModel().notices).toEqual([])
   })
 
   test("an ordinary prompt carries a staged host attachment reference", async () => {

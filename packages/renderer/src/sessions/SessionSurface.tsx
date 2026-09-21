@@ -542,10 +542,6 @@ function Connected({
       })
       return
     }
-    if (mode === "follow-up" && attachments.length > 0) {
-      toast("Attachments ride only an ordinary prompt — send them after the run settles.")
-      return
-    }
     try {
       const prepared = mode === "follow-up"
         ? { spoken: words, remember: () => {} }

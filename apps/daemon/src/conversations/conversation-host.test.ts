@@ -235,6 +235,23 @@ describe("the conversation host", () => {
     await until(() => JSON.stringify(host.transcript(id)?.messages).includes("You said: idle follow-up") ? true : undefined, "idle execution")
   })
 
+  test("a picture rides a follow-up queued during a held turn (CH-08)", async () => {
+    const { host, files } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Picture queue", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    const bytes = Buffer.from("PNG!")
+    const picture = await files.upload({ machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: bytes.byteLength, data: bytes.toString("base64") })
+    await host.prompt(id, { message: "queued with a picture", mode: "followUp", attachments: [picture] })
+    expect(JSON.stringify(host.transcript(id)?.messages)).not.toContain("queued with a picture")
+    await host.respond(id, request.id, { confirmed: true })
+    const played = await until(() => {
+      const text = JSON.stringify(host.transcript(id)?.messages)
+      return text.includes("You said: queued with a picture") ? text : undefined
+    }, "queued execution")
+    expect(played).toContain('"type":"image"')
+    expect(played).toContain('"mimeType":"image/png"')
+  })
+
   test("accepted kill stays successful when source cleanup fails and reconciliation retries it", async () => {
     const { host, writer } = await world()
     let source = ""

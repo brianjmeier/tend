@@ -135,7 +135,7 @@ let pendingConfirm: { id: string; answer: Json } | null = null
 let confirmCounter = 0
 let currentModel = { id: "fake/fake-pi", name: "Fake Pi", provider: "fake" }
 let currentThinkingLevel = "high"
-const queued: Array<{ message: string; mode: "steer" | "followUp" }> = []
+const queued: Array<{ message: string; mode: "steer" | "followUp"; images: Json[] }> = []
 const queueUpdate = () => emit({ type: "queue_update",
   steeringMessages: queued.filter(entry => entry.mode === "steer").map(entry => entry.message),
   followUpMessages: queued.filter(entry => entry.mode === "followUp").map(entry => entry.message),
@@ -151,7 +151,8 @@ const settle = (assistant: Json): void => {
   const next = queued.shift()
   if (next) {
     queueUpdate()
-    appendMessage({ role: "user", content: next.message })
+    /* Like pi: a queued message keeps its images beside its words. */
+    appendMessage({ role: "user", content: next.images.length === 0 ? next.message : [{ type: "text", text: next.message }, ...next.images] })
     playTurn(next.message)
   }
 }
@@ -280,7 +281,7 @@ const handle = (command: Json): void => {
       }
       if (streaming) {
         if (command.streamingBehavior === "steer" || command.streamingBehavior === "followUp") {
-          queued.push({ message: String(command.message ?? ""), mode: command.streamingBehavior })
+          queued.push({ message: String(command.message ?? ""), mode: command.streamingBehavior, images: Array.isArray(command.images) ? command.images : [] })
           queueUpdate()
           respond(command, { success: true })
           return
@@ -297,7 +298,7 @@ const handle = (command: Json): void => {
     case "steer":
     case "follow_up": {
       const message = String(command.message ?? "")
-      queued.push({ message, mode: type === "steer" ? "steer" : "followUp" })
+      queued.push({ message, mode: type === "steer" ? "steer" : "followUp", images: Array.isArray(command.images) ? command.images : [] })
       respond(command, { success: true })
       queueUpdate()
       return
