@@ -224,10 +224,11 @@ const readToolDescriptors = (value: unknown): readonly ToolDescriptor[] => {
 export const TEND_TOOL_NAME = "tend"
 
 /** Spelled here, not imported: the protocol's LAST_REPLY_STATUS_KEY and
- *  REFUSAL_SENTENCE_MAX_CHARS, which the adapter's contract test holds
- *  these to. */
+ *  REFUSAL_SENTENCE_MAX_CHARS and the CLI's STILL_RUNNING_OPENING, held to
+ *  their sources by the adapter's contract test. */
 export const LAST_REPLY_STATUS_KEY = "tend:last-reply"
 export const REFUSAL_SENTENCE_MAX_CHARS = 512
+export const STILL_RUNNING_OPENING = "still running — the daemon is working on "
 
 /** The provider's pace is clocked in pi's own process, so nothing after it —
  *  the RPC pipe, the daemons, ssh, the app — sits inside the window. The
@@ -354,19 +355,16 @@ const runTend = (
         }
         const code = (error as { code?: unknown }).code
         const sentence = String(stderr).replace(/^tend: /, "").replace(/\n$/, "")
+        const message = readRefusalMessage({ error: { message: sentence } })
         if (code === 1) {
-          const message = readRefusalMessage({ error: { message: sentence } })
           reject(message === undefined ? unavailable() : new TendPiRefusal(message))
           return
         }
-        if (code === 3 && /^still running \u2014 the daemon is working on [^\n]+$/.test(sentence)) {
-          reject(new TendPiStillRunning(sentence))
+        if (code === 3 && message !== undefined && message.startsWith(STILL_RUNNING_OPENING)) {
+          reject(new TendPiStillRunning(message))
           return
         }
-        if (
-          code === 2 &&
-          /^tend: no daemon at .+ — is Tend running\?\n$/.test(String(stderr))
-        ) {
+        if (code === 2 && /^no daemon at .+ — is Tend running\?$/.test(sentence)) {
           reject(new TendPiReplayableUnavailable())
           return
         }

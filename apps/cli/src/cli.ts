@@ -76,10 +76,16 @@ const CLI_PATIENCE_MS = 60_000
  *  shell's timer speaks first. */
 const CHANNEL_PATIENCE_MS = 2_000_000_000
 
+/** The daemon's Pi adapter reads this opening to know the call is still
+ *  being worked on, not lost (pi-extension.ts STILL_RUNNING_OPENING). */
+export const STILL_RUNNING_OPENING = "still running — the daemon is working on "
+
 class StillRunning extends Error {
   constructor(name: string, patienceMs: number, invocationId: string | undefined) {
     super(
-      `still running — the daemon is working on ${name} after ${Math.round(patienceMs / 1000)}s; read the board for its answer${invocationId === undefined ? "" : ` (invocation ${invocationId})`}`,
+      `${STILL_RUNNING_OPENING}${name} after ${Math.round(patienceMs / 1000)}s; ${
+        invocationId === undefined ? "call it again" : `read the board for its answer (invocation ${invocationId})`
+      }`,
     )
   }
 }

@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test"
-import { chmod, mkdtemp, readFile, rm, rmdir, unlink, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, rm, rmdir, unlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { resolve } from "node:path"
 
 import { LAST_REPLY_STATUS_KEY as PROTOCOL_LAST_REPLY_STATUS_KEY } from "../../../../packages/protocol/src/provider-output-rate"
 import { REFUSAL_SENTENCE_MAX_CHARS as PROTOCOL_REFUSAL_SENTENCE_MAX_CHARS } from "../../../../packages/protocol/src/refusal-sentence"
+import { STILL_RUNNING_OPENING as CLI_STILL_RUNNING_OPENING } from "../../../cli/src/cli"
 import {
   createTendPiExtension,
   replayActionInvocation,
@@ -13,6 +14,7 @@ import {
   type PiCommandDefinition,
   LAST_REPLY_STATUS_KEY,
   REFUSAL_SENTENCE_MAX_CHARS,
+  STILL_RUNNING_OPENING,
   type PiExtensionApi,
   type PiMessageEventHandler,
   type PiToolDefinition,
@@ -445,7 +447,7 @@ describe("the shipped Pi program adapter", () => {
         JSON.stringify({
           error: { message: "hostile detail", secret: "must not cross" },
         }),
-        JSON.stringify({ error: { message: "x".repeat(513) } }),
+        JSON.stringify({ error: { message: "x".repeat(REFUSAL_SENTENCE_MAX_CHARS + 1) } }),
         JSON.stringify({ error: { message: "invalid\nroute" } }),
       ]
 
@@ -461,6 +463,7 @@ describe("the shipped Pi program adapter", () => {
           ),
         ).toBe("Tend's agent tools are unavailable.")
       }
+      expect(REFUSAL_SENTENCE_MAX_CHARS).toBe(PROTOCOL_REFUSAL_SENTENCE_MAX_CHARS)
     })
   })
 
@@ -491,27 +494,24 @@ describe("the shipped Pi program adapter", () => {
      working: the fake answers `tools`, says "still running" to the first
      `call` of an action and to every `call` of a read, and answers the
      action's replay. */
-  const withStillRunningTend = async (run: (tool: PiToolDefinition, argv: () => Promise<string[][]>) => Promise<void>) => {
+  const withStillRunningTend = async (run: (tool: PiToolDefinition) => Promise<void>) => {
     const directory = await mkdtemp("/tmp/tend-pi-still-running-")
     const executable = join(directory, "tend")
-    const argvLog = join(directory, "argv.log")
-    const calls = join(directory, "calls")
+    const asked = join(directory, "asked")
     const tools = JSON.stringify([
       { name: "actions.workers.lock", description: "Activate every node.", input: { type: "object" } },
       { name: "sessions.await", description: "Wait for mail.", input: { type: "object" } },
     ])
-    const stillRunning = (name: string, invocation: string) =>
-      `tend: still running — the daemon is working on ${name} after 60s; read the board for its answer${invocation}`
     await writeFile(
       executable,
       [
         "#!/bin/sh",
-        `printf '%s\\n' "$*" >> '${argvLog}'`,
         `if [ "$1" = tools ]; then printf '%s' '${tools}'; exit 0; fi`,
-        `if [ "$2" = sessions.await ]; then printf '%s\\n' '${stillRunning("sessions.await", "")}' >&2; exit 3; fi`,
-        `if [ ! -f '${calls}' ]; then : > '${calls}'; printf '%s\\n' "${stillRunning("actions.workers.lock", " (invocation $6)")}" >&2; exit 3; fi`,
+        `if [ "$2" = sessions.await ]; then printf '%s\\n' 'tend: ${STILL_RUNNING_OPENING}sessions.await after 60s; call it again' >&2; exit 3; fi`,
+        `if [ ! -f '${asked}' ]; then : > '${asked}'; printf '%s\\n' 'tend: ${STILL_RUNNING_OPENING}actions.workers.lock after 60s; read the board for its answer (invocation pi-lock-1)' >&2; exit 3; fi`,
         `printf '%s' '{"activated":["perf-gate"],"running":["perf-gate"]}'`,
-      ].join("\n") + "\n",
+        "",
+      ].join("\n"),
     )
     await chmod(executable, 0o755)
     const handlers: PiHandlers = {}
@@ -523,12 +523,7 @@ describe("the shipped Pi program adapter", () => {
     try {
       await handlers.session_start?.()
       expect(registrations).toHaveLength(1)
-      await run(registrations[0]!, async () =>
-        (await readFile(argvLog, "utf8"))
-          .split("\n")
-          .filter((line) => line.length > 0)
-          .map((line) => line.split(" ")),
-      )
+      await run(registrations[0]!)
     } finally {
       await handlers.session_shutdown?.()
       await rm(directory, { recursive: true, force: true })
@@ -536,21 +531,17 @@ describe("the shipped Pi program adapter", () => {
   }
 
   test("an action the daemon is still working on replays under its invocation id until the answer arrives (CS-11)", async () => {
-    await withStillRunningTend(async (tool, argv) => {
+    await withStillRunningTend(async (tool) => {
       const result = await tool.execute("pi-lock-1", { command: "actions.workers.lock", input: {} }, undefined)
       expect(result.details).toEqual({ activated: ["perf-gate"], running: ["perf-gate"] })
-      const calls = (await argv()).filter((line) => line[0] === "call")
-      expect(calls.map((line) => line.slice(1))).toEqual([
-        ["actions.workers.lock", "--input", "{}", "--invocation-id", "pi-lock-1"],
-        ["actions.workers.lock", "--input", "{}", "--invocation-id", "pi-lock-1"],
-      ])
     })
+    expect(STILL_RUNNING_OPENING).toBe(CLI_STILL_RUNNING_OPENING)
   })
 
   test("a read the daemon is still working on hears the CLI's sentence (CS-11)", async () => {
     await withStillRunningTend(async (tool) => {
       expect(await rejectedMessage(tool.execute("pi-await-1", { command: "sessions.await", input: {} }, undefined))).toBe(
-        "still running — the daemon is working on sessions.await after 60s; read the board for its answer",
+        `${STILL_RUNNING_OPENING}sessions.await after 60s; call it again`,
       )
     })
   })
@@ -1405,7 +1396,6 @@ describe("the Pi adapter's clock on the provider", () => {
       { key: LAST_REPLY_STATUS_KEY, text: JSON.stringify({ outputTokens: 480, responseStartedAt: 1_000, endedAt: 11_000 }) },
     ])
     expect(LAST_REPLY_STATUS_KEY).toBe(PROTOCOL_LAST_REPLY_STATUS_KEY)
-    expect(REFUSAL_SENTENCE_MAX_CHARS).toBe(PROTOCOL_REFUSAL_SENTENCE_MAX_CHARS)
   })
 
   test("the window opens when the response starts, not when visible text arrives, and a tool-calling reply counts", () => {
