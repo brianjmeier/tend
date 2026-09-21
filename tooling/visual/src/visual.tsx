@@ -17,7 +17,8 @@ import {
 } from "../../../packages/renderer/src/boards/board-preferences"
 import { installDetachedWindowPort, type DetachedWindowPort } from "../../../packages/renderer/src/boards/own-window"
 import type { ShellProps } from "../../../packages/renderer/src/shell/Shell"
-import { getVisualState, getVisualClientOptions, wireVisualWhiteboard, WORKFLOW_NODE_DESK } from "./visual-fixtures"
+import { DECIDED_AGES, DECIDED_RENDER, getVisualState, getVisualClientOptions, wireVisualWhiteboard, WORKFLOW_NODE_DESK } from "./visual-fixtures"
+import { StationView } from "../../../packages/kit/src/station-view"
 import { createVisualTendClient } from "./visual-client"
 import type { WorkspaceTree } from "../../../packages/renderer/src/boards/workspace-layout"
 import { installScreenMark } from "../../../packages/kit/src/screen"
@@ -49,8 +50,29 @@ if (stateName === "kit" || stateName === "kit-dark") {
   document.documentElement.dataset.appearance = appearance
   document.documentElement.dataset.sheet = "kit"
   createRoot(rootElement).render(<KitSheet appearance={appearance} />)
+} else if (params.get("layout") === "j1decided") {
+  createRoot(rootElement).render(<DecidedStationStage />)
 } else {
   renderApp()
+}
+
+/* `state=shell&layout=j1decided`: the dynamic station's one decided face —
+   the kit's StationView under the page header and the ZDR strip the page
+   carries, on the stage with no daemon near. */
+function DecidedStationStage() {
+  return (
+    <main className="min-h-screen bg-paper text-ink">
+      <header className="border-b border-line px-4 py-3">
+        <h1 className="text-pane-title font-semibold">Pull requests · decided</h1>
+      </header>
+      <div role="status" className="border-b border-line bg-paper-deep px-4 py-[6px] text-ui text-ink">
+        ZDR is not on. Every fact of these rows — titles, branches, check names, bodies, worker reports — leaves this machine for typesafe.ai when the model is jev. Run it only over repositories you accept that for.
+      </div>
+      <section className="mx-auto max-w-[760px] px-4 py-4">
+        <StationView render={DECIDED_RENDER} ages={DECIDED_AGES} />
+      </section>
+    </main>
+  )
 }
 
 function renderApp() {

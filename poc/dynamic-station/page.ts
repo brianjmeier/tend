@@ -13,6 +13,8 @@ main{max-width:760px;margin:0 auto;padding:28px 20px 80px}
 h1{font-size:15px;font-weight:600;margin:0 0 2px}
 .sub{color:var(--muted);margin:0 0 18px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 0 16px;border-bottom:1px solid var(--line)}
+.zdr{display:flex;align-items:center;gap:10px;background:#efeee8;border-bottom:1px solid var(--line);padding:6px 12px;font-size:12px;color:var(--ink)}
+.zdr-mark{width:7px;height:7px;border-radius:50%;background:var(--amber);flex:none}
 select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
 button{font:500 13px/1 Geist,system-ui,sans-serif;height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
 button:disabled{opacity:.4;cursor:default}
@@ -50,15 +52,19 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#fff;border:1p
 <p class="sub">Pull requests, drawn by whoever answers the brief.</p>
 <div class="bar">
   <select id="source">${fixtures.map((name, index) => `<option value="fixture:${index}">fixture ${index + 1} — ${name}</option>`).join("")}<option value="live">live — gh pr list</option></select>
-  <select id="model"><option value="rules">rules (the floor)</option>${models.map((id) => `<option value="${id}">${id}</option>`).join("")}</select>
+  <select id="model"><option value="rules">rules (the floor)</option><option value="jev">jev — typesafe.ai</option>${models.map((id) => `<option value="${id}">${id}</option>`).join("")}</select>
   <select id="reasoning"><option value="">reasoning: as the table says</option>${styles.map((style) => `<option value="${style}">${style}</option>`).join("")}</select>
   <button id="go">Decide</button>
 </div>
+<div id="zdr" class="zdr" role="status"><span class="zdr-mark"></span><span id="zdr-text">ZDR is not on at typesafe.ai; the jev model sends these rows&#39; facts there.</span></div>
 <div id="page"></div>
 <div id="attempts" class="attempts"></div>
 <script>
 const $ = (id) => document.getElementById(id)
 const escape = (value) => String(value ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]))
+const zdrSentence = (model) => model === "jev"
+  ? "ZDR is not on. Every fact of these rows — titles, branches, check names, bodies, worker reports — leaves this machine for typesafe.ai when the model is jev. Run it only over repositories you accept that for."
+  : "ZDR is not on at typesafe.ai; the jev model sends these rows' facts there."
 const rowOf = (id, row) => \`<div class="row"><div class="track"><span class="dot \${escape(row.state)}"></span></div><div class="rule"></div><div class="body">
   <div class="eyebrow"><span class="word \${escape(row.state)}">\${escape(row.word)}</span><span class="name">\${escape(row.name)}</span></div>
   <div class="second">\${escape(row.second || "")}</div></div>
@@ -77,6 +83,7 @@ const drawAttempts = (answer) => {
 }
 const decide = async () => {
   $("go").disabled = true
+  $("zdr-text").textContent = zdrSentence($("model").value)
   $("attempts").innerHTML = '<div class="attempt">deciding…</div>'
   const source = $("source").value
   const query = new URLSearchParams({ model: $("model").value, reasoning: $("reasoning").value })
@@ -92,6 +99,7 @@ const decide = async () => {
   } finally { $("go").disabled = false }
 }
 $("go").addEventListener("click", decide)
+$("model").addEventListener("change", () => { $("zdr-text").textContent = zdrSentence($("model").value) })
 decide()
 </script>
 </main></body></html>`

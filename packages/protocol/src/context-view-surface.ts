@@ -239,6 +239,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "StateWord",
     "StationRefusal",
     "StationSettings",
+    "StationView",
     "SubagentCard",
     "SubagentDeck",
     "TOOLS",

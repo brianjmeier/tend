@@ -5,6 +5,7 @@
 
 import { Undecided, type Attempt, type Decider } from "./decider"
 import { ALL_FIXTURES } from "./fixtures"
+import { jevDecider } from "./jev-decider"
 import { llmDecider } from "./llm-decider"
 import { LADDER } from "./models"
 import { REASONING_STYLES, type ReasoningStyle } from "./opencode"
@@ -16,6 +17,7 @@ const PORT = 5188
 
 const deciderOf = (model: string, reasoning: string): Decider => {
   if (model === "rules" || model === "") return rulesDecider
+  if (model === "jev") return jevDecider
   const style = REASONING_STYLES.includes(reasoning as ReasoningStyle) ? (reasoning as ReasoningStyle) : undefined
   return llmDecider(model, { reasoning: style })
 }

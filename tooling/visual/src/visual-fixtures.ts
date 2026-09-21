@@ -38,6 +38,7 @@ import type { BacklogDrawLike, DrawnRow } from "../../../examples/contexts/brian
 import type { PassedEntry, WorkflowNode, WorkflowRecord } from "../../../examples/contexts/brian/contexts/workers/workflows/workflow-record"
 import type { PrsDrawLike } from "../../../examples/contexts/brian/contexts/prs/presentation"
 import type { Row as PrRow } from "../../../examples/contexts/brian/contexts/prs/view"
+import type { StationRender } from "../../../packages/kit/src/station-view"
 
 /* The generated draws are pinned to 2026-09-03T12:00Z; the pages print ages
    against the clock, so every ISO instant inside them slides to now. */
@@ -751,6 +752,105 @@ const fixtureView = (id: string): Pick<TendBoardStation, "view"> => ({
 })
 export const fetchFixtureView = (href: string): Promise<string> =>
   fetch(href).then((response) => (response.ok ? response.text() : Promise.reject(new Error(`${href}: ${response.status}`))))
+
+/* The dynamic station's one decided face (`poc/dynamic-station`), saved by
+   hand across its eight fixture worlds: the plates a person would expect,
+   the words and reasons their facts already hold, one press each. The
+   harness draws it under `layout=j1decided`; nothing else in the app
+   reaches it. */
+export const DECIDED_RENDER: StationRender = {
+  plates: [
+    { label: "Needs you", rowIds: ["pr-3473", "pr-3260", "pr-3512", "pr-3546"] },
+    { label: "Working", rowIds: ["pr-3462"] },
+    { label: "Landed", rowIds: ["pr-3261"] },
+    { label: "Later", rowIds: ["pr-3600", "pr-3467"] },
+  ],
+  rows: {
+    "pr-3473": {
+      state: "needs",
+      word: "needs you",
+      name: "feat(relay): the tunnel keeps its own name",
+      second: "reviewer-beta asked you 3h ago",
+      attention: 3,
+      needsYou: 0.95,
+      lead: { verb: "review", label: "Review" },
+    },
+    "pr-3260": {
+      state: "broken",
+      word: "broken",
+      name: "fix(board): the ledger reads its own bound",
+      second: "CI red · unit / kit, check-types",
+      attention: 3,
+      needsYou: 0.9,
+      lead: { verb: "fix", label: "Fix" },
+    },
+    "pr-3512": {
+      state: "needs",
+      word: "needs you",
+      name: "feat(prs): claims close when the review lands",
+      second: "a reviewer asked for changes",
+      attention: 3,
+      needsYou: 0.65,
+      lead: { verb: "ask", label: "Ask" },
+    },
+    "pr-3546": {
+      state: "broken",
+      word: "broken",
+      name: "fix(ota): the updater reads its own manifest",
+      second: "e2e / updater",
+      attention: 3,
+      needsYou: 0.6,
+      lead: { verb: "fix", label: "Fix" },
+    },
+    "pr-3462": {
+      state: "working",
+      word: "working",
+      name: "feat(desk): the composer keeps its lead slot",
+      second: "a worker is reviewing it now",
+      attention: 1,
+      needsYou: 0.1,
+      lead: { verb: "open", label: "Open" },
+    },
+    "pr-3261": {
+      state: "settled",
+      word: "landed",
+      name: "chore(deps): bun 1.4.2",
+      second: "one-line version bump, tests green",
+      attention: 0,
+      needsYou: 0.05,
+      lead: { verb: "open", label: "Open" },
+    },
+    "pr-3600": {
+      state: "resting",
+      word: "resting",
+      name: "spike(kit): a second dot size",
+      second: "yours, not open yet",
+      attention: 0,
+      needsYou: 0.05,
+      lead: { verb: "wait", label: "Wait" },
+    },
+    "pr-3467": {
+      state: "resting",
+      word: "resting",
+      name: "docs: the setup mirror, in order",
+      second: "a reviewer approved it",
+      attention: 0,
+      needsYou: 0.1,
+      lead: { verb: "open", label: "Open" },
+    },
+  },
+}
+
+export const DECIDED_AGES: Readonly<Record<string, string>> = {
+  "pr-3473": "3h",
+  "pr-3260": "5h",
+  "pr-3512": "9h",
+  "pr-3546": "12h",
+  "pr-3462": "2h",
+  "pr-3261": "1h",
+  "pr-3600": "40h",
+  "pr-3467": "30h",
+}
 
 /* The drawn sheet (gen_board.py sheet(), page 1 Board): six boxes, the
    arrows, a note, and the card linked to the rank worker — in the
