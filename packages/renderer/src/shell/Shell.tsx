@@ -543,7 +543,12 @@ export function Shell({
   const [stations, setStations] = useState<readonly TendStation[]>([])
   const [stationsRevision, setStationsRevision] = useState(0)
   const refreshStations = useCallback(() => setStationsRevision((revision) => revision + 1), [])
+  /* Read once the board has arrived: a verb sent before the phone's session
+     stands is answered "unpaired", and the page client takes that word for
+     the device — the stream is what proves the door is open. */
+  const hasBoard = snapshot !== undefined
   useEffect(() => {
+    if (!hasBoard) return
     let reading = true
     client.listStations().then(
       (rows) => {
@@ -554,7 +559,7 @@ export function Shell({
     return () => {
       reading = false
     }
-  }, [client, stationsRevision])
+  }, [client, stationsRevision, hasBoard])
   /* Shells whose attachment failed (G8, ledger 247). */
   const [lostTerminals, setLostTerminals] = useState<ReadonlySet<string>>(new Set())
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
