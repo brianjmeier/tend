@@ -645,8 +645,16 @@ export function SettingsPage({
   const natives = stations.filter((station) => station.origin === "native")
   const stationContexts = new Map(contexts.map((context) => [context.id, context]))
   /* A Yours row is a context; the station behind it (its settings, its
-     refusal) is found by name — the context id names the station directory. */
-  const stationsByName = new Map(stations.map((station) => [station.name, station]))
+     refusal) is the one whose activation declared that id — or, for a
+     directory that never once evaluated, the one whose directory the
+     daemon titled the row after (`dir:<name>`). A station that fails on
+     its settings has no declared id, and it is exactly the row that must
+     carry the sentence. */
+  const stationOf = (contextId: string): TendStation | undefined =>
+    stations.find(
+      (station) =>
+        station.contextId === contextId || `dir:${station.name}` === contextId,
+    )
   const facts: Readonly<Record<SettingsSection, string>> = {
     appearance: live?.appearance ?? "",
     stations: live?.contextsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
@@ -793,7 +801,7 @@ export function SettingsPage({
               ) : (
                 contexts.map((context) => {
                   const pin = pinsById.get(context.id)
-                  const station = stationsByName.get(context.id)
+                  const station = stationOf(context.id)
                   const stationSettings = station === undefined ? undefined : station.settings
                   const stationNeedsSetup = station === undefined ? undefined : station.needsSetup
                   const standing = contextStanding(context, reloading.has(context.id), station)

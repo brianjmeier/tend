@@ -933,14 +933,18 @@ describe("Configure (S3)", () => {
   test("a station the daemon refused by its settings stands needs setup with the daemon's sentence under the row", async () => {
     const sentence =
       'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.'
+    /* The daemon's own shape for a directory that never once evaluated:
+       the row is titled after the directory and its id is `dir:<name>`,
+       never an identity a session can attach to — and a station refused by
+       its settings is exactly that row. */
     const { view } = mount("stations", {
-      contexts: [context("alpha", "Alpha")],
+      contexts: [context("dir:alpha", "alpha", { frame: { kind: "reload-failing", detail: sentence } })],
       stations: [{ name: "alpha", origin: "written", title: "Alpha", needsSetup: sentence }],
     })
     await waitFor(() =>
-      expect((view.container.querySelector("[data-context-row='alpha']") as HTMLElement).dataset.contextStanding).toBe("needs setup"),
+      expect((view.container.querySelector("[data-context-row='dir:alpha']") as HTMLElement).dataset.contextStanding).toBe("needs setup"),
     )
-    const row = view.container.querySelector("[data-context-row='alpha']") as HTMLElement
+    const row = view.container.querySelector("[data-context-row='dir:alpha']") as HTMLElement
     expect(within(row).getByRole("alert").textContent).toContain(sentence)
   })
 
