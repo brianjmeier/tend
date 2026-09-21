@@ -91,6 +91,7 @@ type Calls = {
   readonly opened: string[]
   readonly loaded: TendContextLoadRequest[]
   readonly customized: string[]
+  readonly configured: Array<{ readonly name: string; readonly values: Readonly<Record<string, unknown>> }>
   listed: number
 }
 
@@ -109,11 +110,13 @@ const mount = (
     readonly stations?: readonly TendStation[] | (() => Promise<readonly TendStation[]>)
     /** The daemon's answer to `stations.customize`; every call is recorded in `calls.customized`. */
     readonly customizeStation?: (name: string) => Promise<void>
+    /** The daemon's answer to `stations.configure`; every call is recorded in `calls.configured`. */
+    readonly configureStation?: (name: string, values: Readonly<Record<string, unknown>>) => Promise<void>
     /** Where the page keeps the New station… record; absent, the window's local storage. */
     readonly storage?: Storage
   } = {},
 ) => {
-  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], customized: [], listed: 0 }
+  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], customized: [], configured: [], listed: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }, snapshot: { revision: 1, contexts: [] } },
     {
@@ -140,6 +143,14 @@ const mount = (
             customizeStation: (name: string) => {
               calls.customized.push(name)
               return facts.customizeStation!(name)
+            },
+          }),
+      ...(facts.configureStation === undefined
+        ? {}
+        : {
+            configureStation: (name: string, values: Readonly<Record<string, unknown>>) => {
+              calls.configured.push({ name, values })
+              return facts.configureStation!(name, values)
             },
           }),
     },
@@ -847,5 +858,107 @@ describe("Shipped stations (TDA-18)", () => {
     const banner = await within(shipped).findByRole("alert")
     expect(banner.textContent).toContain('The station "alpha" already has a copy in the stations directory.')
     expect(within(banner).queryByRole("button", { name: "Open Machines" })).toBeNull()
+  })
+})
+
+describe("Configure (S3)", () => {
+  const HANDSET: TendStation = {
+    name: "alpha",
+    origin: "native",
+    contextId: "alpha",
+    title: "Alpha",
+    settings: {
+      schema: {
+        machine: { kind: "machine", title: "Where workers run" },
+        login: { kind: "text", title: "GitHub login" },
+        repositories: { kind: "list", title: "Repositories" },
+      },
+      values: { machine: "dev-brian", login: "example", repositories: ["example-org/monorepo"] },
+      file: "/Users/sample/.config/tend/contexts/alpha/settings.json",
+    },
+  }
+
+  const stationLoaded = (view: ReturnType<typeof mount>["view"]) =>
+    waitFor(() => expect(view.container.querySelector("[data-station-row='alpha']")).not.toBeNull())
+
+  const openSheet = async (view: ReturnType<typeof mount>["view"]) => {
+    const shipped = view.container.querySelector("[data-shipped-stations]") as HTMLElement
+    fireEvent.click(within(shipped).getByRole("button", { name: "Configure Alpha" }))
+    return within(shipped).getByRole("dialog", { name: "Configure Alpha" }) as HTMLElement
+  }
+
+  test("a station that declares settings draws Configure; the sheet stands under its row with one field per key, the file named, and the current values", async () => {
+    const { view } = mount("stations", { stations: [HANDSET] })
+    await stationLoaded(view)
+    const sheet = await openSheet(view)
+    /* The file is named for the hand-editor and the agent. */
+    expect(within(sheet).getByText("/Users/sample/.config/tend/contexts/alpha/settings.json")).toBeDefined()
+    expect((within(sheet).getByLabelText("GitHub login") as HTMLInputElement).value).toBe("example")
+    /* A list stands as its lines. */
+    expect((within(sheet).getByLabelText("Repositories") as HTMLTextAreaElement).value).toBe("example-org/monorepo")
+    /* The machine choice stands on the value; its menu is local + the pins' machines. */
+    const choice = within(sheet).getByRole("button", { name: "dev-brian" })
+    expect(choice).toBeDefined()
+    fireEvent.click(choice)
+    expect(within(sheet).getByRole("menuitem", { name: "local" })).toBeDefined()
+    expect(within(sheet).getByRole("menuitem", { name: "brian@devbox" })).toBeDefined()
+  })
+
+  test("Save sends configureStation the text as typed, the trimmed list lines and the chosen machine, then closes the sheet", async () => {
+    const { view, calls } = mount("stations", { stations: [HANDSET], configureStation: async () => {} })
+    await stationLoaded(view)
+    const sheet = await openSheet(view)
+    fireEvent.input(within(sheet).getByLabelText("GitHub login"), { target: { value: "me" } })
+    fireEvent.input(within(sheet).getByLabelText("Repositories"), { target: { value: "a\n\nb\n" } })
+    fireEvent.click(within(sheet).getByRole("button", { name: "dev-brian" }))
+    fireEvent.click(within(sheet).getByRole("menuitem", { name: "local" }))
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }))
+    await waitFor(() =>
+      expect(calls.configured).toEqual([{ name: "alpha", values: { machine: "local", login: "me", repositories: ["a", "b"] } }]),
+    )
+    await waitFor(() => expect(view.container.querySelector("[role='dialog'][aria-label='Configure Alpha']")).toBeNull())
+    expect(view.getByText("Saved. Reload Alpha to apply.")).toBeDefined()
+  })
+
+  test("the daemon's refusal prints under the fields, verbatim, and the sheet stays open", async () => {
+    const refusal = 'The setting "login" of "alpha" must be a string.'
+    const { view } = mount("stations", { stations: [HANDSET], configureStation: () => Promise.reject(new Error(refusal)) })
+    await stationLoaded(view)
+    const sheet = await openSheet(view)
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }))
+    expect(await within(sheet).findByText(refusal)).toBeDefined()
+    expect(view.container.querySelector("[role='dialog'][aria-label='Configure Alpha']")).not.toBeNull()
+  })
+
+  test("a station the daemon refused by its settings stands needs setup with the daemon's sentence under the row", async () => {
+    const sentence =
+      'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.'
+    const { view } = mount("stations", {
+      contexts: [context("alpha", "Alpha")],
+      stations: [{ name: "alpha", origin: "written", title: "Alpha", needsSetup: sentence }],
+    })
+    await waitFor(() =>
+      expect((view.container.querySelector("[data-context-row='alpha']") as HTMLElement).dataset.contextStanding).toBe("needs setup"),
+    )
+    const row = view.container.querySelector("[data-context-row='alpha']") as HTMLElement
+    expect(within(row).getByRole("alert").textContent).toContain(sentence)
+  })
+
+  test("a declared secret draws a disabled field with the CFG-05 placeholder", async () => {
+    const token = "API token"
+    const station: TendStation = {
+      ...HANDSET,
+      settings: {
+        schema: { ...HANDSET.settings!.schema, token: { kind: "secret", title: token } },
+        values: HANDSET.settings!.values,
+        file: HANDSET.settings!.file,
+      },
+    }
+    const { view } = mount("stations", { stations: [station] })
+    await stationLoaded(view)
+    const sheet = await openSheet(view)
+    const field = within(sheet).getByPlaceholderText("Secrets arrive with CFG-05") as HTMLInputElement
+    expect(field.disabled).toBe(true)
+    expect(within(sheet).getByText(token)).toBeDefined()
   })
 })

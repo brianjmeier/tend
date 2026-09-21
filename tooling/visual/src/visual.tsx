@@ -193,6 +193,11 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
      (state=stations) lists the two natives. */
   setWorkspaceTree({ ...s2Tile([settingsTab("stations")]), history: { entries: [settingsTab("contexts")], at: 0 } })
   setWorkspaceActiveContext(settingsTab("stations"))
+} else if (layoutParam === "g3configure") {
+  /* S3: the same Stations section with the Configure sheet open under the
+     shipped `workers` row (state=stations; the press happens below). */
+  setWorkspaceTree({ ...s2Tile([settingsTab("stations")]), history: { entries: [settingsTab("contexts")], at: 0 } })
+  setWorkspaceActiveContext(settingsTab("stations"))
 } else if (layoutParam === "g3settings") {
   setWorkspaceTree({ ...s2Tile(["p:settings"]), history: { entries: ["p:settings"], at: 0 } })
   setWorkspaceActiveContext("p:settings")
@@ -356,6 +361,17 @@ if (ui.startsWith("plan-open:")) {
   }
   window.setTimeout(() => open(0), 200)
 }
+/* S3 `layout=g3configure`: the Stations section's Configure press on the
+   shipped `workers` row — a person's press, once Settings › Stations has
+   listed it, so the inline sheet is what the camera catches. */
+if (layoutParam === "g3configure") {
+  const press = (attempt: number) => {
+    const button = document.querySelector<HTMLButtonElement>("[data-shipped-stations] button[aria-label='Configure Workers']")
+    if (button !== null && !button.disabled) button.click()
+    else if (attempt < 60) window.setTimeout(() => press(attempt + 1), 50)
+  }
+  window.setTimeout(() => press(0), 200)
+}
 /* X1 Files stands where the drawing does: the human has pressed the path
    bar's reveal glyph, so the cued file is open with the agent's lines
    selected — and the cue is a mark IN it, a wash and a lens line (DK-03).
@@ -388,7 +404,7 @@ if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
   )
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g2archive|g3settings|g3stations|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g2archive|g3settings|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

@@ -834,6 +834,13 @@ const s2Contexts: readonly TendBoardStation[] = [
   { ...context("toolwrights", "Toolwrights", []), ...fixtureView("toolwrights") },
 ]
 
+/* The written `notes` station has a context, so the Stations sheet can
+   photograph its needs-setup standing and the daemon's sentence (S3). */
+const stationsContexts: readonly TendBoardStation[] = [
+  ...s2Contexts,
+  context("notes", "Notes", []),
+]
+
 /* The drawn conversations (page 1 Main and Subagents), one stream per
    session: what each transcript holds, and the ask the needs-you session
    waits on. A tool call ends an assistant message, so the prose · trace ·
@@ -2407,10 +2414,12 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "prs-desk-3473": ready([{ ...s2Contexts[1]!, draw: s2MarketDeskBoard }], "light", s2Pins, s2Inbox),
   shell: ready(s2Contexts, "light", s2Pins, s2Inbox),
   "shell-dark": ready(s2Contexts, "dark", s2Pins, s2Inbox),
-  /* The Shipped stations plate (`layout=g3stations`): the shell's board with
-     the settings tab open on Contexts and the fixture's two natives. */
-  stations: ready(s2Contexts, "light", s2Pins, s2Inbox),
-  "stations-dark": ready(s2Contexts, "dark", s2Pins, s2Inbox),
+  /* The Shipped stations plate (`layout=g3stations`, the Configure sheet
+     `g3configure`): the shell's board with the settings tab open on
+     Stations, the fixture's native `workers` with a settings schema and the
+     written `notes` the daemon refused. */
+  stations: ready(stationsContexts, "light", s2Pins, s2Inbox),
+  "stations-dark": ready(stationsContexts, "dark", s2Pins, s2Inbox),
   /* Page 1 Subagents: `layout=s2subagents`. */
   "shell-subagents": ready(s2SubagentContexts, "light", s2Pins),
   "shell-subagents-dark": ready(s2SubagentContexts, "dark", s2Pins),
@@ -2630,12 +2639,34 @@ const workflowClientOptions: FakeTendClientOptions = {
     action === "promote" ? { askId: "ask:1", node: "build", name: "build", files: 5, digest: "3f9a2c1" } : workersDeskClientOptions.dispatchAction!(contextId, action, input),
 }
 
-/* The Shipped plate's daemon (`layout=g3stations`): the rows the plate
-   lists — the shipped `workers` and a written copy. */
+/* The Shipped plate's daemon (`layout=g3stations` / `g3configure`): the rows
+   the plate lists — the shipped `workers` with a settings schema a person can
+   fill in, and the written `notes` the daemon refused by its settings. */
 const stationsClient: FakeTendClientOptions = (() => {
   const rows: TendStation[] = [
-    { name: "workers", title: "Workers", origin: "native", contextId: "workers" },
-    { name: "notes", title: "Notes", origin: "written", contextId: "notes" },
+    {
+      name: "workers",
+      title: "Workers",
+      origin: "native",
+      contextId: "workers",
+      settings: {
+        schema: {
+          machine: { kind: "machine", title: "Where workers run" },
+          login: { kind: "text", title: "GitHub login" },
+          repositories: { kind: "list", title: "Repositories" },
+        },
+        values: { machine: "local", login: "example", repositories: ["example-org/monorepo"] },
+        file: "/Users/brian/.config/tend/contexts/workers/settings.json",
+      },
+    },
+    {
+      name: "notes",
+      title: "Notes",
+      origin: "written",
+      contextId: "notes",
+      needsSetup:
+        'The setting "login" of "notes" is not set — enter it in Settings › Stations or in notes/settings.json.',
+    },
   ]
   return {
     listStations: () => Promise.resolve(rows.map((row) => ({ ...row }))),
@@ -2646,6 +2677,17 @@ const stationsClient: FakeTendClientOptions = (() => {
           if (index !== -1) rows[index] = { ...rows[index]!, origin: "written" }
           resolve()
         }, 500)
+      }),
+    configureStation: (name, values) =>
+      new Promise((resolve) => {
+        setTimeout(() => {
+          const index = rows.findIndex((entry) => entry.name === name)
+          const row = index === -1 ? undefined : rows[index]!
+          if (row !== undefined && row.settings !== undefined) {
+            rows[index] = { ...row, settings: { ...row.settings, values } }
+          }
+          resolve()
+        }, 400)
       }),
   }
 })()

@@ -20,7 +20,7 @@
 
 import { useEffect, useRef, useState } from "react"
 
-import { Banner, Chip, cx, EmptyState, FOCUS_RING, Icon, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
+import { Banner, Chip, cx, EmptyState, FOCUS_RING, Icon, Intake, IntakeChoice, IntakeField, IntakeInput, IntakeText, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendSettings, TendInitialSources, TendStation } from "../../../protocol/src/client"
 import { StationHeldElsewhere } from "../../../protocol/src/station-refusals"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
@@ -120,13 +120,20 @@ export const NEW_CONTEXT_UNRECORDED =
 export const NEW_CONTEXT_AT_CAPACITY = (unresolved: number): string =>
   `${unresolved} copies were sent and not confirmed — the most Tend keeps on record. Retry one of them; a new copy is refused until one is confirmed.`
 
-/** A discovered context's standing (TDA-18): Tend's own frame word when it
- *  has one, else reloading · outdated · active. A frame that is failing
+/** A station the daemon refused by its settings file: the sheet is the way
+ *  in, so the row says what is missing before the sheet opens. */
+export const NEEDS_SETUP = { dot: "needs" as LifeState, word: "needs setup" }
+
+/** A discovered context's standing (TDA-18): the daemon's settings refusal
+ *  when the station behind the row has one, else Tend's own frame word when
+ *  it has one, else reloading · outdated · active. A frame that is failing
  *  carries its detail, printed under the row the loud way. */
 export const contextStanding = (
   context: Pick<TendBoardStation, "frame" | "pendingVersion">,
   reloading: boolean,
+  station?: Pick<TendStation, "needsSetup">,
 ): { readonly dot: LifeState; readonly word: string; readonly failure?: string } => {
+  if (station !== undefined && station.needsSetup !== undefined) return NEEDS_SETUP
   if (context.frame !== null) {
     const busy = frameBusy(context.frame.kind)
     return {
@@ -176,8 +183,8 @@ export const stationStanding = (
   reloading: ReadonlySet<string>,
 ): ReturnType<typeof contextStanding> => {
   const context = station.contextId === undefined ? undefined : byId.get(station.contextId)
-  if (context === undefined) return NOT_ON_BOARD
-  return contextStanding(context, reloading.has(context.id))
+  if (context === undefined) return station.needsSetup === undefined ? NOT_ON_BOARD : NEEDS_SETUP
+  return contextStanding(context, reloading.has(context.id), station)
 }
 
 export const stationTitle = (station: TendStation): string =>
@@ -209,6 +216,100 @@ const Refusal = ({
     </span>
   </Banner>
 )
+
+type StationSettings = NonNullable<TendStation["settings"]>
+type StationSettingField = StationSettings["schema"][string]
+
+const settingList = (value: unknown): readonly string[] =>
+  Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []
+
+/** What a control holds when the sheet opens: text as itself, a list as its
+ *  lines, a machine as its host (local when the settings name none). A
+ *  secret has no control a person may type into. */
+const settingText = (field: StationSettingField, value: unknown): string => {
+  if (field.kind === "list") {
+    if (Array.isArray(value)) return settingList(value).join("\n")
+    return field.default === undefined ? "" : [...field.default].join("\n")
+  }
+  if (field.kind === "machine") return typeof value === "string" ? value : "local"
+  if (field.kind === "text") {
+    if (typeof value === "string") return value
+    return field.default === undefined ? "" : field.default
+  }
+  return ""
+}
+
+const settingsDraft = (settings: StationSettings): Readonly<Record<string, string>> =>
+  Object.fromEntries(Object.entries(settings.schema).map(([key, field]) => [key, settingText(field, settings.values[key])]))
+
+/** The answers the daemon validates: a list is its non-empty trimmed lines;
+ *  a text and a machine are as typed; a secret is never invented here. */
+const configuredValues = (
+  schema: StationSettings["schema"],
+  draft: Readonly<Record<string, string>>,
+): Readonly<Record<string, unknown>> => {
+  const values: Record<string, unknown> = {}
+  for (const [key, field] of Object.entries(schema)) {
+    const text = draft[key] === undefined ? "" : draft[key]
+    if (field.kind === "list") values[key] = text.split("\n").map((line) => line.trim()).filter((line) => line.length > 0)
+    else if (field.kind === "text" || field.kind === "machine") values[key] = text
+  }
+  return values
+}
+
+/** The Configure sheet (S3): the kit's Intake, one field per declared
+ *  setting, the file named for hand-editors, the daemon's refusal printed
+ *  where it stands. Presentational — the page owns the verb. */
+const ConfigureSheet = ({
+  station,
+  settings,
+  machines,
+  busy,
+  refusal,
+  onSave,
+  onCancel,
+}: {
+  readonly station: TendStation
+  readonly settings: StationSettings
+  readonly machines: readonly string[]
+  readonly busy: boolean
+  readonly refusal: unknown
+  readonly onSave: (values: Readonly<Record<string, unknown>>) => void
+  readonly onCancel: () => void
+}) => {
+  const [draft, setDraft] = useState<Readonly<Record<string, string>>>(() => settingsDraft(settings))
+  const choices = [
+    { label: "local", value: "local" },
+    ...machines.filter((machine) => machine !== "local").map((machine) => ({ label: machine, value: machine })),
+  ]
+  const update = (key: string, value: string) => setDraft((held) => ({ ...held, [key]: value }))
+  return (
+    <Intake
+      title={`Configure ${stationTitle(station)}`}
+      submitLabel="Save"
+      submitIcon="check"
+      busy={busy}
+      {...(refusal === undefined ? {} : { refusal: stationRefusal(refusal) })}
+      onSubmit={() => onSave(configuredValues(settings.schema, draft))}
+      onCancel={onCancel}
+    >
+      <p className="m-0 font-mono text-fact text-muted">{settings.file}</p>
+      {Object.entries(settings.schema).map(([key, field]) => (
+        <IntakeField key={key} label={field.title}>
+          {field.kind === "text" ? (
+            <IntakeInput value={draft[key]} onInput={(value) => update(key, value)} />
+          ) : field.kind === "list" ? (
+            <IntakeText rows={4} value={draft[key]} onInput={(value) => update(key, value)} />
+          ) : field.kind === "machine" ? (
+            <IntakeChoice value={draft[key]} options={choices} onChoose={(value) => update(key, value)} />
+          ) : (
+            <IntakeInput value="" disabled placeholder="Secrets arrive with CFG-05" onInput={() => {}} />
+          )}
+        </IntakeField>
+      ))}
+    </Intake>
+  )
+}
 
 /** The sentence beside Release (TDA-17): what it releases and where the
  *  context goes; or why it cannot yet. */
@@ -358,6 +459,10 @@ export function SettingsPage({
   const [stationsBusy, setStationsBusy] = useState<ReadonlySet<string>>(new Set())
   const [stationsFailures, setStationsFailures] = useState<ReadonlyMap<string, unknown>>(new Map())
   const [stationsRevision, setStationsRevision] = useState(0)
+  /** The station whose Configure sheet stands open under its row. */
+  const [configuring, setConfiguring] = useState<string | null>(null)
+  /** A save waiting for the reload it asks for. */
+  const [saved, setSaved] = useState<ReadonlySet<string>>(new Set())
   /* The phone starts on the index (null); a pane on the first section. */
   const [ownSection, setOwnSection] = useState<SettingsSection | null>(initialSection ?? (phone ? null : "appearance"))
   const section = onSection === undefined ? ownSection : (controlledSection as SettingsSection | null | undefined) ?? null
@@ -393,6 +498,11 @@ export function SettingsPage({
       reading = false
     }
   }, [client, section, stationsRevision])
+  /* The reload sentence is about the section that is standing: leaving it
+     takes the note back. */
+  useEffect(() => {
+    setSaved((held) => (held.size === 0 ? held : new Set()))
+  }, [section])
   const refetchStations = () => setStationsRevision((revision) => revision + 1)
   const runStationVerb = (name: string, verb: () => Promise<void>) => {
     setStationsBusy((names) => new Set(names).add(name))
@@ -414,6 +524,36 @@ export function SettingsPage({
         })
         refetchStations()
       })
+  }
+  /** Opening the sheet clears the row's last refusal: what prints inside is
+   *  this sheet's answer, never a Customize that came before it. */
+  const openConfigure = (name: string) => {
+    setConfiguring(name)
+    setStationsFailures((held) => {
+      if (!held.has(name)) return held
+      const next = new Map(held)
+      next.delete(name)
+      return next
+    })
+  }
+  const saveConfigure = (station: TendStation, values: Readonly<Record<string, unknown>>) => {
+    runStationVerb(station.name, async () => {
+      await client.configureStation(station.name, values)
+      setConfiguring(null)
+      setSaved((held) => new Set(held).add(station.name))
+    })
+  }
+  /** The reload the save's sentence asks for: pressing it takes the note
+   *  back, whether or not the daemon answers. */
+  const reloadContext = (context: TendBoardStation, station: TendStation | undefined) => {
+    setSaved((held) => {
+      const key = station === undefined ? context.id : station.name
+      if (!held.has(key)) return held
+      const next = new Set(held)
+      next.delete(key)
+      return next
+    })
+    onReload(context.id)
   }
   const live = settings === undefined ? undefined : { ...settings, ...pending }
   /* New station… (CB-01): the copy in hand is a durable record (local
@@ -500,9 +640,13 @@ export function SettingsPage({
     })
   }
   const machines = machineRows(pins, contexts)
+  const machineNames = machines.map((machine) => machine.machine)
   const pinsById = new Map(pins.map((pin) => [pin.contextId, pin]))
   const natives = stations.filter((station) => station.origin === "native")
   const stationContexts = new Map(contexts.map((context) => [context.id, context]))
+  /* A Yours row is a context; the station behind it (its settings, its
+     refusal) is found by name — the context id names the station directory. */
+  const stationsByName = new Map(stations.map((station) => [station.name, station]))
   const facts: Readonly<Record<SettingsSection, string>> = {
     appearance: live?.appearance ?? "",
     stations: live?.contextsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
@@ -560,6 +704,7 @@ export function SettingsPage({
                 const standing = stationStanding(station, stationContexts, reloading)
                 const contextId = station.contextId
                 const refusal = stationsFailures.get(station.name)
+                const sheet = configuring === station.name
                 const facts = (
                   <>
                     <Chip>shipped</Chip>
@@ -578,6 +723,18 @@ export function SettingsPage({
                     >
                       Customize
                     </Press>
+                    {station.settings === undefined ? null : (
+                      <Press
+                        kind="quiet"
+                        size={pressSize}
+                        icon="settings"
+                        label={`Configure ${title}`}
+                        disabled={stationsBusy.has(station.name)}
+                        onClick={() => openConfigure(station.name)}
+                      >
+                        Configure
+                      </Press>
+                    )}
                     {contextId === undefined ? null : (
                       <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenContext(contextId)}>
                         Open
@@ -604,7 +761,23 @@ export function SettingsPage({
                         {presses}
                       </div>
                     )}
-                    {refusal === undefined ? null : <Refusal error={refusal} onMachines={() => setSection("machines")} />}
+                    {sheet || refusal === undefined ? null : <Refusal error={refusal} onMachines={() => setSection("machines")} />}
+                    {station.needsSetup === undefined ? null : <Banner tone="lost">{station.needsSetup}</Banner>}
+                    {sheet && station.settings !== undefined ? (
+                      <div className={cx(phone ? "px-4 py-2" : "px-[10px] py-2")}>
+                        <ConfigureSheet
+                          key={station.name}
+                          station={station}
+                          settings={station.settings}
+                          machines={machineNames}
+                          busy={stationsBusy.has(station.name)}
+                          refusal={refusal}
+                          onSave={(values) => saveConfigure(station, values)}
+                          onCancel={() => setConfiguring(null)}
+                        />
+                      </div>
+                    ) : null}
+                    {saved.has(station.name) ? <Banner>{`Saved. Reload ${title} to apply.`}</Banner> : null}
                   </div>
                 )
               })}
@@ -620,8 +793,13 @@ export function SettingsPage({
               ) : (
                 contexts.map((context) => {
                   const pin = pinsById.get(context.id)
-                  const standing = contextStanding(context, reloading.has(context.id))
+                  const station = stationsByName.get(context.id)
+                  const stationSettings = station === undefined ? undefined : station.settings
+                  const stationNeedsSetup = station === undefined ? undefined : station.needsSetup
+                  const standing = contextStanding(context, reloading.has(context.id), station)
                   const pending = context.pendingVersion !== null && !reloading.has(context.id)
+                  const title = station === undefined ? context.title : stationTitle(station)
+                  const sheet = station !== undefined && configuring === station.name
                   return (
                     <div key={context.id} data-context-row={context.id} data-context-standing={standing.word}>
                       <div className={row}>
@@ -630,19 +808,47 @@ export function SettingsPage({
                         {pin === undefined ? null : <span className="font-mono text-fact text-muted">{shortMachine(pin.pinned)}</span>}
                         <span className="font-mono text-fact text-muted">{standing.word}</span>
                         {pending ? (
-                          <Press kind="quiet" size={pressSize} label={`Reload ${context.title}`} onClick={() => onReload(context.id)}>
+                          <Press kind="quiet" size={pressSize} label={`Reload ${context.title}`} onClick={() => reloadContext(context, station)}>
                             Reload
                           </Press>
                         ) : null}
+                        {stationSettings === undefined || station === undefined ? null : (
+                          <Press
+                            kind="quiet"
+                            size={pressSize}
+                            icon="settings"
+                            label={`Configure ${title}`}
+                            disabled={stationsBusy.has(station.name)}
+                            onClick={() => openConfigure(station.name)}
+                          >
+                            Configure
+                          </Press>
+                        )}
                         <Press kind="quiet" size={pressSize} label={`Open ${context.title}`} onClick={() => onOpenContext(context.id)}>
                           Open
                         </Press>
                       </div>
+                      {stationNeedsSetup === undefined ? null : <Banner tone="lost">{stationNeedsSetup}</Banner>}
                       {standing.failure === undefined ? null : (
                         <Banner tone="lost">
                           {standing.word}: {standing.failure}
                         </Banner>
                       )}
+                      {sheet && station !== undefined && stationSettings !== undefined ? (
+                        <div className={cx(phone ? "px-4 py-2" : "px-[10px] py-2")}>
+                          <ConfigureSheet
+                            key={station.name}
+                            station={station}
+                            settings={stationSettings}
+                            machines={machineNames}
+                            busy={stationsBusy.has(station.name)}
+                            refusal={stationsFailures.get(station.name)}
+                            onSave={(values) => saveConfigure(station, values)}
+                            onCancel={() => setConfiguring(null)}
+                          />
+                        </div>
+                      ) : null}
+                      {station === undefined || !saved.has(station.name) ? null : <Banner>{`Saved. Reload ${title} to apply.`}</Banner>}
                     </div>
                   )
                 })

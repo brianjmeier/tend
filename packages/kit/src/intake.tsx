@@ -161,13 +161,24 @@ function TouchSubmit({
 /** A labelled field: 11.5px/500 muted label, 5px above its control. */
 export function IntakeField({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   const phone = useContext(PhoneForm)
+  const choice = isValidElement(children) && children.type === IntakeChoice
   /* The phone's choice row (G6): label · value · chevron on one 44px line. */
-  if (phone && isValidElement(children) && children.type === IntakeChoice) {
+  if (phone && choice) {
     return (
       <label className="mx-4 flex h-11 items-center gap-[10px] border-b border-line text-[15px] text-ink">
         <span className="w-24 flex-none text-muted">{label}</span>
         {children}
       </label>
+    )
+  }
+  /* A choice's popover is a list of buttons: a label around it would name
+     every option with the field's title. The label rides above it instead. */
+  if (choice) {
+    return (
+      <div className="flex flex-col gap-[5px]">
+        <span className="text-meta font-medium text-muted">{label}</span>
+        {children}
+      </div>
     )
   }
   return (
@@ -224,12 +235,14 @@ export function IntakeInput({
   placeholder,
   autoFocus,
   mono,
+  disabled,
   onInput,
 }: {
   readonly value: string
   readonly placeholder?: string
   readonly autoFocus?: boolean
   readonly mono?: boolean
+  readonly disabled?: boolean
   readonly onInput: (value: string) => void
 }) {
   return (
@@ -241,6 +254,7 @@ export function IntakeInput({
       value={value}
       placeholder={placeholder}
       autoFocus={autoFocus}
+      disabled={disabled}
       onInput={(event) => onInput((event.target as HTMLInputElement).value)}
     />
   )
