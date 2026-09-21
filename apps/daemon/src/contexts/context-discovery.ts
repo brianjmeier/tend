@@ -29,6 +29,7 @@ import {
   mkdir,
   mkdtemp,
   open,
+  readFile,
   readdir,
   realpath,
   rm,
@@ -88,13 +89,18 @@ export const wholeTreePathIdentity = (path: string): string => stablePath(path)
 export type DiscoveredContextDirectory = {
   /** The directory's own name — never an identity, sometimes a title. */
   name: string
-  /** Absolute path. */
+  /** Absolute path. A native is hosted from its composed directory. */
   directory: string
   /** Absolute path of the `tend.context.ts` entry. */
   entryPath: string
   origin: "native" | "written"
   /** An unreadable child stays present; it must not look like removal. */
   failure?: string
+  /** A native's shipped tree — the bundle's own read-only directory. */
+  source?: string
+  /** A native's person directory: `<contextsRoot>/<name>`, where the person's
+   *  files for the shipped station live or will live. Never a station entry. */
+  overlay?: string
 }
 
 /** The direct child directories holding an entry, sorted by name. */
@@ -145,19 +151,101 @@ export const discoverContextDirectories = async (
 export const discoverStationDirectories = async (input: {
   contextsRoot: string
   nativeStationsRoot?: string
+  /** Where the daemon composes a native tree with its overlay. Absent for a
+   *  discovery that only names the trees and never hosts them. */
+  composedStationsRoot?: string
 }): Promise<DiscoveredContextDirectory[]> => {
   const written = await discoverContextDirectories(input.contextsRoot)
   const natives =
     input.nativeStationsRoot === undefined
       ? []
       : (await discoverContextDirectories(input.nativeStationsRoot)).map(
-          (entry) => ({ ...entry, origin: "native" as const }),
+          (entry) => {
+            const directory =
+              input.composedStationsRoot === undefined
+                ? entry.directory
+                : join(input.composedStationsRoot, entry.name)
+            return {
+              ...entry,
+              directory,
+              entryPath: join(directory, basename(entry.entryPath)),
+              origin: "native" as const,
+              source: entry.directory,
+              overlay: join(input.contextsRoot, entry.name),
+            }
+          },
         )
   const taken = new Set(written.map((entry) => entry.name))
   const native = natives.filter((entry) => !taken.has(entry.name))
   return [...written, ...native].sort((left, right) =>
     left.name.localeCompare(right.name),
   )
+}
+
+/** The whole-tree identity of a native's overlay: the person's files, which
+ *  hold no station entry and so cannot use the entry-resolving fingerprint.
+ *  The same skip and realpath laws apply, and an absent directory is its own
+ *  stable answer rather than a failure. */
+export const fingerprintOverlayDirectory = async (
+  directory: string,
+): Promise<string> => {
+  const standing = await lstat(directory).then(
+    () => true,
+    (error) => {
+      if (isMissingOrLinkCycle(error)) return false
+      throw error
+    },
+  )
+  if (!standing) return "absent"
+  const hashes: Array<readonly [string, string]> = []
+  const visit = async (
+    current: string,
+    logicalPrefix: string,
+    ancestors: ReadonlySet<string>,
+  ): Promise<void> => {
+    let canonical: string
+    try {
+      canonical = await realpath(current)
+    } catch {
+      return
+    }
+    if (ancestors.has(canonical)) return
+    const nextAncestors = new Set(ancestors)
+    nextAncestors.add(canonical)
+    const entries = await readdir(current, { withFileTypes: true }).catch(
+      () => [],
+    )
+    entries.sort((left, right) => left.name.localeCompare(right.name))
+    const visitEntry = async (entry: (typeof entries)[number]): Promise<void> => {
+      const source = join(current, entry.name)
+      const logical =
+        logicalPrefix.length === 0
+          ? entry.name
+          : `${logicalPrefix}/${entry.name}`
+      const stats = await stat(source).catch((error) => {
+        if (isMissingOrLinkCycle(error)) return undefined
+        throw error
+      })
+      if (stats?.isDirectory() === true) {
+        if (entry.name !== "node_modules") {
+          await visit(source, logical, nextAncestors)
+        }
+        return
+      }
+      if (stats?.isFile() === true) {
+        const bytes = await readFile(source).catch(() => undefined)
+        if (bytes !== undefined) {
+          hashes.push([stablePath(logical), String(Bun.hash(bytes))])
+        }
+      }
+    }
+    for (const entry of entries) {
+      if (!sitsOut(entry.name)) await visitEntry(entry)
+    }
+  }
+  await visit(directory, "", new Set())
+  hashes.sort(([left], [right]) => left.localeCompare(right))
+  return String(Bun.hash(JSON.stringify(hashes)))
 }
 
 export type DirectoryFingerprint = {

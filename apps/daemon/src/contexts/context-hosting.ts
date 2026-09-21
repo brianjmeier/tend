@@ -38,7 +38,7 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  */
 
 import { randomUUID } from "node:crypto"
-import { cp, lstat, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
+import { cp, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { Effect, Either } from "effect"
@@ -46,9 +46,11 @@ import { Effect, Either } from "effect"
 import {
   discoverStationDirectories,
   fingerprintContextDirectories,
+  fingerprintOverlayDirectory,
   inspectContextDirectories,
   ContextSourceFailure,
   type DirectoryFingerprint,
+  type DiscoveredContextDirectory,
 } from "./context-discovery"
 import { narrateCondition } from "./condition-narration"
 import {
@@ -329,9 +331,21 @@ type DirectoryState = {
   origin?: "native" | "written"
   directory: string
   entryPath: string
+  /** A native's two sides and the fingerprints composition last saw for
+   *  both: the shipped tree (with its overlay laid over) is what `directory`
+   *  names. */
+  native?: {
+    readonly source: string
+    readonly overlay: string
+    readonly sourceWhole: string
+    readonly overlayWhole: string
+  }
   fingerprint?: DirectoryFingerprint
   evaluated?: { fingerprint: string; config: StationConfig; source: Uint8Array; settings: Readonly<Record<string, unknown>> }
-  failed?: { fingerprint: string; message: string }
+  /** `whole` rides along because a settings refusal is decided by
+   *  settings.json, a tree file outside the activation fingerprint: the
+   *  same activation can stop refusing once the file changes. */
+  failed?: { fingerprint: string; whole?: string; message: string }
   /** The schema admission refused, kept so a repair brief can name what the
    *  station declares even though no config survives the refusal. */
   refusedSettings?: SettingsSchema
@@ -614,6 +628,9 @@ export const startContextHosting = (options: {
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
   const hostingScope = options.runtime.scope("hosting")
+  /* The daemon-owned tree a native is hosted from: the bundle's tree with the
+     person's overlay laid over it. Nothing downstream knows it is composed. */
+  const composedStationsRoot = join(stateDirectory, "stations")
   const machineId = options.machineId ?? "local"
   const timers = options.timers ?? realTimers
   const pollIntervalMs = options.pollIntervalMs ?? 500
@@ -1124,6 +1141,7 @@ export const startContextHosting = (options: {
       const refusal = clampDetail(message, "The reload failed.")
       state.failed = {
         fingerprint,
+        ...(state.fingerprint === undefined ? {} : { whole: state.fingerprint.whole }),
         message: refusal,
       }
       state.evaluated = undefined
@@ -1977,14 +1995,105 @@ export const startContextHosting = (options: {
     return undefined
   }
 
+  /** The directory a station's person owns: a native's overlay beside the
+   *  user's root, or the written station's own directory. */
+  const personDirectoryOf = (state: DirectoryState): string =>
+    state.origin === "native" && state.native !== undefined
+      ? state.native.overlay
+      : state.directory
+
+  /** Where a station's source tree stands: a native's composed directory, or
+   *  the written station's own directory under the user's root. */
+  const sourceRootOf = (state: DirectoryState): string =>
+    state.origin === "native" ? composedStationsRoot : contextsRoot
+
+  const composeNativeDirectory = async (
+    source: string,
+    overlay: string,
+    composed: string,
+  ): Promise<void> => {
+    await mkdir(dirname(composed), { recursive: true })
+    await rm(composed, { recursive: true, force: true })
+    await cp(source, composed, { recursive: true, dereference: true })
+    const standing = await lstat(overlay).then(
+      () => true,
+      (error) => {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+        throw error
+      },
+    )
+    /* The overlay is laid over the shipped tree by path: an overlay file
+       replaces the native's file of the same path, anything else is added. */
+    if (standing) {
+      await cp(overlay, composed, { recursive: true, dereference: true, force: true })
+    }
+  }
+
+  /** Rebuild every native's composed directory whose shipped tree or overlay
+   *  moved since the last pass — an app update or a settings save — before the
+   *  pass fingerprints and evaluates it. */
+  const composeNativeStations = async (
+    entries: readonly DiscoveredContextDirectory[],
+  ): Promise<void> => {
+    const natives = entries.filter(
+      (entry) =>
+        entry.origin === "native" &&
+        entry.failure === undefined &&
+        entry.source !== undefined &&
+        entry.overlay !== undefined,
+    )
+    if (natives.length === 0) return
+    const sources = await inspectContextDirectories(
+      natives.map((entry) => entry.source!),
+      { runtime: options.runtime },
+    )
+    const overlays = await Promise.all(
+      natives.map((entry) => fingerprintOverlayDirectory(entry.overlay!)),
+    )
+    const fingerprints = natives.map((entry, index) => ({
+      entry,
+      source: sources[index]!,
+      overlayWhole: overlays[index]!,
+    }))
+    for (const { entry, source, overlayWhole } of fingerprints) {
+      if (source.ok) {
+        const previous = directories.get(entry.name)?.native
+        const unchanged =
+          previous !== undefined &&
+          previous.source === entry.source &&
+          previous.overlay === entry.overlay &&
+          previous.sourceWhole === source.value.whole &&
+          previous.overlayWhole === overlayWhole
+        if (!unchanged) {
+          await composeNativeDirectory(entry.source!, entry.overlay!, entry.directory)
+          const state = directories.get(entry.name) ?? {
+            name: entry.name,
+            directory: entry.directory,
+            entryPath: entry.entryPath,
+          }
+          state.native = {
+            source: entry.source!,
+            overlay: entry.overlay!,
+            sourceWhole: source.value.whole,
+            overlayWhole,
+          }
+          directories.set(entry.name, state)
+        }
+      }
+    }
+  }
+
   const discoverDeclarations = async (excludeName?: string): Promise<ReadonlySet<string> | undefined> => {
     await options.remoteContexts?.ready()
     if (stopped) return
     const discovered = await discoverStationDirectories({
       contextsRoot,
       nativeStationsRoot: options.nativeStationsRoot,
+      composedStationsRoot,
     })
     const found = discovered.filter(entry => entry.name !== excludeName && !sourceReservations.has(entry.name) && !isOwnedName(entry.name))
+    if (stopped) return
+    await composeNativeStations(found)
     if (stopped) return
     const readable = found.filter(entry => entry.failure === undefined)
     const inspected = await inspectContextDirectories(
@@ -2010,6 +2119,7 @@ export const startContextHosting = (options: {
         state.entryPath = entry.entryPath
       }
       state.origin = entry.origin
+      if (entry.origin !== "native") state.native = undefined
       directories.set(entry.name, state)
       if (basename(state.entryPath) !== basename(entry.entryPath)) {
         state.entryPath = join(state.directory, basename(entry.entryPath))
@@ -2037,10 +2147,13 @@ export const startContextHosting = (options: {
         ? state.activation.config
         : state.evaluated?.fingerprint === target ? state.evaluated.config : undefined
       if (knownConfig !== undefined) state.remote = declaresRemote(knownConfig)
+      const isFailedAtThisTree = (failed: NonNullable<DirectoryState["failed"]>): boolean =>
+        failed.fingerprint === target &&
+        (failed.whole === undefined || failed.whole === state.fingerprint!.whole)
       const alreadyKnown =
         state.activation?.activationFingerprint === target ||
         state.evaluated?.fingerprint === target ||
-        state.failed?.fingerprint === target
+        (state.failed !== undefined && isFailedAtThisTree(state.failed))
       if (!alreadyKnown) {
         await evaluate(state, target)
         if (stopped) return
@@ -2867,9 +2980,9 @@ export const startContextHosting = (options: {
    *  reload, with the reason in the body and no `to` digest. Only the owner
    *  writes it: a hosting daemon's log is what the owner ships with each
    *  sync, and a local entry there would be rebuilt away by the next. */
-  const recordReload = async (contextId: string, directoryName: string): Promise<void> => {
+  const recordReload = async (contextId: string, state: DirectoryState): Promise<void> => {
     if (options.changes === undefined || machineId !== "local") return
-    const inspected = readSourceTree(contextsRoot, directoryName)
+    const inspected = readSourceTree(sourceRootOf(state), state.name)
     const to = inspected.status === "ready" ? { sourceDigest: inspected.source.sourceDigest, manifest: inspected.source.manifest } : null
     await options.changes.record({ contextId, requestId: `reload-${randomUUID()}`, author: { kind: "user" },
       subject: "Reloaded from disk", body: inspected.status === "ready" ? "" : `The tree could not be read as a source: ${inspected.reason}.`,
@@ -2884,7 +2997,7 @@ export const startContextHosting = (options: {
   /** What a hosting daemon is told about the tree it receives: the reading at this fingerprint, taken once; a tree that would not read is read again next time. */
   const shippedSourceOf = (state: DirectoryState, fingerprint: string): { source?: ShippedSource } => {
     if (state.shippedSource?.fingerprint !== fingerprint) {
-      const inspected = readSourceTree(contextsRoot, state.name)
+      const inspected = readSourceTree(sourceRootOf(state), state.name)
       if (inspected.status !== "ready") return {}
       state.shippedSource = { fingerprint, source: { destinationName: state.name, sourceDigest: inspected.source.sourceDigest, manifest: inspected.source.manifest } }
     }
@@ -3195,11 +3308,9 @@ export const startContextHosting = (options: {
         durableOwnershipClaims.find(claim => claim.contextId === contextId)?.sourceName
       if (directoryName === undefined) return { status: "unavailable", reason: `no running context "${contextId}"` }
       const state = directories.get(directoryName)
-      const root =
-        state !== undefined && state.origin === "native" && options.nativeStationsRoot !== undefined
-          ? options.nativeStationsRoot
-          : contextsRoot
-      return readSourceTree(root, directoryName)
+      /* A native is hosted from its composed directory, so that is the tree
+         the configuration owner reads. */
+      return readSourceTree(state === undefined ? contextsRoot : sourceRootOf(state), directoryName)
     })
   }
   const stationRow = (state: DirectoryState): StationRow => {
@@ -3219,15 +3330,16 @@ export const startContextHosting = (options: {
       ...(contextId === undefined ? {} : { contextId }),
       ...(config === undefined ? {} : { title: config.title }),
     }
+    const schema = declared === undefined ? state.refusedSettings : declared
     const withSettings =
-      declared === undefined || settings === undefined
+      schema === undefined
         ? row
         : {
             ...row,
             settings: {
-              schema: declared,
-              values: settings,
-              file: settingsFileOf(state.directory),
+              schema,
+              values: settings === undefined ? {} : settings,
+              file: settingsFileOf(personDirectoryOf(state)),
             },
           }
     return state.failed !== undefined && isSettingsRefusal(state.failed.message)
@@ -3254,37 +3366,43 @@ export const startContextHosting = (options: {
   const repairBrief = async (name: string): Promise<RepairBrief> => {
     const state = directories.get(name)
     if (state === undefined) throw new Error(`There is no station named "${name}".`)
-    if (state.origin === "native") {
-      throw new Error(`Customize "${name}" first: a shipped station is fixed in your copy.`)
-    }
+    /* A shipped station's repair session lands in the person's own directory:
+       its code is the daemon's composed tree, read-only. */
+    const personDirectory = personDirectoryOf(state)
+    if (state.origin === "native") await mkdir(personDirectory, { recursive: true })
     const config = state.activation?.config ?? state.evaluated?.config
     const failure = currentFailure(state)
     const isSettingsFailure = failure !== undefined && isSettingsRefusal(failure)
     const schema = config?.settings ?? state.refusedSettings
     const lines: string[] = []
     if (isSettingsFailure && state.activation !== undefined) {
-      lines.push(`The station "${name}" at ${state.directory} refused its settings.`)
+      lines.push(`The station "${name}" at ${personDirectory} refused its settings.`)
     } else if (failure !== undefined) {
-      lines.push(`Tend could not run the station "${name}" at ${state.directory}.`)
+      lines.push(`Tend could not run the station "${name}" at ${personDirectory}.`)
     }
     if (failure !== undefined) lines.push(`The daemon said: ${failure}`)
+    if (state.origin === "native") {
+      lines.push(
+        `The shipped code is at ${state.directory}, read-only; the person's files for it live at ${personDirectory}; settings are ${settingsFileOf(personDirectory)}.`,
+      )
+    }
     if (isSettingsFailure && schema !== undefined) {
       lines.push(
-        `Its settings file is ${settingsFileOf(state.directory)}. It declares: ${JSON.stringify(schema, null, 2)}`,
+        `Its settings file is ${settingsFileOf(personDirectory)}. It declares: ${JSON.stringify(schema, null, 2)}`,
       )
-      if (await holdsReadme(state.directory)) {
-        lines.push(`Read ${join(state.directory, "README.md")} for what the station is.`)
+      if (await holdsReadme(personDirectory)) {
+        lines.push(`Read ${join(personDirectory, "README.md")} for what the station is.`)
       }
     }
     lines.push(
-      `Edit the files under ${state.directory}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
+      `Edit the files under ${personDirectory}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
     )
     return {
       contextId:
         state.activation?.config.id ??
         state.evaluated?.config.id ??
         `dir:${name}`,
-      directory: state.directory,
+      directory: personDirectory,
       title: config?.title ?? name,
       brief: lines.join("\n"),
     }
@@ -3293,7 +3411,17 @@ export const startContextHosting = (options: {
     const destination = join(contextsRoot, name)
     const temporary = join(contextsRoot, `.customize-${name}-${randomUUID()}`)
     try {
-      await cp(source, temporary, { recursive: true, dereference: true, errorOnExist: true })
+      await cp(source, temporary, { recursive: true, dereference: true })
+      const overlay = await lstat(destination).then(() => true, error => {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+        throw error
+      })
+      /* A person's overlay already standing there wins: their files are laid
+         over the shipped copy, never the other way around. */
+      if (overlay) {
+        await cp(destination, temporary, { recursive: true, dereference: true, force: true })
+      }
+      await rm(destination, { recursive: true, force: true })
       await rename(temporary, destination)
     } catch (error) {
       await rm(temporary, { recursive: true, force: true })
@@ -3306,11 +3434,8 @@ export const startContextHosting = (options: {
       throw new Error(`The station "${name}" is not a shipped station.`)
     }
     const destination = join(contextsRoot, name)
-    const occupied = await lstat(destination).then(() => true, error => {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
-      throw error
-    })
-    if (occupied) {
+    const standingEntry = await stationEntryNameInDirectory(destination)
+    if (standingEntry !== undefined) {
       throw new Error(`The station "${name}" already has a copy in the stations directory.`)
     }
     await copyStationIntoUserRoot(join(options.nativeStationsRoot, name), name)
@@ -3319,20 +3444,21 @@ export const startContextHosting = (options: {
   const configureStation = async (name: string, values: unknown): Promise<void> => {
     const state = directories.get(name)
     if (state === undefined) throw new Error(`There is no station named "${name}".`)
-    if (state.origin === "native") {
-      throw new Error(`Customize "${name}" first: a shipped station's settings live in your copy.`)
-    }
     const config =
       state.activation !== undefined
         ? state.activation.config
         : state.evaluated?.config
-    const schema = config === undefined ? undefined : config.settings
+    const schema = config === undefined ? state.refusedSettings : config.settings
     if (schema === undefined) {
       throw new Error(`"${name}" has no evaluated definition to configure against.`)
     }
     settingsOf(schema, values, name)
-    const destination = settingsFileOf(state.directory)
-    const temporary = join(state.directory, `.settings-${randomUUID()}.json.tmp`)
+    /* A shipped station configures in the person's own directory, never the
+       bundle and never the daemon's composed tree. */
+    const directory = personDirectoryOf(state)
+    await mkdir(directory, { recursive: true })
+    const destination = settingsFileOf(directory)
+    const temporary = join(directory, `.settings-${randomUUID()}.json.tmp`)
     try {
       await writeFile(temporary, `${JSON.stringify(values, null, 2)}\n`, { mode: 0o600 })
       await rename(temporary, destination)
@@ -3702,7 +3828,7 @@ export const startContextHosting = (options: {
         ) {
           throw reloadRefusal(contextId)
         }
-        await recordReload(installed.config.id, target.state.name)
+        await recordReload(installed.config.id, target.state)
         return published.receipt ?? {
           fingerprint: installed.versionFingerprint,
           revision: published.document.revision,

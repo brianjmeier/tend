@@ -514,17 +514,25 @@ by the generic inbox. Equal draws with changed projected rows still commit.
 **Native stations (the second root).** A desktop daemon may be told the app
 bundle's own `native/` tree beside the user's contexts root. The bundle ships
 one native — Workers (`examples/contexts/brian/contexts/workers`, its `lib`
-link dereferenced, tests and `settings.json` left out). Discovery merges the
-two by name: the user's directory wins outright, and a native whose name the
-user has taken is never shown — that is what Customize makes, and the copy is
-where `settings.json` lives. Natives update with the app because a pin records the build that
-activated the disk pair: the first boot under a different `TEND_BUILD_ID`
-re-activates the bundle's current source and answers an `unpinned-activation`
-frame for that one pass. Detach is off-then-create through `contexts.load`: the
-switch is written, discovery drops the native, the load copies the bundle's
-source into the user's root under the same name, and a failed create restores
-the switch. The dev harness and remote daemons are given no native root, so
-they host no natives.
+link dereferenced, tests and `settings.json` left out). The daemon hosts a
+native from a composed directory it owns (`<stateDirectory>/stations/<name>/`):
+the shipped tree with the person's overlay laid over it by path. The overlay
+is `<contextsRoot>/<name>/` holding no station entry — the person's files for
+a shipped station, `settings.json` today. Composition is a real tree, so the
+fingerprint, the transfer snapshot, the journal and remote sync see one
+ordinary directory; it is rebuilt before the pass reads it whenever either the
+shipped tree or the overlay changes, so an app update and a settings save both
+land the same way. A directory in the user's root *with* an entry is a written
+station and shadows the native by name — that is Customize's copy, and the
+copy lands over a standing overlay with the overlay's files winning. Natives
+update with the app because a pin records the build that activated the disk
+pair: the first boot under a different `TEND_BUILD_ID` re-activates the
+bundle's current source and answers an `unpinned-activation` frame for that
+one pass. Detach is off-then-create through `contexts.load`: the switch is
+written, discovery drops the native, the load copies the bundle's source into
+the user's root under the same name, and a failed create restores the switch.
+The dev harness and remote daemons are given no native root, so they host no
+natives.
 
 ### Sessions
 

@@ -187,28 +187,58 @@ describe("stations from two roots", () => {
     ])
   })
 
-  test("a native-only name answers origin native, its directory under the native root", async () => {
+  test("a native-only name answers origin native, composed beside source and overlay", async () => {
     const root = await temporaryRoot()
     const contextsRoot = join(root, "contexts")
     const nativeRoot = join(root, "native")
+    const composedRoot = join(root, "state", "stations")
     await contextDirectory(contextsRoot, "planner")
     const browser = await contextDirectory(nativeRoot, "browser")
     const found = await discoverStationDirectories({
       contextsRoot,
       nativeStationsRoot: nativeRoot,
+      composedStationsRoot: composedRoot,
     })
     expect(found).toEqual([
       {
         name: "browser",
-        directory: browser,
-        entryPath: join(browser, "tend.context.ts"),
+        directory: join(composedRoot, "browser"),
+        entryPath: join(composedRoot, "browser", "tend.context.ts"),
         origin: "native",
+        source: browser,
+        overlay: join(contextsRoot, "browser"),
       },
       {
         name: "planner",
         directory: join(contextsRoot, "planner"),
         entryPath: join(contextsRoot, "planner", "tend.context.ts"),
         origin: "written",
+      },
+    ])
+  })
+
+  test("an overlay holding no entry does not shadow the native it belongs to", async () => {
+    const root = await temporaryRoot()
+    const contextsRoot = join(root, "contexts")
+    const nativeRoot = join(root, "native")
+    const composedRoot = join(root, "state", "stations")
+    const browser = await contextDirectory(nativeRoot, "browser")
+    const overlay = join(contextsRoot, "browser")
+    await mkdir(overlay, { recursive: true })
+    await writeFile(join(overlay, "settings.json"), "{}")
+    const found = await discoverStationDirectories({
+      contextsRoot,
+      nativeStationsRoot: nativeRoot,
+      composedStationsRoot: composedRoot,
+    })
+    expect(found).toEqual([
+      {
+        name: "browser",
+        directory: join(composedRoot, "browser"),
+        entryPath: join(composedRoot, "browser", "tend.context.ts"),
+        origin: "native",
+        source: browser,
+        overlay,
       },
     ])
   })

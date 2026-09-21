@@ -5380,7 +5380,7 @@ describe("native stations from the shipped root", () => {
     ])
   })
 
-  test("inspectSource of a native reads the tree from the native root", async () => {
+  test("a native with no overlay hosts from the composed directory and inspectSource reads it", async () => {
     const world = await openWorld({ native: true })
     await writeContextDirectory(
       world.nativeStationsRoot,
@@ -5389,11 +5389,37 @@ describe("native stations from the shipped root", () => {
     )
     await world.host.tick()
 
+    const composed = join(world.stateDirectory, "stations", "shells")
+    expect(
+      await readFile(join(composed, "tend.context.ts"), "utf8"),
+    ).toContain("native-source-marker")
+
     const inspection = await world.host.inspectSource({ contextId: "shells" })
     expect(inspection.status).toBe("ready")
     if (inspection.status !== "ready") throw new Error("expected a ready native source")
     const entry = inspection.source.files.find((file) => file.path === "tend.context.ts")
     expect(Buffer.from(entry!.contents, "base64").toString()).toContain("native-source-marker")
+  })
+
+  test("a change in the shipped tree recomposes and stands a pending version", async () => {
+    const world = await openWorld({ native: true })
+    const directory = await writeContextDirectory(
+      world.nativeStationsRoot,
+      "alpha",
+      nativeSource("alpha", "Alpha", "shipped-one"),
+    )
+    await world.host.tick()
+    expect(contextsOf(world.writer)[0].pendingVersion).toBeNull()
+
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      nativeSource("alpha", "Alpha", "shipped-two"),
+    )
+    await world.host.tick()
+
+    const composed = join(world.stateDirectory, "stations", "alpha", "tend.context.ts")
+    expect(await readFile(composed, "utf8")).toContain("shipped-two")
+    expect(contextsOf(world.writer)[0].pendingVersion).not.toBeNull()
   })
 
   test("replacing a native is refused with the daemon's sentence", async () => {
@@ -5472,7 +5498,7 @@ describe("native stations from the shipped root", () => {
     expect(Buffer.from(entry!.contents, "base64").toString()).toContain("written-marker")
   })
 
-  test("customize refuses a written station and a name already holding a copy", async () => {
+  test("customize refuses a written station and a destination already holding an entry", async () => {
     const world = await openWorld({ native: true })
     await writeContextDirectory(
       world.nativeStationsRoot,
@@ -5484,11 +5510,17 @@ describe("native stations from the shipped root", () => {
       "mine",
       staticContextSource("mine", "Mine"),
     )
-    await mkdir(join(world.contextsRoot, "alpha"), { recursive: true })
     await world.host.tick()
 
     await expect(world.host.customizeStation("mine")).rejects.toThrow(
       'The station "mine" is not a shipped station.',
+    )
+    /* An entry lands at the destination without a pass seeing it: the state
+       still says native, but a written station now stands there. */
+    await writeContextDirectory(
+      world.contextsRoot,
+      "alpha",
+      staticContextSource("alpha", "Alpha"),
     )
     await expect(world.host.customizeStation("alpha")).rejects.toThrow(
       'The station "alpha" already has a copy in the stations directory.',
@@ -5539,12 +5571,25 @@ export default defineContext({
       kind: "reload-failing",
       detail: refusal,
     })
+    /* The schema the refused definition declared still reaches the row and
+       the configure verb: a station refused by its settings is exactly the
+       one the sheet and an agent must be able to fill in. */
     expect(host.stations()).toEqual([
-      { name: "alpha", origin: "written", needsSetup: refusal },
+      {
+        name: "alpha",
+        origin: "written",
+        needsSetup: refusal,
+        settings: {
+          schema: { login: { kind: "text", title: "Login" } },
+          values: {},
+          file: join(contextsRoot, "alpha", "settings.json"),
+        },
+      },
     ])
-    await expect(host.configureStation("alpha", { login: "you" })).rejects.toThrow(
-      '"alpha" has no evaluated definition to configure against.',
-    )
+    await host.configureStation("alpha", { login: "you" })
+    await host.tick()
+    expect(host.stations()[0]!.needsSetup).toBeUndefined()
+    expect(host.stations()[0]!.settings?.values).toEqual({ login: "you" })
   })
 
   test("the file's values reach the handle as tend.settings", async () => {
@@ -5636,7 +5681,7 @@ export default defineContext({
     )
   })
 
-  test("a shipped station refuses configuration until it is customized", async () => {
+  test("configureStation on a shipped station writes the overlay and reload applies it", async () => {
     const world = await openWorld({ native: true })
     await writeContextDirectory(
       world.nativeStationsRoot,
@@ -5644,12 +5689,76 @@ export default defineContext({
       settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login", default: "me" })'),
     )
     await world.host.tick()
+    expect(await world.host.invokeAction("alpha", "read", {})).toEqual({ login: "me" })
 
+    await world.host.configureStation("alpha", { login: "you" })
     await expect(
-      world.host.configureStation("alpha", { login: "you" }),
-    ).rejects.toThrow(
-      'Customize "alpha" first: a shipped station\'s settings live in your copy.',
+      readFile(join(world.contextsRoot, "alpha", "settings.json"), "utf8"),
+    ).resolves.toBe('{\n  "login": "you"\n}\n')
+    expect(contextsOf(world.writer)[0].pendingVersion).not.toBeNull()
+
+    const pending = contextsOf(world.writer)[0].pendingVersion!.fingerprint
+    await world.host.reload("alpha", pending)
+    expect(await world.host.invokeAction("alpha", "read", {})).toEqual({ login: "you" })
+  })
+
+  test("an overlay holding only settings.json does not shadow the native", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login", default: "me" })'),
     )
+    await mkdir(join(world.contextsRoot, "alpha"), { recursive: true })
+    await writeSettings(world.contextsRoot, "alpha", { login: "you" })
+    await world.host.tick()
+
+    expect(world.host.stations()).toEqual([
+      {
+        name: "alpha",
+        origin: "native",
+        contextId: "alpha",
+        title: "Alpha",
+        settings: {
+          schema: { login: { kind: "text", title: "Login", default: "me" } },
+          values: { login: "you" },
+          file: join(world.contextsRoot, "alpha", "settings.json"),
+        },
+      },
+    ])
+    expect(await world.host.invokeAction("alpha", "read", {})).toEqual({ login: "you" })
+  })
+
+  test("customize over a standing overlay keeps the person's settings and writes the station", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login", default: "me" })'),
+    )
+    await mkdir(join(world.contextsRoot, "alpha"), { recursive: true })
+    await writeSettings(world.contextsRoot, "alpha", { login: "you" })
+    await world.host.tick()
+
+    await world.host.customizeStation("alpha")
+
+    expect(
+      JSON.parse(await readFile(join(world.contextsRoot, "alpha", "settings.json"), "utf8")),
+    ).toEqual({ login: "you" })
+    await world.host.tick()
+    expect(world.host.stations()).toEqual([
+      {
+        name: "alpha",
+        origin: "written",
+        contextId: "alpha",
+        title: "Alpha",
+        settings: {
+          schema: { login: { kind: "text", title: "Login", default: "me" } },
+          values: { login: "you" },
+          file: join(world.contextsRoot, "alpha", "settings.json"),
+        },
+      },
+    ])
   })
 
   test("the repair brief names the refusal, the settings file and the schema", async () => {
@@ -5723,7 +5832,7 @@ export default defineContext({
     )
   })
 
-  test("a shipped station refuses repair until it is customized", async () => {
+  test("the repair brief for a shipped station names its read-only code and the person's overlay", async () => {
     const world = await openWorld({ native: true })
     await writeContextDirectory(
       world.nativeStationsRoot,
@@ -5732,9 +5841,16 @@ export default defineContext({
     )
     await world.host.tick()
 
-    await expect(world.host.repairBrief("alpha")).rejects.toThrow(
-      'Customize "alpha" first: a shipped station is fixed in your copy.',
+    const overlay = join(world.contextsRoot, "alpha")
+    const composed = join(world.stateDirectory, "stations", "alpha")
+    const brief = await world.host.repairBrief("alpha")
+    expect(brief.contextId).toBe("alpha")
+    expect(brief.title).toBe("Alpha")
+    expect(brief.directory).toBe(overlay)
+    expect(brief.brief).toContain(
+      `The shipped code is at ${composed}, read-only; the person's files for it live at ${overlay}; settings are ${join(overlay, "settings.json")}.`,
     )
+    expect(await readdir(overlay)).toEqual([])
     await expect(world.host.repairBrief("ghost")).rejects.toThrow(
       'There is no station named "ghost".',
     )
