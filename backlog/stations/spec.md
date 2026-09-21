@@ -84,6 +84,7 @@ Re-ranked 2026-09-18 with simplification as the lens, the day Jev access arrived
 | Rank | Ticket | Status | Was | Effect | Why here |
 | --- | --- | --- | --- | --- | --- |
 | 1 | [ST-12 — The determinism line: an ADR for models in stations](issues/12-determinism-line-adr.md) | ready-for-human | new | fence | Signed first: every later ticket is written under it, and it forbids the mechanisms that would grow. |
+| 2 | [ST-19 — Fix with an agent: a station that cannot run still gets one](issues/19-fix-with-an-agent.md) | in-progress | new, #270 | adds a mechanism | Brian: Tend is agent first — a worker can always spawn to fix the config; the fresh install's needs-setup Workers is the first case. |
 | 2 | [ST-03 — Two launches: stock first, customizable second](issues/03-two-launches.md) | ready-for-human | PO-03 | subtracts scope | Decides what the first launch does not contain: no install, no detach, no switches, no contexts root in the UI. |
 | 3 | [ST-08 — Board authoring is Tend's](issues/08-board-authoring-is-tends.md) | ready-for-agent | WB-08 | subtracts code | Board authoring leaves the examples for the SDK; closes WB-07 by construction. |
 | 4 | [SDK-01 — Await a conversation's progress, and an idempotent spawn key](../sdk-generality/issues/01-await-and-spawn-key.md) | ready-for-agent | adopted | subtracts code | Four contexts read pi session files by hand for want of an await; the first user-lib verb that becomes Tend's. |
