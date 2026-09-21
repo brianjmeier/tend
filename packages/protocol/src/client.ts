@@ -708,6 +708,10 @@ export interface TendClientPort {
   readonly releaseStation: (contextId: string) => Promise<void>
   /** The stations the board lists. */
   readonly listStations: () => Promise<readonly TendStation[]>
+  /** Copy a shipped station into the user's stations directory under its own
+   *  name; from then on it is theirs. Rejects with the daemon's speakable
+   *  refusal. */
+  readonly customizeStation: (name: string) => Promise<void>
   /** Copy a local source directory under the contexts directory and
    *  activate it — `contexts.load`, the user's hand (CB-01). Rejects with
    *  the daemon's speakable refusal. */
@@ -755,6 +759,7 @@ export interface FakeTendClientOptions {
   ) => Promise<TendReloadReceipt>
   readonly releaseContext?: (contextId: string) => Promise<void>
   readonly listStations?: () => Promise<readonly TendStation[]>
+  readonly customizeStation?: (name: string) => Promise<void>
   readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
   readonly stationHistory?: (contextId: string) => Promise<readonly TendStationChange[]>
   readonly configureContext?: (
@@ -977,6 +982,7 @@ export const createFakeTendClient = (
     reloadContext: options.reloadContext ?? noDaemon,
     releaseStation: options.releaseContext ?? noDaemon,
     listStations: options.listStations ?? noDaemon,
+    customizeStation: options.customizeStation ?? noDaemon,
     loadContext: options.loadContext ?? noDaemon,
     stationHistory: options.stationHistory ?? noDaemon,
     configureContext: options.configureContext ?? noDaemon,

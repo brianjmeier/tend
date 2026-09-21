@@ -295,6 +295,7 @@ export type ChatVerbs = Omit<TendChatPort, "subscribe">
 export interface ProcedurePorts {
   readonly releaseContext: TendClientPort["releaseStation"]
   readonly listStations: TendClientPort["listStations"]
+  readonly customizeStation: TendClientPort["customizeStation"]
   readonly loadContext: TendClientPort["loadContext"]
   readonly stationHistory: TendClientPort["stationHistory"]
   readonly configureContext: TendClientPort["configureContext"]
@@ -321,6 +322,9 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       await call("host.release", { contextId })
     },
     listStations: async () => decodeStations(await call("stations.list", {})),
+    customizeStation: async (name) => {
+      await call("stations.customize", { name })
+    },
     /* The request rides whole — the daemon's schema is the arbiter — and
        only the facts the page acts on come back decoded (CB-01). */
     loadContext: async (request) => decodeContextLoadReceipt(await call("stations.load", request)),

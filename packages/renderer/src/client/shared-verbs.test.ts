@@ -207,6 +207,17 @@ describe("the user's hand on stations", () => {
       "The daemon answered stations.list with an unknown shape.",
     )
   })
+
+  test("customizes a shipped station by name", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return {}
+    })
+
+    await ports.customizeStation("shells")
+    expect(calls).toEqual([{ name: "stations.customize", body: { name: "shells" } }])
+  })
 })
 
 describe("contexts.history from the page", () => {

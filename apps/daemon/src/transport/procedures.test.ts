@@ -663,6 +663,7 @@ describe("the hosting procedures", () => {
     const { writer, procedures } = await openWorld({
       stations: {
         list: async () => rows,
+        customize: async () => {},
       },
     })
     expect(await procedures["stations.list"]({})).toEqual({ stations: rows })
@@ -672,6 +673,43 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.list"](
         {},
+        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      ),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("stations.customize copies the named shipped station", async () => {
+    const customized: string[] = []
+    const { writer, procedures } = await openWorld({
+      stations: {
+        list: async () => [],
+        customize: async (name) => {
+          customized.push(name)
+        },
+      },
+    })
+    expect(
+      await procedures["stations.customize"]({ name: "shells" }),
+    ).toBeUndefined()
+    expect(customized).toEqual(["shells"])
+    await expect(
+      procedures["stations.customize"]({ name: "shells", force: true }),
+    ).rejects.toThrow(/force/)
+    await expect(procedures["stations.customize"]({})).rejects.toThrow(/name/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("stations.customize is the user's alone", async () => {
+    const { writer, procedures } = await openWorld({
+      stations: {
+        list: async () => [],
+        customize: async () => {},
+      },
+    })
+    await expect(
+      procedures["stations.customize"](
+        { name: "shells" },
         { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)

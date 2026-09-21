@@ -549,6 +549,7 @@ const boot = bootDaemonWithRollback({
       releaseMachinePin: (contextId) => hosting.releaseMachinePin(contextId),
       stations: {
         list: async () => hosting.stations(),
+        customize: (name) => hosting.customizeStation(name),
       },
       remoteHosting,
       ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),

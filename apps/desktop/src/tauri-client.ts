@@ -1093,6 +1093,7 @@ export const createTauriTendClient = (
        rather than replayed from a receipt. */
     releaseStation: ports.releaseContext,
     listStations: ports.listStations,
+    customizeStation: ports.customizeStation,
     loadContext: ports.loadContext,
     stationHistory: ports.stationHistory,
     configureContext: ports.configureContext,

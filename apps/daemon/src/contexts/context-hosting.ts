@@ -38,7 +38,7 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  */
 
 import { randomUUID } from "node:crypto"
-import { lstat, readFile, realpath, stat } from "node:fs/promises"
+import { cp, lstat, readFile, realpath, rename, rm, stat } from "node:fs/promises"
 import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { Effect, Either } from "effect"
@@ -442,6 +442,9 @@ export type ContextHost = {
   inspectSource(input: { readonly contextId: string }): Promise<ContextSourceInspection>
   /** The stations the board lists: every discovered directory. */
   stations(): StationRow[]
+  /** A shipped station updates with the app; the user's copy is theirs and
+   *  shadows it by name from then on. */
+  customizeStation(name: string): Promise<void>
   /** `tend.stations.host` for the calling context: a directory outside
    *  the root, owned by one of the caller's sessions, activated without
    *  journal, pin or view. */
@@ -3076,6 +3079,33 @@ export const startContextHosting = (options: {
       .filter((state) => !isOwnedName(state.name))
       .map(stationRow)
       .sort((left, right) => left.name.localeCompare(right.name))
+  const copyStationIntoUserRoot = async (source: string, name: string): Promise<void> => {
+    const destination = join(contextsRoot, name)
+    const temporary = join(contextsRoot, `.customize-${name}-${randomUUID()}`)
+    try {
+      await cp(source, temporary, { recursive: true, dereference: true, errorOnExist: true })
+      await rename(temporary, destination)
+    } catch (error) {
+      await rm(temporary, { recursive: true, force: true })
+      throw error
+    }
+  }
+  const customizeStation = async (name: string): Promise<void> => {
+    const state = directories.get(name)
+    if (state === undefined || state.origin !== "native" || options.nativeStationsRoot === undefined) {
+      throw new Error(`The station "${name}" is not a shipped station.`)
+    }
+    const destination = join(contextsRoot, name)
+    const occupied = await lstat(destination).then(() => true, error => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+      throw error
+    })
+    if (occupied) {
+      throw new Error(`The station "${name}" already has a copy in the stations directory.`)
+    }
+    await copyStationIntoUserRoot(join(options.nativeStationsRoot, name), name)
+    await tick()
+  }
   const installPreparedReplacement = async (input: PreparedContextReplacement): Promise<ContextReplacementResult> => {
     const { directoryName, filesystem, expectedContextId, preparedDirectory, publishSource, requestKey } = input
     const nativeStation = directories.get(directoryName)
@@ -3336,6 +3366,7 @@ export const startContextHosting = (options: {
     preflightReplacement,
     inspectSource,
     stations,
+    customizeStation,
     hostOwned,
     releaseOwned,
     reconcileReleasedSource,

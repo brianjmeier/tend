@@ -5370,6 +5370,70 @@ describe("native stations from the shipped root", () => {
       filesystem.close()
     }
   })
+
+  test("customize copies a shipped station into the user's root and the station is then written", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "alpha",
+      nativeSource("alpha", "Alpha", "native-marker"),
+    )
+    await world.host.tick()
+
+    await world.host.customizeStation("alpha")
+    await expect(world.host.customizeStation("alpha")).rejects.toThrow(
+      'The station "alpha" is not a shipped station.',
+    )
+
+    const copied = await readFile(
+      join(world.contextsRoot, "alpha", "tend.context.ts"),
+      "utf8",
+    )
+    const shipped = await readFile(
+      join(world.nativeStationsRoot, "alpha", "tend.context.ts"),
+      "utf8",
+    )
+    expect(copied).toBe(shipped)
+
+    await writeContextDirectory(
+      world.contextsRoot,
+      "alpha",
+      nativeSource("alpha", "Alpha", "written-marker"),
+    )
+    await world.host.tick()
+
+    expect(world.host.stations()).toEqual([
+      { name: "alpha", origin: "written", contextId: "alpha", title: "Alpha" },
+    ])
+    const inspection = await world.host.inspectSource({ contextId: "alpha" })
+    expect(inspection.status).toBe("ready")
+    if (inspection.status !== "ready") throw new Error("expected a ready written source")
+    const entry = inspection.source.files.find((file) => file.path === "tend.context.ts")
+    expect(Buffer.from(entry!.contents, "base64").toString()).toContain("written-marker")
+  })
+
+  test("customize refuses a written station and a name already holding a copy", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "alpha",
+      staticContextSource("alpha", "Alpha"),
+    )
+    await writeContextDirectory(
+      world.contextsRoot,
+      "mine",
+      staticContextSource("mine", "Mine"),
+    )
+    await mkdir(join(world.contextsRoot, "alpha"), { recursive: true })
+    await world.host.tick()
+
+    await expect(world.host.customizeStation("mine")).rejects.toThrow(
+      'The station "mine" is not a shipped station.',
+    )
+    await expect(world.host.customizeStation("alpha")).rejects.toThrow(
+      'The station "alpha" already has a copy in the stations directory.',
+    )
+  })
 })
 
 describe("session lifecycle dispatch (§6)", () => {
