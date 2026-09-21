@@ -109,6 +109,7 @@ Re-ranked 2026-09-18 with simplification as the lens, the day Jev access arrived
 | --- | --- | --- | --- | --- | --- |
 | parked | [ST-14 — An honest eval set](issues/14-honest-eval-set.md) | ready-for-agent | new | adds a harness | Parked behind ST-17. |
 | parked | [ST-16 — A first-party inference endpoint for the daemon](issues/16-inference-endpoint.md) | needs-info | new | adds infrastructure | Parked behind ST-17. |
+| parked | [ST-20 — A shipped station composed in memory, not on disk](issues/20-compose-in-memory.md) | needs-triage | #270 follow-up | subtracts a copy | Brian, 2026-09-21: ok as a follow-up. |
 | parked | [ST-06 — Native contexts are switches in Settings](issues/06-native-switches.md) | ready-for-agent | CFG-05 | adds a mechanism | Second launch. |
 | parked | [ST-05 — Two doors on first run / detach](issues/05-two-doors.md) | ready-for-agent | LD-08 | adds a mechanism | Second launch; waits on CA-02. |
 | parked | [ST-07 — Install a context from a URL](issues/07-install-from-url.md) | needs-triage | CFG-06 | adds a mechanism | Second launch; three open questions. |
