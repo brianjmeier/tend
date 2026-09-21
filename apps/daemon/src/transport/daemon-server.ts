@@ -2,6 +2,7 @@ import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachin
 import { acceptsStreamObjects } from "../../../../packages/protocol/src/stream-objects"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
+import { refusalSentenceOf } from "../../../../packages/protocol/src/refusal-sentence"
 import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { STREAM_BOARD_MAX_BYTES, STREAM_CHAT_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { createLatestObjectStream, createObjectEncodingRuntime } from "./object-encoding"
@@ -184,8 +185,12 @@ export type DaemonServer = {
   arm: ArmRoutes
 }
 
+/* What a station throws is relayed as it is said, but the readers on the
+   far side (the agent's Pi adapter, the channel client) refuse a body over
+   the bound or across lines as malformed — a node's build error once made
+   `lock` answer "Tend's agent tools are unavailable." (CS-11). */
 const speakable = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
+  refusalSentenceOf(error instanceof Error ? error.message : String(error))
 
 /** The one refusal envelope; a code and a status only where a caller
  *  branches on them (the phone gateway's doors). */

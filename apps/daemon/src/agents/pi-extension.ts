@@ -141,6 +141,16 @@ class TendPiRefusal extends Error {
  * missing executables, and daemon refusals are deliberately not replayable. */
 class TendPiReplayableUnavailable extends Error {}
 
+/** The CLI's patience ran out while the daemon was still working on this
+ * invocation (exit 3): the answer is coming under the same id. An action
+ * replays into it; a read hears the CLI's sentence. */
+class TendPiStillRunning extends TendPiReplayableUnavailable {
+  constructor(sentence: string) {
+    super(sentence)
+    this.name = "TendPiStillRunning"
+  }
+}
+
 const unavailable = (): TendPiAdapterError => new TendPiAdapterError()
 
 const readCredential = (
@@ -170,7 +180,7 @@ const readRefusalMessage = (value: unknown): string | undefined => {
     Object.keys(value.error).join(",") !== "message" ||
     typeof value.error.message !== "string" ||
     value.error.message.length === 0 ||
-    value.error.message.length > 512 ||
+    value.error.message.length > REFUSAL_SENTENCE_MAX_CHARS ||
     /[\u0000-\u001f\u007f-\u009f]/.test(value.error.message)
   ) {
     return undefined
@@ -213,9 +223,11 @@ const readToolDescriptors = (value: unknown): readonly ToolDescriptor[] => {
 
 export const TEND_TOOL_NAME = "tend"
 
-/** Spelled here, not imported: the protocol's LAST_REPLY_STATUS_KEY, which
- *  the adapter's contract test holds this to. */
+/** Spelled here, not imported: the protocol's LAST_REPLY_STATUS_KEY and
+ *  REFUSAL_SENTENCE_MAX_CHARS, which the adapter's contract test holds
+ *  these to. */
 export const LAST_REPLY_STATUS_KEY = "tend:last-reply"
+export const REFUSAL_SENTENCE_MAX_CHARS = 512
 
 /** The provider's pace is clocked in pi's own process, so nothing after it —
  *  the RPC pipe, the daemons, ssh, the app — sits inside the window. The
@@ -308,9 +320,10 @@ const defaultTendExecutable = (): string =>
 const MAX_CLI_OUTPUT_BYTES = MAX_RESPONSE_BYTES
 
 /** One `tend` call: the CLI's stdout is the daemon's answer, its exit 1 is
- *  the daemon's refusal (`tend: <sentence>` on stderr), and its exact exit-2
- *  reachability sentence is replayable by an action. Everything else is
- *  opaque unavailability. */
+ *  the daemon's refusal (`tend: <sentence>` on stderr), its exact exit-2
+ *  reachability sentence is replayable by an action, and its exit-3 "still
+ *  running" is the same invocation still being worked on. Everything else
+ *  is opaque unavailability. */
 const runTend = (
   tendExecutable: string,
   credential: TendCredential,
@@ -340,10 +353,14 @@ const runTend = (
           return
         }
         const code = (error as { code?: unknown }).code
+        const sentence = String(stderr).replace(/^tend: /, "").replace(/\n$/, "")
         if (code === 1) {
-          const sentence = String(stderr).replace(/^tend: /, "").replace(/\n$/, "")
           const message = readRefusalMessage({ error: { message: sentence } })
           reject(message === undefined ? unavailable() : new TendPiRefusal(message))
+          return
+        }
+        if (code === 3 && /^still running \u2014 the daemon is working on [^\n]+$/.test(sentence)) {
+          reject(new TendPiStillRunning(sentence))
           return
         }
         if (
@@ -656,7 +673,7 @@ export const createTendPiExtension = (
               if (commands.length > 0 && !commands.includes(call.command)) {
                 throw unlistedCommand(call.command, commands)
               }
-              if (error instanceof TendPiRefusal) throw error
+              if (error instanceof TendPiRefusal || error instanceof TendPiStillRunning) throw error
               throw unavailable()
             }
           },

@@ -35,6 +35,7 @@ import type { Terminal } from "../../../../packages/tend/src/index"
 import { encodeForwardedAgent } from "./daemon-forwarded-agent"
 import { createDaemonChannelClient } from "./daemon-channel-client"
 import { createTraceCapture } from "../runtime/trace-capture"
+import { REFUSAL_SENTENCE_MAX_CHARS } from "../../../../packages/protocol/src/refusal-sentence"
 import type { TraceRecordV1 } from "../../../../packages/protocol/src/trace-record"
 
 const running: Array<{
@@ -858,6 +859,23 @@ describe("POST /v1/rpc/<name>", () => {
       message: "The action could not complete.",
       failed: { verb: "actions.c.explode", input: {}, at: expect.stringMatching(/^\d{4}-/), caller: "user" },
     })
+  })
+
+  test("a refusal that spans lines or runs past the bound reaches the caller as one sentence within it (CS-11)", async () => {
+    const reasons = Array.from({ length: 8 }, (_, index) => `node-${index}: error: cannot resolve "./missing"\n  at context.ts:3:1\n`)
+    const { socketPath, writer } = await startTestDaemon({
+      "actions.workers.lock": async () => {
+        throw new Error(`These nodes did not build \u2014 ${reasons.join("; ")}. Fix them with define and call lock {} again.`)
+      },
+    })
+    const response = await rpc(socketPath, "actions.workers.lock", { invocationId: "inv-lock" })
+    expect(response.status).toBe(400)
+    const { message } = (await response.json()).error as { message: string }
+    expect(message).toMatch(/^These nodes did not build \u2014 node-0: error: cannot resolve "\.\/missing" at context\.ts:3:1 ; node-1: /)
+    expect(message).not.toMatch(/[\n\r]/)
+    expect(message.length).toBe(REFUSAL_SENTENCE_MAX_CHARS)
+    expect(message.endsWith("\u2026")).toBe(true)
+    expect(writer.current().invocations[userInvocationKey("inv-lock")]).toMatchObject({ outcome: "error", message })
   })
 
   test("an own prototype-named procedure dispatches as ordinary data", async () => {
