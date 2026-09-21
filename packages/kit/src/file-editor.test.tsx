@@ -18,6 +18,7 @@ import { StrictMode } from "react"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete"
 import { EditorView } from "@codemirror/view"
+import { syntaxTree } from "@codemirror/language"
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -823,6 +824,121 @@ describe("retry", () => {
     expect(editorOf(view.container)).toBe(editor)
     expect(editor.state.doc.toString()).toBe("export const late = true\ntyped\n")
     expect(view.getByText("Unsaved · v2")).toBeDefined()
+  })
+})
+
+describe("refresh", () => {
+  test("a new refresh number reads an open file again: an unchanged disk is nothing, a clean buffer takes what changed, a dirty one is shown the conflict; a failed open is left to retry", async () => {
+    const fake = fakeTransport()
+    const store = memoryDraftStore()
+    const at = (refresh: number, resource: FileEditorResource = focus) => <FileEditor owner="s:w-extract" resource={resource} transport={fake.transport} store={store} refresh={refresh} />
+    const view = render(at(0))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    const editor = editorOf(view.container)
+    expect(fake.loads).toHaveLength(1)
+
+    /* The disk is as it was: read, compared, nothing said. */
+    view.rerender(at(1))
+    await waitFor(() => expect(fake.loads).toHaveLength(2))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(view.getByText("Saved")).toBeDefined()
+
+    /* A checkout changed it under a clean buffer: the buffer takes it. */
+    fake.files.set(focus.path, { revision: "moved00001", text: "const scope = 2\n" })
+    view.rerender(at(2))
+    await waitFor(() => expect(editor.state.doc.toString()).toBe("const scope = 2\n"))
+    expect(view.getByText("Saved")).toBeDefined()
+
+    /* And under a dirty one: the typing stands, the conflict is said. */
+    type(editor, "typed\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
+    fake.files.set(focus.path, { revision: "moved00002", text: "const scope = 3\n" })
+    view.rerender(at(3))
+    await waitFor(() => expect(view.getByText("Reload saved")).toBeDefined())
+    expect(editor.state.doc.toString()).toBe("const scope = 2\ntyped\n")
+
+    /* The same number again asks nothing. */
+    const loads = fake.loads.length
+    view.rerender(at(3))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fake.loads).toHaveLength(loads)
+
+    /* A file that never opened has nothing to compare: that is retry's. */
+    const late: FileEditorResource = { ...focus, path: "apps/dashboard/late.ts" }
+    view.rerender(at(3, late))
+    await waitFor(() => expect(statusWords(view)).toBe("Could not open the file: No such file: apps/dashboard/late.ts"))
+    const failedLoads = fake.loads.length
+    view.rerender(at(4, late))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fake.loads).toHaveLength(failedLoads)
+  })
+})
+
+describe("the grammar and the preview", () => {
+  test("a file is highlighted by its own name's grammar — TypeScript, Markdown, and one fetched on demand — and an unknown name is plain text", async () => {
+    const fake = fakeTransport()
+    fake.files.set("notes.md", { revision: "md00000001", text: "# Title\n\nSome *prose* with `code`.\n" })
+    fake.files.set("data.json", { revision: "js00000001", text: "{ \"a\": 1 }\n" })
+    fake.files.set("LICENSE", { revision: "tx00000001", text: "plain words\n" })
+    const store = memoryDraftStore()
+    const at = (path: string) => <FileEditor owner="s:w-extract" resource={{ ...focus, path }} transport={fake.transport} store={store} />
+    const view = render(at(focus.path))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    expect(syntaxTree(editorOf(view.container).state).topNode.name).toBe("Script")
+
+    view.rerender(at("notes.md"))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "notes.md" })).toBeDefined())
+    await waitFor(() => expect(syntaxTree(editorOf(view.container).state).topNode.name).toBe("Document"))
+    /* And a Markdown heading is one: the words are not TypeScript's. */
+    expect(syntaxTree(editorOf(view.container).state).topNode.firstChild?.name).toBe("ATXHeading1")
+
+    /* JSON's grammar is not in the bundle until a JSON file opens; it lands
+       into the state that asked, and the buffer never moved for it. */
+    view.rerender(at("data.json"))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "data.json" })).toBeDefined())
+    await waitFor(() => expect(syntaxTree(editorOf(view.container).state).topNode.name).toBe("JsonText"))
+    expect(editorOf(view.container).state.doc.toString()).toBe("{ \"a\": 1 }\n")
+
+    view.rerender(at("LICENSE"))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "LICENSE" })).toBeDefined())
+    expect(syntaxTree(editorOf(view.container).state).topNode.name).not.toBe("Script")
+    expect(view.container.querySelector(".cm-line")?.textContent).toBe("plain words")
+  })
+
+  test("a Markdown file asked for as a preview reads as prose — the buffer as it stands — over an editor that stays mounted; source is one prop away, and a file that is not Markdown is always its source", async () => {
+    const fake = fakeTransport()
+    fake.files.set("notes.md", { revision: "md00000001", text: "# Title\n\n- [x] done\n- [ ] later\n\nSee [the kit](https://example.com) and [bad](javascript:alert(1)).\n\n| a | b |\n| - | - |\n| 1 | 2 |\n" })
+    const store = memoryDraftStore()
+    const at = (as: "source" | "preview", path = "notes.md") => <FileEditor owner="s:w-extract" resource={{ ...focus, path }} transport={fake.transport} store={store} view={as} />
+    const view = render(at("preview"))
+    await waitFor(() => expect(view.container.querySelector("[data-markdown-preview]")).not.toBeNull())
+    const preview = view.container.querySelector("[data-markdown-preview]") as HTMLElement
+    expect(within(preview).getByRole("heading", { level: 1 }).textContent).toBe("Title")
+    expect(within(preview).getByRole("checkbox", { name: "done" }).hasAttribute("checked")).toBe(true)
+    expect(within(preview).getByRole("checkbox", { name: "to do" }).hasAttribute("checked")).toBe(false)
+    expect(within(preview).getByRole("link", { name: "the kit" }).getAttribute("href")).toBe("https://example.com")
+    /* A scheme the kit does not follow is words, not a link. */
+    expect(within(preview).queryByRole("link", { name: "bad" })).toBeNull()
+    expect(within(preview).getByText("bad")).toBeDefined()
+    expect(within(preview).getByRole("columnheader", { name: "a" })).toBeDefined()
+    expect(within(preview).getByRole("cell", { name: "2" })).toBeDefined()
+    /* The editor is there under it, hidden, its buffer intact. */
+    const host = view.container.querySelector("[data-file-editor-host]") as HTMLElement
+    expect(host.hidden).toBe(true)
+    const editor = editorOf(view.container)
+    type(editor, "\nTyped under the preview\n")
+    await waitFor(() => expect(within(preview).getByText("Typed under the preview")).toBeDefined())
+
+    view.rerender(at("source"))
+    expect(view.container.querySelector("[data-markdown-preview]")).toBeNull()
+    expect(host.hidden).toBe(false)
+    expect(editorOf(view.container)).toBe(editor)
+
+    /* TypeScript has no prose to read. */
+    view.rerender(at("preview", focus.path))
+    await waitFor(() => expect(view.getByRole("textbox", { name: focus.path })).toBeDefined())
+    expect(view.container.querySelector("[data-markdown-preview]")).toBeNull()
+    expect((view.container.querySelector("[data-file-editor-host]") as HTMLElement).hidden).toBe(false)
   })
 })
 

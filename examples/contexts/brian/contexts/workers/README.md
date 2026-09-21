@@ -326,12 +326,44 @@ answer is `desk-answers.ts`, the editor's dispatches `desk-transport.ts`, the
 `[tend file]` block `desk-attachment.ts`, the file tree `desk-file-tree.tsx`,
 ⌘P `desk-file-door.tsx` and the desk's standing `desk-standing.ts`.
 
-Five actions serve the desk (`lib/desk-backend.ts`, root-agnostic):
-`filesList`, `filesRead`, `filesSave` and `filesComplete` are user-only and
-answer only for a session on this context's board standing on this context's
-declared machine (Personal: this Mac; Work: the devbox, where the files are);
-`filesReveal` is the Worker's cue (`access: "context"`) — an agent may cue only
-its own session, and a cue opens nothing. The projection carries the facts the
+Nine actions serve the desk (`lib/desk-backend.ts`, root-agnostic):
+`filesList`, `filesRead`, `filesSave`, `filesComplete`, `filesStatus`,
+`filesIndex`, `filesGrep` and `filesSymbols` are user-only and answer only for a session on this context's board standing on
+this context's declared machine (Personal: this Mac; Work: the devbox, where
+the files are); `filesReveal` is the Worker's cue (`access: "context"`) — an
+agent may cue only its own session, and a cue opens nothing. `filesStatus` is
+`git status --porcelain=v2 --branch` over the root (`lib/git-status.ts` reads
+it): the branch git is on NOW, the head, every changed path and a fingerprint
+of the whole. Tend watches no filesystem, so the desk polls it while its file
+region is open and the window is visible (`lib/desk-watch.ts` sets the
+cadence; the window coming back into focus asks at once) — a changed
+fingerprint is the same word an agent's `filesMoved` is: the open folders are
+listed again and a clean buffer is read again (the kit editor's `refresh`
+nonce). The tree's eyebrow prints that branch in place of the roster's clone
+branch, a changed file wears git's letter (M · A · D · R · U · C) and a folder
+with a change under it a dot. A save carries up to 48 KiB — the wire bounds
+one RPC body at 64 KiB (`packages/protocol/src/request-limits.ts`), and larger
+files open but refuse to save in words. `filesIndex` is every file path
+under the root as one list — `git ls-files --cached --others
+--exclude-standard` (deleted-from-tree paths left out) in a repository, a
+bounded walk through the rooted lister outside one, 600 KiB of paths then
+`truncated` — asked for when ⌘P opens or the tree's filter has words, and
+again when the tree moves. ⌘P finds a file from anywhere by a few of its
+letters (`lib/fuzzy.ts`, fzf's reading: word starts, runs and the file's own
+name score; case never matters), prints its folder beside it, and with
+nothing typed lists what git changed above the root; a path ending in `/`
+still browses that folder. The tree's filter searches the same index.
+Under the files, two more sections a beat after the typing stops:
+**Symbols** — `filesSymbols`, `workspace/symbol` on the same TypeScript
+server completion runs (`lib/file-authoring/typescript-completion.ts`
+`symbols()`; the server knows no project until a file is open in it, so the
+desk hands it the file it is showing as `anchorPath`, opened at version 0) —
+and **Content** — `filesGrep`, `git grep -z -n --column --untracked -F` (case
+matters only with a capital; `grep -r` outside a repository; 200 hits then
+`truncated`, `lib/grep-output.ts` reads both). `#name` asks for symbols
+alone, `>words` for lines alone; choosing either opens the file with that
+place selected, the way a cue's Reveal does. Where completion is off the
+Symbols section says so in the same words. The projection carries the facts the
 desk and the row read: `files[sessionId]` (root, label, LSP word) and
 `reveal[sessionId]`; a cued Worker's row wears a `reveal · file · lines` chip.
 Completion runs this profile's `typescript-language-server` over the

@@ -94,6 +94,92 @@ export type FilesCompleteItem = {
 }
 export type FilesCompleteAnswer = { readonly version: number; readonly items: readonly FilesCompleteItem[] }
 
+/** `filesStatus`: what git says about a Worker's root right now — the
+ *  branch, the head and every changed path — asked by the desk while
+ *  something on it is looking. Tend watches no filesystem, so this is the
+ *  desk's own way of noticing a checkout, a commit or an edit made in
+ *  someone's terminal: an answer whose `fingerprint` differs from the last
+ *  is the whole signal to list the folders again. */
+export type FilesStatusInput = { readonly sessionId: string; readonly root: string }
+export type FileChangeKind = "modified" | "added" | "deleted" | "renamed" | "untracked" | "conflict"
+export type FileChange = {
+  readonly path: string
+  readonly kind: FileChangeKind
+  /** Whether the index holds it — staged, in git's word. */
+  readonly staged: boolean
+  /** A rename's old path. */
+  readonly from?: string
+}
+export type FilesStatusAnswer =
+  | {
+      readonly kind: "git"
+      /** The branch name, or null when the head is detached. */
+      readonly branch: string | null
+      /** The commit the head names, in full; empty in a repository with no commit yet. */
+      readonly head: string
+      readonly changes: readonly FileChange[]
+      /** More changes than the cap; the list is the first of them. */
+      readonly truncated: boolean
+      /** One value for one state of the tree: same value, nothing moved. */
+      readonly fingerprint: string
+    }
+  | { readonly kind: "none"; readonly reason: string }
+
+/** `filesIndex`: every file path under a Worker's root, for finding one by
+ *  name from anywhere in the tree (⌘P). git's list where the root is a
+ *  repository — tracked and untracked, ignored left out — and a bounded
+ *  walk of the folders where it is not. */
+export type FilesIndexInput = { readonly sessionId: string; readonly root: string }
+export type FilesIndexAnswer = {
+  readonly paths: readonly string[]
+  /** More files than the answer carries; what is here is the first of them. */
+  readonly truncated: boolean
+  readonly source: "git" | "walk"
+}
+
+/** `filesGrep`: the lines under a Worker's root that hold `query` as plain
+ *  text — `git grep` (tracked and untracked, ignored left out) in a
+ *  repository, `grep -r` outside one. Case matters only when the query has
+ *  a capital. */
+export type FilesGrepInput = { readonly sessionId: string; readonly root: string; readonly query: string }
+export type FilesGrepHit = {
+  readonly path: string
+  /** 1-based. */
+  readonly line: number
+  /** 0-based UTF-16 units into `text`. */
+  readonly column: number
+  /** The line, trimmed to a bounded length. */
+  readonly text: string
+}
+export type FilesGrepAnswer = {
+  readonly hits: readonly FilesGrepHit[]
+  readonly truncated: boolean
+}
+
+/** `filesSymbols`: what the language server knows by that name across the
+ *  workspace (`workspace/symbol`). Refused with the LSP's own reason where
+ *  none is served. */
+export type FilesSymbolsInput = {
+  readonly sessionId: string
+  readonly root: string
+  readonly query: string
+  /** A file to open in the server first when it holds none: the server
+   *  finds symbols in the project of an open file, and knows no project
+   *  until one is. The desk hands it the file it is showing. */
+  readonly anchorPath?: string
+}
+export type FileSymbolKind = "function" | "method" | "class" | "interface" | "type" | "enum" | "variable" | "constant" | "property" | "other"
+export type FileSymbol = {
+  readonly name: string
+  readonly kind: FileSymbolKind
+  readonly path: string
+  readonly line: number
+  readonly column: number
+  /** The class or module it sits in, when the server says. */
+  readonly container?: string
+}
+export type FilesSymbolsAnswer = { readonly symbols: readonly FileSymbol[]; readonly truncated: boolean }
+
 /** The header line of the block Ask / Edit attach to the next message —
  *  the file counterpart of the board delta's `[tend board]`. */
 export const TEND_FILE_HEADER = "[tend file]"

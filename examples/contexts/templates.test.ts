@@ -176,7 +176,9 @@ describe("the copied context templates", () => {
         host.actionTools({ kind: "agent", contextId: id }).map((tool) => tool.name),
       ).toEqual([])
     }
-  })
+    /* Every template is built and hosted for real: four seconds alone,
+       past the default five beside the rest of the tree. */
+  }, 30_000)
 
   for (const [id, title] of templates) {
     test(`${id} builds as a complete context and browser view`, async () => {

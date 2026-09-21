@@ -4,7 +4,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 export type FileReference = { root: string; path: string }
 export const SOURCE_LIMIT = 1024 * 1024
-export const DRAFT_LIMIT = 8 * 1024
+// A draft rides one RPC body, and the wire bounds a body at 64 KiB
+// (packages/protocol/src/request-limits.ts): 48 KiB of text leaves the
+// envelope and JSON escaping their share. Reads answer up to SOURCE_LIMIT, so
+// a larger file opens, and the save refuses in words rather than the wire's.
+export const DRAFT_LIMIT = 48 * 1024
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 // One verified-platform predicate for every owner that depends on this ABI:
 // each pair below has an executed libc proof (tooling/verification/context-source-dirent.c).

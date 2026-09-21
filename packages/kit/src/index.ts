@@ -86,6 +86,7 @@ export { INTAKE_WIDTH, Intake, IntakeChoice, IntakeField, IntakeGrid, IntakeInpu
 export { trapTabKey, useDismiss, useOverlayFocus, useRestoreFocus } from "./use-dismiss"
 export { sessionKey, sessionOfKey } from "./session-key"
 export { FileEditor, type FileEditorCue, type FileEditorFind, type FileEditorReveal, type FileEditorStatus } from "./file-editor"
+export { MarkdownPreview, isMarkdownPath } from "./markdown-preview"
 export {
   createFileEditorController,
   draftKey,

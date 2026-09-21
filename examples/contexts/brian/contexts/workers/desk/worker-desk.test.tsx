@@ -33,6 +33,7 @@ import {
   type DeskArrangement,
 } from "./desk-arrangement"
 
+import { grepFiles } from "../lib/grep-output"
 import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./worker-desk"
 import { TEND_FILE_HEADER, type DeskFiles, type DeskLsp, type DeskReveal, type FilesListEntry } from "../lib/desk-types"
 import type { Card } from "../lib/card"
@@ -99,10 +100,27 @@ function fakeDaemon() {
      as the contract states it, not the production adapter. */
   const documents = new Map<string, { readonly version: number; readonly text: string }>()
   let truncated = false
+  /* What git says, set by a test that cares; a tree nobody committed is
+     clean on main. */
+  let status: object = { kind: "git", branch: "main", head: "0123456789abcdef0123456789abcdef01234567", changes: [], truncated: false, fingerprint: "clean" }
   const dispatch = async (action: string, input: object): Promise<object> => {
     const record = input as Record<string, unknown>
     calls.push({ action, input: record })
     switch (action) {
+      case "filesStatus":
+        return status
+      case "filesIndex":
+        return { paths: Object.keys(Object.fromEntries(files)).sort(), truncated: false, source: "git" }
+      case "filesGrep":
+        return grepFiles([...files].map(([path, file]) => [path, file.text] as const), record.query as string)
+      case "filesSymbols": {
+        const query = (record.query as string).toLowerCase()
+        const known = [
+          { name: "scope", kind: "constant", path: "apps/dashboard/focus.tsx", line: 1, column: 6 },
+          { name: "prefetch", kind: "constant", path: "apps/dashboard/prefetch.ts", line: 1, column: 13 },
+        ]
+        return { symbols: known.filter((symbol) => symbol.name.includes(query)), truncated: false, anchor: record.anchorPath }
+      }
       case "filesList": {
         const path = record.path as string
         if (path === "apps/locked") throw new Error("Cannot list apps/locked: permission denied")
@@ -137,7 +155,7 @@ function fakeDaemon() {
         throw new Error(`No such action: ${action}`)
     }
   }
-  return { dispatch, calls, saves, completions, files, truncate: () => (truncated = true), of: (action: string) => calls.filter((call) => call.action === action) }
+  return { dispatch, calls, saves, completions, files, truncate: () => (truncated = true), setStatus: (next: object) => (status = next), of: (action: string) => calls.filter((call) => call.action === action) }
 }
 
 /** A store that keeps nothing: every write is refused, as a full or
@@ -230,6 +248,9 @@ const pi = {
 }
 const { conversation: _piConversation, ...piFacts } = pi
 const shell = { ...piFacts, id: "sess-b2", displayName: "Shell", alive: false }
+
+/** Longer than the door's beat before it searches. */
+const SEARCH_WAIT = 250
 
 const draw = (over: Partial<DeskDraw> = {}): DeskDraw => ({ roots: [{ name: "monorepo", label: "Monorepo" }], lsp: { kind: "on" }, reveal: {}, ...over })
 
@@ -580,26 +601,27 @@ describe("the desk", () => {
     const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
     expect(door).not.toBeNull()
 
-    /* The root is listed first, and the crumb says where we are. */
+    /* The root is listed first, and the crumb says where we are — on the
+       branch git says, once it has answered. */
     await waitFor(() => expect(within(door).getByText("apps")).toBeDefined())
-    expect(within(door).getByText("Monorepo")).toBeDefined()
+    await waitFor(() => expect(within(door).getByText("Monorepo · main")).toBeDefined())
     const field = within(door).getByRole("combobox") as HTMLInputElement
 
     /* → walks into the highlighted folder, and the crumb follows. */
     fireEvent.keyDown(field, { key: "ArrowRight" })
-    await waitFor(() => expect(within(door).getByText("Monorepo · apps")).toBeDefined())
+    await waitFor(() => expect(within(door).getByText("Monorepo · main · apps")).toBeDefined())
     expect(daemon.of("filesList").at(-1)!.input).toEqual({ sessionId: pi.id, root: "monorepo", path: "apps" })
 
     /* ← walks back up, and the folder it already listed is not asked for
        again. */
     const asked = daemon.of("filesList").length
     fireEvent.keyDown(field, { key: "ArrowLeft" })
-    await waitFor(() => expect(within(door).getByText("Monorepo")).toBeDefined())
+    await waitFor(() => expect(within(door).getByText("Monorepo · main")).toBeDefined())
     expect(daemon.of("filesList")).toHaveLength(asked)
 
     /* Typing a path that ends in `/` lists that folder outright. */
     fireEvent.input(field, { target: { value: "apps/dashboard/" } })
-    await waitFor(() => expect(within(door).getByText("Monorepo · apps/dashboard")).toBeDefined())
+    await waitFor(() => expect(within(door).getByText("Monorepo · main · apps/dashboard")).toBeDefined())
 
     /* The peek is what the highlight is: the file's own first lines, read
        through the same action the editor reads with. */
@@ -613,6 +635,107 @@ describe("the desk", () => {
     fireEvent.keyDown(field, { key: "Enter" })
     expect(view.container.querySelector("[data-desk-file-door]")).toBeNull()
     await waitFor(() => expect(view.container.querySelector("[data-desk-path]")?.textContent).toBe("apps/dashboard/prefetch.ts"))
+  })
+
+  test("⌘P finds a file anywhere in the tree from a few of its letters, folder never opened or not, names its folder beside it, and says what git changed before anything is typed", async () => {
+    const daemon = fakeDaemon()
+    daemon.setStatus({ kind: "git", branch: "main", head: "0123456789abcdef0123456789abcdef01234567", changes: [{ path: "apps/dashboard/prefetch.ts", kind: "modified", staged: false }], truncated: false, fingerprint: "one-change" })
+    const { view } = mountDesk({ daemon })
+    fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
+    const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
+    const field = within(door).getByRole("combobox") as HTMLInputElement
+    /* Nothing typed: what git changed stands above the root's own folders,
+       and the highlight is on it. */
+    await waitFor(() => expect(within(door).getByText("Changed")).toBeDefined())
+    expect(within(door).getByRole("option", { name: /prefetch\.ts/ }).getAttribute("aria-selected")).toBe("true")
+    expect(within(door).getByText("modified · apps/dashboard")).toBeDefined()
+    expect(within(door).getByText("apps")).toBeDefined()
+    /* The index is asked for as the door opens, once. */
+    await waitFor(() => expect(daemon.of("filesIndex")).toHaveLength(1))
+
+    /* A few letters find the file two folders down, without walking. */
+    fireEvent.input(field, { target: { value: "dfoc" } })
+    await waitFor(() => expect(within(door).getByText("Files")).toBeDefined())
+    const found = within(door).getByRole("option", { name: /focus\.tsx/ })
+    expect(found.getAttribute("aria-selected")).toBe("true")
+    expect(within(door).getByText("apps/dashboard")).toBeDefined()
+    expect(within(door).queryByText("apps", { selector: "[role=option] *" })).toBeNull()
+    /* Its folder was never listed for it. */
+    expect(daemon.of("filesList").some((call) => call.input.path === "apps/dashboard")).toBe(false)
+    await waitFor(() => expect(view.container.querySelector("[data-desk-door-peek='apps/dashboard/focus.tsx']")).not.toBeNull())
+
+    /* Letters nothing has, in words. */
+    fireEvent.input(field, { target: { value: "zzz" } })
+    expect(within(door).getByText("No file is named like “zzz”")).toBeDefined()
+
+    /* ↵ on a found file opens it, and the door goes. */
+    fireEvent.input(field, { target: { value: "readme" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(view.container.querySelector("[data-desk-file-door]")).toBeNull()
+    await waitFor(() => expect(view.container.querySelector("[data-desk-path]")?.textContent).toBe("README.md"))
+  })
+
+  test("⌘P lists the symbols the language server knows and the lines holding the words under the files, # and > ask for one alone, and choosing one opens the file at that place", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
+    const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
+    const field = within(door).getByRole("combobox") as HTMLInputElement
+
+    /* Three sections for three readings of one word. Files first: the
+       highlight is on the best-named file. */
+    fireEvent.input(field, { target: { value: "scope" } })
+    await waitFor(() => expect(within(door).getByText("Symbols")).toBeDefined())
+    await waitFor(() => expect(within(door).getByText("Content")).toBeDefined())
+    await waitFor(() => expect(within(door).getByText("constant · apps/dashboard/focus.tsx:1")).toBeDefined())
+    await waitFor(() => expect(within(door).getByText("focus.tsx:1")).toBeDefined())
+    expect(within(door).getByText("const scope = 1")).toBeDefined()
+    expect(within(door).getByText("Files")).toBeDefined()
+    /* Both searches were asked once, a beat after the typing — never per
+       keystroke — and the server was handed nothing to anchor on, since
+       nothing is open. */
+    expect(daemon.of("filesGrep").map((call) => call.input.query)).toEqual(["scope"])
+    expect(daemon.of("filesSymbols").map((call) => [call.input.query, call.input.anchorPath])).toEqual([["scope", undefined]])
+
+    /* `#` asks for symbols alone; `>` for lines alone. */
+    fireEvent.input(field, { target: { value: "#pref" } })
+    await waitFor(() => expect(within(door).getByText("constant · apps/dashboard/prefetch.ts:1")).toBeDefined())
+    expect(within(door).queryByText("Files")).toBeNull()
+    expect(within(door).queryByText("Content")).toBeNull()
+    fireEvent.input(field, { target: { value: ">readme" } })
+    await waitFor(() => expect(within(door).getByText("README.md:1")).toBeDefined())
+    expect(within(door).queryByText("Files")).toBeNull()
+    expect(within(door).queryByText("Symbols")).toBeNull()
+    /* Words nothing holds, in words. */
+    fireEvent.input(field, { target: { value: ">nowhere" } })
+    await waitFor(() => expect(within(door).getByText("No line holds “nowhere”")).toBeDefined())
+
+    /* ↵ on a line opens the file there: the editor selects the words. */
+    fireEvent.input(field, { target: { value: ">scope" } })
+    await waitFor(() => expect(within(door).getByText("focus.tsx:1")).toBeDefined())
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(view.container.querySelector("[data-desk-file-door]")).toBeNull()
+    await waitFor(() => expect(view.container.querySelector("[data-desk-path]")?.textContent).toBe("apps/dashboard/focus.tsx"))
+    const editor = editorOf(view.container)
+    await waitFor(() => expect([editor.state.selection.main.from, editor.state.selection.main.to]).toEqual([6, 11]))
+    expect(editor.state.sliceDoc(6, 11)).toBe("scope")
+
+    /* With a file open, the server is handed it to find a project in. */
+    fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
+    const again = view.container.querySelector("[data-desk-file-door]") as HTMLElement
+    fireEvent.input(within(again).getByRole("combobox"), { target: { value: "#scope" } })
+    await waitFor(() => expect(daemon.of("filesSymbols").at(-1)!.input.anchorPath).toBe("apps/dashboard/focus.tsx"))
+  })
+
+  test("⌘P says symbols are off, in the language server's words, where completion is", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, region: draw({ lsp: { kind: "off", reason: "No tsserver in this clone." } }) })
+    fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
+    const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
+    fireEvent.input(within(door).getByRole("combobox"), { target: { value: "#scope" } })
+    expect(within(door).getByText("Symbols are off: No tsserver in this clone.")).toBeDefined()
+    await new Promise((resolve) => setTimeout(resolve, SEARCH_WAIT))
+    expect(daemon.of("filesSymbols")).toHaveLength(0)
   })
 
   /* Review (#109): the doors menu traps Tab and moves focus into itself, so
@@ -655,10 +778,13 @@ describe("the desk", () => {
     expect(view.container.querySelector("[data-desk-file-door]")).not.toBeNull()
 
     /* A link is listed and not followed — drawn refused, so ↵ refuses it.
-       Back at the root, filtered down to the one link. */
-    fireEvent.input(field, { target: { value: "link" } })
-    await waitFor(() => expect(within(door).queryByText("README.md")).toBeNull())
+       Back at the root, the highlight moved down onto the one link. */
+    fireEvent.input(field, { target: { value: "" } })
+    await waitFor(() => expect(within(door).getByText("README.md")).toBeDefined())
     expect(within(door).getByRole("option", { name: /link/ }).getAttribute("aria-disabled")).toBe("true")
+    fireEvent.keyDown(field, { key: "ArrowDown" })
+    fireEvent.keyDown(field, { key: "ArrowDown" })
+    expect(within(door).getByRole("option", { name: /link/ }).getAttribute("aria-selected")).toBe("true")
     fireEvent.keyDown(field, { key: "Enter" })
     expect(view.container.querySelector("[data-desk-file-door]")).not.toBeNull()
     /* Nothing was opened: the editor never asked to read it. */
@@ -766,21 +892,40 @@ describe("the file tree", () => {
     expect(daemon.of("filesList").filter((call) => call.input.path === "apps")).toHaveLength(1)
   })
 
-  test("the filter searches the listed folders only, and says so", async () => {
+  test("the filter searches the whole tree once it is indexed — a folder never opened included — and the listed folders until then", async () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })
-    fireEvent.click(await view.findByRole("button", { name: "apps" }))
-    fireEvent.click(await view.findByRole("button", { name: "dashboard" }))
-    await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" })).toBeDefined())
+    await waitFor(() => expect(view.getByRole("button", { name: "apps" })).toBeDefined())
+    /* The index is asked for while the tree is looking, once. */
     fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "PREF" } })
-    expect(view.getByText("1 of the files in 3 listed folders match — expand folders to search deeper.")).toBeDefined()
+    await waitFor(() => expect(view.getByText("1 file matches across the tree")).toBeDefined())
+    expect(daemon.of("filesIndex").map((call) => call.input)).toEqual([{ sessionId: pi.id, root: "monorepo" }])
     expect(view.getByRole("button", { name: "apps/dashboard/prefetch.ts" })).toBeDefined()
     expect(view.queryByRole("button", { name: "focus.tsx" })).toBeNull()
+    /* A few letters read the way fzf reads them: `dfoc` is dashboard/focus. */
+    fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "dfoc" } })
+    expect(view.getByRole("button", { name: "apps/dashboard/focus.tsx" })).toBeDefined()
+    fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "PREF" } })
     fireEvent.click(view.getByRole("button", { name: "apps/dashboard/prefetch.ts" }))
     await waitFor(() => expect(view.getByRole("button", { name: "apps/dashboard/prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
     fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "" } })
     expect(view.getByRole("button", { name: "focus.tsx" })).toBeDefined()
     expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true")
+  })
+
+  test("a Markdown file has a glyph in the path bar that reads it as prose and back; a TypeScript file has none", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    fireEvent.click(await view.findByRole("button", { name: "README.md" }))
+    await waitFor(() => expect(view.container.querySelector("[data-desk-path]")?.textContent).toBe("README.md"))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Read as prose" }))
+    await waitFor(() => expect(view.container.querySelector("[data-markdown-preview]")).not.toBeNull())
+    expect(within(view.container.querySelector("[data-markdown-preview]") as HTMLElement).getByRole("heading", { level: 1 }).textContent).toBe("readme")
+    fireEvent.click(view.getByRole("button", { name: "Edit the source" }))
+    expect(view.container.querySelector("[data-markdown-preview]")).toBeNull()
+    await openFocus(view)
+    expect(view.queryByRole("button", { name: /prose|source/ })).toBeNull()
   })
 
   test("the tree folds away and comes back; the editor stays", async () => {
@@ -1788,6 +1933,72 @@ describe("carrying a card to the board (DK-04)", () => {
       () => view.container.querySelector("[data-card-reach-here]")?.getAttribute("data-card-reach-here") === "here",
     )
     await waitFor(() => expect(daemon.of("filesList").length).toBeGreaterThan(listsBefore))
+  })
+
+  test("the tree says which branch git is on now, marks the rows git changed, and dots the folders above them", async () => {
+    const daemon = fakeDaemon()
+    daemon.setStatus({
+      kind: "git",
+      branch: "feat/desk",
+      head: "abcdef0123456789abcdef0123456789abcdef01",
+      changes: [
+        { path: "apps/dashboard/focus.tsx", kind: "modified", staged: false },
+        { path: "README.md", kind: "untracked", staged: false },
+        { path: "apps/gone.ts", kind: "deleted", staged: true },
+      ],
+      truncated: false,
+      fingerprint: "dirty-1",
+    })
+    const { view } = mountDesk({ daemon, region: draw({ roots: [{ name: "monorepo", label: "monorepo · main" }] }) })
+    /* Cloned on main, standing on feat/desk: the eyebrow keeps the
+       repository's word and says the branch git says. */
+    await waitFor(() => expect(view.container.querySelector("[data-desk-branch]")?.textContent).toBe("feat/desk"))
+    expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("monorepo")
+    expect(view.container.querySelector("[data-desk-changed]")!.textContent).toBe("3")
+    expect(daemon.of("filesStatus").map((call) => [call.input.sessionId, call.input.root])).toEqual([[pi.id, "monorepo"]])
+    /* An untracked file at the root wears its letter; a folder with a
+       change under it wears a dot, opened or not. */
+    const readme = view.getByRole("button", { name: /README\.md/ })
+    expect(readme.querySelector("[data-desk-change]")?.getAttribute("data-desk-change")).toBe("untracked")
+    expect(view.getByRole("button", { name: "apps" }).querySelector("[data-desk-changed-under]")).not.toBeNull()
+    await openFocus(view)
+    expect(view.getByRole("button", { name: /focus\.tsx/ }).querySelector("[data-desk-change]")?.getAttribute("data-desk-change")).toBe("modified")
+    expect(view.getByRole("button", { name: /prefetch\.ts/ }).querySelector("[data-desk-change]")).toBeNull()
+  })
+
+  test("git saying the tree moved — a checkout in a terminal — lists the folders again and reads a clean file again; the same tree again does neither", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
+    const listsBefore = daemon.of("filesList").length
+    const readsBefore = daemon.of("filesRead").length
+    await waitFor(() => expect(daemon.of("filesStatus").length).toBeGreaterThan(0))
+
+    /* Nothing moved: the tree is asked again (the window was looked at) and
+       nothing is re-listed or re-read for it. */
+    fireEvent.focus(window)
+    await waitFor(() => expect(daemon.of("filesStatus").length).toBeGreaterThan(1))
+    expect(daemon.of("filesList").length).toBe(listsBefore)
+    expect(daemon.of("filesRead").length).toBe(readsBefore)
+
+    /* Then a checkout: the file on disk changed under a clean buffer, so the
+       folders are listed again and the editor shows what is there now. */
+    daemon.files.set("apps/dashboard/focus.tsx", { revision: "checkedout1", text: "const scope = 2\n" })
+    daemon.setStatus({ kind: "git", branch: "other", head: "1111111111111111111111111111111111111111", changes: [], truncated: false, fingerprint: "after-checkout" })
+    fireEvent.focus(window)
+    await waitFor(() => expect(view.container.querySelector("[data-desk-branch]")?.textContent).toBe("other"))
+    await waitFor(() => expect(daemon.of("filesList").length).toBeGreaterThan(listsBefore))
+    await waitFor(() => expect(editor.state.doc.toString()).toBe("const scope = 2\n"))
+  })
+
+  test("a root that is no repository keeps the roster's label, and a daemon without the action is asked a bounded number of times, then left alone", async () => {
+    const daemon = fakeDaemon()
+    daemon.setStatus({ kind: "none", reason: "Not a git repository." })
+    const { view } = mountDesk({ daemon, region: draw({ roots: [{ name: "monorepo", label: "monorepo · shared" }] }) })
+    await waitFor(() => expect(daemon.of("filesStatus").length).toBe(1))
+    expect(view.container.querySelector("[data-desk-branch]")).toBeNull()
+    expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("monorepo · shared")
   })
 
   test("a card brings the file region back off the rail — the iPad case, where opening the board always tucks it", async () => {

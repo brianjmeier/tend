@@ -39,6 +39,7 @@ import type { PassedEntry, WorkflowNode, WorkflowRecord } from "../../../example
 import type { PrsDrawLike } from "../../../examples/contexts/brian/contexts/prs/presentation"
 import type { Row as PrRow } from "../../../examples/contexts/brian/contexts/prs/view"
 import type { StationRender } from "../../../packages/kit/src/station-view"
+import { grepFiles } from "../../../examples/contexts/brian/lib/grep-output"
 
 /* The generated draws are pinned to 2026-09-03T12:00Z; the pages print ages
    against the clock, so every ISO instant inside them slides to now. */
@@ -1921,8 +1922,36 @@ const filesDispatcher =
       }
       case "filesComplete":
         return { version: typeof named.version === "number" ? named.version : 0, items: [] }
+      /* What git would say of the drawn tree: on a feature branch, the
+         focus file edited, a test untracked — so the eyebrow, the marks and
+         ⌘P's Changed section have something to draw. */
+      case "filesStatus":
+        return {
+          kind: "git",
+          branch: "brian/notification-focus",
+          head: "9f2c1e7a4b3d5e6f708192a3b4c5d6e7f8091a2b",
+          changes: [
+            { path: DESK_FOCUS_PATH, kind: "modified", staged: false },
+            { path: "apps/dashboard/lib/notification-center/focus.test.ts", kind: "untracked", staged: false },
+          ],
+          truncated: false,
+          fingerprint: "harness-desk-1",
+        }
+      case "filesIndex":
+        return { paths: [...deskFiles.keys()].sort(), truncated: false, source: "git" }
+      case "filesGrep":
+        return grepFiles([...deskFiles].map(([held, file]) => [held, file.text] as const), typeof named.query === "string" ? named.query : "")
+      case "filesSymbols": {
+        const query = typeof named.query === "string" ? named.query.toLowerCase() : ""
+        const known = [
+          { name: "focusNotification", kind: "function", path: DESK_FOCUS_PATH, line: 118, column: 16 },
+          { name: "NotificationThread", kind: "interface", path: DESK_FOCUS_PATH, line: 17, column: 17 },
+          { name: "NotificationThreadIndex", kind: "interface", path: DESK_FOCUS_PATH, line: 25, column: 17 },
+        ]
+        return { symbols: known.filter((symbol) => symbol.name.toLowerCase().includes(query)), truncated: false }
+      }
       default:
-        throw new Error(`The ${owner.contextId} harness answers filesList, filesRead, filesSave and filesComplete; not "${action}".`)
+        throw new Error(`The ${owner.contextId} harness answers the desk's file actions; not "${action}".`)
     }
   }
 

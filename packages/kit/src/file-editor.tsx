@@ -19,8 +19,10 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { autocompletion, closeCompletion, completionKeymap, insertCompletionText, type Completion, type CompletionContext } from "@codemirror/autocomplete"
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands"
 import { javascript } from "@codemirror/lang-javascript"
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
-import { EditorSelection, EditorState, RangeSet, StateEffect, StateField, type Extension } from "@codemirror/state"
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown"
+import { HighlightStyle, LanguageDescription, syntaxHighlighting } from "@codemirror/language"
+import { languages } from "@codemirror/language-data"
+import { Compartment, EditorSelection, EditorState, RangeSet, StateEffect, StateField, type Extension } from "@codemirror/state"
 import { Decoration, drawSelection, EditorView, gutterLineClass, GutterMarker, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, WidgetType } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 
@@ -44,6 +46,7 @@ import {
   type OpenOutcome,
 } from "./file-editor-model"
 import { Icon } from "./icons"
+import { MarkdownPreview, isMarkdownPath } from "./markdown-preview"
 import { Menu } from "./overlays"
 import { Chip, IconButton, Press } from "./primitives"
 import { useScreen } from "./screen"
@@ -137,7 +140,35 @@ const highlight = HighlightStyle.define([
   { tag: [tags.function(tags.variableName), tags.function(tags.propertyName), tags.definition(tags.variableName)], color: "var(--color-ink)" },
   { tag: [tags.operator, tags.punctuation, tags.separator, tags.bracket], color: "var(--color-muted)" },
   { tag: tags.invalid, color: "var(--color-red)" },
+  /* Prose (Markdown): structure in weight, not colour — a heading is
+     heavier, a link is the accent, code is what code is everywhere. */
+  { tag: tags.heading, fontWeight: "600", color: "var(--color-ink)" },
+  { tag: tags.strong, fontWeight: "600" },
+  { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: tags.strikethrough, textDecoration: "line-through" },
+  { tag: [tags.link, tags.url], color: "var(--color-accent-text)" },
+  { tag: tags.monospace, color: "var(--color-ink)" },
+  { tag: [tags.quote, tags.list, tags.processingInstruction, tags.labelName], color: "var(--color-muted)" },
+  { tag: tags.contentSeparator, color: "var(--color-faint)" },
 ])
+
+/** One compartment holds whichever grammar the file's name asks for, so a
+ *  grammar that arrives late (loaded on demand) slots in without a new
+ *  state — the buffer, the history and the cue stay. */
+const grammar = new Compartment()
+
+/** The grammar for a path: TypeScript, JavaScript and Markdown are here
+ *  already — the first two because completion is theirs, the last because
+ *  the preview needs its parser anyway — and everything else CodeMirror
+ *  knows (JSON, CSS, YAML, Python, Rust, shell…) is fetched the first time
+ *  a file of that kind opens, by its name. Unknown names get no grammar:
+ *  plain text is honest, TypeScript's keywords over prose are not. */
+const grammarFor = (path: string): { readonly now: Extension; readonly later?: Promise<Extension> } => {
+  if (/\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i.test(path)) return { now: javascript({ typescript: /\.(ts|tsx|mts|cts)$/i.test(path), jsx: /\.(tsx|jsx)$/i.test(path) }) }
+  if (isMarkdownPath(path)) return { now: markdown({ base: markdownLanguage, codeLanguages: languages }) }
+  const described = LanguageDescription.matchFilename(languages, baseName(path))
+  return described === null ? { now: [] } : { now: [], later: described.load() }
+}
 
 /** CodeMirror joins lines with `\n` unless told the file's own separator;
  *  a CRLF file keeps its endings so a save writes what was read. */
@@ -465,6 +496,8 @@ export function FileEditor({
   carry,
   onOpened,
   retry,
+  refresh,
+  view: viewAs = "source",
   reveal,
   onRevealed,
   cue,
@@ -495,6 +528,18 @@ export function FileEditor({
    *  asks nothing of a file that is open or opening — a buffer, clean or
    *  dirty, is never reloaded by it. */
   readonly retry?: number
+  /** A new refresh number reads the open file again: the saved copy is
+   *  compared with the one on disk, a clean buffer takes what changed, a
+   *  dirty one is shown the conflict — the model's own `refresh`. A host
+   *  that has noticed the tree move (a checkout, a commit, an edit in a
+   *  terminal) asks this way; the editor watches nothing itself. */
+  readonly refresh?: number | string
+  /** How a Markdown file is shown: its source in the editor, or read as
+   *  prose (`preview`, the buffer as it stands, unsaved typing included).
+   *  The editor stays mounted under a preview — the buffer, its history
+   *  and its draft are untouched — and a file that is not Markdown is
+   *  always its source. */
+  readonly view?: "source" | "preview"
   /** Select a range and scroll it into view, once per nonce, without taking
    *  focus. `onRevealed` says whether the file as it stands still has it. */
   readonly reveal?: FileEditorReveal
@@ -600,6 +645,16 @@ export function FileEditor({
     // The controller and the resource are the open effect's; only the retry number asks again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retry])
+  /* A new refresh number re-reads a file that is open; one still opening or
+     failed has nothing to compare, and the open effect (or a retry) is what
+     asks for it. */
+  useEffect(() => {
+    if (refresh === undefined) return
+    const held = controller.getState()
+    if (held.phase !== "ready" || held.resource === null || !sameResource(held.resource, resource)) return
+    void controller.refresh()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refresh])
   /* A refused switch's reason — a dirty buffer the store refused — stands
      only while it is true. Once the store holds the draft (Retry) or the
      buffer is clean again (a save, a discard), the line returns to the
@@ -762,6 +817,7 @@ export function FileEditor({
             onFound={onFound}
             touch={touch}
             applied={applied}
+            previewing={viewAs === "preview"}
           />
           {share === null || dragging || onShare === undefined || editMenu !== null ? null : (
             /* The bubble hangs from where the pointer let go and covers none
@@ -875,6 +931,7 @@ function CodeMirrorHost({
   onFound,
   touch,
   applied: requests,
+  previewing,
 }: {
   readonly controller: FileEditorController
   readonly state: FileEditorState
@@ -899,8 +956,13 @@ function CodeMirrorHost({
    *  theme is one module-level object shared by every editor. */
   readonly touch: boolean
   readonly applied: { current: { reveal: number; find: number; cue: string | null } }
+  /** The host asked for prose: honoured for a Markdown file that is open. */
+  readonly previewing: boolean
 }) {
   const host = useRef<HTMLDivElement | null>(null)
+  /** The path whose grammar the state was made for: a grammar fetched on
+   *  demand lands only while that is still the file. */
+  const grammarPath = useRef("")
   const view = useRef<EditorView | null>(null)
   /* The buffer version the view last showed: a version it produced itself
      (typing) needs no replacement; one the controller minted (open, discard,
@@ -924,7 +986,7 @@ function CodeMirrorHost({
   cueParts.current ??= cueExtensions(() => latest.current.onCueDismissed?.())
   const cueOwn = cueParts.current
 
-  const makeState = (text: string, tsx: boolean): EditorState => {
+  const makeState = (text: string, grammarNow: Extension): EditorState => {
     const complete = async (context: CompletionContext) => {
       const asked = textOf(context.state)
       const { controller: current } = latest.current
@@ -956,7 +1018,7 @@ function CodeMirrorHost({
       highlightActiveLine(),
       drawSelection(),
       history(),
-      javascript({ typescript: true, jsx: tsx }),
+      grammar.of(grammarNow),
       syntaxHighlighting(highlight),
       autocompletion({ override: [complete], defaultKeymap: false, activateOnTyping: true, icons: false }),
       keymap.of([
@@ -1017,7 +1079,7 @@ function CodeMirrorHost({
   useLayoutEffect(() => {
     const parent = host.current
     if (parent === null) return
-    const editor = new EditorView({ parent, state: makeState("", false) })
+    const editor = new EditorView({ parent, state: makeState("", []) })
     view.current = editor
     measureLens(editor)
     applied.current = -1
@@ -1039,7 +1101,20 @@ function CodeMirrorHost({
     if (applied.current === state.buffer.version) return
     applied.current = state.buffer.version
     if (textOf(editor.state) === state.buffer.text) return
-    editor.setState(makeState(state.buffer.text, /\.tsx$/i.test(state.resource?.path ?? "")))
+    const path = state.resource?.path ?? ""
+    const chosen = grammarFor(path)
+    editor.setState(makeState(state.buffer.text, chosen.now))
+    /* A grammar fetched on demand slots in only while this is still the
+       file — never into a later one, which chose its own. */
+    grammarPath.current = path
+    if (chosen.later !== undefined) {
+      void chosen.later.then(
+        (support) => {
+          if (view.current === editor && grammarPath.current === path) editor.dispatch({ effects: grammar.reconfigure(support) })
+        },
+        () => {},
+      )
+    }
     /* A replaced state is a fresh cue field — null. The standing cue is the
        host's and it has not been dismissed (Discard and Reload saved both
        land here), so forget that it was applied and let the effect below
@@ -1155,11 +1230,15 @@ function CodeMirrorHost({
     return lines === 0 ? null : Math.min(1, Math.max(0, (cue.range.start.line - 1) / lines))
   })()
 
+  const proseShown = previewing && state.phase === "ready" && isMarkdownPath(state.resource?.path ?? "")
+
   return (
     <div className="relative flex min-h-0 flex-1">
+      {proseShown ? <MarkdownPreview text={state.buffer.text} /> : null}
       <div
         ref={host}
         data-file-editor-host=""
+        hidden={proseShown}
         className={cx("min-h-0 flex-1 overflow-hidden [&_.cm-editor]:h-full", state.phase !== "ready" && "opacity-40")}
         onKeyDownCapture={(event) => {
           /* Escape with no picker open leaves the field to the pane's own

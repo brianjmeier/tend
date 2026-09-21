@@ -171,6 +171,8 @@ export const STATION_VIEW_MODULES: Readonly<
     "carriedCardOf",
     "carryCard",
     "FileEditor",
+    "MarkdownPreview",
+    "isMarkdownPath",
     "createFileEditorController",
     "draftKey",
     "memoryDraftStore",

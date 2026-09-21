@@ -4,22 +4,21 @@
  * views of one filesystem and read the one listing.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { Chip, FOCUS_RING, Icon, IconButton, Press, cx, refusalOf } from "tend/kit"
 
 import { decodeListAnswer } from "./desk-answers"
-import type { FilesListAnswer } from "../lib/desk-types"
+import { foldersAbove, repoWordOf, type Standing, type TreeStatus, type useFileIndex } from "./desk-tree-status"
+import { fuzzyRank } from "../lib/fuzzy"
+import type { FileChange, FileChangeKind, FilesListAnswer } from "../lib/desk-types"
 
 type Dispatch = (action: string, input: object) => Promise<object>
 
 /** Length-preserving ASCII fold for the filter. */
 export const fold = (text: string): string => text.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
 
-type Listing =
-  | { readonly kind: "loading" }
-  | { readonly kind: "loaded"; readonly answer: FilesListAnswer }
-  | { readonly kind: "failed"; readonly message: string }
+type Listing = Standing<FilesListAnswer>
 
 /**
  * The Worker's folders, listed once each and kept — read by the tree in the
@@ -101,6 +100,31 @@ export function useListings(
 
 /** A row of the tree: 28px, 44 under a finger — the stylesheet's rule. */
 const ROW = "h-7 touch:h-auto touch:min-h-11 touch:py-2"
+/** How many files the tree's filter lists. */
+const FILTER_ROWS = 50
+
+/** A change's mark on its row: git's own letter, in the tone it means. */
+export const CHANGE_MARK: Readonly<Record<FileChangeKind, { readonly letter: string; readonly tone: string; readonly word: string }>> = {
+  modified: { letter: "M", tone: "text-amber", word: "modified" },
+  renamed: { letter: "R", tone: "text-amber", word: "renamed" },
+  added: { letter: "A", tone: "text-green", word: "added" },
+  untracked: { letter: "U", tone: "text-green", word: "untracked" },
+  deleted: { letter: "D", tone: "text-red", word: "deleted" },
+  conflict: { letter: "C", tone: "text-red", word: "in conflict" },
+}
+
+/** The short form of a revision, as the eyebrow prints a detached head. */
+const shortRevision = (revision: string): string => revision.slice(0, 7)
+
+function ChangeMark({ change }: { readonly change: FileChange | undefined }) {
+  if (change === undefined) return null
+  const mark = CHANGE_MARK[change.kind]
+  return (
+    <span aria-hidden="true" data-desk-change={change.kind} className={cx("ml-auto flex-none pr-1 font-mono text-fact", mark.tone)} title={`${mark.word}${change.staged ? " · staged" : ""}${change.from === undefined ? "" : ` · was ${change.from}`}`}>
+      {mark.letter}
+    </span>
+  )
+}
 
 export function FileTree({
   root,
@@ -109,6 +133,9 @@ export function FileTree({
   onOpen,
   listings,
   moved,
+  status,
+  index,
+  onAsk,
   touch,
 }: {
   /** The Worker's own root name, or null while it has no workspace here. */
@@ -122,6 +149,13 @@ export function FileTree({
   /** Changes when an agent says it moved the tree (DK-12): the same folders
    *  are listed again, the open ones included. Undefined until one does. */
   readonly moved?: string
+  /** What git says about the tree — null until it has answered. */
+  readonly status: TreeStatus | null
+  /** Every path under the root, for the filter to search the whole tree
+   *  rather than the folders that happen to be open. */
+  readonly index: ReturnType<typeof useFileIndex>
+  /** Ask git again now, with the folders: the refresh press's. */
+  readonly onAsk: () => void
   /** A finger presses these rows: a phone's or an iPad's (DK-06). */
   readonly touch: boolean
 }) {
@@ -169,11 +203,8 @@ export function FileTree({
   useEffect(() => {
     if (current === null || followed.current === current) return
     followed.current = current
-    const parts = current.split("/")
-    parts.pop()
-    if (parts.length === 0) return
-    const ancestors: string[] = []
-    for (const part of parts) ancestors.push(ancestors.length === 0 ? part : `${ancestors[ancestors.length - 1]!}/${part}`)
+    const ancestors = foldersAbove(current)
+    if (ancestors.length === 0) return
     setExpanded((held) => (ancestors.every((path) => held.has(path)) ? held : new Set([...held, ...ancestors])))
     for (const path of ancestors) if (!listingsRef.current.has(path)) list(path)
   }, [current, list])
@@ -229,6 +260,7 @@ export function FileTree({
                 <button type="button" aria-expanded={open} className={rowClass} style={indent} title={child} onClick={() => toggle(child)}>
                   <Icon name={open ? "chevron_d" : "chevron_r"} size={12} className="text-faint" />
                   <span className="truncate">{entry.name}</span>
+                  {status?.folders.has(child) === true ? <span aria-hidden="true" data-desk-changed-under="" className="ml-auto mr-2 h-[5px] w-[5px] flex-none rounded-full bg-amber" /> : null}
                 </button>
                 {open ? renderListing(child, depth + 1) : null}
               </div>
@@ -248,6 +280,7 @@ export function FileTree({
               >
                 <Icon name="file" size={12} className="text-faint" />
                 <span className="truncate">{entry.name}</span>
+                <ChangeMark change={status?.byPath.get(child)} />
               </button>
             )
           }
@@ -267,30 +300,44 @@ export function FileTree({
     )
   }
 
-  const needle = fold(filter.trim())
-  /** The filter's answer over the folders listed so far: the files whose
-   *  path carries the needle, and how many folders were searched. */
-  const searched = (): { readonly matches: readonly string[]; readonly folders: number } => {
+  const git = status !== null && status.answer.kind === "git" ? status.answer : null
+  const repoWord = repoWordOf(rootLabel)
+
+  const needle = filter.trim()
+  /* The whole tree once the index has answered; until then, the folders
+     that happen to be listed — and the note says which. */
+  const indexed = index.index?.kind === "loaded" ? index.index.answer : null
+  const { matches, listed } = useMemo(() => {
+    if (needle === "") return { matches: null, listed: 0 }
+    if (indexed !== null) return { matches: fuzzyRank(needle, indexed.paths, (path) => path, FILTER_ROWS).map((hit) => hit.path), listed: 0 }
     const loaded = [...folders.entries()].filter((entry): entry is [string, Extract<Listing, { kind: "loaded" }>] => entry[1].kind === "loaded")
-    const matches = loaded
+    const folded = fold(needle)
+    const found = loaded
       .flatMap(([path, listing]) => listing.answer.entries.filter((entry) => entry.kind === "file").map((entry) => (path === "" ? entry.name : `${path}/${entry.name}`)))
-      .filter((full) => fold(full).includes(needle))
+      .filter((full) => fold(full).includes(folded))
       .sort()
-    return { matches, folders: loaded.length }
+    return { matches: found, listed: loaded.length }
+  }, [needle, indexed, folders])
+  const filterNote = (): string => {
+    if (matches === null) return ""
+    if (indexed === null) return `${matches.length} of the files in ${listed} listed ${listed === 1 ? "folder" : "folders"} match — indexing the whole tree…`
+    const partly = indexed.truncated ? " (partly indexed)" : ""
+    if (matches.length === FILTER_ROWS) return `The ${FILTER_ROWS} best matches across the tree${partly}`
+    return `${matches.length} ${matches.length === 1 ? "file matches" : "files match"} across the tree${partly}`
   }
   const treeBody = (): ReactNode => {
     if (root === null) return null
-    if (needle === "") return renderListing("", 0)
-    const found = searched()
+    if (matches === null) return renderListing("", 0)
     return (
       <>
         <div className={cx(noteClass, "px-2 text-muted")} data-desk-filter-note="">
-          {found.matches.length} of the files in {found.folders} listed {found.folders === 1 ? "folder" : "folders"} match — expand folders to search deeper.
+          {filterNote()}
         </div>
-        {found.matches.map((full) => (
+        {matches.map((full) => (
           <button key={full} type="button" aria-current={current === full ? "true" : undefined} className={cx(rowClass, "px-2", current === full && "bg-selected")} title={full} onClick={() => onOpen(full)}>
             <Icon name="file" size={12} className="text-faint" />
             <span className="truncate">{full}</span>
+            <ChangeMark change={status?.byPath.get(full)} />
           </button>
         ))}
       </>
@@ -300,12 +347,41 @@ export function FileTree({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-desk-tree="">
       <div className="flex h-6 flex-none items-center gap-2 px-2 touch:h-11">
-        {/* The reference's tree head: the Worker's root as an eyebrow. */}
-        <span className="min-w-0 truncate text-eyebrow uppercase text-muted" data-desk-root="">
-          {rootLabel}
-        </span>
+        {/* The reference's tree head: the Worker's root as an eyebrow —
+            and, once git has answered, the branch it is on NOW rather than
+            the one it was cloned on, with how much of it has changed. */}
+        {git === null ? (
+          <span className="min-w-0 truncate text-eyebrow uppercase text-muted" data-desk-root="">
+            {rootLabel}
+          </span>
+        ) : (
+          <>
+            <span className="min-w-0 flex-none truncate text-eyebrow uppercase text-muted" data-desk-root="">
+              {repoWord}
+            </span>
+            <span className="min-w-0 truncate font-mono text-fact text-ink" data-desk-branch={git.branch ?? "detached"} title={git.branch === null ? `Detached at ${git.head}` : `On ${git.branch} at ${shortRevision(git.head)}`}>
+              {git.branch ?? `detached · ${shortRevision(git.head)}`}
+            </span>
+            {git.changes.length === 0 ? null : (
+              <span className="flex-none text-fact text-amber" data-desk-changed={git.changes.length} title={`${git.changes.length}${git.truncated ? "+" : ""} changed since the last commit`}>
+                {git.changes.length}
+                {git.truncated ? "+" : ""}
+              </span>
+            )}
+          </>
+        )}
         <span className="flex-1" />
-        <IconButton name="refresh" label="List the folders again" size={13} box={touch ? 44 : 22} disabled={root === null} onClick={() => refresh([...expanded])} />
+        <IconButton
+          name="refresh"
+          label="List the folders again"
+          size={13}
+          box={touch ? 44 : 22}
+          disabled={root === null}
+          onClick={() => {
+            refresh([...expanded])
+            onAsk()
+          }}
+        />
       </div>
       {root === null ? null : (
         <div className="flex flex-none items-center gap-[6px] px-2 pb-1">

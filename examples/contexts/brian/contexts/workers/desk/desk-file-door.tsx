@@ -2,40 +2,147 @@
  * ⌘P: the file door, which browses as well as finds (DK-02).
  */
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
-import { Palette, type FileEditorResource, type PaletteRowProps } from "tend/kit"
+import { Palette, refusalOf, type FileEditorResource } from "tend/kit"
 
-import { fold, type useListings } from "./desk-file-tree"
-import type { FilesListEntry } from "../lib/desk-types"
+import { CHANGE_MARK, type useListings } from "./desk-file-tree"
+import { folderOf, labelOnBranch, type Standing, type TreeStatus, type useFileIndex } from "./desk-tree-status"
+import { fuzzyRank } from "../lib/fuzzy"
+import { baseName, type DeskLsp, type DeskRange, type FileChange, type FileSymbol, type FilesGrepAnswer, type FilesGrepHit, type FilesListEntry, type FilesSymbolsAnswer } from "../lib/desk-types"
 
 /** What the door's peek shows of a file: enough to recognise it, never a
  *  reading surface — the file region is that. */
 const PEEK_LINES = 40
 
+
 /**
- * The desk's way into a file (DK-02). It is a path field over the Worker's
- * own machine, and it does two things at once because a person arriving
- * knows one of two things — the name of a file, or where they want to look:
+ * The desk's way into a file (DK-02). It is one field over the Worker's
+ * own machine, and it does two things because a person arriving knows one
+ * of two things — a few letters of a file's name, or where they want to
+ * look:
  *
- * - **Finding.** What is typed filters the folder in view by name.
- * - **Browsing.** A path ending in `/` lists that folder. `→` on a folder
- *   walks into it, `←` walks back up, and the crumb over the list says
- *   where you are. A folder is listed once and kept, so walking back is
- *   instant and asks the daemon nothing.
+ * - **Finding.** What is typed is matched against every path under the
+ *   root (`filesIndex`), a few letters at a time the way fzf reads them —
+ *   `wdtest` finds `lib/worker-desk.test.tsx` from anywhere. The best
+ *   readings stand first; the file's folder is printed beside its name.
+ * - **Browsing.** An empty field lists the root — with what git says has
+ *   changed above it — and a path ending in `/` lists that folder. `→` on
+ *   a folder walks into it, `←` walks back up, and the crumb over the list
+ *   says where you are. A folder is listed once and kept, so walking back
+ *   is instant and asks the daemon nothing.
+ * - **Symbols and content.** Under the files, what the language server
+ *   knows by that name (`filesSymbols`, where completion is on) and the
+ *   lines holding those words (`filesGrep`), each its own section and each
+ *   asked a beat after the typing stops. `#name` asks for symbols alone,
+ *   `>words` for lines alone. Choosing one opens the file at that line.
  *
  * Beside the list, a **peek**: the highlighted file's first lines, read
  * through the same `filesRead` the editor uses, so choosing is a look
  * rather than a guess. The peek is what the highlighted row is; moving the
  * highlight cancels a read that has not landed.
  */
+type DoorRow = {
+  readonly kind: FilesListEntry["kind"]
+  readonly name: string
+  readonly path: string
+  /** The folder, printed beside a found file's name — or a hit's words. */
+  readonly sub?: string
+  readonly change?: FileChange
+  readonly icon?: "type" | "search"
+  /** Where in the file the row points: a symbol's name, a hit's words. */
+  readonly range?: DeskRange
+}
+
+/** One search's standing: asked for a query, answered for it, or refused. */
+type Asked<A> = { readonly query: string } & Standing<A>
+
+/** A section's words when it has no rows to show, or fewer than asked. */
+type Note = { readonly label: string; readonly sub?: string; readonly onSelect?: () => void }
+type DoorSection = { readonly label: string; readonly rows: readonly DoorRow[]; readonly note?: Note }
+
+/** One section over something asked of the daemon: a word while it is on
+ *  its way, its refusal with a retry when it has one, the rows once it has
+ *  answered — and a note when the rows are none or cut short. */
+const sectionOf = <A,>(
+  label: string,
+  standing: Standing<A> | null,
+  read: {
+    readonly waiting: string
+    readonly rows: (answer: A) => DoorRow[]
+    readonly noteOf: (answer: A, rows: readonly DoorRow[]) => Note | undefined
+    readonly retry?: () => void
+  },
+): DoorSection => {
+  if (standing === null || standing.kind === "loading") return { label, rows: [], note: { label: read.waiting } }
+  if (standing.kind === "failed") return { label, rows: [], note: read.retry === undefined ? { label: standing.message } : { label: standing.message, sub: "↵ to ask again", onSelect: read.retry } }
+  const rows = read.rows(standing.answer)
+  const note = read.noteOf(standing.answer, rows)
+  return note === undefined ? { label, rows } : { label, rows, note }
+}
+
+/** How many found files, changed ones, symbols and lines the door lists. */
+const FOUND_ROWS = 12
+const CHANGED_ROWS = 8
+const SYMBOL_ROWS = 8
+const CONTENT_ROWS = 12
+/** The beat after typing stops before the daemon is asked to search. */
+const SEARCH_DEBOUNCE_MS = 150
+/** Fewer letters than this ask nothing of grep or the server. */
+const SYMBOL_MIN = 2
+const CONTENT_MIN = 3
+
+/**
+ * One search, asked a beat after the query settles and kept only for the
+ * query it answered: a slower answer for an older query lands nowhere.
+ */
+function useSearch<A>(query: string, ask: (query: string) => Promise<A>): Asked<A> | null {
+  const [standing, setStanding] = useState<Asked<A> | null>(null)
+  const latest = useRef(query)
+  latest.current = query
+  useEffect(() => {
+    if (query === "") {
+      setStanding(null)
+      return
+    }
+    const timer = setTimeout(() => {
+      setStanding({ kind: "loading", query })
+      void ask(query).then(
+        (answer) => {
+          if (latest.current === query) setStanding({ kind: "loaded", query, answer })
+        },
+        (failure: unknown) => {
+          if (latest.current === query) setStanding({ kind: "failed", query, message: refusalOf(failure) })
+        },
+      )
+    }, SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [query, ask])
+  return standing !== null && standing.query === query ? standing : null
+}
+
+/** What the field means: `#` asks for symbols alone, `>` for lines alone;
+ *  otherwise nothing typed or a path ending in `/` browses, and anything
+ *  else finds files — with symbols and lines under them. */
+type DoorMode = "symbols" | "content" | "browse" | "find"
+const modeOf = (query: string): DoorMode => {
+  if (query.startsWith("#")) return "symbols"
+  if (query.startsWith(">")) return "content"
+  if (query === "" || query.endsWith("/")) return "browse"
+  return "find"
+}
+
 export function FileDoor({
   machine,
   root,
   rootLabel,
   listings,
+  index,
+  status,
+  lsp,
   peekAt,
-  shown,
+  grep,
+  symbols,
   phone,
   onOpen,
   onClose,
@@ -46,58 +153,152 @@ export function FileDoor({
   /** The desk's one listing of this tree — the same the file region's tree
      reads, so the two never disagree and no folder is asked for twice. */
   readonly listings: ReturnType<typeof useListings>
+  /** Every path under the root, for finding; null until asked for. */
+  readonly index: ReturnType<typeof useFileIndex>
+  /** What git says about the tree, for the Changed section. */
+  readonly status: TreeStatus | null
+  /** Whether a language server serves this root: symbols are asked only
+   *  where it does, and the section says why otherwise. */
+  readonly lsp: DeskLsp
   /** The editor's own read, for the peek: one loader, one cancellation
-     story, and the signal a moved highlight aborts with. */
+   *  story, and the signal a moved highlight aborts with. */
   readonly peekAt: (resource: FileEditorResource, signal: AbortSignal) => Promise<{ readonly text: string }>
-  /** What the editor already shows, if anything: peeking that file would
-     read what is already on screen (and would show the saved text under an
-     unsaved draft), so the door does not. */
-  readonly shown: FileEditorResource | null
+  readonly grep: (query: string) => Promise<FilesGrepAnswer>
+  readonly symbols: (query: string) => Promise<FilesSymbolsAnswer>
   readonly phone: boolean
-  readonly onOpen: (path: string) => void
+  readonly onOpen: (path: string, range?: DeskRange) => void
   readonly onClose: () => void
 }) {
-  /* Where the door is looking, and what was typed into it. The folder is
-     the part up to the last `/`; the rest filters what it holds. */
   const [query, setQuery] = useState("")
   const [at, setAt] = useState(0)
   const [peek, setPeek] = useState<{ readonly path: string; readonly text: string } | null>(null)
   const { listings: folders, list, reach } = listings
 
-  const cut = query.lastIndexOf("/")
-  const folder = cut === -1 ? "" : query.slice(0, cut)
-  const needle = fold(cut === -1 ? query : query.slice(cut + 1))
+  const mode = modeOf(query)
+  const words = mode === "symbols" || mode === "content" ? query.slice(1).trim() : query.trim()
+  const browsing = mode === "browse"
+  const folder = browsing ? query.slice(0, -1) : ""
+
+  const symbolsOn = lsp.kind === "on"
+  const symbolQuery = symbolsOn && (mode === "symbols" || mode === "find") && words.length >= SYMBOL_MIN ? words : ""
+  const contentQuery = (mode === "content" && words.length >= SYMBOL_MIN) || (mode === "find" && words.length >= CONTENT_MIN) ? words : ""
+  const foundSymbols = useSearch(symbolQuery, symbols)
+  const foundContent = useSearch(contentQuery, grep)
 
   /* Each folder is asked for once, the first time anything looks at it —
      the tree's folds and this door's walk share both the asking and the
      answer. */
   useEffect(() => {
-    reach(folder)
-  }, [folder, reach])
+    if (browsing) reach(folder)
+  }, [browsing, folder, reach])
 
-  const listing = folders.get(folder)
-  const rows =
-    listing?.kind === "loaded"
-      ? listing.answer.entries.filter((entry) => needle === "" || fold(entry.name).includes(needle))
-      : []
+  const listing = browsing ? folders.get(folder) : undefined
+  const pathOf = (name: string) => (folder === "" ? name : `${folder}/${name}`)
+  const changeOf = (path: string) => status?.byPath.get(path)
+  const fileRow = (path: string): DoorRow => ({ kind: "file", name: baseName(path), path, sub: folderOf(path), change: changeOf(path) })
+  const symbolRow = (symbol: FileSymbol): DoorRow => ({
+    kind: "file",
+    name: symbol.name,
+    path: symbol.path,
+    icon: "type",
+    sub: `${symbol.kind === "other" ? "symbol" : symbol.kind}${symbol.container === undefined ? "" : ` in ${symbol.container}`} · ${symbol.path}:${symbol.line}`,
+    range: { start: { line: symbol.line, column: symbol.column }, end: { line: symbol.line, column: symbol.column + symbol.name.length } },
+  })
+  const hitRow = (hit: FilesGrepHit): DoorRow => ({
+    kind: "file",
+    name: `${baseName(hit.path)}:${hit.line}`,
+    path: hit.path,
+    icon: "search",
+    sub: hit.text.trim(),
+    range: { start: { line: hit.line, column: hit.column }, end: { line: hit.line, column: hit.column + words.length } },
+  })
+
+  /* The files whose letters read best, ranked once per word and index —
+     not once per hover. */
+  const found = useMemo(() => (mode === "find" && index.index?.kind === "loaded" ? fuzzyRank(words, index.index.answer.paths, (path) => path, FOUND_ROWS).map((hit) => hit.path) : []), [mode, words, index.index])
+
+  /* What the door lists, in sections: what git changed (at the root, with
+     nothing typed), then the folder in view — or, finding, the files whose
+     letters read best, the symbols by that name, the lines with those
+     words. A section with no rows is not drawn; a note under a section
+     says what it could not show. */
+  const sections: DoorSection[] = []
+  if (browsing) {
+    if (folder === "" && status !== null && status.answer.kind === "git") {
+      const changed = status.answer.changes.filter((change) => change.kind !== "deleted").slice(0, CHANGED_ROWS)
+      if (changed.length > 0) sections.push({ label: "Changed", rows: changed.map((change) => fileRow(change.path)) })
+    }
+    const here = labelOnBranch(rootLabel, status)
+    sections.push(
+      sectionOf(folder === "" ? here : `${here} · ${folder}`, listing ?? null, {
+        waiting: "Listing…",
+        retry: () => list(folder),
+        rows: (answer) => answer.entries.map((entry): DoorRow => ({ kind: entry.kind, name: entry.name, path: pathOf(entry.name), change: changeOf(pathOf(entry.name)) })),
+        noteOf: (answer, rows) => {
+          if (rows.length === 0) return { label: "Empty folder" }
+          if (answer.truncated) return { label: `Showing the first ${answer.limit} entries; the folder holds more.` }
+          return undefined
+        },
+      }),
+    )
+  }
+  if (mode === "find") {
+    sections.push(
+      sectionOf("Files", index.index, {
+        waiting: "Indexing…",
+        retry: index.ask,
+        rows: () => found.map(fileRow),
+        noteOf: (answer, rows) => {
+          if (rows.length === 0) return { label: `No file is named like “${words}”` }
+          if (answer.truncated) return { label: "The tree holds more files than the index carries; some are not searched." }
+          return undefined
+        },
+      }),
+    )
+  }
+  if (mode === "symbols" || (mode === "find" && words.length >= SYMBOL_MIN)) {
+    if (!symbolsOn) sections.push({ label: "Symbols", rows: [], note: { label: `Symbols are off: ${lsp.reason}` } })
+    else
+      sections.push(
+        sectionOf("Symbols", foundSymbols, {
+          waiting: "Asking the language server…",
+          rows: (answer) => answer.symbols.slice(0, SYMBOL_ROWS).map(symbolRow),
+          noteOf: (_answer, rows) => (rows.length === 0 ? { label: `The language server knows nothing named like “${words}”` } : undefined),
+        }),
+      )
+  }
+  if (mode === "content" || (mode === "find" && words.length >= CONTENT_MIN)) {
+    if (mode === "content" && words.length < SYMBOL_MIN) sections.push({ label: "Content", rows: [], note: { label: "Type the words to look for" } })
+    else
+      sections.push(
+        sectionOf("Content", foundContent, {
+          waiting: "Searching…",
+          rows: (answer) => answer.hits.slice(0, CONTENT_ROWS).map(hitRow),
+          noteOf: (answer, rows) => {
+            if (rows.length === 0) return { label: `No line holds “${words}”` }
+            if (answer.truncated || answer.hits.length > CONTENT_ROWS) return { label: `The first ${rows.length} of ${answer.truncated ? "more than " : ""}${answer.hits.length} lines` }
+            return undefined
+          },
+        }),
+      )
+  }
+  const rows = sections.flatMap((section) => section.rows)
   const here = Math.min(at, Math.max(0, rows.length - 1))
   const highlighted = rows[here]
-  const pathOf = (name: string) => (folder === "" ? name : `${folder}/${name}`)
 
   /* The peek: the highlighted file, read through the editor's own loader
      and cancelled the moment the highlight moves on — a read that lands
      late for a row nobody is on any more says nothing, and a held ↓ does
      not leave a hundred reads running behind it. */
-  const name = highlighted?.kind === "file" ? highlighted.name : null
+  const peekPath = highlighted?.kind === "file" ? highlighted.path : null
   useEffect(() => {
-    if (name === null) {
+    if (peekPath === null) {
       setPeek(null)
       return
     }
-    const path = folder === "" ? name : `${folder}/${name}`
     const stop = new AbortController()
-    void peekAt({ machine, root, path }, stop.signal).then(
-      (answer) => setPeek({ path, text: answer.text.split("\n").slice(0, PEEK_LINES).join("\n") }),
+    void peekAt({ machine, root, path: peekPath }, stop.signal).then(
+      (answer) => setPeek({ path: peekPath, text: answer.text.split("\n").slice(0, PEEK_LINES).join("\n") }),
       () => {
         /* Cancelled, refused, or gone: the peek says nothing rather than
            guessing, and the row itself already names the file. */
@@ -105,66 +306,74 @@ export function FileDoor({
       },
     )
     return () => stop.abort()
-  }, [name, folder, machine, root, peekAt])
+  }, [peekPath, machine, root, peekAt])
 
-  const walkInto = (name: string) => {
-    setQuery(`${pathOf(name)}/`)
+  const walkInto = (path: string) => {
+    setQuery(`${path}/`)
     setAt(0)
   }
   const walkUp = () => {
-    const above = folder.lastIndexOf("/")
-    setQuery(above === -1 ? "" : `${folder.slice(0, above)}/`)
+    const above = folderOf(folder)
+    setQuery(above === undefined ? "" : `${above}/`)
     setAt(0)
   }
 
-  /** An entry's row in the door: what it does and how it is drawn, decided
-   *  together so a press and a keypress take the one answer (review, #109).
-   *  A link is listed and not followed, exactly as the tree lists it: it
-   *  carries no action and is drawn refused, so Enter refuses it too rather
-   *  than opening what the list says it will not. */
-  const doorRowOf = (entry: FilesListEntry): Pick<PaletteRowProps, "kbd" | "sub" | "disabled" | "onSelect"> => {
-    if (entry.kind === "directory") return { kbd: "→", onSelect: () => walkInto(entry.name) }
-    if (entry.kind === "file") return { onSelect: () => onOpen(pathOf(entry.name)) }
-    return { sub: entry.kind, disabled: true }
+  /** What a row DOES — the one answer a press and a keypress both take
+   *  (review, #109). A link is listed and not followed, so it carries no
+   *  action and is drawn refused; Enter has to refuse it for the same
+   *  reason, rather than opening what the list says it will not. */
+  const runFor = (row: DoorRow): (() => void) | undefined => {
+    if (row.kind === "directory") return () => walkInto(row.path)
+    if (row.kind === "file") return () => onOpen(row.path, row.range)
+    return undefined
   }
 
-  /** The highlighted row's action, whatever the palette is showing. A
-   *  refused folder draws one enabled row — *↵ to ask again* — which is an
-   *  action like any other; Enter used to look for it among the entries,
-   *  find none, and do nothing at all. */
-  const askAgain = () => list(folder)
-  const activate = (): void => {
-    if (listing?.kind === "failed") askAgain()
-    else if (highlighted !== undefined) doorRowOf(highlighted).onSelect?.()
-  }
+  /** And the highlighted row's, whatever the palette is showing. A refused
+   *  folder draws one enabled row — *↵ to ask again* — which is an action
+   *  like any other; Enter used to look for it among the entries, find none,
+   *  and do nothing at all. */
+  const activate: (() => void) | undefined = highlighted !== undefined ? runFor(highlighted) : sections.find((section) => section.note?.onSelect !== undefined)?.note?.onSelect
 
-  /** The palette's rows for the folder in view: its refusal, its listing
-   *  under way, its emptiness, or its entries with the cut-short note. */
-  const doorRows = (): readonly PaletteRowProps[] => {
-    if (listing?.kind === "failed") return [{ icon: "file", label: listing.message, sub: "↵ to ask again", onSelect: askAgain }]
-    if (listing === undefined || listing.kind === "loading") return [{ icon: "file", label: "Listing…", disabled: true }]
-    if (rows.length === 0) return [{ icon: "file", label: needle === "" ? "Empty folder" : `Nothing here matches “${needle}”`, disabled: true }]
-    const cutShort: readonly PaletteRowProps[] = listing.answer.truncated
-      ? [{ icon: "file", label: `Showing the first ${listing.answer.limit} entries; the folder holds more.`, disabled: true }]
-      : []
-    return [
-      ...rows.map((entry, index): PaletteRowProps => ({
-        id: `door-${entry.name}`,
-        icon: entry.kind === "directory" ? "chevron_r" : "file",
-        label: entry.name,
-        ...doorRowOf(entry),
-        selected: index === here,
-        onHover: () => setAt(index),
-      })),
-      ...cutShort,
-    ]
-  }
+  let offset = 0
+  const palette = sections.map((section) => {
+    const start = offset
+    offset += section.rows.length
+    const note = section.note
+    return {
+      label: section.label,
+      rows: [
+        ...section.rows.map((row, step) => {
+          const position = start + step
+          /* A link is listed and not followed, exactly as the tree lists
+             it: the door and the tree say the same thing about the same
+             folder. */
+          const refused = row.kind !== "file" && row.kind !== "directory"
+          const sub = refused ? row.kind : [row.change === undefined ? undefined : CHANGE_MARK[row.change.kind].word, row.sub].filter((word) => word !== undefined).join(" · ")
+          return {
+            id: `door-${section.label}-${row.path}-${row.range?.start.line ?? ""}`,
+            icon: row.icon ?? (row.kind === "directory" ? ("chevron_r" as const) : ("file" as const)),
+            label: row.name,
+            ...(row.kind === "directory" ? { kbd: "→" } : {}),
+            ...(refused ? { disabled: true } : {}),
+            ...(sub === "" ? {} : { sub }),
+            selected: position === here,
+            onHover: () => setAt(position),
+            onSelect: runFor(row),
+          }
+        }),
+        /* The note is one more row under the section — or the only row
+           there is. */
+        ...(note === undefined ? [] : [{ icon: "file" as const, label: note.label, ...(note.sub === undefined ? {} : { sub: note.sub }), ...(note.onSelect === undefined ? { disabled: true } : { onSelect: note.onSelect }) }]),
+      ],
+    }
+  })
 
   return (
     <div className="absolute inset-0 z-[5] flex items-start justify-center bg-paper-deep/60 pt-[10vh]" data-desk-file-door="" onClick={onClose}>
       <div className="flex gap-3 phone:flex-col" onClick={(event) => event.stopPropagation()}>
         <Palette
           query={query}
+          placeholder="Find a file, # a symbol, > words…"
           onQuery={(next) => {
             setQuery(next)
             setAt(0)
@@ -183,28 +392,22 @@ export function FileDoor({
               setAt((held) => Math.max(held - 1, 0))
             } else if (event.key === "ArrowRight" && highlighted?.kind === "directory") {
               event.preventDefault()
-              walkInto(highlighted.name)
-            } else if (event.key === "ArrowLeft" && folder !== "") {
+              walkInto(highlighted.path)
+            } else if (event.key === "ArrowLeft" && browsing && folder !== "") {
               event.preventDefault()
               walkUp()
             } else if (event.key === "Enter") {
               event.preventDefault()
-              activate()
+              activate?.()
             } else if (event.key === "Escape") {
               event.preventDefault()
               onClose()
             }
           }}
-          sections={[
-            {
-              /* Where you are, always: the root's word, then the folder. */
-              label: folder === "" ? rootLabel : `${rootLabel} · ${folder}`,
-              rows: doorRows(),
-            },
-          ]}
+          sections={palette}
           foot={
             <span data-desk-door-foot="">
-              A path ending in <span className="font-mono">/</span> lists that folder · → walks in · ← walks up · ↵ opens
+              letters find a file · <span className="font-mono">#</span> symbols · <span className="font-mono">&gt;</span> words · <span className="font-mono">path/</span> lists · → in · ← up · ↵ opens
             </span>
           }
         />
@@ -220,4 +423,3 @@ export function FileDoor({
     </div>
   )
 }
-

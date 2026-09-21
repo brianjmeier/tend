@@ -6,6 +6,12 @@ import { revisionOf, type Position } from './file-reference'
 export type Draft = { reference: FileReference; version: number; text: string }
 export type CompletionItem = { label: string; text: string; start: Position; end: Position }
 export type CompletionReply = { reference: FileReference; version: number; draftRevision: string; items: CompletionItem[] }
+export type SymbolKindWord = 'function' | 'method' | 'class' | 'interface' | 'type' | 'enum' | 'variable' | 'constant' | 'property' | 'other'
+export type SymbolItem = { name: string; kind: SymbolKindWord; path: string; line: number; column: number; container?: string }
+export type SymbolReply = { symbols: SymbolItem[]; truncated: boolean }
+export const SYMBOL_LIMIT = 32
+// LSP SymbolKind numbers, in the words the desk prints.
+const SYMBOL_WORDS: Record<number, SymbolKindWord> = { 5: 'class', 6: 'method', 7: 'property', 8: 'property', 9: 'method', 10: 'enum', 11: 'interface', 12: 'function', 13: 'variable', 14: 'constant', 22: 'constant', 23: 'class', 26: 'type' }
 export type TypeScriptConfiguration = {
   roots: Readonly<Record<string, string>>
   root: string
@@ -175,6 +181,16 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
     if (!owned) throw new Error('TypeScript owner retired')
     return { ...owned, lifetime }
   }
+  // The document as the server holds it: opened the first time, changed
+  // when the version moved, left alone when it did not. Answers the URI.
+  const openDocument = (owned: any, path: string, version: number, text: string): string => {
+    const uri = pathToFileURL(join(root, path)).href
+    const active = owned.documents.get(path)
+    if (!active) owned.send({ jsonrpc: '2.0', method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: path.endsWith('.tsx') ? 'typescriptreact' : 'typescript', version, text } } })
+    else if (active.version !== version) owned.send({ jsonrpc: '2.0', method: 'textDocument/didChange', params: { textDocument: { uri, version }, contentChanges: [{ text }] } })
+    owned.documents.set(path, { version, text })
+    return uri
+  }
   let serial = Promise.resolve()
   let queued = 0
   const latest = new Map<string, { version: number; text: string }>()
@@ -196,11 +212,7 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
       if (retired) throw new Error('TypeScript owner retired')
       current ??= start()
       const owned = current; await owned.ready
-      const uri = pathToFileURL(join(root, key)).href
-      const active = owned.documents.get(key)
-      if (!active) owned.send({ jsonrpc: '2.0', method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: key.endsWith('.tsx') ? 'typescriptreact' : 'typescript', version: draft.version, text: draft.text } } })
-      else if (active.version !== draft.version) owned.send({ jsonrpc: '2.0', method: 'textDocument/didChange', params: { textDocument: { uri, version: draft.version }, contentChanges: [{ text: draft.text }] } })
-      owned.documents.set(key, { version: draft.version, text: draft.text })
+      const uri = openDocument(owned, key, draft.version, draft.text)
       const result = await owned.request('textDocument/completion', { textDocument: { uri }, position: { line: position.line - 1, character: position.column } })
       if (latest.get(key)?.version !== draft.version || latest.get(key)?.text !== draft.text) throw new Error('Completion is stale')
       const entries = Array.isArray(result) ? result : result?.items
@@ -223,8 +235,47 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
     const result = serial.then(run).finally(() => { queued-- }); serial = result.then(() => {}, () => {})
     return result
   }
+  // Every symbol the server knows by `query` across the project, in the
+  // same serial lane as completion so neither runs against a server the
+  // other is starting. The server knows no project until a file is open
+  // in it: with none, `anchor` is read from disk and opened first, at
+  // version 0 so any later completion draft (version ≥ 1) is sent as a
+  // change over it rather than believed already there.
+  const symbols = async (query: string, anchor?: FileReference): Promise<SymbolReply> => {
+    if (typeof query !== 'string' || query.length === 0 || query.length > 200) throw new Error('Invalid symbol query')
+    if (retired && current && !current.closed()) throw new Error('TypeScript owner retired')
+    const run = async (): Promise<SymbolReply> => {
+      if (current?.closed()) { await current.lifetime; current = undefined; retired = false }
+      if (retired) throw new Error('TypeScript owner retired')
+      current ??= start()
+      const owned = current; await owned.ready
+      if (owned.documents.size === 0 && anchor !== undefined && anchor.root === config.root && /\.tsx?$/.test(anchor.path)) {
+        const roots = openRoots(config.roots)
+        let text: string
+        try { text = roots.read(anchor).toString('utf8') } finally { roots.close() }
+        openDocument(owned, anchor.path, 0, text)
+      }
+      const result = await owned.request('workspace/symbol', { query })
+      const prefix = pathToFileURL(root).href.replace(/\/$/, '') + '/'
+      const items: SymbolItem[] = []
+      let truncated = false
+      if (Array.isArray(result)) for (const entry of result) {
+        const uri: unknown = entry?.location?.uri
+        const start = entry?.location?.range?.start
+        if (typeof entry?.name !== 'string' || typeof uri !== 'string' || !uri.startsWith(prefix) || !Number.isSafeInteger(start?.line) || !Number.isSafeInteger(start?.character)) continue
+        const path = decodeURIComponent(uri.slice(prefix.length))
+        if (path.split('/').includes('node_modules')) continue
+        if (items.length >= SYMBOL_LIMIT) { truncated = true; break }
+        items.push({ name: entry.name, kind: SYMBOL_WORDS[entry.kind as number] ?? 'other', path, line: start.line + 1, column: start.character, ...(typeof entry.containerName === 'string' && entry.containerName.length > 0 ? { container: entry.containerName } : {}) })
+      }
+      return { symbols: items, truncated }
+    }
+    const result = serial.then(run); serial = result.then(() => {}, () => {})
+    return result
+  }
   return {
     complete,
+    symbols,
     acceptDraft(previousVersion: number, draft: Draft) {
       draftBytes(draft.text)
       const previous = latest.get(draft.reference.path)

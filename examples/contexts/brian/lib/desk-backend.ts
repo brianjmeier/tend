@@ -25,6 +25,9 @@
 import type { ActionProps, StationProps, Tend } from "tend"
 
 import { opt } from "./decode"
+import { parseGitStatus } from "./git-status"
+import { caselessQuery, parseGitGrep, parseGrep } from "./grep-output"
+import { createManagedCommandRunner, type ManagedCommandRunner } from "./managed-command"
 import { openRoots, DRAFT_LIMIT, isVerifiedPlatform, UNVERIFIED_PLATFORM } from "./file-authoring/rooted-read"
 import { readReference, selectExcerpt } from "./file-authoring/file-reference"
 import {
@@ -36,8 +39,16 @@ import {
 import type {
   FilesCompleteAnswer,
   FilesCompleteInput,
+  FilesGrepAnswer,
+  FilesGrepInput,
+  FilesIndexAnswer,
+  FilesIndexInput,
   FilesListAnswer,
   FilesListInput,
+  FilesStatusAnswer,
+  FilesStatusInput,
+  FilesSymbolsAnswer,
+  FilesSymbolsInput,
   FilesReadAnswer,
   FilesReadInput,
   FilesSaveAnswer,
@@ -69,6 +80,9 @@ export type DeskBackendConfiguration = {
   typescriptFor?(root: DeskRoot): DeskTypeScript
   /** A cue changed: the owner redraws from `reveals(ctx)`. */
   cued?(ctx: StationProps): Promise<void>
+  /** What runs git for `status`, `index` and `grep` — the managed runner
+   *  over `tend` unless a harness hands its own. */
+  commands?: ManagedCommandRunner
 }
 
 export type RevealInput = {
@@ -139,6 +153,43 @@ const editorsOf = () => {
   }
 }
 
+/** git's own words for a root that is not a repository, whichever way it
+ *  says them. Any other refusal is thrown as it came. */
+const NOT_A_REPOSITORY = /not a git repository|fatal: this operation must be run in a work tree/i
+
+/** An index rides one answer: this many bytes of paths, then `truncated`. */
+const INDEX_BYTES = 600 * 1024
+/** Folders a walk never enters: what an ignore file would say where there
+ *  is none. */
+const UNWALKED = new Set(["node_modules", ".git"])
+const WALK_DEPTH = 12
+
+/** Paths gathered up to a byte cap: `add` says whether there was room. */
+const cappedPaths = (bytes: number) => {
+  const paths: string[] = []
+  let room = bytes
+  let truncated = false
+  return {
+    paths,
+    add(path: string): boolean {
+      if (truncated || room - path.length - 1 < 0) {
+        truncated = true
+        return false
+      }
+      room -= path.length + 1
+      paths.push(path)
+      return true
+    },
+    get truncated() {
+      return truncated
+    },
+  }
+}
+
+/** A command's refusal, in its own words. */
+const refused = (what: string, ran: { exitCode: number; stderr: string }): Error =>
+  new Error(`${what} exited with status ${ran.exitCode}. ${ran.stderr.trim().slice(0, 500)}`)
+
 const isGiven = (point: number | undefined): point is number => point !== undefined
 
 /** The lines a reveal points at: none, or all four corners — a cue with a
@@ -164,6 +215,11 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
   const treesMoved = new Map<string, string>()
   const movedStamps = strictlyLaterStamps()
   const cueStamps = strictlyLaterStamps()
+  const commands = configuration.commands ?? createManagedCommandRunner(tend)
+  /* No optional locks: a poll must never hold the index against the
+     person's own git in a terminal, which is exactly when it runs. */
+  const git = (args: readonly string[], cwd: string, source: string) =>
+    commands.run(["git", "--no-optional-locks", ...args], { cwd, timeoutMs: 15_000, source })
 
   /** Completion for one root, decided in the order the proofs stack: a
    *  configured server, on a platform whose file ABI is verified, whose
@@ -176,6 +232,21 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     if (!isProvenProcessGroupPlatform()) return { lsp: off(UNPROVEN_PROCESS_GROUP) }
     if (decided.configuration.roots[root.name] !== root.absolutePath) return { lsp: off("The TypeScript configuration does not name this root.") }
     return { lsp: { kind: "on" }, configuration: decided.configuration }
+  }
+
+  /** The one language server for a root — started the first time anything
+   *  asks, kept for the backend's life — or the LSP's own reason there is
+   *  none. */
+  const serverFor = (rootName: string, configured: Readonly<Record<string, string>>) => {
+    const decided = completionOf({ name: rootName, label: rootName, absolutePath: configured[rootName]! })
+    if (decided.configuration === undefined) throw new Error(decided.lsp.kind === "off" ? decided.lsp.reason : "No TypeScript language server is configured.")
+    const key = JSON.stringify(decided.configuration)
+    let server = completions.get(key)
+    if (server === undefined) {
+      server = createTypeScriptCompletion(tend, decided.configuration)
+      completions.set(key, server)
+    }
+    return server
   }
 
   /** The roots a session may name, in the owner's order; null = none here. */
@@ -270,10 +341,87 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
       }
     },
     read,
+    /** What git says about the root right now (branch, head, changes),
+     *  under the same authority as a listing. A root that is no repository
+     *  answers `none` with git's reason; a git that fails otherwise throws. */
+    async status(input: FilesStatusInput, ctx: ActionProps): Promise<FilesStatusAnswer> {
+      const configured = await authority({ ...input, path: "" }, ctx)
+      const ran = await git(["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], configured[input.root]!, "desk.filesStatus")
+      if (ran.exitCode !== 0) {
+        if (NOT_A_REPOSITORY.test(ran.stderr)) return { kind: "none", reason: "Not a git repository." }
+        throw refused("git status", ran)
+      }
+      return answer(parseGitStatus(ran.stdout))
+    },
+    /** Every file under the root, for finding by name (⌘P): what git
+     *  tracks or has not ignored — a file deleted from the tree but still
+     *  in the index is not on disk and is left out — or, outside a
+     *  repository, a bounded walk of the folders through the same rooted
+     *  lister every listing uses. */
+    async index(input: FilesIndexInput, ctx: ActionProps): Promise<FilesIndexAnswer> {
+      const configured = await authority({ ...input, path: "" }, ctx)
+      const cwd = configured[input.root]!
+      const [listed, deleted] = await Promise.all([
+        git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd, "desk.filesIndex"),
+        git(["ls-files", "-z", "--deleted"], cwd, "desk.filesIndex"),
+      ])
+      const gathered = cappedPaths(INDEX_BYTES)
+      if (listed.exitCode === 0) {
+        const gone = new Set(deleted.exitCode === 0 ? deleted.stdout.split("\0") : [])
+        for (const path of listed.stdout.split("\0")) if (path.length > 0 && !gone.has(path) && !gathered.add(path)) break
+        /* git prints the index's order, then the untracked: one order for
+           one tree, whichever half a file is in. */
+        return answer({ paths: gathered.paths.sort(), truncated: gathered.truncated, source: "git" })
+      }
+      if (!NOT_A_REPOSITORY.test(listed.stderr)) throw refused("git ls-files", listed)
+      const roots = openRoots(configured)
+      try {
+        let cut = false
+        const walk = (path: string, depth: number) => {
+          const listing = roots.list({ root: input.root, path })
+          if (listing.truncated) cut = true
+          for (const entry of listing.entries) {
+            const child = path === "" ? entry.name : `${path}/${entry.name}`
+            if (entry.kind === "directory" && !UNWALKED.has(entry.name) && depth < WALK_DEPTH) walk(child, depth + 1)
+            if (entry.kind === "file" && !gathered.add(child)) return
+            if (gathered.truncated) return
+          }
+        }
+        walk("", 0)
+        return answer({ paths: gathered.paths, truncated: cut || gathered.truncated, source: "walk" })
+      } finally {
+        roots.close()
+      }
+    },
+    /** The lines under the root holding `query` as plain text: git's grep
+     *  over tracked and untracked files in a repository, grep -r outside
+     *  one. Case matters only when the query has a capital. */
+    async grep(input: FilesGrepInput, ctx: ActionProps): Promise<FilesGrepAnswer> {
+      const configured = await authority({ ...input, path: "" }, ctx)
+      boundedString(input.query, "Search query", 512)
+      if (input.query.length === 0) return { hits: [], truncated: false }
+      const cwd = configured[input.root]!
+      const caseless = caselessQuery(input.query)
+      const ran = await git(["grep", "-z", "-n", "-I", "--column", "--untracked", ...(caseless ? ["-i"] : []), "-F", "-e", input.query, "--"], cwd, "desk.filesGrep")
+      /* git grep exits 1 for no match, with nothing on stderr. */
+      if (ran.exitCode === 0 || (ran.exitCode === 1 && ran.stderr.trim().length === 0)) return answer(parseGitGrep(ran.stdout))
+      if (!NOT_A_REPOSITORY.test(ran.stderr)) throw refused("git grep", ran)
+      const plain = await commands.run(["grep", "-r", "-n", "-I", "--exclude-dir=node_modules", "--exclude-dir=.git", ...(caseless ? ["-i"] : []), "-F", "-e", input.query, "."], { cwd, timeoutMs: 15_000, source: "desk.filesGrep" })
+      if (plain.exitCode > 1) throw refused("grep", plain)
+      return answer(parseGrep(plain.stdout, input.query, caseless))
+    },
+    /** What the language server knows by that name across the workspace.
+     *  Off, in the LSP's words, where completion is. */
+    async symbols(input: FilesSymbolsInput, ctx: ActionProps): Promise<FilesSymbolsAnswer> {
+      const configured = await authority({ ...input, path: input.anchorPath ?? "" }, ctx)
+      boundedString(input.query, "Symbol query", 200)
+      const server = serverFor(input.root, configured)
+      return answer(await server.symbols(input.query, input.anchorPath === undefined ? undefined : { root: input.root, path: input.anchorPath }))
+    },
     async save(input: FilesSaveInput, ctx: ActionProps): Promise<FilesSaveAnswer> {
       const configured = await authority(input, ctx)
       revision(input.expectedRevision)
-      if (Buffer.byteLength(input.text, "utf8") > DRAFT_LIMIT) throw new Error("Save byte limit is 8 KiB.")
+      if (Buffer.byteLength(input.text, "utf8") > DRAFT_LIMIT) throw new Error(`Save byte limit is ${DRAFT_LIMIT / 1024} KiB.`)
       const roots = openRoots(configured)
       try {
         try {
@@ -288,13 +436,10 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     },
     async complete(input: FilesCompleteInput, ctx: ActionProps): Promise<FilesCompleteAnswer> {
       const configured = await authority(input, ctx)
-      const root = { name: input.root, label: input.root, absolutePath: configured[input.root]! }
-      const decided = completionOf(root)
-      if (decided.configuration === undefined) throw new Error(decided.lsp.kind === "off" ? decided.lsp.reason : "No TypeScript language server is configured.")
-      const lsp = decided.configuration
+      const server = serverFor(input.root, configured)
       boundedString(input.editorId, "Editor id", 128)
       const bytes = Buffer.from(input.text, "utf8")
-      if (bytes.toString("utf8") !== input.text || bytes.length > DRAFT_LIMIT) throw new Error("Completion needs valid UTF-8 within the 8 KiB limit")
+      if (bytes.toString("utf8") !== input.text || bytes.length > DRAFT_LIMIT) throw new Error(`Completion needs valid UTF-8 within the ${DRAFT_LIMIT / 1024} KiB limit`)
       if (!input.editorId || !Number.isSafeInteger(input.version) || input.version < 1) throw new Error("Invalid editor version")
       if (queued >= 4) throw new Error("Completion queue is full")
       const { editor, request } = editors.admit(JSON.stringify([input.sessionId, input.editorId, input.root, input.path]), input.version, input.text)
@@ -302,15 +447,9 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
       queued++
       const run = async (): Promise<FilesCompleteAnswer> => {
         if (editor.request !== request) throw new Error("Completion is stale")
-        const serverKey = JSON.stringify(lsp)
-        let completion = completions.get(serverKey)
-        if (completion === undefined) {
-          completion = createTypeScriptCompletion(tend, lsp)
-          completions.set(serverKey, completion)
-        }
         // Browser versions are per editor; one real URI has one LSP version.
         const version = ++nextDocumentVersion
-        const reply = await completion.complete({ reference: { root: input.root, path: input.path }, version, text: input.text }, { line: input.line, column: input.column })
+        const reply = await server.complete({ reference: { root: input.root, path: input.path }, version, text: input.text }, { line: input.line, column: input.column })
         if (editor.request !== request) throw new Error("Completion is stale")
         return { version: input.version, items: reply.items }
       }

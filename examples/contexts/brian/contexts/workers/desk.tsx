@@ -45,10 +45,10 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 			/>
 		);
 	}
-	const crumb = (session: DeskSession): string => {
-		const entry = files[session.id];
-		return `Worker · ${session.machine}${entry === undefined ? "" : ` · ${entry.label}`}`;
-	};
+	/* The desk hands the root's label as the tree wears it now — the branch
+	   git says, once it has answered — so the crumb never names the branch
+	   the clone was cut on after a checkout moved it. */
+	const crumb = (session: DeskSession, label: string | undefined): string => `Worker · ${session.machine}${label === undefined ? "" : ` · ${label}`}`;
 	/* What is read before the words: the Worker's own word that it is done,
 	   whose answer is the person's call, made here. */
 	const head = (session: DeskSession) => {

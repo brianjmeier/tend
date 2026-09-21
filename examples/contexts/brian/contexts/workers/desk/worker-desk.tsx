@@ -79,11 +79,13 @@ import { opt } from "../lib/decode"
 import { decodeReadAnswer } from "./desk-answers"
 import { fileBlockOf, provenanceWords, type DeskAttachment } from "./desk-attachment"
 import { DeskCueContext, DeskCueToolBody } from "./desk-cue-renderer"
+import { decodeGrepAnswer, decodeSymbolsAnswer } from "./desk-answers"
 import { FileDoor } from "./desk-file-door"
 import { FileTree, useListings } from "./desk-file-tree"
+import { labelOnBranch, useFileIndex, useTreeStatus } from "./desk-tree-status"
 import { cueResource, draftStoreFor, randomId, resourceKey, sameResource, transportFor, type HistoricalReads } from "./desk-transport"
 
-import { baseName, rangeWords, type DeskFiles, type DeskRange, type DeskReveal, type FileCueReceipt } from "../lib/desk-types"
+import { baseName, rangeWords, type DeskFiles, type DeskRange, type DeskReveal, type FileCueReceipt, type FilesGrepAnswer, type FilesSymbolsAnswer } from "../lib/desk-types"
 
 import { settleFile, type DeskArrangement, type DeskCapacity } from "./desk-arrangement"
 import { useDeskStanding, type Standing } from "./desk-standing"
@@ -116,8 +118,11 @@ export type WorkerDeskProps = Props & {
    *  so a checkout made in someone's own terminal is not seen until
    *  something next asks. */
   readonly treeMoved?: Readonly<Record<string, string>>
-  /** The line under the session's name: `Pairing · machine` by default. */
-  readonly crumb?: (session: DeskSession) => string
+  /** The line under the session's name: `Pairing · machine` by default.
+   *  `label` is the root's word as the tree wears it now — the repository
+   *  and the branch git says it is on, once git has answered; the draw's
+   *  own label until then; undefined for a Worker with no Files. */
+  readonly crumb?: (session: DeskSession, label: string | undefined) => string
   /** What the owner draws at the head of this session's conversation —
    *  between its header and the words, above the transcript's scroll. The
    *  desk hands it to the conversation's `head` place and reads none of
@@ -409,6 +414,14 @@ function SessionDesk({
 
   const [query, setQuery] = useState("")
   const [findOpen, setFindOpen] = useState(false)
+  /* A Markdown file read as prose rather than edited as source: the path
+     bar's glyph turns it, and the choice stands for the desk's life — a
+     person reading handoffs reads the next one the same way. Spelled here
+     rather than imported: the kit's `isMarkdownPath` is newer than the
+     installed app may be, and a name the installed kit lacks refuses the
+     whole view — an unknown prop is merely ignored. */
+  const [prose, setProse] = useState(false)
+  const markdownShown = shown !== null && /\.(md|markdown|mdx)$/i.test(shown.path)
   const [fileMenu, setFileMenu] = useState(false)
   /* The file's ⋯ closes the way the doors do: Escape, or a press outside
      it — its trigger included, which toggles it itself. */
@@ -637,15 +650,42 @@ function SessionDesk({
      by ⌘P's door alike — and asked for only once one of them is looking.
      A Worker opened as a conversation alone lists nothing (DK-08): a desk
      with no file region on it has no tree to draw. */
-  const listings = useListings(session.id, root, dispatchRef, opened.includes("files") || browsing)
-  /* An agent says it moved this Worker's tree (DK-12). What was not there
-     may be now, so every card the desk had written off is given back its
-     chance; the folders are listed again down in the tree, which is where
-     the expanded ones are known. */
-  const treeMoved = allTreeMoved?.[session.id]
+  const looking = opened.includes("files") || browsing
+  const listings = useListings(session.id, root, dispatchRef, looking)
+  /* And what git says about it, asked while the same things are looking:
+     the branch for the eyebrow, the marks for the rows, and the word that
+     something moved. */
+  const tree = useTreeStatus(session.id, root, dispatchRef, looking)
+  /* An agent says it moved this Worker's tree (DK-12), or git did — a
+     checkout, a commit, an edit in a terminal — which the desk noticed
+     itself. Either way what was not there may be now, so every card the
+     desk had written off is given back its chance; the folders are listed
+     again down in the tree, which is where the expanded ones are known;
+     and the open file is read again — a clean buffer takes the change, a
+     dirty one is shown the conflict. One word for both, so the tree hears
+     the two the same way. */
+  const agentMoved = allTreeMoved?.[session.id]
+  const treeMoved = agentMoved === undefined && tree.moved === 0 ? undefined : `${agentMoved ?? ""}·${tree.moved}`
   useEffect(() => {
-    setMissing((held) => (held.size === 0 ? held : new Set<string>()))
+    if (treeMoved !== undefined) setMissing((held) => (held.size === 0 ? held : new Set<string>()))
   }, [treeMoved])
+  /* And every path under the root as one list, for finding a file from
+     anywhere in the tree: asked for while the same things are looking,
+     and again each time the tree moves. */
+  const fileIndex = useFileIndex(session.id, root, dispatchRef, looking, treeMoved)
+  /* The door's two searches, as plain dispatches: lines holding words, and
+     what the language server knows by a name — handed the file on screen
+     so the server has a project to look in. */
+  const shownPath = shown?.path
+  const searchContent = useCallback(
+    async (query: string): Promise<FilesGrepAnswer> => decodeGrepAnswer(await dispatchRef.current("filesGrep", { sessionId: session.id, root, query })),
+    [session.id, root, dispatchRef],
+  )
+  const searchSymbols = useCallback(
+    async (query: string): Promise<FilesSymbolsAnswer> =>
+      decodeSymbolsAnswer(await dispatchRef.current("filesSymbols", { sessionId: session.id, root, query, ...(shownPath === undefined ? {} : { anchorPath: shownPath }) })),
+    [session.id, root, dispatchRef, shownPath],
+  )
   const openRegion = (key: string) => {
     setDoors(false)
     standing.open(key)
@@ -796,6 +836,9 @@ function SessionDesk({
               onClick={() => (findOpen ? closeFind() : setFindOpen(true))}
             />
           </span>
+          {markdownShown ? (
+            <IconButton name="eye" label={prose ? "Edit the source" : "Read as prose"} active={prose} size={13} box={smallBox} onClick={() => setProse((held) => !held)} />
+          ) : null}
           <IconButton name="panel_left" label={treeOpen ? "Hide the file tree" : "Show the file tree"} active={treeOpen} size={13} box={smallBox} onClick={() => setTreeOpen((held) => !held)} />
           {/* The file's own `⋯`: the drag's equivalent for a hand that cannot
               carry a tab across a rail (DK-04). Only where there is a board,
@@ -897,6 +940,9 @@ function SessionDesk({
                   if (root !== null) openFile({ machine: session.machine, root, path })
                 }}
                 {...(treeMoved === undefined ? {} : { moved: treeMoved })}
+                status={tree.status}
+                index={fileIndex}
+                onAsk={tree.ask}
                 touch={touch}
               />
             </div>
@@ -926,6 +972,8 @@ function SessionDesk({
                 {...(hasBoard ? { carry: { label: "Add these lines to the board", onDrag: (share: FileEditorShare, transfer: DataTransfer) => carryCard(transfer, cardOfShare(share)), pick: (share: FileEditorShare) => setDropped(cardOfShare(share)) } } : {})}
                 onOpened={onOpened}
                 retry={retry}
+                {...(treeMoved === undefined ? {} : { refresh: treeMoved })}
+                view={prose ? "preview" : "source"}
                 {...(reveal === undefined ? {} : { reveal })}
                 {...(cueMark === undefined ? {} : { cue: cueMark })}
                 onCueDismissed={foldCue}
@@ -1153,7 +1201,7 @@ function SessionDesk({
           hides by a class and the verbs take the row. The language server's
           word is not restated here: the editor prints it where completion
           happens, and the shell's own status strip carries the draw's. */}
-      <PageHeader title={titleOf(session)} sub={crumb === undefined ? `Pairing · ${session.machine}` : crumb(session)} phone={phone} className="phone:hidden">
+      <PageHeader title={titleOf(session)} sub={crumb === undefined ? `Pairing · ${session.machine}` : crumb(session, files === undefined ? undefined : labelOnBranch(files.label, tree.status))} phone={phone} className="phone:hidden">
         <span aria-hidden="true" className="hidden flex-1 phone:block" />
         {/* One state, one word: the phone keeps the kit's dot and reads the
             word out rather than printing it beside a 44px Layout. */}
@@ -1226,14 +1274,23 @@ function SessionDesk({
           root={root}
           rootLabel={rootLabel}
           listings={listings}
+          index={fileIndex}
+          status={tree.status}
+          lsp={files.lsp}
           peekAt={transport.load}
-          shown={shown}
+          grep={searchContent}
+          symbols={searchSymbols}
           phone={phone}
           onClose={() => setBrowsing(false)}
-          onOpen={(path) => {
+          onOpen={(path, range) => {
             setBrowsing(false)
             openRegion("files")
-            openFile({ machine: session.machine, root, path })
+            const target = { machine: session.machine, root, path }
+            openFile(target)
+            /* A symbol or a line is a place in the file, and the editor
+               is asked to select it the way a cue's Reveal is — once, by
+               nonce, without taking focus. */
+            if (range !== undefined) setReveal({ resource: target, range, nonce: ++revealSerial.current })
           }}
         />
       ) : null}

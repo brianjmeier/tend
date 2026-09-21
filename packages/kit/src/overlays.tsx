@@ -546,9 +546,12 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, checked
       <span className="text-muted">
         <Icon name={icon} size={size === "shell" ? 15 : 14} />
       </span>
-      <span className={cx("truncate text-ink", size === "shell" ? "text-[13.5px]" : "text-row-title")}>{label}</span>
+      {/* The label is the row's name and gives way last: a long sub (a
+          path, a line of code) is what shortens, up to the label's own
+          three quarters. */}
+      <span className={cx("max-w-[75%] shrink-0 truncate text-ink", size === "shell" ? "text-[13.5px]" : "text-row-title")}>{label}</span>
       {state === undefined ? null : <StateDot state={state} size={6} />}
-      {sub === undefined ? null : <span className="truncate text-meta text-faint">{sub}</span>}
+      {sub === undefined ? null : <span className="min-w-0 truncate text-meta text-faint">{sub}</span>}
       <span className="flex-1" />
       {checked === true ? <span aria-hidden="true" className="text-accent">✓</span> : null}
       {kbd === undefined ? null : <Kbd>{kbd}</Kbd>}

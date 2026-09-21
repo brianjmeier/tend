@@ -11,7 +11,7 @@
  */
 
 import { afterEach, expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, StationProps, Tend } from "tend"
@@ -106,7 +106,7 @@ nativeTest("a save at the expected revision lands; at a stale one it is a confli
   expect(conflict).toEqual({ kind: "conflict", saved: await backend.read(file("one"), ctx) })
   expect(readFileSync(join(roots.one!.absolutePath, "a.ts"), "utf8")).toBe("external\n")
   await expect(backend.save({ ...file("one"), text: "x", expectedRevision: "not-a-revision" }, ctx)).rejects.toThrow("Invalid source revision")
-  await expect(backend.save({ ...file("one"), text: "x".repeat(8193), expectedRevision: edited.revision }, ctx)).rejects.toThrow("8 KiB")
+  await expect(backend.save({ ...file("one"), text: "x".repeat(48 * 1024 + 1), expectedRevision: edited.revision }, ctx)).rejects.toThrow("48 KiB")
 })
 
 nativeTest("a reveal is the caller's own session's cue: the user is refused, an agent cues itself whatever it names, its own root is the default, and the cue leaves with the session", async () => {
@@ -285,4 +285,139 @@ test("all file actions refuse a historical foreign session before resolving its 
   ]) await expect(call()).rejects.toThrow("does not match this context’s machine (local)")
   expect(rootCalls).toBe(0)
   await expect(backend.list(file, { ...ctx, machine: undefined } as unknown as ActionProps)).rejects.toThrow("execution machine is unavailable")
+})
+
+/** A runner that spawns for real — git in a temp repository — under the
+ *  same authority the backend's other actions stand on. */
+const spawning = {
+  run: async (argv: readonly string[], options?: { cwd?: string }) => {
+    const child = Bun.spawn([...argv], { cwd: options?.cwd, stdout: "pipe", stderr: "pipe" })
+    const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    return { exitCode, stdout, stderr }
+  },
+}
+const git = (cwd: string, ...args: string[]) => {
+  const ran = Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...args], { cwd })
+  if (ran.exitCode !== 0) throw new Error(ran.stderr.toString())
+}
+
+nativeTest("status answers git's branch, head and changes for the session's own root; a root that is no repository answers none; another session's root is refused", async () => {
+  const { roots, ctx } = fixture()
+  const backend = createDeskBackend(tend, { rootFor: (sessionId) => roots[sessionId] ?? null, commands: spawning })
+  const one = roots.one!.absolutePath
+  git(one, "init", "-q", "-b", "main")
+  git(one, "add", "a.ts")
+  git(one, "commit", "-q", "-m", "first")
+  const clean = await backend.status({ sessionId: "one", root: "worker:one" }, ctx)
+  expect(clean).toMatchObject({ kind: "git", branch: "main", changes: [], truncated: false })
+  expect((clean as { head: string }).head).toMatch(/^[0-9a-f]{40}$/)
+  writeFileSync(join(one, "a.ts"), "edited\n")
+  writeFileSync(join(one, "b.ts"), "new\n")
+  const dirty = await backend.status({ sessionId: "one", root: "worker:one" }, ctx)
+  expect(dirty).toMatchObject({
+    kind: "git",
+    branch: "main",
+    changes: [
+      { path: "a.ts", kind: "modified", staged: false },
+      { path: "b.ts", kind: "untracked", staged: false },
+    ],
+  })
+  expect((dirty as { fingerprint: string }).fingerprint).not.toBe((clean as { fingerprint: string }).fingerprint)
+  git(one, "checkout", "-q", "-b", "feat/x")
+  expect(await backend.status({ sessionId: "one", root: "worker:one" }, ctx)).toMatchObject({ kind: "git", branch: "feat/x" })
+  /* Two's root was never `git init`ed. */
+  expect(await backend.status({ sessionId: "two", root: "worker:two" }, ctx)).toEqual({ kind: "none", reason: "Not a git repository." })
+  await expect(backend.status({ sessionId: "one", root: "worker:two" }, ctx)).rejects.toThrow("not this session’s")
+  await expect(backend.status({ sessionId: "pending", root: "worker:pending" }, ctx)).rejects.toThrow(NO_WORKSPACE)
+})
+
+nativeTest("index lists every file under the root: git's tracked and untracked paths (ignored and deleted left out) in a repository, a bounded walk of the folders outside one", async () => {
+  const { roots, ctx } = fixture()
+  const backend = createDeskBackend(tend, { rootFor: (sessionId) => roots[sessionId] ?? null, commands: spawning })
+  const one = roots.one!.absolutePath
+  mkdirSync(join(one, "lib", "deep"), { recursive: true })
+  mkdirSync(join(one, "node_modules", "dep"), { recursive: true })
+  writeFileSync(join(one, "lib", "deep", "b.ts"), "b\n")
+  writeFileSync(join(one, "node_modules", "dep", "index.js"), "x\n")
+  writeFileSync(join(one, ".gitignore"), "node_modules/\nignored.log\n")
+  writeFileSync(join(one, "ignored.log"), "noise\n")
+  git(one, "init", "-q", "-b", "main")
+  git(one, "add", "a.ts", ".gitignore")
+  git(one, "commit", "-q", "-m", "first")
+  writeFileSync(join(one, "untracked.md"), "new\n")
+  unlinkSync(join(one, "a.ts"))
+  expect(await backend.index({ sessionId: "one", root: "worker:one" }, ctx)).toEqual({ paths: [".gitignore", "lib/deep/b.ts", "untracked.md"], truncated: false, source: "git" })
+  /* Two's root is no repository: the same rooted lister the tree uses
+     walks it, skipping what an ignore file would have. */
+  const two = roots.two!.absolutePath
+  mkdirSync(join(two, "src", "x"), { recursive: true })
+  mkdirSync(join(two, "node_modules"), { recursive: true })
+  writeFileSync(join(two, "src", "x", "c.ts"), "c\n")
+  writeFileSync(join(two, "node_modules", "d.js"), "d\n")
+  expect(await backend.index({ sessionId: "two", root: "worker:two" }, ctx)).toEqual({ paths: ["src/x/c.ts", "a.ts"], truncated: false, source: "walk" })
+  await expect(backend.index({ sessionId: "pending", root: "worker:pending" }, ctx)).rejects.toThrow(NO_WORKSPACE)
+})
+
+const darwinTest = isProvenProcessGroupPlatform() ? nativeTest : test.skip
+
+darwinTest("symbols asks the language server across the workspace — opening the anchor file first when it holds none — and keeps only what is under the root and outside node_modules; where completion is off, symbols are off in the same words", async () => {
+  const { roots, ctx } = fixture()
+  const one = roots.one!.absolutePath
+  mkdirSync(join(one, "lib"), { recursive: true })
+  writeFileSync(join(one, "lib", "scope.ts"), "export const scopeOf = 1\n")
+  writeFileSync(join(one, "tsserver.js"), "")
+  const events = join(one, "events")
+  writeFileSync(events, "")
+  const configuration = { roots: { "worker:one": one }, root: "worker:one", executable: process.execPath, args: [new URL("./lsp-symbols-fixture.ts", import.meta.url).pathname, one, events], tsserverPath: join(one, "tsserver.js"), requestTimeoutMs: 3000 }
+  const retiring: Array<() => Promise<void>> = []
+  const owner = { manage: (start: () => { result: Promise<unknown>; teardown(): void | Promise<void> }) => { const owned = start(); retiring.push(async () => { await owned.teardown() }); return owned.result } } as unknown as Pick<Tend, "manage">
+  try {
+    const backend = createDeskBackend(owner, { rootFor: (sessionId) => roots[sessionId] ?? null, typescriptFor: () => ({ configuration }) })
+    const found = await backend.symbols({ sessionId: "one", root: "worker:one", query: "scope", anchorPath: "lib/scope.ts" }, ctx)
+    expect(found).toEqual({
+      symbols: [
+        { name: "scopeOf", kind: "function", path: "lib/scope.ts", line: 5, column: 16, container: "lib" },
+        { name: "Scope", kind: "class", path: "lib/scope.ts", line: 11, column: 13 },
+      ],
+      truncated: false,
+    })
+    expect(readFileSync(events, "utf8").split("\n").filter(Boolean)).toEqual([`open file://${one}/lib/scope.ts v0`, "symbol scope"])
+    /* A second ask opens nothing more: the server already holds a file. */
+    await backend.symbols({ sessionId: "one", root: "worker:one", query: "Scope", anchorPath: "lib/scope.ts" }, ctx)
+    expect(readFileSync(events, "utf8").split("\n").filter(Boolean)).toEqual([`open file://${one}/lib/scope.ts v0`, "symbol scope", "symbol Scope"])
+    await expect(backend.symbols({ sessionId: "one", root: "worker:one", query: "" }, ctx)).rejects.toThrow("Invalid symbol query")
+  } finally {
+    for (const retire of retiring) await retire()
+  }
+  const off = createDeskBackend(tend, { rootFor: (sessionId) => roots[sessionId] ?? null, typescriptFor: () => ({ reason: "monorepo · main carries no tsserver; completion is off." }) })
+  await expect(off.symbols({ sessionId: "one", root: "worker:one", query: "scope" }, ctx)).rejects.toThrow("carries no tsserver")
+})
+
+nativeTest("grep finds the lines holding the words — git's grep over tracked and untracked files in a repository, grep -r outside one — case mattering only with a capital", async () => {
+  const { roots, ctx } = fixture()
+  const backend = createDeskBackend(tend, { rootFor: (sessionId) => roots[sessionId] ?? null, commands: spawning })
+  const one = roots.one!.absolutePath
+  git(one, "init", "-q", "-b", "main")
+  writeFileSync(join(one, "a.ts"), "const scope = 1\nexport { scope }\n")
+  git(one, "add", "a.ts")
+  git(one, "commit", "-q", "-m", "first")
+  mkdirSync(join(one, "lib"), { recursive: true })
+  writeFileSync(join(one, "lib", "new.ts"), "// Scope, untracked\n")
+  writeFileSync(join(one, ".gitignore"), "ignored.ts\n")
+  writeFileSync(join(one, "ignored.ts"), "scope in an ignored file\n")
+  expect(await backend.grep({ sessionId: "one", root: "worker:one", query: "scope" }, ctx)).toEqual({
+    hits: [
+      { path: "a.ts", line: 1, column: 6, text: "const scope = 1" },
+      { path: "a.ts", line: 2, column: 9, text: "export { scope }" },
+      { path: "lib/new.ts", line: 1, column: 3, text: "// Scope, untracked" },
+    ],
+    truncated: false,
+  })
+  expect((await backend.grep({ sessionId: "one", root: "worker:one", query: "Scope" }, ctx)).hits.map((hit) => hit.path)).toEqual(["lib/new.ts"])
+  expect(await backend.grep({ sessionId: "one", root: "worker:one", query: "nowhere-at-all" }, ctx)).toEqual({ hits: [], truncated: false })
+  /* Two's root is no repository. */
+  const two = roots.two!.absolutePath
+  mkdirSync(join(two, "src"), { recursive: true })
+  writeFileSync(join(two, "src", "b.ts"), "let Two = 2\n")
+  expect(await backend.grep({ sessionId: "two", root: "worker:two", query: "two" }, ctx)).toEqual({ hits: [{ path: "a.ts", line: 1, column: 0, text: "two" }, { path: "src/b.ts", line: 1, column: 4, text: "let Two = 2" }], truncated: false })
 })
