@@ -97,6 +97,7 @@ export const createWorkerDelegation = ({
 		roster,
 		cleanup,
 		isolatedWorkspaces: (tend) => workspacesFor(tend, ISOLATED_NAMESPACE),
+		catalog: policy.catalog,
 		...(heldElsewhere === undefined ? {} : { heldElsewhere }),
 	});
 	const { mailLaunchFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now });

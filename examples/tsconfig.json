@@ -25,6 +25,9 @@
       "tend/agents": [
         "./packages/tend/src/agents.ts"
       ],
+      "tend/settings": [
+        "./packages/tend/src/settings-values.ts"
+      ],
       "tend/kit": [
         "./packages/kit/src/index.ts"
       ],

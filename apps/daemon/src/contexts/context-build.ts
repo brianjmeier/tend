@@ -22,16 +22,18 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  * for whoever has to fix it, so the two errors wear different headings.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { basename, dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { messageOf } from "../../../../packages/protocol/src/errors"
 import * as tendSdk from "../../../../packages/tend/src/index"
 import * as tendTerminals from "../../../../packages/tend/src/terminals"
 import * as tendAgents from "../../../../packages/tend/src/agents"
 import { realTimers, type Timers } from "../runtime/timers"
 import { withDeadline } from "../runtime/deadline"
 import { invokeContextDiscoveryWorker } from "./context-discovery-worker-client"
+import { stationSettingsFilename } from "./station-settings"
 
 const TEND_SDK_SYMBOL_KEY = "tend.sdk"
 Reflect.set(globalThis, Symbol.for(TEND_SDK_SYMBOL_KEY), tendSdk)
@@ -72,27 +74,59 @@ const builtinModules = new Map([
   ],
 ])
 
-const builtinModulePlugin: Bun.BunPlugin = {
-  name: "tend-builtin-modules",
-  setup(build) {
-    /* Claim only the specifiers the table actually holds — an unknown
-       `tend/...` import falls through to ordinary resolution and fails
-       with Bun's own sentence naming it. */
-    build.onResolve({ filter: /^tend(\/.+)?$/ }, ({ path }) =>
-      builtinModules.has(path) ? { namespace: "tend-builtin", path } : undefined,
+/** The `tend/settings` module a build injects: the station's settings.json
+ *  parsed, or `{}` when there is none. A file that does not parse refuses the
+ *  build with the sentence evaluation refuses the same file with. */
+export const settingsModuleSource = (
+  text: string | undefined,
+  name: string,
+): string => {
+  if (text === undefined) return "export default {}"
+  try {
+    return `export default ${JSON.stringify(JSON.parse(text))}`
+  } catch (error) {
+    throw new Error(
+      `The settings file of "${name}" is not valid JSON: ${messageOf(error)}.`,
     )
-    /* The one served module installed as REAL source (tend/testing) could
-       otherwise be reached around the fence by its installed path — the
-       refusal covers the file, not just the name. */
-    build.onResolve(
-      { filter: /types\/modules\/packages\/tend\/src\/testing(\.ts)?$/ },
-      () => ({ namespace: "tend-builtin", path: "tend/testing" }),
-    )
-    build.onLoad({ filter: /.*/, namespace: "tend-builtin" }, ({ path }) => ({
-      contents: builtinModules.get(path) ?? "",
-      loader: "js",
-    }))
-  },
+  }
+}
+
+const settingsModuleSourceFor = async (entryPath: string): Promise<string> => {
+  const directory = dirname(entryPath)
+  let text: string | undefined
+  try {
+    text = await readFile(join(directory, stationSettingsFilename), "utf8")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+  }
+  return settingsModuleSource(text, basename(directory))
+}
+
+const builtinModulePluginFor = (settingsSource: string): Bun.BunPlugin => {
+  const modules = new Map(builtinModules)
+  modules.set("tend/settings", settingsSource)
+  return {
+    name: "tend-builtin-modules",
+    setup(build) {
+      /* Claim only the specifiers the table actually holds — an unknown
+         `tend/...` import falls through to ordinary resolution and fails
+         with Bun's own sentence naming it. */
+      build.onResolve({ filter: /^tend(\/.+)?$/ }, ({ path }) =>
+        modules.has(path) ? { namespace: "tend-builtin", path } : undefined,
+      )
+      /* The one served module installed as REAL source (tend/testing) could
+         otherwise be reached around the fence by its installed path — the
+         refusal covers the file, not just the name. */
+      build.onResolve(
+        { filter: /types\/modules\/packages\/tend\/src\/testing(\.ts)?$/ },
+        () => ({ namespace: "tend-builtin", path: "tend/testing" }),
+      )
+      build.onLoad({ filter: /.*/, namespace: "tend-builtin" }, ({ path }) => ({
+        contents: modules.get(path) ?? "",
+        loader: "js",
+      }))
+    },
+  }
 }
 
 const messageTextOf = (value: unknown): string => {
@@ -197,15 +231,24 @@ export const loadContextBundle = async (options: {
  *  against its own SDK namespace. */
 export const buildContextSourceInProcess = async (
   entryPath: string,
-  captured?: { readonly plugin: Bun.BunPlugin; readonly tsconfig: string },
+  captured?: {
+    readonly plugin: Bun.BunPlugin
+    readonly tsconfig: string
+    readonly settingsSource?: string
+  },
 ): Promise<Uint8Array> => {
+  const settingsSource =
+    captured?.settingsSource ?? (await settingsModuleSourceFor(entryPath))
   let build: Bun.BuildOutput
   try {
     build = await Bun.build({
       entrypoints: [entryPath],
       format: "esm",
       packages: "bundle",
-      plugins: [builtinModulePlugin, ...(captured === undefined ? [] : [captured.plugin])],
+      plugins: [
+        builtinModulePluginFor(settingsSource),
+        ...(captured === undefined ? [] : [captured.plugin]),
+      ],
       ...(captured === undefined ? {} : { tsconfig: captured.tsconfig }),
       splitting: false,
       sourcemap: "none",

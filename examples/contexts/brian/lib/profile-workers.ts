@@ -61,6 +61,7 @@ const checkoutsHeldBy = async (roots: readonly string[]): Promise<ReadonlySet<st
 export const admissionPolicyOf = (profile: WorkflowProfile): WorkerAdmissionPolicy => ({
 	defaultRepository: profile.repositories.default,
 	allowedRepositories: profile.repositories.allowed,
+	catalog: profile.repositories.catalog,
 	resolveModel: profile.models.resolve,
 });
 
@@ -100,6 +101,7 @@ export const createProfileWorkers = (
 			createManagedWorkspaces({
 				namespace: managedNamespace,
 				runner: runnerFor(tend),
+				repositories: profile.repositories.catalog,
 			}));
 
 	return {

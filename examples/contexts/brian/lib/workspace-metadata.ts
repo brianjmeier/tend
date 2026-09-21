@@ -76,7 +76,7 @@ export const readOwnedMetadata = async (
 	repositories: ManagedRepositories,
 ): Promise<Metadata> => {
 	const value = await readMetadataValue(path);
-	if (!isRecord(value) || !isManagedRepository(value.repository) || typeof value.branch !== "string") {
+	if (!isRecord(value) || !isManagedRepository(value.repository, repositories) || typeof value.branch !== "string") {
 		throw new Error(SLOT_ERROR);
 	}
 	return exactMetadata(value, {

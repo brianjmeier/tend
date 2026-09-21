@@ -5,7 +5,7 @@
  * policy is the door a model route and a repository pass through.
  */
 import { CONTROLS } from "./decode";
-import { isManagedRepository, type ManagedRepository } from "./managed-workspaces";
+import { isManagedRepository, REPOSITORIES, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import { validModelRoute } from "./model-route";
 import { goalTitle } from "./text";
 import type { WorkerLaunchLink, WorkerLaunchRef, WorkerOrigin, WorkerRole } from "./worker-roster";
@@ -137,7 +137,10 @@ export const validOrigin = (origin: WorkerOrigin): WorkerOrigin => {
 	throw new Error("The delegation origin is invalid.");
 };
 
-export const validWorkspaceChoice = (choice: WorkspaceChoice): WorkspaceChoice => {
+export const validWorkspaceChoice = (
+	choice: WorkspaceChoice,
+	catalog: ManagedRepositories = REPOSITORIES,
+): WorkspaceChoice => {
 	if (choice.mode === "attached") {
 		return {
 			mode: "attached",
@@ -147,7 +150,7 @@ export const validWorkspaceChoice = (choice: WorkspaceChoice): WorkspaceChoice =
 	if (choice.mode !== "shared" && choice.mode !== "isolated") {
 		throw new Error("The worker workspace mode must be shared or isolated.");
 	}
-	if (choice.repository !== undefined && !isManagedRepository(choice.repository)) {
+	if (choice.repository !== undefined && !isManagedRepository(choice.repository, catalog)) {
 		throw new Error("The managed workspace repository is invalid.");
 	}
 	return {
@@ -163,6 +166,7 @@ export const validWorkspaceChoice = (choice: WorkspaceChoice): WorkspaceChoice =
 export type WorkerAdmissionPolicy = {
 	defaultRepository: ManagedRepository;
 	allowedRepositories: readonly ManagedRepository[];
+	catalog: ManagedRepositories;
 	/** Returns the route a Worker may launch with, or refuses the request. */
 	resolveModel(requested?: string): string | undefined;
 };
@@ -170,11 +174,11 @@ export type WorkerAdmissionPolicy = {
 /** The policy's door, checked once when the delegation is made: the routes
  *  and repositories a launch may pass with. */
 export const admissionOf = (policy: WorkerAdmissionPolicy) => {
-	if (!isManagedRepository(policy.defaultRepository)) {
+	if (!isManagedRepository(policy.defaultRepository, policy.catalog)) {
 		throw new Error("The worker policy default repository is invalid.");
 	}
 	if (
-		policy.allowedRepositories.some((repository) => !isManagedRepository(repository)) ||
+		policy.allowedRepositories.some((repository) => !isManagedRepository(repository, policy.catalog)) ||
 		!policy.allowedRepositories.includes(policy.defaultRepository)
 	) {
 		throw new Error("The worker policy repositories are invalid.");

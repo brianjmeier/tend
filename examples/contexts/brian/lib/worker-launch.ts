@@ -142,7 +142,7 @@ export const createWorkerLaunches = ({
 		}
 		const repository = choice.repository ?? policy.defaultRepository;
 		const namespace = choice.mode === "shared" ? SHARED_NAMESPACE : ISOLATED_NAMESPACE;
-		const branch = choice.branch ?? managedDefaultBranch(repository);
+		const branch = choice.branch ?? managedDefaultBranch(repository, policy.catalog);
 		const workspaceSlot = choice.mode === "shared" ? sharedSlot(repository, branch) : slot;
 		const prepared = await workspacesFor(tend, namespace).prepare({
 			slot: workspaceSlot,
@@ -187,7 +187,7 @@ export const createWorkerLaunches = ({
 				: boundedText(input.thinkingLevel, "worker thinking level", 80);
 		// Frontline Workers are durable isolated peers; background Workers are
 		// ephemeral isolated collaborators. Either caller may ask for shared.
-		const requestedWorkspace = validWorkspaceChoice(input.workspace ?? { mode: "isolated" });
+		const requestedWorkspace = validWorkspaceChoice(input.workspace ?? { mode: "isolated" }, policy.catalog);
 		// Resolve the default when accepting the goal. A profile change before
 		// provisioning must not move an already accepted goal to another repo.
 		const choice: WorkspaceChoice =
@@ -337,7 +337,7 @@ export const createWorkerLaunches = ({
 		progress: Progress,
 	): Promise<Launched | undefined> => {
 		const { slot, launch } = accepted;
-		const workspace = validWorkspaceChoice(launch.workspace);
+		const workspace = validWorkspaceChoice(launch.workspace, policy.catalog);
 		assertAllowedRepository(workspace);
 		const modelRoute = resolveModel(launch.model);
 		const provisioned = await provision(tend, slot, workspace);

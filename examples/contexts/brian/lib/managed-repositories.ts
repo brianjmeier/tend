@@ -1,60 +1,65 @@
 /* The repositories Tend manages: where each is cloned from, its default
    branch, and the one list every enum, whitelist and decoder derives from. */
 
-export const REPOSITORIES = Object.freeze({
-	monorepo: Object.freeze({
-		origin: "git@github.com:example-org/monorepo.git",
-		defaultBranch: "main",
-	}),
-	"ai-sharing": Object.freeze({
-		origin: "git@github.com:example-org/ai-sharing.git",
-		defaultBranch: "main",
-	}),
-	michiadas: Object.freeze({
-		origin: "git@github.com:brianjmeier/michiadas.git",
-		defaultBranch: "main",
-	}),
-	tend: Object.freeze({
-		origin: "git@github.com:brianjmeier/tend.git",
-		defaultBranch: "main",
-	}),
-});
+import { EXAMPLE_WORKFLOW_SETTINGS } from "./workflow-settings";
 
-export type ManagedRepository = keyof typeof REPOSITORIES;
+/** A catalog of managed repositories keyed by name: where a managed root
+ *  clones each from, and the branch it stands on by default. */
+export type ManagedRepositories = Readonly<
+	Record<string, Readonly<{ origin: string; defaultBranch: string }>>
+>;
 
-/** Every repository Tend manages, in declaration order. */
-export const MANAGED_REPOSITORIES = Object.freeze(
-	Object.keys(REPOSITORIES) as ManagedRepository[],
-);
+/** A repository name the catalog admits. */
+export type ManagedRepository = string;
 
-export const isManagedRepository = (value: unknown): value is ManagedRepository =>
-	typeof value === "string" && Object.hasOwn(REPOSITORIES, value);
+/** The catalog a station's list makes: each `"owner/name"` is keyed by its
+ *  name and cloned from its GitHub SSH origin on `main`. */
+export const repositoriesOf = (entries: readonly string[]): ManagedRepositories =>
+	Object.freeze(
+		Object.fromEntries(
+			entries.map((entry) => {
+				const name = entry.slice(entry.lastIndexOf("/") + 1);
+				return [name, Object.freeze({ origin: `git@github.com:${entry}.git`, defaultBranch: "main" })];
+			}),
+		),
+	);
+
+/** Today's sanitized example catalog. */
+export const REPOSITORIES = repositoriesOf(EXAMPLE_WORKFLOW_SETTINGS.repositories);
+
+/** Every repository in the example catalog, in declaration order. */
+export const MANAGED_REPOSITORIES: readonly ManagedRepository[] = Object.freeze(Object.keys(REPOSITORIES));
+
+export const isManagedRepository = (
+	value: unknown,
+	catalog: ManagedRepositories = REPOSITORIES,
+): value is ManagedRepository =>
+	typeof value === "string" && Object.hasOwn(catalog, value);
 
 /** The managed repository a setting names, or the refusal that names the setting. */
-export const managedRepositoryOf = (name: string, setting: string): ManagedRepository => {
-	if (!isManagedRepository(name)) {
-		throw new Error(`${setting} must be one of: ${MANAGED_REPOSITORIES.join(", ")}.`);
+export const managedRepositoryOf = (
+	value: string,
+	where: string,
+	catalog: ManagedRepositories = REPOSITORIES,
+): ManagedRepository => {
+	if (!isManagedRepository(value, catalog)) {
+		throw new Error(`${where} must be one of: ${Object.keys(catalog).join(", ")}.`);
 	}
-	return name;
+	return value;
 };
 
 /** The repository as GitHub names it (`owner/name`), read off the managed origin. */
-export const githubNameOf = (repository: ManagedRepository): string => {
-	const match = /^git@github\.com:([^/]+)\/([^/]+)\.git$/.exec(REPOSITORIES[repository].origin);
+export const githubNameOf = (
+	repository: ManagedRepository,
+	catalog: ManagedRepositories = REPOSITORIES,
+): string => {
+	const match = /^git@github\.com:([^/]+)\/([^/]+)\.git$/.exec(catalog[repository].origin);
 	if (match === null) throw new Error(`The managed repository origin is not a GitHub SSH origin: ${repository}.`);
 	return `${match[1]}/${match[2]}`;
 };
 
-/** Where a managed root clones each repository from. `REPOSITORIES` is the
- *  answer everywhere in production; the parameter exists so a caller that must
- *  stand somewhere else in for an origin — a scratch forge under test — can,
- *  without any other behaviour moving. */
-export type ManagedRepositories = Readonly<
-	Record<ManagedRepository, Readonly<{ origin: string; defaultBranch: string }>>
->;
-
 /** The branch a repository is cloned from when the caller names none. */
 export const managedDefaultBranch = (
 	repository: ManagedRepository,
-	repositories: ManagedRepositories = REPOSITORIES,
-): string => repositories[repository].defaultBranch;
+	catalog: ManagedRepositories = REPOSITORIES,
+): string => catalog[repository].defaultBranch;

@@ -3,7 +3,7 @@ import { createCloneDisposal } from "./clone-disposal";
 import { cloneInUseOf } from "./clone-in-use";
 import { omit } from "./decode";
 import { messageOf } from "./errors";
-import { isManagedRepository, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
+import { isManagedRepository, REPOSITORIES, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
 import { isRetired, type RosterEntry } from "./roster-entry";
 import { supervisedDescendants } from "./supervised-descendants";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
@@ -53,13 +53,6 @@ interface LifecycleTend {
 
 export type CleanupFailure = { slot: string; message: string };
 
-const managedRepository = (value: string, slot: string): ManagedRepository => {
-	if (!isManagedRepository(value)) {
-		throw new Error(`Worker ${slot} records a repository Tend does not manage.`);
-	}
-	return value;
-};
-
 /** An isolated clone nothing has yet said must stay. */
 const hasUnretainedClone = (entry: RosterEntry): boolean =>
 	entry.workspace?.mode === "isolated" && entry.cloneRetention === undefined;
@@ -87,6 +80,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	cleanup,
 	isolatedWorkspaces,
 	heldElsewhere,
+	catalog = REPOSITORIES,
 	now = () => new Date().toISOString(),
 }: {
 	roster: WorkerRoster;
@@ -98,8 +92,16 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	 *  babysitter after a handoff stands in the Worker's own clone while the
 	 *  Worker reads as departed here. Never reclaimed while held. */
 	heldElsewhere?: () => Promise<ReadonlySet<string>>;
+	/** The repositories this station's profile manages. */
+	catalog?: ManagedRepositories;
 	now?: () => string;
 }) => {
+	const managedRepository = (value: string, slot: string): ManagedRepository => {
+		if (!isManagedRepository(value, catalog)) {
+			throw new Error(`Worker ${slot} records a repository Tend does not manage.`);
+		}
+		return value;
+	};
 	const HELD_ELSEWHERE = CLONE_RETENTION.heldElsewhere.sentence;
 	const { heldCheckouts, discard, queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep } = createCloneDisposal<Handle>({
 		roster,

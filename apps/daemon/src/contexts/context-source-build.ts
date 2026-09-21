@@ -4,11 +4,12 @@ import { isBuiltin } from "node:module"
 import { CapturedSourceBuildFailure } from "./context-discovery-worker-protocol"
 export { CapturedSourceBuildFailure }
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { join, posix } from "node:path"
+import { basename, join, posix } from "node:path"
 import type { StationConfig } from "../../../../packages/tend/src/index"
 import { MAXIMUM_STATION_VIEW_BYTES } from "../../../../packages/protocol/src/context-view-surface"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
-import { buildContextSourceInProcess, loadContextBundle } from "./context-build"
+import { buildContextSourceInProcess, loadContextBundle, settingsModuleSource } from "./context-build"
+import { stationSettingsFilename } from "./station-settings"
 import { buildContextViewModule } from "./context-view"
 import type { StyleCandidateFile } from "./context-view-styles"
 import { invokeContextDiscoveryWorker } from "./context-discovery-worker-client"
@@ -85,13 +86,19 @@ export const buildCapturedContextSourceInProcess = async (input: CapturedContext
   } finally { await rm(directory, { recursive: true }) }
 }
 
+const settingsTextOf = (source: CapturedContextSource): string | undefined => {
+  const file = source.files.find((candidate) => candidate.path === stationSettingsFilename)
+  return file === undefined ? undefined : Buffer.from(file.contents, "base64").toString("utf8")
+}
+
 const compileCaptured = async (source: CapturedContextSource, virtualRoot: string): Promise<CapturedBuildResult> => {
   const tsconfig = virtualRoot + "tsconfig.json"
   const entryName = STATION_ENTRY_FILENAMES.find((name) => source.files.some((file) => file.path === name))
   if (entryName === undefined) throw new Error("The captured source holds no station entry.")
   const controller = capturedResolver(source, entryName, "bun", virtualRoot)
+  const settingsSource = settingsModuleSource(settingsTextOf(source), basename(virtualRoot))
   let controllerBytes: Uint8Array
-  try { controllerBytes = await buildContextSourceInProcess(virtualRoot + entryName, { plugin: controller.plugin, tsconfig }) }
+  try { controllerBytes = await buildContextSourceInProcess(virtualRoot + entryName, { plugin: controller.plugin, tsconfig, settingsSource }) }
   finally { controller.assertComplete() }
   let view: CapturedBuildResult["view"] = { status: "absent" }
   if (source.files.some(file => file.path === "tend.view.tsx")) {

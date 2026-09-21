@@ -73,6 +73,20 @@ test("captured JSON imports are data, not ambient resolver metadata", async () =
   await expect(build(valid({ "tend.context.ts": 'import guide from "./guide.md" with { type: "text" }; export default guide', "guide.md": "data" }))).rejects.toThrow("text and asset imports are unsupported")
 }, 20_000)
 
+test("a captured settings.json reaches tend/settings", async () => {
+  const source = captured({
+    "tend.context.ts": `
+import { defineContext, local } from "tend"
+import values from "tend/settings"
+const terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+export default defineContext({ id: "captured", title: JSON.stringify(values), machine: local({ terminal }) })
+`,
+    "settings.json": '{"login":"brian","repositories":["me/app"]}',
+  })
+  const result = await prepareCapturedContextSource({ runtime, source, stateDirectory: await temporary() })
+  expect(result.config.title).toBe('{"login":"brian","repositories":["me/app"]}')
+}, 20_000)
+
 test("view compilation uses captured code and style candidates without shared-root scans", async () => {
   const source = valid({ "tend.view.tsx": `import { label } from "./view-label"; export default function View() { return <div className="p-[37px]">{label}</div> }`, "view-label.ts": `export const label = "Captured view"` })
   const result = await build(source)

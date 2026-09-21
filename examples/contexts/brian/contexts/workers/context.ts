@@ -51,6 +51,7 @@ import type { StewardRule } from "./folders/folder-access";
 import { createFolderStore } from "./folders/worker-folders-store";
 import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";
 import { recoveryActions } from "./recovery-actions";
+import { WORKERS_SETTINGS } from "./settings";
 import { guidedMachine } from "./worker-program";
 
 export type { WorkerRegion } from "./controller";
@@ -64,12 +65,6 @@ const babysitterOf = (caller: Caller, named: string | undefined): string => {
 	if (caller.kind === "agent") return caller.sessionId;
 	if (named === undefined) throw new Error("Name the Worker session to hand over.");
 	return named;
-};
-
-/** A repository another context names for a Worker of its own; the same set the delegate tool offers. */
-const repositoryOf = (name: string): ManagedRepository => {
-	if (!isManagedRepository(name)) throw new Error(`The repository is not managed here: ${name}.`);
-	return name;
 };
 
 /** The session's refs with the pull request it opened added once: `#212`, at the PR's page, on PRs' desk. */
@@ -254,6 +249,12 @@ export const createWorkersContext = (
 	/** A verb that changed the roster — an archive, a clean-up — reconciled and redrawn the moment it answers. */
 	const reconciling = (section: ActionSection<WorkerRegion, WorkerCard>): ActionSection<WorkerRegion, WorkerCard> => republishing(section, reconciled);
 
+	/** A repository another context names for a Worker of its own; the same set the delegate tool offers. */
+	const repositoryOf = (name: string): ManagedRepository => {
+		if (!isManagedRepository(name, profile.repositories.catalog)) throw new Error(`The repository is not managed here: ${name}.`);
+		return name;
+	};
+
 	/** A Worker another context asked for (Backlog's builder) is launched
 	 *  here as this context's own, and the request answered with its slot;
 	 *  an unreadable inbox costs this tick's launches, never the loop. */
@@ -282,6 +283,7 @@ export const createWorkersContext = (
 		/* The icon and the verbs are this file's (Brian: contexts are user
 	   configuration, ledger 177): the shell reads them off the wire. */
 		icon: "users",
+		settings: WORKERS_SETTINGS,
 		inbox: (draw) => draw.inbox ?? [],
 		machine: guidedMachine(machine),
 		loop: {

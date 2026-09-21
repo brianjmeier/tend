@@ -6,7 +6,7 @@ afterRuntime(() => runtime.dispose())
 import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import {
   buildContextBundle,
@@ -200,6 +200,43 @@ describe("buildContextBundle", () => {
     `)
     const config = (await buildContextBundle({ ...options, runtime })).config
     expect(config.machine.terminal.id).toBe("zellij")
+  })
+
+  const SETTINGS_CONTEXT = `
+      import { defineContext, local, type Terminal } from "tend"
+      import values from "tend/settings"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({ id: "sample", title: JSON.stringify(values), machine: local({ terminal }) })
+  `
+
+  test("tend/settings carries the settings.json standing beside the entry", async () => {
+    const options = await writeContext(SETTINGS_CONTEXT)
+    await writeFile(
+      join(dirname(options.entryPath), "settings.json"),
+      JSON.stringify({ login: "brian", repositories: ["me/app"] }),
+    )
+    const config = (await buildContextBundle({ ...options, runtime })).config
+    expect(config.title).toBe('{"login":"brian","repositories":["me/app"]}')
+  })
+
+  test("tend/settings is empty when no settings.json stands beside the entry", async () => {
+    const options = await writeContext(SETTINGS_CONTEXT)
+    const config = (await buildContextBundle({ ...options, runtime })).config
+    expect(config.title).toBe("{}")
+  })
+
+  test("a settings.json that does not parse fails the build with the settings sentence", async () => {
+    const options = await writeContext(VALID_CONTEXT)
+    await writeFile(join(dirname(options.entryPath), "settings.json"), "{ nope")
+    await expect(buildContextBundle({ ...options, runtime })).rejects.toThrow(
+      'The settings file of "sample" is not valid JSON:',
+    )
   })
 
   test("an unknown tend submodule fails the build, naming itself", async () => {

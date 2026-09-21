@@ -162,6 +162,23 @@ All sessions launch Brian's normal Pi setup inside the repository's Nix
 development shell with `--workflow-profile tend`. The default repository is
 `example-org/monorepo`; `ai-sharing` is the other allowed repository.
 
+## Settings
+
+Workers reads four settings from `workers/settings.json` — a JSON object,
+edited as well in **Settings › Stations**:
+
+- `machine` — `local`, or the host Workers run on. `local` means this machine
+  (macOS or Linux): zellij and pi, both on `PATH`. A host runs the workers over
+  ssh.
+- `login` — the GitHub login Workers act as. Required.
+- `repositories` — one `owner/name` per line; the first is the default.
+  Required.
+- `namingModel` — the model that names conversations. Optional.
+
+A missing required setting refuses the station's activation with the sentence
+naming the file. A shipped Workers is configured through **Customize** first:
+the copy is the user's configuration, and its settings file lives in it.
+
 ## Files
 
 The context (`tend.context.ts` → `context.ts`) is the loop, the arrival,
