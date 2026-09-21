@@ -47,3 +47,4 @@ configurable capture; CS-01 supplies the log file it exports.
 | [CS-12 — The full suite answers in minutes, not half an hour](issues/12-full-suite-in-minutes.md) | task | needs-triage |
 | [CS-13 — The boot sweep's revive outlives the remote handover](issues/13-boot-revive-outlives-the-handover.md) | bug | needs-triage |
 | [CS-14 — A remote spawn or revive waits for the agent to stand, not five seconds](issues/14-remote-spawn-waits-for-the-agent.md) | bug | done |
+| [CS-15 — The hosting daemon revives what it stopped: an update needs no client](issues/15-the-hosting-daemon-revives-what-it-stopped.md) | feature | ready-for-agent |

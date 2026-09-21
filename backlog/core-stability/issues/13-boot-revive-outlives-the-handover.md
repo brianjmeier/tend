@@ -45,3 +45,4 @@ which sessions it brought back and which it could not and why.
 - 2026-09-21 — Filed during the alpha.43 install. Hand recovery: list the alive sessions
   on the remote from the board, POST `sessions.revive {id, invocationId}` per session two
   seconds apart (38 sessions, all 200).
+- 2026-09-21 — Brian's ruling: the hosting daemon should hold the running set and revive it itself (CS-15). Once CS-15 lands, the Mac's sweep covers only Mac-hosted sessions and this ticket's retry applies to those.
