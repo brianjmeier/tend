@@ -158,28 +158,6 @@ describe("stations from two roots", () => {
     const found = await discoverStationDirectories({
       contextsRoot,
       nativeStationsRoot: nativeRoot,
-      off: new Set(),
-    })
-    expect(found).toEqual([
-      {
-        name: "planner",
-        directory: written,
-        entryPath: join(written, "tend.context.ts"),
-        origin: "written",
-      },
-    ])
-  })
-
-  test("a switched-off native is absent; a switched-off written name stays", async () => {
-    const root = await temporaryRoot()
-    const contextsRoot = join(root, "contexts")
-    const nativeRoot = join(root, "native")
-    const written = await contextDirectory(contextsRoot, "planner")
-    await contextDirectory(nativeRoot, "browser")
-    const found = await discoverStationDirectories({
-      contextsRoot,
-      nativeStationsRoot: nativeRoot,
-      off: new Set(["browser", "planner"]),
     })
     expect(found).toEqual([
       {
@@ -198,7 +176,6 @@ describe("stations from two roots", () => {
     const found = await discoverStationDirectories({
       contextsRoot,
       nativeStationsRoot: join(root, "never-created"),
-      off: new Set(),
     })
     expect(found).toEqual([
       {
@@ -219,7 +196,6 @@ describe("stations from two roots", () => {
     const found = await discoverStationDirectories({
       contextsRoot,
       nativeStationsRoot: nativeRoot,
-      off: new Set(),
     })
     expect(found).toEqual([
       {

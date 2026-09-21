@@ -145,7 +145,6 @@ export const discoverContextDirectories = async (
 export const discoverStationDirectories = async (input: {
   contextsRoot: string
   nativeStationsRoot?: string
-  off: ReadonlySet<string>
 }): Promise<DiscoveredContextDirectory[]> => {
   const written = await discoverContextDirectories(input.contextsRoot)
   const natives =
@@ -155,9 +154,7 @@ export const discoverStationDirectories = async (input: {
           (entry) => ({ ...entry, origin: "native" as const }),
         )
   const taken = new Set(written.map((entry) => entry.name))
-  const native = natives.filter(
-    (entry) => !taken.has(entry.name) && !input.off.has(entry.name),
-  )
+  const native = natives.filter((entry) => !taken.has(entry.name))
   return [...written, ...native].sort((left, right) =>
     left.name.localeCompare(right.name),
   )

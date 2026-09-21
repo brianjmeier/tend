@@ -20,7 +20,7 @@
 
 import { useEffect, useRef, useState } from "react"
 
-import { Banner, Chip, cx, EmptyState, FOCUS_RING, Icon, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, Switch, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
+import { Banner, Chip, cx, EmptyState, FOCUS_RING, Icon, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendSettings, TendInitialSources, TendStation } from "../../../protocol/src/client"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import { openExternalHref } from "../platform/external-links"
@@ -174,7 +174,6 @@ export const stationStanding = (
   byId: ReadonlyMap<string, TendBoardStation>,
   reloading: ReadonlySet<string>,
 ): ReturnType<typeof contextStanding> => {
-  if (!station.on) return { dot: "settled", word: "off" }
   const context = station.contextId === undefined ? undefined : byId.get(station.contextId)
   if (context === undefined) return NOT_ON_BOARD
   return contextStanding(context, reloading.has(context.id))
@@ -391,10 +390,6 @@ export function SettingsPage({
         refetchStations()
       })
   }
-  const flipStation = (station: TendStation, on: boolean) =>
-    runStationVerb(station.name, () => client.switchStation(station.name, on))
-  const detachStation = (station: TendStation) =>
-    runStationVerb(station.name, () => client.detachStation(station.name))
   const live = settings === undefined ? undefined : { ...settings, ...pending }
   /* New station… (CB-01): the copy in hand is a durable record (local
      storage, new-context-request.ts) — its request id and directory
@@ -533,13 +528,12 @@ export function SettingsPage({
             <section aria-label="Shipped stations" className={cx("min-w-0", phone ? "" : "px-[10px]")} data-shipped-stations="">
               <Plate label="Shipped" count={natives.length} className={phone ? "" : "mt-0 px-0"} />
               <p className={cx("m-0 text-meta text-muted", phone ? "px-4" : "")}>
-                Shipped stations run from the app and update with it. Switch one off to hide it; Detach copies its source into the stations directory above, where it becomes yours and stops updating.
+                Shipped stations run from the app and update with it. Customize copies one into the stations directory above, where it becomes yours and stops updating.
               </p>
               {natives.map((station) => {
                 const title = stationTitle(station)
                 const standing = stationStanding(station, stationContexts, reloading)
                 const contextId = station.contextId
-                const working = stationsBusy.has(station.name)
                 const refusal = stationsFailures.get(station.name)
                 const facts = (
                   <>
@@ -547,25 +541,18 @@ export function SettingsPage({
                     <span className="font-mono text-fact text-muted">{standing.word}</span>
                   </>
                 )
-                const presses = (
-                  <>
-                    <Press kind="quiet" size={pressSize} icon="package" label={`Detach ${title}`} disabled={working} onClick={() => detachStation(station)}>
-                      Detach
+                const presses =
+                  contextId === undefined ? null : (
+                    <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenContext(contextId)}>
+                      Open
                     </Press>
-                    {station.on && contextId !== undefined ? (
-                      <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenContext(contextId)}>
-                        Open
-                      </Press>
-                    ) : null}
-                  </>
-                )
+                  )
                 return (
                   <div key={station.name} data-station-row={station.name} data-station-standing={standing.word}>
                     {phone ? (
                       <div className={cx(row, "flex-wrap")}>
-                        <StateDot state={standing.dot} size={6} className={station.on ? undefined : "opacity-50"} />
+                        <StateDot state={standing.dot} size={6} />
                         <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
-                        <Switch label="" on={station.on} busy={working} onFlip={(on) => flipStation(station, on)} title={`${title} on or off`} />
                         <span data-station-facts="" className="flex w-full flex-wrap items-center gap-3 pl-[18px]">
                           {facts}
                           {presses}
@@ -573,10 +560,9 @@ export function SettingsPage({
                       </div>
                     ) : (
                       <div className={row}>
-                        <StateDot state={standing.dot} size={6} className={station.on ? undefined : "opacity-50"} />
+                        <StateDot state={standing.dot} size={6} />
                         <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
                         {facts}
-                        <Switch label="" on={station.on} busy={working} onFlip={(on) => flipStation(station, on)} title={`${title} on or off`} />
                         {presses}
                       </div>
                     )}

@@ -89,8 +89,6 @@ type Calls = {
   readonly released: string[]
   readonly opened: string[]
   readonly loaded: TendContextLoadRequest[]
-  readonly switched: Array<{ readonly name: string; readonly on: boolean }>
-  readonly detached: string[]
   listed: number
 }
 
@@ -107,15 +105,11 @@ const mount = (
     readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
     /** The daemon's answer to `stations.list`; every read is counted in `calls.listed`. */
     readonly stations?: readonly TendStation[]
-    /** The daemon's answer to `stations.switch`; every call is recorded in `calls.switched` first. */
-    readonly switchStation?: (name: string, on: boolean) => Promise<void>
-    /** The daemon's answer to `stations.detach`; every call is recorded in `calls.detached` first. */
-    readonly detachStation?: (name: string) => Promise<void>
     /** Where the page keeps the New station… record; absent, the window's local storage. */
     readonly storage?: Storage
   } = {},
 ) => {
-  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], switched: [], detached: [], listed: 0 }
+  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], listed: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }, snapshot: { revision: 1, contexts: [] } },
     {
@@ -133,22 +127,6 @@ const mount = (
             listStations: () => {
               calls.listed += 1
               return Promise.resolve(facts.stations!)
-            },
-          }),
-      ...(facts.switchStation === undefined
-        ? {}
-        : {
-            switchStation: (name: string, on: boolean) => {
-              calls.switched.push({ name, on })
-              return facts.switchStation!(name, on)
-            },
-          }),
-      ...(facts.detachStation === undefined
-        ? {}
-        : {
-            detachStation: (name: string) => {
-              calls.detached.push(name)
-              return facts.detachStation!(name)
             },
           }),
     },
@@ -751,33 +729,33 @@ describe("Contexts (TDA-18)", () => {
 
 describe("Shipped stations (TDA-18)", () => {
   const stations: readonly TendStation[] = [
-    { name: "workers", origin: "native", on: true, contextId: "workers", title: "Workers" },
-    { name: "pr-babysitters", origin: "native", on: false, contextId: "pr-babysitters", title: "PR babysitters" },
-    { name: "planner-copy", origin: "detached", on: true, contextId: "planner", title: "Planner copy" },
-    { name: "notes", origin: "written", on: true },
+    { name: "workers", origin: "native", contextId: "workers", title: "Workers" },
+    { name: "pr-babysitters", origin: "native", contextId: "pr-babysitters", title: "PR babysitters" },
+    { name: "planner-copy", origin: "written", contextId: "planner", title: "Planner copy" },
+    { name: "notes", origin: "written" },
   ]
 
   const loaded = (view: ReturnType<typeof mount>["view"]) =>
     waitFor(() => expect(view.container.querySelector("[data-station-row]")).not.toBeNull())
 
-  test("a native station's standing: off reads off, on reports the context it names, and the title falls back to the name", () => {
+  test("a native station's standing reports the context it names, and the title falls back to the name", () => {
     const byId = new Map(contexts.map((entry) => [entry.id, entry]))
     expect(stationStanding(stations[0]!, byId, new Set())).toEqual({ dot: "settled", word: "active" })
-    expect(stationStanding(stations[1]!, byId, new Set())).toEqual({ dot: "settled", word: "off" })
-    expect(stationStanding({ name: "ghost", origin: "native", on: true, contextId: "nowhere" }, byId, new Set())).toEqual({ dot: "gone", word: "not on the board" })
+    expect(stationStanding({ name: "ghost", origin: "native", contextId: "nowhere" }, byId, new Set())).toEqual({ dot: "gone", word: "not on the board" })
     expect(stationTitle(stations[0]!)).toBe("Workers")
-    expect(stationTitle({ name: "notes", origin: "written", on: true })).toBe("notes")
+    expect(stationTitle({ name: "notes", origin: "written" })).toBe("notes")
   })
 
-  test("the Shipped plate lists the natives with their origin chip, switch and Detach, above the Yours plate", async () => {
+  test("the Shipped plate lists the natives with their origin chip and Open, above the Yours plate", async () => {
     const { view, calls } = mount("stations", { stations })
     await loaded(view)
     const rows = [...view.container.querySelectorAll<HTMLElement>("[data-station-row]")]
     expect(rows.map((row) => row.dataset.stationRow)).toEqual(["workers", "pr-babysitters"])
     expect(calls.listed).toBe(1)
     expect(within(rows[0]!).getByText("native")).toBeDefined()
-    expect(view.getByRole("switch", { name: "Workers on or off" }).getAttribute("aria-checked")).toBe("true")
-    expect(view.getByRole("button", { name: "Detach Workers" }).querySelector("svg")).not.toBeNull()
+    expect(view.queryByRole("switch")).toBeNull()
+    fireEvent.click(within(rows[0]!).getByRole("button", { name: "Open Workers" }))
+    expect(calls.opened).toEqual(["workers"])
     const shipped = view.container.querySelector("[data-shipped-stations]") as HTMLElement
     expect(shipped.textContent).toContain("Shipped stations run from the app and update with it.")
     const plates = [...view.container.querySelectorAll("[data-shipped-stations], [data-discovered-contexts]")]
@@ -794,7 +772,6 @@ describe("Shipped stations (TDA-18)", () => {
     expect(folded.parentElement).toBe(row)
     expect(within(folded).getByText("native")).toBeDefined()
     expect(within(folded).getByText("active")).toBeDefined()
-    expect(within(folded).getByRole("button", { name: "Detach Workers" })).toBeDefined()
     expect(within(folded).getByRole("button", { name: "Open Workers" })).toBeDefined()
     handheld.view.unmount()
 
@@ -803,47 +780,12 @@ describe("Shipped stations (TDA-18)", () => {
     expect(pane.view.container.querySelector("[data-station-facts]")).toBeNull()
   })
 
-  test("a switched-off station draws no Open and reads off; an on one opens the context it names", async () => {
-    const { view, calls } = mount("stations", { stations })
-    await loaded(view)
-    const off = view.container.querySelector("[data-station-row='pr-babysitters']") as HTMLElement
-    expect(off.dataset.stationStanding).toBe("off")
-    expect(within(off).queryByRole("button", { name: "Open PR babysitters" })).toBeNull()
-    const on = view.container.querySelector("[data-station-row='workers']") as HTMLElement
-    fireEvent.click(within(on).getByRole("button", { name: "Open Workers" }))
-    expect(calls.opened).toEqual(["workers"])
-  })
-
-  test("a refused switch prints the daemon's sentence in its row, keeps the state it had, and refetches", async () => {
-    const { view, calls } = mount("stations", {
-      stations,
-      switchStation: () => Promise.reject(new Error("The station could not be switched off.")),
-    })
-    await loaded(view)
-    fireEvent.click(view.getByRole("switch", { name: "Workers on or off" }))
-    const row = view.container.querySelector("[data-station-row='workers']") as HTMLElement
-    const banner = await within(row).findByRole("alert")
-    expect(banner.textContent).toContain("The station could not be switched off.")
-    expect(view.getByRole("switch", { name: "Workers on or off" }).getAttribute("aria-checked")).toBe("true")
-    expect(calls.switched).toEqual([{ name: "workers", on: false }])
-    await waitFor(() => expect(calls.listed).toBe(2))
-  })
-
-  test("Detach hands the native to the daemon and refetches the plate", async () => {
-    const { view, calls } = mount("stations", { stations, detachStation: () => Promise.resolve() })
-    await loaded(view)
-    fireEvent.click(view.getByRole("button", { name: "Detach Workers" }))
-    await waitFor(() => expect(calls.listed).toBe(2))
-    expect(calls.detached).toEqual(["workers"])
-  })
-
-  test("Yours keeps the rows it had: a detached copy draws no chip of its own", async () => {
+  test("Yours keeps the rows it had: a written copy draws no chip of its own", async () => {
     const { view } = mount("stations", { stations })
     await loaded(view)
     expect(view.queryByText("Planner copy")).toBeNull()
     const yours = view.container.querySelector("[data-discovered-contexts]") as HTMLElement
     expect(within(yours).getByText("Yours")).toBeDefined()
-    expect(within(yours).queryByText("detached")).toBeNull()
-    expect(within(yours).queryByText("written")).toBeNull()
+    expect(within(yours).queryByText("native")).toBeNull()
   })
 })

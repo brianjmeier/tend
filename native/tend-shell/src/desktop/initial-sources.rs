@@ -164,10 +164,6 @@ impl InitialSources {
         )
     }
 
-    pub(crate) fn is_existing_installation(&self) -> bool {
-        self.outcome() == InitialSourcesOutcome::SkippedExisting
-    }
-
     pub(crate) fn metadata(&self) -> Option<InitialSourcesMetadata> {
         let current = self.outcome();
         let preparation = (|| {

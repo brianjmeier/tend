@@ -20,14 +20,14 @@ import { publicationHash, validatePublicationCapture, type PublicationRequest } 
 export type ContextLoadOrigin = { readonly kind: "user" } | { readonly kind: "context"; readonly contextId: string; readonly actor?: StationChangeAuthor }
 const authorOf = (origin: ContextLoadOrigin): StationChangeAuthor =>
   origin.kind === "user" ? { kind: "user" } : contextChangeAuthorOf(origin.contextId, origin.actor)
-/** A replacement refusal in the daemon's own sentence: a native station says
+/** A replacement refusal in the daemon's own sentence: a shipped station says
  *  what it is and what to do instead; every other reason names the load. */
 const replacementRefusal = (
   reason: format.ReplacementRejectionReason,
   input: Pick<StationLoadInput, "requestId" | "destinationName">,
 ): string =>
   reason === "native"
-    ? `${input.destinationName} is a native station: Tend updates it; detach it to change it.`
+    ? `${input.destinationName} is a shipped station: Tend updates it; customize it to change it.`
     : `Context load ${input.requestId} was refused: ${reason}.`
 export class ContextLoadPendingError extends Error {}
 export class ContextLoadRefusedError extends Error {

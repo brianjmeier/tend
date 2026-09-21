@@ -181,11 +181,10 @@ describe("the user's hand on stations", () => {
     {
       name: "workers",
       origin: "native",
-      on: true,
       contextId: "workers",
       title: "Workers",
     },
-    { name: "pr-babysitters", origin: "native", on: false },
+    { name: "pr-babysitters", origin: "native" },
   ]
 
   test("reads the stations the daemon lists", async () => {
@@ -197,32 +196,6 @@ describe("the user's hand on stations", () => {
 
     expect(await ports.listStations()).toEqual(rows)
     expect(calls).toEqual([{ name: "stations.list", body: {} }])
-  })
-
-  test("switches one native on", async () => {
-    const calls: Array<{ name: string; body: object }> = []
-    const ports = wireVerbs(async (name, body) => {
-      calls.push({ name, body })
-      return {}
-    })
-
-    await ports.switchStation("workers", true)
-    expect(calls).toEqual([
-      { name: "stations.switch", body: { name: "workers", on: true } },
-    ])
-  })
-
-  test("detaches one native", async () => {
-    const calls: Array<{ name: string; body: object }> = []
-    const ports = wireVerbs(async (name, body) => {
-      calls.push({ name, body })
-      return {}
-    })
-
-    await ports.detachStation("workers")
-    expect(calls).toEqual([
-      { name: "stations.detach", body: { name: "workers" } },
-    ])
   })
 
   test("refuses an unknown station shape", async () => {

@@ -262,7 +262,7 @@ const decodeUploadedFile = (value: unknown): TendUploadedFile => {
   }
 }
 
-const stationOrigins = ["native", "written", "detached"] as const
+const stationOrigins = ["native", "written"] as const
 const isStationOrigin = (value: unknown): value is TendStation["origin"] =>
   stationOrigins.some((origin) => origin === value)
 const decodeStation = (value: unknown): TendStation => {
@@ -270,7 +270,6 @@ const decodeStation = (value: unknown): TendStation => {
     !isObject(value) ||
     typeof value.name !== "string" ||
     !isStationOrigin(value.origin) ||
-    typeof value.on !== "boolean" ||
     (value.contextId !== undefined && typeof value.contextId !== "string") ||
     (value.title !== undefined && typeof value.title !== "string")
   ) {
@@ -279,7 +278,6 @@ const decodeStation = (value: unknown): TendStation => {
   return {
     name: value.name,
     origin: value.origin,
-    on: value.on,
     ...(value.contextId === undefined ? {} : { contextId: value.contextId }),
     ...(value.title === undefined ? {} : { title: value.title }),
   }
@@ -297,8 +295,6 @@ export type ChatVerbs = Omit<TendChatPort, "subscribe">
 export interface ProcedurePorts {
   readonly releaseContext: TendClientPort["releaseStation"]
   readonly listStations: TendClientPort["listStations"]
-  readonly switchStation: TendClientPort["switchStation"]
-  readonly detachStation: TendClientPort["detachStation"]
   readonly loadContext: TendClientPort["loadContext"]
   readonly stationHistory: TendClientPort["stationHistory"]
   readonly configureContext: TendClientPort["configureContext"]
@@ -325,12 +321,6 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       await call("host.release", { contextId })
     },
     listStations: async () => decodeStations(await call("stations.list", {})),
-    switchStation: async (name, on) => {
-      await call("stations.switch", { name, on })
-    },
-    detachStation: async (name) => {
-      await call("stations.detach", { name })
-    },
     /* The request rides whole — the daemon's schema is the arbiter — and
        only the facts the page acts on come back decoded (CB-01). */
     loadContext: async (request) => decodeContextLoadReceipt(await call("stations.load", request)),

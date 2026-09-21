@@ -316,7 +316,6 @@ impl NativeState {
             &self.linux_daemon_bundle_path,
             &self.linux_artifact_descriptor_path,
             &self.native_stations_path,
-            self.settings.native_stations_default(),
             // A LaunchAgent begins after the shell that writes this plist has
             // gone; unlike a direct shell spawn, it has no live supervisor.
             None,
@@ -383,7 +382,6 @@ fn native_bootstrap(
                 &state.linux_daemon_bundle_path,
                 &state.linux_artifact_descriptor_path,
                 &state.native_stations_path,
-                state.settings.native_stations_default(),
             );
             Ok(NativeBootstrap {
                 protocol_version: NATIVE_PROTOCOL_VERSION,
@@ -426,7 +424,6 @@ fn native_settings_update(
                 &state.linux_daemon_bundle_path,
                 &state.linux_artifact_descriptor_path,
                 &state.native_stations_path,
-                state.settings.native_stations_default(),
             );
             if !daemon_selection.definition_current || daemon.status == DaemonStatus::Unavailable {
                 return Err(settings_unavailable());

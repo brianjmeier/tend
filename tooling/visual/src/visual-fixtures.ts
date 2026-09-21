@@ -24,7 +24,6 @@ import type {
   TendSessionMessage,
   TendSessionVerbsPort,
   TendSettings,
-  TendStation,
   TendInbox,
   TendInboxItem,
 } from "../../../packages/protocol/src/client"
@@ -2630,36 +2629,15 @@ const workflowClientOptions: FakeTendClientOptions = {
     action === "promote" ? { askId: "ask:1", node: "build", name: "build", files: 5, digest: "3f9a2c1" } : workersDeskClientOptions.dispatchAction!(contextId, action, input),
 }
 
-/* The Shipped plate's daemon (`layout=g3stations`): one stateful fake over
-   the two natives the plate lists. `switchStation` flips a row after 400ms,
-   so a recording catches the switch busy; `detachStation` lands the copy
-   after 600ms — except `pr-babysitters` while it is still off, which a
-   durable ownership claim refuses with its own sentence, so the refusal row
-   can be captured too. */
-const stationsClient: FakeTendClientOptions = (() => {
-  let held: readonly TendStation[] = [
-    { name: "shells", title: "Shells", origin: "native", on: true, contextId: "shells" },
-    { name: "pr-babysitters", title: "PR babysitters", origin: "native", on: false },
-  ]
-  const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-  const flipped = (name: string, on: boolean): readonly TendStation[] =>
-    held.map((station) => (station.name === name ? { ...station, on } : station))
-  return {
-    listStations: () => Promise.resolve(held),
-    switchStation: (name, on) =>
-      after(400).then(() => {
-        held = flipped(name, on)
-      }),
-    detachStation: (name) =>
-      after(600).then(() => {
-        const station = held.find((entry) => entry.name === name)
-        if (station?.name === "pr-babysitters" && !station.on) {
-          return Promise.reject(new Error(`"${name}" is held by a durable ownership claim; the remote owns it.`))
-        }
-        held = held.map((entry) => (entry.name === name ? { ...entry, origin: "written" as const, on: true } : entry))
-      }),
-  }
-})()
+/* The Shipped plate's daemon (`layout=g3stations`): the rows the plate
+   lists — the shipped `workers` and a written copy. */
+const stationsClient: FakeTendClientOptions = {
+  listStations: () =>
+    Promise.resolve([
+      { name: "workers", title: "Workers", origin: "native", contextId: "workers" },
+      { name: "notes", title: "Notes", origin: "written", contextId: "notes" },
+    ]),
+}
 
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "workflow-defined": workflowClientOptions,

@@ -603,8 +603,6 @@ export const createPageTendClient = (
       })) as TendReloadReceipt,
     releaseStation: ports.releaseContext,
     listStations: ports.listStations,
-    switchStation: ports.switchStation,
-    detachStation: ports.detachStation,
     loadContext: ports.loadContext,
     stationHistory: ports.stationHistory,
     configureContext: ports.configureContext,

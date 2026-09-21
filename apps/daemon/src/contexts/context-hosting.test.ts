@@ -76,7 +76,6 @@ const openWorld = async (
     "machinePins" | "loadContext" | "remoteContexts"
   > & {
     native?: true
-    nativeStationsDefault?: "on" | "off"
   } = {},
 ) => {
   const { native, ...hostingOptions } = extra
@@ -100,8 +99,6 @@ const openWorld = async (
     ...(native === true
       ? {
           nativeStationsRoot,
-          nativeStationsDefault:
-            extra.nativeStationsDefault === undefined ? "on" : extra.nativeStationsDefault,
           loadContext: (
             contextId: string,
             input: StationLoadInput,
@@ -5297,7 +5294,7 @@ describe("native stations from the shipped root", () => {
       ["shells", "Shells"],
     ])
     expect(world.host.stations()).toEqual([
-      { name: "shells", origin: "native", on: true, contextId: "shells", title: "Shells" },
+      { name: "shells", origin: "native", contextId: "shells", title: "Shells" },
     ])
   })
 
@@ -5319,162 +5316,7 @@ describe("native stations from the shipped root", () => {
       "My Shells",
     )
     expect(world.host.stations()).toEqual([
-      { name: "shells", origin: "written", on: true, contextId: "shells", title: "My Shells" },
-    ])
-  })
-
-  test("a switched-off native wears its own sentence and its sessions survive a switch-on", async () => {
-    const world = await openWorld({ native: true })
-    await writeContextDirectory(
-      world.nativeStationsRoot,
-      "shells",
-      staticContextSource("shells", "Shells"),
-    )
-    await world.host.tick()
-    const session = await world.sessions
-      .verbsFor("shells")
-      .spawn({ displayName: "held", launch: { executable: "fake" } })
-
-    await world.host.switchStation("shells", false)
-
-    const off = contextsOf(world.writer).find((context) => context.id === "shells")!
-    expect(off.conditions).toMatchObject([
-      { kind: "context-unavailable", detail: 'switched-off: "shells" is switched off.' },
-    ])
-    expect(off.sessions.map(({ id }) => id)).toEqual([session.id])
-    expect(world.host.stations()).toEqual([
-      { name: "shells", origin: "native", on: false },
-    ])
-
-    await world.host.switchStation("shells", true)
-    await world.host.tick()
-
-    const on = contextsOf(world.writer).find((context) => context.id === "shells")!
-    expect(on.conditions).toEqual([])
-    expect(on.sessions.map(({ id }) => id)).toEqual([session.id])
-  })
-
-  test("detach copies the native into the user's root and the native stops being hosted", async () => {
-    const world = await openWorld({ native: true })
-    await writeContextDirectory(
-      world.nativeStationsRoot,
-      "shells",
-      staticContextSource("shells", "Shells"),
-    )
-    await world.host.tick()
-
-    await world.host.detachStation("shells")
-
-    expect(
-      (await stat(join(world.contextsRoot, "shells", "tend.context.ts"))).isFile(),
-    ).toBe(true)
-    expect(world.host.stations()).toEqual([
-      { name: "shells", origin: "written", on: true, contextId: "shells", title: "Shells" },
-    ])
-    expect(
-      JSON.parse(await readFile(join(world.stateDirectory, "stations.json"), "utf8")),
-    ).toEqual({ version: 1, off: [] })
-  })
-
-  test("detach of a switched-off native creates the copy and stops listing the native", async () => {
-    const world = await openWorld({ native: true, nativeStationsDefault: "off" })
-    await writeContextDirectory(
-      world.nativeStationsRoot,
-      "shells",
-      staticContextSource("shells", "Shells"),
-    )
-    await world.host.tick()
-    expect(world.host.stations()).toEqual([
-      { name: "shells", origin: "native", on: false },
-    ])
-
-    await world.host.detachStation("shells")
-
-    expect(
-      (await stat(join(world.contextsRoot, "shells", "tend.context.ts"))).isFile(),
-    ).toBe(true)
-    expect(world.host.stations()).toEqual([
-      { name: "shells", origin: "written", on: true, contextId: "shells", title: "Shells" },
-    ])
-  })
-
-  test("detach is refused while a durable ownership claim holds the name", async () => {
-    const world = await openWorld({
-      native: true,
-      remoteContexts: {
-        ready: async () => {},
-        ownershipForSource: () => undefined,
-        ownershipClaims: () => [{ contextId: "elsewhere", sourceName: "shells" }],
-        syncContext: async () => {},
-        removeContext: async () => true,
-        releaseContext: async () => {},
-        setReloadFailure: () => {},
-        setCollision: () => {},
-        reconcileSources: async () => {},
-      },
-    })
-    await writeContextDirectory(
-      world.nativeStationsRoot,
-      "shells",
-      staticContextSource("shells", "Shells"),
-    )
-    await world.host.tick()
-    const session = await world.sessions
-      .verbsFor("shells")
-      .spawn({ displayName: "held", launch: { executable: "fake" } })
-
-    const refused = await world.host
-      .detachStation("shells")
-      .then(() => undefined, (error: Error) => error)
-
-    expect(refused?.message).toContain('Detach of "Shells" did not finish')
-    expect(refused?.message).toContain("destination is already owned")
-    expect(
-      JSON.parse(await readFile(join(world.stateDirectory, "stations.json"), "utf8")),
-    ).toEqual({ version: 1, off: [] })
-    expect(
-      contextsOf(world.writer)
-        .find((context) => context.id === "shells")
-        ?.sessions.map(({ id }) => id),
-    ).toEqual([session.id])
-  })
-
-  test("a switch made while a detach's load is pending survives the refusal", async () => {
-    const loadEntered = Promise.withResolvers<void>()
-    const loadRelease = Promise.withResolvers<void>()
-    const world = await openWorld({
-      native: true,
-      loadContext: async () => {
-        loadEntered.resolve()
-        await loadRelease.promise
-        throw new Error("the load was refused")
-      },
-    })
-    await writeContextDirectory(
-      world.nativeStationsRoot,
-      "one",
-      staticContextSource("one", "One"),
-    )
-    await writeContextDirectory(
-      world.nativeStationsRoot,
-      "two",
-      staticContextSource("two", "Two"),
-    )
-    await world.host.tick()
-
-    const detaching = world.host.detachStation("one")
-    await loadEntered.promise
-    await world.host.switchStation("two", false)
-    expect(world.host.stations()).toEqual([
-      { name: "one", origin: "native", on: false },
-      { name: "two", origin: "native", on: false },
-    ])
-
-    loadRelease.resolve()
-    await expect(detaching).rejects.toThrow('Detach of "One" did not finish')
-    expect(world.host.stations()).toEqual([
-      { name: "one", origin: "native", on: true, contextId: "one", title: "One" },
-      { name: "two", origin: "native", on: false },
+      { name: "shells", origin: "written", contextId: "shells", title: "My Shells" },
     ])
   })
 
@@ -5523,7 +5365,7 @@ describe("native stations from the shipped root", () => {
             ContextHost["installPreparedReplacement"]
           >[0],
         ),
-      ).rejects.toThrow("A native station cannot be replaced; detach it first.")
+      ).rejects.toThrow("A shipped station cannot be replaced; customize it first.")
     } finally {
       filesystem.close()
     }

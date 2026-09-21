@@ -231,8 +231,6 @@ export const buildProcedures = (options: {
   releaseMachinePin(contextId: string): Promise<void>
   stations?: {
     list(): Promise<readonly StationRow[]>
-    switch(name: string, on: boolean): Promise<void>
-    detach(name: string): Promise<void>
   }
   remoteHosting?: RemoteHostingController
   /** Every redial this daemon keeps — machines and the home link — started
@@ -686,23 +684,6 @@ export const buildProcedures = (options: {
       }
       if (!options.stations) throw new Error("Stations are unavailable on this daemon.")
       return { stations: await options.stations.list() }
-    },
-    "stations.switch": async (input, execution) => {
-      requireUser(execution)
-      const body = expectOnly(input, "stations.switch", ["name", "on"])
-      const name = expectString(body.name, "name")
-      if (typeof body.on !== "boolean") {
-        speakably("stations.switch takes on: true or false.")
-      }
-      if (!options.stations) throw new Error("Stations are unavailable on this daemon.")
-      await options.stations.switch(name, body.on)
-    },
-    "stations.detach": async (input, execution) => {
-      requireUser(execution)
-      const body = expectOnly(input, "stations.detach", ["name"])
-      const name = expectString(body.name, "name")
-      if (!options.stations) throw new Error("Stations are unavailable on this daemon.")
-      await options.stations.detach(name)
     },
     "host.sync": async (input, execution) => {
       requireDesktop(execution, "Remote context deployment")
