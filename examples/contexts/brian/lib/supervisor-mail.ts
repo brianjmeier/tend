@@ -91,6 +91,10 @@ const isTheClaim = (entry: RosterEntry, claim: CompletionMail): boolean =>
 	entry.restNotifiedRevision === claim.revision &&
 	entry.completionMailedAt === undefined;
 
+/** The lane said so itself since the rest cycle began: the stamp a queue
+ *  report to its own supervisor left on the entry. */
+const hasReportedThisCycle = (entry: RosterEntry): boolean => entry.reportedToSupervisorAt !== undefined;
+
 /** The Worker reported and did not fail or get cancelled: its own mail is the envelope. */
 const isSuccessEnvelope = (claim: CompletionMail): boolean =>
 	claim.reported && claim.result?.status !== "failed" && claim.result?.status !== "cancelled";
@@ -122,7 +126,7 @@ const isUnclaimedRest = (
  *  watermark deliberately stays, so a report mailed in an earlier cycle
  *  can never pass for the next one's. */
 const withoutRestCycle = (entry: RosterEntry): RosterEntry => {
-	const remaining = omit(entry, "restNotifiedAt", "result", "completionReported", "completionMailedAt");
+	const remaining = omit(entry, "restNotifiedAt", "result", "completionReported", "completionMailedAt", "reportedToSupervisorAt");
 	return entry.result?.status === "cancelled" ? omit(remaining, "cancelRequestedAt") : remaining;
 };
 
@@ -166,9 +170,11 @@ export const createSupervisorMail = ({ roster, now }: { roster: WorkerRoster; no
 		for (const entry of entries.filter((entry) => isUnclaimedRest(entry, sessions))) {
 			const previousRevision = entry.restNotifiedRevision;
 			const mailbox = await mailboxAfter(tend, entry.supervisor, previousRevision ?? 0);
-			const reported = mailbox.messages.some(
-				(message) => message.from.kind === "agent" && message.from.sessionId === entry.sessionId,
-			);
+			const reported =
+				hasReportedThisCycle(entry) ||
+				mailbox.messages.some(
+					(message) => message.from.kind === "agent" && message.from.sessionId === entry.sessionId,
+				);
 			scans.push({
 				result: await restResultOf(tend, entry, reported),
 				slot: entry.slot,

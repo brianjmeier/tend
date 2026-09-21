@@ -227,6 +227,7 @@ const TEXT_FIELDS = [
 	"retryOf",
 	"cancelRequestedAt",
 	"restNotifiedAt",
+	"reportedToSupervisorAt",
 	"completionMailedAt",
 ] as const;
 /* Wake stamps from the builds where the delegating lane woke its own

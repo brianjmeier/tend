@@ -5,7 +5,7 @@
 // standing in a node holds the kit's `hand` and `report`, not `message`).
 // The person addresses any session on the board.
 import type { Caller } from "../lib/caller";
-import { deliveryInput } from "./message-delivery";
+import { deliveryInput, type Delivery } from "./message-delivery";
 import { isRetired, type RosterEntry } from "../lib/roster-entry";
 
 export type Addressee = {
@@ -30,6 +30,26 @@ type Standing = RosterEntry & { sessionId: string };
 const isStanding = (entry: RosterEntry): entry is Standing => entry.sessionId !== undefined && !isRetired(entry);
 
 const isSubWorkerOf = (entry: RosterEntry, caller: string): boolean => entry.role === "background" && entry.supervisor === caller;
+
+/** This entry is the caller's own background lane and the recipient is the
+ *  supervisor it hangs from: a queue report it owes its rest cycle. */
+const isReportToSupervisor = (entry: RosterEntry, caller: Caller, recipientSessionId: string): boolean =>
+	caller.kind === "agent" &&
+	entry.sessionId === caller.sessionId &&
+	entry.role === "background" &&
+	entry.supervisor === recipientSessionId;
+
+/** The entry a queue report from the caller to its own supervisor stamps, or
+ *  undefined when the delivery is no report or the recipient is someone else. */
+export const reportingEntryOf = (input: {
+	readonly entries: readonly RosterEntry[];
+	readonly caller: Caller;
+	readonly recipientSessionId: string;
+	readonly delivery: Delivery;
+}): RosterEntry | undefined => {
+	if (input.delivery !== "queue") return undefined;
+	return input.entries.find((entry) => isReportToSupervisor(entry, input.caller, input.recipientSessionId));
+};
 
 const supervisorOf = (caller: string, entries: readonly Standing[]): Addressee[] => {
 	const own = entries.find((entry) => entry.sessionId === caller);

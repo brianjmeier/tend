@@ -371,6 +371,41 @@ test("message: a Worker reaches its sub-Workers, its supervisor and the sessions
   await expect(f.invoke("message", { to: "sess-nowhere", body: "Hi.", delivery: "queue" })).rejects.toThrow('No session "sess-nowhere" is on this board.')
 })
 
+test("message: a background Worker's queue mail to its own supervisor stamps the rest cycle's report; a session standing in its workflow, or a steer, stamps nothing", async () => {
+  const f = await fixture()
+  const boss = await f.kit.sessions.spawn({ displayName: "worker:boss · Build it", conversation: {} })
+  const reporter = await f.kit.sessions.spawn({ displayName: "worker:sub · Fix it", conversation: {} })
+  const sibling = await f.kit.sessions.spawn({ displayName: "worker:sib · Review it", conversation: {} })
+  const isolated = (cwd: string): RosterEntry["workspace"] => ({ mode: "isolated", cwd, repository: "tend", branch: "main" })
+  await f.roster.mutate((entries) => ({
+    entries: [
+      ...entries,
+      { slot: "boss", role: "frontline", origin: { kind: "user" }, supervisor: null, root: "boss", goal: "Build it.", sessionId: boss.id, workspace: isolated("/nowhere/boss"), createdAt: "2026-09-09T00:00:00.000Z" },
+      { slot: "rep", role: "background", origin: { kind: "session", sessionId: boss.id }, supervisor: boss.id, root: "boss", goal: "Fix it.", sessionId: reporter.id, workspace: isolated("/nowhere/rep"), createdAt: "2026-09-09T00:00:00.000Z" },
+      { slot: "sib", role: "background", origin: { kind: "session", sessionId: boss.id }, supervisor: boss.id, root: "boss", goal: "Review it.", sessionId: sibling.id, workspace: isolated("/nowhere/sib"), createdAt: "2026-09-09T00:00:00.000Z" },
+    ],
+    result: undefined,
+  }))
+  await workflowRecords().write({
+    owner: reporter.id, board: "plan",
+    nodes: [{ id: "review", contextId: nodeContextId(reporter.id, "review"), title: "Review", directory: "/nowhere", shape: "b1", prompt: "Review it.", actions: [], digest: "d1", activated: { digest: "d1", fingerprint: "fp", revision: 1 }, occupants: [sibling.id], passed: [{ session: sibling.id, enteredAt: "2026-09-17T10:00:00.000Z", messageRevisionAt: { entered: 0 } }] }],
+    edges: [],
+  })
+  const asReporter = { kind: "agent", sessionId: reporter.id } as const
+  const reporterEntry = async () => (await f.roster.entries()).find((entry) => entry.slot === "rep")!
+  /* A session standing in the reporter's workflow is a sibling, not its supervisor: nothing is stamped. */
+  await f.invoke("message", { to: sibling.id, body: "The diff is on the branch.", delivery: "queue" }, asReporter)
+  expect((await reporterEntry()).reportedToSupervisorAt).toBeUndefined()
+  /* A steer reaches the supervisor but is no report: nothing is stamped. */
+  await f.invoke("message", { to: boss.id, body: "Stop: the plan moved.", delivery: "steer" }, asReporter)
+  expect(f.kit.get(boss.id).prompts).toEqual([{ message: "Stop: the plan moved.", mode: "steer" }])
+  expect((await reporterEntry()).reportedToSupervisorAt).toBeUndefined()
+  /* The queue mail to its own supervisor is the report the rest scan counts. */
+  await f.invoke("message", { to: boss.id, body: "Findings: two seams.", delivery: "queue" }, asReporter)
+  expect(f.mail.at(-1)).toEqual({ id: boss.id, body: "Findings: two seams." })
+  expect((await reporterEntry()).reportedToSupervisorAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+})
+
 test("a workflow verb redraws the region the moment it answers, so the record is on the page before the next tick; the source verbs answer bare", async () => {
   const f = await fixture()
   const shapes = [{ id: "b1", kind: "rect", x: 0, y: 0, w: 120, h: 48, text: "Research" }]

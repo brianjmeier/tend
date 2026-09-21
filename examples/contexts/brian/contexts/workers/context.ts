@@ -42,7 +42,7 @@ import { replacementActions } from "./replacement/context-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import { HANDOFF_TEXT_CHARS } from "./workflows/workflow-handoff";
 import type { WorkflowRecord } from "./workflows/workflow-record";
-import { messageInput, recipientOf, type MessageInput } from "./messaging/worker-messaging";
+import { messageInput, recipientOf, reportingEntryOf, type MessageInput } from "./messaging/worker-messaging";
 import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { inboxRowsOf } from "./lib/asks-rows";
@@ -56,6 +56,8 @@ import { WORKERS_SETTINGS } from "./settings";
 import { guidedMachine } from "./worker-program";
 
 export type { WorkerRegion } from "./controller";
+
+const now = () => new Date().toISOString();
 
 /** The one refusal with words of its own: a foreign checkout has no Files here. */
 export const FOREIGN_WORKSPACE =
@@ -391,6 +393,10 @@ export const createWorkersContext = (
 					const [entries, standing] = await Promise.all([roster.entries(), caller.kind === "agent" ? workflows.standingUnder(caller.sessionId) : []]);
 					const recipient = recipientOf({ to: input.to, caller, entries, standing, sessions: ctx.sessions });
 					await deliverMessage(tend.sessions, { to: recipient.sessionId, body, delivery, isAlive: recipient.isAlive });
+					const reporting = reportingEntryOf({ entries, caller, recipientSessionId: recipient.sessionId, delivery });
+					if (reporting !== undefined) {
+						await roster.patch(reporting.slot, (held) => ({ ...held, reportedToSupervisorAt: now() }));
+					}
 					return { to: recipient.sessionId, delivery };
 				},
 			},
