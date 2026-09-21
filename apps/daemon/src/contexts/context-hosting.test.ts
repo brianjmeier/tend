@@ -52,7 +52,7 @@ import {
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { createSessionHost } from "../sessions/session-host"
 import { createInstallationView } from "../bootstrap/installation-view"
-import { projectSnapshot, type ContextRecord } from "../state/state-document"
+import { projectSnapshot, type ContextRecord, type SessionRecord } from "../state/state-document"
 import {
   openStateWriter,
   STATE_DOCUMENT_FILENAME,
@@ -96,6 +96,7 @@ const openWorld = async (
     writer,
     pollIntervalMs: 0,
     sessions,
+    rehomeSessions: (from, to) => sessions.moveAll(from, to),
     ...(native === true
       ? {
           nativeStationsRoot,
@@ -372,6 +373,27 @@ const writeContextDirectory = async (
 
 const contextsOf = (writer: StateWriter): ContextRecord[] =>
   writer.current().contexts
+
+const sessionsOf = (writer: StateWriter, contextId: string) =>
+  contextsOf(writer).find((context) => context.id === contextId)?.sessions ?? []
+
+const repairSession = (id: string): SessionRecord => ({
+  id,
+  displayName: "Fix fresh-typo",
+  alive: true,
+  machine: "local",
+  terminal: "pi",
+  terminalSessionId: null,
+  token: "tok-repair",
+  launch: { executable: "pi" },
+  card: { context: null, agent: null },
+  run: {
+    kind: "conversation",
+    program: "pi",
+    sessionFile: `/state/${id}.jsonl`,
+    summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
+  },
+})
 
 test("a refused transfer graph is isolated at boot and after activation, then recovers", async () => {
   const { host, writer, contextsRoot, sessions } = await openWorld()
@@ -2715,6 +2737,44 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
     expect(contextsOf(writer).map((entry) => entry.id)).toEqual(["real-now"])
+  })
+
+  test("sessions born under a gravestone come home when the directory first evaluates", async () => {
+    const { contextsRoot, writer, host, sessions } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "fresh-typo",
+      `import { nope } from "tend"\nexport default nope`,
+    )
+    await host.tick()
+    expect(contextsOf(writer)[0].id).toBe("dir:fresh-typo")
+
+    sessions.wireConversations({
+      spawnInto: async (contextId: string) => {
+        await writer.write((document) => ({
+          ...document,
+          contexts: document.contexts.map((context) =>
+            context.id === contextId
+              ? { ...context, sessions: [...context.sessions, repairSession("repair-1")] }
+              : context,
+          ),
+        }))
+        return { id: "repair-1" }
+      },
+    } as never)
+    await sessions.userVerbs().spawnInto("dir:fresh-typo", {
+      displayName: "Fix fresh-typo",
+      conversation: { prompt: "brief", cwd: directory },
+    })
+    expect(sessionsOf(writer, "dir:fresh-typo").map((session) => session.id)).toEqual(["repair-1"])
+
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      contextSource("real-now", "Real Now", "v1"),
+    )
+    await host.tick()
+    expect(contextsOf(writer).map((entry) => entry.id)).toEqual(["real-now"])
+    expect(sessionsOf(writer, "real-now").map((session) => session.id)).toEqual(["repair-1"])
   })
 
   test("two directories declaring one id: neither activates, the frame names the duplicate context", async () => {
@@ -5589,6 +5649,94 @@ export default defineContext({
       world.host.configureStation("alpha", { login: "you" }),
     ).rejects.toThrow(
       'Customize "alpha" first: a shipped station\'s settings live in your copy.',
+    )
+  })
+
+  test("the repair brief names the refusal, the settings file and the schema", async () => {
+    const { contextsRoot, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login" })'),
+    )
+    await writeFile(join(directory, "README.md"), "# Alpha\n")
+    await host.tick()
+
+    const refusal =
+      'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.'
+    expect(await host.repairBrief("alpha")).toEqual({
+      contextId: "dir:alpha",
+      directory,
+      title: "alpha",
+      brief: [
+        `Tend could not run the station "alpha" at ${directory}.`,
+        `The daemon said: ${refusal}`,
+        `Its settings file is ${join(directory, "settings.json")}. It declares: ${JSON.stringify({ login: { kind: "text", title: "Login" } }, null, 2)}`,
+        `Read ${join(directory, "README.md")} for what the station is.`,
+        `Edit the files under ${directory}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
+      ].join("\n"),
+    })
+  })
+
+  test("the repair brief for a directory that cannot build names the daemon's sentence", async () => {
+    const { contextsRoot, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "typo",
+      `import { nope } from "tend"\nexport default nope`,
+    )
+    await host.tick()
+
+    const brief = await host.repairBrief("typo")
+    expect(brief.contextId).toBe("dir:typo")
+    expect(brief.title).toBe("typo")
+    expect(brief.brief.split("\n")[0]).toBe(
+      `Tend could not run the station "typo" at ${directory}.`,
+    )
+    expect(brief.brief).toContain("The daemon said: ")
+    expect(brief.brief).not.toContain("Its settings file is")
+    expect(brief.brief).toContain(`Edit the files under ${directory};`)
+  })
+
+  test("the repair brief for a running station says its settings refused", async () => {
+    const { contextsRoot, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login", default: "me" })'),
+    )
+    await host.tick()
+    await writeFile(join(directory, "settings.json"), JSON.stringify({ nope: "x" }))
+    await host.tick()
+
+    const brief = await host.repairBrief("alpha")
+    expect(brief.contextId).toBe("alpha")
+    expect(brief.title).toBe("Alpha")
+    expect(brief.brief.split("\n")[0]).toBe(
+      `The station "alpha" at ${directory} refused its settings.`,
+    )
+    expect(brief.brief).toContain(
+      'The daemon said: The setting "nope" is not one "alpha" declares.',
+    )
+    expect(brief.brief).toContain(
+      `Its settings file is ${join(directory, "settings.json")}.`,
+    )
+  })
+
+  test("a shipped station refuses repair until it is customized", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login", default: "me" })'),
+    )
+    await world.host.tick()
+
+    await expect(world.host.repairBrief("alpha")).rejects.toThrow(
+      'Customize "alpha" first: a shipped station is fixed in your copy.',
+    )
+    await expect(world.host.repairBrief("ghost")).rejects.toThrow(
+      'There is no station named "ghost".',
     )
   })
 })

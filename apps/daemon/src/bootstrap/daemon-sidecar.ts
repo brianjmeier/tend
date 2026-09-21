@@ -82,6 +82,7 @@ import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
+import { messageOf } from "../../../../packages/protocol/src/errors"
 
 /* The process-level owner of every defect nobody caught, installed before
    anything can throw. Until bootstrap builds the shutdown it can only log and
@@ -412,6 +413,7 @@ const boot = bootDaemonWithRollback({
       stateDirectory,
       writer,
       sessions,
+      rehomeSessions: (from, to) => sessions.moveAll(from, to),
       machineId,
       remoteContexts,
       changes: contextChanges,
@@ -527,6 +529,17 @@ const boot = bootDaemonWithRollback({
     /* The bounded trace ring (TEL-01): the wire records a carried request's
        stages here; `tend diagnose` exports it through `diagnostics.read`. */
     const traces = createTraceCapture({ scope: runtime.scope("services") })
+    /* A shipped station is not the user's to edit, so its repair session
+       lands in the copy: customize once, then ask again. */
+    const briefAfterCustomize = async (name: string) => {
+      try {
+        return await hosting.repairBrief(name)
+      } catch (error) {
+        if (messageOf(error) !== `Customize "${name}" first: a shipped station is fixed in your copy.`) throw error
+        await hosting.customizeStation(name)
+        return await hosting.repairBrief(name)
+      }
+    }
     const localProcedures = buildProcedures({
       sessions,
       diagnostics: { logPath: daemonLog.path, traces: () => traces.read() },
@@ -551,6 +564,14 @@ const boot = bootDaemonWithRollback({
         list: async () => hosting.stations(),
         customize: (name) => hosting.customizeStation(name),
         configure: (name, values) => hosting.configureStation(name, values),
+        repair: async (name) => {
+          const brief = await briefAfterCustomize(name)
+          const { id } = await sessions.userVerbs().spawnInto(brief.contextId, {
+            displayName: `Fix ${brief.title}`,
+            conversation: { prompt: brief.brief, cwd: brief.directory },
+          })
+          return { sessionId: id }
+        },
       },
       remoteHosting,
       ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),

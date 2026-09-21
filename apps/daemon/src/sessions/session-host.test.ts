@@ -1181,6 +1181,31 @@ describe("move", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("moveAll carries a gravestone's whole population to its declared id, creating it, and empties the record", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "X",
+      launch: { executable: "sh" },
+    })
+    await host.moveAll("workers", "declared-id")
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    expect(
+      writer.current().contexts
+        .find((context) => context.id === "declared-id")
+        ?.sessions.map((session) => session.id),
+    ).toEqual([id])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("moveAll of an empty or absent record writes nothing", async () => {
+    const { writer, host } = await openWorld()
+    const before = writer.current().revision
+    await host.moveAll("workers", "declared-id")
+    await host.moveAll("ghost", "declared-id")
+    expect(writer.current().revision).toBe(before)
+    await runtime.dispose(); await writer.close()
+  })
+
   /** A context owned by one of the acting context's sessions: `planner`
    *  becomes `workers`' node, owned by a worker session. */
   const ownedWorld = async () => {

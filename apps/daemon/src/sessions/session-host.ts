@@ -405,6 +405,9 @@ export type SessionHost = {
   verbsFor(contextId: string, lease?: MutationLease): SessionVerbs
   /** The user's reach: every verb on every context (§5). */
   userVerbs(): UserSessionVerbs
+  /** A gravestone's whole population comes home when its directory first
+   *  evaluates: every session of `from` moves to `to` in one write. */
+  moveAll(fromContextId: string, toContextId: string): Promise<void>
   /** Resolve a credential from the durable current document. Archived and
    *  superseded tokens have no identity. */
   resolveAgent(token: string): AgentIdentity | undefined
@@ -1801,6 +1804,53 @@ export const createSessionHost = (options: {
       report(`[tend] the arrival of "${id}" in "${targetContextId}" could not run:`, messageOf(error)))
   }
 
+  /** A gravestone's whole population moves home in one write: every session
+   *  of `from` lands on `to`, the emptied record left for the reconciler's
+   *  own removal sweep. No arrival, no home check — the destination is the
+   *  id the directory just declared, not yet running. */
+  const moveAllSessions = async (
+    fromContextId: string,
+    toContextId: string,
+  ): Promise<void> => {
+    await writer.writeIfChanged((document: StateDocument) => {
+      const from = document.contexts.find(
+        (context) => context.id === fromContextId,
+      )
+      if (from === undefined || from.sessions.length === 0) return undefined
+      const moved = from.sessions.map((session) => ({
+        ...withoutParent(session),
+        card: { ...session.card, context: null },
+      }))
+      const destinationExists = document.contexts.some(
+        (context) => context.id === toContextId,
+      )
+      const carried = (context: ContextRecord): ContextRecord => {
+        if (context.id === fromContextId) return { ...context, sessions: [] }
+        if (context.id !== toContextId) return context
+        return { ...context, sessions: [...context.sessions, ...moved] }
+      }
+      const contexts = document.contexts.map(carried)
+      return {
+        ...document,
+        contexts: destinationExists
+          ? contexts
+          : [
+              ...contexts,
+              {
+                id: toContextId,
+                title: toContextId,
+                updatedRevision: 0,
+                draw: null,
+                view: null,
+                pendingVersion: null,
+                conditions: [],
+                sessions: moved,
+              },
+            ],
+      }
+    })
+  }
+
   const attachCommandFor = (
     id: string,
   ): { argv: string[]; env?: Record<string, string> } => {
@@ -2615,6 +2665,7 @@ export const createSessionHost = (options: {
           ...(entry.session.refs === undefined ? {} : { refs: cloneRefs(entry.session.refs) }),
         })),
     }),
+    moveAll: moveAllSessions,
     resolveAgent,
     resolveStartingAgent: (token) => startingAgents.get(token)?.identity,
     agentVerbs: (sessionId, token): AgentSessionVerbs => ({

@@ -61,6 +61,7 @@ import {
   buildContextBundle,
   loadContextBundle,
 } from "./context-build"
+import { pi } from "../../../../packages/tend/src/agents"
 import {
   MAXIMUM_PIN_VIEW_DETAIL_LENGTH,
   pruneContextPins,
@@ -131,6 +132,10 @@ import type {
 import { TEND_BUILD_ID, isStationId, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 import { stationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { report } from "../runtime/report"
+
+/** The one repair program, until CFG-02 makes providers peers: the same
+ *  `pi()` every shipped example declares. */
+const REPAIR_PROGRAM: AgentProgram = pi()
 
 /** The kinds this reconciler owns on a context's condition list. */
 const RECONCILER_KINDS: readonly FrameKind[] = [
@@ -327,6 +332,9 @@ type DirectoryState = {
   fingerprint?: DirectoryFingerprint
   evaluated?: { fingerprint: string; config: StationConfig; source: Uint8Array; settings: Readonly<Record<string, unknown>> }
   failed?: { fingerprint: string; message: string }
+  /** The schema admission refused, kept so a repair brief can name what the
+   *  station declares even though no config survives the refusal. */
+  refusedSettings?: SettingsSchema
   discoveryFailed?: { message: string }
   activation?: Activation
   /** The valid durable pair selected for this daemon boot. */
@@ -448,6 +456,13 @@ export type StationRow = {
   readonly needsSetup?: string
 }
 
+export type RepairBrief = {
+  readonly contextId: string
+  readonly directory: string
+  readonly title: string
+  readonly brief: string
+}
+
 export type ContextHost = {
   /** Internal capabilities for a journal that has already validated durable evidence. */
   createSourcePublicationOwner(): SourcePublicationOwner
@@ -467,6 +482,10 @@ export type ContextHost = {
   /** Write one station's settings file from the user's answers, then let the
    *  ordinary discovery pass carry the change as a pending version. */
   configureStation(name: string, values: unknown): Promise<void>
+  /** The brief a repair conversation opens with: the daemon's own sentence
+   *  for a station that cannot run, the file that refused, and where its
+   *  code lives. A shipped station refuses until it is customized. */
+  repairBrief(name: string): Promise<RepairBrief>
   /** `tend.stations.host` for the calling context: a directory outside
    *  the root, owned by one of the caller's sessions, activated without
    *  journal, pin or view. */
@@ -572,6 +591,9 @@ export const startContextHosting = (options: {
   pollIntervalMs?: number
   /** The session host's surface; absent, session verbs answer not-built. */
   sessions?: SessionWiring
+  /** A gravestone's sessions come home when its directory first evaluates:
+   *  the whole population moves from `dir:<name>` to the declared id. */
+  rehomeSessions?: (fromContextId: string, toContextId: string) => Promise<void>
   /** Present only on the reading daemon. Remote daemons host their already
    *  synced ssh declarations through the ordinary activation path. */
   remoteContexts?: RemoteContextDelegate
@@ -884,10 +906,24 @@ export const startContextHosting = (options: {
     }
   }
 
+  /** The directory a `dir:<name>` gravestone stands for, when the id wears
+   *  that shape at all. */
+  const directoryNameOfGravestone = (contextId: string): string | undefined =>
+    contextId.startsWith("dir:") ? contextId.slice("dir:".length) : undefined
+
   /** The declared agent program itself — conversation spawn's half of the
-   *  declaration, live from the activation like every other lookup here. */
-  const agentProgram = (contextId: string) =>
-    activationOf(contextId)?.config.machine.agent
+   *  declaration, live from the activation like every other lookup here.
+   *  A directory that has never evaluated has no activation, so its
+   *  gravestone answers the repair program: Tend is agent first, and a
+   *  station that cannot run still gets one. */
+  const agentProgram = (contextId: string): AgentProgram | undefined => {
+    const activation = activationOf(contextId)
+    if (activation !== undefined) return activation.config.machine.agent
+    const name = directoryNameOfGravestone(contextId)
+    return name !== undefined && directories.get(name) !== undefined
+      ? REPAIR_PROGRAM
+      : undefined
+  }
 
   const runArrival = async (
     contextId: string,
@@ -1046,6 +1082,7 @@ export const startContextHosting = (options: {
     machineId === "local" && config.machine.transport === "ssh"
 
   const evaluate = async (state: DirectoryState, fingerprint: string) => {
+    let declared: StationConfig | undefined
     try {
       const bundle = await buildContextBundle({
         runtime: options.runtime,
@@ -1053,6 +1090,7 @@ export const startContextHosting = (options: {
         directoryName: state.name,
         stateDirectory,
       })
+      declared = bundle.config
       const file = await readStationSettingsFile(state.directory, state.name)
       const admitted = admitStationSettings(bundle.config, file.values, state.name)
       const config = admitted.config
@@ -1080,13 +1118,16 @@ export const startContextHosting = (options: {
       state.remote = declaresRemote(config)
       if (state.remote && !wasRemote) state.pinInspected = false
       state.failed = undefined
+      state.refusedSettings = undefined
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      const refusal = clampDetail(message, "The reload failed.")
       state.failed = {
         fingerprint,
-        message: clampDetail(message, "The reload failed."),
+        message: refusal,
       }
       state.evaluated = undefined
+      state.refusedSettings = isSettingsRefusal(refusal) ? declared?.settings : undefined
     }
   }
 
@@ -1307,6 +1348,7 @@ export const startContextHosting = (options: {
     desired: Desired[]
     actions: ActivationAction[]
     seenIds: Set<string>
+    rehomes: Array<{ from: string; to: string }>
   } => {
     const ordered = [...directories.values()].sort((left, right) =>
       left.name.localeCompare(right.name),
@@ -1362,6 +1404,7 @@ export const startContextHosting = (options: {
     const desired: Desired[] = []
     const actions: ActivationAction[] = []
     const seenIds = new Set<string>()
+    const rehomes: Array<{ from: string; to: string }> = []
 
     for (const state of ordered) {
       const current = state.fingerprint
@@ -1529,6 +1572,14 @@ export const startContextHosting = (options: {
       }
       if (!seenIds.has(willRun.id)) {
         seenIds.add(willRun.id)
+        /* The directory has just earned its declared id: whatever was born
+           under its `dir:<name>` gravestone comes home with the name. */
+        const gravestone = `dir:${state.name}`
+        if (
+          writer.current().contexts.some((context) => context.id === gravestone)
+        ) {
+          rehomes.push({ from: gravestone, to: willRun.id })
+        }
         desired.push({
           id: willRun.id,
           title: willRun.title,
@@ -1548,7 +1599,7 @@ export const startContextHosting = (options: {
         })
       }
     }
-    return { desired, actions, seenIds }
+    return { desired, actions, seenIds, rehomes }
   }
 
   const reloadRefusal = (contextId: string): Error =>
@@ -1616,11 +1667,16 @@ export const startContextHosting = (options: {
       invocationId: reloadTarget.retainedInvocationId, binding: reloadTarget.retainedBinding,
       fingerprint: reloadTarget.ready.versionFingerprint, receipt: undefined,
     })
-    const { desired, actions, seenIds } = computeWorld(
+    const { desired, actions, seenIds, rehomes } = computeWorld(
       reloadTarget,
       deferredRemoteStates,
       remoteHandoff,
     )
+    /* Before the world is published, so the emptied gravestone leaves in the
+       same write that names the declared id. */
+    for (const { from, to } of rehomes) {
+      await options.rehomeSessions?.(from, to)
+    }
     const reservedContextIds = new Set([...sourceReservations.values()].flatMap(({ claim }) =>
       claim.expectedContextId === undefined || installingReservedSource === claim.directoryName
         ? [] : [claim.expectedContextId, claim.contextId]))
@@ -3183,6 +3239,56 @@ export const startContextHosting = (options: {
       .filter((state) => !isOwnedName(state.name))
       .map(stationRow)
       .sort((left, right) => left.name.localeCompare(right.name))
+  const currentFailure = (state: DirectoryState): string | undefined => {
+    if (state.discoveryFailed !== undefined) return state.discoveryFailed.message
+    const failed = state.failed
+    return failed !== undefined && failed.fingerprint === state.fingerprint?.activation
+      ? failed.message
+      : undefined
+  }
+  const holdsReadme = async (directory: string): Promise<boolean> =>
+    stat(join(directory, "README.md")).then(
+      (entry) => entry.isFile(),
+      () => false,
+    )
+  const repairBrief = async (name: string): Promise<RepairBrief> => {
+    const state = directories.get(name)
+    if (state === undefined) throw new Error(`There is no station named "${name}".`)
+    if (state.origin === "native") {
+      throw new Error(`Customize "${name}" first: a shipped station is fixed in your copy.`)
+    }
+    const config = state.activation?.config ?? state.evaluated?.config
+    const failure = currentFailure(state)
+    const isSettingsFailure = failure !== undefined && isSettingsRefusal(failure)
+    const schema = config?.settings ?? state.refusedSettings
+    const lines: string[] = []
+    if (isSettingsFailure && state.activation !== undefined) {
+      lines.push(`The station "${name}" at ${state.directory} refused its settings.`)
+    } else if (failure !== undefined) {
+      lines.push(`Tend could not run the station "${name}" at ${state.directory}.`)
+    }
+    if (failure !== undefined) lines.push(`The daemon said: ${failure}`)
+    if (isSettingsFailure && schema !== undefined) {
+      lines.push(
+        `Its settings file is ${settingsFileOf(state.directory)}. It declares: ${JSON.stringify(schema, null, 2)}`,
+      )
+      if (await holdsReadme(state.directory)) {
+        lines.push(`Read ${join(state.directory, "README.md")} for what the station is.`)
+      }
+    }
+    lines.push(
+      `Edit the files under ${state.directory}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
+    )
+    return {
+      contextId:
+        state.activation?.config.id ??
+        state.evaluated?.config.id ??
+        `dir:${name}`,
+      directory: state.directory,
+      title: config?.title ?? name,
+      brief: lines.join("\n"),
+    }
+  }
   const copyStationIntoUserRoot = async (source: string, name: string): Promise<void> => {
     const destination = join(contextsRoot, name)
     const temporary = join(contextsRoot, `.customize-${name}-${randomUUID()}`)
@@ -3501,6 +3607,7 @@ export const startContextHosting = (options: {
     stations,
     customizeStation,
     configureStation,
+    repairBrief,
     hostOwned,
     releaseOwned,
     reconcileReleasedSource,

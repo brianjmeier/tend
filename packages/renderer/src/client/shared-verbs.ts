@@ -323,6 +323,13 @@ const decodeStations = (value: unknown): readonly TendStation[] => {
   return value.stations.map(decodeStation)
 }
 
+const decodeRepairReceipt = (value: unknown): { readonly sessionId: string } => {
+  if (!isObject(value) || typeof value.sessionId !== "string") {
+    throw new Error("The daemon answered a malformed repair receipt.")
+  }
+  return { sessionId: value.sessionId }
+}
+
 /** The chat verbs beside the stream: `subscribe` is the transport's own. */
 export type ChatVerbs = Omit<TendChatPort, "subscribe">
 
@@ -331,6 +338,7 @@ export interface ProcedurePorts {
   readonly listStations: TendClientPort["listStations"]
   readonly customizeStation: TendClientPort["customizeStation"]
   readonly configureStation: TendClientPort["configureStation"]
+  readonly repairStation: TendClientPort["repairStation"]
   readonly loadContext: TendClientPort["loadContext"]
   readonly stationHistory: TendClientPort["stationHistory"]
   readonly configureContext: TendClientPort["configureContext"]
@@ -363,6 +371,8 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     configureStation: async (name, values) => {
       await call("stations.configure", { name, values })
     },
+    repairStation: async (name) =>
+      decodeRepairReceipt(await call("stations.repair", { name })),
     /* The request rides whole — the daemon's schema is the arbiter — and
        only the facts the page acts on come back decoded (CB-01). */
     loadContext: async (request) => decodeContextLoadReceipt(await call("stations.load", request)),

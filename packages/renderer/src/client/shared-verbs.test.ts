@@ -283,6 +283,17 @@ describe("the user's hand on stations", () => {
       { name: "stations.configure", body: { name: "alpha", values: { login: "me" } } },
     ])
   })
+
+  test("repairs a station by name and answers the session id", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return { sessionId: "sess-repair" }
+    })
+
+    expect(await ports.repairStation("alpha")).toEqual({ sessionId: "sess-repair" })
+    expect(calls).toEqual([{ name: "stations.repair", body: { name: "alpha" } }])
+  })
 })
 
 describe("contexts.history from the page", () => {

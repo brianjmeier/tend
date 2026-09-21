@@ -726,6 +726,10 @@ export interface TendClientPort {
     name: string,
     values: Readonly<Record<string, unknown>>,
   ) => Promise<void>
+  /** Spawn a conversation in the station's own directory with the daemon's
+   *  refusal as its brief — Tend is agent first: a station that cannot run
+   *  still gets one. Rejects with the daemon's speakable refusal. */
+  readonly repairStation: (name: string) => Promise<{ readonly sessionId: string }>
   /** Copy a local source directory under the contexts directory and
    *  activate it — `contexts.load`, the user's hand (CB-01). Rejects with
    *  the daemon's speakable refusal. */
@@ -778,6 +782,7 @@ export interface FakeTendClientOptions {
     name: string,
     values: Readonly<Record<string, unknown>>,
   ) => Promise<void>
+  readonly repairStation?: (name: string) => Promise<{ readonly sessionId: string }>
   readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
   readonly stationHistory?: (contextId: string) => Promise<readonly TendStationChange[]>
   readonly configureContext?: (
@@ -1002,6 +1007,7 @@ export const createFakeTendClient = (
     listStations: options.listStations ?? noDaemon,
     customizeStation: options.customizeStation ?? noDaemon,
     configureStation: options.configureStation ?? noDaemon,
+    repairStation: options.repairStation ?? noDaemon,
     loadContext: options.loadContext ?? noDaemon,
     stationHistory: options.stationHistory ?? noDaemon,
     configureContext: options.configureContext ?? noDaemon,

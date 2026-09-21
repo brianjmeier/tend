@@ -233,6 +233,7 @@ export const buildProcedures = (options: {
     list(): Promise<readonly StationRow[]>
     customize(name: string): Promise<void>
     configure(name: string, values: Readonly<Record<string, unknown>>): Promise<void>
+    repair(name: string): Promise<{ readonly sessionId: string }>
   }
   remoteHosting?: RemoteHostingController
   /** Every redial this daemon keeps — machines and the home link — started
@@ -701,6 +702,13 @@ export const buildProcedures = (options: {
       const values = expectRecord(body.values, "stations.configure values")
       if (!options.stations) throw new Error("Stations are unavailable on this daemon.")
       await options.stations.configure(name, values)
+    },
+    "stations.repair": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "stations.repair", ["name"])
+      const name = expectString(body.name, "name")
+      if (!options.stations) throw new Error("Stations are unavailable on this daemon.")
+      return options.stations.repair(name)
     },
     "host.sync": async (input, execution) => {
       requireDesktop(execution, "Remote context deployment")
