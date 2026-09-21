@@ -14,6 +14,7 @@ import {
   speakably,
   wellFormedName,
 } from "./refusals"
+import { isSettingsSchema, type SettingsSchema } from "./settings"
 
 export type LoopSection<Region, Card> = {
   /** `"<n>s"` or `"<n>m"` — the cadence sits beside the code it schedules. */
@@ -152,7 +153,15 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  from `ICON_NAMES` (the kit's lucide glyphs). Absent = the renderer's
    *  fallback (ledger 177). */
   icon?: IconName
+  /** Where the station runs when nothing is configured. */
   machine: MachineDeclaration
+  /** What this station needs configured — the schema a hand-edited
+   *  `<name>.settings.json` and the Settings sheet both answer. Absent = the
+   *  station declares nothing to configure. */
+  settings?: SettingsSchema
+  /** Where the configured settings put the station: called once after
+   *  evaluation with the admitted values; its answer replaces `machine`. */
+  machineOf?: (settings: Readonly<Record<string, unknown>>) => MachineDeclaration
   loop?: LoopSection<Region, Card>
   /** Explicit synchronous projection of normalized immutable draw data.
    * Rows commit with draw. Replacing context code clears its old rows until
@@ -187,6 +196,8 @@ const CONFIG_KEYS = [
   "title",
   "icon",
   "machine",
+  "settings",
+  "machineOf",
   "loop",
   "inbox",
   "actions",
@@ -335,6 +346,15 @@ export const defineStation = <Region = unknown, Card = unknown>(
   if (!isMachineDeclaration(config.machine)) {
     speakably("machine must be written explicitly: local({...}) or ssh({...}).")
   }
+  if (config.settings !== undefined && !isSettingsSchema(config.settings)) {
+    speakably("settings must be a record of setting.text/list/machine/secret declarations.")
+  }
+  if (config.machineOf !== undefined && typeof config.machineOf !== "function") {
+    speakably("machineOf must be a function of the settings answering local({...}) or ssh({...}).")
+  }
+  if (config.machineOf !== undefined && config.settings === undefined) {
+    speakably("machineOf needs settings to read; declare them or write machine alone.")
+  }
   if (config.loop !== undefined) expectLoopSection(config.loop)
   if (config.actions !== undefined) expectActionsSection(config.actions)
   if (config.arrival !== undefined) expectArrivalSection(config.arrival)
@@ -342,6 +362,20 @@ export const defineStation = <Region = unknown, Card = unknown>(
     expectSessionLifecycleSection(config.sessionLifecycle)
   }
   return Object.freeze(config)
+}
+
+/** The machine a station runs on once its settings are known: `machineOf`'s
+ *  answer, proven a machine the way the literal one was, or the literal. */
+export const resolveStationMachine = (
+  config: Pick<StationConfig, "machine" | "machineOf">,
+  settings: Readonly<Record<string, unknown>>,
+): MachineDeclaration => {
+  if (config.machineOf === undefined) return config.machine
+  const chosen = config.machineOf(settings)
+  if (!isMachineDeclaration(chosen)) {
+    speakably("machineOf must answer local({...}) or ssh({...}).")
+  }
+  return chosen
 }
 
 /** @deprecated alias, dies in the alpha after this one ships */

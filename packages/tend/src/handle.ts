@@ -338,6 +338,10 @@ export interface Tend<Region = unknown, Card = unknown> {
   manage<T>(start: () => ManagedWork<T>): Promise<T>
   /** Verb: draw to the context — the region's interior. */
   draw(view: Region): Promise<void>
+  /** The admitted values of this station's declared settings, defaults
+   *  filled, frozen; `settingsOf(schema, tend.settings, id)` types them. An
+   *  undeclared station reads an empty record. */
+  readonly settings: Readonly<Record<string, unknown>>
 
   stations: {
     /** Verb: publish captured source and return its accepted activation. Local

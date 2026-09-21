@@ -58,3 +58,4 @@ export {
   type TerminalSessionId,
 } from "./machines"
 export * from "./context-config"
+export { setting, settingsOf, type SettingField, type SettingsOf, type SettingsSchema } from "./settings"

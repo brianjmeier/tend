@@ -307,6 +307,8 @@ export const makeTendHandle = (options: {
   revoked?: () => boolean
   managedWork?: ManagedWorkScope
   inbox?: StationConfig["inbox"]
+  /** The station's admitted settings; an undeclared station reads `{}`. */
+  settings?: Readonly<Record<string, unknown>>
   /** `actor` is who this handle runs for when an action invoked it (§6): the
    *  caller the daemon authenticated, never anything the input said. */
   loadContext?: (input: StationLoadInput, lease: MutationLease, actor?: StationChangeAuthor) => Promise<StationLoadReceipt>
@@ -414,6 +416,7 @@ export const makeTendHandle = (options: {
   return {
     manage,
     draw: drawRegion,
+    settings: Object.freeze({ ...(options.settings ?? {}) }),
     stations,
     contexts: stations,
     board: {
