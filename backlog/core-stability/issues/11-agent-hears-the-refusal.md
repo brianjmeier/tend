@@ -1,7 +1,7 @@
 # CS-11 — An agent hears the daemon's sentence, not "Tend's agent tools are unavailable."
 
 ID: CS-11
-Status: in-progress
+Status: done
 Type: bug
 Priority: unprioritized
 Created: 2026-09-21
@@ -51,19 +51,20 @@ until the answer arrives — an action joins the in-flight run; a read hears the
 
 ## Acceptance criteria
 
-- [ ] `speakable` in `daemon-server.ts` shapes every procedure error into one bounded line
+- [x] `speakable` in `daemon-server.ts` shapes every procedure error into one bounded line
   (`refusalSentenceOf` in `packages/protocol/src/refusal-sentence.ts`, bound
   `REFUSAL_SENTENCE_MAX_CHARS = 512`); a test throws a multi-line 600-character error and
   reads one line of at most 512 characters ending in `…`, kept as the failed launch's message.
-- [ ] The adapter's bound is the protocol's: `REFUSAL_SENTENCE_MAX_CHARS` exported from
+- [x] The adapter's bound is the protocol's: `REFUSAL_SENTENCE_MAX_CHARS` exported from
   `pi-extension.ts` and pinned to the protocol's in the contract test, the way
   `LAST_REPLY_STATUS_KEY` is.
-- [ ] Exit 3 from the CLI is replayable for an action (same argv, same invocation id) and is
+- [x] Exit 3 from the CLI is replayable for an action (same argv, same invocation id) and is
   spoken for a read; a test with a fake `tend` that exits 3 once and answers on the replay
   proves the action's result arrives and the invocation id did not change.
-- [ ] `apps/daemon` types and the adapter, server and CLI suites pass.
+- [x] `apps/daemon` types and the adapter, server and CLI suites pass.
 
 ## Comments
 
 - 2026-09-21 — Filed from a Worker's failure report on alpha.42; fixed on
   `claude/cs-11-agent-tools-unavailable`.
+- 2026-09-21 — Merged as #275 (main `11876d37`); ships with alpha.43.
