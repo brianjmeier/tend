@@ -48,6 +48,7 @@ import type {
   TendBoardSession,
   TendClientPort,
   TendClientState,
+  TendStation,
 } from "../../../protocol/src/client"
 import type { WireSessionRef } from "../../../protocol/src/wire-vocabulary"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
@@ -118,8 +119,9 @@ import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
 import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
-import { SettingsPage, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
+import { SettingsPage, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar } from "./Sidebar"
+import { stationOf } from "./station-of"
 import { railWidthOf, shellKindOf, windowInsetOf } from "./window-chrome"
 import { useNow } from "./clock"
 import { PHONE_SIDEBAR_ROW_BUDGET, contextIcon, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
@@ -536,6 +538,23 @@ export function Shell({
   /* The section Settings opens on (the sidebar's machines press; ⌘K's
      'Add a station…' lands on Contexts). */
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
+  /* The stations the daemon lists: one read for Settings and every page's
+     stage, refreshed on demand and after a verb — never polled. */
+  const [stations, setStations] = useState<readonly TendStation[]>([])
+  const [stationsRevision, setStationsRevision] = useState(0)
+  const refreshStations = useCallback(() => setStationsRevision((revision) => revision + 1), [])
+  useEffect(() => {
+    let reading = true
+    client.listStations().then(
+      (rows) => {
+        if (reading) setStations(rows)
+      },
+      () => {},
+    )
+    return () => {
+      reading = false
+    }
+  }, [client, stationsRevision])
   /* Shells whose attachment failed (G8, ledger 247). */
   const [lostTerminals, setLostTerminals] = useState<ReadonlySet<string>>(new Set())
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
@@ -875,6 +894,32 @@ export function Shell({
     openPage: () => openTab(pageTab(context.id)),
     closeTab: () => closeTab(pageTab(context.id)),
   })
+  const machineNames = machineRows(snapshot?.machinePins ?? [], contexts).map((machine) => machine.machine)
+  /** The station behind a page, and the two hands its stage lends: save the
+   *  file, or hand the refusal to an agent. Absent when the station declares
+   *  nothing to configure. */
+  const stageSettingsFor = (contextId: string): NonNullable<RegionStage["settings"]> | undefined => {
+    const station = stationOf(stations, contextId)
+    if (station === undefined || station.settings === undefined) return undefined
+    return {
+      schema: station.settings.schema,
+      values: station.settings.values,
+      file: station.settings.file,
+      machines: machineNames,
+      ...(station.needsSetup === undefined ? {} : { needsSetup: station.needsSetup }),
+      configure: (values) => client.configureStation(station.name, values).then(() => refreshStations()),
+      /* The repair conversation opens on the station's own page: the session
+         may not be on the board yet when the daemon answers, so the tab is
+         named from the context in hand rather than resolved from the roster. */
+      fix: () =>
+        client
+          .repairStation(station.name)
+          .then(({ sessionId }) => {
+            openTab(sessionDeskTab(contextId, sessionId), "replace")
+          })
+          .catch(refuse),
+    }
+  }
   const stageFor = (contextId: string): RegionStage => {
     const standing = treeRef.current
     const desks = standing === null ? [] : treeTabs(standing).filter((id) => {
@@ -884,6 +929,7 @@ export function Shell({
     const focusedActive = focusedTile?.active ?? null
     const staged = desks.includes(focusedActive ?? "") ? focusedActive : (desks[0] ?? null)
     const tabRef = staged === null ? null : decodeTab(staged)
+    const settings = stageSettingsFor(contextId)
     return {
       key: tabRef !== null && tabRef.kind === "desk" ? tabRef.key : null,
       open: (key, how) => openTab(deskTab(contextId, key), how),
@@ -904,6 +950,7 @@ export function Shell({
         if (place !== null) openTab(place, how)
       },
       openDesk: (target, how = "replace") => openTab(deskTab(target.context, target.desk), how),
+      ...(settings === undefined ? {} : { settings }),
       menuFor: rowMenu?.row.sessionId ?? null,
       focusRow: (sessionId) => {
         focusedRow.current = sessionId
@@ -1356,6 +1403,7 @@ export function Shell({
       case "page": {
         const context = contextsById.get(tabRef.contextId)
         if (context === undefined) return <Banner tone="lost">This context left the board</Banner>
+        const stage = stageFor(context.id)
         return (
           <ContextPage
             context={context}
@@ -1364,7 +1412,8 @@ export function Shell({
             verbs={contextVerbs(context)}
             onRefuse={refuse}
             onRetry={() => sidebarHandlers.onRetryFrame(context.id)}
-            renderBody={(host) => renderPage(context.id, host, stageFor(context.id))}
+            stage={stage}
+            renderBody={(host) => renderPage(context.id, host, stage)}
             {...barOf(nav)}
           />
         )
@@ -1409,12 +1458,18 @@ export function Shell({
             settings={state.settings}
             {...(state.initialSources === undefined ? {} : { initialSources: state.initialSources })}
             contexts={contexts}
+            stations={stations}
             pins={snapshot?.machinePins ?? []}
             reloading={reloading}
             releasing={releasing}
             onReload={(contextId) => onReload([contextId])}
             onRelease={(contextId) => void onRelease(contextId).catch(refuse)}
             onOpenContext={(contextId) => openTab(pageTab(contextId), "replace", path)}
+            onOpenSession={(sessionId) => {
+              const place = sessionPlace(sessionId)
+              if (place !== null) openTab(place, "replace")
+            }}
+            onRefreshStations={refreshStations}
             {...(directorySuggestions === undefined ? {} : { directorySuggestions })}
             {...barOf(nav)}
             {...(settingsSection === null ? {} : { initialSection: settingsSection })}

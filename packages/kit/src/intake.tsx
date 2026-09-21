@@ -35,6 +35,7 @@ export function Intake({
   refusal,
   onSubmit,
   onCancel,
+  foot,
   className,
 }: {
   readonly title: string
@@ -50,7 +51,12 @@ export function Intake({
   /** A refusal prints under the fields (h8), never as a heading. */
   readonly refusal?: string
   readonly onSubmit: () => void
-  readonly onCancel: () => void
+  /** Present on a card a person may put down; absent on a surface that
+   *  must stand (the setup a station still needs). */
+  readonly onCancel?: () => void
+  /** A press the caller wants beside Cancel/Save in the foot (the
+   *  configure sheet's agent). */
+  readonly foot?: ReactNode
   readonly className?: string
 }) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -59,7 +65,7 @@ export function Intake({
       if (canSubmit && busy !== true) onSubmit()
       return
     }
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && onCancel !== undefined) {
       event.preventDefault()
       event.stopPropagation()
       onCancel()
@@ -79,9 +85,11 @@ export function Intake({
       <PhoneForm.Provider value>
         <div role="dialog" aria-label={title} data-intake-screen="" className={cx("fixed inset-0 z-20 flex flex-col bg-paper", className)} onKeyDown={onKeyDown}>
           <div className="flex h-[calc(48px+env(safe-area-inset-top))] flex-none items-center gap-1 border-b border-line pl-1 pr-2 pt-[env(safe-area-inset-top)]">
-            <button type="button" className={cx("h-11 cursor-pointer border-0 bg-transparent px-3 text-touch text-muted", FOCUS_RING)} onClick={onCancel}>
-              Cancel
-            </button>
+            {onCancel === undefined ? null : (
+              <button type="button" className={cx("h-11 cursor-pointer border-0 bg-transparent px-3 text-touch text-muted", FOCUS_RING)} onClick={onCancel}>
+                Cancel
+              </button>
+            )}
             <div className="flex-1 truncate text-center text-touch font-semibold text-ink">{title}</div>
             <span className="w-[70px]" />
           </div>
@@ -89,6 +97,7 @@ export function Intake({
             {children}
             {refusal === undefined ? null : <div className="px-4 pt-3 text-meta text-red">{refusal}</div>}
             <div className="px-4 pt-6">
+              {foot === undefined ? null : <div className="flex justify-end pb-3">{foot}</div>}
               <TouchSubmit icon={submitIcon} busy={running} disabled={!canSubmit || running} onClick={onSubmit}>
                 {verb}
               </TouchSubmit>
@@ -114,9 +123,12 @@ export function Intake({
           <span className="flex flex-1 items-center gap-1 text-meta text-faint">
             <Kbd>⌘↵</Kbd> {hint}
           </span>
-          <Press kind="ghost" size="sm" onClick={onCancel}>
-            Cancel
-          </Press>
+          {onCancel === undefined ? null : (
+            <Press kind="ghost" size="sm" onClick={onCancel}>
+              Cancel
+            </Press>
+          )}
+          {foot}
           <Press kind="primary" size="sm" icon={submitIcon} busy={running} disabled={!canSubmit || running} onClick={onSubmit}>
             {verb}
           </Press>

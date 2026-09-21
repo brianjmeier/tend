@@ -30,6 +30,7 @@ import { createPortal } from "react-dom"
 
 import type { ContextSearchPreview } from "../../protocol/src/presentation"
 import type { ConversationPresentation } from "./conversation"
+import type { SettingField } from "../../tend/src/settings"
 import type { BoardAddress, TendBoardStation, TendBoardSession, TendMailboxPage } from "../../protocol/src/client"
 import {
   EMPTY_SELECTION,
@@ -151,6 +152,18 @@ export type RegionStage = {
    *  `openSession` on a session's, so this is the hand for a desk that is
    *  neither. In place unless told otherwise. Absent in a harness. */
   readonly openDesk?: (target: { readonly context: string; readonly desk: string }, how?: SessionOpening) => void
+  /** This station's own settings, as the daemon lists them, with the two
+   *  hands a page may lend the person: save the file, or hand the refusal
+   *  to an agent. Absent when the station declares nothing to configure. */
+  readonly settings?: {
+    readonly schema: Readonly<Record<string, SettingField>>
+    readonly values: Readonly<Record<string, unknown>>
+    readonly file: string
+    readonly machines: readonly string[]
+    readonly needsSetup?: string
+    readonly configure: (values: Readonly<Record<string, unknown>>) => Promise<void>
+    readonly fix: () => Promise<void>
+  }
   /** The ⋯ menu the session header carries, anchored at the row's press —
    *  shell furniture a view cannot build. Its own placements (Split right /
    *  down, Rename, Open board) land on the session's desk, which is where

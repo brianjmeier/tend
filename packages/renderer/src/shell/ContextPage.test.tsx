@@ -12,6 +12,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendStationChange } from "../../../protocol/src/client"
+import type { RegionStage } from "../../../kit/src/index"
 import { ContextPage } from "./ContextPage"
 
 afterEach(cleanup)
@@ -32,7 +33,7 @@ const context = (extra: Partial<TendBoardStation>): TendBoardStation => ({
 
 const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveResting: () => {}, openPage: () => {}, closeTab: () => {} }
 
-const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void) =>
+const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, stage?: RegionStage) =>
   render(
     <ContextPage
       context={context(extra)}
@@ -41,6 +42,7 @@ const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void) =>
       verbs={verbs}
       onRefuse={() => {}}
       {...(onRetry === undefined ? {} : { onRetry })}
+      {...(stage === undefined ? {} : { stage })}
       renderBody={() => <p>the body</p>}
     />,
   )
@@ -85,6 +87,31 @@ describe("the context page's frame in the header state slot", () => {
     expect(view.queryByRole("button", { name: "Reload" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Retry" }))
     expect(retries).toBe(1)
+  })
+
+  test("a station that cannot run lends the agent beside Retry when the page's stage carries its settings", () => {
+    const fixes: number[] = []
+    const stage: RegionStage = {
+      key: null,
+      open: () => {},
+      close: () => {},
+      settings: {
+        schema: {},
+        values: {},
+        file: "/Users/sample/.config/tend/contexts/prs/settings.json",
+        machines: [],
+        configure: async () => {},
+        fix: async () => {
+          fixes.push(1)
+        },
+      },
+    }
+    const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {}, stage)
+
+    fireEvent.click(view.getByRole("button", { name: "Fix with an agent" }))
+    expect(fixes).toEqual([1])
+    /* The sentence stays the daemon's own detail, never doubled. */
+    expect(sentenceOf()).toBe("The build did not finish.")
   })
 
   test("a frame with no retry lent offers no verb", () => {

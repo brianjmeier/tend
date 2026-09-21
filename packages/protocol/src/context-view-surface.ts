@@ -235,6 +235,8 @@ export const STATION_VIEW_MODULES: Readonly<
     "StateChip",
     "StateDot",
     "StateWord",
+    "StationRefusal",
+    "StationSettings",
     "SubagentCard",
     "SubagentDeck",
     "TOOLS",

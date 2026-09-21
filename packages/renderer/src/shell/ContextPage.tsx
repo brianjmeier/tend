@@ -11,7 +11,7 @@ import { usePresentationMenu } from "./presentation-menu"
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
 
-import { IconButton, Menu, PageHeader, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
+import { IconButton, Menu, PageHeader, type HeaderStateProps, type PaneNav, type RegionStage } from "../../../kit/src/index"
 import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationChange } from "../../../protocol/src/client"
 import { ContextHistoryMenu } from "./context-history-menu"
 import { ModelMenu } from "../sessions/model-menu"
@@ -104,6 +104,7 @@ export function ContextPage({
   nav,
   phone,
   inset,
+  stage,
 }: {
   readonly context: TendBoardStation
   readonly pin: TendBoardMachinePin | undefined
@@ -118,6 +119,9 @@ export function ContextPage({
   readonly onRefuse: (error: unknown) => void
   /** The frame slot's verb (Reload while a version waits, Retry otherwise). */
   readonly onRetry?: () => void
+  /** This station's own settings, as the page's stage carries them: a
+   *  failing frame lends the person the agent beside its Retry. */
+  readonly stage?: RegionStage
   /** The body, handed the header's action slot for the view's + and verbs. */
   readonly renderBody: (host: HTMLElement | null) => ReactNode
 }) {
@@ -209,6 +213,7 @@ export function ContextPage({
      really runs: Reload while a version waits, Retry otherwise; nothing
      while the frame is in motion. Daemon loss is the shell's to say, once. */
   const frame = context.frame
+  const fix = stage === undefined || stage.settings === undefined ? undefined : stage.settings.fix
   const frameState: HeaderStateProps | undefined =
     frame === null
       ? undefined
@@ -219,10 +224,12 @@ export function ContextPage({
             .join(" · "),
           sentence: frame.detail,
           busy: frameBusy(frame.kind),
-          actions:
-            onRetry === undefined || frameBusy(frame.kind)
-              ? []
-              : [{ label: context.pendingVersion === null ? "Retry" : "Reload", onPress: onRetry }],
+          actions: frameBusy(frame.kind)
+            ? []
+            : [
+                ...(fix !== undefined && frame.kind === "reload-failing" ? [{ label: "Fix with an agent", onPress: () => { void fix() } }] : []),
+                ...(onRetry === undefined ? [] : [{ label: context.pendingVersion === null ? "Retry" : "Reload", onPress: onRetry }]),
+              ],
         }
   return (
     <>

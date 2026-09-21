@@ -113,6 +113,86 @@ const daemon = () => {
 
 /* ————— the page ————— */
 
+/** The station's own settings as the shell lends them: the schema and
+ *  values a station declares, plus the two hands — save the file, or hand
+ *  the refusal to an agent. */
+const settingsStage = (
+  values: Readonly<Record<string, unknown>>,
+  configure: (next: Readonly<Record<string, unknown>>) => void = () => {},
+  fix: () => void = () => {},
+): RegionStage => ({
+  ...stageOf([], []),
+  settings: {
+    schema: {
+      machine: { kind: "machine", title: "Where workers run" },
+      login: { kind: "text", title: "GitHub login" },
+      repositories: { kind: "list", title: "Repositories" },
+    },
+    values,
+    file: "/Users/sample/.config/tend/contexts/workers/settings.json",
+    machines: ["local", "dev-brian"],
+    configure: async (next) => {
+      configure(next)
+    },
+    fix: async () => {
+      fix()
+    },
+  },
+})
+
+describe("a station's own setup", () => {
+  test("with no repositories the setup surface stands above the roster with its lead", () => {
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={settingsStage({ machine: "local", login: "", repositories: [] })} />
+      </TendViewProvider>,
+    )
+    expect(view.getByText("Add a repository and your GitHub login to delegate.")).toBeDefined()
+    expect(view.getByRole("dialog", { name: "Configure Workers" })).toBeDefined()
+    expect(view.getByText("Fix the wheel focus ring")).toBeDefined()
+  })
+
+  test("with repositories and a login the surface folds to a Configure press that opens the same sheet", () => {
+    const titleActions = document.createElement("span")
+    document.body.append(titleActions)
+    const view = render(
+      <TendViewProvider runtime={{ ...runtime, titleActions }}>
+        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={settingsStage({ machine: "local", login: "example", repositories: ["example-org/monorepo"] })} />
+      </TendViewProvider>,
+    )
+    expect(view.queryByText("Add a repository and your GitHub login to delegate.")).toBeNull()
+    expect(view.queryByRole("dialog", { name: "Configure Workers" })).toBeNull()
+    fireEvent.click(within(titleActions).getByRole("button", { name: "Configure" }))
+    expect(view.getByRole("dialog", { name: "Configure Workers" })).toBeDefined()
+    titleActions.remove()
+  })
+
+  test("Save calls the stage's configure with the answers the fields hold", async () => {
+    const saved: Readonly<Record<string, unknown>>[] = []
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={settingsStage({ machine: "local", login: "", repositories: [] }, (next) => saved.push(next))} />
+      </TendViewProvider>,
+    )
+    const sheet = view.getByRole("dialog", { name: "Configure Workers" })
+    fireEvent.input(within(sheet).getByLabelText("GitHub login"), { target: { value: "me" } })
+    fireEvent.input(within(sheet).getByLabelText("Repositories"), { target: { value: "org/repo" } })
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(saved).toEqual([{ machine: "local", login: "me", repositories: ["org/repo"] }]))
+  })
+
+  test("Fix hands the refusal to an agent through the stage", () => {
+    let fixes = 0
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={settingsStage({ machine: "local", login: "", repositories: [] }, () => {}, () => { fixes += 1 })} />
+      </TendViewProvider>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Fix with an agent" }))
+    expect(fixes).toBe(1)
+  })
+})
+
 describe("the Workers page", () => {
   test("a row has one destination, the Worker's desk, in three placements; no verb says 'pair'; the cued Worker wears the cue as a chip and the other does not", () => {
     const opened: Array<{ key: string; how: string | undefined }> = []

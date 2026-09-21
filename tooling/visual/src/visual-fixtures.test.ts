@@ -289,6 +289,18 @@ describe("the states themselves", () => {
 })
 
 describe("the client options", () => {
+  test("the Workers station's settings ride the client: desk-workers is configured, workers-setup is not, and both lend configure and fix", async () => {
+    const stationOfName = async (name: string) => (await getVisualClientOptions(name)!.listStations!())[0]!
+    expect((await stationOfName("desk-workers")).settings?.values).toMatchObject({ login: "example", repositories: ["example-org/monorepo"] })
+    expect((await stationOfName("workers-setup")).settings?.values).toMatchObject({ repositories: [] })
+    for (const name of ["desk-workers", "workers-setup"]) {
+      const options = getVisualClientOptions(name)!
+      expect(options.configureStation).toBeDefined()
+      expect(options.repairStation).toBeDefined()
+    }
+    expect(getVisualState("workers-setup").snapshot?.contexts.find((context) => context.id === "workers")).toBeDefined()
+  })
+
   test("the desk-workers states answer the Workers context's file actions from the drawn tree under the Extract Worker's own root, and nothing else", async () => {
     for (const name of ["desk-workers", "desk-workers-dark"]) {
       const options = getVisualClientOptions(name)

@@ -2501,6 +2501,11 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      and says what it dropped. */
   "desk-workers-dropped": ready(s2LostDeskContexts, "light", s2Pins, s2Inbox),
   "desk-workers-dropped-dark": ready(s2LostDeskContexts, "dark", s2Pins, s2Inbox),
+  /* The Workers page before it can delegate (`layout=g6intake`, the page's
+     own layout): no repository configured, so the station's setup surface
+     and its lead photograph above the roster. */
+  "workers-setup": ready(s2WorkersDeskContexts, "light", s2Pins, s2Inbox),
+  "workers-setup-dark": ready(s2WorkersDeskContexts, "dark", s2Pins, s2Inbox),
   /* Brian's Workers page with a row under each By-state plate (WK-01):
      `layout=g6intake` stands the page up. */
   "workers-mixed": ready(s2MixedWorkersContexts, "light", s2Pins, s2Inbox),
@@ -2631,6 +2636,32 @@ const workersDeskClientOptions: FakeTendClientOptions = {
   dispatchAction: filesDispatcher({ contextId: "workers", root: WORKERS_DESK_ROOT }),
 }
 
+/* The Workers station as the shell lists it — the settings its page draws
+   its own setup from. `state=desk-workers` runs configured; `state=workers-setup`
+   has no repository, so the setup surface stands. */
+const workersStation = (repositories: readonly string[], login: string): TendStation => ({
+  name: "workers",
+  title: "Workers",
+  origin: "native",
+  contextId: "workers",
+  settings: {
+    schema: {
+      machine: { kind: "machine", title: "Where workers run" },
+      login: { kind: "text", title: "GitHub login" },
+      repositories: { kind: "list", title: "Repositories" },
+    },
+    values: { machine: "local", login, repositories },
+    file: "/Users/brian/.config/tend/contexts/workers/settings.json",
+  },
+})
+
+const workersSettingsClient = (repositories: readonly string[]): FakeTendClientOptions => ({
+  ...workersDeskClientOptions,
+  listStations: () => Promise.resolve([workersStation(repositories, repositories.length === 0 ? "" : "example")]),
+  configureStation: async () => {},
+  repairStation: async () => ({ sessionId: "w-repair" }),
+})
+
 /* The workflow states' daemon: the desk's files, and a `promote` that stages
    an ask so the panel's press settles. */
 const workflowClientOptions: FakeTendClientOptions = {
@@ -2759,16 +2790,18 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "view-reload-fixed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("reload-fixed"), reloadContext: reloadFixedWorkersView },
   "view-crashed-daemon-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
   "view-crashed-daemon-lost-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
-  "desk-workers": workersDeskClientOptions,
+  "desk-workers": workersSettingsClient(["example-org/monorepo"]),
   "desk-cards": workersDeskClientOptions,
   "desk-cards-dark": workersDeskClientOptions,
-  "desk-workers-dark": workersDeskClientOptions,
+  "desk-workers-dark": workersSettingsClient(["example-org/monorepo"]),
   "desk-workers-remembered": workersDeskClientOptions,
   "desk-workers-remembered-dark": workersDeskClientOptions,
   "desk-workers-dropped": workersDeskClientOptions,
   "desk-workers-dropped-dark": workersDeskClientOptions,
   "workers-mixed": workersDeskClientOptions,
   "workers-mixed-dark": workersDeskClientOptions,
+  "workers-setup": workersSettingsClient([]),
+  "workers-setup-dark": workersSettingsClient([]),
   /* The Backlog's client: the spec worker's chat, the views; a dispatch answers so a press settles. */
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },

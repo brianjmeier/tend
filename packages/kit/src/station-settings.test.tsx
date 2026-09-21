@@ -1,0 +1,89 @@
+/**
+ * The station settings sheet (S3 lifted into the kit) and the refusal
+ * banner beside it: behaviour, not pixels — a field per declared setting,
+ * Save answers the daemon's shape, and the agent's press is the caller's.
+ */
+
+import "../../renderer/test-support/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render, within } from "@testing-library/react"
+
+import { StationRefusal, StationSettings } from "./index"
+
+afterEach(cleanup)
+
+const schema = {
+  machine: { kind: "machine" as const, title: "Where workers run" },
+  login: { kind: "text" as const, title: "GitHub login" },
+  repositories: { kind: "list" as const, title: "Repositories" },
+  token: { kind: "secret" as const, title: "API token" },
+}
+const values = { machine: "dev-brian", login: "example", repositories: ["example-org/monorepo"] }
+const machines = ["local", "dev-brian", "brian@devbox"]
+
+describe("StationSettings", () => {
+  test("draws one field per declared setting with the values it was handed, the file named, and a secret no hand may type into", () => {
+    const view = render(<StationSettings title="Alpha" schema={schema} values={values} file="/Users/sample/.config/tend/contexts/alpha/settings.json" machines={machines} onSave={() => {}} onCancel={() => {}} />)
+    const sheet = view.getByRole("dialog", { name: "Configure Alpha" })
+    expect(within(sheet).getByText("/Users/sample/.config/tend/contexts/alpha/settings.json")).toBeDefined()
+    expect((within(sheet).getByLabelText("GitHub login") as HTMLInputElement).value).toBe("example")
+    expect((within(sheet).getByLabelText("Repositories") as HTMLTextAreaElement).value).toBe("example-org/monorepo")
+    expect(within(sheet).getByRole("button", { name: "dev-brian" })).toBeDefined()
+    const secret = within(sheet).getByPlaceholderText("Secrets arrive with CFG-05") as HTMLInputElement
+    expect(secret.disabled).toBe(true)
+    expect(within(sheet).getByText("API token")).toBeDefined()
+    expect(within(sheet).getByRole("button", { name: "Save" })).toBeDefined()
+    expect(within(sheet).getByRole("button", { name: "Cancel" })).toBeDefined()
+  })
+
+  test("Save answers the values with the list split on its lines and the machine as chosen", () => {
+    const saved: Readonly<Record<string, unknown>>[] = []
+    const view = render(<StationSettings title="Alpha" schema={schema} values={values} file="/alpha/settings.json" machines={machines} onSave={(next) => saved.push(next)} />)
+    const sheet = view.getByRole("dialog", { name: "Configure Alpha" })
+    fireEvent.input(within(sheet).getByLabelText("GitHub login"), { target: { value: "me" } })
+    fireEvent.input(within(sheet).getByLabelText("Repositories"), { target: { value: "a\n\nb\n" } })
+    fireEvent.click(within(sheet).getByRole("button", { name: "dev-brian" }))
+    fireEvent.click(within(sheet).getByRole("menuitem", { name: "local" }))
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }))
+    expect(saved).toEqual([{ machine: "local", login: "me", repositories: ["a", "b"] }])
+  })
+
+  test("the machine field chooses among local and the machines this Tend knows", () => {
+    const saved: Readonly<Record<string, unknown>>[] = []
+    const view = render(<StationSettings title="Alpha" schema={schema} values={values} file="/alpha/settings.json" machines={machines} onSave={(next) => saved.push(next)} />)
+    const sheet = view.getByRole("dialog", { name: "Configure Alpha" })
+    fireEvent.click(within(sheet).getByRole("button", { name: "dev-brian" }))
+    expect(within(sheet).getByRole("menuitem", { name: "local" })).toBeDefined()
+    expect(within(sheet).getByRole("menuitem", { name: "brian@devbox" })).toBeDefined()
+    fireEvent.click(within(sheet).getByRole("menuitem", { name: "brian@devbox" }))
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }))
+    expect(saved).toEqual([{ machine: "brian@devbox", login: "example", repositories: ["example-org/monorepo"] }])
+  })
+
+  test("an agent stands beside Save when the caller lends one, and Cancel is absent when the surface must stand", () => {
+    const fixes: string[] = []
+    const view = render(<StationSettings title="Alpha" schema={schema} values={values} file="/alpha/settings.json" machines={machines} onSave={() => {}} onFix={() => fixes.push("fix")} />)
+    const sheet = view.getByRole("dialog", { name: "Configure Alpha" })
+    fireEvent.click(within(sheet).getByRole("button", { name: "Fix with an agent" }))
+    expect(fixes).toEqual(["fix"])
+    expect(within(sheet).queryByRole("button", { name: "Cancel" })).toBeNull()
+  })
+})
+
+describe("StationRefusal", () => {
+  test("the sentence in a lost banner, with the agent and Machines hands when the caller lends them", () => {
+    const presses: string[] = []
+    const view = render(<StationRefusal sentence="A repository is missing." onFix={() => presses.push("fix")} onMachines={() => presses.push("machines")} />)
+    const banner = view.getByRole("alert")
+    expect(banner.textContent).toContain("A repository is missing.")
+    fireEvent.click(within(banner).getByRole("button", { name: "Fix with an agent" }))
+    fireEvent.click(within(banner).getByRole("button", { name: "Open Machines" }))
+    expect(presses).toEqual(["fix", "machines"])
+  })
+
+  test("neither hand when the caller lends none", () => {
+    const view = render(<StationRefusal sentence="The daemon refused." />)
+    expect(within(view.getByRole("alert")).queryByRole("button")).toBeNull()
+  })
+})

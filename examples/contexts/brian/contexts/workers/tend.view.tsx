@@ -17,6 +17,7 @@ import {
 	sessionKey,
 	type SessionOpening,
 	StateDot,
+	StationSettings,
 	useCarry,
 	type CarryZone,
 	useScreen,
@@ -111,12 +112,26 @@ const toggled = (set: ReadonlySet<string>, key: string): ReadonlySet<string> => 
 	return next;
 };
 
+/** The repositories a station has configured, as its settings carry them. */
+const repositoriesOf = (values: Readonly<Record<string, unknown>>): readonly string[] =>
+	Array.isArray(values.repositories) ? values.repositories.filter((entry): entry is string => typeof entry === "string") : [];
+
+const hasLogin = (values: Readonly<Record<string, unknown>>): boolean =>
+	typeof values.login === "string" && values.login.trim().length > 0;
+
 /** The row a carry ghost draws when its row is no longer among the drawn. */
 const ROW_THAT_LEFT: Pick<WorkerRow, "life" | "name"> = { life: "working", name: "" };
 
 
 export default function WorkersView({ draw, sessions, dispatch, stage }: RegionProps<WorkerRegion, WorkerCard>) {
 	const affordances = useSessionAffordances();
+	/* The station's own settings, when Tend knows them: Workers cannot
+	   delegate without a repository and a GitHub login, so the page draws
+	   that setup itself — an agent one press away — and folds to a
+	   Configure press once both are set. */
+	const settings = stage.settings;
+	const needsSetup = settings !== undefined && (repositoriesOf(settings.values).length === 0 || !hasLogin(settings.values));
+	const [configuring, setConfiguring] = useState(false);
 	const [clearError, setClearError] = useState<string | null>(null);
 	const [clearing, setClearing] = useState(false);
 	const clearSlots = async (slots: readonly string[]) => {
@@ -526,6 +541,11 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 						</span>
 					) : null}
 				</span>
+				{settings === undefined || needsSetup ? null : (
+					<Press kind="ghost" size="comfortable" icon="settings" onClick={() => setConfiguring((held) => !held)}>
+						Configure
+					</Press>
+				)}
 			</RegionActions>
 			{clearError ? <Banner tone="lost">{clearError}</Banner> : null}
 			{folderError ? <Banner tone="lost">{folderError}</Banner> : null}
@@ -578,19 +598,38 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 				</Banner>
 			))}
 
+			{settings === undefined || !(needsSetup || configuring) ? null : (
+				<div className="px-4 pt-3">
+					{needsSetup ? (
+						<p className="m-0 pb-2 text-meta text-muted">Add a repository and your GitHub login to delegate.</p>
+					) : null}
+					<StationSettings
+						title="Workers"
+						schema={settings.schema}
+						values={settings.values}
+						file={settings.file}
+						machines={settings.machines}
+						onSave={settings.configure}
+						{...(needsSetup ? {} : { onCancel: () => setConfiguring(false) })}
+						onFix={settings.fix}
+					/>
+				</div>
+			)}
 			{screen.loading ? (
 				<SkeletonRows />
 			) : rows.length === 0 && starting.length === 0 ? (
-				<EmptyState
-					icon="users"
-					verb={
-						<Press kind="primary" size="comfortable" icon="plus" onClick={() => setOpenRequest((held) => held + 1)}>
-							New worker
-						</Press>
-					}
-				>
-					No workers yet
-				</EmptyState>
+				needsSetup ? null : (
+					<EmptyState
+						icon="users"
+						verb={
+							<Press kind="primary" size="comfortable" icon="plus" onClick={() => setOpenRequest((held) => held + 1)}>
+								New worker
+							</Press>
+						}
+					>
+						No workers yet
+					</EmptyState>
+				)
 			) : (
 				<div ref={listRef} className="px-2 pb-2 pt-1" onKeyDown={onListKeyDown}>
 					{starting.map((goal) => (

@@ -15,6 +15,7 @@ import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { useCallback, useEffect, useState } from "react"
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendBoardSession, type TendContextLoadReceipt, type TendContextLoadRequest, type TendSettings, type TendInitialSources, type TendStation } from "../../../protocol/src/client"
 import { stationHeldElsewhere } from "../../../protocol/src/station-refusals"
@@ -92,6 +93,7 @@ type Calls = {
   readonly loaded: TendContextLoadRequest[]
   readonly customized: string[]
   readonly configured: Array<{ readonly name: string; readonly values: Readonly<Record<string, unknown>> }>
+  readonly repaired: string[]
   listed: number
 }
 
@@ -112,11 +114,15 @@ const mount = (
     readonly customizeStation?: (name: string) => Promise<void>
     /** The daemon's answer to `stations.configure`; every call is recorded in `calls.configured`. */
     readonly configureStation?: (name: string, values: Readonly<Record<string, unknown>>) => Promise<void>
+    /** The daemon's answer to `stations.repair`; every call is recorded in `calls.repaired`. */
+    readonly repairStation?: (name: string) => Promise<{ readonly sessionId: string }>
+    /** Where the shell opens the repair conversation. */
+    readonly onOpenSession?: (sessionId: string) => void
     /** Where the page keeps the New station… record; absent, the window's local storage. */
     readonly storage?: Storage
   } = {},
 ) => {
-  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], customized: [], configured: [], listed: 0 }
+  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], customized: [], configured: [], repaired: [], listed: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }, snapshot: { revision: 1, contexts: [] } },
     {
@@ -153,24 +159,55 @@ const mount = (
               return facts.configureStation!(name, values)
             },
           }),
+      ...(facts.repairStation === undefined
+        ? {}
+        : {
+            repairStation: (name: string) => {
+              calls.repaired.push(name)
+              return facts.repairStation!(name)
+            },
+          }),
     },
   )
-  const view = render(
-    <SettingsPage
-      client={client}
-      {...(facts.storage === undefined ? {} : { storage: facts.storage })}
-      settings={client.getState().settings}
-      {...(facts.initialSources === undefined ? {} : { initialSources: facts.initialSources })}
-      contexts={facts.contexts ?? contexts}
-      pins={facts.pins ?? pins}
-      reloading={facts.reloading ?? new Set()}
-      releasing={facts.releasing ?? new Set()}
-      onReload={(id) => calls.reloaded.push(id)}
-      onRelease={(id) => calls.released.push(id)}
-      onOpenContext={(id) => calls.opened.push(id)}
-      {...(facts.phone === true ? { phone: true, section, onSection: () => {} } : { initialSection: section })}
-    />,
-  )
+  /* The shell's half of the deal: one stations read for the page and every
+     stage, refreshed on demand. The page itself never fetches. */
+  const Host = () => {
+    const [stations, setStations] = useState<readonly TendStation[]>([])
+    const [revision, setRevision] = useState(0)
+    const refresh = useCallback(() => setRevision((value) => value + 1), [])
+    useEffect(() => {
+      let reading = true
+      client.listStations().then(
+        (rows) => {
+          if (reading) setStations(rows)
+        },
+        () => {},
+      )
+      return () => {
+        reading = false
+      }
+    }, [revision])
+    return (
+      <SettingsPage
+        client={client}
+        {...(facts.storage === undefined ? {} : { storage: facts.storage })}
+        settings={client.getState().settings}
+        {...(facts.initialSources === undefined ? {} : { initialSources: facts.initialSources })}
+        contexts={facts.contexts ?? contexts}
+        stations={stations}
+        pins={facts.pins ?? pins}
+        reloading={facts.reloading ?? new Set()}
+        releasing={facts.releasing ?? new Set()}
+        onReload={(id) => calls.reloaded.push(id)}
+        onRelease={(id) => calls.released.push(id)}
+        onOpenContext={(id) => calls.opened.push(id)}
+        {...(facts.onOpenSession === undefined ? {} : { onOpenSession: facts.onOpenSession })}
+        onRefreshStations={refresh}
+        {...(facts.phone === true ? { phone: true, section, onSection: () => {} } : { initialSection: section })}
+      />
+    )
+  }
+  const view = render(<Host />)
   return { view, calls }
 }
 
@@ -195,12 +232,14 @@ describe("saving (ledger 240 #4)", () => {
         client={client}
         settings={settings}
         contexts={[]}
+        stations={[]}
         pins={[]}
         reloading={new Set()}
         releasing={new Set()}
         onReload={() => {}}
         onRelease={() => {}}
         onOpenContext={() => {}}
+        onRefreshStations={() => {}}
         initialSection="appearance"
       />,
     )
@@ -227,12 +266,14 @@ describe("saving (ledger 240 #4)", () => {
         client={client}
         settings={settings}
         contexts={[]}
+        stations={[]}
         pins={[]}
         reloading={new Set()}
         releasing={new Set()}
         onReload={() => {}}
         onRelease={() => {}}
         onOpenContext={() => {}}
+        onRefreshStations={() => {}}
         initialSection="appearance"
       />
     )
@@ -946,6 +987,22 @@ describe("Configure (S3)", () => {
     )
     const row = view.container.querySelector("[data-context-row='dir:alpha']") as HTMLElement
     expect(within(row).getByRole("alert").textContent).toContain(sentence)
+  })
+
+  test("a needs-setup row's Fix press spawns the daemon's repair conversation and opens it", async () => {
+    const sentence =
+      'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.'
+    const opened: string[] = []
+    const { view, calls } = mount("stations", {
+      contexts: [context("dir:alpha", "alpha", { frame: { kind: "reload-failing", detail: sentence } })],
+      stations: [{ name: "alpha", origin: "written", title: "Alpha", needsSetup: sentence }],
+      repairStation: async () => ({ sessionId: "w-fix-alpha" }),
+      onOpenSession: (sessionId) => opened.push(sessionId),
+    })
+    const fix = await view.findByRole("button", { name: "Fix with an agent" })
+    fireEvent.click(fix)
+    await waitFor(() => expect(calls.repaired).toEqual(["alpha"]))
+    await waitFor(() => expect(opened).toEqual(["w-fix-alpha"]))
   })
 
   test("a declared secret draws a disabled field with the CFG-05 placeholder", async () => {
