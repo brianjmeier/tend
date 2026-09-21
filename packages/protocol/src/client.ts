@@ -24,6 +24,7 @@ import type {
 import type {
   BoardPatchInput,
   ConversationControlChange,
+  SettingField,
 } from "../../tend/src/index"
 import type { ConversationAsk, ConversationStatus, FrameKind, InboxKind, WireSessionRef } from "./wire-vocabulary"
 
@@ -676,6 +677,12 @@ export interface TendStation {
   readonly origin: "native" | "written"
   readonly contextId?: string
   readonly title?: string
+  readonly settings?: {
+    readonly schema: Readonly<Record<string, SettingField>>
+    readonly values: Readonly<Record<string, unknown>>
+    readonly file: string
+  }
+  readonly needsSetup?: string
 }
 
 export interface TendClientPort {
@@ -712,6 +719,13 @@ export interface TendClientPort {
    *  name; from then on it is theirs. Rejects with the daemon's speakable
    *  refusal. */
   readonly customizeStation: (name: string) => Promise<void>
+  /** Write one station's settings from the user's answers; the daemon
+   *  validates them against the station's declaration and reloads. Rejects
+   *  with the daemon's speakable refusal. */
+  readonly configureStation: (
+    name: string,
+    values: Readonly<Record<string, unknown>>,
+  ) => Promise<void>
   /** Copy a local source directory under the contexts directory and
    *  activate it — `contexts.load`, the user's hand (CB-01). Rejects with
    *  the daemon's speakable refusal. */
@@ -760,6 +774,10 @@ export interface FakeTendClientOptions {
   readonly releaseContext?: (contextId: string) => Promise<void>
   readonly listStations?: () => Promise<readonly TendStation[]>
   readonly customizeStation?: (name: string) => Promise<void>
+  readonly configureStation?: (
+    name: string,
+    values: Readonly<Record<string, unknown>>,
+  ) => Promise<void>
   readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
   readonly stationHistory?: (contextId: string) => Promise<readonly TendStationChange[]>
   readonly configureContext?: (
@@ -983,6 +1001,7 @@ export const createFakeTendClient = (
     releaseStation: options.releaseContext ?? noDaemon,
     listStations: options.listStations ?? noDaemon,
     customizeStation: options.customizeStation ?? noDaemon,
+    configureStation: options.configureStation ?? noDaemon,
     loadContext: options.loadContext ?? noDaemon,
     stationHistory: options.stationHistory ?? noDaemon,
     configureContext: options.configureContext ?? noDaemon,

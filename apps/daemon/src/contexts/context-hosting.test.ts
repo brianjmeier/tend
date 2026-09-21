@@ -5436,6 +5436,163 @@ describe("native stations from the shipped root", () => {
   })
 })
 
+describe("station settings", () => {
+  const settingsSource = (id: string, title: string, settings: string) => `
+import { defineContext, local, setting, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineContext({
+  id: ${JSON.stringify(id)},
+  title: ${JSON.stringify(title)},
+  machine: local({ terminal }),
+  settings: { ${settings} },
+  actions: {
+    read: {
+      description: "Read a configured value",
+      input: {},
+      run(tend) { return { login: tend.settings.login } },
+    },
+  },
+})
+`
+  const writeSettings = (contextsRoot: string, name: string, values: object) =>
+    writeFile(join(contextsRoot, name, "settings.json"), JSON.stringify(values))
+
+  test("a missing required setting refuses evaluation and stands as needs setup", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login" })'),
+    )
+    await host.tick()
+
+    const refusal =
+      'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.'
+    expect(contextsOf(writer)[0].id).toBe("dir:alpha")
+    expect(contextsOf(writer)[0].conditions[0]).toEqual({
+      kind: "reload-failing",
+      detail: refusal,
+    })
+    expect(host.stations()).toEqual([
+      { name: "alpha", origin: "written", needsSetup: refusal },
+    ])
+    await expect(host.configureStation("alpha", { login: "you" })).rejects.toThrow(
+      '"alpha" has no evaluated definition to configure against.',
+    )
+  })
+
+  test("the file's values reach the handle as tend.settings", async () => {
+    const { contextsRoot, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login" })'),
+    )
+    await writeSettings(contextsRoot, "alpha", { login: "me" })
+    await host.tick()
+
+    expect(await host.invokeAction("alpha", "read", {})).toEqual({ login: "me" })
+    const [row] = host.stations()
+    expect(row?.settings?.values).toEqual({ login: "me" })
+    expect(row?.settings?.file).toBe(join(contextsRoot, "alpha", "settings.json"))
+    expect(row?.needsSetup).toBeUndefined()
+  })
+
+  test("machineOf chooses the ssh machine the settings name", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      `
+      import { defineContext, local, ssh, setting, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "alpha",
+        title: "Alpha",
+        machine: local({ terminal }),
+        settings: { machine: setting.machine({ title: "Where" }) },
+        machineOf: (settings) => settings.machine === "local"
+          ? local({ terminal })
+          : ssh({ host: settings.machine, terminal }),
+      })
+      `,
+    )
+    await writeSettings(contextsRoot, "alpha", { machine: "devbox" })
+    await host.tick()
+
+    expect(contextsOf(writer)[0].conditions[0]?.detail).toContain("declares an ssh machine")
+  })
+
+  test("configureStation writes the file and the next pass stands it pending", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login", default: "me" })'),
+    )
+    await host.tick()
+    expect(await host.invokeAction("alpha", "read", {})).toEqual({ login: "me" })
+
+    await host.configureStation("alpha", { login: "you" })
+    await expect(
+      readFile(join(contextsRoot, "alpha", "settings.json"), "utf8"),
+    ).resolves.toBe('{\n  "login": "you"\n}\n')
+    expect(contextsOf(writer)[0].pendingVersion).not.toBeNull()
+
+    const pending = contextsOf(writer)[0].pendingVersion!.fingerprint
+    await host.reload("alpha", pending)
+    expect(await host.invokeAction("alpha", "read", {})).toEqual({ login: "you" })
+  })
+
+  test("an unknown setting refuses and nothing is written", async () => {
+    const { contextsRoot, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login", default: "me" })'),
+    )
+    await host.tick()
+
+    await expect(host.configureStation("alpha", { nope: "x" })).rejects.toThrow(
+      'The setting "nope" is not one "alpha" declares.',
+    )
+    await expect(
+      readFile(join(contextsRoot, "alpha", "settings.json"), "utf8"),
+    ).rejects.toThrow()
+    await expect(host.configureStation("ghost", {})).rejects.toThrow(
+      'There is no station named "ghost".',
+    )
+  })
+
+  test("a shipped station refuses configuration until it is customized", async () => {
+    const world = await openWorld({ native: true })
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login", default: "me" })'),
+    )
+    await world.host.tick()
+
+    await expect(
+      world.host.configureStation("alpha", { login: "you" }),
+    ).rejects.toThrow(
+      'Customize "alpha" first: a shipped station\'s settings live in your copy.',
+    )
+  })
+})
+
 describe("session lifecycle dispatch (§6)", () => {
   const keeperSource = (log: string, mark: string) => `
 import { defineContext, local, type Terminal } from "tend"

@@ -198,6 +198,58 @@ describe("the user's hand on stations", () => {
     expect(calls).toEqual([{ name: "stations.list", body: {} }])
   })
 
+  test("admits a declared settings schema and a needs-setup sentence", async () => {
+    const ports = wireVerbs(async () => ({
+      stations: [
+        {
+          name: "alpha",
+          origin: "written",
+          settings: {
+            schema: {
+              login: { kind: "text", title: "Login" },
+              machine: { kind: "machine", title: "Where" },
+            },
+            values: { login: "me" },
+            file: "/contexts/alpha/settings.json",
+          },
+        },
+        { name: "beta", origin: "written", needsSetup: 'The setting "login" of "beta" is not set.' },
+      ],
+    }))
+
+    expect(await ports.listStations()).toEqual([
+      {
+        name: "alpha",
+        origin: "written",
+        settings: {
+          schema: {
+            login: { kind: "text", title: "Login" },
+            machine: { kind: "machine", title: "Where" },
+          },
+          values: { login: "me" },
+          file: "/contexts/alpha/settings.json",
+        },
+      },
+      { name: "beta", origin: "written", needsSetup: 'The setting "login" of "beta" is not set.' },
+    ])
+  })
+
+  test("refuses a station whose settings field has no known kind", async () => {
+    const ports = wireVerbs(async () => ({
+      stations: [
+        {
+          name: "alpha",
+          origin: "written",
+          settings: { schema: { login: { kind: "ghost", title: "Login" } }, values: {}, file: "x" },
+        },
+      ],
+    }))
+
+    await expect(ports.listStations()).rejects.toThrow(
+      "The daemon answered stations.list with an unknown shape.",
+    )
+  })
+
   test("refuses an unknown station shape", async () => {
     const ports = wireVerbs(async () => ({
       stations: [{ name: "workers", origin: "ghost", on: true }],
@@ -217,6 +269,19 @@ describe("the user's hand on stations", () => {
 
     await ports.customizeStation("shells")
     expect(calls).toEqual([{ name: "stations.customize", body: { name: "shells" } }])
+  })
+
+  test("configures a station's values by name", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return {}
+    })
+
+    await ports.configureStation("alpha", { login: "me" })
+    expect(calls).toEqual([
+      { name: "stations.configure", body: { name: "alpha", values: { login: "me" } } },
+    ])
   })
 })
 

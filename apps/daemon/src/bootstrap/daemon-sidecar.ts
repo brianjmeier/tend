@@ -550,6 +550,7 @@ const boot = bootDaemonWithRollback({
       stations: {
         list: async () => hosting.stations(),
         customize: (name) => hosting.customizeStation(name),
+        configure: (name, values) => hosting.configureStation(name, values),
       },
       remoteHosting,
       ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),

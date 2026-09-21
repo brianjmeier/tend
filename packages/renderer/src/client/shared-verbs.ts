@@ -265,21 +265,55 @@ const decodeUploadedFile = (value: unknown): TendUploadedFile => {
 const stationOrigins = ["native", "written"] as const
 const isStationOrigin = (value: unknown): value is TendStation["origin"] =>
   stationOrigins.some((origin) => origin === value)
+const settingKinds = ["text", "list", "machine", "secret"] as const
+type TendSettingField = NonNullable<TendStation["settings"]>["schema"][string]
+type TendStationSettings = NonNullable<TendStation["settings"]>
+const decodeSettingField = (value: unknown): TendSettingField => {
+  if (
+    !isObject(value) ||
+    !settingKinds.some((kind) => kind === value.kind) ||
+    typeof value.title !== "string"
+  ) {
+    throw new Error("The daemon answered stations.list with an unknown shape.")
+  }
+  return value as TendSettingField
+}
+const decodeStationSettings = (
+  value: unknown,
+): TendStationSettings | undefined => {
+  if (value === undefined) return undefined
+  if (
+    !isObject(value) ||
+    !isObject(value.schema) ||
+    !isObject(value.values) ||
+    typeof value.file !== "string"
+  ) {
+    throw new Error("The daemon answered stations.list with an unknown shape.")
+  }
+  const schema = Object.fromEntries(
+    Object.entries(value.schema).map(([key, field]) => [key, decodeSettingField(field)]),
+  )
+  return { schema, values: value.values, file: value.file }
+}
 const decodeStation = (value: unknown): TendStation => {
   if (
     !isObject(value) ||
     typeof value.name !== "string" ||
     !isStationOrigin(value.origin) ||
     (value.contextId !== undefined && typeof value.contextId !== "string") ||
-    (value.title !== undefined && typeof value.title !== "string")
+    (value.title !== undefined && typeof value.title !== "string") ||
+    (value.needsSetup !== undefined && typeof value.needsSetup !== "string")
   ) {
     throw new Error("The daemon answered stations.list with an unknown shape.")
   }
+  const settings = decodeStationSettings(value.settings)
   return {
     name: value.name,
     origin: value.origin,
     ...(value.contextId === undefined ? {} : { contextId: value.contextId }),
     ...(value.title === undefined ? {} : { title: value.title }),
+    ...(settings === undefined ? {} : { settings }),
+    ...(value.needsSetup === undefined ? {} : { needsSetup: value.needsSetup }),
   }
 }
 const decodeStations = (value: unknown): readonly TendStation[] => {
@@ -296,6 +330,7 @@ export interface ProcedurePorts {
   readonly releaseContext: TendClientPort["releaseStation"]
   readonly listStations: TendClientPort["listStations"]
   readonly customizeStation: TendClientPort["customizeStation"]
+  readonly configureStation: TendClientPort["configureStation"]
   readonly loadContext: TendClientPort["loadContext"]
   readonly stationHistory: TendClientPort["stationHistory"]
   readonly configureContext: TendClientPort["configureContext"]
@@ -324,6 +359,9 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     listStations: async () => decodeStations(await call("stations.list", {})),
     customizeStation: async (name) => {
       await call("stations.customize", { name })
+    },
+    configureStation: async (name, values) => {
+      await call("stations.configure", { name, values })
     },
     /* The request rides whole — the daemon's schema is the arbiter — and
        only the facts the page acts on come back decoded (CB-01). */

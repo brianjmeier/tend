@@ -664,6 +664,7 @@ describe("the hosting procedures", () => {
       stations: {
         list: async () => rows,
         customize: async () => {},
+        configure: async () => {},
       },
     })
     expect(await procedures["stations.list"]({})).toEqual({ stations: rows })
@@ -687,6 +688,7 @@ describe("the hosting procedures", () => {
         customize: async (name) => {
           customized.push(name)
         },
+        configure: async () => {},
       },
     })
     expect(
@@ -705,11 +707,55 @@ describe("the hosting procedures", () => {
       stations: {
         list: async () => [],
         customize: async () => {},
+        configure: async () => {},
       },
     })
     await expect(
       procedures["stations.customize"](
         { name: "shells" },
+        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      ),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("stations.configure writes the named station's values", async () => {
+    const configured: Array<{ name: string; values: Readonly<Record<string, unknown>> }> = []
+    const { writer, procedures } = await openWorld({
+      stations: {
+        list: async () => [],
+        customize: async () => {},
+        configure: async (name, values) => {
+          configured.push({ name, values })
+        },
+      },
+    })
+    expect(
+      await procedures["stations.configure"]({ name: "alpha", values: { login: "me" } }),
+    ).toBeUndefined()
+    expect(configured).toEqual([{ name: "alpha", values: { login: "me" } }])
+    await expect(
+      procedures["stations.configure"]({ name: "alpha", values: { login: "me" }, force: true }),
+    ).rejects.toThrow(/force/)
+    await expect(
+      procedures["stations.configure"]({ name: "alpha", values: [] }),
+    ).rejects.toThrow(/values/)
+    await expect(procedures["stations.configure"]({ name: "alpha" })).rejects.toThrow(/values/)
+    await expect(procedures["stations.configure"]({})).rejects.toThrow(/name/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("stations.configure is the user's alone", async () => {
+    const { writer, procedures } = await openWorld({
+      stations: {
+        list: async () => [],
+        customize: async () => {},
+        configure: async () => {},
+      },
+    })
+    await expect(
+      procedures["stations.configure"](
+        { name: "alpha", values: {} },
         { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)

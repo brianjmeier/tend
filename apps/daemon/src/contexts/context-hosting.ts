@@ -38,7 +38,7 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  */
 
 import { randomUUID } from "node:crypto"
-import { cp, lstat, readFile, realpath, rename, rm, stat } from "node:fs/promises"
+import { cp, lstat, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { Effect, Either } from "effect"
@@ -51,6 +51,12 @@ import {
   type DirectoryFingerprint,
 } from "./context-discovery"
 import { narrateCondition } from "./condition-narration"
+import {
+  admitStationSettings,
+  isSettingsRefusal,
+  readStationSettingsFile,
+  settingsFileOf,
+} from "./station-settings"
 import {
   buildContextBundle,
   loadContextBundle,
@@ -106,8 +112,10 @@ import { makeTendHandle } from "../sessions/tend-handle"
 import {
   stationActionFacts,
   parseEvery,
+  settingsOf,
   type ActionCaller,
   type AgentProgram,
+  type SettingsSchema,
   type StationConfig,
   type StationHostInput,
   type StationHostReceipt,
@@ -196,6 +204,8 @@ type Activation =ContextActivationLifetime & {
    *  controller is written back unchanged. */
   contextSource: Uint8Array
   config: StationConfig
+  /** The admitted settings the handle carries, defaults filled. */
+  settings: Readonly<Record<string, unknown>>
   actionTools: readonly ActionTool[]
   /** The same list without the actions declared `access: "user"` (§6). */
   agentActionTools: readonly ActionTool[]
@@ -211,6 +221,7 @@ type ReadyVersion = {
   /** The entry graph paired with this version's view. */
   readonly activationFingerprint: string
   readonly config: StationConfig
+  readonly settings: Readonly<Record<string, unknown>>
   /** The exact controller bytes this config was evaluated from; the pair
    *  never separates, whether it came from evaluation or a restored pin. */
   readonly contextSource: Uint8Array
@@ -314,7 +325,7 @@ type DirectoryState = {
   directory: string
   entryPath: string
   fingerprint?: DirectoryFingerprint
-  evaluated?: { fingerprint: string; config: StationConfig; source: Uint8Array }
+  evaluated?: { fingerprint: string; config: StationConfig; source: Uint8Array; settings: Readonly<Record<string, unknown>> }
   failed?: { fingerprint: string; message: string }
   discoveryFailed?: { message: string }
   activation?: Activation
@@ -429,6 +440,12 @@ export type StationRow = {
   readonly origin: "native" | "written"
   readonly contextId?: string
   readonly title?: string
+  readonly settings?: {
+    readonly schema: SettingsSchema
+    readonly values: Readonly<Record<string, unknown>>
+    readonly file: string
+  }
+  readonly needsSetup?: string
 }
 
 export type ContextHost = {
@@ -447,6 +464,9 @@ export type ContextHost = {
   /** A shipped station updates with the app; the user's copy is theirs and
    *  shadows it by name from then on. */
   customizeStation(name: string): Promise<void>
+  /** Write one station's settings file from the user's answers, then let the
+   *  ordinary discovery pass carry the change as a pending version. */
+  configureStation(name: string, values: unknown): Promise<void>
   /** `tend.stations.host` for the calling context: a directory outside
    *  the root, owned by one of the caller's sessions, activated without
    *  journal, pin or view. */
@@ -681,6 +701,13 @@ export const startContextHosting = (options: {
     discard(): Promise<void>
   }
 
+  /** Settings are values, not identity: two admissions of one schema that
+   *  carry the same JSON are the same configuration. */
+  const sameSettings = (
+    left: Readonly<Record<string, unknown>>,
+    right: Readonly<Record<string, unknown>>,
+  ): boolean => JSON.stringify(left) === JSON.stringify(right)
+
   /** Prepare every operation that can refuse before the writer persists.
    *  The resulting commit performs the synchronous activation-pointer,
    *  adapter-registry and loop-host handoff; it contains no validation and
@@ -694,7 +721,8 @@ export const startContextHosting = (options: {
     if (
       current !== undefined &&
       current.activationFingerprint === ready.activationFingerprint &&
-      current.config.id === ready.config.id
+      current.config.id === ready.config.id &&
+      sameSettings(current.settings, ready.settings)
     ) {
       return {
         commit: () => {
@@ -751,6 +779,7 @@ export const startContextHosting = (options: {
       releaseContext: isOwned ? undefined : (input, lease) => releaseOwned(config.id, input, lease),
       owned: isOwned,
       sessionVerbs: options.sessions === undefined ? undefined : sessionVerbsFor,
+      settings: ready.settings,
       prepareLoop:
         config.loop === undefined || everyMs === undefined
           ? undefined
@@ -771,6 +800,7 @@ export const startContextHosting = (options: {
       versionFingerprint: ready.versionFingerprint,
       contextSource: ready.contextSource,
       config,
+      settings: ready.settings,
       actionTools,
       agentActionTools,
       globalAgentActionTools,
@@ -1023,7 +1053,9 @@ export const startContextHosting = (options: {
         directoryName: state.name,
         stateDirectory,
       })
-      const config = bundle.config
+      const file = await readStationSettingsFile(state.directory, state.name)
+      const admitted = admitStationSettings(bundle.config, file.values, state.name)
+      const config = admitted.config
       if (
         machineId === "local" &&
         config.machine.transport !== "local" &&
@@ -1038,7 +1070,12 @@ export const startContextHosting = (options: {
           "The synced context does not declare the remote machine that received it.",
         )
       }
-      state.evaluated = { fingerprint, config, source: bundle.source }
+      state.evaluated = {
+        fingerprint,
+        config,
+        source: bundle.source,
+        settings: admitted.settings,
+      }
       const wasRemote = state.remote
       state.remote = declaresRemote(config)
       if (state.remote && !wasRemote) state.pinInspected = false
@@ -1061,9 +1098,14 @@ export const startContextHosting = (options: {
     state: DirectoryState,
     pin: ContextPin,
   ): Promise<ContextPinRefusal | undefined> => {
-    let config: StationConfig
+    let admitted: {
+      config: StationConfig
+      settings: Readonly<Record<string, unknown>>
+    }
     try {
-      config = await loadContextBundle({ bundlePath: pin.contextPath })
+      const config = await loadContextBundle({ bundlePath: pin.contextPath })
+      const file = await readStationSettingsFile(state.directory, state.name)
+      admitted = admitStationSettings(config, file.values, state.name)
     } catch (error) {
       report(
         `[tend] pin restore for ${state.name} failed:`,
@@ -1071,7 +1113,7 @@ export const startContextHosting = (options: {
       )
       return "invalid"
     }
-    if (config.machine.transport !== "local") {
+    if (admitted.config.machine.transport !== "local") {
       await removeContextPin({ stateDirectory, directoryName: state.name })
       return undefined
     }
@@ -1083,7 +1125,8 @@ export const startContextHosting = (options: {
     state.restored = Object.freeze({
       versionFingerprint: pin.fingerprint,
       activationFingerprint: pin.activationFingerprint,
-      config,
+      config: admitted.config,
+      settings: admitted.settings,
       contextSource: pin.contextSource,
     })
     return undefined
@@ -1835,6 +1878,49 @@ export const startContextHosting = (options: {
    * once stopped). Reload uses this after waiting for admission, before
    * mutation. A prepared create names its own destination as `excludeName`
    * so ordinary evaluation never runs over a generation it already holds. */
+  /** The pair the board should stand ready for this directory: the running
+   *  activation when nothing changed, its fresh settings when only the tree
+   *  did, or the evaluation's own reading. A settings refusal stands the
+   *  pending pair down and lands on the frame like any evaluation failure. */
+  const readyEntryFor = async (
+    state: DirectoryState,
+    activationFingerprint: string,
+    wholeFingerprint: string,
+  ): Promise<ReadyVersion | undefined> => {
+    const retained = state.activation ?? state.restored
+    if (retained !== undefined && retained.activationFingerprint === activationFingerprint) {
+      if (retained.versionFingerprint === wholeFingerprint) return retained
+      try {
+        const file = await readStationSettingsFile(state.directory, state.name)
+        const admitted = admitStationSettings(retained.config, file.values, state.name)
+        if (sameSettings(admitted.settings, retained.settings)) return retained
+        return {
+          versionFingerprint: wholeFingerprint,
+          activationFingerprint,
+          config: admitted.config,
+          contextSource: retained.contextSource,
+          settings: admitted.settings,
+        }
+      } catch (error) {
+        state.failed = {
+          fingerprint: activationFingerprint,
+          message: clampDetail(messageOf(error), "The reload failed."),
+        }
+        return undefined
+      }
+    }
+    if (state.evaluated !== undefined && state.evaluated.fingerprint === activationFingerprint) {
+      return {
+        versionFingerprint: wholeFingerprint,
+        activationFingerprint,
+        config: state.evaluated.config,
+        contextSource: state.evaluated.source,
+        settings: state.evaluated.settings,
+      }
+    }
+    return undefined
+  }
+
   const discoverDeclarations = async (excludeName?: string): Promise<ReadonlySet<string> | undefined> => {
     await options.remoteContexts?.ready()
     if (stopped) return
@@ -2254,13 +2340,7 @@ export const startContextHosting = (options: {
          generation of this entry graph keeps its own pair through a view-only
          change, so a restored pin's controller survives a later reload
          byte-for-byte; otherwise the ordinary evaluation supplies both. */
-      const retainedEntry = state.activation ?? state.restored
-      const readyEntry =
-        retainedEntry?.activationFingerprint === activationFingerprint
-          ? retainedEntry
-          : state.evaluated?.fingerprint === activationFingerprint
-            ? { config: state.evaluated.config, contextSource: state.evaluated.source }
-            : undefined
+      const readyEntry = await readyEntryFor(state, activationFingerprint, fingerprint.whole)
       if (
         readyEntry !== undefined &&
         viewEntry(state, fingerprint.whole, activationFingerprint) !== undefined
@@ -2270,6 +2350,7 @@ export const startContextHosting = (options: {
           activationFingerprint,
           config: readyEntry.config,
           contextSource: readyEntry.contextSource,
+          settings: readyEntry.settings,
         })
       }
       /* A stale activation is retired by publishWorld's prepared handoff;
@@ -2632,8 +2713,8 @@ export const startContextHosting = (options: {
         directory: destination,
         entryPath: join(destination, CONTEXT_ENTRY_FILENAME),
         fingerprint: actual,
-        evaluated: { fingerprint: actual.activation, config: generation.config, source: generation.contextSource },
-        ready: Object.freeze({ versionFingerprint: actual.whole, activationFingerprint: actual.activation, config: generation.config, contextSource: generation.contextSource }),
+        evaluated: { fingerprint: actual.activation, config: generation.config, source: generation.contextSource, settings: Object.freeze({}) },
+        ready: Object.freeze({ versionFingerprint: actual.whole, activationFingerprint: actual.activation, config: generation.config, contextSource: generation.contextSource, settings: Object.freeze({}) }),
         views: [{ fingerprint: actual.whole, activationFingerprint: actual.activation, view: generation.view }],
         pinInspected: true,
       }
@@ -2851,6 +2932,7 @@ export const startContextHosting = (options: {
       activationFingerprint: fingerprint.activation,
       config,
       contextSource: bundle.source,
+      settings: Object.freeze({}),
     })
   }
   /** The owned state as discovery would otherwise leave it: evaluated and
@@ -2864,7 +2946,7 @@ export const startContextHosting = (options: {
     state.directory = canonical
     state.entryPath = join(canonical, CONTEXT_ENTRY_FILENAME)
     state.fingerprint = fingerprint
-    state.evaluated = { fingerprint: fingerprint.activation, config: ready.config, source: ready.contextSource }
+    state.evaluated = { fingerprint: fingerprint.activation, config: ready.config, source: ready.contextSource, settings: ready.settings }
     state.ready = ready
     state.failed = undefined
     state.discoveryFailed = undefined
@@ -3069,13 +3151,32 @@ export const startContextHosting = (options: {
       state.activation !== undefined
         ? state.activation.config
         : state.evaluated?.config
+    const settings =
+      state.activation !== undefined
+        ? state.activation.settings
+        : state.evaluated?.settings
+    const declared = config === undefined ? undefined : config.settings
     const contextId = declaredIdOf(state)
-    return {
+    const row: StationRow = {
       name: state.name,
       origin: state.origin === undefined ? "written" : state.origin,
       ...(contextId === undefined ? {} : { contextId }),
       ...(config === undefined ? {} : { title: config.title }),
     }
+    const withSettings =
+      declared === undefined || settings === undefined
+        ? row
+        : {
+            ...row,
+            settings: {
+              schema: declared,
+              values: settings,
+              file: settingsFileOf(state.directory),
+            },
+          }
+    return state.failed !== undefined && isSettingsRefusal(state.failed.message)
+      ? { ...withSettings, needsSetup: state.failed.message }
+      : withSettings
   }
   const stations = (): StationRow[] =>
     [...directories.values()]
@@ -3107,6 +3208,32 @@ export const startContextHosting = (options: {
       throw new Error(`The station "${name}" already has a copy in the stations directory.`)
     }
     await copyStationIntoUserRoot(join(options.nativeStationsRoot, name), name)
+    await tick()
+  }
+  const configureStation = async (name: string, values: unknown): Promise<void> => {
+    const state = directories.get(name)
+    if (state === undefined) throw new Error(`There is no station named "${name}".`)
+    if (state.origin === "native") {
+      throw new Error(`Customize "${name}" first: a shipped station's settings live in your copy.`)
+    }
+    const config =
+      state.activation !== undefined
+        ? state.activation.config
+        : state.evaluated?.config
+    const schema = config === undefined ? undefined : config.settings
+    if (schema === undefined) {
+      throw new Error(`"${name}" has no evaluated definition to configure against.`)
+    }
+    settingsOf(schema, values, name)
+    const destination = settingsFileOf(state.directory)
+    const temporary = join(state.directory, `.settings-${randomUUID()}.json.tmp`)
+    try {
+      await writeFile(temporary, `${JSON.stringify(values, null, 2)}\n`, { mode: 0o600 })
+      await rename(temporary, destination)
+    } catch (error) {
+      await rm(temporary, { force: true })
+      throw error
+    }
     await tick()
   }
   const installPreparedReplacement = async (input: PreparedContextReplacement): Promise<ContextReplacementResult> => {
@@ -3194,7 +3321,9 @@ export const startContextHosting = (options: {
         const inspected = await readContextPin({ stateDirectory, directoryName })
         if (!("pin" in inspected)) return refuse("recovery has no prior activated pin or retained witness")
         const config = await loadContextBundle({ bundlePath: inspected.pin.contextPath })
-        if (config.machine.transport !== "local" || config.id !== expectedContextId) reject("expected-context", "the prior activated pin does not match the expected context")
+        const file = await readStationSettingsFile(existing.directory, directoryName)
+        const admitted = admitStationSettings(config, file.values, directoryName)
+        if (admitted.config.machine.transport !== "local" || admitted.config.id !== expectedContextId) reject("expected-context", "the prior activated pin does not match the expected context")
       }
       let inserted = false
       const assertClaims = () => {
@@ -3263,7 +3392,7 @@ export const startContextHosting = (options: {
           (recovery !== undefined || oldSource.sourceDigest === source.sourceDigest)) {
         if (recovery !== undefined) {
           await persistActivatedPins([{ state: existing, ready: { versionFingerprint: actual.whole, activationFingerprint: actual.activation,
-            config: oldActivation.config, contextSource: oldActivation.contextSource } }])
+            config: oldActivation.config, contextSource: oldActivation.contextSource, settings: oldActivation.settings } }])
           assertClaims(); inspectCanonical(canonicalRecord, canonicalSource); assertPrepared()
           if (retainedReceipt !== undefined) return recorded(retainedReceipt)
         }
@@ -3281,9 +3410,10 @@ export const startContextHosting = (options: {
       const controllerUnchanged = oldActivation?.activationFingerprint === actual.activation && oldActivation.config.id === generation.config.id
       const ready: ReadyVersion = Object.freeze({ versionFingerprint: actual.whole, activationFingerprint: actual.activation,
         config: controllerUnchanged ? oldActivation!.config : generation.config,
-        contextSource: controllerUnchanged ? oldActivation!.contextSource : generation.contextSource })
+        contextSource: controllerUnchanged ? oldActivation!.contextSource : generation.contextSource,
+        settings: controllerUnchanged ? oldActivation!.settings : Object.freeze({}) })
       existing.fingerprint = actual
-      existing.evaluated = { fingerprint: actual.activation, config: ready.config, source: ready.contextSource }
+      existing.evaluated = { fingerprint: actual.activation, config: ready.config, source: ready.contextSource, settings: ready.settings }
       existing.ready = ready
       existing.failed = undefined
       existing.discoveryFailed = undefined
@@ -3370,6 +3500,7 @@ export const startContextHosting = (options: {
     inspectSource,
     stations,
     customizeStation,
+    configureStation,
     hostOwned,
     releaseOwned,
     reconcileReleasedSource,
@@ -3406,6 +3537,7 @@ export const startContextHosting = (options: {
                 activationFingerprint: running.activationFingerprint,
                 config: running.config,
                 contextSource: running.contextSource,
+                settings: running.settings,
               },
             },
           ])
