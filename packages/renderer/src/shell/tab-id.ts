@@ -113,8 +113,9 @@ export const tabContextId = (ref: TabRef): string | null =>
 
 /**
  * Whether a tab still names something on the board: a session or context
- * the snapshot holds, a fixed page, an empty pane. Desks follow their
- * context — the key's own life is the view's to judge.
+ * the snapshot holds, a fixed page, an empty pane. A desk keyed by a
+ * session is that session's own and leaves with it (DK-13); any other desk
+ * follows its context — the key's own life is the view's to judge.
  */
 export const tabIsLive = (
   id: string,
@@ -123,18 +124,8 @@ export const tabIsLive = (
     readonly sessionIds: ReadonlySet<string>
   },
 ): boolean => {
-  const ref = decodeTab(id)
-  switch (ref.kind) {
-    case "session":
-    case "terminal":
-      return live.sessionIds.has(ref.sessionId)
-    case "page":
-      return live.contextIds.has(ref.contextId)
-    case "desk": {
-      const session = sessionOfKey(ref.key)
-      return session === null ? live.contextIds.has(ref.contextId) : live.sessionIds.has(session)
-    }
-    default:
-      return true
-  }
+  const session = sessionOfTab(id)
+  if (session !== null) return live.sessionIds.has(session)
+  const contextId = tabContextId(decodeTab(id))
+  return contextId === null || live.contextIds.has(contextId)
 }

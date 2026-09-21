@@ -17,9 +17,9 @@
  * rather than resynchronized by guesswork.
  */
 
-import { CONVERSATION_PROBE_TIMEOUT_MS } from "./timeouts"
 import { Deferred, Effect, Exit, FiberId } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { CONVERSATION_PROBE_TIMEOUT_MS } from "./timeouts"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import { withDeadline } from "../runtime/deadline"
 import { reporterOf } from "../runtime/report"
@@ -32,10 +32,6 @@ import { hostProcessGroupSignals, retireProcessGroup, type ProcessGroupBudget, t
 const MAX_STREAM_LINE_BYTES = 32 * 1024 * 1024
 const STDERR_TAIL_BYTES = 2_000
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
-/* Generous, because an agent program may stand slowly for honest reasons —
- * a remote agent evaluates a Nix dev shell before pi even boots. A ready
- * agent answers the probe the moment it stands, and a dead one settles the
- * race through its exit — the timeout only bounds a truly hung child. */
 const KILL_ESCALATION_MS = 2_000
 /** How long a closing client waits for pi's exit before draining its requests
  *  without it: the kill escalation plus the time a killed process takes to

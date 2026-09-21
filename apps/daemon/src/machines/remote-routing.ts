@@ -131,13 +131,18 @@ const ACTION_FORWARD_DEADLINE_MS = 10 * 60_000
  * healthy remote operation and misreport its machine as unreachable. */
 const COMPACTION_FORWARD_DEADLINE_MS =
   CONVERSATION_COMPACTION_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
-/* A spawn or revive stands a conversation on the hosting machine: a Nix
- * shell may evaluate, then pi launches and answers the probe. The flat
- * five-second default reported that as "unreachable" while the far side
- * finished the spawn (CS-14). */
+/* The probe's own bound plus the margin (CS-14). */
 const CONVERSATION_START_FORWARD_DEADLINE_MS =
   CONVERSATION_PROBE_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
 const CONVERSATION_START_VERBS = new Set(["sessions.spawn", "sessions.revive"])
+/** The deadline a forwarded context or session verb carries over the
+ *  tunnel when the far side's work outlives the flat unary default. */
+const forwardDeadlineOf = (name: string, input: unknown): number | undefined => {
+  if (LIFECYCLE_VERBS.has(name)) return LIFECYCLE_FORWARD_DEADLINE_MS
+  if (CONVERSATION_START_VERBS.has(name)) return CONVERSATION_START_FORWARD_DEADLINE_MS
+  if (name === "sessions.configure" && isRecord(input) && input.compact === true) return COMPACTION_FORWARD_DEADLINE_MS
+  return undefined
+}
 const awaitDeadlineOf = (input: unknown): number => {
   const asked =
     isRecord(input) && typeof input.timeoutMs === "number"
@@ -465,12 +470,13 @@ export const createRemoteProcedureRouter = (options: {
     async (input, execution) => {
       const target =
         execution?.caller?.kind === "agent" ? undefined : remoteContext(input)
+      const deadlineMs = forwardDeadlineOf(name, input)
       return machineForTarget(target).invoke({
         name,
         local,
         input,
         execution,
-        ...(CONVERSATION_START_VERBS.has(name) ? { deadlineMs: CONVERSATION_START_FORWARD_DEADLINE_MS } : {}),
+        ...(deadlineMs === undefined ? {} : { deadlineMs }),
       })
     }
 
@@ -480,15 +486,7 @@ export const createRemoteProcedureRouter = (options: {
         execution?.caller?.kind === "agent"
           ? undefined
           : await clientForSession(input)
-      const deadlineMs = LIFECYCLE_VERBS.has(name)
-        ? LIFECYCLE_FORWARD_DEADLINE_MS
-        : CONVERSATION_START_VERBS.has(name)
-          ? CONVERSATION_START_FORWARD_DEADLINE_MS
-          : name === "sessions.configure" &&
-              isRecord(input) &&
-              input.compact === true
-            ? COMPACTION_FORWARD_DEADLINE_MS
-            : undefined
+      const deadlineMs = forwardDeadlineOf(name, input)
       return machineForTarget(target).invoke({
         name,
         local,

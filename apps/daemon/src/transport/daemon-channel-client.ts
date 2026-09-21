@@ -56,8 +56,9 @@ export type DaemonChannelClient = {
     input: Record<string, unknown>,
     options?: {
       readonly signal?: AbortSignal
-      /** A deliberately parked call (`sessions.await`) outlives the flat
-       *  unary deadline; only such a call may name its own. */
+      /** A call whose far-side work outlives the flat unary deadline — a
+       *  parked wait, a lifecycle hook, a spawn's probe, compaction, an
+       *  action, an upload — names its own bound (remote-routing.ts). */
       readonly deadlineMs?: number
       /** Verified by the reading daemon and accepted by the hosting daemon
        *  only for an action crossing their trusted channel. */
