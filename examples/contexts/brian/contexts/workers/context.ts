@@ -88,8 +88,8 @@ export const createWorkersContext = (
 	const id = profile.state.contextId("workers");
 	const machine = profile.execution.machine();
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile);
-	const prsSettings = prsSettingsOf(process.env, profile.identity.login);
-	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.contextId("prs") });
+	const prsSettings = prsSettingsOf(process.env, profile.identity.login, profile.repositories.catalog);
+	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.contextId("prs") }, profile.repositories.catalog);
 	const login = profile.identity.login;
 	/* This context's inbox (lib/requests): what other contexts ask of it. */
 	const inbox = requests(id);
@@ -212,7 +212,7 @@ export const createWorkersContext = (
 	 *  folders this draw, never the page — a filing's own refusal says why. */
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
 	/** The region as every draw carries it: the pairing facts, the monitors,
-	 *  the folders, and the record's open asks — each one to Brian from a
+	 *  the folders, and the record's open asks — each one to the person from a
 	 *  session on this board an inbox row beside the roster's own. */
 	const regionOf = async (tend: Tend<WorkerRegion, WorkerCard>, projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
@@ -226,6 +226,9 @@ export const createWorkersContext = (
 			folders,
 			asks: open,
 			workflows: workflowRecords,
+			repositories: profile.repositories.allowed,
+			defaultRepository: profile.repositories.default,
+			machine: machine.transport === "local" ? "local" : machine.host,
 		};
 	};
 	/** Every draw of the region carries the pairing facts and the monitors. */
@@ -245,7 +248,7 @@ export const createWorkersContext = (
 			return answered;
 		},
 	});
-	/** A verb whose record the page draws — an ask on a row, a node's colour — redrawn the moment it answers, the same redraw `ask` earns, so the press is there when Brian looks. */
+	/** A verb whose record the page draws — an ask on a row, a node's colour — redrawn the moment it answers, the same redraw `ask` earns, so the press is there when the person looks. */
 	const redrawing = (section: ActionSection<WorkerRegion, WorkerCard>): ActionSection<WorkerRegion, WorkerCard> => republishing(section, redrawn);
 	/** A verb that changed the roster — an archive, a clean-up — reconciled and redrawn the moment it answers. */
 	const reconciling = (section: ActionSection<WorkerRegion, WorkerCard>): ActionSection<WorkerRegion, WorkerCard> => republishing(section, reconciled);
@@ -281,7 +284,7 @@ export const createWorkersContext = (
 	return defineStation<WorkerRegion, WorkerCard>({
 		id,
 		title: "Workers",
-		/* The icon and the verbs are this file's (Brian: contexts are user
+		/* The icon and the verbs are this file's (contexts are user
 	   configuration, ledger 177): the shell reads them off the wire. */
 		icon: "users",
 		settings: WORKERS_SETTINGS,
@@ -353,7 +356,7 @@ export const createWorkersContext = (
 			...boardActions,
 			done: reconciling({
 				description:
-					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready after its self-review, never you). Then end your turn and wait. Brian is offered to clean this session up — archive it and delete its clone, local work included — or keeps it to babysit the PR, or replaces it with a fresh session on the PR. Never kill yourself; never call this before the work is really on GitHub and nothing in the clone is still needed.",
+					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready after its self-review, never you). Then end your turn and wait. The person is offered to clean this session up — archive it and delete its clone, local work included — or keeps it to babysit the PR, or replaces it with a fresh session on the PR. Never kill yourself; never call this before the work is really on GitHub and nothing in the clone is still needed.",
 				input: doneInput,
 				run: (_tend, input: InferActionInput<typeof doneInput>, ctx) => workerController.done(ctx, input, originOf(ctx.caller)),
 			}),
@@ -471,26 +474,26 @@ export const createWorkersContext = (
 			   answer, never gives one. */
 			answer: redrawing(askVerbs.answer),
 
-			/* ————— a port on Brian's Mac: the ask is a mailbox line the Mac's tunnels context drains ————— */
+			/* ————— a port on the person's Mac: the ask is a mailbox line the Mac's tunnels context drains ————— */
 			requestTunnel: {
-				description: "Ask Brian's Mac to forward a devbox port so http://localhost:<port> opens there. The Mac's tunnels context serves the request within 60 s; you cannot read the outcome yourself.",
+				description: "Ask the person's Mac to forward a devbox port so http://localhost:<port> opens there. The Mac's tunnels context serves the request within 60 s; you cannot read the outcome yourself.",
 				access: "all",
 				input: tunnelPortInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(createManagedCommandRunner(tend), "open", input.port),
 			},
 			releaseTunnel: {
-				description: "Ask Brian's Mac to stop forwarding a devbox port.",
+				description: "Ask the person's Mac to stop forwarding a devbox port.",
 				access: "all",
 				input: tunnelPortInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(createManagedCommandRunner(tend), "close", input.port),
 			},
 
-			/* ————— the context's own source, behind one press (brian-worker-tend-changes) ————— */
+			/* ————— the context's own source, behind one press (worker-tend-changes) ————— */
 			contextSource: replacement.contextSource,
 			replaceContext: redrawing(replacement.replaceContext),
 			landReplacement: replacement.landReplacement,
 
-			/* ————— a Worker's workflow: nodes it owns, moved through on its board (brian-worker-workflows) ————— */
+			/* ————— a Worker's workflow: nodes it owns, moved through on its board (worker-workflows) ————— */
 			define: redrawing(workflows.define),
 			lock: redrawing(workflows.lock),
 			enter: redrawing(workflows.enter),
@@ -500,7 +503,7 @@ export const createWorkersContext = (
 			/* ————— monitors: a Worker's own watchers (docs/worker-monitors.md) ————— */
 			addMonitor: {
 				description:
-					"Reach for this whenever you are waiting on something outside this conversation (CI, a review, a merge, a deploy, a job, a row) instead of polling or sleeping. Adds a monitor: the body of async function check(api) that Tend runs every ~30 s on this machine while you rest, mailing you when its status changes. Compiled and dry-run now; broken code is refused with the error. At most 5 per Worker. See the brian-worker-monitors skill.",
+					"Reach for this whenever you are waiting on something outside this conversation (CI, a review, a merge, a deploy, a job, a row) instead of polling or sleeping. Adds a monitor: the body of async function check(api) that Tend runs every ~30 s on this machine while you rest, mailing you when its status changes. Compiled and dry-run now; broken code is refused with the error. At most 5 per Worker. See the worker-monitors skill.",
 				access: "context",
 				input: addMonitorInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof addMonitorInput>, ctx: ActionProps) =>

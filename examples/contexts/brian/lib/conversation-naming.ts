@@ -27,7 +27,6 @@ export interface ConversationNamer {
 
 type NamingExcerpt = { head: string; tail: string };
 
-const DEFAULT_NAMING_MODEL = "openai/gpt-5.6-luna";
 const HEAD_CHARS = 2_400;
 const TAIL_CHARS = 600;
 const LINE_CHARS = 400;
@@ -156,7 +155,7 @@ const cleanName = (raw: string): string | undefined => {
 	return `${atWord > MAX_NAME_CHARS / 2 ? cut.slice(0, atWord) : cut}…`;
 };
 
-/* pi in one-shot mode, resolved the way the devbox agent resolves it: the
+/* pi in one-shot mode, resolved the way the shell agent resolves it: the
    daemon's PATH may not carry the npm-global bin. No session file — a naming
    pass leaves nothing behind. */
 const PI_ONE_SHOT_SCRIPT = `set -u
@@ -175,11 +174,11 @@ exec "$pi_bin" -p --no-session --no-prompt-templates --model "$model" --system-p
 /** A namer that asks pi's one-shot mode on the machine the context runs on. */
 export const createPiNamer = ({
 	runner,
-	model = DEFAULT_NAMING_MODEL,
+	model,
 	timeoutMs = 45_000,
 }: {
 	runner: ManagedCommandRunner;
-	model?: string;
+	model: string;
 	timeoutMs?: number;
 }): ConversationNamer => ({
 	name: async ({ goal, items }) => {
@@ -199,4 +198,9 @@ export const createPiNamer = ({
 		}
 		return cleanName(result.stdout);
 	},
+});
+
+/** A namer with no model: the conversation's first line, cleaned and clipped. */
+export const createExcerptNamer = (): ConversationNamer => ({
+	name: async ({ items }) => cleanName(excerptOf(items).head),
 });

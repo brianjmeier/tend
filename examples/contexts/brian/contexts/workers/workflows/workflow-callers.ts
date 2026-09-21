@@ -1,6 +1,6 @@
 // workflow-callers.ts — who may act on a workflow, and on which node: a
 // workflow is its Worker's own, so the caller is a session standing in
-// Workers (or, under Brian's press, the Worker the panel names), and the
+// Workers (or, under the person's press, the Worker the panel names), and the
 // node it names is one of the record's, running once locked.
 import type { ActionProps } from "tend";
 
@@ -21,7 +21,7 @@ export const ownerOf = (ctx: ActionProps): string => {
 	return owner;
 };
 
-/** The Worker a promotion is of: the caller, or — under Brian's press on the
+/** The Worker a promotion is of: the caller, or — under the person's press on the
  *  node's panel — the Worker the panel names, standing in Workers. */
 export const promotingOwnerOf = (ctx: ActionProps, named: string | undefined): string => {
 	if (callerOf(ctx.caller).kind === "agent") return ownerOf(ctx);

@@ -1,7 +1,7 @@
 // context-draft.ts — a Worker's draft of a context on disk: where it lives,
 // how the owner's files are laid down as one, how it is read back as the
 // source filesystem will read it, and the digest the daemon will compute for
-// it (context-transfer.ts), so a replacement names the bytes Brian saw.
+// it (context-transfer.ts), so a replacement names the bytes the person saw.
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 

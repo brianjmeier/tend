@@ -111,9 +111,9 @@ describe("the record", () => {
 		const words = { again: "promote", refused: 'promoting node "research"', fresh: "promote" };
 		expect(() => confirmedAsk(record, "ask:1", words)).toThrow('Ask "ask:1" is gone from the record; promote again.');
 		record.open(ask());
-		expect(() => confirmedAsk(record, "ask:1", words)).toThrow('Ask "ask:1" is still open: Brian has not pressed. End your turn and wait for his mail.');
+		expect(() => confirmedAsk(record, "ask:1", words)).toThrow('Ask "ask:1" is still open: the person has not pressed. End your turn and wait for their mail.');
 		record.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: false });
-		expect(() => confirmedAsk(record, "ask:1", words)).toThrow('Brian refused promoting node "research" (ask ask:1). Say so and stop; a new attempt is a new promote and a new ask.');
+		expect(() => confirmedAsk(record, "ask:1", words)).toThrow('The person refused promoting node "research" (ask ask:1). Say so and stop; a new attempt is a new promote and a new ask.');
 		const other = asksRecord({ path: join(temp(), "asks.json"), now: clock });
 		other.open(ask());
 		other.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: true });
@@ -198,7 +198,7 @@ describe("the verbs", () => {
 		expect(standing).toMatchObject({ from: { kind: "session", id: "sess-builder" }, about: { kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }, to: { kind: "you" }, kind: "confirm", answer: null });
 		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asks you", ask: { requestId: asked.id, kind: "select", options: ["Yes", "No"] } });
 		await w.answer({ sessionId: "sess-builder", requestId: asked.id, value: "Yes" });
-		expect(w.mail.sent).toEqual([{ id: "sess-builder", body: `Brian answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }]);
+		expect(w.mail.sent).toEqual([{ id: "sess-builder", body: `The person answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }]);
 		expect(w.record.find(asked.id)?.answer).toMatchObject({ by: { kind: "you" }, confirmed: true, deliveredAt: expect.any(String), deliveryError: null });
 		expect(w.record.openAsks()).toEqual([]);
 		/* Nothing went to pi's dialog. */

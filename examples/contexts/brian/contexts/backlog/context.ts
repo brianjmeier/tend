@@ -50,7 +50,7 @@ export type BacklogSeams = {
 
 const FILTERS_FILE = "backlog.filters.json"
 
-export const createBacklogContext = (profile: WorkflowProfile, settings: Settings = settingsOf(), seams: BacklogSeams = {}) => {
+export const createBacklogContext = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.repositories.catalog), seams: BacklogSeams = {}) => {
   const contextId = profile.state.contextId("backlog")
   const workersId = profile.state.contextId("workers")
   const { delegation } = createProfileWorkers(profile, { namespace: "backlog", ...seams.workers })
@@ -58,12 +58,13 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   const stamp = () => new Date(now()).toISOString()
   const asks = seams.asks ?? asksRecord({ now: stamp })
   const filters = seams.filters ?? filtersFile(join(dirname(settings.statePath), FILTERS_FILE))
-  const workersRoster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")) })
+  const workersRoster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
   const builders = buildersOf({
     inbox: seams.inbox ?? requests(workersId),
     me: contextId,
     entries: seams.entries ?? (() => workersRoster.entries()),
     repository: settings.workspaceRepo,
+    catalog: profile.repositories.catalog,
     now,
   })
 
@@ -75,7 +76,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: createManagedCommandRunner(tend), team: settings.team }) : seams.tickets(tend))
 
   // One store, one Io: every write to a ticket goes through the store's, which stamps it — the verbs and the asks' adapter never hold an Io of their own.
-  const store: Store = makeStore(backlogIo({ settings, now, contextId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
+  const store: Store = makeStore(backlogIo({ settings, catalog: profile.repositories.catalog, now, contextId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
   let loaded: Promise<void> | null = null
   const storeOf = async (tend: BacklogTend, ctx: StationProps): Promise<Store> => {
     set({ tend, ctx })

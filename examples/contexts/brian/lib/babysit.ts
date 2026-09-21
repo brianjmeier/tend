@@ -7,6 +7,7 @@
 
 import { messageOf } from "./errors";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost } from "./managed-command";
+import type { ManagedRepositories } from "./managed-workspaces";
 import { requests, type Inbox, type Request } from "./requests";
 import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./worker-roster";
 import type { Settings } from "./prs-settings";
@@ -127,9 +128,9 @@ export const registerBabysitter = (roster: WorkerRoster, item: Handoff) =>
 	});
 
 /** The calling Worker's checkout, and that it stands on this PR's head branch. */
-const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRefName: string, source: string): Promise<Babysitter> => {
+const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRefName: string, source: string, catalog: ManagedRepositories): Promise<Babysitter> => {
 	const roots = [defaultRosterRoot(process.env, source), defaultRosterRoot(process.env, "prs")];
-	const entries = (await Promise.all(roots.map((root) => createWorkerRoster({ root }).entries()))).flat();
+	const entries = (await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog }).entries()))).flat();
 	const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
 	if (entry?.workspace === undefined || entry.workspace.mode === "foreign") throw new Error("Babysitting requires a recorded Worker checkout for the calling session.");
 	const checkout = entry.workspace.cwd;
@@ -140,7 +141,7 @@ const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRef
 };
 
 /** The handoff as one context works it: a Worker's request into PRs' inbox, and this context's part of every tick — the source compacts and moves, PRs binds the watch. */
-export const babysittingOf = (settings: Settings, contexts: Contexts) => {
+export const babysittingOf = (settings: Settings, contexts: Contexts, catalog: ManagedRepositories) => {
 	const handoff = createPrBabysitting(requests(contexts.prs));
 	let lastReported = new Map<number, string>();
 	return {
@@ -152,7 +153,7 @@ export const babysittingOf = (settings: Settings, contexts: Contexts) => {
 					const parsed = JSON.parse(await runChecked(createManagedCommandRunner(tend), ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };
 					if (parsed.author.login.toLowerCase() !== settings.me.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
 					if (parsed.state !== "OPEN") throw new Error(`Pull request #${prNumber} is ${parsed.state.toLowerCase()}.`);
-					return babysitterOf(tend, babysitter, parsed.headRefName, contexts.me);
+					return babysitterOf(tend, babysitter, parsed.headRefName, contexts.me, catalog);
 				},
 			});
 		},

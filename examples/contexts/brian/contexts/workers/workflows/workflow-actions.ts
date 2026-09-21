@@ -3,7 +3,7 @@
 // box, `lock` activates them through the daemon, `enter`/`delegate { node }`
 // move sessions in (workflow-moves.ts), the kit's `next`/`leave` lines in
 // Workers' inbox record each traversal and draw it (workflow-inbox.ts), and
-// `promote` puts one node behind Brian's press as a permanent context
+// `promote` puts one node behind the person's press as a permanent context
 // (workflow-promotion.ts). Every refusal names the verb that mends it.
 import { rm } from "node:fs/promises";
 
@@ -85,7 +85,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 
 	const define: ActionSection<Region, Card> = {
 		description:
-			"Turn the boxes you drew into nodes: one owned context per box, its title the box's label, its prompt the stage's standing brief, its model and thinking yours to choose. Arrows between the boxes become the workflow's edges. Call again to change nodes: changed trees are rewritten (lock re-activates them), a node dropped from the list is removed unless a session stands in it. Nothing runs until lock {}. See the brian-worker-workflows skill.",
+			"Turn the boxes you drew into nodes: one owned context per box, its title the box's label, its prompt the stage's standing brief, its model and thinking yours to choose. Arrows between the boxes become the workflow's edges. Call again to change nodes: changed trees are rewritten (lock re-activates them), a node dropped from the list is removed unless a session stands in it. Nothing runs until lock {}. See the worker-workflows skill.",
 		access: "context",
 		input: defineInput,
 		run: async (tend: Tend<Region, Card>, input: DefineInput, ctx: ActionProps) => {
@@ -128,7 +128,7 @@ export const workflowActions = <Region, Card>(options: WorkflowActionsOptions) =
 				edges: record.edges.map((edge) => ({ from: edge.from, to: edge.to, via: edgeVia(edge), ...opt("handoff", edge.handoff) })),
 				removed: removed.map((node) => node.id),
 				warnings: plan.warnings,
-				next: "Tell Brian in one sentence what changed; the plan is what he reads before lock. Then call lock {} to activate the nodes, and enter { node }.",
+				next: "Tell the person in one sentence what changed; the plan is what they read before lock. Then call lock {} to activate the nodes, and enter { node }.",
 			};
 		},
 	};

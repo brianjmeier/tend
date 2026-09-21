@@ -50,7 +50,7 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 		return `Worker · ${session.machine}${entry === undefined ? "" : ` · ${entry.label}`}`;
 	};
 	/* What is read before the words: the Worker's own word that it is done,
-	   whose answer is Brian's call, made here. */
+	   whose answer is the person's call, made here. */
 	const head = (session: DeskSession) => {
 		const worker = draw?.workers.find((candidate) => candidate.sessionId === session.id);
 		if (worker?.done === undefined) return undefined;
@@ -69,7 +69,7 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 }
 
 /**
- * The ask a done Worker makes of Brian (docs/pairing-on-workers.md): its
+ * The ask a done Worker makes of the person (docs/pairing-on-workers.md): its
  * summary, then his choices. Clean up ends the session and deletes its clone
  * and its children's, local work included; with a PR, Babysit keeps this very
  * session on the PR — compacted, moved into Pull Requests, watching. A fresh

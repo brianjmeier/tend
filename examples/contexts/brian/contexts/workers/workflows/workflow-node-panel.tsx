@@ -25,7 +25,7 @@ const openSession = (stage: RegionStage, sessionId: string) => {
 }
 
 /** The inline field beside Promote: the name the permanent context takes
- *  (the node's id until Brian types another) and the one sentence the ask
+ *  (the node's id until the person types another) and the one sentence the ask
  *  carries; ⏎ sends, Esc folds it. */
 function PromoteField({
 	node,

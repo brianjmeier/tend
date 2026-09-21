@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 
 import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
 import { runChecked, type ManagedCommandOptions, type ManagedCommandRunner } from "./managed-command";
-import { REPOSITORIES, type ManagedRepositories, type ManagedRepository } from "./managed-repositories";
+import type { ManagedRepositories, ManagedRepository } from "./managed-repositories";
 import { ensurePrivateDirectory, stateRoot, UUID_SLOT, validNamespace, validSlot } from "./private-state";
 import { cloneInto, loadExisting, publishCheckout, withTemporary, type ManagedRoot, type PreparedWorkspace } from "./workspace-checkout";
 import { assertCheckout, inside, readOwnedMetadata, SLOT_ERROR, standingAt, type SlotIdentity } from "./workspace-metadata";
@@ -19,10 +19,8 @@ import { claimSpare, trimSpares, warmSpare } from "./workspace-spares";
 export {
 	githubNameOf,
 	isManagedRepository,
-	MANAGED_REPOSITORIES,
 	managedDefaultBranch,
 	managedRepositoryOf,
-	REPOSITORIES,
 	type ManagedRepositories,
 	type ManagedRepository,
 } from "./managed-repositories";
@@ -120,12 +118,12 @@ export const createManagedWorkspaces = ({
 	namespace,
 	root = stateRoot(process.env, validNamespace(namespace), "workspaces"),
 	runner,
-	repositories = REPOSITORIES,
+	repositories,
 }: {
 	namespace: string;
 	root?: string;
 	runner: ManagedCommandRunner;
-	repositories?: ManagedRepositories;
+	repositories: ManagedRepositories;
 }): ManagedWorkspaces => {
 	validNamespace(namespace);
 	const configured = resolve(root);

@@ -15,6 +15,7 @@ import { buildersOf } from "./builders"
 import { launchRequested } from "./lib/delegate-requests"
 import { requests } from "./lib/requests"
 import type { RosterEntry, WorkerLaunch } from "./lib/worker-roster"
+import { EXAMPLE_REPOSITORIES } from "../../example-settings"
 
 const garbage: string[] = []
 afterEach(() => {
@@ -34,7 +35,7 @@ const standing = () => {
   let entries: RosterEntry[] = []
   const inbox = requests("workers", { root: state })
   let ticks = 0
-  const builders = buildersOf({ inbox, me: "backlog", entries: async () => entries, repository: "monorepo", now: () => NOW + ticks++ })
+  const builders = buildersOf({ inbox, me: "backlog", entries: async () => entries, repository: "monorepo", catalog: EXAMPLE_REPOSITORIES, now: () => NOW + ticks++ })
   let slots = 0
   return {
     ...builders,

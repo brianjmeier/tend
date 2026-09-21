@@ -6,7 +6,7 @@ import { local, ssh, type ActionProps, type StationConfig, type Tend } from "ten
 import { zellij } from "tend/terminals";
 
 import { readDraft } from "../replacement/context-replacement";
-import { devboxPi } from "../lib/devbox-agent";
+import { agentInShell } from "../lib/shell-agent";
 import { requests } from "../lib/requests";
 import { NODE_STEER_REFUSAL, nodeMachineSource, nodeTreeFiles, type NodeFile } from "./workflow-node";
 import { nodeContextId, workflowRecords, type WorkflowRecord } from "./workflow-record";
@@ -21,7 +21,7 @@ const SDK = join(import.meta.dir, "../../../../../../packages/tend/src");
 const resolvable = (text: string): string => text.replace(/from "tend"/g, `from "${join(SDK, "index.ts")}"`).replace(/from "tend\/terminals"/g, `from "${join(SDK, "terminals.ts")}"`);
 
 const owner = "sess-owner";
-const machine = local({ terminal: zellij(), agent: devboxPi() });
+const machine = local({ terminal: zellij(), agent: agentInShell("nix develop --command") });
 const nodeFile = (id: string, over: Partial<NodeFile>, root: string): NodeFile => ({
 	id,
 	contextId: nodeContextId(owner, id),
@@ -64,7 +64,7 @@ const fakeTend = () => {
 
 const inNode = (contextId: string, session: string): ActionProps => ({
 	machine: "local", id: contextId, title: "Research", caller: { kind: "agent", sessionId: session },
-	sessions: [{ id: session, machine: "local", displayName: "worker:1 · thing", alive: true, conversation: { program: "devbox-pi", status: "running", revision: 7, epoch: 1, pendingRequests: 0 } }],
+	sessions: [{ id: session, machine: "local", displayName: "worker:1 · thing", alive: true, conversation: { program: "shell-pi", status: "running", revision: 7, epoch: 1, pendingRequests: 0 } }],
 });
 
 test("a node tree passes the draft fence, declares the Worker's machine and agent id, and its kit is the tree's own", async () => {
@@ -79,9 +79,9 @@ test("a node tree passes the draft fence, declares the Worker's machine and agen
 	expect(draft.manifest.files.map((file) => file.path)).toEqual(["lib/node-machine.ts", "lib/workflow-node.ts", "node.json", "tend.context.ts", "tend.view.tsx"]);
 	expect(readFileSync(join(directory, "tend.context.ts"), "utf8")).not.toContain("actions");
 	const machineSource = readFileSync(join(directory, "lib/node-machine.ts"), "utf8");
-	expect(machineSource).toContain('id: "devbox-pi"');
+	expect(machineSource).toContain('id: "shell-pi"');
 	expect(machineSource).toContain("local({ terminal: TERMINAL, agent: agent() })");
-	expect(nodeMachineSource(ssh({ host: "dev-example", terminal: zellij(), agent: devboxPi() }))).toContain('ssh({ host: "dev-example", terminal: TERMINAL, agent: agent() })');
+	expect(nodeMachineSource(ssh({ host: "dev-example", terminal: zellij(), agent: agentInShell("nix develop --command") }))).toContain('ssh({ host: "dev-example", terminal: TERMINAL, agent: agent() })');
 	expect(() => nodeMachineSource(local({ terminal: zellij() }))).toThrow("declares none");
 	expect(readFileSync(join(directory, "lib/workflow-node.ts"), "utf8")).not.toMatch(/from "\.\.\//);
 	expect(JSON.parse(readFileSync(join(directory, "node.json"), "utf8"))).toEqual(node);
@@ -108,8 +108,8 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 	expect(config.id).toBe(research.contextId);
 	expect(config.title).toBe("Research");
 	expect(config.machine.transport).toBe("local");
-	expect(config.machine.agent?.id).toBe("devbox-pi");
-	expect(config.machine.agent?.command({ sessionFile: "/tmp/s.jsonl" }).args).toEqual(devboxPi().command({ sessionFile: "/tmp/s.jsonl" }).args);
+	expect(config.machine.agent?.id).toBe("shell-pi");
+	expect(config.machine.agent?.command({ sessionFile: "/tmp/s.jsonl" }).args).toEqual(agentInShell("nix develop --command").command({ sessionFile: "/tmp/s.jsonl" }).args);
 	expect(Object.keys(config.actions ?? {}).sort()).toEqual(["hand", "leave", "next", "report"]);
 	expect(config.loop).toBeUndefined();
 

@@ -134,7 +134,7 @@ let sequence = 0;
 
 const routeOf = (route: string): { provider: string; modelId: string } => {
 	const slash = route.indexOf("/");
-	if (slash <= 0) throw new Error("A model is provider/model, like litellm/openai/us/gpt-5.6-sol: " + route);
+	if (slash <= 0) throw new Error("A model is provider/model, like provider/model: " + route);
 	return { provider: route.slice(0, slash), modelId: route.slice(slash + 1) };
 };
 
@@ -144,7 +144,7 @@ const wear = async (tend: Handle, id: string, worn: Wear): Promise<void> => {
 };
 
 const callerOf = (ctx: ActionProps): string => {
-	if (ctx.caller.kind !== "agent") throw new Error("Only the session standing in this node moves through it; Brian moves sessions from Workers.");
+	if (ctx.caller.kind !== "agent") throw new Error("Only the session standing in this node moves through it; the person moves sessions from Workers.");
 	if (!ctx.sessions.some((session) => session.id === ctx.caller.sessionId)) throw new Error("Your session is not in this node.");
 	return ctx.caller.sessionId;
 };

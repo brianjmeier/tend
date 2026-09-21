@@ -22,7 +22,7 @@ export type Mail = { send: (input: { id: string; body: string }) => Promise<unkn
 export const askInput = {
 	to: {
 		type: "object",
-		description: 'Whom you ask: {kind: "you"} for Brian (answered on your row, delivered to you as mail); {kind: "ticket", id} to post the question on a ticket and hear its next comment; {kind: "slack", channel, thread} to record a question you already posted in a thread through your own Slack tool.',
+		description: 'Whom you ask: {kind: "you"} for the person (answered on your row, delivered to you as mail); {kind: "ticket", id} to post the question on a ticket and hear its next comment; {kind: "slack", channel, thread} to record a question you already posted in a thread through your own Slack tool.',
 		properties: {
 			kind: { type: "string", enum: ["you", "ticket", "slack"] },
 			id: { type: "string", optional: true, description: "The ticket's id, for a ticket." },
@@ -61,7 +61,7 @@ export const responseIn = (input: Pick<AnswerInput, "value" | "confirmed">): Res
 
 /** Who answered, as the asker's mail names them. */
 const WHO = ofParty<string>({
-	you: () => "Brian",
+	you: () => "The person",
 	session: (party) => `Session ${party.id}`,
 	ticket: (party) => `A comment on ${party.id}`,
 	slack: (party) => `#${channelOf(party)}`,
@@ -94,16 +94,16 @@ type Delivered = { words: string; to: Party };
 
 type World = { adapters: AskAdapters; asker: string; context: string };
 
-/** Where an ask goes, by recipient. Only a ticket has an adapter here — Brian answers on the row, and a Slack thread was posted by the asker before the ask was recorded. */
+/** Where an ask goes, by recipient. Only a ticket has an adapter here — the person answers on the row, and a Slack thread was posted by the asker before the ask was recorded. */
 const DELIVERY = ofParty<(ask: Ask, world: World) => Promise<Delivered>>({
-	you: () => async (ask) => ({ to: ask.to, words: "Recorded. Brian answers it on your row; the answer reaches you as mail. End your turn and wait for it." }),
+	you: () => async (ask) => ({ to: ask.to, words: "Recorded. The person answers it on your row; the answer reaches you as mail. End your turn and wait for it." }),
 	ticket: (to) => async (ask, world) => {
 		const adapter = world.adapters.ticket;
 		if (adapter === undefined) throw new Error(`${world.context} delivers no ask to a ticket; ask through the context that owns the ticket.`);
 		const delivered = await adapter.deliver(ask, { asker: world.asker });
 		return { to: delivered ?? ask.to, words: `Posted on ${to.id}. The next comment on it answers it and reaches you as mail. End your turn and wait for it.` };
 	},
-	slack: () => async (ask) => ({ to: ask.to, words: "Recorded with the thread you posted. Add a monitor that watches the thread and mails you its reply; Brian can also paste the reply on your row." }),
+	slack: () => async (ask) => ({ to: ask.to, words: "Recorded with the thread you posted. Add a monitor that watches the thread and mails you its reply; the person can also paste the reply on your row." }),
 	session: (to) => async () => { throw new Error(`Nothing delivers an ask to ${to.kind}.`); },
 });
 
@@ -138,11 +138,11 @@ const aboutOf = (named: AskInput["about"], session: { refs?: readonly Ref[] } | 
 	return own === undefined ? null : { kind: own.kind, id: own.id, ...opt("url", own.url) };
 };
 
-/** Who asks: the party the record names, the name the delivery speaks, and the session it is on (none for Brian). */
+/** Who asks: the party the record names, the name the delivery speaks, and the session it is on (none for the person). */
 type Asker = { from: Party; name: string; session: ActionProps["sessions"][number] | undefined };
 
 const askerOf = (caller: Caller, sessions: ActionProps["sessions"]): Asker => {
-	if (caller.kind === "user") return { from: { kind: "you" }, name: "Brian", session: undefined };
+	if (caller.kind === "user") return { from: { kind: "you" }, name: "The person", session: undefined };
 	const session = sessions.find((candidate) => candidate.id === caller.sessionId);
 	return { from: { kind: "session", id: caller.sessionId }, name: session?.displayName ?? caller.sessionId, session };
 };
@@ -155,11 +155,11 @@ export type AskActionsOptions<Region, Card> = {
 	now?: () => string;
 };
 
-/** The `ask` and `answer` sections a context mounts. `ask` is served to every agent; `answer` is Brian's alone. */
+/** The `ask` and `answer` sections a context mounts. `ask` is served to every agent; `answer` is the person's alone. */
 export const askActions = <Region, Card>({ record, adapters = {}, otherwise, now = () => new Date().toISOString() }: AskActionsOptions<Region, Card>) => {
 	const ask: ActionSection<Region, Card> = {
 		description:
-			"Ask a question that needs an answer before you go on, and wait for it: to Brian ({kind: \"you\"} — it stands on your row until he answers; use this when only he can decide), on a ticket ({kind: \"ticket\", id} — posted as a comment; the reporter's reply answers it), or a question you already posted in a Slack thread through your own Slack tool ({kind: \"slack\", channel, thread} — record it after posting). The answer reaches you as mail: end your turn after asking. kind is text, select (with options) or confirm.",
+			"Ask a question that needs an answer before you go on, and wait for it: to the person ({kind: \"you\"} — it stands on your row until they answer; use this when only they can decide), on a ticket ({kind: \"ticket\", id} — posted as a comment; the reporter's reply answers it), or a question you already posted in a Slack thread through your own Slack tool ({kind: \"slack\", channel, thread} — record it after posting). The answer reaches you as mail: end your turn after asking. kind is text, select (with options) or confirm.",
 		input: askInput,
 		access: "all",
 		run: async (_tend, input: AskInput, ctx) => {

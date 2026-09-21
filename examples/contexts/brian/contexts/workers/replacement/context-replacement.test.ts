@@ -96,7 +96,7 @@ test("contextSource copies the owner's source into a draft; replaceContext refus
 
 	writeFileSync(join(directory, "tend.context.ts"), entry("three"));
 	asks.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: true });
-	await expect(actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker)).rejects.toThrow("changed since Brian saw it");
+	await expect(actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker)).rejects.toThrow("changed since the person saw it");
 	writeFileSync(join(directory, "tend.context.ts"), entry("two"));
 	const landed = await actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker);
 	expect(landed).toEqual({ ...receipt, requestId: "replace-1" });
@@ -113,7 +113,7 @@ test("contextSource copies the owner's source into a draft; replaceContext refus
 	const second = (await actions.replaceContext.run(tend, { contextId: "workers", message: { subject: "Try again" } } as never, worker)) as { askId: string };
 	expect((await record.find(second.askId))!.message).toEqual({ subject: "Try again" });
 	asks.settle(second.askId, { by: { kind: "you" }, value: null, confirmed: false });
-	await expect(actions.landReplacement.run(tend, { askId: second.askId } as never, worker)).rejects.toThrow("Brian refused the replacement of workers");
+	await expect(actions.landReplacement.run(tend, { askId: second.askId } as never, worker)).rejects.toThrow("The person refused the replacement of workers");
 	expect(loads).toHaveLength(1);
 
 	await record.stage({ askId: "ask:legacy", sessionId: "sess-1", contextId: "workers", destinationName: "workers", directory, expectedSourceDigest: ownerDigest, sourceDigest: draft.sourceDigest, manifest: draft.manifest } as never);

@@ -92,7 +92,7 @@ export function RetainedClones({ workers, login, now, dispatch, onRefusals }: {
 	const [reclaiming, setReclaiming] = useState(false);
 	/* Reclaim: no dialog — the controller just said there is no local work to
 	   lose. The deletion is the same user-only `deleteClone`, confirmed here
-	   on the controller's word rather than Brian's. */
+	   on the controller's word rather than the person's. */
 	const deleteCloneOf = (worker: WorkerSummary) => dispatch("deleteClone", { workerId: worker.slot, confirmDelete: true });
 	const reclaim = async (which: readonly WorkerSummary[]) => {
 		setReclaiming(true);

@@ -11,7 +11,7 @@ import type { WorkerDone } from "./view-model-rows";
 /** How long the offer stands unattended: long enough to read a name and
  *  decide, short enough that an ignored one is gone before the next. */
 const OFFER_TTL_MS = 12_000;
-/** The done words Brian let go of — by the x or by the clock — while they
+/** The done words the person let go of — by the x or by the clock — while they
  *  still stood: once per word, so a declined offer does not come back on
  *  the next draw or the next visit. A word that left the board is forgotten. */
 const declined = new Set<string>();
@@ -29,7 +29,7 @@ const offersOf = (draw: WorkerRegion | null, sessions: ReadonlyMap<string, { rea
 };
 
 /** The one offer standing: the held one while its word still stands on the
- *  board, else the newest word Brian has not let go of. */
+ *  board, else the newest word the person has not let go of. */
 const nextOffer = (held: CleanupOffer | null, standing: readonly CleanupOffer[]): CleanupOffer | null => {
 	if (held !== null && standing.some((offer) => offer.key === held.key)) return held;
 	return standing.find((offer) => !declined.has(offer.key)) ?? null;

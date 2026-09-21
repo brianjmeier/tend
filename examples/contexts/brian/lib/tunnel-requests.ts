@@ -1,4 +1,4 @@
-// tunnel-requests.ts — a devbox Worker asks Brian's Mac for a port forward.
+// tunnel-requests.ts — a devbox Worker asks the person's Mac for a port forward.
 // Calls route Mac → devbox only, so the ask is a line in a mailbox on the
 // devbox that the Mac's tunnels context drains on its loop; this is the one
 // writer of that line. The mailbox path and the port bounds are spelled here
@@ -36,8 +36,8 @@ export const requestArgv = (mailbox: string, verb: TunnelRequestVerb, port: numb
 
 export const requestText = (verb: TunnelRequestVerb, port: number): string =>
 	verb === "open"
-		? `Requested. The tunnels context on Brian's Mac serves the mailbox within 60 s; then open ${urlOf(port)} on the Mac.`
-		: `Requested. The tunnels context on Brian's Mac closes ${urlOf(port)} within 60 s.`;
+		? `Requested. The tunnels context on the person's Mac serves the mailbox within 60 s; then open ${urlOf(port)} on the Mac.`
+		: `Requested. The tunnels context on the person's Mac closes ${urlOf(port)} within 60 s.`;
 
 export const requestTunnel = async (
 	runner: Pick<ManagedCommandRunner, "run">,
@@ -54,5 +54,5 @@ export const requestTunnel = async (
 };
 
 export const tunnelPortInput = {
-	port: { type: "number" as const, description: `The devbox port to forward to Brian's Mac (${PORT_MIN}-${PORT_MAX}).` },
+	port: { type: "number" as const, description: `The devbox port to forward to the person's Mac (${PORT_MIN}-${PORT_MAX}).` },
 } as const;

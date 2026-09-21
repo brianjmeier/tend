@@ -1,8 +1,8 @@
 // context-replacement.ts — a Worker changes the context that runs it: the
 // owner's source is copied into a draft the Worker edits, and a replacement is
-// staged behind one press of Brian's (ADR 2026-09-16, agent context
+// staged behind one press of the person's (ADR 2026-09-16, agent context
 // replacement). The record of staged replacements is one durable file; the
-// press is an ordinary confirm ask to Brian, so the answer reaches the Worker
+// press is an ordinary confirm ask to the person, so the answer reaches the Worker
 // as mail and the landing verb trusts the asks record, never the agent.
 import type { ActionProps, ActionSection, StationChangeMessage, StationLoadManifest, StationLoadReceipt, Tend } from "tend";
 
@@ -82,7 +82,7 @@ export const replaceContextInput = {
 	directory: { type: "string" as const, optional: true, description: "The draft to publish; defaults to the copy contextSource made for this context." },
 	message: {
 		type: "object" as const,
-		description: "The commit message for the change, as you would write it for git: it is what Brian presses on and what the context's history keeps.",
+		description: "The commit message for the change, as you would write it for git: it is what the person presses on and what the context's history keeps.",
 		properties: {
 			subject: { type: "string" as const, description: "One line in the imperative, at most 72 characters: what the change does." },
 			body: { type: "string" as const, optional: true, description: "Why the change is made and what you tested; blank lines between paragraphs." },
@@ -90,14 +90,14 @@ export const replaceContextInput = {
 	},
 } as const;
 export const landReplacementInput = {
-	askId: { type: "string" as const, description: "The ask replaceContext returned, once Brian's answer reached you as mail." },
+	askId: { type: "string" as const, description: "The ask replaceContext returned, once the person's answer reached you as mail." },
 } as const;
 
 export type ContextSourceInput = { contextId: string };
 export type ReplaceContextInput = { contextId: string; directory?: string; message: StationChangeMessage };
 export type LandReplacementInput = { askId: string };
 
-/** The ask Brian presses: the subject is the question, the body and the
+/** The ask the person presses: the subject is the question, the body and the
  *  tree's numbers follow it. */
 export const replacementQuestion = (contextId: string, message: StationChangeMessage, tree: { files: number; from: string; to: string }): string => {
 	const body = message.body === undefined ? "" : `\n\n${message.body}`;
@@ -118,7 +118,7 @@ export const commitMessageOf = (message: StationChangeMessage): StationChangeMes
 
 export type ReplacementActionsOptions = {
 	record?: ReturnType<typeof replacementsRecord>;
-	/** The asks record and the verb that opens one to Brian, as Workers mounts them. */
+	/** The asks record and the verb that opens one to the person, as Workers mounts them. */
 	asks: {
 		find(id: string): Ask | null;
 		open(ask: Omit<Ask, "askedAt" | "answer">): Ask;
@@ -129,7 +129,7 @@ export type ReplacementActionsOptions = {
 
 const agentOf = (ctx: ActionProps): { sessionId: string } => {
 	const caller = callerOf(ctx.caller);
-	if (caller.kind !== "agent") throw new Error("Only a Worker changes a context from its own session; Brian edits the source where it lives.");
+	if (caller.kind !== "agent") throw new Error("Only a Worker changes a context from its own session; the person edits the source where it lives.");
 	return { sessionId: caller.sessionId };
 };
 
@@ -144,7 +144,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 	const askIdFor = options.askIdFor ?? (() => `ask:${crypto.randomUUID()}`);
 	const contextSource: ActionSection<Region, Card> = {
 		description:
-			"Copy a running context's source into a draft of your own (a fresh copy — call it once, before editing) and learn the digest a replacement must name. Answers the draft's absolute path, the file count and the digest. Edit the draft with your ordinary tools, then replaceContext. See the brian-worker-tend-changes skill.",
+			"Copy a running context's source into a draft of your own (a fresh copy — call it once, before editing) and learn the digest a replacement must name. Answers the draft's absolute path, the file count and the digest. Edit the draft with your ordinary tools, then replaceContext. See the worker-tend-changes skill.",
 		access: "context",
 		input: contextSourceInput,
 		run: async (tend: Tend<Region, Card>, input: ContextSourceInput, ctx: ActionProps) => {
@@ -158,7 +158,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 	};
 	const replaceContext: ActionSection<Region, Card> = {
 		description:
-			"Stage your draft as a replacement of the running context and ask Brian for the one press that lands it. Reads the draft as the daemon will (no symlinks, no dot-names), refuses an unchanged draft, then opens a confirm ask on your row with your commit message: the subject is what he presses on, the body is one click away. End your turn; his answer reaches you as mail — then call landReplacement with the askId. Nothing changes until he allows it; when it lands, the daemon records the message beside the change in the context's history.",
+			"Stage your draft as a replacement of the running context and ask the person for the one press that lands it. Reads the draft as the daemon will (no symlinks, no dot-names), refuses an unchanged draft, then opens a confirm ask on your row with your commit message: the subject is what they press on, the body is one click away. End your turn; their answer reaches you as mail — then call landReplacement with the askId. Nothing changes until they allow it; when it lands, the daemon records the message beside the change in the context's history.",
 		access: "context",
 		input: replaceContextInput,
 		run: async (tend: Tend<Region, Card>, input: ReplaceContextInput, ctx: ActionProps) => {
@@ -176,12 +176,12 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			const staged = await record.stage({ askId, sessionId, contextId, destinationName: current.destinationName, directory,
 				expectedSourceDigest: current.sourceDigest, sourceDigest: draft.sourceDigest, manifest: draft.manifest, message });
 			return { askId: staged.askId, contextId: staged.contextId, directory, files: draft.manifest.files.length, from: shortDigest(current.sourceDigest), to: shortDigest(draft.sourceDigest), subject: message.subject,
-				next: "End your turn. When Brian's answer arrives as mail, call landReplacement with this askId." };
+				next: "End your turn. When the person's answer arrives as mail, call landReplacement with this askId." };
 		},
 	};
 	const landReplacement: ActionSection<Region, Card> = {
 		description:
-			"Land a staged replacement Brian allowed: checks his answer on the record, that the draft is still the bytes he saw, then publishes it in place of the running context and returns the receipt. A refused ask, an open ask or a changed draft is refused with the reason. A pending answer means call again with the same askId.",
+			"Land a staged replacement the person allowed: checks their answer on the record, that the draft is still the bytes they saw, then publishes it in place of the running context and returns the receipt. A refused ask, an open ask or a changed draft is refused with the reason. A pending answer means call again with the same askId.",
 		access: "context",
 		input: landReplacementInput,
 		run: async (tend: Tend<Region, Card>, input: LandReplacementInput, ctx: ActionProps) => {
@@ -193,7 +193,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			if (staged.message === undefined) throw new Error("This replacement was staged before commit messages were required; stage it again with replaceContext.");
 			confirmedAsk(options.asks, staged.askId, { again: "stage the replacement", refused: `the replacement of ${staged.contextId}`, fresh: "draft" });
 			const draft = await readDraft(staged.directory);
-			if (draft.sourceDigest !== staged.sourceDigest) throw new Error(`The draft at ${staged.directory} changed since Brian saw it (${shortDigest(staged.sourceDigest)} → ${shortDigest(draft.sourceDigest)}). Stage it again.`);
+			if (draft.sourceDigest !== staged.sourceDigest) throw new Error(`The draft at ${staged.directory} changed since the person saw it (${shortDigest(staged.sourceDigest)} → ${shortDigest(draft.sourceDigest)}). Stage it again.`);
 			const receipt = await tend.stations.load({
 				requestId: requestIdOf("replace", staged.askId),
 				source: { machine: ctx.machine, directory: staged.directory, expectedManifest: staged.manifest },

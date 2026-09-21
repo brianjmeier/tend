@@ -12,13 +12,7 @@ import {
 	useContextView,
 } from "tend/kit";
 
-import { workerIntakeProfile } from "./intake-profile";
-
-/** The repositories the delegate action accepts (its schema's enum; the
- *  list itself lives in a file the view bundle may not reach — ledger). */
-const intakeProfile = workerIntakeProfile();
-const REPOSITORIES = intakeProfile.repositories;
-const defaultRepository = intakeProfile.repository;
+import type { WorkerRegion } from "./controller";
 
 /** The row the sent goal keeps while its spawn is in flight (h8): pulsing
  *  dot · the goal · 'starting', until a row with that goal arrives or the
@@ -53,10 +47,12 @@ export function NewWorker({
 	readonly openRequest: number;
 }) {
 	const context = useContextView();
+	const region = context.draw as WorkerRegion | null;
+	const repositories = region?.repositories ?? [];
 	const modelLabel = context.defaults?.model?.modelId ?? "default";
-	const where = intakeProfile.machine ?? "the context's machine";
+	const where = region?.machine ?? "the context's machine";
 	const [goal, setGoal] = useState("");
-	const [repository, setRepository] = useState<string>(defaultRepository);
+	const [repository, setRepository] = useState<string>(region?.defaultRepository ?? repositories[0] ?? "");
 	const [mode, setMode] = useState<"isolated" | "shared">("isolated");
 	/* Delegate… from a shape (h4): the goal is the box's text and the shape
 	   links at spawn — the daemon's SpawnLink rides the action's input. */
@@ -95,7 +91,7 @@ export function NewWorker({
 					<IntakeChoice
 						value={repository}
 						icon="git"
-						options={REPOSITORIES.map((name) => ({ label: name, value: name }))}
+						options={repositories.map((name) => ({ label: name, value: name }))}
 						onChoose={setRepository}
 					/>
 				</IntakeField>

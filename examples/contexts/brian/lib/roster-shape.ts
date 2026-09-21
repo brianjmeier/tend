@@ -1,5 +1,5 @@
 import { exactKeys, isRecord, opt } from "./decode";
-import { isManagedRepository, type ManagedRepository } from "./managed-workspaces";
+import { isManagedRepository, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import type {
 	CleanupIntent,
 	RosterEntry,
@@ -98,9 +98,10 @@ const exactWorkspace = (value: unknown): WorkerWorkspace => {
 	return shape();
 };
 
-const managedRepository = (value: unknown): ManagedRepository => (isManagedRepository(value) ? value : shape());
+const managedRepository = (value: unknown, catalog: ManagedRepositories): ManagedRepository =>
+	isManagedRepository(value, catalog) ? value : shape();
 
-const exactLaunchWorkspace = (value: unknown): WorkerLaunchWorkspace => {
+const exactLaunchWorkspace = (value: unknown, catalog: ManagedRepositories): WorkerLaunchWorkspace => {
 	const record = exactly(value, ["mode"], ["repository", "branch", "cwd"]);
 	if (record.mode === "attached") {
 		exactly(value, ["mode", "cwd"]);
@@ -110,7 +111,7 @@ const exactLaunchWorkspace = (value: unknown): WorkerLaunchWorkspace => {
 	exactly(value, ["mode"], ["repository", "branch"]);
 	return {
 		mode: record.mode,
-		...optional(record, "repository", managedRepository),
+		...optional(record, "repository", (candidate) => managedRepository(candidate, catalog)),
 		...optional(record, "branch", text),
 	};
 };
@@ -141,10 +142,10 @@ const exactLaunchRef = (value: unknown): WorkerLaunchRef => {
 
 const exactLaunchRefs = (value: unknown): WorkerLaunchRef[] => (Array.isArray(value) ? value.map(exactLaunchRef) : shape());
 
-const exactLaunch = (value: unknown): WorkerLaunch => {
+const exactLaunch = (value: unknown, catalog: ManagedRepositories): WorkerLaunch => {
 	const record = exactly(value, ["workspace"], ["model", "thinkingLevel", "interactive", "link", "refs", "node", "handoff"]);
 	return {
-		workspace: exactLaunchWorkspace(record.workspace),
+		workspace: exactLaunchWorkspace(record.workspace, catalog),
 		...optional(record, "model", text),
 		...optional(record, "thinkingLevel", text),
 		...optional(record, "interactive", flag),
@@ -253,7 +254,7 @@ const NESTED_FIELDS = [
 
 const isRole = (value: unknown): value is WorkerRole => value === "frontline" || value === "background";
 
-export const exactEntry = (value: unknown): RosterEntry => {
+export const exactEntry = (value: unknown, catalog: ManagedRepositories): RosterEntry => {
 	const record = exactly(
 		value,
 		["slot", "role", "origin", "supervisor", "root", "goal"],
@@ -272,9 +273,9 @@ export const exactEntry = (value: unknown): RosterEntry => {
 		...fields(record, COUNT_FIELDS, count),
 		...fields(record, FLAG_FIELDS, flag),
 		...optional(record, "workspace", exactWorkspace),
-		...optional(record, "launch", exactLaunch),
+		...optional(record, "launch", (candidate) => exactLaunch(candidate, catalog)),
 		...optional(record, "launchFailure", exactLaunchFailure),
-		...optional(record, "recipe", exactLaunch),
+		...optional(record, "recipe", (candidate) => exactLaunch(candidate, catalog)),
 		...optional(record, "result", exactResult),
 		...optional(record, "outcome", exactOutcome),
 		...optional(record, "cloneRetention", exactCloneRetention),

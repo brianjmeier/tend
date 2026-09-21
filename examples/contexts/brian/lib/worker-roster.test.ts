@@ -13,6 +13,9 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createWorkerRoster, type RosterEntry } from "./worker-roster"
+import { repositoriesOf } from "./managed-repositories"
+
+const catalog = repositoriesOf(["example-org/tend"])
 
 const garbage: string[] = []
 afterEach(() => {
@@ -50,7 +53,7 @@ test("a roster carrying the retired wake stamps still decodes, without them", as
     wakeFailedAt: "2026-09-01T00:00:04.000Z",
   })
 
-  const entries = await createWorkerRoster({ root }).entries()
+  const entries = await createWorkerRoster({ root, catalog }).entries()
 
   expect(entries).toHaveLength(1)
   const entry = entries[0] as RosterEntry & Record<string, unknown>
@@ -68,13 +71,13 @@ test("a roster carrying the retired wake stamps still decodes, without them", as
 test("a key the roster never knew is still refused", async () => {
   const root = rosterHolding({ ...lane, somethingElse: "no" })
 
-  await expect(createWorkerRoster({ root }).entries()).rejects.toThrow()
+  await expect(createWorkerRoster({ root, catalog }).entries()).rejects.toThrow()
 })
 
 test("a Worker's done word is kept whole — its sentence, its PR or none — and a PR that is not a number is refused", async () => {
-  const said = await createWorkerRoster({ root: rosterHolding({ ...lane, done: { at: "2026-09-12T03:46:00.000Z", summary: "Pushed the fix; PR is up.", pr: 42 } }) }).entries()
+  const said = await createWorkerRoster({ catalog, root: rosterHolding({ ...lane, done: { at: "2026-09-12T03:46:00.000Z", summary: "Pushed the fix; PR is up.", pr: 42 } }) }).entries()
   expect(said[0]!.done).toEqual({ at: "2026-09-12T03:46:00.000Z", summary: "Pushed the fix; PR is up.", pr: 42 })
-  const none = await createWorkerRoster({ root: rosterHolding({ ...lane, done: { at: "2026-09-12T03:46:00.000Z", summary: "Nothing to push.", pr: null } }) }).entries()
+  const none = await createWorkerRoster({ catalog, root: rosterHolding({ ...lane, done: { at: "2026-09-12T03:46:00.000Z", summary: "Nothing to push.", pr: null } }) }).entries()
   expect(none[0]!.done?.pr).toBeNull()
-  await expect(createWorkerRoster({ root: rosterHolding({ ...lane, done: { at: "x", summary: "s", pr: "42" } }) }).entries()).rejects.toThrow()
+  await expect(createWorkerRoster({ catalog, root: rosterHolding({ ...lane, done: { at: "x", summary: "s", pr: "42" } }) }).entries()).rejects.toThrow()
 })

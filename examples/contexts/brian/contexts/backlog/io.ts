@@ -18,7 +18,7 @@ import { continueSession, sessionOfProvided } from "./lib/lane-session"
 import type { Mailbox } from "./lib/lanes/mailbox"
 import { appendLedger, ledgerPath } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
-import { managedDefaultBranch } from "./lib/managed-workspaces"
+import { managedDefaultBranch, type ManagedRepositories } from "./lib/managed-workspaces"
 import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./lib/worker-delegation"
 import type { Report } from "./memory"
 import type { BacklogDrawLike } from "./presentation"
@@ -40,6 +40,7 @@ const isGone = (state: WorkerSummary["state"]) => state === "archived" || state 
 
 export type IoWorld = {
   settings: Settings
+  catalog: ManagedRepositories
   now: () => number
   contextId: string
   current: () => Activation
@@ -53,7 +54,7 @@ export type IoWorld = {
 }
 
 export const backlogIo = (world: IoWorld): Io => {
-  const { settings, now, contextId, current, filters, asks, builders, delegation, reports } = world
+  const { settings, catalog, now, contextId, current, filters, asks, builders, delegation, reports } = world
   const stamp = () => new Date(now()).toISOString()
 
   const sources = new WeakMap<object, TicketSource>()
@@ -121,7 +122,7 @@ export const backlogIo = (world: IoWorld): Io => {
             role: "background",
             goal,
             origin: { kind: "context", contextId, goal: goal.split("\n")[0] ?? goal },
-            workspace: { mode: "isolated", repository: settings.workspaceRepo, branch: managedDefaultBranch(settings.workspaceRepo) },
+            workspace: { mode: "isolated", repository: settings.workspaceRepo, branch: managedDefaultBranch(settings.workspaceRepo, catalog) },
             refs: refs.map((ref) => withTarget(ref, contextId)),
           })
           return { id: worker.sessionId }

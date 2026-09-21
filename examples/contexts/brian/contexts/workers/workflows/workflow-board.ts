@@ -2,7 +2,7 @@
 // (workflows design v3 §3, R2.7). The rules, countable:
 //
 //  1. Workers writes a NODE shape's `link` and `color`, nothing else of it.
-//  2. One arrow per (from, to) pair, ever — the board's own when Brian or the
+//  2. One arrow per (from, to) pair, ever — the board's own when the person or the
 //     agent drew one, else the one Workers adds — bound to shape ids,
 //     `route: "auto"`, text from { went, spawned }.
 //  3. Node colour: `muted` unvisited · `accent` occupied · `green` passed ·
@@ -10,13 +10,13 @@
 //  4. Arrow colour: `green` a board arrow that was taken · `amber` an arrow
 //     Workers drew; an untaken board arrow is not touched. A taken arrow
 //     keeps its text.
-//  5. Workers never writes text Brian typed, positions or sizes, and never
+//  5. Workers never writes text the person typed, positions or sizes, and never
 //     removes a shape it did not add. Its OWN shapes — the frame around the
 //     nodes and the owner card beside it (v4 §3) — it may move or remove,
-//     and never adds back once Brian removed them (`record.frame`,
+//     and never adds back once the person removed them (`record.frame`,
 //     `record.ownerCard` say `"removed"`; a shape gone from the board with
-//     the record still naming it is Brian's removal, left alone).
-//  2, amended (v4 §2): at `define`, an arrow with no text of Brian's on a
+//     the record still naming it is the person's removal, left alone).
+//  2, amended (v4 §2): at `define`, an arrow with no text of the person's on a
 //     `spawn` or `send` edge gets its via as text; a `move` arrow stays bare;
 //     a taken arrow keeps its text.
 import type { BoardOp, BoardReadBoard, Tend } from "tend";
@@ -66,7 +66,7 @@ const nodeOps = (node: WorkflowNode, shape: BoardShape): BoardOp[] => {
 	];
 };
 
-/** Rule 2, amended: the via as an arrow's text when Brian left it none and the crossing is not a plain move. */
+/** Rule 2, amended: the via as an arrow's text when the person left it none and the crossing is not a plain move. */
 const viaTextOps = (edge: WorkflowEdge, shape: BoardShape): BoardOp[] => {
 	const via = edgeVia(edge);
 	const text = "text" in shape ? shape.text : undefined;
@@ -194,7 +194,7 @@ export const unitOps = (record: WorkflowRecord, board: Board): BoardOp[] => [...
 
 /** What the record should say of its own shapes once `ops` landed on `board`:
  *  a shape the draw added is named; one the record names that the board no
- *  longer holds was Brian's removal, and stays `"removed"`. */
+ *  longer holds was the person's removal, and stays `"removed"`. */
 export const ownShapesAfter = (record: WorkflowRecord, board: Board, ops: readonly BoardOp[]): Pick<WorkflowRecord, "frame" | "ownerCard"> => {
 	const after = (held: OwnShape | undefined, id: string): OwnShape | undefined => {
 		if (held === "removed") return held;

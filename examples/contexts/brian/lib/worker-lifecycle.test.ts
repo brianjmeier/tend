@@ -12,8 +12,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { WorkspacePreservedError, type ManagedWorkspaces } from "./managed-workspaces";
+import { repositoriesOf } from "./managed-repositories";
 import { cloneInUseOf, createWorkerLifecycle } from "./worker-lifecycle";
 import { createCleanupQueue, createWorkerRoster, type RosterEntry } from "./worker-roster";
+
+const catalog = repositoriesOf(["example-org/tend"]);
 
 const garbage: string[] = [];
 afterEach(() => {
@@ -29,7 +32,7 @@ const entry = (slot: string, over: Partial<RosterEntry>): RosterEntry => ({
 const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], refuses: (slot: string, discard: boolean) => Error | null = () => null) => {
 	const root = mkdtempSync(join(tmpdir(), "tend-lifecycle-"));
 	garbage.push(root);
-	const roster = createWorkerRoster({ root });
+	const roster = createWorkerRoster({ root, catalog });
 	await roster.mutate(() => ({ entries, result: undefined }));
 	const onDisk = new Set(entries.map((each) => each.slot));
 	const removed: string[] = [];
@@ -44,7 +47,7 @@ const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], re
 		},
 		list: async () => [...onDisk],
 	} as unknown as ManagedWorkspaces;
-	const lifecycle = createWorkerLifecycle({ roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, heldElsewhere: async () => new Set(heldElsewhere) });
+	const lifecycle = createWorkerLifecycle({ roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, heldElsewhere: async () => new Set(heldElsewhere), catalog });
 	return { roster, lifecycle, removed, discarded, tend: { sessions: { archive: async () => {} } } };
 };
 

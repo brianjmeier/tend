@@ -1,5 +1,5 @@
 // workflow-promotion.ts — a node that turned out generic becomes a permanent
-// context behind Brian's press: `promote` stages a copy of its tree with
+// context behind the person's press: `promote` stages a copy of its tree with
 // `node.json` rewritten as the context's and opens a confirm ask on the
 // Worker's row; `landPromotion` checks his answer and the bytes he saw, loads
 // the tree as a new context, moves the node's sessions into it, releases the
@@ -22,7 +22,7 @@ const CONTEXT_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 export const workflowPromotion = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 	const { records, now, draw } = io;
 
-	/** The node's tree copied for Brian to see, `node.json` rewritten as the permanent context's (`contextId` ← name, `owned: false`), the rest verbatim; laid down at `directory`. */
+	/** The node's tree copied for the person to see, `node.json` rewritten as the permanent context's (`contextId` ← name, `owned: false`), the rest verbatim; laid down at `directory`. */
 	const stagePromotedCopy = async (directory: string, record: WorkflowRecord, node: WorkflowNode, name: string): Promise<ReturnType<typeof draftOf>> => {
 		const source = await readDraft(node.directory);
 		const promotedNode = `${JSON.stringify(io.nodeFile(record, node, { name }), null, "\t")}\n`;
@@ -43,7 +43,7 @@ export const workflowPromotion = <Region, Card>(io: WorkflowIo<Region, Card>) =>
 
 	const promote: ActionSection<Region, Card> = {
 		description:
-			"Ask Brian to keep a node as a permanent context named `name`, with a view, in the sidebar, detached from you; its sessions move with it. Call it from Workers after leaving the node. Opens a confirm ask on your row with your summary — end your turn; his answer reaches you as mail, then call landPromotion with the askId. Nothing changes until he allows it.",
+			"Ask the person to keep a node as a permanent context named `name`, with a view, in the sidebar, detached from you; its sessions move with it. Call it from Workers after leaving the node. Opens a confirm ask on your row with your summary — end your turn; their answer reaches you as mail, then call landPromotion with the askId. Nothing changes until they allow it.",
 		access: "context",
 		input: promoteInput,
 		run: async (tend: Tend<Region, Card>, input: PromoteInput, ctx: ActionProps) => {
@@ -59,13 +59,13 @@ export const workflowPromotion = <Region, Card>(io: WorkflowIo<Region, Card>) =>
 			const question = `Promote node "${node.title}" to a permanent context "${input.name}"? ${summary} (${copy.manifest.files.length} files, ${shortDigest(copy.sourceDigest)}; its ${node.occupants.length} session(s) move with it; Tend builds it first and refuses a tree that does not compile.)`;
 			io.asks.open({ id: askId, from, about: { kind: "context", id: node.contextId }, to: { kind: "you" }, question, kind: "confirm", options: [] });
 			await records.update(owner, (held) => withNode(held, node.id, (current) => ({ ...current, promotion: { askId, name: input.name, directory, sourceDigest: copy.sourceDigest, manifest: copy.manifest, stagedAt: now() } })));
-			return { askId, node: node.id, name: input.name, files: copy.manifest.files.length, digest: shortDigest(copy.sourceDigest), next: "End your turn. When Brian's answer arrives as mail, call landPromotion with this askId." };
+			return { askId, node: node.id, name: input.name, files: copy.manifest.files.length, digest: shortDigest(copy.sourceDigest), next: "End your turn. When the person's answer arrives as mail, call landPromotion with this askId." };
 		},
 	};
 
 	const landPromotion: ActionSection<Region, Card> = {
 		description:
-			"Land a promotion Brian allowed: checks his answer on the record, that the node's tree is still the bytes he saw, then publishes it as a permanent context, moves the node's sessions into it, releases the owned copy and drops the node. A refused ask, an open ask or a changed tree is refused with the reason; a release the daemon refuses leaves the copy standing and says so.",
+			"Land a promotion the person allowed: checks their answer on the record, that the node's tree is still the bytes they saw, then publishes it as a permanent context, moves the node's sessions into it, releases the owned copy and drops the node. A refused ask, an open ask or a changed tree is refused with the reason; a release the daemon refuses leaves the copy standing and says so.",
 		access: "context",
 		input: landPromotionInput,
 		run: async (tend: Tend<Region, Card>, input: LandPromotionInput, ctx: ActionProps) => {
@@ -76,7 +76,7 @@ export const workflowPromotion = <Region, Card>(io: WorkflowIo<Region, Card>) =>
 			if (node === undefined || staged === undefined) throw new Error(`No promotion of yours for ask "${input.askId}".`);
 			confirmedAsk(io.asks, staged.askId, { again: "promote", refused: `promoting node "${node.id}"`, fresh: "promote" });
 			const copy = await readDraft(staged.directory);
-			if (copy.sourceDigest !== staged.sourceDigest) throw new Error(`The tree at ${staged.directory} changed since Brian saw it (${shortDigest(staged.sourceDigest)} → ${shortDigest(copy.sourceDigest)}). Promote again.`);
+			if (copy.sourceDigest !== staged.sourceDigest) throw new Error(`The tree at ${staged.directory} changed since the person saw it (${shortDigest(staged.sourceDigest)} → ${shortDigest(copy.sourceDigest)}). Promote again.`);
 			const receipt = await tend.stations.load({
 				requestId: requestIdOf("promote", staged.askId),
 				source: { machine: ctx.machine, directory: staged.directory, expectedManifest: staged.manifest },

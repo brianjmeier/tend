@@ -26,10 +26,10 @@ import { inboxOf, type PrsDraw } from "./view";
 
 export type { PrsDraw, Row } from "./view";
 
-export const createPrsContext = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.identity.login)) => {
+export const createPrsContext = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.identity.login, profile.repositories.catalog)) => {
 	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs" });
 	const contextId = profile.state.contextId("prs");
-	const babysitting = babysittingOf(settings, { me: contextId, prs: contextId });
+	const babysitting = babysittingOf(settings, { me: contextId, prs: contextId }, profile.repositories.catalog);
 	const repository = `${settings.owner}/${settings.repo}`;
 	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"));
 	/* The store is built once, but every activation brings a fresh `ctx`

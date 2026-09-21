@@ -1,5 +1,6 @@
 import { listShapeOf, privateListOf, type PrivateList } from "./private-list";
 import { stateRoot } from "./private-state";
+import type { ManagedRepositories } from "./managed-repositories";
 import type { CleanupIntent, RosterEntry } from "./roster-entry";
 import { exactEntry, exactIntent, ROSTER_SHAPE_ERROR } from "./roster-shape";
 
@@ -59,7 +60,8 @@ export type {
 } from "./roster-entry";
 export type { PrivateList } from "./private-list";
 
-const exactRoster = listShapeOf("entries", exactEntry, (entry) => entry.slot, ROSTER_SHAPE_ERROR);
+const exactRoster = (catalog: ManagedRepositories) =>
+	listShapeOf("entries", (value) => exactEntry(value, catalog), (entry) => entry.slot, ROSTER_SHAPE_ERROR);
 const exactCleanup = listShapeOf("intents", exactIntent, (intent) => intent.slot, ROSTER_SHAPE_ERROR);
 
 /** The state root one delegation namespace owns. The Workers context keeps
@@ -87,13 +89,17 @@ export const createPrivateList = <T>({
 
 export const createWorkerRoster = ({
 	root = defaultRosterRoot(),
-}: { root?: string } = {}): WorkerRoster => {
+	catalog,
+}: {
+	root?: string;
+	catalog: ManagedRepositories;
+}): WorkerRoster => {
 	const list = createPrivateList({
 		root,
 		name: ROSTER_FILE,
 		key: "entries",
-		decode: exactRoster,
-		item: exactEntry,
+		decode: exactRoster(catalog),
+		item: (value) => exactEntry(value, catalog),
 	});
 	const mutate: WorkerRoster["mutate"] = (change) =>
 		list.mutate((entries) => {

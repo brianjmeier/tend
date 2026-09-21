@@ -22,6 +22,7 @@ import { createBacklogContext, type BacklogDraw } from "./context"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
+import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
 const garbage: string[] = []
@@ -52,7 +53,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   let clock = NOW
   let listed = tickets.map(ticket)
   const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
-  const profile = createWorkflowProfile()
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   /* A spec session's checkout, named and never cloned: the spawn is what is proven. */
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
   const context = createBacklogContext(profile, { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
@@ -163,7 +164,7 @@ test("the saved filter is a file of its own beside the memories: a selection rea
   expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }], isDefault: false })
   expect(f.lastDraw().filter.saved).toHaveLength(2)
   /* Another Backlog over the same state root reads the same selection: the file is the memory. */
-  const again = createBacklogContext(createWorkflowProfile(), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
+  const again = createBacklogContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
   const draws: BacklogDraw[] = []
   await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [] })
   expect(draws.at(-1)!.filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: false })
@@ -186,7 +187,7 @@ test("a worker's report waits on disk until the tick that takes it: a context bu
   f.kit.rest(spec.id)
   /* Another Backlog over the same state root reads the report the first one filed: it is on disk beside the state, not in memory. */
   let listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
-  const again = createBacklogContext(createWorkflowProfile(), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
+  const again = createBacklogContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
     workers: { workspacesFor: () => f.workspaces },
     tickets: () => ({
       name: "Linear · THE",
@@ -229,7 +230,7 @@ test("a session's ask to Brian stands on the ticket's row as Asks you, with the 
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Asks you · Split into two PRs?", press: "answer", ask: { id: asked.id, from: f.worker.id, question: "Split into two PRs?", kind: "confirm", options: [] } })
   expect(f.lastDraw().inbox).toEqual([{ id: "ticket:THE-1", kind: "needs", title: "THE-1 Emit Deadline events", what: "Asks you · Split into two PRs?", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "THE-1" } }])
   await f.invoke("answer", { sessionId: f.worker.id, requestId: asked.id, confirmed: true })
-  expect(f.mail).toEqual([{ id: f.worker.id, body: `Brian answered your ask ${asked.id} — "Split into two PRs?"\nAnswer: Yes` }])
+  expect(f.mail).toEqual([{ id: f.worker.id, body: `The person answered your ask ${asked.id} — "Split into two PRs?"\nAnswer: Yes` }])
   await f.invoke("refresh", {})
   expect(f.lastDraw().rows[0]).toMatchObject({ headline: "No spec", ask: null })
 })

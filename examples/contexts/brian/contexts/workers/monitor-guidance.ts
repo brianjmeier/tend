@@ -3,7 +3,7 @@ import type { AgentProgram } from "tend";
 import { withSkill } from "./launch-files";
 
 export const monitorGuidance = `---
-name: brian-worker-monitors
+name: worker-monitors
 description: Add a Tend monitor (actions.workers.addMonitor) whenever you are waiting on an external condition — CI, a review, a merge, a deploy, a job, a database row, a URL — instead of polling or sleeping in the conversation; it runs while you rest and sends you a coordination message on change.
 ---
 
@@ -86,4 +86,4 @@ it.
 `;
 
 export const withMonitorGuidance = (agent: AgentProgram): AgentProgram =>
-	withSkill(agent, "brian-worker-monitors.md", monitorGuidance);
+	withSkill(agent, "worker-monitors.md", monitorGuidance);

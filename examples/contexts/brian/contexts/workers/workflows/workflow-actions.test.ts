@@ -8,7 +8,7 @@ import { zellij } from "tend/terminals";
 import type { Ask } from "../lib/asks";
 import { asksRecord } from "../lib/asks-record";
 import { readDraft } from "../replacement/context-replacement";
-import { devboxPi } from "../lib/devbox-agent";
+import { agentInShell } from "../lib/shell-agent";
 import { admissionPolicyOf } from "../lib/profile-workers";
 import { requests } from "../lib/requests";
 import { createWorkerDelegation } from "../lib/worker-delegation";
@@ -17,6 +17,7 @@ import { workflowActions } from "./workflow-actions";
 import { arrowShapeId, captionShapeId, frameShapeId, ownerShapeId, type BoardShape } from "./workflow-board";
 import { handoffStore } from "./workflow-handoff";
 import { createWorkflowProfile } from "../lib/workflow-profile";
+import { EXAMPLE_WORKFLOW_SETTINGS } from "../../../example-settings";
 import { nodeContextId, workflowRecords } from "./workflow-record";
 
 const temps: string[] = [];
@@ -65,7 +66,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 	return { tend, calls, patches, loads, activations, releases, shapes, receipt };
 };
 
-const session = (id: string, revision = 5) => ({ id, machine: "local", displayName: id, alive: true, conversation: { program: "devbox-pi", status: "running" as const, revision, epoch: 1, pendingRequests: 0 } });
+const session = (id: string, revision = 5) => ({ id, machine: "local", displayName: id, alive: true, conversation: { program: "shell-pi", status: "running" as const, revision, epoch: 1, pendingRequests: 0 } });
 const home = (...ids: string[]): ActionProps => ({ machine: "local", id: "workers", title: "Workers", sessions: ids.map((id) => session(id)), caller: { kind: "agent", sessionId: OWNER } });
 const you: ActionProps = { ...home(OWNER), caller: { kind: "user" } };
 
@@ -81,7 +82,7 @@ const fixture = (shapes: BoardShape[], entries: RosterEntry[] = [subWorker()]) =
 	let askNumber = 0;
 	/** Another instance over the same state: what a restarted Workers reads. */
 	const restarted = () => workflowActions<unknown, unknown>({
-		home: "workers", machine: local({ terminal: zellij(), agent: devboxPi() }), resolveModel: (route) => route, roster: rosterOf(entries), asks, records, askIdFor: () => `ask:${++askNumber}`, environment,
+		home: "workers", machine: local({ terminal: zellij(), agent: agentInShell("nix develop --command") }), resolveModel: (route) => route, roster: rosterOf(entries), asks, records, askIdFor: () => `ask:${++askNumber}`, environment,
 	});
 	const actions = restarted();
 	const inbox = requests("workers", { root: join(state, "tend", "requests") });
@@ -341,7 +342,7 @@ test("promote copies the tree with contextId ← name and owned: false behind a 
 	expect(f.loads).toEqual([]);
 	writeFileSync(join(build.promotion!.directory, "node.json"), "{}\n");
 	f.asks.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: true });
-	await expect(f.actions.landPromotion.run(f.tend, { askId: "ask:1" } as never, home(OWNER))).rejects.toThrow("changed since Brian saw it");
+	await expect(f.actions.landPromotion.run(f.tend, { askId: "ask:1" } as never, home(OWNER))).rejects.toThrow("changed since the person saw it");
 	writeFileSync(join(build.promotion!.directory, "node.json"), `${JSON.stringify(copy, null, "\t")}\n`);
 	const landed = (await f.actions.landPromotion.run(f.tend, { askId: "ask:1" } as never, home(OWNER))) as StationLoadReceipt & { moved: string[]; released: boolean };
 	expect(landed).toEqual({ ...f.receipt, requestId: "promote-1", moved: [SUB], released: true });
@@ -362,7 +363,7 @@ test("promote copies the tree with contextId ← name and owned: false behind a 
 
 	const second = (await f.actions.promote.run(f.tend, { node: "research", name: "research", summary: "Again." } as never, home(OWNER))) as { askId: string };
 	f.asks.settle(second.askId, { by: { kind: "you" }, value: null, confirmed: false });
-	await expect(f.actions.landPromotion.run(f.tend, { askId: second.askId } as never, home(OWNER))).rejects.toThrow('Brian refused promoting node "research"');
+	await expect(f.actions.landPromotion.run(f.tend, { askId: second.askId } as never, home(OWNER))).rejects.toThrow('The person refused promoting node "research"');
 	expect(f.loads).toHaveLength(1);
 
 	/* A release the daemon refuses lands the promotion all the same and says the copy stands. */
@@ -457,7 +458,7 @@ test("delegate { node } through the controller: the landing hook enters the laun
 		workspacesFor: () => ({}) as never,
 		createSlot: () => "slot-landed",
 		now: () => "2026-09-17T10:00:00.000Z",
-		policy: admissionPolicyOf(createWorkflowProfile()),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 	});
 	const landedByHook: string[][] = [];
 	delegation.onLanded(async (_tend, ctx, launched) => { landedByHook.push(await f.actions.landed(f.tend, ctx, launched)); });
@@ -622,7 +623,7 @@ test("delegate { node, handoff } from inside a node: refused when the edge decla
 	const patch = join(f.state, "diff.patch");
 	writeFileSync(patch, "--- a\n");
 	await f.records.update(OWNER, (held) => ({ ...held, nodes: held.nodes.map((node) => ({ ...node, occupants: node.id === "build" ? [OWNER] : [] })) }));
-	await expect(delegating(inNode("build", OWNER), { node: "review", workspace: { mode: "shared" }, handoff: { name: "diff", paths: [patch] } })).rejects.toThrow(`handoff "diff" lands in the workspace, and a shared checkout is Brian's: delegate with an isolated workspace, or redefine the edge's inject as prompt or mail.`);
+	await expect(delegating(inNode("build", OWNER), { node: "review", workspace: { mode: "shared" }, handoff: { name: "diff", paths: [patch] } })).rejects.toThrow(`handoff "diff" lands in the workspace, and a shared checkout is the person's: delegate with an isolated workspace, or redefine the edge's inject as prompt or mail.`);
 	const spawned = (await delegating(inNode("build", OWNER), { node: "review", workspace: { mode: "isolated" }, handoff: { name: "diff", paths: [patch] } })) as { goal: string; handoff: string };
 	expect(spawned.goal).toBe('Build it\n\n<handoff name="diff" from="build">\nThe patch.\nFiles: diff.patch, written at .tend/handoff/diff.patch\n</handoff>');
 	expect(existsSync(join(store.root, spawned.handoff, "files", "diff.patch"))).toBe(true);

@@ -6,7 +6,7 @@ import type { ConversationAsk } from "tend/kit";
 import { isOpen, isTo, openAskFrom, shapeOf, wordsOf, type Ask } from "./asks";
 import { clip, goalTitle } from "./text";
 
-/** A session row while an ask of its stands: the state word, whether it is Brian's to answer, the question as the hand line, and the shape the row answers in. */
+/** A session row while an ask of its stands: the state word, whether it is the person's to answer, the question as the hand line, and the shape the row answers in. */
 export type RowAsk = { id: string; headline: string; needsYou: boolean; hand: string; ask: ConversationAsk };
 
 export const rowAskOf = (asks: readonly Ask[], sessionId: string | null): RowAsk | null => {
@@ -33,7 +33,7 @@ const WHAT_CLIP = 120;
 
 const clipWhat = (text: string): string => clip(goalTitle(text).trim(), WHAT_CLIP);
 
-/** The open asks to Brian from sessions on this board, as `needs` rows the Inbox keeps until they are answered — each with the row's Reply and the asking session as its target. */
+/** The open asks to the person from sessions on this board, as `needs` rows the Inbox keeps until they are answered — each with the row's Reply and the asking session as its target. */
 export const inboxRowsOf = (asks: readonly Ask[], sessions: readonly { id: string; displayName: string }[]): AskInboxRow[] => {
 	const names = new Map(sessions.map((session) => [session.id, session.displayName]));
 	return asks

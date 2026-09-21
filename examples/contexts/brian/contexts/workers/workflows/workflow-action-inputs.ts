@@ -63,11 +63,11 @@ export const enterInput = {
 export const promoteInput = {
 	node: { type: "string" as const, description: "The node that turned out generic." },
 	name: { type: "string" as const, description: "The permanent context's name and id: lowercase letters, digits, hyphens." },
-	summary: { type: "string" as const, description: "One sentence for Brian: what the context does and why it should stay." },
-	session: { type: "string" as const, optional: true, description: "The Worker whose node it is — only when Brian presses Promote on the node's panel; a Worker names itself by calling." },
+	summary: { type: "string" as const, description: "One sentence for the person: what the context does and why it should stay." },
+	session: { type: "string" as const, optional: true, description: "The Worker whose node it is — only when the person presses Promote on the node's panel; a Worker names itself by calling." },
 } as const;
 export const landPromotionInput = {
-	askId: { type: "string" as const, description: "The ask promote returned, once Brian's answer reached you as mail." },
+	askId: { type: "string" as const, description: "The ask promote returned, once the person's answer reached you as mail." },
 } as const;
 
 export type DefineNodeInput = { id: string; shape: string; prompt: string; model?: string; thinkingLevel?: string; actions?: string; produces?: Artefact[]; consumes?: string[] };

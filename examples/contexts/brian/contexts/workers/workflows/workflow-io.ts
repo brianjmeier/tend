@@ -42,7 +42,7 @@ export type WorkflowIo<Region, Card> = {
 	readonly storeOf: (owner: string) => HandoffStore;
 	/** `node.json` for a node of the record: owned, or as the permanent context it is promoted to. */
 	readonly nodeFile: (record: WorkflowRecord, node: WorkflowNode, promoted: { name: string } | null) => NodeFile;
-	/** Draw the record, then remember which of Workers' own shapes the draw added and which Brian removed (rule 5). */
+	/** Draw the record, then remember which of Workers' own shapes the draw added and which the person removed (rule 5). */
 	readonly draw: (tend: Tend<Region, Card>, record: WorkflowRecord, released?: readonly string[]) => Promise<WorkflowRecord>;
 };
 

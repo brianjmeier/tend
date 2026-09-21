@@ -33,7 +33,7 @@ export const modelName = (value: unknown): string | undefined => {
 		? `${m.provider}/${m.id}`
 		: undefined;
 };
-/** A provider saying the money is out: LiteLLM's `budget_exceeded` 429, an exhausted quota or credit balance — an error waking the worker cannot fix. */
+/** A provider saying the money is out: a `budget_exceeded` 429, an exhausted quota or credit balance — an error waking the worker cannot fix. */
 export const BUDGET_EXHAUSTED = /budget_exceeded|budget has been exceeded|budget.{0,40}(exceed|exhaust)|(exceed|exhaust).{0,30}budget/i;
 
 const CATEGORY_OF_STATUS: Record<number, string> = { 400: "invalid_request", 401: "authentication", 403: "authentication", 429: "rate_limit" };

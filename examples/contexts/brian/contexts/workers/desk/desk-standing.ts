@@ -16,7 +16,7 @@ import { openInArrangement, restoreArrangement, settleLayout, writeArrangement, 
 export type Standing = "closed" | "tucked" | "standing"
 
 /** The two regions an iPad can hold honestly are never the file AND the
- *  board (DK-06, decided by Brian): a diagram discussion there is board+chat
+ *  board (DK-06, decided by the person): a diagram discussion there is board+chat
  *  or file+chat. They are alternates — standing one puts the other on the
  *  rail, one tap away — and this is the whole of that rule. Three narrower
  *  regions is the failure DK-01 exists to kill; portrait, where only one
@@ -63,7 +63,7 @@ export function useDeskStanding({
    *  having lost one. What just arrived keeps the screen; what has to go
    *  goes to the rail, one tap away.
    *
-   *  Two rules, in order. The **alternates** rule is Brian's decision: the
+   *  Two rules, in order. The **alternates** rule is the person's decision: the
    *  file and the board never share an iPad's screen. The **two peers**
    *  rule is the same decision's arithmetic, and it is written separately
    *  so it still holds for a region that does not exist yet — the doors

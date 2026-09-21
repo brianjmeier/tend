@@ -74,7 +74,7 @@ export const delegateInput = (profile: WorkflowProfile) =>
 		node: {
 			type: "string",
 			optional: true,
-			description: "A node of your workflow to spawn the Worker straight into (background only): it is entered the moment its session lands. See the brian-worker-workflows skill.",
+			description: "A node of your workflow to spawn the Worker straight into (background only): it is entered the moment its session lands. See the worker-workflows skill.",
 		},
 		handoff: {
 			type: "object",

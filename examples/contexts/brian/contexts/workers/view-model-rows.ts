@@ -29,7 +29,7 @@ import { shortSlot, type ScreenSession, type WorkerNode, type WorkersScreen } fr
  * is a test.
  *
  * Two facets, on purpose (WK-01): `life` is the process — the word beside
- * the name — and `work` is what the row means to Brian: needs him, is
+ * the name — and `work` is what the row means to the person: needs them, is
  * working, is done, or was left idle. Nine settled rows all wear the same
  * dot; the plates fold by the second facet, and the dot follows it only
  * where it says needs (`dotOf`). A parent's work and word speak for its
@@ -40,8 +40,8 @@ import { shortSlot, type ScreenSession, type WorkerNode, type WorkersScreen } fr
  *  where the desk header reads the same word this row does (WK-02). */
 export type { RowLife };
 
-/** What a row means to Brian, by state: an ask or a quiet lane waiting on
- *  him · running work · finished (returned, or the agent wrote last) · left
+/** What a row means to the person, by state: an ask or a quiet lane waiting on
+ *  them · running work · finished (returned, or the agent wrote last) · left
  *  ≥ IDLE_DAYS without a turn (WK-01). */
 export type RowWork = "needs" | "working" | "done" | "idle";
 
@@ -80,7 +80,7 @@ export type WorkerRow = {
 	/** Its own work and word, before its children spoke through it — what a
 	 *  parent goes back to when a child is lifted out of its fold. */
 	own: { readonly work: RowWork; readonly word: string };
-	/** The Worker said it is done; the desk asks Brian what becomes of it. */
+	/** The Worker said it is done; the desk asks the person what becomes of it. */
 	done?: WorkerDone;
 	/** The row's second line: the agent's own hand (`setStatus`), else what
 	 *  it is asking, else its report's first sentence — `lineOf`. */
@@ -88,13 +88,13 @@ export type WorkerRow = {
 	/** How this row's OWN conversation is answered (R10): the request it
 	 *  names, its kind and a select's options — the ask's words are the
 	 *  row's `hand`, which puts them first while one stands. Null when
-	 *  nothing is asked of Brian here — a child's ask bubbles the parent's
+	 *  nothing is asked of the person here — a child's ask bubbles the parent's
 	 *  work (`bubbleOf`), never its ask, and a needs row without a dialog
 	 *  (`done · your call`, an unread instruction) has none: its lead stays
 	 *  the desk. */
 	ask: ConversationAsk | null;
 	/** repo · branch, as the kit's row wears them (`workspaceChips`): the
-	 *  branch chip is the branch's last two segments less Brian's own login,
+	 *  branch chip is the branch's last two segments less the person's own login,
 	 *  capped, and its title the whole branch (WK-04, R3). */
 	chips: WorkspaceChip[];
 	/** The whole branch, when the workspace has one: what By branch folds on. */
@@ -172,13 +172,13 @@ export type WorkFacts = {
 	 *  assistant's, so a settled lane's tail is the assistant's. */
 	lastSpeaker?: "assistant" | "user";
 	now: number;
-	/** The Worker's own word that it is done: what becomes of it is Brian's call. */
+	/** The Worker's own word that it is done: what becomes of it is the person's call. */
 	done?: WorkerDone;
 };
 
 export type WorkerDone = { at: string; summary: string; pr: number | null };
 
-/** `done · PR #42 · your call`: the Worker is finished, and the next move is Brian's. */
+/** `done · PR #42 · your call`: the Worker is finished, and the next move is the person's. */
 export const doneWord = (done: WorkerDone): string => `done${done.pr === null ? "" : ` · PR #${done.pr}`} · your call`;
 
 const daysSince = (iso: string | null, now: number): number => {
@@ -188,7 +188,7 @@ const daysSince = (iso: string | null, now: number): number => {
 };
 
 /** The one rule for the work facet (WK-01), first match wins: an ask, or a
- *  launch that failed, needs Brian · anything running or queued is working
+ *  launch that failed, needs the person · anything running or queued is working
  *  · nothing said for IDLE_DAYS is idle, however it was left · a returned
  *  Worker, a departed one, or a quiet lane the assistant closed is done ·
  *  a quiet lane the user wrote last in is needs, so an instruction the
@@ -204,10 +204,10 @@ export const workOf = (facts: WorkFacts): RowWork => {
 
 /** A parent speaks for what is inside it (review 2.4): an ask under a
  *  Done parent is the one case the glance must not lose, so a child that
- *  needs Brian bubbles — the parent's work becomes needs and its word says
+ *  needs the person bubbles — the parent's work becomes needs and its word says
  *  the count, `needs you · 1 of 3` (children needing · children). A child
  *  merely working only annotates, `settled · 1 working`: the parent keeps
- *  its own work and plate. A parent that already needs Brian itself keeps
+ *  its own work and plate. A parent that already needs the person itself keeps
  *  its own word — its ask is the one to answer first. The count is over
  *  the direct children after their own bubbling, so a grandchild's ask
  *  climbs one level at a time and is never counted twice. `life` stays
@@ -232,7 +232,7 @@ export const dotOf = (row: Pick<WorkerRow, "life" | "work">): RowLife =>
 	row.work === "needs" && row.life !== "broken" ? "needs" : row.life;
 
 /** A row whose session has an ask out on the record (lib/asks) wears the
- *  ask's word and answers it on its line — `Asks you` is Brian's, amber;
+ *  ask's word and answers it on its line — `Asks you` is the person's, amber;
  *  `Asked on THE-1` and `Asked #product` are waits the row can still take
  *  a paste on. The record speaks before pi's dialog: a session with both
  *  out is answered here first, and its dialog stands on the next draw. */
@@ -299,8 +299,8 @@ export const CLONE_KEPT = "clone kept";
 export const BRANCH_CHIP_CAP = 24;
 
 /** The branch chip: its last two path segments, so four Review-Bot lanes on
- *  one long `brian/the-4932-…` branch stop repeating the prefix (WK-04);
- *  the owner segment goes too when it is Brian's own login, and what is
+ *  one long `feature/the-4932-…` branch stop repeating the prefix (WK-04);
+ *  the owner segment goes too when it is the person's own login, and what is
  *  left is capped at BRANCH_CHIP_CAP (R3). The whole branch stays on the
  *  row as `branch` and as the chip's title. */
 export const branchChip = (branch: string, login: string | null = null): string => {
@@ -414,7 +414,7 @@ export const workflowRowOf = (record: WorkflowRecord, children: readonly WorkerR
 	return { row: bubbled.work === "needs" ? bubbled : quiet, kept: children.filter((child) => !inNode(child)) };
 };
 
-/** What every row is read from: the draw's per-slot and per-session facts, the clock, Brian's login. */
+/** What every row is read from: the draw's per-slot and per-session facts, the clock, the person's login. */
 type RowFacts = {
 	readonly bySlot: ReadonlyMap<string, WorkerSummary>;
 	readonly sessions: ReadonlyMap<string, ScreenSession>;
@@ -505,7 +505,7 @@ const looseRowOf = (session: ScreenSession, { reveal, now, asks }: RowFacts): Wo
  *  loose sessions after the roster's. `reveal` is the draw's per-session
  *  cue map and `monitors` its per-session monitor facts; absent, no row
  *  wears a cue or a monitor. `now` is the idle rule's clock; `login` is
- *  Brian's own, which the branch chip drops (R3). `asks` are the record's
+ *  the person's own, which the branch chip drops (R3). `asks` are the record's
  *  open asks (lib/asks); absent, no row has one out. `workflows` are the
  *  records the draw carries; a Worker with one draws it as a row (v4 §3). */
 export const topRowsOf = (
@@ -575,7 +575,7 @@ const byTime = (left: string | null, right: string | null): number => stampOf(ri
  * A folder's rows in the order it keeps. `manual` is the arrangement the
  * record holds — a Worker the record has not placed follows, in the screen's
  * own order — and every other sort is computed here. `state` sorts by the
- * page's own reading of what needs Brian (WK-01), not by the process word.
+ * page's own reading of what needs the person (WK-01), not by the process word.
  */
 export const sortedRows = (
 	rows: readonly WorkerRow[],

@@ -3,15 +3,15 @@ import type { AgentProgram } from "tend";
 import { withSkill } from "./launch-files";
 
 export const tendGuidance = `---
-name: brian-worker-tend-changes
-description: Use when asked to change Tend itself — a context (Workers, PRs, Backlog, Shells, Retrospective, Tunnels), how it behaves, what it draws, what a Worker is told. The change is made in place through three Workers actions — contextSource, replaceContext, landReplacement — behind one press of Brian's. Never a repository hunt.
+name: worker-tend-changes
+description: Use when asked to change Tend itself — a context (Workers, PRs, Backlog, Shells, Retrospective, Tunnels), how it behaves, what it draws, what a Worker is told. The change is made in place through three Workers actions — contextSource, replaceContext, landReplacement — behind one press of the person's. Never a repository hunt.
 ---
 
 # Changing a context from inside Tend
 
 Tend is the app you are running inside. Its contexts — Workers, PRs, Backlog,
 Shells, Retrospective, Tunnels — are TypeScript source the daemon runs, and
-a context is replaced *in place*: you draft the new source, Brian presses
+a context is replaced *in place*: you draft the new source, the person presses
 once, Tend builds it and swaps it under the running app. A request like
 "edit the Workers ↔ PRs integration so a self review runs before undrafting"
 is this flow, in your own session, wherever your checkout is. Do not search
@@ -32,7 +32,7 @@ it.
    behaviour. No symlinks, no dot-files, nothing outside the tree — the
    daemon refuses those. The draft's tests cannot run on a devbox: the
    \`tend\` module is a builtin the daemon supplies at build time and there is
-   no Tend checkout here. Write the tests anyway — they run on Brian's machine
+   no Tend checkout here. Write the tests anyway — they run on the person's machine
    against the landed source — and never shim or extract the SDK to run them;
    \`landReplacement\` builds the tree and refuses one that does not compile,
    so a compile error comes back as the action's refusal.
@@ -41,12 +41,12 @@ it.
    would write one for git: \`subject\` is one line in the imperative, at most
    72 characters, saying what the change does (\`Run the self review before
    undrafting\`); \`body\` says why the change is made and what you tested,
-   in paragraphs. The subject is what Brian presses on; the body is one
-   click away; both are recorded beside the change in the context's history
-   once it lands, so write them for the engineer reading \`git log\` next
-   month. It refuses an unchanged draft and an empty or multi-line subject.
-   End your turn: his answer reaches you as mail, \`Brian answered your ask
-   ask:… — Answer: …\`.
+    in paragraphs. The subject is what the person presses on; the body is one
+    click away; both are recorded beside the change in the context's history
+    once it lands, so write them for the engineer reading \`git log\` next
+    month. It refuses an unchanged draft and an empty or multi-line subject.
+    End your turn: their answer reaches you as mail, \`The person answered your ask
+    ask:… — Answer: …\`.
 4. **\`landReplacement { askId }\`** — once the mail says he confirmed, land
    it. The daemon builds the tree and activates it; a tree that does not
    compile is refused and the running context stays. The receipt names the
@@ -60,8 +60,8 @@ it.
 After \`replaceContext\`, one sentence: what you drafted and that you are
 waiting for the press. After \`landReplacement\`, one sentence with the
 receipt's activation, and that the installed source now differs from the
-setup's checkout on Brian's machine until it is committed there — that step
-is his, not yours.
+setup's checkout on the person's machine until it is committed there — that step
+is theirs, not yours.
 
 ## Not the tools for this
 
@@ -71,8 +71,8 @@ is his, not yours.
 - \`delegate\` on another repository, \`gh\`, \`git clone\`: a Tend change is
   never a checkout of Tend.
 - A change to the daemon or the desktop app itself is not a context
-  replacement; tell Brian and stop.
+  replacement; tell the person and stop.
 `;
 
 export const withTendGuidance = (agent: AgentProgram): AgentProgram =>
-	withSkill(agent, "brian-worker-tend-changes.md", tendGuidance);
+	withSkill(agent, "worker-tend-changes.md", tendGuidance);

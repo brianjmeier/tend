@@ -17,7 +17,7 @@ export type WorkerInboxRow = {
 	what: string;
 	/** ISO — when the report or the failure landed. */
 	at: string;
-	/** A `needs` row asks for Brian: it stands unresolved until he acts. */
+	/** A `needs` row asks for the person: it stands unresolved until they act. */
 	unresolved?: true;
 	/** The row's Reply: a user-only action of this context and what to send it (an ask's `answer`). */
 	reply?: { action: string; input?: unknown };
@@ -50,7 +50,7 @@ const targetOf = (worker: Pick<WorkerSummary, "sessionId">): Pick<WorkerInboxRow
 
 const isOnTheBoard = (worker: WorkerSummary): boolean => worker.state !== "archived" && worker.state !== "departed";
 
-/* The Worker said it is done: what becomes of it is Brian's call, so the
+/* The Worker said it is done: what becomes of it is the person's call, so the
    row asks for him and stays until he makes it. */
 const doneRowOf = (worker: WorkerSummary, sessions: Sessions): WorkerInboxRow | undefined => {
 	if (worker.done === undefined || !isOnTheBoard(worker)) return undefined;

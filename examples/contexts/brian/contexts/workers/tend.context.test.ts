@@ -20,6 +20,7 @@ import type { ActionProps, Tend } from "tend"
 import { conversationTestKit } from "tend/testing"
 
 import { createWorkersContext, FOREIGN_WORKSPACE, type WorkerRegion } from "./context"
+import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import type { WorkerCard } from "./controller"
 import { NO_WORKSPACE } from "./lib/desk-backend"
 import { isVerifiedPlatform } from "./lib/file-authoring/rooted-read"
@@ -46,7 +47,7 @@ const temp = (prefix: string): string => {
   return path
 }
 
-const work = (): WorkflowProfile => createWorkflowProfile()
+const work = (): WorkflowProfile => createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
 
 /** The context over a private state root, the kit's sessions on its board,
  *  and the roster it reads — seeded the way delegation would have left it. */
@@ -54,7 +55,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   process.env.XDG_STATE_HOME = temp("tend-state-")
   const context = createWorkersContext(profile)
   const kit = conversationTestKit()
-  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")) })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   const draws: WorkerRegion[] = []
   /* The daemon's mail — every body sent, in order. */
   const mail: { id: string; body: string }[] = []
@@ -134,7 +135,7 @@ test("a Worker asks Brian (lib/asks): the ask stands on its row and in the inbox
   expect(drawn.inbox).toMatchObject([{ id: `ask:${asked.id}`, kind: "needs", title: "worker:iso · Fix the thing", what: "asks you: Split the migration into two PRs?", unresolved: true, reply: { action: "answer", input: { sessionId: f.isolated.id, requestId: asked.id } }, target: { kind: "session", id: f.isolated.id } }])
   /* The row's Yes press is the answer; the Worker hears it as mail; the record settles; the row clears on the draw. */
   await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, value: "Yes" })
-  expect(f.mail).toEqual([{ id: f.isolated.id, body: `Brian answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }])
+  expect(f.mail).toEqual([{ id: f.isolated.id, body: `The person answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }])
   expect(f.kit.get(f.isolated.id).responses).toEqual([])
   expect(f.draws.at(-1)!.asks).toEqual([])
   expect(f.draws.at(-1)!.inbox).toEqual([])
@@ -204,7 +205,7 @@ nativeTest("the authority is the canonical hosting machine: an SSH alias accepts
 
 nativeTest("a Worker says it is done: only its own session may say so, the roster keeps the word and the PR, and the draw carries it as a need with an inbox row", async () => {
   const f = await fixture()
-  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, work().state.namespace("workers")) })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." })).rejects.toThrow("Worker")
   await expect(f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 0 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("pull request")
   await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." }, { kind: "agent", sessionId: f.unrostered.id })).rejects.toThrow("not a Worker")
@@ -236,7 +237,7 @@ test("a builder the Backlog asked for through Workers' inbox is launched by the 
   const { slot } = (settled.outcome as { result: { slot: string } }).result
   expect(typeof slot).toBe("string")
   expect((settled.outcome as { result: unknown }).result).toEqual({ slot })
-  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, work().state.namespace("workers")) })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   expect((await roster.entries()).find((entry) => entry.slot === slot)).toMatchObject({
     role: "frontline", origin: { kind: "context", contextId: "backlog", goal: "Build ticket THE-1: the thing." }, supervisor: null,
     launch: { workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" }, refs: [ref] },

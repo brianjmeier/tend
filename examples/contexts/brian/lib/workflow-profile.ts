@@ -1,16 +1,16 @@
-import { local, ssh, type MachineDeclaration } from "tend";
+import { local, ssh, type AgentProgram, type MachineDeclaration } from "tend";
 import { pi } from "tend/agents";
 import { zellij } from "tend/terminals";
 
-import { createPiNamer, type ConversationNamer } from "./conversation-naming";
-import { devboxPi } from "./devbox-agent";
+import { createExcerptNamer, createPiNamer, type ConversationNamer } from "./conversation-naming";
 import type { ManagedCommandRunner } from "./managed-command";
 import { repositoriesOf, type ManagedRepositories, type ManagedRepository } from "./managed-repositories";
 import { validModelRoute } from "./model-route";
 import { validNamespace } from "./private-state";
-import { EXAMPLE_WORKFLOW_SETTINGS, NAMING_MODEL, type WorkflowSettings } from "./workflow-settings";
+import { agentInShell } from "./shell-agent";
+import type { WorkflowSettings } from "./workflow-settings";
 
-export { EXAMPLE_WORKFLOW_SETTINGS, type WorkflowSettings } from "./workflow-settings";
+export type { WorkflowSettings } from "./workflow-settings";
 
 export type ProfileMachine = MachineDeclaration;
 
@@ -40,11 +40,14 @@ const profileNamespace = (name: string): string => {
 	return validNamespace(name);
 };
 
-/** The one installed workflow dependency bundle, built from the station's
- *  settings (absent, today's sanitized example). */
-export const createWorkflowProfile = (
-	settings: WorkflowSettings = EXAMPLE_WORKFLOW_SETTINGS,
-): WorkflowProfile => {
+/** pi plainly, or through the dev shell the settings name — an empty command is none. */
+const agentFor = (shell: string | undefined): AgentProgram => {
+	if (shell === undefined || shell.length === 0) return pi();
+	return agentInShell(shell);
+};
+
+/** The one installed workflow dependency bundle, built from the station's settings. */
+export const createWorkflowProfile = (settings: WorkflowSettings): WorkflowProfile => {
 	const catalog = repositoriesOf(settings.repositories);
 	const allowed = Object.freeze(Object.keys(catalog));
 	return {
@@ -52,15 +55,16 @@ export const createWorkflowProfile = (
 			machine: (withAgent = true) =>
 				settings.machine === "local"
 					? local({ terminal: zellij(), ...(withAgent ? { agent: pi() } : {}) })
-					: ssh({ host: settings.machine, terminal: zellij(), ...(withAgent ? { agent: devboxPi() } : {}) }),
+					: ssh({ host: settings.machine, terminal: zellij(), ...(withAgent ? { agent: agentFor(settings.agentShell) } : {}) }),
 			typescript: { executable: "typescript-language-server", args: ["--stdio"] },
 		},
 		identity: { login: settings.login },
 		models: {
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 			naming: (runner) => {
+				if (settings.namingModel === undefined) return createExcerptNamer();
 				if (runner === undefined) throw new Error("The workflow namer needs its command runner.");
-				return createPiNamer({ runner, model: settings.namingModel ?? NAMING_MODEL });
+				return createPiNamer({ runner, model: settings.namingModel });
 			},
 		},
 		repositories: {

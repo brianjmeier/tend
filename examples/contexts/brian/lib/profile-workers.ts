@@ -8,6 +8,7 @@ import {
 import type { DeskRoot, DeskTypeScript } from "./desk-backend";
 import {
 	createManagedWorkspaces,
+	type ManagedRepositories,
 	type ManagedWorkspaces,
 } from "./managed-workspaces";
 import {
@@ -49,10 +50,10 @@ const isStandingInACheckout = (entry: RosterEntry): entry is RosterEntry & { wor
 	entry.archived !== true && entry.workspace !== undefined && "cwd" in entry.workspace;
 
 /** The checkouts live entries of the given rosters work in. */
-const checkoutsHeldBy = async (roots: readonly string[]): Promise<ReadonlySet<string>> => {
+const checkoutsHeldBy = async (roots: readonly string[], catalog: ManagedRepositories): Promise<ReadonlySet<string>> => {
 	const held = new Set<string>();
 	for (const root of roots) {
-		const entries = await createWorkerRoster({ root }).entries().catch((): RosterEntry[] => []);
+		const entries = await createWorkerRoster({ root, catalog }).entries().catch((): RosterEntry[] => []);
 		for (const entry of entries.filter(isStandingInACheckout)) held.add(entry.workspace.cwd);
 	}
 	return held;
@@ -81,7 +82,7 @@ export const createProfileWorkers = (
 	const namespace = options.namespace ?? "workers";
 	const environment = options.environment ?? process.env;
 	const rosterRoot = defaultRosterRoot(environment, profile.state.namespace(namespace));
-	const roster = options.roster ?? createWorkerRoster({ root: rosterRoot });
+	const roster = options.roster ?? createWorkerRoster({ root: rosterRoot, catalog: profile.repositories.catalog });
 	/* The other context's roster: a PR babysitter handed over from Workers
 	   stands in the Worker's own clone, registered there (prs/babysit.ts)
 	   under the bare namespace and the profile's. Never reclaimed while held. */
@@ -110,7 +111,7 @@ export const createProfileWorkers = (
 		delegation: createWorkerDelegation({
 			roster,
 			cleanup,
-			heldElsewhere: () => checkoutsHeldBy(siblingRosterRoots),
+			heldElsewhere: () => checkoutsHeldBy(siblingRosterRoots, profile.repositories.catalog),
 			workspacesFor: (tend, workerNamespace) =>
 				createWorkspaces(tend, workspaceNamespace(workerNamespace)),
 			namerFor: (tend) => profile.models.naming(runnerFor(tend)),

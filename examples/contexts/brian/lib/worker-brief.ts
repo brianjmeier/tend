@@ -1,7 +1,7 @@
 /** The one capability every Worker must know it has (docs/worker-monitors.md):
  *  a monitor, not a poll, whenever it waits on the world outside. */
 const MONITOR_REMINDER =
-	"When you must wait on something outside this conversation (CI, a review, a merge, a deploy, a job, a row), add a monitor with actions.workers.addMonitor instead of polling or sleeping; it runs inside Tend and mails you on change. See the brian-worker-monitors skill.";
+	"When you must wait on something outside this conversation (CI, a review, a merge, a deploy, a job, a row), add a monitor with actions.workers.addMonitor instead of polling or sleeping; it runs inside Tend and mails you on change. See the worker-monitors skill.";
 
 /** The one way words reach another session (lib/message-delivery): the
  *  verb, and the choice it never makes for the sender. */

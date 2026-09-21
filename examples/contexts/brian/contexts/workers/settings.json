@@ -1,11 +1,4 @@
 {
-  "machine": "dev-example",
-  "login": "brianjmeier",
-  "repositories": [
-    "example-org/monorepo",
-    "example-org/ai-sharing",
-    "brianjmeier/michiadas",
-    "brianjmeier/tend"
-  ],
-  "namingModel": "litellm/openai/us/gpt-5.6-luna"
+  "machine": "local",
+  "repositories": []
 }

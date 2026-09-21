@@ -3,7 +3,7 @@ import { createCloneDisposal } from "./clone-disposal";
 import { cloneInUseOf } from "./clone-in-use";
 import { omit } from "./decode";
 import { messageOf } from "./errors";
-import { isManagedRepository, REPOSITORIES, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
+import { isManagedRepository, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
 import { isRetired, type RosterEntry } from "./roster-entry";
 import { supervisedDescendants } from "./supervised-descendants";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
@@ -80,7 +80,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	cleanup,
 	isolatedWorkspaces,
 	heldElsewhere,
-	catalog = REPOSITORIES,
+	catalog,
 	now = () => new Date().toISOString(),
 }: {
 	roster: WorkerRoster;
@@ -93,7 +93,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	 *  Worker reads as departed here. Never reclaimed while held. */
 	heldElsewhere?: () => Promise<ReadonlySet<string>>;
 	/** The repositories this station's profile manages. */
-	catalog?: ManagedRepositories;
+	catalog: ManagedRepositories;
 	now?: () => string;
 }) => {
 	const managedRepository = (value: string, slot: string): ManagedRepository => {

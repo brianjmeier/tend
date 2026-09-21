@@ -25,6 +25,7 @@ import { appendLedger, ledgerPath } from "./lib/ledger"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
+import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import type { Settings } from "./settings"
 import { fixtureLedger, NOW, recordOf } from "./testing/ledger"
 
@@ -56,7 +57,7 @@ const fixture = async () => {
   process.env.XDG_STATE_HOME = state
   /* Both ledgers on the state root, as the prs and Backlog stores leave them. */
   for (const record of fixtureLedger(now)) await appendLedger(ledgerPath(process.env, record.context), recordOf(record))
-  const profile = createWorkflowProfile()
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   /* The worker's checkout, named and never cloned: the spawn is what is proven. */
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
   const make = () => createRetrospectiveContext(profile, settingsOf(state), { now: () => now, workers: { workspacesFor: () => workspaces } })

@@ -31,7 +31,7 @@ export type PassedEntry = {
 
 export type NodeActivation = { readonly fingerprint: string; readonly digest: string; readonly revision: number };
 
-/** A promotion staged behind Brian's press: the copy of the tree he was
+/** A promotion staged behind the person's press: the copy of the tree they were
  *  shown (contextId ← name, owned: false), its digest, and the ask. */
 export type StagedPromotion = {
 	readonly askId: string;
@@ -68,7 +68,7 @@ export type Handoff = {
 	readonly deliveredTo?: { readonly session: string; readonly at: string; readonly how: HandoffHow };
 };
 
-/** A shape Workers added for the workflow, or Brian's word that it stays gone. */
+/** A shape Workers added for the workflow, or the person's word that it stays gone. */
 export type OwnShape = { readonly shape: string } | "removed";
 
 export type WorkflowNode = {
@@ -133,7 +133,7 @@ export const sessionHash = (owner: string): string => createHash("sha256").updat
 export const nodeContextId = (owner: string, node: string): string => `wf-${sessionHash(owner)}-${node}`;
 
 const workflowsRoot = (environment: Readonly<Record<string, string | undefined>> = process.env): string => stateRoot(environment, "workflows");
-/** Where an owner's handoff bodies are kept: `workflows/<owner>/handoffs/<id>/` — beside the node trees (`workflows/<owner>/<node>`, no dot-names on the way down), so Brian can open what flowed after the sessions are gone. */
+/** Where an owner's handoff bodies are kept: `workflows/<owner>/handoffs/<id>/` — beside the node trees (`workflows/<owner>/<node>`, no dot-names on the way down), so the person can open what flowed after the sessions are gone. */
 const HANDOFFS_DIRECTORY = "handoffs";
 
 const decodeRecord = (path: string) => (value: unknown): File => {

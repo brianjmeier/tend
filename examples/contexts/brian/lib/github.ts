@@ -1,13 +1,11 @@
 import { boundedLine, isRecord } from "./decode";
 
 /**
- * The GitHub vocabulary Brian's contexts share: the repository they stand on,
- * and a pull request's checks read strictly off a GraphQL answer — one name is
- * one check at its worst state, or GitHub's own rolled-up verdict. Nothing here
- * runs `gh`; the prs context reads its facts through its own query.
+ * The GitHub vocabulary the contexts share: a pull request's checks read
+ * strictly off a GraphQL answer — one name is one check at its worst state,
+ * or GitHub's own rolled-up verdict. Nothing here runs `gh`; the prs context
+ * reads its facts through its own query.
  */
-
-export const repository = "example-org/monorepo";
 
 export type CheckSummary = {
 	state: "passing" | "running" | "failing";

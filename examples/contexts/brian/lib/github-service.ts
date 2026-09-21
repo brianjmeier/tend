@@ -210,8 +210,8 @@ const createGitHubCommandService = (
 	};
 };
 
-const SHARED_SERVICE = Symbol.for("brian.tend.github-command-service");
-const SERVICE_RUNNER = Symbol.for("brian.tend.github-command-runner");
+const SHARED_SERVICE = Symbol.for("tend.github-command-service");
+const SERVICE_RUNNER = Symbol.for("tend.github-command-runner");
 
 const isCurrentGitHubCommandService = (
 	value: unknown,

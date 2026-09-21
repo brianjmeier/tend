@@ -2,7 +2,7 @@
 
 import { join } from "node:path"
 
-import { githubNameOf, managedRepositoryOf, type ManagedRepository } from "./lib/managed-workspaces"
+import { githubNameOf, managedRepositoryOf, type ManagedRepositories, type ManagedRepository } from "./lib/managed-workspaces"
 import { defaultRosterRoot } from "./lib/worker-roster"
 
 /** `repo` is the repository as GitHub names it (`owner/name`), read off the managed repository's origin; `workspaceRepo` the managed repository the worker clones so `gh` resolves the repo from its checkout. */
@@ -10,10 +10,10 @@ export type Settings = { repo: string; workspaceRepo: ManagedRepository; team: s
 
 const retrospectiveStatePath = (environment: Readonly<Record<string, string | undefined>> = process.env) => join(defaultRosterRoot(environment, "retrospective"), "retrospective.json")
 
-export const settingsOf = (environment: Readonly<Record<string, string | undefined>> = process.env): Settings => {
-  const workspaceRepo = managedRepositoryOf(environment.RETROSPECTIVE_WORKSPACE_REPO ?? environment.BACKLOG_WORKSPACE_REPO ?? "monorepo", "RETROSPECTIVE_WORKSPACE_REPO")
+export const settingsOf = (environment: Readonly<Record<string, string | undefined>>, catalog: ManagedRepositories): Settings => {
+  const workspaceRepo = managedRepositoryOf(environment.RETROSPECTIVE_WORKSPACE_REPO ?? environment.BACKLOG_WORKSPACE_REPO ?? "monorepo", "RETROSPECTIVE_WORKSPACE_REPO", catalog)
   return {
-    repo: environment.RETROSPECTIVE_REPO ?? githubNameOf(workspaceRepo),
+    repo: environment.RETROSPECTIVE_REPO ?? githubNameOf(workspaceRepo, catalog),
     workspaceRepo,
     team: environment.RETROSPECTIVE_TEAM ?? environment.BACKLOG_TEAM ?? "THE",
     productChannel: environment.RETROSPECTIVE_PRODUCT_CHANNEL ?? environment.BACKLOG_PRODUCT_CHANNEL ?? "product",

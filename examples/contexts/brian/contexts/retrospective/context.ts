@@ -38,7 +38,7 @@ const runIdOf = (at: number): string => `run-${new Date(at).toISOString()}`
 /** The url the ledger gave each subject in the window — a subject the source gave none is left out, never made up. */
 const subjectsOf = (records: readonly LedgerRecord[]): Record<string, string> => Object.fromEntries(records.filter((record) => record.subject.url !== NO_URL).map((record) => [record.subject.id, record.subject.url]))
 
-export const createRetrospectiveContext = (profile: WorkflowProfile, settings: Settings = settingsOf(), seams: RetrospectiveSeams = {}) => {
+export const createRetrospectiveContext = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.repositories.catalog), seams: RetrospectiveSeams = {}) => {
   const contextId = profile.state.contextId("retrospective")
   const { delegation } = createProfileWorkers(profile, { namespace: "retrospective", ...seams.workers })
   const now = seams.now ?? (() => Date.now())

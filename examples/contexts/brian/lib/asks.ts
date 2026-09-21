@@ -60,15 +60,15 @@ export const isFromSession = (sessionId: string) => (ask: Ask): boolean => ask.f
 export const isAbout = (ref: Pick<Ref, "kind" | "id">) => (ask: Ask): boolean => ask.about !== null && ask.about.kind === ref.kind && ask.about.id === ref.id;
 export const isUndelivered = (ask: Ask): boolean => ask.answer !== null && ask.answer.deliveredAt === null;
 
-/** The words a landing verb speaks when Brian's ask is not a yes: `again` retries the staging, `refused` names what he refused, `fresh` is the new attempt. */
+/** The words a landing verb speaks when the person's ask is not a yes: `again` retries the staging, `refused` names what they refused, `fresh` is the new attempt. */
 export type LandingWords = { readonly again: string; readonly refused: string; readonly fresh: string };
 
-/** The ask Brian confirmed, or the refusal in his words: gone from the record, still open, or refused. */
+/** The ask the person confirmed, or the refusal in their words: gone from the record, still open, or refused. */
 export const confirmedAsk = (asks: { find(id: string): Ask | null }, askId: string, words: LandingWords): Ask & { answer: AskAnswer } => {
 	const ask = asks.find(askId);
 	if (ask === null) throw new Error(`Ask "${askId}" is gone from the record; ${words.again} again.`);
-	if (ask.answer === null) throw new Error(`Ask "${askId}" is still open: Brian has not pressed. End your turn and wait for his mail.`);
-	if (ask.answer.by.kind !== "you" || ask.answer.confirmed !== true) throw new Error(`Brian refused ${words.refused} (ask ${askId}). Say so and stop; a new attempt is a new ${words.fresh} and a new ask.`);
+	if (ask.answer === null) throw new Error(`Ask "${askId}" is still open: the person has not pressed. End your turn and wait for their mail.`);
+	if (ask.answer.by.kind !== "you" || ask.answer.confirmed !== true) throw new Error(`The person refused ${words.refused} (ask ${askId}). Say so and stop; a new attempt is a new ${words.fresh} and a new ask.`);
 	return { ...ask, answer: ask.answer };
 };
 

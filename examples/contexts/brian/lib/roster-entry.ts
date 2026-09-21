@@ -108,7 +108,7 @@ export type RosterEntry = {
 	 *  before the archive, so the hook that removes the record reads it. */
 	discardClone?: boolean;
 	/** The Worker's own word that its work is finished — on GitHub as `pr`
-	 *  when there is one — and that what becomes of it is Brian's call. */
+	 *  when there is one — and that what becomes of it is the person's call. */
 	done?: { at: string; summary: string; pr: number | null };
 };
 

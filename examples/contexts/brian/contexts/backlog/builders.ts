@@ -5,7 +5,7 @@ import type { Inbox } from "./lib/requests"
 import type { RosterEntry, WorkerLaunchRef } from "./lib/worker-roster"
 import type { Builders } from "./lanes"
 import type { Report, Session, WornRef } from "./memory"
-import { managedDefaultBranch, type ManagedRepository } from "./lib/managed-workspaces"
+import { managedDefaultBranch, type ManagedRepositories, type ManagedRepository } from "./lib/managed-workspaces"
 
 type BuilderWorld = {
   /** Workers' inbox, and this context's id — what the request is `from` and where the ticket ref's desk is. */
@@ -14,6 +14,7 @@ type BuilderWorld = {
   /** Workers' roster, read for the slot the request settled to. */
   entries: () => Promise<readonly RosterEntry[]>
   repository: ManagedRepository
+  catalog: ManagedRepositories
   now: () => number
 }
 
@@ -57,7 +58,7 @@ export const buildersOf = (world: BuilderWorld) => {
     delegate: async ({ ticket, goal, refs }) => {
       const now = world.now()
       const id = requestIdOf(ticket, now)
-      asked.open(id, { role: "frontline", goal, refs: refs.map((ref) => withTarget(ref, world.me)), workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository) } })
+      asked.open(id, { role: "frontline", goal, refs: refs.map((ref) => withTarget(ref, world.me)), workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) } })
       return sessionOf(id, id, true, now)
     },
   }

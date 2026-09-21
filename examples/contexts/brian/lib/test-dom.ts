@@ -1,5 +1,5 @@
 /**
- * The DOM a view test draws in — Brian's copy of the renderer's
+ * The DOM a view test draws in — a copy of the renderer's
  * `test-support/test-dom.ts` (§9 deal: copy it, own it). The lib is reached
  * through each context's `lib` link, and a `../../..` import from a linked
  * path does not resolve under the examples type-check, so the tests here

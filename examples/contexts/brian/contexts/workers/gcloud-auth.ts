@@ -1,11 +1,11 @@
 /**
- * gcloud sign-in for a Worker, with Brian's hand on the code and the
+ * gcloud sign-in for a Worker, with the person's hand on the code and the
  * agent's hand off it. Two pi tools ride the Worker's program as an
  * extension file beside pi (`--extension`), on the machine the Worker runs
  * on — which is where gcloud runs:
  *
  * - `ask_gcloud_auth {mode, scope}` — a confirm dialog puts the agent's
- *   scope in front of Brian (Allow / Deny on the row, Yes / No on the
+ *   scope in front of the person (Allow / Deny on the row, Yes / No on the
  *   desk). Deny answers the agent in one sentence and the run continues.
  *   Allow starts `gcloud auth [application-default] login
  *   --no-launch-browser`, reads the sign-in address off gcloud's output,
@@ -21,7 +21,7 @@
  * The tools are named `ask_…` so Tend ties their dialogs to the running
  * tool the way it ties pi-ask-user's (the asker rule), and the dialog ends
  * with the tool. The prompt guidelines on the tool are the agent's
- * instruction: name the scope so plainly that Brian and his permission
+ * instruction: name the scope so plainly that the person and their permission
  * reviewer (which reads the transcript, where the call's `scope` lands)
  * know exactly what the access is for; do that and only that; revoke.
  *
@@ -50,11 +50,11 @@ const MODES = {
 };
 
 const SCOPE_GUIDELINES = [
-  "Google Cloud access is Brian's to grant, per task: call ask_gcloud_auth only when the work in front of you needs gcloud, and never before you know exactly what for.",
-  "The scope you pass to ask_gcloud_auth is a promise. Write it so plainly that Brian, and the reviewer reading this transcript, know the exact project, resources and operations you will touch (for example: 'read the objects in gs://acme-staging-uploads for project acme-staging; no writes'). Vague scope ('use gcloud', 'check things') is refused by Brian and by you.",
+  "Google Cloud access is the person's to grant, per task: call ask_gcloud_auth only when the work in front of you needs gcloud, and never before you know exactly what for.",
+  "The scope you pass to ask_gcloud_auth is a promise. Write it so plainly that the person, and the reviewer reading this transcript, know the exact project, resources and operations you will touch (for example: 'read the objects in gs://acme-staging-uploads for project acme-staging; no writes'). Vague scope ('use gcloud', 'check things') is refused by the person and by you.",
   "Once authenticated, do only what the scope says. Anything more is a new ask_gcloud_auth with a new scope.",
   "When the scoped work is done — or abandoned — call ask_gcloud_revoke for the same mode before you finish. Do not leave the credential behind.",
-  "If Brian denies, carry on without gcloud and say what you could not do because of it.",
+  "If the person denies, carry on without gcloud and say what you could not do because of it.",
 ];
 
 const text = (value) => ({ content: [{ type: "text", text: value }], details: null });
@@ -128,8 +128,8 @@ export default function gcloudAuth(pi) {
     name: "ask_gcloud_auth",
     label: "gcloud sign-in",
     description:
-      "Ask Brian for Google Cloud access, for one stated scope. He sees your scope and allows or denies; if he allows, he signs in on his own computer and pastes the code where you cannot see it. You are told only whether gcloud is now authenticated. Call ask_gcloud_revoke when the scoped work is done.",
-    promptSnippet: "ask_gcloud_auth: ask Brian for gcloud access for one plainly stated scope; ask_gcloud_revoke: give it back when done",
+      "Ask the person for Google Cloud access, for one stated scope. They see your scope and allow or deny; if they allow, they sign in on their own computer and paste the code where you cannot see it. You are told only whether gcloud is now authenticated. Call ask_gcloud_revoke when the scoped work is done.",
+    promptSnippet: "ask_gcloud_auth: ask the person for gcloud access for one plainly stated scope; ask_gcloud_revoke: give it back when done",
     promptGuidelines: SCOPE_GUIDELINES,
     executionMode: "sequential",
     parameters: {
@@ -145,7 +145,7 @@ export default function gcloudAuth(pi) {
         scope: {
           type: "string",
           minLength: 20,
-          description: "Exactly what you will do with the access: project, resources, operations, and what you will not do. Brian reads this before allowing.",
+          description: "Exactly what you will do with the access: project, resources, operations, and what you will not do. The person reads this before allowing.",
         },
       },
     },
@@ -158,7 +158,7 @@ export default function gcloudAuth(pi) {
         "Scope: " + params.scope + "\\n\\nAllow opens Google's sign-in on this device; the code you paste goes to gcloud only.",
         { signal },
       );
-      if (!allowed) return text("Brian denied gcloud access for this scope. Carry on without it and say what that leaves undone.");
+      if (!allowed) return text("The person denied gcloud access for this scope. Carry on without it and say what that leaves undone.");
       for (;;) {
         const started = await startSignIn(mode.args, signal);
         if ("failed" in started) return text("Not authenticated: gcloud did not offer a sign-in address. " + lastLine(started.failed));
@@ -183,7 +183,7 @@ export default function gcloudAuth(pi) {
           lastLine(verdict.output) + "\\n\\nTry again with a fresh sign-in?",
           { signal },
         );
-        if (!again) return text("Not authenticated: gcloud refused the code and Brian stopped.");
+        if (!again) return text("Not authenticated: gcloud refused the code and the person stopped.");
       }
     },
   });
@@ -191,7 +191,7 @@ export default function gcloudAuth(pi) {
   pi.registerTool({
     name: "ask_gcloud_revoke",
     label: "gcloud sign-out",
-    description: "Give back the Google Cloud access Brian granted: revokes the gcloud credential for the given mode after he confirms.",
+    description: "Give back the Google Cloud access the person granted: revokes the gcloud credential for the given mode after they confirm.",
     executionMode: "sequential",
     parameters: {
       type: "object",
@@ -206,7 +206,7 @@ export default function gcloudAuth(pi) {
       if (mode === undefined) return text("mode must be login or application-default.");
       if (!ctx.hasUI) return text("Still authenticated: nobody can confirm a revoke here.");
       const allowed = await ctx.ui.confirm("Revoke Google Cloud access? " + mode.what, "gcloud " + mode.revoke.join(" "), { signal });
-      if (!allowed) return text("Brian kept the gcloud credential in place; it is still authenticated.");
+      if (!allowed) return text("The person kept the gcloud credential in place; it is still authenticated.");
       const result = await run(mode.revoke, signal);
       if (result.code === 0) return text("Revoked (" + params.mode + "). gcloud is no longer authenticated for this mode.");
       return text("Revoke failed (" + params.mode + "): " + lastLine(result.output));

@@ -30,7 +30,7 @@ export type { WorkerRole } from "./lib/worker-roster";
  * hand, so every reader treats them as optional.
  */
 export type WorkersDraw = WorkersProjection & {
-	/** Brian's own GitHub login, so a branch chip drops its owner prefix (R3). */
+	/** The configured GitHub login, so a branch chip drops its owner prefix (R3). */
 	login?: string;
 	files?: Readonly<Record<string, DeskFiles>>;
 	reveal?: Readonly<Record<string, DeskReveal>>;
@@ -49,6 +49,12 @@ export type WorkerRegion = WorkersDraw & {
 	folders?: FolderRecord;
 	/** The open asks of the shared record (lib/asks): a row whose session asked reads its word and its answer off them. */
 	asks?: readonly Ask[];
+	/** The catalog's names, for the intake's repository choice. */
+	repositories?: readonly string[];
+	/** The catalog's default repository, if it has one. */
+	defaultRepository?: string;
+	/** Where this station's workers run, in the setting's own word. */
+	machine?: string;
 };
 
 /** The root name a Worker's files are addressed by: its durable slot. */

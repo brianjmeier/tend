@@ -16,7 +16,7 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
 - **memory.ts** — what only Tend knows about a subject: one session per lane,
   the stamp each lane handled it at, the `refs` handling left on it (a
   builder's pull request, kept after the builder is gone), a worker's
-  question, Brian's words, a drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
+  question, the person's words, a drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
   that lane reads the subject as pressed — two lanes may share one subject),
   the stamp each workerless lane last `acted` at, when Tend last changed the
   subject on the source (`actedAt`), and the worker's last word on
@@ -33,7 +33,7 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   carry a `landing`, a `handled` may keep the draft that stands (`keepDraft`:
   another lane's work is no answer to it), and one that carries none leaves the last word standing
   unless it is the same lane's newer word at the same stamp, which supersedes
-  it; `presses` are Brian's. One versioned file holds the
+  it; `presses` are the person's. One versioned file holds the
   switches and every memory; `decodeState` reads a `true`, `ask` or `auto`
   switch as `on`, drops the fields of gone features (`watch`, `wants`),
   folds an older file's one `session`/`handledAt` in (`legacyLanes`: a

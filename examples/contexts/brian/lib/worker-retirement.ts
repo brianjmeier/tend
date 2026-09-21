@@ -1,6 +1,6 @@
 /**
  * A Worker's end. The one archive verb every path runs through — a
- * supervisor's clearSettled, the user's stopTree, Brian's clean-up press —
+ * supervisor's clearSettled, the user's stopTree, the person's clean-up press —
  * the Worker's own `done` word, the sweep of clones a retired Worker left,
  * and the clone inventory the page asks about.
  */
@@ -110,9 +110,9 @@ export const createWorkerRetirement = ({
 
 	/**
 	 * The Worker's own word that its work is finished. Only the session itself
-	 * may say so; the word stands — replaced by a later one — until Brian
+	 * may say so; the word stands — replaced by a later one — until the person
 	 * cleans the Worker up, hands its PR to the PRs context, or the record
-	 * leaves. Nothing here ends the session: that is his call, made on the page.
+	 * leaves. Nothing here ends the session: that is their call, made on the page.
 	 */
 	const done = async (
 		ctx: WorkerContext,
@@ -133,8 +133,8 @@ export const createWorkerRetirement = ({
 			recorded: true,
 			pr,
 			message: pr === null
-				? "Recorded. End your turn and wait: Brian decides whether this session is cleaned up or kept."
-				: `Recorded. End your turn and wait: Brian decides whether this session is cleaned up, kept to babysit PR #${pr}, or replaced by a fresh one on the PR.`,
+				? "Recorded. End your turn and wait: the person decides whether this session is cleaned up or kept."
+				: `Recorded. End your turn and wait: the person decides whether this session is cleaned up, kept to babysit PR #${pr}, or replaced by a fresh one on the PR.`,
 		};
 	};
 
@@ -246,7 +246,7 @@ export const createWorkerRetirement = ({
 	};
 
 	/**
-	 * Brian's press on a Worker's done word — and the PRs lane's retire: the
+	 * the person's press on a Worker's done word — and the PRs lane's retire: the
 	 * Worker and the background subworkers its archive takes along are marked
 	 * `discardClone`, and the archive runs through the one lifecycle path,
 	 * whose hook then takes each clone with its record, local work included —

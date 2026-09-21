@@ -44,7 +44,7 @@ most of the work is in the text you write before you call anything.
 - **One patch per intention.** Fix-ups are a second, small patch.
 - **A workflow's stages are a different drawing.** Boxes that become nodes —
   stages a session will stand in, defined with \`define\` — follow the
-  \`brian-worker-workflows\` skill: stage labels of 1–3 words, no status,
+  \`worker-workflows\` skill: stage labels of 1–3 words, no status,
   nothing finished. A status or findings drawing stays outside their frame.
 
 Shape and colour carry the kind so the label does not have to: rectangles are

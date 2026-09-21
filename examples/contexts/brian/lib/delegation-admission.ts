@@ -5,7 +5,7 @@
  * policy is the door a model route and a repository pass through.
  */
 import { CONTROLS } from "./decode";
-import { isManagedRepository, REPOSITORIES, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
+import { isManagedRepository, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import { validModelRoute } from "./model-route";
 import { goalTitle } from "./text";
 import { REPOSITORY_NOT_CONFIGURED } from "./workflow-settings";
@@ -25,8 +25,7 @@ export type DelegateWorkerInput = {
 	goal: string;
 	origin: WorkerOrigin;
 	workspace?: WorkspaceChoice;
-	/** An explicit Pi model route for this Worker, e.g.
-	 *  `litellm/openai/us/gpt-5.6-sol` on the devbox.
+	/** An explicit Pi model route for this Worker, e.g. `provider/model`.
 	 *  Absent means the launching model profile's own main model. */
 	model?: string;
 	/** Per-lane Pi reasoning level. A caller override wins over the factory
@@ -140,7 +139,7 @@ export const validOrigin = (origin: WorkerOrigin): WorkerOrigin => {
 
 export const validWorkspaceChoice = (
 	choice: WorkspaceChoice,
-	catalog: ManagedRepositories = REPOSITORIES,
+	catalog: ManagedRepositories,
 ): WorkspaceChoice => {
 	if (choice.mode === "attached") {
 		return {

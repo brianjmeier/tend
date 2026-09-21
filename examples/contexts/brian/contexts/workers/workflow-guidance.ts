@@ -3,8 +3,8 @@ import type { AgentProgram } from "tend";
 import { withSkill } from "./launch-files";
 
 export const workflowGuidance = `---
-name: brian-worker-workflows
-description: Use when a task has distinct stages worth seeing — research → build → review, or parallel chunks — and Brian should watch which stage a session is in, read each stage's prompt and model, and keep a stage that turns out generic. Nodes are contexts you write and own; you move through them or send sub-workers; the board shows where everyone is.
+name: worker-workflows
+description: Use when a task has distinct stages worth seeing — research → build → review, or parallel chunks — and the person should watch which stage a session is in, read each stage's prompt and model, and keep a stage that turns out generic. Nodes are contexts you write and own; you move through them or send sub-workers; the board shows where everyone is.
 ---
 
 # Workflows: nodes you own
@@ -12,8 +12,8 @@ description: Use when a task has distinct stages worth seeing — research → b
 A workflow in Tend is not a script. It is a few small contexts — nodes —
 that you write, lock, and move sessions through. Each node is a real Tend
 context: a standing brief, a model and thinking level, the actions a
-session inside it may call. Nodes die with you unless Brian promotes one;
-only promotion needs his press.
+session inside it may call. Nodes die with you unless the person promotes
+one; only promotion needs their press.
 
 ## When to split
 
@@ -26,7 +26,7 @@ script wearing boxes. One prompt is no workflow.
 
 1. **Draw first.** Read your board (\`board.read\`), then draw the stages as
    boxes with a 1–3 word label and arrows for the order you intend; the
-   \`board-drawing\` skill applies. Nothing runs yet. Brian may move or rename
+   \`board-drawing\` skill applies. Nothing runs yet. The person may move or rename
    boxes — read the board again before step 2. A box's label is its node's
    title. A box is a stage still to be done, a place any session could stand
    in — not a status card. Work already finished is a sentence in chat, never
@@ -60,7 +60,7 @@ script wearing boxes. One prompt is no workflow.
    on one pair, a handoff the source does not produce or the target
    does not consume, a consumed name no edge hands over, \`workspace\` on a
    text or without a \`path\`. A produced artefact nothing carries is a
-   warning. **The plan is what Brian reads before lock**: after each
+   warning. **The plan is what the person reads before lock**: after each
    \`define\`, say in one sentence what changed.
 4. **\`lock {}\`.** Activates every node not yet running; safe to repeat.
    After any restart, call \`lock {}\` before moving anyone. A node that
@@ -104,9 +104,9 @@ script wearing boxes. One prompt is no workflow.
 8. **Say what happened.** One sentence per traversal. The board shows the
    rest: an arrow you drew and took turns green; a move you did not draw is
    drawn for you, labelled \`went\` or \`spawned\`; a \`spawn\` or \`send\` arrow
-   Brian left bare wears its via; a node with an outcome turns green, a
+   left bare wears its via; a node with an outcome turns green, a
    failed one brick. The frame around the boxes and the owner card beside
-   them are Workers' own — Brian may remove them and they stay gone.
+   them are Workers' own — the person may remove them and they stay gone.
 
 ## What a node is
 
@@ -114,7 +114,7 @@ A directory Tend builds: \`tend.context.ts\`, \`node.json\`, \`lib/workflow-node
 (the kit — do not edit), optional \`actions.ts\`, a default \`tend.view.tsx\`
 used once promoted. It declares your machine, terminal and agent program,
 so sessions move legally. A node has no loop and spawns nothing. While
-yours it has no view and no rail row: Brian reads it on your desk, nested
+yours it has no view and no rail row: the person reads it on your desk, nested
 under you.
 
 ## Promotion
@@ -138,4 +138,4 @@ with it. A refusal is final.
 `;
 
 export const withWorkflowGuidance = (agent: AgentProgram): AgentProgram =>
-	withSkill(agent, "brian-worker-workflows.md", workflowGuidance);
+	withSkill(agent, "worker-workflows.md", workflowGuidance);

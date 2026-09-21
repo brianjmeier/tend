@@ -1,6 +1,6 @@
 # Workers
 
-Workers is Brian's Tend-native replacement for Pi subagents on the devbox.
+Workers is the Tend-native replacement for Pi subagents.
 `delegate` durably accepts one goal and returns its roster slot immediately.
 Workspace provisioning and Pi startup continue as managed background work in
 either role:
@@ -158,13 +158,14 @@ without a roster entry are drawn in an ungrouped lane.
 Conversations forked through `resume-conversation` are the frozen one-time
 import and never enter the roster.
 
-All sessions launch Brian's normal Pi setup inside the repository's Nix
-development shell with `--workflow-profile tend`. The default repository is
-`example-org/monorepo`; `ai-sharing` is the other allowed repository.
+All sessions launch pi inside the repository's dev shell with
+`--workflow-profile tend`, through the machine's `agentShell` command when one
+is set and plainly otherwise. The repositories come from the station's
+`repositories` setting; the first is the default.
 
 ## Settings
 
-Workers reads four settings from `workers/settings.json` — a JSON object,
+Workers reads five settings from `workers/settings.json` — a JSON object,
 edited as well in **Settings › Stations**:
 
 - `machine` — `local`, or the host Workers run on. `local` means this machine
@@ -174,7 +175,10 @@ edited as well in **Settings › Stations**:
   cannot babysit its own PR, and the refusal names this setting.
 - `repositories` — one `owner/name` per line; the first is the default.
   Optional; with none a delegation refuses, naming this setting.
-- `namingModel` — the model that names conversations. Optional.
+- `namingModel` — the model that names conversations. Optional; without it a
+  conversation is named from its own first line.
+- `agentShell` — the command that enters the machine's dev shell before pi,
+  for a host whose pi runs inside one. Optional; empty means pi runs plainly.
 
 The shipped Workers carries `{"machine": "local", "repositories": []}`: it runs
 on this machine as soon as the app opens. Add your GitHub login and a
@@ -268,7 +272,7 @@ anyway, meets the daemon's refusal. `queue` reaches every addressee. Opening
 steer across a workflow's contexts needs a door on the daemon like `move`'s
 `governsThroughOwner`; it is not built.
 
-## Done: the Worker's word, Brian's call
+## Done: the Worker's word, the person's call
 
 A Worker does not end itself. When its work is finished — pushed, the PR
 opened or merged, or there was nothing to put on GitHub — it says so with
@@ -328,15 +332,15 @@ workspace's own `node_modules/typescript/lib/tsserver.js` and is off, with the
 reason, when either is missing or where the file-authoring helper's
 process-group retirement is unproven (Linux today; files still work there).
 The prepared Pi skill tells a Worker about `filesReveal` and the `[tend file]`
-block Brian's shared lines arrive in.
+block the person's shared lines arrive in.
 
-Tests: `bun test examples/contexts/brian/contexts/workers` (the five actions
+Tests: `bun test` here (the five actions
 through the testing kit; the row's one destination and its cue chip; the
-`Desk` export) and `bun test examples/contexts/brian/lib` (the backend over an
+`Desk` export) and `bun test ../../lib` (the backend over an
 owner's `rootFor`; the desk's behaviour carried from the shipped example).
 The harness state `visual.html?state=desk-workers&layout=x1workers` renders
 this desk from fixtures once `bun run tooling/visual/fixture-views.ts` has
-built `fixture-views/brian-workers.js`.
+built the Workers fixture view.
 
 ## Monitors
 
@@ -363,12 +367,12 @@ it, and the tick collects the monitors of archived and departed slots. The
 draw carries `monitors[sessionId]`; a monitored Worker's row and session card
 wear one chip over all of them — `3 monitors`, or `1 of 3 alert` — every
 monitor named in its title. The prepared Pi skill
-(`brian-worker-monitors`) tells a Worker the contract and a worked example.
+(`worker-monitors`) tells a Worker the contract and a worked example.
 
 Tests: `bun test tests/workers/monitors.test.ts` (the runtime's gate and
 bounds, the store, the tick over a fake Tend, the four actions' decisions).
 
-## Google Cloud, on Brian's say-so
+## Google Cloud, on the person's say-so
 
 A Worker's pi program carries one extension of its own
 (`contexts/workers/gcloud-auth.ts`, ridden in by `withGcloudAuth` beside the skills):
@@ -376,7 +380,7 @@ A Worker's pi program carries one extension of its own
 being `login` (the gcloud CLI's account) or `application-default` (ADC for
 client libraries). The tool's prompt guidelines make the scope a promise the
 agent writes plainly — project, resources, operations, what it will not do —
-because the call's `scope` lands in the transcript, where Brian and his
+because the call's `scope` lands in the transcript, where the person and their
 permission reviewer read it; the agent then does only that, and revokes.
 
 The sign-in is a two-ask dance the agent never sees inside. A `confirm`
@@ -397,14 +401,14 @@ of Tend's own. `ask_gcloud_revoke` confirms, then `gcloud auth revoke` /
 `gcloud auth application-default revoke --quiet`; nothing revokes on its own,
 because another session may be using the same credential.
 
-Tests: `bun test examples/contexts/brian/contexts/workers/gcloud-auth.test.ts` (the
+Tests: the `gcloud-auth.test.ts` suite (the
 extension against a fake gcloud, the envelope pinned to the protocol's
 decoder) and the row's and desk's secret cases in `tend.view.test.tsx` and
 `packages/renderer/src/sessions/SessionSurface.test.tsx`.
 
 ## Asks (`lib/asks`, docs/asks.md)
 
-A Worker that needs Brian's word before it goes on calls `ask({to: {kind:
+A Worker that needs the person's word before it goes on calls `ask({to: {kind:
 "you"}, question, kind, options?})` and ends its turn. The ask is one record
 shared by every context (`$XDG_STATE_HOME/tend/asks.json`); its row wears the
 amber dot and `Asks you`, the question is line two, and the answer is taken
@@ -418,14 +422,14 @@ An ask on a ticket is the backlog context's (`actions.backlog.ask`): Workers
 delivers to no ticket and says so. A Slack question is posted by the Worker
 through its own Slack tool first, behind the permission, then recorded with
 `{kind: "slack", channel, thread}`; the Worker's own monitor watches the
-thread, and Brian's paste on the row (`Asked #product`, no dot) is the
+thread, and the person's paste on the row (`Asked #product`, no dot) is the
 fallback.
 
 ## The change record
 
 Every in-place replacement of a context carries a commit message —
 `replaceContext { contextId, message: { subject, body } }`: the subject is
-the one line Brian presses on, the body why the change is made and what was
+the one line the person presses on, the body why the change is made and what was
 tested. The daemon keeps a per-context change log, answered by
 `contexts.history { contextId }` newest first and shown under the context
 page's ⋯ menu as **History**. A Reload from disk records itself there too.
@@ -434,7 +438,7 @@ page's ⋯ menu as **History**. A Reload from disk records itself there too.
 ## Hand-offs from other contexts
 
 `delegate` is served to every context's agents (`access: "all"`), so a lane
-working elsewhere — a PR review, a fix, Brian's hand on a PR — hands a task
+working elsewhere — a PR review, a fix, the person's hand on a PR — hands a task
 off by calling `actions.workers.delegate` with role `frontline`. The new
 Worker is a peer here: it does not report to the lane, and the lane stays on
 its own work. Its origin records the calling session. `refs` on the input
@@ -481,7 +485,7 @@ Unreported rests and unavailable diagnostics remain `unknown`.
   explicit `models` lookup needs a live conversation. The returned
   thinking-level palette belongs to that source conversation; it is not a
   per-model provider compatibility guarantee. Provider-specific compatibility
-  remains owned by Pi/LiteLLM configuration.
+  remains owned by the Pi provider's configuration.
 - `logs` defaults to the latest 20 transcript items, with a maximum of 50 and
   bounded text per item. `previousCursor` reads older pages; `nextCursor` reads
   forward. A changed epoch/revision expires cursors. It reads the public

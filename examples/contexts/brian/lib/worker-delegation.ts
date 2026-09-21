@@ -18,7 +18,7 @@ import type { Seen, WorkerContext, WorkerTend } from "./worker-tend";
 /**
  * The userland Worker delegation controller.
  *
- * Any of Brian's contexts may call `delegate` directly with an explicit
+ * Any of the person's contexts may call `delegate` directly with an explicit
  * context origin; the Workers context additionally projects it as an
  * agent-callable action that stamps origin from the authenticated caller.
  * There is no capacity refusal anywhere: visibility and lineage are the

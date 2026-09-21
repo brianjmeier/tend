@@ -85,7 +85,7 @@ export const createRateLimitGate = (
 /* The one rest both PR contexts keep, found on the process they share rather
    than in either bundle. The daemon reaches its own SDK across bundles the
    same way. */
-const SHARED_GATE = Symbol.for("brian.tend.github-rate-limit");
+const SHARED_GATE = Symbol.for("tend.github-rate-limit");
 
 const isGate = (value: unknown): value is RateLimitGate =>
 	isRecord(value) &&
@@ -188,8 +188,8 @@ const resetFromGitHub = async (
 };
 
 /* The clock face is written in UTC and says so. These contexts are hosted on
-   the daemon their machine runs — dev-example keeps UTC — while Brian reads the
-   frame on a laptop three hours behind it. An unlabelled face rendered in the
+   the daemon their machine runs — that machine keeps UTC — while the person
+   reads the frame on a laptop three hours behind it. An unlabelled face rendered in the
    writer's zone reads on the reader's as a rest of hours: the seventeen-minute
    wait for the GraphQL hour arrived as "resting until 14:34" on an 11:17
    clock. So the note leads with the wait itself, which every zone agrees on. */
@@ -200,7 +200,7 @@ const clockFace = (moment: number): string => {
 };
 
 /** What the frame says while the budget is resting: how long the wait still
- *  has to run, and the moment it ends, not a status code Brian can do nothing
+ *  has to run, and the moment it ends, not a status code the person can do nothing
  *  with. */
 const restingNote = (until: number, now: number = Date.now()): string => {
 	const minutes = Math.max(1, Math.ceil((until - now) / 60_000));

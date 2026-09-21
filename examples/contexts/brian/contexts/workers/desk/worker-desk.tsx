@@ -194,7 +194,7 @@ const BUFFER_NOT_AS_CUED = "The open buffer does not match this historical cue. 
  *  their floors and down where it does not. At the old numbers a portrait
  *  iPad — 834px — held two of them (640) and so would have stood them
  *  across, quietly reversing DK-06's decision that portrait gets a column.
- *  Either the numbers were wrong or that decision was; Brian's call is that
+ *  Either the numbers were wrong or that decision was; the person's call is that
  *  the numbers were. A file region at 380px shows about 45 characters of
  *  code beside a tree, which is the stub this floor exists to prevent.
  *

@@ -4,6 +4,15 @@ import { admissionPolicyOf } from "./profile-workers"
 import { workerBrief } from "./worker-brief"
 import { createWorkerDelegation, type WorkerTend } from "./worker-delegation"
 import { createWorkflowProfile } from "./workflow-profile"
+import type { WorkflowSettings } from "./workflow-settings"
+
+const EXAMPLE_WORKFLOW_SETTINGS: WorkflowSettings = {
+	machine: "dev-example",
+	login: "brianjmeier",
+	repositories: ["example-org/monorepo", "example-org/ai-sharing", "brianjmeier/michiadas", "brianjmeier/tend"],
+	namingModel: "litellm/openai/us/gpt-5.6-luna",
+	agentShell: "nix develop --command",
+}
 
 test("automatic naming sends a name-only identity so the session subtitle is preserved", async () => {
 	let entries: any[] = [{
@@ -29,7 +38,7 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 		workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
 		namerFor: () => ({ name: async () => "A literal name" }),
 		now: () => "2026-09-14T00:00:00.000Z",
-		policy: admissionPolicyOf(createWorkflowProfile()),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 	})
 	await delegation.reconcile(tend, { sessions: [{ id: "sess-1", displayName: "Old", subtitle: "Keep me", alive: true, conversation: { status: "idle", revision: 2, epoch: 1, pendingRequests: 0 } } as never] })
 	expect(renamed).toEqual([{ id: "sess-1", identity: { displayName: "A literal name" } }])
@@ -54,7 +63,7 @@ test("launch carries the authored goal as the session subtitle", async () => {
 		workspacesFor: () => ({}) as never,
 		createSlot: () => "slot-1",
 		now: () => "2026-09-14T00:00:00.000Z",
-		policy: admissionPolicyOf(createWorkflowProfile()),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 	})
 	await delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Keep the context workspace healthy", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/context" } })
 	expect(spawned[0]).toMatchObject({ subtitle: "Keep the context workspace healthy" })
@@ -80,7 +89,7 @@ test("a Worker delegated on a ticket wears the ref from spawn: it rides the dura
 		workspacesFor: () => ({}) as never,
 		createSlot: () => `slot-${++slots}`,
 		now: () => "2026-09-14T00:00:00.000Z",
-		policy: admissionPolicyOf(createWorkflowProfile()),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 	})
 	const ref = { kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { context: "backlog", desk: "THE-1" } }
 	await delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Build ticket THE-1", origin: { kind: "context", contextId: "backlog", goal: "Build ticket THE-1" }, workspace: { mode: "attached", cwd: "/work/the-1" }, refs: [ref] })
@@ -141,7 +150,7 @@ const standing = (entries: any[], held: string[] = []) => {
 		workspacesFor: () => clones.workspaces as never,
 		heldElsewhere: async () => new Set(held),
 		now: () => "2026-09-17T00:00:00.000Z",
-		policy: admissionPolicyOf(createWorkflowProfile()),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 	})
 	const isOnBoard = (entry: { sessionId?: string; archived?: boolean }) => entry.sessionId !== undefined && entry.archived !== true
 	const ctx = { sessions: entries.filter(isOnBoard).map((entry) => glance(entry.sessionId)) as never[] }
@@ -227,7 +236,7 @@ test("onLanded is told once per fresh spawn, with the session and slot, once the
 		workspacesFor: () => ({}) as never,
 		createSlot: () => `slot-${++slots}`,
 		now: () => "2026-09-17T00:00:00.000Z",
-		policy: admissionPolicyOf(createWorkflowProfile()),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 	})
 	const told: { launched: unknown; adopted: boolean }[] = []
 	const stop = delegation.onLanded(async (_tend, _ctx, launched) => {
