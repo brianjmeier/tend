@@ -156,7 +156,7 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   /** Where the station runs when nothing is configured. */
   machine: MachineDeclaration
   /** What this station needs configured — the schema a hand-edited
-   *  `<name>.settings.json` and the Settings sheet both answer. Absent = the
+   *  `<name>/settings.json` and the Settings sheet both answer. Absent = the
    *  station declares nothing to configure. */
   settings?: SettingsSchema
   /** Where the configured settings put the station: called once after

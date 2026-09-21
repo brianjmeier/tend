@@ -103,7 +103,7 @@ describe("settingsOf", () => {
 
   test("a required setting with no default names the file that answers it", () => {
     expect(() => settingsOf(workersSchema, { repositories: [] }, "workers")).toThrow(
-      'The setting "login" of "workers" is not set — enter it in Settings › Stations or in workers.settings.json.',
+      'The setting "login" of "workers" is not set — enter it in Settings › Stations or in workers/settings.json.',
     )
   })
 

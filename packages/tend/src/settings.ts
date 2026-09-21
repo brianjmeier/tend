@@ -154,7 +154,7 @@ const admittedSetting = (
     if (field.optional === true) return { present: false, value: undefined }
   }
   speakably(
-    `${where} is not set — enter it in Settings › Stations or in ${station}.settings.json.`,
+    `${where} is not set — enter it in Settings › Stations or in ${station}/settings.json.`,
   )
 }
 
