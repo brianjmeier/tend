@@ -8,6 +8,8 @@ export type WorkflowSettings = {
 	repositories: readonly string[];
 	namingModel?: string;
 	agentShell?: string;
+	gcloudAuth: boolean;
+	tunnels: boolean;
 };
 
 /** What a delegation with no repository configured refuses with, wherever it resolves one. */

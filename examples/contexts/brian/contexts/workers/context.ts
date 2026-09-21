@@ -61,6 +61,25 @@ export type { WorkerRegion } from "./controller";
 export const FOREIGN_WORKSPACE =
 	"This Worker works in a foreign workspace Tend never provisioned; there are no Files to pair on.";
 
+/** The person's Mac-tunnel verbs — the ask is a mailbox line the Mac's tunnels context drains — registered only when the station's tunnels switch is on. */
+const tunnelActions = (profile: WorkflowProfile): Record<string, ActionSection<WorkerRegion, WorkerCard>> =>
+	profile.providers.tunnels
+		? {
+				requestTunnel: {
+					description: "Ask the person's Mac to forward a devbox port so http://localhost:<port> opens there. The Mac's tunnels context serves the request within 60 s; you cannot read the outcome yourself.",
+					access: "all" as const,
+					input: tunnelPortInput,
+					run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(createManagedCommandRunner(tend), "open", input.port),
+				},
+				releaseTunnel: {
+					description: "Ask the person's Mac to stop forwarding a devbox port.",
+					access: "all" as const,
+					input: tunnelPortInput,
+					run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(createManagedCommandRunner(tend), "close", input.port),
+				},
+			}
+		: {};
+
 /** Whose session is handed over: an agent's own; for the user, the one named. */
 const babysitterOf = (caller: Caller, named: string | undefined): string => {
 	if (caller.kind === "agent") return caller.sessionId;
@@ -289,7 +308,7 @@ export const createWorkersContext = (
 		icon: "users",
 		settings: WORKERS_SETTINGS,
 		inbox: (draw) => draw.inbox ?? [],
-		machine: guidedMachine(machine),
+		machine: guidedMachine(profile),
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
@@ -475,18 +494,7 @@ export const createWorkersContext = (
 			answer: redrawing(askVerbs.answer),
 
 			/* ————— a port on the person's Mac: the ask is a mailbox line the Mac's tunnels context drains ————— */
-			requestTunnel: {
-				description: "Ask the person's Mac to forward a devbox port so http://localhost:<port> opens there. The Mac's tunnels context serves the request within 60 s; you cannot read the outcome yourself.",
-				access: "all",
-				input: tunnelPortInput,
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(createManagedCommandRunner(tend), "open", input.port),
-			},
-			releaseTunnel: {
-				description: "Ask the person's Mac to stop forwarding a devbox port.",
-				access: "all",
-				input: tunnelPortInput,
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(createManagedCommandRunner(tend), "close", input.port),
-			},
+			...tunnelActions(profile),
 
 			/* ————— the context's own source, behind one press (worker-tend-changes) ————— */
 			contextSource: replacement.contextSource,

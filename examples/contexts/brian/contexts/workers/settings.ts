@@ -6,6 +6,8 @@ export const WORKERS_SETTINGS = {
 	repositories: setting.list({ title: "Repositories — owner/name, the first is the default", default: [] }),
 	namingModel: setting.text({ title: "Model that names conversations", optional: true }),
 	agentShell: setting.text({ title: "Command entering the dev shell before pi (empty for none)", optional: true }),
+	gcloudAuth: setting.switch({ title: "Google Cloud sign-in for workers" }),
+	tunnels: setting.switch({ title: "Port forwarding through this Mac's tunnels station" }),
 };
 
 export type WorkersSettings = SettingsOf<typeof WORKERS_SETTINGS>;

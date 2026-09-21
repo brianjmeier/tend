@@ -21,6 +21,7 @@ const schema = {
 }
 const values = { machine: "dev-brian", login: "example", repositories: ["example-org/monorepo"] }
 const machines = ["local", "dev-brian", "brian@devbox"]
+const switchSchema = { tunnels: { kind: "switch" as const, title: "Port forwarding through this Mac's tunnels station" } }
 
 describe("StationSettings", () => {
   test("draws one field per declared setting with the values it was handed, the file named, and a secret no hand may type into", () => {
@@ -59,6 +60,18 @@ describe("StationSettings", () => {
     fireEvent.click(within(sheet).getByRole("menuitem", { name: "brian@devbox" }))
     fireEvent.click(within(sheet).getByRole("button", { name: "Save" }))
     expect(saved).toEqual([{ machine: "brian@devbox", login: "example", repositories: ["example-org/monorepo"] }])
+  })
+
+  test("a declared switch draws the kit's Switch, off by default, and Save answers true once it is flipped", () => {
+    const saved: Readonly<Record<string, unknown>>[] = []
+    const view = render(<StationSettings title="Alpha" schema={switchSchema} values={{}} file="/alpha/settings.json" machines={machines} onSave={(next) => saved.push(next)} />)
+    const sheet = view.getByRole("dialog", { name: "Configure Alpha" })
+    const toggle = within(sheet).getByRole("switch", { name: "Port forwarding through this Mac's tunnels station" }) as HTMLButtonElement
+    expect(toggle.getAttribute("aria-checked")).toBe("false")
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute("aria-checked")).toBe("true")
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }))
+    expect(saved).toEqual([{ tunnels: true }])
   })
 
   test("an agent stands beside Save when the caller lends one, and Cancel is absent when the surface must stand", () => {

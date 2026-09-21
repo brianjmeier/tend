@@ -12,6 +12,8 @@ const EXAMPLE_WORKFLOW_SETTINGS: WorkflowSettings = {
 	repositories: ["example-org/monorepo", "example-org/ai-sharing", "brianjmeier/michiadas", "brianjmeier/tend"],
 	namingModel: "litellm/openai/us/gpt-5.6-luna",
 	agentShell: "nix develop --command",
+	gcloudAuth: true,
+	tunnels: true,
 }
 
 test("automatic naming sends a name-only identity so the session subtitle is preserved", async () => {

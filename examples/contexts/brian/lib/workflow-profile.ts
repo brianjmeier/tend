@@ -20,6 +20,7 @@ export type WorkflowProfile = Readonly<{
 		typescript: { executable: string; args: readonly string[] };
 	};
 	identity: { login?: string };
+	providers: { gcloudAuth: boolean; tunnels: boolean };
 	models: {
 		resolve(requested?: string): string | undefined;
 		naming(runner?: ManagedCommandRunner): ConversationNamer;
@@ -59,6 +60,7 @@ export const createWorkflowProfile = (settings: WorkflowSettings): WorkflowProfi
 			typescript: { executable: "typescript-language-server", args: ["--stdio"] },
 		},
 		identity: { login: settings.login },
+		providers: { gcloudAuth: settings.gcloudAuth, tunnels: settings.tunnels },
 		models: {
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 			naming: (runner) => {

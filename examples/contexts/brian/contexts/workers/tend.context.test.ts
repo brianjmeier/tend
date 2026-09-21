@@ -28,6 +28,7 @@ import { requests } from "./lib/requests"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import { nodeContextId, workflowRecords } from "./workflows/workflow-record"
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
+import { workersSettingsOf } from "./settings"
 
 const nativeTest = isVerifiedPlatform() ? test : test.skip
 
@@ -104,6 +105,17 @@ test("the five actions stand beside every Workers action that was there, with th
   expect(["filesList", "filesRead", "filesSave", "filesComplete"].map((name) => actions[name]?.access)).toEqual(["user", "user", "user", "user"])
   expect(actions.filesReveal?.access).toBe("context")
   expect(context.machine.transport).toBe("ssh")
+})
+
+test("the person's providers are switches: the example settings carry the tunnel verbs and the gcloud extension, a Workers with neither carries neither", () => {
+  const on = createWorkersContext(work())
+  expect(on.actions).toHaveProperty("requestTunnel")
+  expect(on.actions).toHaveProperty("releaseTunnel")
+  expect(Object.keys(on.machine.agent?.files ?? {})).toContain("worker-gcloud-auth.ts")
+  const off = createWorkersContext(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] })))
+  expect(off.actions).not.toHaveProperty("requestTunnel")
+  expect(off.actions).not.toHaveProperty("releaseTunnel")
+  expect(Object.keys(off.machine.agent?.files ?? {})).not.toContain("worker-gcloud-auth.ts")
 })
 
 test("a row's answer rides sessions.respond in the daemon's one shape (R10): an option or a reply as value, a permission as confirmed — denied is false, never a cancel", async () => {

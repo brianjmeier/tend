@@ -165,7 +165,7 @@ is set and plainly otherwise. The repositories come from the station's
 
 ## Settings
 
-Workers reads five settings from `workers/settings.json` — a JSON object,
+Workers reads seven settings from `workers/settings.json` — a JSON object,
 edited as well in **Settings › Stations**:
 
 - `machine` — `local`, or the host Workers run on. `local` means this machine
@@ -179,13 +179,20 @@ edited as well in **Settings › Stations**:
   conversation is named from its own first line.
 - `agentShell` — the command that enters the machine's dev shell before pi,
   for a host whose pi runs inside one. Optional; empty means pi runs plainly.
+- `gcloudAuth` — whether a Worker's pi program carries the gcloud sign-in
+  extension: `ask_gcloud_auth` and `ask_gcloud_revoke`, the tools that put a
+  scope in front of the person and sign in on their answer. A switch, off by
+  default; off means those tools do not exist for the agent.
+- `tunnels` — whether Workers registers `requestTunnel` and `releaseTunnel`,
+  the verbs a Worker uses to ask this Mac's Tunnels context to forward a
+  devbox port. A switch, off by default; off means no such verb stands.
 
-The shipped Workers carries `{"machine": "local", "repositories": []}`: it runs
-on this machine as soon as the app opens. Add your GitHub login and a
-repository — in **Settings › Stations**, or `workers/settings.json` by hand or
-by an agent — before delegating. A shipped Workers is configured through
-**Customize** first: the copy is the user's configuration, and its settings
-file lives in it.
+The shipped Workers carries `{"machine": "local", "repositories": []}` with
+both providers off: it runs on this machine as soon as the app opens. Add your
+GitHub login and a repository — in **Settings › Stations**, or
+`workers/settings.json` by hand or by an agent — before delegating. A shipped
+Workers is configured through **Customize** first: the copy is the user's
+configuration, and its settings file lives in it.
 
 ## Files
 
@@ -209,7 +216,7 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
   `clearSettled`, `clones`, `stopTree`).
 - `worker-program.ts` — the profile's machine with the Worker's program
   taught its skills (`*-guidance.ts`, ridden in through `launch-files.ts`)
-  and the gcloud extension.
+  and, when `gcloudAuth` is on, the gcloud extension.
 - `controller.ts` — the draw's types (`WorkersDraw`, `WorkerRegion`) and the
   pairing facts (`workerRoot`, `withDeskFacts`).
 
@@ -374,8 +381,9 @@ bounds, the store, the tick over a fake Tend, the four actions' decisions).
 
 ## Google Cloud, on the person's say-so
 
-A Worker's pi program carries one extension of its own
-(`contexts/workers/gcloud-auth.ts`, ridden in by `withGcloudAuth` beside the skills):
+When the `gcloudAuth` switch is on, a Worker's pi program carries one
+extension of its own (`contexts/workers/gcloud-auth.ts`, ridden in by
+`withGcloudAuth` beside the skills):
 `ask_gcloud_auth { mode, scope }` and `ask_gcloud_revoke { mode }`, `mode`
 being `login` (the gcloud CLI's account) or `application-default` (ADC for
 client libraries). The tool's prompt guidelines make the scope a promise the

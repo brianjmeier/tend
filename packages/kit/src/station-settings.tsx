@@ -2,58 +2,120 @@
  * A station's own settings, as the sheet every station draws them (S3):
  * one field per declared key — text an input, a list one entry per line, a
  * machine a choice of local and the machines this Tend knows, a secret
- * disabled until CFG-05 — the settings file as a fact line for hands and
- * agents, Save, and the agent one press away when a refusal stands.
- * Presentational: the caller owns the verbs (`onSave`, `onFix`).
+ * disabled until CFG-05, a switch the kit's `Switch` — the settings file as
+ * a fact line for hands and agents, Save, and the agent one press away when
+ * a refusal stands. Presentational: the caller owns the verbs (`onSave`,
+ * `onFix`).
  *
  * `StationRefusal` is the same sentence a station's row, page or frame
  * raises, with the hands that can answer it: an agent, or the Machines
  * section where another machine holds the station.
  */
 
-import { useState } from "react"
+import { Fragment, useState, type ReactNode } from "react"
 
 import type { SettingField } from "../../tend/src/settings"
 import { Banner } from "./overlays"
 import { Intake, IntakeChoice, IntakeField, IntakeInput, IntakeText } from "./intake"
 import { Press } from "./primitives"
+import { Switch } from "./view"
 
 const settingList = (value: unknown): readonly string[] =>
   Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []
 
-/** What a control holds when the sheet opens: text as itself, a list as its
- *  lines, a machine as its host (local when the settings name none). A
- *  secret has no control a person may type into. */
-const settingText = (field: SettingField, value: unknown): string => {
-  if (field.kind === "list") {
-    if (Array.isArray(value)) return settingList(value).join("\n")
-    return field.default === undefined ? "" : [...field.default].join("\n")
-  }
-  if (field.kind === "machine") return typeof value === "string" ? value : "local"
-  if (field.kind === "text") {
-    if (typeof value === "string") return value
-    return field.default === undefined ? "" : field.default
-  }
-  return ""
+type FieldValue = string | boolean
+
+type FieldProps<K extends SettingField["kind"]> = {
+  readonly field: Extract<SettingField, { kind: K }>
+  readonly value: FieldValue
+  readonly update: (value: FieldValue) => void
+  readonly choices: readonly { readonly label: string; readonly value: string }[]
 }
+
+/** A kind drafts the value the sheet opens on, reads the value Save answers, and draws its control. */
+type FieldBehaviour<K extends SettingField["kind"]> = {
+  readonly draft: (field: Extract<SettingField, { kind: K }>, value: unknown) => FieldValue
+  readonly read: (field: Extract<SettingField, { kind: K }>, value: FieldValue) => unknown
+  readonly draw: (props: FieldProps<K>) => ReactNode
+}
+
+const FIELD_OF: Readonly<{ [K in SettingField["kind"]]: FieldBehaviour<K> }> = {
+  text: {
+    draft: (field, value) => {
+      if (typeof value === "string") return value
+      return field.default === undefined ? "" : field.default
+    },
+    read: (_field, value) => value,
+    draw: ({ field, value, update }) => (
+      <IntakeField label={field.title}>
+        <IntakeInput value={String(value)} onInput={update} />
+      </IntakeField>
+    ),
+  },
+  list: {
+    draft: (field, value) => {
+      if (Array.isArray(value)) return settingList(value).join("\n")
+      return field.default === undefined ? "" : [...field.default].join("\n")
+    },
+    read: (_field, value) => String(value).split("\n").map((line) => line.trim()).filter((line) => line.length > 0),
+    draw: ({ field, value, update }) => (
+      <IntakeField label={field.title}>
+        <IntakeText rows={4} value={String(value)} onInput={update} />
+      </IntakeField>
+    ),
+  },
+  machine: {
+    draft: (_field, value) => {
+      if (typeof value === "string") return value
+      return "local"
+    },
+    read: (_field, value) => value,
+    draw: ({ field, value, update, choices }) => (
+      <IntakeField label={field.title}>
+        <IntakeChoice value={String(value)} options={choices} onChoose={update} />
+      </IntakeField>
+    ),
+  },
+  secret: {
+    draft: () => "",
+    read: () => undefined,
+    draw: ({ field }) => (
+      <IntakeField label={field.title}>
+        <IntakeInput value="" disabled placeholder="Secrets arrive with CFG-05" onInput={() => {}} />
+      </IntakeField>
+    ),
+  },
+  switch: {
+    draft: (field, value) => {
+      if (typeof value === "boolean") return value
+      return field.default === undefined ? false : field.default
+    },
+    read: (_field, value) => value === true,
+    draw: ({ field, value, update }) => <Switch label={field.title} on={value === true} onFlip={update} />,
+  },
+}
+
+const draftOf = (field: SettingField, value: unknown): FieldValue =>
+  (FIELD_OF[field.kind].draft as (field: SettingField, value: unknown) => FieldValue)(field, value)
+
+const readOf = (field: SettingField, value: FieldValue): unknown =>
+  (FIELD_OF[field.kind].read as (field: SettingField, value: FieldValue) => unknown)(field, value)
 
 const settingsDraft = (
   schema: Readonly<Record<string, SettingField>>,
   values: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, string>> =>
-  Object.fromEntries(Object.entries(schema).map(([key, field]) => [key, settingText(field, values[key])]))
+): Readonly<Record<string, FieldValue>> =>
+  Object.fromEntries(Object.entries(schema).map(([key, field]) => [key, draftOf(field, values[key])]))
 
-/** The answers the daemon validates: a list is its non-empty trimmed lines;
- *  a text and a machine are as typed; a secret is never invented here. */
+/** The answers the daemon validates: a list is its non-empty trimmed lines; a text and a machine are as typed; a switch is true or false; a secret is never invented here. */
 const configuredValues = (
   schema: Readonly<Record<string, SettingField>>,
-  draft: Readonly<Record<string, string>>,
+  draft: Readonly<Record<string, FieldValue>>,
 ): Readonly<Record<string, unknown>> => {
   const values: Record<string, unknown> = {}
   for (const [key, field] of Object.entries(schema)) {
-    const text = draft[key] === undefined ? "" : draft[key]
-    if (field.kind === "list") values[key] = text.split("\n").map((line) => line.trim()).filter((line) => line.length > 0)
-    else if (field.kind === "text" || field.kind === "machine") values[key] = text
+    const value = readOf(field, draft[key])
+    if (value !== undefined) values[key] = value
   }
   return values
 }
@@ -87,12 +149,14 @@ export function StationSettings({
   readonly onCancel?: () => void
   readonly onFix?: () => void
 }) {
-  const [draft, setDraft] = useState<Readonly<Record<string, string>>>(() => settingsDraft(schema, values))
+  const [draft, setDraft] = useState<Readonly<Record<string, FieldValue>>>(() => settingsDraft(schema, values))
   const choices = [
     { label: "local", value: "local" },
     ...machines.filter((machine) => machine !== "local").map((machine) => ({ label: machine, value: machine })),
   ]
-  const update = (key: string, value: string) => setDraft((held) => ({ ...held, [key]: value }))
+  const update = (key: string, value: FieldValue) => setDraft((held) => ({ ...held, [key]: value }))
+  const drawField = (field: SettingField, props: FieldProps<SettingField["kind"]>): ReactNode =>
+    (FIELD_OF[field.kind].draw as (props: FieldProps<SettingField["kind"]>) => ReactNode)(props)
   return (
     <Intake
       title={`Configure ${title}`}
@@ -106,17 +170,9 @@ export function StationSettings({
     >
       <p className="m-0 font-mono text-fact text-muted">{file}</p>
       {Object.entries(schema).map(([key, field]) => (
-        <IntakeField key={key} label={field.title}>
-          {field.kind === "text" ? (
-            <IntakeInput value={draft[key]} onInput={(value) => update(key, value)} />
-          ) : field.kind === "list" ? (
-            <IntakeText rows={4} value={draft[key]} onInput={(value) => update(key, value)} />
-          ) : field.kind === "machine" ? (
-            <IntakeChoice value={draft[key]} options={choices} onChoose={(value) => update(key, value)} />
-          ) : (
-            <IntakeInput value="" disabled placeholder="Secrets arrive with CFG-05" onInput={() => {}} />
-          )}
-        </IntakeField>
+        <Fragment key={key}>
+          {drawField(field, { field, value: draft[key], update: (value) => update(key, value), choices })}
+        </Fragment>
       ))}
     </Intake>
   )
