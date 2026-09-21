@@ -119,7 +119,7 @@ import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
 import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
-import { SettingsPage, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
+import { SettingsPage, isSettingsSection, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar } from "./Sidebar"
 import { stationOf } from "./station-of"
 import { railWidthOf, shellKindOf, windowInsetOf } from "./window-chrome"
@@ -1447,10 +1447,14 @@ export function Shell({
         )
       case "archive":
         return <ArchiveTab client={client} state={state} contexts={contexts} bar={barOf(nav)} />
-      case "settings":
+      case "settings": {
+        /* The section the page opens on: the one a press chose, else the one
+           the tab itself names (a desktop tab restored on a section, the
+           harness's Settings › Stations). */
+        const openingSection = settingsSection ?? (isSettingsSection(tabRef.section) ? tabRef.section : undefined)
         return (
           <SettingsPage
-            key={settingsSection ?? "settings"}
+            key={openingSection ?? "settings"}
             /* The phone: a section is a tab of its own (ledger 252), so ‹ walks
                back to the index like every other page. */
             {...(phone ? { section: tabRef.section ?? null, onSection: (section) => openTab(section === null ? SETTINGS_TAB : settingsTab(section), "replace", path) } : {})}
@@ -1472,9 +1476,10 @@ export function Shell({
             onRefreshStations={refreshStations}
             {...(directorySuggestions === undefined ? {} : { directorySuggestions })}
             {...barOf(nav)}
-            {...(settingsSection === null ? {} : { initialSection: settingsSection })}
+            {...(openingSection === undefined ? {} : { initialSection: openingSection })}
           />
         )
+      }
       case "empty":
         return (
           <div className="flex flex-1 items-center justify-center">

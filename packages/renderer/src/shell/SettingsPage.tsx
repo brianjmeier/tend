@@ -37,6 +37,9 @@ import { UpdateSettings } from "./UpdateSettings"
 
 export type SettingsSection = "appearance" | "stations" | "phone" | "machines" | "keyboard" | "updates"
 
+export const isSettingsSection = (value: string | undefined): value is SettingsSection =>
+  SECTIONS.some(([section]) => section === value)
+
 const SECTIONS: ReadonlyArray<readonly [SettingsSection, string, IconName]> = [
   ["appearance", "Appearance", "settings"],
   ["stations", "Stations", "file"],
