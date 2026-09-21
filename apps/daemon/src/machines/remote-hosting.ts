@@ -131,7 +131,7 @@ const maximumBytes = 64 * 1024 * 1024
 /* The manifest carries the owner's reading of the source: one path (≤ 512
    bytes), one digest and one length per transferred file, so its bound is
    the transfer's file bound, not a fixed page. */
-const maximumManifestBytes = 8_192 + maximumFiles * 640
+const maximumManifestBytes = 8_192 + DEFAULT_MAXIMUM_HOSTED_FILES * 640
 
 const refused = (): Error => new Error("The hosted context transfer was refused.")
 
