@@ -161,6 +161,7 @@ export function StationSettings({
     <Intake
       title={`Configure ${title}`}
       submitLabel="Save"
+      hint="save"
       submitIcon="check"
       busy={saving}
       {...(refusal === undefined ? {} : { refusal })}
