@@ -25,21 +25,45 @@ import {
 import { MACHINE_UPLOAD_REQUEST_BODY_BOUND } from "../../packages/protocol/src/request-limits"
 import { readBoundedBody } from "../../packages/protocol/src/bounded-body"
 import { realTimers, type Timers } from "../../packages/protocol/src/timers"
+import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import { createRateWindow, type AsyncRateWindow } from "./rate-window"
 
 import {
+  RELAY_DOORS,
   RELAY_HOSTS_PATH,
   RELAY_PATH_PREFIX,
   RELAY_MACHINE_PATH_PREFIX,
   RELAY_PIPE_PATH,
+  type RelayDoor,
 } from "../../packages/protocol/src/relay-routes"
 export {
+  RELAY_DOORS,
   RELAY_HOSTS_PATH,
   RELAY_PATH_PREFIX,
   RELAY_MACHINE_PATH_PREFIX,
   RELAY_MACHINE_ENROLL_PATH,
   RELAY_PIPE_PATH,
+  type RelayDoor,
 } from "../../packages/protocol/src/relay-routes"
+/** A deploy's stamp, as `TEND_RELAY_BUILD` carries it: SemVer build
+ *  metadata (`git rev-parse --short HEAD`, a date, a tag), short. */
+const RELAY_BUILD_STAMP = /^[0-9A-Za-z.-]{1,32}$/
+/** The build a relay says in its hello. A deploy stamps itself through
+ *  `TEND_RELAY_BUILD` (the Dockerfile's build argument, wrangler's `--var`)
+ *  and the hello says `<version>+<stamp>`, so the deploy just pushed is
+ *  told from one three weeks old on the same version — which
+ *  `TEND_BUILD_ID` alone cannot do (wire-vocabulary.ts). Unstamped, a relay
+ *  says the version alone, which tells a version bump apart and nothing
+ *  finer. A stamp that is not build metadata is refused where the host
+ *  starts, never silently dropped. */
+export const relayBuildOf = (stamp: string | undefined): string => {
+  const trimmed = stamp?.trim() ?? ""
+  if (trimmed.length === 0) return TEND_BUILD_ID
+  if (!RELAY_BUILD_STAMP.test(trimmed)) {
+    throw new Error(`TEND_RELAY_BUILD must be SemVer build metadata (letters, digits, '.', '-'; at most 32): ${JSON.stringify(stamp)}`)
+  }
+  return `${TEND_BUILD_ID}+${trimmed}`
+}
 export const RELAY_MACHINE_ENROLL_BODY_BOUND = 4 * 1024
 export const RELAY_MACHINE_ENROLLMENTS_PER_MINUTE = 10
 /** Under an endpoint's prefix: a phone's PIPE — a WebSocket the relay
@@ -54,10 +78,26 @@ export const RELAY_PIPE_TOO_MANY = 4429
 export const RELAY_ANSWER_BUFFER_BOUND = 4 * 1024 * 1024
 export const RELAY_PING_INTERVAL_MS = 30_000
 export const RELAY_PONG_GRACE_MS = 60_000
-/** How long a socket on the hosts door may stay unauthenticated before
- *  the relay closes it `4401 auth first` — armed by the core itself, so
- *  the Bun relay and the Worker's Durable Object expire one alike. */
+/** How long a socket on the hosts door may stay silent before the relay
+ *  closes it `4401 auth first` — armed by the core itself, so the Bun
+ *  relay and the Worker's Durable Object expire one alike. The first
+ *  complete, structurally valid auth frame cancels it; only silence pays. */
 export const RELAY_AUTH_GRACE_MS = 5_000
+/** How long one admitted authentication operation may run after the first
+ *  valid auth frame replaced the silent budget — the active budget. A slow
+ *  authority is told apart from a silent socket, and the two never add up
+ *  to more than fifteen seconds. */
+export const RELAY_AUTH_OPERATION_MS = 10_000
+/** Admitted authentication operations one relay holds at once. A stuck
+ *  authority holds its slot until the operation actually settles, so a
+ *  storm of replacements cannot mint unbounded work. */
+export const RELAY_AUTH_OPERATIONS_MAX = 64
+/** The close code an admitted operation's deadline leaves on the socket:
+ *  a timed-out authentication, never the silent `auth first`. */
+export const RELAY_AUTH_TIMEOUT_CODE = 4409
+/** The close code a socket over the concurrent-operation cap hears; the
+ *  daemon reads it as a transient failure and redials on its ladder. */
+export const RELAY_AUTH_BUSY_CODE = 4430
 /** Text control frames are small JSON envelopes, never streamed payloads. */
 export const RELAY_CONTROL_FRAME_BOUND = 64 * 1024
 /** Where a launcher asks "whose code is this?" — the one relay route a
@@ -136,11 +176,26 @@ export type Route =
       readonly base: string
     }
 
+/** The generic, secret-free facts of a socket that has not authenticated:
+ *  whether it is still silent, or an admitted auth frame is running, and
+ *  the absolute time that phase ends. */
+export type PendingAuthentication = {
+  readonly phase: "silent" | "authenticating"
+  readonly deadline: number
+}
+
 /** One home's socket as the relay hears it: frames in, the home out. */
 export type HomeSession = {
   /** The route endpoint behind this socket once its first frame authenticated it. */
   readonly home: Home | undefined
   readonly authenticated: boolean
+  /** The current pending-auth facts, absent once authenticated or ended.
+   *  A runtime that hibernates persists these; they carry no secret. */
+  readonly pendingAuthentication: PendingAuthentication | undefined
+  /** End this socket when its current pending deadline has passed. A stale
+   *  call checks the live phase, ended state and authentication first, so
+   *  it can never touch an active, authenticated or adopted session. */
+  expireAuthentication(now: number): void
   control(text: string): Promise<void>
   chunk(frame: Uint8Array): void
   heard(): void
@@ -173,7 +228,16 @@ export type RelayCoreOptions = {
   timers?: Timers
   /** Internal/runtime override; production keeps RELAY_AUTH_GRACE_MS. */
   authGraceMs?: number
+  /** Internal/runtime override; production keeps RELAY_AUTH_OPERATION_MS. */
+  authOperationMs?: number
+  /** What the hello says this relay's build is — `relayBuildOf` the
+   *  deploy's stamp; a core given none says this tree's version. */
+  build?: string
   report?: (message: string) => void
+  /** Told when an unauthenticated socket's phase or deadline changes, so a
+   *  hibernating runtime can persist it on the socket. Never told for an
+   *  adopted socket and never carries a secret. */
+  onAuthenticationPending?: (socket: HomeSocket, pending: PendingAuthentication) => void
   /** Told once a socket's first frame named a home — the Durable Object
    *  remembers it on the socket so a nap forgets nothing. */
   onHome?: (home: Home) => void
@@ -227,6 +291,9 @@ export type RelayCore = {
     },
     replaceExisting?: boolean,
   ): HomeSession
+  /** A hibernating socket that never authenticated: its phase and absolute
+   *  deadline survive the nap and are retained, never restarted. */
+  adoptPending(socket: HomeSocket, pending: PendingAuthentication): HomeSession
   connectedHomes(): readonly string[]
   /** Drop homes that fell silent; ping the rest. */
   sweep(): void
@@ -276,11 +343,19 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     options.authGraceMs !== undefined && Number.isFinite(options.authGraceMs) && options.authGraceMs >= 0
       ? options.authGraceMs
       : RELAY_AUTH_GRACE_MS
+  const authOperationMs =
+    options.authOperationMs !== undefined &&
+    Number.isFinite(options.authOperationMs) &&
+    options.authOperationMs >= 0
+      ? options.authOperationMs
+      : RELAY_AUTH_OPERATION_MS
+  let activeAuthentications = 0
   const report = options.report ?? ((message) => console.error(message))
   const allowedHomes = new Set(options.allowedHomes ?? [])
   const homeFences = options.homeFences
   const machineFences = options.machineFences
   const machineEnrollment = options.machineEnrollment
+  const build = options.build ?? TEND_BUILD_ID
   const endpoints = new Map<string, Home>()
   const transitionEpochs = new Map<string, number>()
   const transitioningHomes = new Set<string>()
@@ -671,17 +746,25 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     )
   }
 
+  /* What this relay is, said on every hello: its build and the doors it
+     offers, so a daemon can verify a pasted relay and show what answered.
+     The machine door is usable only when a machine can both enroll
+     (`machineEnrollment`, else 503 above) and authenticate (`machineFences`,
+     else 4403 below); it is named only when both are configured. */
+  const doors: readonly RelayDoor[] = RELAY_DOORS.filter(
+    (door) => door !== "machine" || (machineFences !== undefined && machineEnrollment !== undefined),
+  )
   const greeting = (home: Home, request: Request | undefined): RelayControl => {
     if (home.identity.kind === "machine") {
       const base = `${RELAY_MACHINE_PATH_PREFIX}${home.identity.installationId}/m/${home.identity.machineRouteId}`
-      return { t: "hello", origin: `${publicOrigin(request)}${base}`, base }
+      return { t: "hello", origin: `${publicOrigin(request)}${base}`, base, version: build, doors }
     }
     const origin =
       options.domain === undefined
         ? `${publicOrigin(request)}${RELAY_PATH_PREFIX}${home.id}`
         : `${request === undefined ? "https" : publicOrigin(request).split("://")[0]}://${home.id}.${options.domain}`
     const base = options.domain === undefined ? `${RELAY_PATH_PREFIX}${home.id}` : ""
-    return { t: "hello", origin, base }
+    return { t: "hello", origin, base, version: build, doors }
   }
 
   const register = (
@@ -711,34 +794,168 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     return home
   }
 
-  const session = (socket: HomeSocket, request: Request | undefined, adopted?: Home): HomeSession => {
+  const session = (
+    socket: HomeSocket,
+    request: Request | undefined,
+    adopted?: Home,
+    adoptedPending?: PendingAuthentication,
+  ): HomeSession => {
     let home: Home | undefined = adopted
     let ended = false
+    /* The one live phase: silent until a valid auth frame is admitted, then
+       authenticating until it settles. `handle` is the armed timer; the
+       callback compares token identity so an old silent timer can never
+       end a session that has since admitted, authenticated or been
+       adopted. */
+    let pending: { phase: PendingAuthentication["phase"]; deadline: number; handle: unknown } | undefined
+    /* Which authority an admitted operation is running, for the timeout's
+       reason. Absent on a reconstructed active attachment: that work is
+       gone, and its original deadline simply fails. */
+    let attempt: "home" | "machine" | undefined
+    /* A reconstructed active attachment has no recoverable operation: its
+       original deadline is retained, and no second frame may start the
+       authority again. */
+    let restoredAuthenticationIsLost = false
     /* Frames are heard in order even though a digest is asynchronous. */
     let queue: Promise<void> = Promise.resolve()
-    const expireAuthentication = () => {
-      if (ended || home !== undefined) return
+
+    const clearPending = () => {
+      if (pending === undefined) return
+      timers.clearTimeout(pending.handle)
+      pending = undefined
+    }
+
+    const notifyPending = (phase: PendingAuthentication["phase"], deadline: number) => {
+      if (options.onAuthenticationPending === undefined) return
+      options.onAuthenticationPending(socket, { phase, deadline })
+    }
+
+    /* A runtime that cannot persist the pending deadline is refused now: a
+       transport close alone would let authority work or a hello publish
+       before the close event arrives. */
+    const endUnpersisted = (error: unknown) => {
       ended = true
+      clearPending()
       try {
-        socket.close(4401, "auth first")
+        report(
+          `[tend relay] the pending authentication could not be persisted: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        )
+      } catch {
+        /* reporting cannot revive a refused socket */
+      }
+      try {
+        socket.close(1011, "pending authentication attachment unavailable")
       } catch {
         /* already gone */
       }
     }
-    /* A socket that never authenticates is closed at the grace, whichever
-       runtime opened it; an adopted socket already did. */
-    let authGrace: unknown = adopted === undefined
-      ? timers.setTimeout(() => { authGrace = undefined; expireAuthentication() }, authGraceMs)
-      : undefined
-    const clearAuthGrace = () => {
-      if (authGrace === undefined) return
-      timers.clearTimeout(authGrace)
-      authGrace = undefined
+
+    const armPending = (
+      phase: PendingAuthentication["phase"],
+      deadline: number,
+      shouldNotify: boolean,
+    ): boolean => {
+      if (pending !== undefined) timers.clearTimeout(pending.handle)
+      const token = { phase, deadline, handle: undefined as unknown }
+      pending = token
+      token.handle = timers.setTimeout(() => {
+        if (pending !== token) return
+        expireAt(token.deadline)
+      }, Math.max(0, deadline - now()))
+      if (!shouldNotify) return true
+      try {
+        notifyPending(phase, deadline)
+        return true
+      } catch (error) {
+        endUnpersisted(error)
+        return false
+      }
+    }
+
+    const timeoutReason = () => {
+      const what = attempt === undefined ? "authentication" : `${attempt} authentication`
+      try {
+        report(`[tend relay] ${what} timed out`)
+      } catch {
+        /* reporting cannot revive a refused socket */
+      }
+      return `${what} timed out`
+    }
+
+    const expireAt = (at: number) => {
+      if (ended || home !== undefined) return
+      if (pending === undefined) return
+      if (at < pending.deadline) return
+      const phase = pending.phase
+      clearPending()
+      ended = true
+      if (phase === "silent") {
+        try {
+          socket.close(4401, "auth first")
+        } catch {
+          /* already gone */
+        }
+        return
+      }
+      const reason = timeoutReason()
+      try {
+        socket.close(RELAY_AUTH_TIMEOUT_CODE, reason)
+      } catch {
+        /* already gone */
+      }
+    }
+
+    const pendingIsOverdue = (): boolean => {
+      if (pending === undefined) return false
+      return now() >= pending.deadline
+    }
+
+    const admit = (): "admitted" | "busy" | "unpersisted" => {
+      if (activeAuthentications >= RELAY_AUTH_OPERATIONS_MAX) return "busy"
+      activeAuthentications += 1
+      if (pending !== undefined && pending.phase === "silent") {
+        if (!armPending("authenticating", now() + authOperationMs, true)) {
+          release()
+          return "unpersisted"
+        }
+      }
+      return "admitted"
+    }
+
+    const release = () => {
+      activeAuthentications -= 1
+    }
+
+    const endOverCap = () => {
+      ended = true
+      clearPending()
+      try {
+        report("[tend relay] too many pending authentications")
+      } catch {
+        /* reporting cannot revive a closed socket */
+      }
+      try {
+        socket.close(RELAY_AUTH_BUSY_CODE, "too many pending authentications")
+      } catch {
+        /* already gone */
+      }
+    }
+
+    if (adopted === undefined) {
+      if (adoptedPending === undefined) {
+        armPending("silent", now() + authGraceMs, true)
+      } else {
+        restoredAuthenticationIsLost = adoptedPending.phase === "authenticating"
+        armPending(adoptedPending.phase, adoptedPending.deadline, false)
+      }
     }
 
     const terminate = (control: RelayControl, code: number, reason: string) => {
       if (ended) return
       ended = true
+      clearPending()
       try {
         socket.send(JSON.stringify(control))
       } catch {
@@ -762,6 +979,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     }
 
     const authenticationUnavailable = () => {
+      if (ended) return
       try {
         report("[tend relay] home authentication authority unavailable")
       } catch {
@@ -771,6 +989,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     }
 
     const machineAuthenticationUnavailable = () => {
+      if (ended) return
       try {
         report("[tend relay] machine authentication authority unavailable")
       } catch {
@@ -805,13 +1024,36 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         refuse("home ownership is changing", 4403)
         return
       }
+      const admission = admit()
+      if (admission === "busy") {
+        endOverCap()
+        return
+      }
+      if (admission === "unpersisted") return
+      attempt = "home"
+      try {
+        await runHomeAuthentication(control, generation, authenticationEpoch)
+      } finally {
+        attempt = undefined
+        release()
+      }
+    }
+
+    const runHomeAuthentication = async (
+      control: RelayControl & { t: "auth" },
+      generation: number,
+      authenticationEpoch: number,
+    ) => {
       let secretDigest: string
       try {
         secretDigest = await sha256Hex(control.secret)
       } catch {
+        expireAt(now())
+        if (ended) return
         authenticationUnavailable()
         return
       }
+      expireAt(now())
       if (ended) return
       if (
         transitioningHomes.has(control.hostId) ||
@@ -839,9 +1081,12 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
             secretDigest,
           })
         } catch {
+          expireAt(now())
+          if (ended) return
           authenticationUnavailable()
           return
         }
+        expireAt(now())
         if (ended) return
         if (
           transitioningHomes.has(control.hostId) ||
@@ -864,6 +1109,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         }
         authenticatedFence = authenticated.fence
       }
+      expireAt(now())
       if (ended) return
       standing = endpoints.get(endpointKey)
       if (
@@ -878,7 +1124,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         dropHome(standing, "the home reconnected")
         standing.socket.close(4000, "replaced")
       }
-      clearAuthGrace()
+      clearPending()
       home = register(
         socket,
         { kind: "home", hostId: authenticatedFence.homeId },
@@ -920,13 +1166,37 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         refuse("machine ownership is changing", 4403)
         return
       }
+      const admission = admit()
+      if (admission === "busy") {
+        endOverCap()
+        return
+      }
+      if (admission === "unpersisted") return
+      attempt = "machine"
+      try {
+        await runMachineAuthentication(control, machineFences, endpointKey, authenticationEpoch)
+      } finally {
+        attempt = undefined
+        release()
+      }
+    }
+
+    const runMachineAuthentication = async (
+      control: RelayControl & { t: "machine-auth" },
+      fences: MachineFenceAuthority,
+      endpointKey: string,
+      authenticationEpoch: number,
+    ) => {
       let secretDigest: string
       try {
         secretDigest = await sha256Hex(control.secret)
       } catch {
+        expireAt(now())
+        if (ended) return
         machineAuthenticationUnavailable()
         return
       }
+      expireAt(now())
       if (ended) return
       if (
         transitioningMachines.has(endpointKey) ||
@@ -952,11 +1222,14 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       }
       let authenticated: MachineFenceAuthentication
       try {
-        authenticated = await machineFences.authenticateExisting(candidate)
+        authenticated = await fences.authenticateExisting(candidate)
       } catch {
+        expireAt(now())
+        if (ended) return
         machineAuthenticationUnavailable()
         return
       }
+      expireAt(now())
       if (ended) return
       if (
         transitioningMachines.has(endpointKey) ||
@@ -978,6 +1251,8 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         machineAuthenticationUnavailable()
         return
       }
+      expireAt(now())
+      if (ended) return
       standing = endpoints.get(endpointKey)
       if (
         transitioningMachines.has(endpointKey) ||
@@ -998,7 +1273,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         dropHome(standing, "the machine reconnected")
         standing.socket.close(4000, "replaced")
       }
-      clearAuthGrace()
+      clearPending()
       home = register(
         socket,
         {
@@ -1260,6 +1535,11 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       get authenticated() {
         return !ended && home !== undefined
       },
+      get pendingAuthentication() {
+        if (pending === undefined) return undefined
+        return { phase: pending.phase, deadline: pending.deadline }
+      },
+      expireAuthentication: (at) => expireAt(at),
       control: (text) => {
         queue = queue.then(async () => {
           if (ended) return
@@ -1270,6 +1550,16 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
           const control = parseControl(text)
           if (control === undefined) return
           if (home === undefined) {
+            if (pendingIsOverdue()) {
+              expireAt(now())
+              return
+            }
+            if (
+              restoredAuthenticationIsLost &&
+              (control.t === "auth" || control.t === "machine-auth")
+            ) {
+              return
+            }
             if (control.t === "auth") {
               await authenticate(control)
               return
@@ -1330,7 +1620,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       },
       closed: () => {
         ended = true
-        clearAuthGrace()
+        clearPending()
         if (home !== undefined) dropHome(home, "the home disconnected")
       },
     }
@@ -1387,6 +1677,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       )
       return session(socket, undefined, machine)
     },
+    adoptPending: (socket, pending) => session(socket, undefined, undefined, pending),
     connectedHomes: () => [...endpoints.values()]
       .filter((endpoint) => endpoint.identity.kind === "home")
       .map((endpoint) => endpoint.id),

@@ -12,7 +12,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 
 import type { TendGatewayPort, TendGatewayStatus } from "../../../protocol/src/client"
 import { installPairingScanner } from "../platform/pairing-scanner"
-import { heldFor, LinkLine, NEW_KEY_SENTENCE, PHONE_STATUS_REFRESH_MS, PhoneSettings } from "./PhoneSettings"
+import { heldFor, LinkLine, NEW_KEY_SENTENCE, PHONE_STATUS_REFRESH_MS, PhoneSettings, relayFactsSentence } from "./PhoneSettings"
 
 afterEach(() => { cleanup(); installPairingScanner() })
 
@@ -227,6 +227,75 @@ describe("Settings → Phone", () => {
     fireEvent.input(field, { target: { value: "" } })
     fireEvent.blur(field)
     await waitFor(() => expect(gateway.spoken.at(-1)).toBe("relay:null"))
+  })
+
+  test("the connected relay's build and doors stand in the link line, never under the address", async () => {
+    const told = fakeGateway({
+      ...on,
+      away: { ...on.away!, relayBuild: "0.0.1-alpha.31", relayDoors: ["hosts", "pipe", "machine"] },
+    })
+    const view = render(<PhoneSettings gateway={told} />)
+    await view.findByRole("textbox", { name: "Relay" })
+    const line = view.container.querySelector("[data-link-state]")!
+    expect(line.textContent).toContain("connected")
+    expect(line.textContent).toContain("relay build 0.0.1-alpha.31")
+    expect(line.textContent).toContain("doors hosts, pipe, machine")
+    /* The address field expresses configuration: its label, and no connected facts. */
+    const address = view.container.querySelector("[data-relay-facts]")!
+    expect(address.textContent).toBe("app's own")
+    expect(address.textContent).not.toContain("relay build")
+    view.unmount()
+
+    /* An older relay that said neither: the state word stands alone. */
+    const quiet = render(<PhoneSettings gateway={fakeGateway(on)} />)
+    await quiet.findByRole("textbox", { name: "Relay" })
+    const plain = quiet.container.querySelector("[data-link-state]")!
+    expect(plain.textContent).toContain("connected")
+    expect(plain.textContent).not.toContain("relay build")
+    expect(plain.textContent).not.toContain("doors")
+    expect(quiet.container.querySelector("[data-relay-facts]")?.textContent).toBe("app's own")
+    quiet.unmount()
+
+    /* Down: what it said last time is not what it is now. */
+    expect(relayFactsSentence({ state: "failed", url: null, relay: "wss://x", relayBuild: "0.0.1-alpha.31" })).toBeNull()
+    /* A list naming no door is not a list: the daemon is inside one as it reads it. */
+    expect(relayFactsSentence({ state: "connected", url: "https://x/h/a", relay: "wss://x", relayDoors: [] })).toBeNull()
+    expect(relayFactsSentence({ state: "connected", url: "https://x/h/a", relay: "wss://x", relayBuild: "0.0.1-alpha.31+1a2b3c4", relayDoors: [] })).toBe("relay build 0.0.1-alpha.31+1a2b3c4")
+  })
+
+  test("a link that is down or off keeps its last-connected facts out of the line", async () => {
+    const down = render(
+      <PhoneSettings
+        gateway={fakeGateway({
+          ...on,
+          away: {
+            state: "failed",
+            url: null,
+            relay: "wss://relay.test/hosts",
+            detail: "closed",
+            relayBuild: "0.0.1-alpha.31",
+            relayDoors: ["hosts", "pipe"],
+          },
+        })}
+      />,
+    )
+    await down.findByRole("textbox", { name: "Relay" })
+    const line = down.container.querySelector("[data-link-state]")!
+    expect(line.getAttribute("data-link-state")).toBe("failed")
+    expect(line.textContent).toBe("away link unavailable")
+    expect(down.container.textContent).not.toContain("relay build")
+    down.unmount()
+
+    /* Off: a connected relay's metadata is not metadata for "off". */
+    const disabled = render(
+      <LinkLine
+        link={{ ...on.away!, relayBuild: "0.0.1-alpha.31", relayDoors: ["hosts", "pipe"] }}
+        enabled={false}
+      />,
+    )
+    expect(disabled.container.textContent).toBe("off")
+    expect(disabled.container.textContent).not.toContain("relay build")
+    disabled.unmount()
   })
 
   test("New key asks first; the answer speaks rekey and the phones leave", async () => {

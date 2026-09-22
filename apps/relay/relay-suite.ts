@@ -7,6 +7,7 @@ import {
   sha256Hex,
   type RelayControl,
 } from "../../packages/protocol/src/frames"
+import { RELAY_DOORS, RELAY_MACHINE_ENROLL_PATH, type RelayDoor } from "./relay-core"
 
 export type RelayUnderTest = {
   readonly url: string
@@ -27,7 +28,18 @@ export const runRelaySuite = (
     departedHomeFence?: boolean
     departedHomeCanBeReclaimed?: boolean
     machineRoutes?: boolean
-  } = {},
+    /** The build this host was deployed as — what its hello must say. The
+     *  host test stamps it and writes the same literal here, so the hello is
+     *  checked against what was configured, never against the constant it
+     *  was derived from. */
+    build: string
+    /** The doors this host's hello must name, as literals; the suite opens
+     *  each and knocks on every door not named. */
+    doors: readonly RelayDoor[]
+    /** The unauthenticated-socket grace this host was configured with; the
+     *  suite waits for it and no longer. */
+    authGraceMs: number
+  },
 ) => {
   const sockets: WebSocket[] = []
   afterEach(() => {
@@ -106,6 +118,68 @@ export const runRelaySuite = (
   }
 
   describe(`the relay (${name})`, () => {
+    test("the hello names the relay's build and the doors it offers", async () => {
+      const relay = await relayOn()
+      const it = await home(relay, HOME_A, "a-secret-long-enough")
+      expect(it.greeted).toEqual({
+        t: "hello",
+        origin: `${relay.publicUrl}/h/${HOME_A}`,
+        base: `/h/${HOME_A}`,
+        version: facts.build,
+        doors: [...facts.doors],
+      })
+    })
+
+    test("every door the hello names answers, and every door it does not name refuses", async () => {
+      const relay = await relayOn()
+      const it = await home(relay, HOME_A, "a-secret-long-enough")
+      /* The hosts door: this home came in through it and was greeted. */
+      const answered: Record<RelayDoor, () => Promise<boolean>> = {
+        hosts: async () => it.greeted.t === "hello",
+        /* The pipe door: a phone's pipe to that home reaches it. */
+        pipe: async () => {
+          await pipe(relay, `/h/${HOME_A}/pipe`)
+          await until(() => it.controls.some((control) => control.t === "pipe-open"))
+          return it.controls.some((control) => control.t === "pipe-open")
+        },
+        /* The machine door: enrollment reads the request (415, it speaks
+           JSON) instead of answering that there is no registry (503). */
+        machine: async () => {
+          const knocked = await fetch(`${relay.url}${RELAY_MACHINE_ENROLL_PATH}`, { method: "POST" })
+          const body = (await knocked.json()) as { error: { code: string } }
+          if (knocked.status === 503) {
+            expect(body.error.code).toBe("enrollment-unavailable")
+            return false
+          }
+          expect(knocked.status).toBe(415)
+          return true
+        },
+      }
+      for (const door of RELAY_DOORS) {
+        expect({ door, answers: await answered[door]() }).toEqual({ door, answers: facts.doors.includes(door) })
+      }
+    })
+
+    test(
+      "a hosts socket that never authenticates is closed at the grace",
+      async () => {
+        const relay = await relayOn()
+        const socket = new WebSocket(`${relay.wsUrl}/hosts`)
+        sockets.push(socket)
+        const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+          socket.addEventListener("close", (event) => {
+            resolve({ code: event.code, reason: event.reason })
+          })
+        })
+        await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+        const opened = Date.now()
+        expect(await closed).toEqual({ code: 4401, reason: "auth first" })
+        /* At the grace, not at once: the relay waited for the auth. */
+        expect(Date.now() - opened).toBeGreaterThanOrEqual(facts.authGraceMs / 2)
+      },
+      facts.authGraceMs + 10_000,
+    )
+
     test("browser guidance replaces every page and API request is never forwarded", async () => {
       const relay = await relayOn()
       const it = await home(relay, HOME_A, "a-secret-long-enough")

@@ -10,6 +10,7 @@ declare module "cloudflare:workers" {
     protected readonly ctx: DurableObjectState
     protected readonly env: Env
     fetch(request: Request): Response | Promise<Response>
+    alarm?(): void | Promise<void>
     webSocketMessage?(ws: WebSocket, message: string | ArrayBuffer): void | Promise<void>
     webSocketClose?(ws: WebSocket, code: number, reason: string, wasClean: boolean): void | Promise<void>
     webSocketError?(ws: WebSocket, error: unknown): void | Promise<void>
@@ -30,6 +31,8 @@ interface DurableObjectStorage {
     list<T = unknown>(options?: { prefix?: string; limit?: number }): Map<string, T>
   }
   transactionSync<T>(callback: () => T): T
+  setAlarm(scheduledTime: number): Promise<void>
+  deleteAlarm(): Promise<void>
 }
 
 interface WebSocket {

@@ -57,3 +57,24 @@ catalogue, the deploy commands, the verify step and the docs.
 
 2026-09-09 — Opened from the core stability audit; reframed the same day from
 "decide the default's home" to "make the relay a chosen host".
+
+2026-09-16 — Verify step (branch `claude/ld03-relay-verify`, beside #229's
+docs): the hello now carries `version` and `doors`. The version is the
+deploy's stamp on the tree's version — `<TEND_BUILD_ID>+<TEND_RELAY_BUILD>`,
+the Dockerfile's build argument and `wrangler deploy --var`, both from
+`git rev-parse --short HEAD` in the deploy commands — so the relay just
+pushed is told from one three weeks old on the same version; unstamped, a
+relay says the version alone. `doors` names `hosts`, `pipe`, and `machine`
+only where a machine can both enroll and authenticate (`machineFences` and
+`machineEnrollment` together; fences alone answer 503 at the enroll path).
+`RELAY_DOORS` is protocol vocabulary (`relay-routes.ts`). `relay-suite.ts`
+takes each host's build, doors and auth grace as literals the host test
+configured, checks the hello against them, opens every door named and
+knocks on every door not named; the Worker takes `TEND_RELAY_BUILD` and
+`TEND_RELAY_AUTH_GRACE_MS` as variables, so under workerd the grace test
+waits 100 ms, not 5 s. The daemon reads the hello through the vocabulary
+alone (a build shaped and bounded like a build identity, doors from the
+three words, an empty list absent), shows the facts beside the relay field
+in Settings › Phone, and logs one `info` line at link-up naming the relay
+URL, build and doors (CS-01). The core's injected timer already fires inside
+the Durable Object, so no alarm was added.

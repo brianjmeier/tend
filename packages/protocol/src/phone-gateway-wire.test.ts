@@ -39,6 +39,17 @@ describe("the gateway's wire shapes", () => {
     expect(decodeGatewayStatus(quiet)).toEqual(quiet)
   })
 
+  test("the home link carries what the relay said it was, and refuses a door that is not a word", () => {
+    const told: GatewayStatus = {
+      ...status,
+      away: { ...status.away!, relayBuild: "0.0.1-alpha.31", relayDoors: ["hosts", "pipe", "machine"] },
+    }
+    expect(decodeGatewayStatus(JSON.parse(JSON.stringify(told)))).toEqual(told)
+    expect(() => decodeGatewayStatus({ ...status, away: { ...status.away, relayDoors: [7] } })).toThrow("away.relayDoors[0]")
+    expect(() => decodeGatewayStatus({ ...status, away: { ...status.away, relayDoors: "hosts" } })).toThrow("away.relayDoors")
+    expect(() => decodeGatewayStatus({ ...status, away: { ...status.away, relayBuild: 31 } })).toThrow("away.relayBuild")
+  })
+
   test("the home link carries its typed connection state", () => {
     const missed: GatewayStatus = { ...status, away: { ...status.away!, connection: { kind: "heartbeat-missed", missed: 2, of: 4 } } }
     expect(decodeGatewayStatus(JSON.parse(JSON.stringify(missed)))).toEqual(missed)

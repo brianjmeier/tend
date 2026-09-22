@@ -6,6 +6,6 @@
     "start": "bun run relay-entry.ts",
     "test": "bun test",
     "dev:worker": "wrangler dev",
-    "deploy:worker": "wrangler deploy"
+    "deploy:worker": "wrangler deploy --var TEND_RELAY_BUILD:$(git rev-parse --short HEAD)"
   }
 }

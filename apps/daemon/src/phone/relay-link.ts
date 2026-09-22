@@ -28,13 +28,17 @@ export const RELAY_LINK_SEND_STALL_MS = ANSWER_SEND_STALL_MS
 export const RELAY_LINK_HEARTBEAT_INTERVAL_MS = 30_000
 export const RELAY_LINK_HEARTBEAT_TIMEOUT_MS = 10_000
 /** The relay greets a dialled home at once; a socket that opens and never
- *  says hello is a dead hop, not a slow one. */
-export const RELAY_LINK_HELLO_DEADLINE_MS = 15_000
+ *  says hello is a dead hop, not a slow one. The greeting also waits out
+ *  the relay's own authentication budgets — five silent seconds plus ten
+ *  admitted ones — so this is longer than either. */
+export const RELAY_LINK_HELLO_DEADLINE_MS = 20_000
 
 import {
   type HomeLinkState,
   type HomeLinkStatus,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
+import { RELAY_DOORS, type RelayDoor } from "../../../../packages/protocol/src/relay-routes"
+import { isBuildIdentity } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   HEARTBEAT_MISSES_BEFORE_DEAD,
   RECONNECT_GRACE_MS,
@@ -42,7 +46,36 @@ import {
   type ConnectionState,
 } from "../../../../packages/protocol/src/connection-state"
 import { armDeadline, type ArmedDeadline } from "../runtime/deadline"
+import { daemonLog, type DaemonLog } from "../runtime/daemon-log"
 import { reporterOf } from "../runtime/report"
+
+/** Where the link-up line goes: the daemon log (CS-01), or a test's. */
+export type RelayLinkLog = Pick<DaemonLog, "info">
+
+/** What the relay said it was in its hello, as far as the daemon repeats
+ *  it: a build shaped like one, and the doors it named from `RELAY_DOORS`. */
+export type RelayFacts = { readonly build?: string; readonly doors?: readonly RelayDoor[] }
+
+/** The hello's `version` and `doors`, read tolerantly and narrowly: a
+ *  relay too old to say either is still a relay, and a malformed field is
+ *  an absent one. The relay is one the user pasted, so what it says goes
+ *  to the log, the status and Settings only through the vocabulary — a
+ *  build is bounded like every build identity (64 characters), a door is
+ *  one of the three words, and a list naming none is not a list. */
+export const relayFactsOf = (
+  control: Extract<RelayControl, { t: "hello" }>,
+): RelayFacts => {
+  const named: readonly unknown[] = Array.isArray(control.doors) ? control.doors : []
+  const doors = RELAY_DOORS.filter((door) => named.includes(door))
+  return {
+    ...(isBuildIdentity(control.version) ? { build: control.version } : {}),
+    ...(doors.length === 0 ? {} : { doors }),
+  }
+}
+
+/** The one line the daemon logs when its relay link comes up. */
+export const relayLinkUpLine = (relayUrl: string, facts: RelayFacts): string =>
+  `The relay link is up: ${relayUrl} (build ${facts.build ?? "unknown"}, doors ${facts.doors?.join(", ") ?? "unknown"}).`
 
 /** What the link needs of a socket — the browser-shaped WebSocket Bun ships. */
 export type LinkSocket = {
@@ -92,6 +125,7 @@ const createRelayLink = (options: {
   timers?: Timers
   now?: () => number
   report?: (message: string) => void
+  log?: RelayLinkLog
   /** This endpoint's seal key; without one, a phone's pipe is closed
    *  unopened. Each pipe rides the socket under its own id. */
   sealKey?: SealKey
@@ -109,6 +143,7 @@ const createRelayLink = (options: {
   const relayUrl = options.relayUrl ?? DEFAULT_RELAY_URL
   const now = options.now ?? Date.now
   const report = reporterOf(options.report)
+  const log: RelayLinkLog = options.log ?? daemonLog
   const timers: Timers = options.timers ?? realTimers
   const dial =
     options.dial ??
@@ -122,6 +157,8 @@ const createRelayLink = (options: {
   let socket: LinkSocket | undefined
   let origin: string | undefined
   let since: number | undefined
+  /* What the relay said it was, kept while the line is up. */
+  let relayFacts: RelayFacts = {}
   let detail: string | undefined
   let failures = 0
   let redial: unknown
@@ -340,6 +377,7 @@ const createRelayLink = (options: {
          generation, whose own close would otherwise say "retiring". */
       closingFor = "deadline"
       requestClose(4408, "the relay did not greet in time")
+      report(`[tend ${options.endpointKind}] the relay did not greet in time`)
       lose(live, "the relay did not greet in time", false, "deadline")
     })
     owner.own(async () => {
@@ -371,6 +409,8 @@ const createRelayLink = (options: {
           case "hello":
             greeting.release()
             origin = control.origin
+            relayFacts = relayFactsOf(control)
+            log.info(relayLinkUpLine(relayUrl, relayFacts))
             state = "connected"
             since = now()
             failures = 0
@@ -475,6 +515,8 @@ const createRelayLink = (options: {
       ...(since === undefined || state !== "connected" ? {} : { since: new Date(since).toISOString() }),
       url: state === "connected" ? (origin ?? null) : null,
       relay: relayUrl,
+      ...(state !== "connected" || relayFacts.build === undefined ? {} : { relayBuild: relayFacts.build }),
+      ...(state !== "connected" || relayFacts.doors === undefined ? {} : { relayDoors: relayFacts.doors }),
       ...(detail === undefined || state === "connected" ? {} : { detail }),
     }),
     connect: () => {
@@ -525,6 +567,7 @@ export const createLegacyHomeRelayLink = (options: {
   timers?: Timers
   now?: () => number
   report?: (message: string) => void
+  log?: RelayLinkLog
   sealKey?: SealKey
   subtle?: SubtleCrypto
 }): LegacyHomeRelayLink => {
@@ -555,6 +598,7 @@ export const createLegacyHomeRelayLink = (options: {
     ...(options.timers === undefined ? {} : { timers: options.timers }),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.report === undefined ? {} : { report: options.report }),
+    ...(options.log === undefined ? {} : { log: options.log }),
     ...(options.sealKey === undefined ? {} : { sealKey: options.sealKey }),
     ...(options.subtle === undefined ? {} : { subtle: options.subtle }),
     afterHello: (send) => {
@@ -599,6 +643,7 @@ export const createMachineLink = (options: {
   timers?: Timers
   now?: () => number
   report?: (message: string) => void
+  log?: RelayLinkLog
 }): MachineLink =>
   createRelayLink({
     scope: options.scope,
@@ -618,4 +663,5 @@ export const createMachineLink = (options: {
     ...(options.timers === undefined ? {} : { timers: options.timers }),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.report === undefined ? {} : { report: options.report }),
+    ...(options.log === undefined ? {} : { log: options.log }),
   })

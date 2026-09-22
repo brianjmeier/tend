@@ -8,6 +8,8 @@
  * which it belongs to.
  */
 
+import type { RelayDoor } from "./relay-routes"
+
 export const HOME_ID_PATTERN = /^[a-z2-7]{26}$/
 
 export type RelayControl =
@@ -25,8 +27,12 @@ export type RelayControl =
   | { t: "rotate"; generation: number; secret: string }
   /** The durable successor stands. The retiring socket closes next. */
   | { t: "rotated"; generation: number }
-  /** The relay's answer: where the phone reaches this home. */
-  | { t: "hello"; origin: string; base: string }
+  /** The relay's answer: where the phone reaches this home. `version` is
+   *  the relay's build (`<version>+<deploy stamp>`, or the version alone
+   *  when the deploy left no stamp) and `doors` the doors it offers, from
+   *  `RELAY_DOORS`; a daemon reads both tolerantly, so an older relay that
+   *  says neither is still a relay. */
+  | { t: "hello"; origin: string; base: string; version?: string; doors?: readonly RelayDoor[] }
   /** Application-level liveness for runtimes that cannot send WebSocket
    * protocol pings (notably a hibernating Cloudflare Durable Object). */
   | { t: "ping"; nonce: number }

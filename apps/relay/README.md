@@ -17,8 +17,19 @@ sealed payloads; see the host configuration below.
 - `wss://<relay>/hosts` — a daemon authenticates with
   `{"t":"auth","hostId","secret"}` and receives
   `{"t":"hello","origin","base"}`. The base identifies its pipe URL; it
-  does not expose a browser application. An unauthenticated connection has a
-  five-second grace period. Every daemon link sends an application `ping`
+  does not expose a browser application. An unauthenticated connection is
+  silent for five seconds, then a socket that never sent authentication is
+  closed `4401 auth first`. The first complete, structurally valid `auth`
+  or `machine-auth` frame cancels that budget and replaces it with a
+  ten-second active authentication budget; arbitrary bytes, malformed
+  frames and repeated messages never extend either, and at most 64 active
+  operations run relay-wide. An operation that outlives its budget is
+  closed with `4409` and a specific reason, never `auth first`, and the
+  daemon redials on its bounded ladder rather than at once. The Cloudflare
+  Worker persists each pending deadline on the socket and alarms for the
+  earliest, so a hibernating object still expires it; an adopted or
+  authenticated socket is never expired by a late alarm. Every daemon link
+  sends an application `ping`
   30 seconds after `hello`; a missing acknowledgement for 10 seconds retires
   and redials the carrier. Bun also sends protocol pings and drops silent homes.
 - `wss://<relay>/h/<hostId>/pipe` — an app's sealed pipe. The relay sends
@@ -97,8 +108,14 @@ CPU). Sources: developers.cloudflare.com/durable-objects/platform/pricing,
 ```
 cd tend/apps/relay
 bunx wrangler login          # once: a Cloudflare account, free plan is enough
-bunx wrangler deploy         # prints https://tend-relay.<account>.workers.dev
+bun run deploy:worker        # prints https://tend-relay.<account>.workers.dev
 ```
+
+`deploy:worker` is `wrangler deploy --var TEND_RELAY_BUILD:$(git rev-parse --short HEAD)`:
+the relay's hello says `<version>+<commit>`, and the daemon shows and logs
+it at link-up, so a Settings › Phone glance tells the deploy just pushed
+from one three weeks old on the same version. A plain `wrangler deploy`
+works and says the version alone.
 
 Pin the Worker to known homes by adding its comma-separated ids as a variable
 (`ALLOWED_HOMES = "<id>,<id>"`; empty accepts any):
@@ -127,8 +144,12 @@ cd tend                            # repository root is the Docker build context
 fly apps create tend-relay         # first time only; fly.toml already exists
 fly volumes create tend_relay_data --app tend-relay --region gru --size 1  # first time only
 fly secrets set 'ALLOWED_HOMES=<id>,<id>' --app tend-relay  # optional; empty accepts any
-fly deploy --config apps/relay/fly.toml --dockerfile apps/relay/Dockerfile
+fly deploy --config apps/relay/fly.toml --dockerfile apps/relay/Dockerfile \
+  --build-arg TEND_RELAY_BUILD=$(git rev-parse --short HEAD)
 ```
+
+The build argument stamps the image the way `deploy:worker` stamps the
+Worker; `docker build` takes the same `--build-arg`.
 
 Fly is one worked example of hosting the Bun build; `bun run relay-entry.ts`
 runs the same program on any machine with Bun, and the `Dockerfile` on any

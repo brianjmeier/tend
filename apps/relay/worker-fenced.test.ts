@@ -1,19 +1,29 @@
 /** The explicitly gated Cloudflare Worker, isolated from the default A suite. */
+import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import { runRelaySuite } from "./relay-suite"
 import { LocalWorkerRuntime, withLocalWorker } from "./worker-test-runtime"
 
 const WORKER_HOMES = ["abcdefghijklmnopqrstuvwxyz", "zyxwvutsrqponmlkjihgfedcba"] as const
+const BUILD_STAMP = "worker-fenced-suite"
+const AUTH_GRACE_MS = 100
 const runtime = new LocalWorkerRuntime({
   port: 18788,
   persistenceLabel: "tend-worker-fenced",
   publicUrl: "https://relay.test",
   homes: WORKER_HOMES,
-  variables: { TEND_RELAY_HOME_FENCES: "durable-object-v1" },
+  variables: {
+    TEND_RELAY_HOME_FENCES: "durable-object-v1",
+    TEND_RELAY_BUILD: BUILD_STAMP,
+    TEND_RELAY_AUTH_GRACE_MS: String(AUTH_GRACE_MS),
+  },
   externalUrl: process.env.TEND_RELAY_FENCED_TEST_URL,
 })
 
 await withLocalWorker("cloudflare worker, durable fences", runtime, () => {
   runRelaySuite("cloudflare worker, durable fences", runtime.relay, {
     departedHomeFence: true,
+    build: `${TEND_BUILD_ID}+${BUILD_STAMP}`,
+    doors: ["hosts", "pipe", "machine"],
+    authGraceMs: AUTH_GRACE_MS,
   })
 })

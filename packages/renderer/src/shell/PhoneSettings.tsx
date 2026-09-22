@@ -71,8 +71,11 @@ export const heldFor = (since: string, now: number): string => {
   return `${Math.floor(hours / 24)}d`
 }
 
-/** The one line for the link: a dot for its state and the fact beside it.
- *  Allowed with no link at all says so, rather than borrowing "off". */
+/** The one line for the link: a dot for its state and the facts beside it.
+ *  Allowed with no link at all says so, rather than borrowing "off". What
+ *  the connected relay said it was — its build and its doors — rides here,
+ *  beside the state, never under the address field: the address is the
+ *  person's configuration, these are the relay that answered. */
 export function LinkLine({
   link,
   enabled,
@@ -85,9 +88,12 @@ export function LinkLine({
   const state = !enabled || link === null ? "off" : link.state
   const dot: LifeState =
     state === "connected" ? "settled" : state === "connecting" ? "needs" : state === "failed" ? "broken" : "resting"
+  const held = link?.since === undefined ? "" : ` · ${heldFor(link.since, now)}`
+  const facts = state === "connected" ? relayFactsSentence(link) : null
+  const factsPart = facts === null ? "" : ` · ${facts}`
   const word =
     state === "connected"
-      ? `connected${link?.since === undefined ? "" : ` · ${heldFor(link.since, now)}`}`
+      ? `connected${held}${factsPart}`
       : state === "connecting"
         ? "connecting"
         : state === "failed"
@@ -130,6 +136,19 @@ function switchSentence(status: TendGatewayStatus | null, issue: string | null):
 
 /** Every paired phone pinned the key: the sentence asked before a new one. */
 export const NEW_KEY_SENTENCE = "Every paired device will need to scan again."
+
+/** What the relay said it was in its hello — `relay build X · doors …` —
+ *  shown in the link line beside the connection state while the link is up;
+ *  null when the relay said neither (an older relay) or the link is down.
+ *  A door list naming none is not a list: the daemon came in through a door
+ *  as it reads it. */
+export function relayFactsSentence(link: TendHomeLink | null): string | null {
+  if (link === null || link.state !== "connected") return null
+  const parts: string[] = []
+  if (link.relayBuild !== undefined) parts.push(`relay build ${link.relayBuild}`)
+  if (link.relayDoors?.length) parts.push(`doors ${link.relayDoors.join(", ")}`)
+  return parts.length === 0 ? null : parts.join(" · ")
+}
 
 type KeyLineProps = {
   /** The seal key's fingerprint — what a phone pins this Mac by. */
@@ -376,7 +395,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
               }
             }}
           />
-          <span className="font-mono text-fact text-muted">
+          <span className="font-mono text-fact text-muted" data-relay-facts={status.relayUrl === null ? "app-own" : "yours"}>
             {status.relayUrl === null ? "app's own" : "yours"}
           </span>
         </label>

@@ -20,12 +20,13 @@ import {
   RELAY_HOSTS_PATH,
   RELAY_LOOKUP_PATH,
   RELAY_MACHINE_ENROLL_PATH,
+  relayBuildOf,
   relayBrowserGuidance,
   type HomeSession,
   type PipeSession,
   type RelayCore,
 } from "./relay-core"
-import { createWorkerDoorState, rememberWorkerPipe } from "./worker-door-state"
+import { createWorkerDoorState, rememberWorkerPipe, type WorkerDoorState } from "./worker-door-state"
 
 type Env = {
   RELAY: DurableObjectNamespace
@@ -35,6 +36,12 @@ type Env = {
   TEND_RELAY_DOMAIN?: string
   ALLOWED_HOMES?: string
   TEND_RELAY_HOME_FENCES?: string
+  /** The deploy's stamp (`wrangler deploy --var TEND_RELAY_BUILD:<commit>`),
+   *  said in every hello as `<version>+<stamp>`. */
+  TEND_RELAY_BUILD?: string
+  /** A test runtime's shorter unauthenticated-socket grace (milliseconds);
+   *  a deploy leaves it unset and keeps `RELAY_AUTH_GRACE_MS`. */
+  TEND_RELAY_AUTH_GRACE_MS?: string
 }
 
 /** Every home dials the one door, so one object is the whole relay. */
@@ -45,10 +52,19 @@ export class TendRelayDoor extends DurableObject<Env> {
   /** The phones piped through this object, by their socket — restored
    *  after a nap the same way the endpoints are. */
   private readonly pipes: Map<WebSocket, PipeSession>
+  /** Pending auth deadlines and the alarm that wakes for the earliest. */
+  private readonly door: WorkerDoorState<WebSocket>
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    const state = createWorkerDoorState(ctx, {
+    const state = createWorkerDoorState({
+      storage: ctx.storage,
+      getWebSockets: () => ctx.getWebSockets(),
+      alarm: {
+        setAlarm: (scheduledTime) => ctx.storage.setAlarm(scheduledTime),
+        deleteAlarm: () => ctx.storage.deleteAlarm(),
+      },
+    }, {
       ...(env.TEND_RELAY_PUBLIC_URL === undefined
         ? {}
         : { publicUrl: env.TEND_RELAY_PUBLIC_URL }),
@@ -61,7 +77,12 @@ export class TendRelayDoor extends DurableObject<Env> {
       ...(env.TEND_RELAY_HOME_FENCES === undefined
         ? {}
         : { homeFenceMode: env.TEND_RELAY_HOME_FENCES }),
+      build: relayBuildOf(env.TEND_RELAY_BUILD),
+      ...(env.TEND_RELAY_AUTH_GRACE_MS === undefined
+        ? {}
+        : { authGraceMs: Number(env.TEND_RELAY_AUTH_GRACE_MS) }),
     })
+    this.door = state
     this.core = state.core
     this.sessions = state.sessions
     this.pipes = state.pipes
@@ -139,11 +160,21 @@ export class TendRelayDoor extends DurableObject<Env> {
     held.chunk(new Uint8Array(message))
   }
 
+  /** The one alarm: expire only due pending sockets, then rearm for the
+   *  earliest survivor. A rearm failure propagates so the runtime retries
+   *  the alarm; an adopted or authenticated socket is never due. No
+   *  `waitUntil` is needed — it has no effect in a Durable Object, which
+   *  stays active while a storage write is pending. */
+  override async alarm(): Promise<void> {
+    await this.door.expireDue(Date.now())
+  }
+
   override webSocketClose(ws: WebSocket): void {
     this.pipes.get(ws)?.closed()
     this.pipes.delete(ws)
     this.sessions.get(ws)?.closed()
     this.sessions.delete(ws)
+    this.door.forgotten(ws)
   }
 
   override webSocketError(ws: WebSocket): void {
@@ -151,6 +182,7 @@ export class TendRelayDoor extends DurableObject<Env> {
     this.pipes.delete(ws)
     this.sessions.get(ws)?.closed()
     this.sessions.delete(ws)
+    this.door.forgotten(ws)
   }
 }
 

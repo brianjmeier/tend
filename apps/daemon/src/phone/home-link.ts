@@ -16,6 +16,7 @@ import {
   type LinkSocket,
   type LegacyHomeLinkIdentity,
   type LegacyHomeRelayLink,
+  type RelayLinkLog,
 } from "./relay-link"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Timers } from "../runtime/timers"
@@ -43,4 +44,5 @@ export const createHomeLink = (options: {
   timers?: Timers
   now?: () => number
   report?: (message: string) => void
+  log?: RelayLinkLog
 }): HomeLink => createLegacyHomeRelayLink(options)

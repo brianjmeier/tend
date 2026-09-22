@@ -10,6 +10,7 @@
 
 import { decoderWith } from "./decode"
 import { decodeConnectionState, type ConnectionState } from "./connection-state"
+import { RELAY_DOORS, type RelayDoor } from "./relay-routes"
 import { isRecord,
   isIsoStamp,
 } from "./wire-vocabulary"
@@ -58,6 +59,11 @@ export type HomeLinkStatus = {
   /** Where a phone reaches this home while connected (`https://…/h/<id>`). */
   readonly url: string | null
   readonly relay: string
+  /** What the relay said it was in its last hello: its build
+   *  (`<version>+<deploy stamp>`) and the doors it offers, from
+   *  `RELAY_DOORS`. Absent until a hello, and for a relay too old to say. */
+  readonly relayBuild?: string
+  readonly relayDoors?: readonly RelayDoor[]
   readonly detail?: string
 }
 
@@ -127,6 +133,10 @@ const expectFlag = decode.expectBoolean
 const expectKind = decode.expectOneOf
 const expectKeys = (value: Record<string, unknown>, known: readonly string[], where: string) =>
   decode.expectKeys(value, [], known, where)
+const expectDoors = (value: unknown, where: string): readonly RelayDoor[] => {
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  return value.map((item, index) => expectKind(item, RELAY_DOORS, `${where}[${index}]`))
+}
 
 const decodeAddress = (value: unknown, where: string): GatewayAddress => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
@@ -178,7 +188,7 @@ const decodePhoneView = (value: unknown, where: string): PairedPhoneView => {
 
 export const decodeHomeLinkStatus = (value: unknown, where = "away"): HomeLinkStatus => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, ["state", "connection", "since", "url", "relay", "detail"], where)
+  expectKeys(value, ["state", "connection", "since", "url", "relay", "relayBuild", "relayDoors", "detail"], where)
   if (!(HOME_LINK_STATES as readonly unknown[]).includes(value.state)) refuse(`${where}.state is unknown`)
   return {
     state: value.state as HomeLinkState,
@@ -186,6 +196,8 @@ export const decodeHomeLinkStatus = (value: unknown, where = "away"): HomeLinkSt
     ...(value.since === undefined ? {} : { since: expectText(value.since, `${where}.since`) }),
     url: expectNullableText(value.url, `${where}.url`),
     relay: expectText(value.relay, `${where}.relay`),
+    ...(value.relayBuild === undefined ? {} : { relayBuild: expectText(value.relayBuild, `${where}.relayBuild`) }),
+    ...(value.relayDoors === undefined ? {} : { relayDoors: expectDoors(value.relayDoors, `${where}.relayDoors`) }),
     ...(value.detail === undefined ? {} : { detail: expectText(value.detail, `${where}.detail`) }),
   }
 }

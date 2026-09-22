@@ -7,6 +7,8 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import type { Timers } from "../runtime/timers"
 import { startRelay, type Relay } from "../../../relay/relay"
+import type { RelayControl } from "../../../../packages/protocol/src/frames"
+import { RELAY_LINK_HELLO_DEADLINE_MS, relayFactsOf } from "./relay-link"
 import { openSealedLine, type SealSocket } from "./seal-client"
 import { mintSealKey, sealFingerprint } from "./seal"
 import {
@@ -88,12 +90,79 @@ const relaySocket = (bufferedAmount?: () => number | undefined) => {
 }
 
 const relayOn = () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test" })
+  /* Stamped as a literal, so what the link reports is checked against what
+     the relay was configured to say, not against the constant behind it. */
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test", build: "0.0.1-test+home-link" })
   running.push(relay)
   return relay
 }
 
 describe("the home link", () => {
+  test("link-up carries what the relay said it was, and the daemon logs it once", async () => {
+    const relay = relayOn()
+    const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
+    const logged: string[] = []
+    const link = createHomeLink({
+      scope: fixtureScope(),
+      relayUrl,
+      identity,
+      answer: async () => new Response("unused"),
+      log: { info: (message) => { logged.push(message) } },
+    })
+    running.push(link)
+    link.connect()
+    await until(() => link.status().state === "connected")
+    expect(link.status()).toMatchObject({
+      relayBuild: "0.0.1-test+home-link",
+      relayDoors: ["hosts", "pipe"],
+    })
+    expect(logged).toEqual([
+      `The relay link is up: ${relayUrl} (build 0.0.1-test+home-link, doors hosts, pipe).`,
+    ])
+    link.disconnect()
+    expect(link.status().relayBuild).toBeUndefined()
+    expect(link.status().relayDoors).toBeUndefined()
+  })
+
+  test("an older relay that says neither build nor doors is still a relay, and the line says unknown", async () => {
+    const fake = relaySocket()
+    const logged: string[] = []
+    const link = createHomeLink({
+      scope: fixtureScope(),
+      relayUrl: "wss://relay.test/hosts",
+      identity,
+      dial: () => fake.socket,
+      answer: async () => new Response("unused"),
+      log: { info: (message) => { logged.push(message) } },
+    })
+    running.push(link)
+    link.connect()
+    fake.emit("open")
+    fake.emit("message", {
+      data: JSON.stringify({ t: "hello", origin: "https://relay.test/h/home", base: "/h/home" }),
+    })
+    expect(link.status().state).toBe("connected")
+    expect(link.status().relayBuild).toBeUndefined()
+    expect(link.status().relayDoors).toBeUndefined()
+    expect(logged).toEqual(["The relay link is up: wss://relay.test/hosts (build unknown, doors unknown)."])
+
+    /* What a pasted relay says is read through the vocabulary and nothing
+       else: a door that is not one of the three words is dropped, a list
+       that names none is absent (the daemon is inside a door as it reads
+       it), a build must be shaped like one and is bounded like one. */
+    const hello = (said: Record<string, unknown>) =>
+      relayFactsOf({ t: "hello", origin: "o", base: "b", ...said } as Extract<RelayControl, { t: "hello" }>)
+    expect(hello({ version: "", doors: ["hosts", 7, "pipe"] })).toEqual({ doors: ["hosts", "pipe"] })
+    expect(hello({ doors: "hosts" })).toEqual({})
+    expect(hello({ doors: [] })).toEqual({})
+    expect(hello({ doors: [7, "cellar", "x".repeat(1024)] })).toEqual({})
+    expect(hello({ doors: ["pipe", "hosts", "hosts", "machine"] })).toEqual({ doors: ["hosts", "pipe", "machine"] })
+    expect(hello({ version: "0.0.1-alpha.31+1a2b3c4" })).toEqual({ build: "0.0.1-alpha.31+1a2b3c4" })
+    expect(hello({ version: "x".repeat(65) })).toEqual({})
+    expect(hello({ version: "a build\nwith a line" })).toEqual({})
+    expect(hello({ version: 31 })).toEqual({})
+  })
+
   test("legacy plaintext request controls are ignored", async () => {
     const fake = relaySocket()
     let answers = 0
@@ -183,6 +252,110 @@ describe("the home link", () => {
     expect(link.status().state).toBe("off")
     expect(link.status().url).toBeNull()
     await until(() => relay.connectedHomes().length === 0)
+  })
+
+  test("a relay that never greets fails the hop with its reason and redials on the ladder", () => {
+    const clock = manualTimers()
+    const reported: string[] = []
+    const fake = relaySocket()
+    const link = createHomeLink({
+      scope: fixtureScope(),
+      relayUrl: "wss://relay.test/hosts",
+      identity,
+      timers: clock.timers,
+      answer: async () => new Response("unused"),
+      dial: () => fake.socket,
+      report: (message) => { reported.push(message) },
+    })
+    running.push(link)
+    link.connect()
+    fake.emit("open")
+    expect(clock.waits()).toContain(RELAY_LINK_HELLO_DEADLINE_MS)
+    clock.fire()
+    expect(link.status()).toMatchObject({
+      state: "failed",
+      detail: "the relay did not greet in time",
+      connection: { kind: "reconnect-failed", attempt: 1, reason: "deadline" },
+    })
+    expect(reported).toEqual(["[tend home] the relay did not greet in time"])
+    /* The greeting deadline is a born-bounded reconnect, never an
+       immediate retry. */
+    expect(clock.waits()).toEqual([HOME_LINK_LADDER_MS[0]])
+    void link.stop()
+  })
+
+  test("a relay that times an admitted authentication out is surfaced and redialed, not retried at once", () => {
+    const clock = manualTimers()
+    const fake = relaySocket()
+    const link = createHomeLink({
+      scope: fixtureScope(),
+      relayUrl: "wss://relay.test/hosts",
+      identity,
+      timers: clock.timers,
+      answer: async () => new Response("unused"),
+      dial: () => fake.socket,
+    })
+    running.push(link)
+    link.connect()
+    fake.emit("open")
+    fake.emit("close", { code: 4409, reason: "home authentication timed out" })
+    expect(link.status()).toMatchObject({
+      state: "failed",
+      detail: "home authentication timed out",
+      connection: { kind: "reconnect-failed", attempt: 1, reason: "transport" },
+    })
+    expect(clock.waits()).toEqual([HOME_LINK_LADDER_MS[0]])
+    void link.stop()
+  })
+
+  test("every successful redial logs its own line — same address, same build, no notification", () => {
+    const clock = manualTimers()
+    const logged: string[] = []
+    const reported: string[] = []
+    const dialed: Array<ReturnType<typeof relaySocket>> = []
+    const link = createHomeLink({
+      scope: fixtureScope(),
+      relayUrl: "wss://relay.test/hosts",
+      identity,
+      timers: clock.timers,
+      answer: async () => new Response("unused"),
+      dial: () => {
+        const fake = relaySocket()
+        dialed.push(fake)
+        return fake.socket
+      },
+      log: { info: (message) => { logged.push(message) } },
+      report: (message) => { reported.push(message) },
+    })
+    running.push(link)
+    /* The relay says the same thing every dial: same address, same build. */
+    const hello = {
+      t: "hello",
+      origin: "https://relay.test/h/home",
+      base: "/h/home",
+      version: "0.0.1-test+home-link",
+      doors: ["hosts", "pipe"],
+    }
+    const greet = (index: number) => {
+      dialed[index]!.emit("open")
+      dialed[index]!.emit("message", { data: JSON.stringify(hello) })
+    }
+    link.connect()
+    greet(0)
+    expect(link.status().state).toBe("connected")
+    /* The relay drops; the ladder dials the same address again. */
+    dialed[0]!.emit("close", { code: 1006, reason: "dropped" })
+    expect(link.status().state).toBe("failed")
+    clock.fire()
+    expect(dialed).toHaveLength(2)
+    greet(1)
+    expect(link.status().state).toBe("connected")
+    expect(logged).toEqual([
+      "The relay link is up: wss://relay.test/hosts (build 0.0.1-test+home-link, doors hosts, pipe).",
+      "The relay link is up: wss://relay.test/hosts (build 0.0.1-test+home-link, doors hosts, pipe).",
+    ])
+    /* Diagnostic lines, never a notification. */
+    expect(reported).toEqual([])
   })
 
   test("stopping a generation joins a late sealed answer and its socket", async () => {

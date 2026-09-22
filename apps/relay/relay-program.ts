@@ -6,6 +6,7 @@
 
 import { openSqliteMachineFenceRegistry } from "./machine-fence-sqlite"
 import { startRelay, type Relay } from "./relay"
+import { relayBuildOf } from "./relay-core"
 
 export type RelayProgramEnvironment = Readonly<{
   [name: string]: string | undefined
@@ -31,6 +32,9 @@ export const startRelayProgram = (
       hostname: environment.TEND_RELAY_BIND ?? "0.0.0.0",
       port: Number.isInteger(port) ? port : 7430,
       allowedHomes,
+      /* The deploy's stamp (the Dockerfile's build argument), said in
+         every hello so a daemon can tell which relay answered. */
+      build: relayBuildOf(environment.TEND_RELAY_BUILD),
       ...(environment.TEND_RELAY_PUBLIC_URL === undefined
         ? {}
         : { publicUrl: environment.TEND_RELAY_PUBLIC_URL }),

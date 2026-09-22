@@ -2012,3 +2012,64 @@ source producing no ops, dropped nodes removed with their arrows first, new node
 placed relative to the nodes that stayed, and every refusal. The bundled
 `tend-board` skill names both tools and no longer calls `board.patch` the only
 way to change a drawing.
+
+### D048 — Relay authentication has a silent deadline and an active one
+
+**Status:** Accepted on 2026-09-21.
+
+**Decision:** A hosts socket that never authenticates is closed `4401 auth first`
+after five silent seconds (`RELAY_AUTH_GRACE_MS`). The first complete,
+structurally valid `auth` or `machine-auth` frame cancels that budget exactly
+once and replaces it with a ten-second active operation budget
+(`RELAY_AUTH_OPERATION_MS`) covering the digest and the ownership authority.
+Arbitrary bytes, malformed frames and repeated auth messages never extend
+either deadline, and a second valid frame is not admitted twice. At most 64
+admitted operations run relay-wide (`RELAY_AUTH_OPERATIONS_MAX`); excess
+sockets are closed `4430` as too many pending authentications — a transient
+close the daemon backs off from, never a terminal refusal — and an
+operation's slot is released only when it actually settles, so a stuck
+authority cannot mint unbounded replacements.
+
+An admitted operation whose deadline passes is closed `4409` with a specific
+reason (`home authentication timed out` / `machine authentication timed out`)
+and a diagnostic line; it is never presented as the silent `auth first`. The
+socket is marked ended before a delayed authority can publish, every later
+fence and identity check still runs after each await, and a late result is
+discarded.
+
+The Worker persists the pending phase and absolute deadline on an
+unauthenticated socket before it waits for messages, replaces that attachment
+when a home or machine authenticates, and recognizes a pending attachment
+before its authenticated restores. A reconstructed silence keeps its remaining
+deadline — it never restarts a fresh five seconds — and a reconstructed active
+operation has no recoverable work: it keeps its original deadline and fails
+explicitly at expiry without re-running authentication. The Durable Object
+alarm always schedules the earliest pending deadline, serialized so a late old
+schedule cannot restore a superseded one; auth success and close remove the
+deadline and recompute. An adopted or authenticated socket is never closed by a
+stale alarm. Pending attachments carry no secret.
+
+The daemon's `RELAY_LINK_HELLO_DEADLINE_MS` is twenty seconds, longer than the
+relay's own worst case (five silent plus ten active), so admission near either
+budget still fits. A relay that times an admitted authentication out closes the
+socket; the daemon surfaces the reason in link status and the diagnostic log and
+redials on its existing bounded ladder, never at once.
+
+**Why:** A single five-second limit over the whole authentication process turns
+a legitimately slow authority into a reproducible close/retry loop, while
+treating any running operation as if it were silent lets a stuck authority tie
+up unbounded replacements and lets hibernation forget the socket entirely. Two
+phases keep the fast disposal of silent sockets without punishing slow ones, and
+the alarm keeps the silent bound true across a nap.
+
+**Behavioral proof required:** Injected clocks prove silent expiry, one-time
+budget replacement, no extension by arbitrary, malformed or repeated frames, a
+stale silent deadline that cannot end an admitted or authenticated socket, an
+authority answering after five silent seconds but inside the active budget, the
+64-operation cap holding until settlement, and a late authority result that
+cannot publish. Reconstruction proves a pending deadline survives at its
+absolute time, an active attachment fails explicitly at its original deadline,
+a delayed alarm never closes an adopted socket, and malformed attachments are
+refused. `bun run check-types:core`, `bun run check-deps`, and the relay and
+home-link suites stay green. Production hibernation remains a runtime proof,
+not a core one.

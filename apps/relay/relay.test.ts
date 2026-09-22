@@ -6,20 +6,31 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { decodeChunk, encodeChunk, sha256Hex, type RelayControl } from "../../packages/protocol/src/frames"
+import type { Timers } from "../../packages/protocol/src/timers"
 import {
   createMemoryHomeFenceStore,
   type HomeFenceStore,
 } from "./home-fence"
 import { openSqliteHomeFenceStore } from "./home-fence-sqlite"
-import { createMemoryMachineFenceRegistry } from "./machine-fence"
+import {
+  createMemoryMachineFenceRegistry,
+  type MachineFenceAuthority,
+} from "./machine-fence"
 import { openSqliteMachineFenceRegistry } from "./machine-fence-sqlite"
 import {
   createRelayCore,
+  relayBuildOf,
+  RELAY_AUTH_GRACE_MS,
+  RELAY_AUTH_OPERATION_MS,
+  RELAY_AUTH_OPERATIONS_MAX,
   type HomeSession,
+  type HomeSocket,
+  type PendingAuthentication,
   type RelayCore,
   type RelayCoreOptions,
 } from "./relay-core"
 import { startRelay, type Relay } from "./relay"
+import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import {
   HOME_A,
   HOME_B,
@@ -29,6 +40,10 @@ import {
   runRelaySuite,
 } from "./relay-suite"
 
+/** What every core and relay under test is stamped as: a literal, so a
+ *  hello is checked against what was configured, not against the constant
+ *  it was derived from. */
+const BUILD = "0.0.1-test+bun-core"
 const running: Relay[] = []
 const openedFenceStores: Array<{ close(): void }> = []
 const temporaryDirectories: string[] = []
@@ -67,7 +82,7 @@ const deferred = <T>() => {
 const relayCoreWorld = async (options: RelayCoreOptions = {}): Promise<RelayCoreWorld> => {
   const sent: Array<RelayControl | Uint8Array> = []
   const closed: Array<{ code?: number; reason?: string }> = []
-  const core = createRelayCore({ publicUrl: "https://relay.test", ...options })
+  const core = createRelayCore({ publicUrl: "https://relay.test", build: BUILD, ...options })
   const session = core.homeOpened({
     send: (data) => {
       sent.push(typeof data === "string" ? JSON.parse(data) as RelayControl : data)
@@ -103,7 +118,7 @@ const machineCoreWorld = async () => {
     secretDigest: await sha256Hex("machine-a-secret-long-enough"),
   })
   const sent: Array<RelayControl | Uint8Array> = []
-  const core = createRelayCore({ publicUrl: "https://relay.test", machineFences: registry })
+  const core = createRelayCore({ publicUrl: "https://relay.test", build: BUILD, machineFences: registry })
   const session = core.homeOpened({
     send: (data) => {
       sent.push(typeof data === "string" ? JSON.parse(data) as RelayControl : data)
@@ -187,6 +202,43 @@ describe("relay liveness", () => {
   })
 })
 
+describe("what the relay says it is", () => {
+  test("the build is the deploy's stamp on this tree's version, or the version alone", () => {
+    expect(relayBuildOf(undefined)).toBe(TEND_BUILD_ID)
+    expect(relayBuildOf("  ")).toBe(TEND_BUILD_ID)
+    expect(relayBuildOf(" 1a2b3c4 ")).toBe(`${TEND_BUILD_ID}+1a2b3c4`)
+    expect(relayBuildOf("2026-09-16.rc-1")).toBe(`${TEND_BUILD_ID}+2026-09-16.rc-1`)
+    for (const malformed of ["a b", "sha+1", "x".repeat(33), "ünicode"]) {
+      expect(() => relayBuildOf(malformed)).toThrow(/TEND_RELAY_BUILD must be SemVer build metadata/)
+    }
+  })
+
+  test("a core says the build it was given, and a core given none says the tree's version", async () => {
+    const stamped = await relayCoreWorld({ build: "0.0.1-test+stamped" })
+    expect(stamped.sent[0]).toMatchObject({ t: "hello", version: "0.0.1-test+stamped" })
+    stamped.core.stop()
+    const unstamped = await relayCoreWorld({ build: undefined })
+    expect(unstamped.sent[0]).toMatchObject({ t: "hello", version: TEND_BUILD_ID })
+    unstamped.core.stop()
+  })
+
+  test("the machine door is named only where a machine can both enroll and authenticate", async () => {
+    const registry = createMemoryMachineFenceRegistry()
+    const doorsOf = async (options: RelayCoreOptions) => {
+      const world = await relayCoreWorld(options)
+      const greeted = world.sent[0] as Extract<RelayControl, { t: "hello" }>
+      world.core.stop()
+      return greeted.doors
+    }
+    expect(await doorsOf({})).toEqual(["hosts", "pipe"])
+    /* Fences alone: machine-auth would pass, enrollment answers 503. */
+    expect(await doorsOf({ machineFences: registry })).toEqual(["hosts", "pipe"])
+    /* Enrollment alone: a machine enrolls, then is refused at the door. */
+    expect(await doorsOf({ machineEnrollment: registry })).toEqual(["hosts", "pipe"])
+    expect(await doorsOf({ machineFences: registry, machineEnrollment: registry })).toEqual(["hosts", "pipe", "machine"])
+  })
+})
+
 describe("relay core refusals", () => {
   test("a non-empty allowed-homes pin refuses strangers while included, empty, and absent pins accept", async () => {
     const refused = await relayCoreWorld({ allowedHomes: [HOME_B] })
@@ -204,6 +256,8 @@ describe("relay core refusals", () => {
         t: "hello",
         origin: `https://relay.test/h/${HOME_A}`,
         base: `/h/${HOME_A}`,
+        version: BUILD,
+        doors: ["hosts", "pipe"],
       })
       accepted.core.stop()
     }
@@ -255,7 +309,7 @@ describe("relay core refusals", () => {
     }
     const sent: RelayControl[] = []
     const core = createRelayCore({
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences,
     })
     const session = core.homeOpened({
@@ -299,7 +353,7 @@ describe("relay core refusals", () => {
       Array<{ code?: number; reason?: string }>,
       Array<{ code?: number; reason?: string }>,
     ] = [[], []]
-    const core = createRelayCore({ publicUrl: "https://relay.test", homeFences })
+    const core = createRelayCore({ publicUrl: "https://relay.test", build: BUILD, homeFences })
     const sessions = ([0, 1] as const).map((index) => core.homeOpened({
       send: (data) => {
         if (typeof data === "string") sent[index].push(JSON.parse(data) as RelayControl)
@@ -336,7 +390,7 @@ describe("relay core refusals", () => {
     const sent: RelayControl[] = []
     const closed: Array<{ code?: number; reason?: string }> = []
     const core = createRelayCore({
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences: {
         authenticateOrRegister: async () => {
           attempts += 1
@@ -468,6 +522,8 @@ describe("relay core refusals", () => {
       t: "hello",
       origin: `https://relay.test/h/${HOME_A}`,
       base: `/h/${HOME_A}`,
+      version: BUILD,
+      doors: ["hosts", "pipe"],
     }])
 
     const pipe = openCorePipe(world.core)
@@ -480,7 +536,7 @@ describe("relay core refusals", () => {
     const authority = createMemoryHomeFenceStore()
     const sent: RelayControl[] = []
     const closed: Array<{ code?: number; reason?: string }> = []
-    const core = createRelayCore({ publicUrl: "https://relay.test", homeFences: authority })
+    const core = createRelayCore({ publicUrl: "https://relay.test", build: BUILD, homeFences: authority })
     const predecessor = core.homeOpened({
       send: (data) => {
         if (typeof data !== "string") return
@@ -523,6 +579,8 @@ describe("relay core refusals", () => {
       t: "hello",
       origin: `https://relay.test/h/${HOME_A}`,
       base: `/h/${HOME_A}`,
+      version: BUILD,
+      doors: ["hosts", "pipe"],
     }])
     core.stop()
   })
@@ -804,7 +862,7 @@ describe("relay ownership fence", () => {
     const relay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences: createMemoryHomeFenceStore(),
     })
     running.push(relay)
@@ -833,6 +891,8 @@ describe("relay ownership fence", () => {
       t: "hello",
       origin: `https://relay.test/h/${HOME_A}`,
       base: `/h/${HOME_A}`,
+      version: BUILD,
+      doors: ["hosts", "pipe"],
     })
     await expectSealedPipe(relay, successor.socket)
     await expect(dialHome(relay, "standing-secret-long-enough")).rejects.toThrow(
@@ -926,7 +986,7 @@ describe("relay ownership fence", () => {
     const relay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences,
     })
     running.push(relay)
@@ -969,7 +1029,7 @@ describe("relay ownership fence", () => {
     const firstRelay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences: firstStore,
     })
     running.push(firstRelay)
@@ -978,6 +1038,8 @@ describe("relay ownership fence", () => {
       t: "hello",
       origin: `https://relay.test/h/${HOME_A}`,
       base: `/h/${HOME_A}`,
+      version: BUILD,
+      doors: ["hosts", "pipe"],
     })
     await expectSealedPipe(firstRelay, firstHome.socket)
 
@@ -991,7 +1053,7 @@ describe("relay ownership fence", () => {
     const secondRelay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences: secondStore,
     })
     running.push(secondRelay)
@@ -1017,7 +1079,7 @@ describe("relay ownership fence", () => {
     const firstRelay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences: firstStore,
     })
     running.push(firstRelay)
@@ -1042,7 +1104,7 @@ describe("relay ownership fence", () => {
     const secondRelay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences: secondStore,
     })
     running.push(secondRelay)
@@ -1056,6 +1118,8 @@ describe("relay ownership fence", () => {
       t: "hello",
       origin: `https://relay.test/h/${HOME_A}`,
       base: `/h/${HOME_A}`,
+      version: BUILD,
+      doors: ["hosts", "pipe"],
     })
     await expectSealedPipe(secondRelay, successor.socket)
   })
@@ -1075,7 +1139,7 @@ describe("relay ownership fence", () => {
     const firstRelay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences: firstStore,
     })
     running.push(firstRelay)
@@ -1104,7 +1168,7 @@ describe("relay ownership fence", () => {
     const secondRelay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences: secondStore,
     })
     running.push(secondRelay)
@@ -1131,7 +1195,7 @@ describe("relay ownership fence", () => {
     const thirdRelay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences: thirdStore,
     })
     running.push(thirdRelay)
@@ -1189,7 +1253,7 @@ describe("relay ownership fence", () => {
     const relays = stores.map((homeFences) => startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences,
     }))
     running.push(...relays)
@@ -1234,7 +1298,7 @@ describe("relay ownership fence", () => {
     const restartedRelay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       homeFences: restartedStore,
     })
     running.push(restartedRelay)
@@ -1255,6 +1319,8 @@ describe("relay ownership fence", () => {
       t: "hello",
       origin: `https://relay.test/h/${HOME_A}`,
       base: `/h/${HOME_A}`,
+      version: BUILD,
+      doors: ["hosts", "pipe"],
     })
     await expectSealedPipe(restartedRelay, successor.socket)
   })
@@ -1407,12 +1473,16 @@ describe("machine relay authentication deadline", () => {
       },
       rotate: registry.rotate,
     }
+    const reports: string[] = []
     const relay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       machineFences: delayedAuthority,
-      authGraceMs: 10,
+      /* The admitted operation's budget, not the silent grace: the frame
+         arrived, so only the authority can be slow. */
+      authOperationMs: 10,
+      report: (message) => reports.push(message),
     })
     running.push(relay)
 
@@ -1444,7 +1514,8 @@ describe("machine relay authentication deadline", () => {
       Bun.sleep(500).then(() => {
         throw new Error("machine authentication deadline did not close")
       }),
-    ])).toEqual({ code: 4401, reason: "auth first" })
+    ])).toEqual({ code: 4409, reason: "machine authentication timed out" })
+    expect(reports).toContain("[tend relay] machine authentication timed out")
     await Bun.sleep(100)
     expect(controls.some((control) => control.t === "hello")).toBe(false)
     await expectSealedPipeAway(
@@ -1479,7 +1550,7 @@ describe("machine relay authentication deadline", () => {
       rotate: registry.rotate,
     }
     const core = createRelayCore({
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       machineFences: authority,
     })
     const opened = () => {
@@ -1540,7 +1611,1017 @@ describe("machine relay authentication deadline", () => {
       t: "hello",
       origin: `https://relay.test/i/${INSTALLATION_A}/m/${MACHINE_A}`,
       base: `/i/${INSTALLATION_A}/m/${MACHINE_A}`,
+      version: BUILD,
+      /* Fences alone authenticate a machine but enroll none: no machine door. */
+      doors: ["hosts", "pipe"],
     }])
+    core.stop()
+  })
+})
+
+describe("relay authentication deadlines", () => {
+  const manualClock = () => {
+    let time = 1_000
+    type Scheduled = { callback: () => void; due: number }
+    const scheduled: Scheduled[] = []
+    const cleared: Scheduled[] = []
+    const timers: Timers = {
+      setTimeout: (callback, ms) => {
+        const entry = { callback, due: time + ms }
+        scheduled.push(entry)
+        return entry
+      },
+      clearTimeout: (handle) => {
+        const entry = handle as Scheduled
+        const index = scheduled.indexOf(entry)
+        if (index !== -1) {
+          scheduled.splice(index, 1)
+          cleared.push(entry)
+        }
+      },
+    }
+    return {
+      timers,
+      now: () => time,
+      skipTo: (at: number) => {
+        time = at
+      },
+      advanceTo: (at: number) => {
+        for (;;) {
+          const due = scheduled
+            .filter((entry) => entry.due <= at)
+            .sort((left, right) => left.due - right.due)[0]
+          if (due === undefined) break
+          scheduled.splice(scheduled.indexOf(due), 1)
+          time = due.due
+          due.callback()
+        }
+        time = at
+      },
+      deliverCleared: () => {
+        const entries = cleared.splice(0, cleared.length)
+        for (const entry of entries) entry.callback()
+      },
+    }
+  }
+
+  const fakeSocket = () => {
+    const sent: RelayControl[] = []
+    const closed: Array<{ code?: number; reason?: string }> = []
+    const socket: HomeSocket = {
+      send: (data) => {
+        if (typeof data === "string") sent.push(JSON.parse(data) as RelayControl)
+      },
+      close: (code, reason) => closed.push({ code, reason }),
+    }
+    return { socket, sent, closed }
+  }
+
+  const gatedHomeFences = () => {
+    const store = createMemoryHomeFenceStore()
+    const gate = Promise.withResolvers<void>()
+    let entered = 0
+    const authority: HomeFenceStore = {
+      authenticateOrRegister: async (candidate) => {
+        entered += 1
+        await gate.promise
+        return store.authenticateOrRegister(candidate)
+      },
+      rotate: (current, successor) => store.rotate(current, successor),
+    }
+    return { authority, release: () => gate.resolve(), entered: () => entered }
+  }
+
+  const holdableHomeFences = () => {
+    const store = createMemoryHomeFenceStore()
+    let holds = false
+    let entered = 0
+    const gate = Promise.withResolvers<void>()
+    const authority: HomeFenceStore = {
+      authenticateOrRegister: async (candidate) => {
+        entered += 1
+        if (holds) await gate.promise
+        return store.authenticateOrRegister(candidate)
+      },
+      rotate: (current, successor) => store.rotate(current, successor),
+    }
+    return {
+      authority,
+      entered: () => entered,
+      hold: () => { holds = true },
+      release: () => gate.resolve(),
+    }
+  }
+
+  const holdableMachineFences = async () => {
+    const registry = createMemoryMachineFenceRegistry()
+    await registry.enroll({
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_A,
+      generation: 0,
+      secretDigest: await sha256Hex("machine-a-secret-long-enough"),
+    })
+    let holds = false
+    let entered = 0
+    const gate = Promise.withResolvers<void>()
+    const authority: MachineFenceAuthority = {
+      authenticateExisting: async (candidate) => {
+        entered += 1
+        if (holds) await gate.promise
+        return registry.authenticateExisting(candidate)
+      },
+      rotate: registry.rotate,
+    }
+    return {
+      authority,
+      entered: () => entered,
+      hold: () => { holds = true },
+      release: () => gate.resolve(),
+    }
+  }
+
+  const rejectingHomeFences = () => {
+    const store = createMemoryHomeFenceStore()
+    let holds = false
+    let entered = 0
+    const gate = Promise.withResolvers<void>()
+    const authority: HomeFenceStore = {
+      authenticateOrRegister: async (candidate) => {
+        entered += 1
+        if (holds) {
+          await gate.promise
+          throw new Error("private store detail")
+        }
+        return store.authenticateOrRegister(candidate)
+      },
+      rotate: (current, successor) => store.rotate(current, successor),
+    }
+    return {
+      authority,
+      entered: () => entered,
+      hold: () => { holds = true },
+      release: () => gate.resolve(),
+    }
+  }
+
+  const rejectingMachineFences = async () => {
+    const registry = createMemoryMachineFenceRegistry()
+    await registry.enroll({
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_A,
+      generation: 0,
+      secretDigest: await sha256Hex("machine-a-secret-long-enough"),
+    })
+    let holds = false
+    let entered = 0
+    const gate = Promise.withResolvers<void>()
+    const authority: MachineFenceAuthority = {
+      authenticateExisting: async (candidate) => {
+        entered += 1
+        if (holds) {
+          await gate.promise
+          throw new Error("private store detail")
+        }
+        return registry.authenticateExisting(candidate)
+      },
+      rotate: registry.rotate,
+    }
+    return {
+      authority,
+      entered: () => entered,
+      hold: () => { holds = true },
+      release: () => gate.resolve(),
+    }
+  }
+
+  const machineAuthentication = (): Extract<RelayControl, { t: "machine-auth" }> => ({
+    t: "machine-auth",
+    installationId: INSTALLATION_A,
+    machineRouteId: MACHINE_A,
+    generation: 0,
+    secret: "machine-a-secret-long-enough",
+  })
+
+  const until = async (condition: () => boolean, ms = 1_000) => {
+    const deadline = Date.now() + ms
+    while (!condition() && Date.now() < deadline) await Bun.sleep(1)
+    expect(condition()).toBe(true)
+  }
+
+  const authentication = (hostId: string): RelayControl => ({
+    t: "auth",
+    hostId,
+    secret: "a-secret-long-enough",
+  })
+
+  test("a silent socket expires at the grace, and arbitrary bytes never extend it", async () => {
+    const clock = manualClock()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      timers: clock.timers, now: clock.now,
+    })
+    const { socket, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    expect(session.pendingAuthentication).toEqual({
+      phase: "silent",
+      deadline: clock.now() + RELAY_AUTH_GRACE_MS,
+    })
+
+    session.chunk(new Uint8Array([1, 2, 3]))
+    await session.control("not json")
+    await session.control("{")
+    expect(session.pendingAuthentication?.deadline).toBe(clock.now() + RELAY_AUTH_GRACE_MS)
+    expect(closed).toEqual([])
+
+    clock.advanceTo(clock.now() + RELAY_AUTH_GRACE_MS)
+    expect(closed).toEqual([{ code: 4401, reason: "auth first" }])
+    expect(session.pendingAuthentication).toBeUndefined()
+    expect(session.authenticated).toBe(false)
+    core.stop()
+  })
+
+  test("the first valid auth replaces the silent budget once, and repeats never extend it", async () => {
+    const clock = manualClock()
+    const gates = gatedHomeFences()
+    const notices: PendingAuthentication[] = []
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      onAuthenticationPending: (_socket, pending) => notices.push(pending),
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    expect(notices).toEqual([{ phase: "silent", deadline: clock.now() + RELAY_AUTH_GRACE_MS }])
+    const first = session.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => gates.entered() === 1)
+    const active = session.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+    expect(active.phase).toBe("authenticating")
+    expect(active.deadline).toBe(clock.now() + RELAY_AUTH_OPERATION_MS)
+    expect(notices).toEqual([
+      { phase: "silent", deadline: clock.now() + RELAY_AUTH_GRACE_MS },
+      active,
+    ])
+
+    void session.control(JSON.stringify(authentication(HOME_A)))
+    session.chunk(new Uint8Array([9]))
+    void session.control("not json")
+    expect(session.pendingAuthentication).toEqual(active)
+
+    clock.advanceTo(active.deadline - 1)
+    expect(closed).toEqual([])
+    gates.release()
+    await first
+    await until(() => session.authenticated)
+    expect(session.pendingAuthentication).toBeUndefined()
+    expect(sent.some((control) => control.t === "hello")).toBe(true)
+    core.stop()
+  })
+
+  test("a stale silent deadline cannot end an admitted or authenticated socket", async () => {
+    const clock = manualClock()
+    const gates = gatedHomeFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+    })
+    const { socket, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    const silentDeadline = clock.now() + RELAY_AUTH_GRACE_MS
+    clock.advanceTo(silentDeadline - 1)
+    const first = session.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => gates.entered() === 1)
+
+    session.expireAuthentication(silentDeadline)
+    expect(closed).toEqual([])
+    clock.advanceTo(silentDeadline)
+    expect(closed).toEqual([])
+
+    gates.release()
+    await first
+    await until(() => session.authenticated)
+    session.expireAuthentication(clock.now() + 60_000)
+    expect(closed).toEqual([])
+    core.stop()
+  })
+
+  test("the active deadline closes with a timed-out reason before a late authority can publish", async () => {
+    const clock = manualClock()
+    const gates = gatedHomeFences()
+    const reports: string[] = []
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      authOperationMs: 10,
+      timers: clock.timers, now: clock.now,
+      report: (message) => reports.push(message),
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    const first = session.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => gates.entered() === 1)
+    const active = session.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+
+    clock.advanceTo(active.deadline)
+    expect(closed).toEqual([{ code: 4409, reason: "home authentication timed out" }])
+    expect(reports).toContain("[tend relay] home authentication timed out")
+    expect(sent.some((control) => control.t === "hello")).toBe(false)
+
+    gates.release()
+    await first
+    await Bun.sleep(0)
+    expect(session.authenticated).toBe(false)
+    expect(sent.some((control) => control.t === "hello")).toBe(false)
+    core.stop()
+  })
+
+  test("the concurrent authentication cap refuses excess work until operations settle", async () => {
+    const clock = manualClock()
+    const gates = gatedHomeFences()
+    const reports: string[] = []
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: (message) => reports.push(message),
+    })
+    const alphabet = "abcdefghijklmnopqrstuvwxyz234567"
+    const ids = Array.from({ length: RELAY_AUTH_OPERATIONS_MAX + 1 }, (_, index) => {
+      let value = index + 1
+      let id = ""
+      for (let position = 0; position < 26; position += 1) {
+        id = alphabet[value % alphabet.length] + id
+        value = Math.floor(value / alphabet.length)
+      }
+      return id
+    })
+    const worlds = ids.map((hostId) => {
+      const { socket, sent, closed } = fakeSocket()
+      const session = core.homeOpened(socket)
+      const control = session.control(JSON.stringify(authentication(hostId)))
+      return { hostId, session, sent, closed, control }
+    })
+    await until(() => gates.entered() === RELAY_AUTH_OPERATIONS_MAX)
+    const excess = worlds[RELAY_AUTH_OPERATIONS_MAX]
+    expect(excess?.closed).toEqual([
+      { code: 4430, reason: "too many pending authentications" },
+    ])
+    expect(excess?.sent.some((control) => control.t === "refused")).toBe(false)
+    expect(reports).toContain("[tend relay] too many pending authentications")
+
+    gates.release()
+    await Promise.all(worlds.map((world) => world.control))
+    expect(worlds.filter((world) => world.session.authenticated).length).toBe(
+      RELAY_AUTH_OPERATIONS_MAX,
+    )
+    expect(core.connectedHomes().length).toBe(RELAY_AUTH_OPERATIONS_MAX)
+    core.stop()
+  })
+
+  test("an authority that answers after five silent seconds still authenticates inside the active budget", async () => {
+    const clock = manualClock()
+    const gates = gatedHomeFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    const silentDeadline = clock.now() + RELAY_AUTH_GRACE_MS
+    const first = session.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => gates.entered() === 1)
+
+    clock.advanceTo(silentDeadline)
+    expect(closed).toEqual([])
+    gates.release()
+    await first
+    await until(() => session.authenticated)
+    expect(sent.some((control) => control.t === "hello")).toBe(true)
+    core.stop()
+  })
+
+  test("a reconstructed active socket never replays authority and times out at its original deadline", async () => {
+    const clock = manualClock()
+    const gates = gatedHomeFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: () => {},
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const deadline = clock.now() + 7_000
+    const session = core.adoptPending(socket, { phase: "authenticating", deadline })
+    expect(session.pendingAuthentication).toEqual({ phase: "authenticating", deadline })
+
+    await session.control(JSON.stringify(authentication(HOME_A)))
+    expect(gates.entered()).toBe(0)
+    expect(session.pendingAuthentication).toEqual({ phase: "authenticating", deadline })
+    expect(session.authenticated).toBe(false)
+
+    clock.advanceTo(deadline)
+    expect(closed).toEqual([{ code: 4409, reason: "authentication timed out" }])
+    expect(sent.some((control) => control.t === "hello")).toBe(false)
+    expect(core.connectedHomes()).toEqual([])
+    core.stop()
+  })
+
+  test("a reconstructed silent socket may admit one authentication at a fresh deadline", async () => {
+    const clock = manualClock()
+    const gates = gatedHomeFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+    })
+    const { socket, sent } = fakeSocket()
+    const session = core.adoptPending(socket, { phase: "silent", deadline: clock.now() + 3_000 })
+    const first = session.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => gates.entered() === 1)
+    expect(session.pendingAuthentication).toEqual({
+      phase: "authenticating",
+      deadline: clock.now() + RELAY_AUTH_OPERATION_MS,
+    })
+
+    gates.release()
+    await first
+    await until(() => session.authenticated)
+    expect(sent.some((control) => control.t === "hello")).toBe(true)
+    core.stop()
+  })
+
+  test("an overdue silent attachment cannot authenticate while timer delivery is delayed", async () => {
+    let time = 1_000
+    const timers: Timers = {
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+    }
+    const gates = gatedHomeFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers, now: () => time,
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.adoptPending(socket, { phase: "silent", deadline: time - 1 })
+    time = 1_001
+
+    await session.control(JSON.stringify(authentication(HOME_A)))
+    expect(closed).toEqual([{ code: 4401, reason: "auth first" }])
+    expect(gates.entered()).toBe(0)
+    expect(sent.some((control) => control.t === "hello")).toBe(false)
+    core.stop()
+  })
+
+  test("a persistence failure on the first pending deadline ends the socket before authority", async () => {
+    const clock = manualClock()
+    const gates = gatedHomeFences()
+    const reports: string[] = []
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: (message) => reports.push(message),
+      onAuthenticationPending: () => {
+        throw new Error("silent attachment refused")
+      },
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    expect(session.authenticated).toBe(false)
+    expect(session.pendingAuthentication).toBeUndefined()
+    expect(closed).toEqual([
+      { code: 1011, reason: "pending authentication attachment unavailable" },
+    ])
+    expect(reports.some((message) => message.includes("silent attachment refused"))).toBe(true)
+
+    await session.control(JSON.stringify(authentication(HOME_A)))
+    expect(gates.entered()).toBe(0)
+    expect(sent.some((control) => control.t === "hello")).toBe(false)
+    expect(core.connectedHomes()).toEqual([])
+    core.stop()
+  })
+
+  test("a persistence failure admitting the active operation ends the socket without publishing", async () => {
+    const clock = manualClock()
+    const gates = gatedHomeFences()
+    const reports: string[] = []
+    let persisted = 0
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: (message) => reports.push(message),
+      onAuthenticationPending: () => {
+        persisted += 1
+        if (persisted > 1) throw new Error("active attachment refused")
+      },
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+
+    await session.control(JSON.stringify(authentication(HOME_A)))
+    expect(gates.entered()).toBe(0)
+    expect(session.authenticated).toBe(false)
+    expect(session.pendingAuthentication).toBeUndefined()
+    expect(closed).toEqual([
+      { code: 1011, reason: "pending authentication attachment unavailable" },
+    ])
+    expect(sent.some((control) => control.t === "hello")).toBe(false)
+    expect(core.connectedHomes()).toEqual([])
+    expect(reports.some((message) => message.includes("active attachment refused"))).toBe(true)
+    core.stop()
+  })
+
+  test("a deferred home authority that answers past the deadline cannot replace the standing endpoint", async () => {
+    const clock = manualClock()
+    const gates = holdableHomeFences()
+    const reports: string[] = []
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: (message) => reports.push(message),
+    })
+
+    const standing = fakeSocket()
+    const standingSession = core.homeOpened(standing.socket)
+    await standingSession.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => standingSession.authenticated)
+
+    gates.hold()
+    const dialing = fakeSocket()
+    const dialingSession = core.homeOpened(dialing.socket)
+    const control = dialingSession.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => gates.entered() === 2)
+    expect(dialingSession.pendingAuthentication?.phase).toBe("authenticating")
+    const active = dialingSession.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+
+    clock.skipTo(active.deadline + 1)
+    gates.release()
+    await control
+
+    expect(dialing.closed).toEqual([
+      { code: 4409, reason: "home authentication timed out" },
+    ])
+    expect(reports).toContain("[tend relay] home authentication timed out")
+    expect(dialing.sent.some((control) => control.t === "hello")).toBe(false)
+    expect(dialingSession.authenticated).toBe(false)
+    expect(standing.closed).toEqual([])
+    expect(standing.sent.some((control) => control.t === "hello")).toBe(true)
+    expect(standingSession.authenticated).toBe(true)
+    core.stop()
+  })
+
+  test("a deferred home authority answering exactly at the deadline still times out", async () => {
+    const clock = manualClock()
+    const gates = holdableHomeFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: () => {},
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    gates.hold()
+    const control = session.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => gates.entered() === 1)
+    const active = session.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+
+    clock.skipTo(active.deadline)
+    gates.release()
+    await control
+
+    expect(closed).toEqual([{ code: 4409, reason: "home authentication timed out" }])
+    expect(sent.some((control) => control.t === "hello")).toBe(false)
+    expect(session.authenticated).toBe(false)
+    core.stop()
+  })
+
+  test("a deferred home authority answering before the deadline authenticates", async () => {
+    const clock = manualClock()
+    const gates = holdableHomeFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    gates.hold()
+    const control = session.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => gates.entered() === 1)
+    const active = session.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+
+    clock.skipTo(active.deadline - 1)
+    gates.release()
+    await control
+
+    expect(closed).toEqual([])
+    expect(sent.some((control) => control.t === "hello")).toBe(true)
+    await until(() => session.authenticated)
+    core.stop()
+  })
+
+  test("a deferred machine authority that answers past the deadline cannot replace the standing endpoint", async () => {
+    const clock = manualClock()
+    const gates = await holdableMachineFences()
+    const reports: string[] = []
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      machineFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: (message) => reports.push(message),
+    })
+
+    const standing = fakeSocket()
+    const standingSession = core.homeOpened(standing.socket)
+    await standingSession.control(JSON.stringify(machineAuthentication()))
+    await until(() => standingSession.authenticated)
+
+    gates.hold()
+    const dialing = fakeSocket()
+    const dialingSession = core.homeOpened(dialing.socket)
+    const control = dialingSession.control(JSON.stringify(machineAuthentication()))
+    await until(() => gates.entered() === 2)
+    expect(dialingSession.pendingAuthentication?.phase).toBe("authenticating")
+    const active = dialingSession.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+
+    clock.skipTo(active.deadline + 1)
+    gates.release()
+    await control
+
+    expect(dialing.closed).toEqual([
+      { code: 4409, reason: "machine authentication timed out" },
+    ])
+    expect(reports).toContain("[tend relay] machine authentication timed out")
+    expect(dialing.sent.some((control) => control.t === "hello")).toBe(false)
+    expect(dialingSession.authenticated).toBe(false)
+    expect(standing.closed).toEqual([])
+    expect(standingSession.authenticated).toBe(true)
+    core.stop()
+  })
+
+  test("a deferred machine authority answering exactly at the deadline still times out", async () => {
+    const clock = manualClock()
+    const gates = await holdableMachineFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      machineFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: () => {},
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    gates.hold()
+    const control = session.control(JSON.stringify(machineAuthentication()))
+    await until(() => gates.entered() === 1)
+    const active = session.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+
+    clock.skipTo(active.deadline)
+    gates.release()
+    await control
+
+    expect(closed).toEqual([{ code: 4409, reason: "machine authentication timed out" }])
+    expect(sent.some((control) => control.t === "hello")).toBe(false)
+    expect(session.authenticated).toBe(false)
+    core.stop()
+  })
+
+  test("a deferred machine authority answering before the deadline authenticates", async () => {
+    const clock = manualClock()
+    const gates = await holdableMachineFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      machineFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    gates.hold()
+    const control = session.control(JSON.stringify(machineAuthentication()))
+    await until(() => gates.entered() === 1)
+    const active = session.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+
+    clock.skipTo(active.deadline - 1)
+    gates.release()
+    await control
+
+    expect(closed).toEqual([])
+    expect(sent.some((control) => control.t === "hello")).toBe(true)
+    await until(() => session.authenticated)
+    core.stop()
+  })
+
+  test("a withheld timer delivered after an expired authentication closes no successor", async () => {
+    const clock = manualClock()
+    const gates = holdableHomeFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: () => {},
+    })
+
+    gates.hold()
+    const first = fakeSocket()
+    const firstSession = core.homeOpened(first.socket)
+    const control = firstSession.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => gates.entered() === 1)
+    const active = firstSession.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+
+    clock.skipTo(active.deadline + 1)
+    gates.release()
+    await control
+    expect(first.closed).toEqual([{ code: 4409, reason: "home authentication timed out" }])
+
+    clock.deliverCleared()
+    expect(first.closed).toEqual([{ code: 4409, reason: "home authentication timed out" }])
+
+    const successor = fakeSocket()
+    const successorSession = core.homeOpened(successor.socket)
+    await successorSession.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => successorSession.authenticated)
+    expect(successor.sent.some((control) => control.t === "hello")).toBe(true)
+
+    clock.deliverCleared()
+    expect(successor.closed).toEqual([])
+    expect(successorSession.authenticated).toBe(true)
+    core.stop()
+  })
+
+  test("an expired authentication releases its cap slot only when the authority settles", async () => {
+    const clock = manualClock()
+    const gates = gatedHomeFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: () => {},
+    })
+    const alphabet = "abcdefghijklmnopqrstuvwxyz234567"
+    const ids = Array.from({ length: RELAY_AUTH_OPERATIONS_MAX }, (_, index) => {
+      let value = index + 1
+      let id = ""
+      for (let position = 0; position < 26; position += 1) {
+        id = alphabet[value % alphabet.length] + id
+        value = Math.floor(value / alphabet.length)
+      }
+      return id
+    })
+    const worlds = ids.map((hostId) => {
+      const { socket, sent, closed } = fakeSocket()
+      const session = core.homeOpened(socket)
+      const control = session.control(JSON.stringify(authentication(hostId)))
+      return { session, sent, closed, control }
+    })
+    await until(() => gates.entered() === RELAY_AUTH_OPERATIONS_MAX)
+    const deadline = worlds[0]?.session.pendingAuthentication?.deadline
+    if (deadline === undefined) throw new Error("expected an admitted authentication")
+    clock.skipTo(deadline + 1)
+
+    const excess = fakeSocket()
+    const excessSession = core.homeOpened(excess.socket)
+    await excessSession.control(JSON.stringify(authentication(HOME_B)))
+    expect(excess.closed).toEqual([
+      { code: 4430, reason: "too many pending authentications" },
+    ])
+
+    gates.release()
+    await Promise.all(worlds.map((world) => world.control))
+    expect(worlds.every((world) => world.closed.length === 1 && world.closed[0]?.code === 4409)).toBe(true)
+
+    const late = fakeSocket()
+    const lateSession = core.homeOpened(late.socket)
+    await lateSession.control(JSON.stringify(authentication(HOME_B)))
+    await until(() => lateSession.authenticated)
+    expect(late.sent.some((control) => control.t === "hello")).toBe(true)
+    core.stop()
+  })
+
+  test("a late home authority refusal expires where a before-deadline refusal keeps its reason", async () => {
+    const refusalHomeFences = () => {
+      const gate = Promise.withResolvers<void>()
+      let entered = 0
+      const authority: HomeFenceStore = {
+        authenticateOrRegister: async () => {
+          entered += 1
+          await gate.promise
+          return { kind: "refused" }
+        },
+        rotate: async () => ({ kind: "refused" }),
+      }
+      return { authority, entered: () => entered, release: () => gate.resolve() }
+    }
+
+    const lateClock = manualClock()
+    const lateGates = refusalHomeFences()
+    const lateCore = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: lateGates.authority,
+      timers: lateClock.timers, now: lateClock.now,
+      report: () => {},
+    })
+    const late = fakeSocket()
+    const lateSession = lateCore.homeOpened(late.socket)
+    const lateControl = lateSession.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => lateGates.entered() === 1)
+    const lateActive = lateSession.pendingAuthentication
+    if (lateActive === undefined) throw new Error("expected an admitted authentication")
+    lateClock.skipTo(lateActive.deadline + 1)
+    lateGates.release()
+    await lateControl
+    expect(late.closed).toEqual([{ code: 4409, reason: "home authentication timed out" }])
+    expect(late.sent.some((control) => control.t === "refused")).toBe(false)
+    lateCore.stop()
+
+    const earlyClock = manualClock()
+    const earlyGates = refusalHomeFences()
+    const earlyCore = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: earlyGates.authority,
+      timers: earlyClock.timers, now: earlyClock.now,
+      report: () => {},
+    })
+    const early = fakeSocket()
+    const earlySession = earlyCore.homeOpened(early.socket)
+    const earlyControl = earlySession.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => earlyGates.entered() === 1)
+    const earlyActive = earlySession.pendingAuthentication
+    if (earlyActive === undefined) throw new Error("expected an admitted authentication")
+    earlyClock.skipTo(earlyActive.deadline - 1)
+    earlyGates.release()
+    await earlyControl
+    expect(early.sent).toContainEqual({ t: "refused", reason: "another home holds that id" })
+    expect(early.closed).toEqual([{ code: 4403, reason: "another home holds that id" }])
+    earlyCore.stop()
+  })
+
+  test("a late machine authority refusal expires instead of reporting its refusal", async () => {
+    const clock = manualClock()
+    const gate = Promise.withResolvers<void>()
+    let entered = 0
+    const authority: MachineFenceAuthority = {
+      authenticateExisting: async () => {
+        entered += 1
+        await gate.promise
+        return { kind: "refused" }
+      },
+      rotate: async () => ({ kind: "refused" }),
+    }
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      machineFences: authority,
+      timers: clock.timers, now: clock.now,
+      report: () => {},
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    const control = session.control(JSON.stringify(machineAuthentication()))
+    await until(() => entered === 1)
+    const active = session.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+    clock.skipTo(active.deadline + 1)
+    gate.resolve()
+    await control
+    expect(closed).toEqual([{ code: 4409, reason: "machine authentication timed out" }])
+    expect(sent.some((control) => control.t === "refused")).toBe(false)
+    core.stop()
+  })
+
+  test("a late home authority rejection expires at the deadline instead of reporting the authority unavailable", async () => {
+    const clock = manualClock()
+    const gates = rejectingHomeFences()
+    const reports: string[] = []
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: (message) => reports.push(message),
+    })
+
+    const standing = fakeSocket()
+    const standingSession = core.homeOpened(standing.socket)
+    await standingSession.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => standingSession.authenticated)
+
+    gates.hold()
+    const dialing = fakeSocket()
+    const dialingSession = core.homeOpened(dialing.socket)
+    const control = dialingSession.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => gates.entered() === 2)
+    expect(dialingSession.pendingAuthentication?.phase).toBe("authenticating")
+    const active = dialingSession.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+
+    clock.skipTo(active.deadline + 1)
+    gates.release()
+    await control
+
+    expect(dialing.closed).toEqual([{ code: 4409, reason: "home authentication timed out" }])
+    expect(reports).toContain("[tend relay] home authentication timed out")
+    expect(reports).not.toContain("[tend relay] home authentication authority unavailable")
+    expect(dialing.sent.some((control) => control.t === "hello")).toBe(false)
+    expect(dialingSession.authenticated).toBe(false)
+    expect(standing.closed).toEqual([])
+    expect(standingSession.authenticated).toBe(true)
+    core.stop()
+  })
+
+  test("a before-deadline home authority rejection keeps the authority unavailable refusal", async () => {
+    const clock = manualClock()
+    const gates = rejectingHomeFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      homeFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: () => {},
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    gates.hold()
+    const control = session.control(JSON.stringify(authentication(HOME_A)))
+    await until(() => gates.entered() === 1)
+    gates.release()
+    await control
+
+    expect(sent).toEqual([{ t: "refused", reason: "home authentication unavailable" }])
+    expect(closed).toEqual([{ code: 1011, reason: "home authentication unavailable" }])
+    expect(session.authenticated).toBe(false)
+    core.stop()
+  })
+
+  test("a late machine authority rejection expires at the deadline instead of reporting the authority unavailable", async () => {
+    const clock = manualClock()
+    const gates = await rejectingMachineFences()
+    const reports: string[] = []
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      machineFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: (message) => reports.push(message),
+    })
+
+    const standing = fakeSocket()
+    const standingSession = core.homeOpened(standing.socket)
+    await standingSession.control(JSON.stringify(machineAuthentication()))
+    await until(() => standingSession.authenticated)
+
+    gates.hold()
+    const dialing = fakeSocket()
+    const dialingSession = core.homeOpened(dialing.socket)
+    const control = dialingSession.control(JSON.stringify(machineAuthentication()))
+    await until(() => gates.entered() === 2)
+    expect(dialingSession.pendingAuthentication?.phase).toBe("authenticating")
+    const active = dialingSession.pendingAuthentication
+    if (active === undefined) throw new Error("expected an admitted authentication")
+
+    clock.skipTo(active.deadline + 1)
+    gates.release()
+    await control
+
+    expect(dialing.closed).toEqual([{ code: 4409, reason: "machine authentication timed out" }])
+    expect(reports).toContain("[tend relay] machine authentication timed out")
+    expect(reports).not.toContain("[tend relay] machine authentication authority unavailable")
+    expect(dialing.sent.some((control) => control.t === "hello")).toBe(false)
+    expect(dialingSession.authenticated).toBe(false)
+    expect(standing.closed).toEqual([])
+    expect(standingSession.authenticated).toBe(true)
+    core.stop()
+  })
+
+  test("a before-deadline machine authority rejection keeps the authority unavailable refusal", async () => {
+    const clock = manualClock()
+    const gates = await rejectingMachineFences()
+    const core = createRelayCore({
+      publicUrl: "https://relay.test", build: BUILD,
+      machineFences: gates.authority,
+      timers: clock.timers, now: clock.now,
+      report: () => {},
+    })
+    const { socket, sent, closed } = fakeSocket()
+    const session = core.homeOpened(socket)
+    gates.hold()
+    const control = session.control(JSON.stringify(machineAuthentication()))
+    await until(() => gates.entered() === 1)
+    gates.release()
+    await control
+
+    expect(sent).toEqual([{ t: "refused", reason: "machine authentication unavailable" }])
+    expect(closed).toEqual([{ code: 1011, reason: "machine authentication unavailable" }])
+    expect(session.authenticated).toBe(false)
     core.stop()
   })
 })
@@ -1561,7 +2642,7 @@ describe("machine relay durable fence", () => {
     const firstRelay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       machineFences: firstStore,
     })
     running.push(firstRelay)
@@ -1591,7 +2672,7 @@ describe("machine relay durable fence", () => {
     const secondRelay = startRelay({
       hostname: "127.0.0.1",
       port: 0,
-      publicUrl: "https://relay.test",
+      publicUrl: "https://relay.test", build: BUILD,
       machineFences: reopenedStore,
     })
     running.push(secondRelay)
@@ -1618,6 +2699,8 @@ describe("machine relay durable fence", () => {
       t: "hello",
       origin: `https://relay.test/i/${INSTALLATION_A}/m/${MACHINE_A}`,
       base: `/i/${INSTALLATION_A}/m/${MACHINE_A}`,
+      version: BUILD,
+      doors: ["hosts", "pipe"],
     })
     await expectSealedPipe(
       secondRelay,
@@ -1654,7 +2737,9 @@ runRelaySuite("bun", async () => {
     allowedHomes: [HOME_A, HOME_B],
     homeFences: createMemoryHomeFenceStore(),
     machineFences,
+    machineEnrollment: machineFences,
     authGraceMs: 100,
+    build: "0.0.1-test+bun-suite",
   })
   running.push(relay)
   return {
@@ -1663,4 +2748,10 @@ runRelaySuite("bun", async () => {
     publicUrl: "https://relay.test",
     homes: async () => relay.connectedHomes(),
   }
-}, { departedHomeFence: true, machineRoutes: true })
+}, {
+  departedHomeFence: true,
+  machineRoutes: true,
+  build: "0.0.1-test+bun-suite",
+  doors: ["hosts", "pipe", "machine"],
+  authGraceMs: 100,
+})
