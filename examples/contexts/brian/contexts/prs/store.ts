@@ -2,13 +2,16 @@
 
 import { quietly } from "./lib/errors"
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
-import { rereviewBrief, reviewForAuthor } from "./briefs"
-import { lanes, giveUpComment, routeOf, settle, stackOrder, startReviewer, type Io } from "./lanes"
+import { fixBrief, rereviewBrief, reviewForAuthor } from "./briefs"
+import { lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { EMPTY_MEMORY, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
+import { EMPTY_MEMORY, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
+
+/** A review's word settled: held as a draft, or landed and kept for the desk. */
+const isReviewWord = (outcome: Outcome): boolean => outcome.kind === "drafted" || (outcome.kind === "handled" && Boolean(outcome.kept))
 
 // GitHub prices a GraphQL hour per user, and this reader shares it with every worker and with Brian's own laptop: the store spends at most its share, spread evenly over what is left of the hour.
 export const BUDGET_SHARE = 0.5
@@ -99,6 +102,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       if (lane === "review" && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, outcome)))
     },
     handoff: wokenWhicheverLane,
+    // A self-review never waits for a click: held, it reaches the author or a fixer started with it; landed, it reaches the author where there is one. A refused delivery is said on the row.
+    afterSettle: async (n, lane, outcome) => {
+      if (!routeOfLane(lane).returnsToAuthor || !isReviewWord(outcome)) return
+      try { await deliverReview(n, outcome.kind === "drafted") }
+      catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not send the self-review to a worker: ${error instanceof Error ? error.message : String(error)}` }) }
+    },
     pace: {
       floorMs: (now) => budgetFloorMs(budget, now),
       restingUntil: (now) => (budgetFloorMs(budget, now) === Infinity ? budget!.resetAt : null),
@@ -121,6 +130,19 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null =>
     [...core.read().memories].flatMap(([pr, memory]) => sessionsOf(memory).filter(([, session]) => session.id === sessionId).map(([lane]) => ({ pr, lane })))[0] ?? null
 
+  // The review on the desk — held or landed — goes to the PR's authoring worker; with none, and `startsFixer`, a fixer starts briefed with it and is the author from then on. Nothing reaches GitHub.
+  const deliverReview = async (n: number, startsFixer: boolean): Promise<void> => {
+    const pr = core.subjectOf(n)
+    const memory = core.memoryOf(n)
+    const review = reviewOnDeskOf(memory)
+    if (pr === undefined || review === null) throw new Error(`#${n} has no review to send`)
+    const author = memory.sessions.fix
+    if (author !== undefined) return io.workers.send(author, reviewForAuthor(pr, review))
+    if (!startsFixer) return
+    await core.write(n, remember(memory, await startWorker(pr, "fix", io, fixBrief(pr, io.settings.me, review)), "fix"))
+    core.quicken()
+  }
+
   const actions = {
     fix:       (n: number, words: string | null = null) => core.actions.press(n, "fix", words),
     // Review on a draft of mine is its self-review: the press runs it again, past a give-up at this head, handed over or not.
@@ -137,16 +159,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     },
     unmute:    core.actions.unmute,
     discard:   core.actions.discard,
-    // The review on the desk — held or landed — goes to the PR's authoring worker; nothing reaches GitHub.
-    sendReview: async (n: number) => {
-      const pr = core.subjectOf(n)
-      const memory = core.memoryOf(n)
-      const review = reviewOnDeskOf(memory)
-      if (pr === undefined || review === null) throw new Error(`#${n} has no review to send`)
-      const author = memory.sessions.fix
-      if (author === undefined) throw new Error(`#${n} has no worker to send the review to`)
-      await io.workers.send(author, reviewForAuthor(pr, review))
-    },
+    sendReview: (n: number) => deliverReview(n, true),
     stop:      core.actions.stop,
     // Push tells the fixer that held its work to push; it files `pushed` and the row lands.
     push:      (n: number) => core.actions.tell(n, "fix", "Push it."),

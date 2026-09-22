@@ -753,6 +753,13 @@ describe("the desk carries the worker's question and the drafted review", () => 
 		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "post", input: { pr: 3462 } }, { action: "discard", input: { pr: 3462 } }]));
 	});
 
+	test("a card press the context refuses says why on the card, not only in a tooltip", async () => {
+		const view = deskOf(drawOf({ now: NOW, prs: [{ number: 3470, author: ME, isDraft: true, remembered: { draft: { event: "REQUEST_CHANGES", findings: 1 } } }] }), "3470", async (action) => { if (action === "send-review") throw new Error("#3470 has no review to send"); return {}; });
+		const card = view.container.querySelector("[data-draft]") as HTMLElement;
+		fireEvent.click(within(card).getByRole("button", { name: "Send to worker" }));
+		await waitFor(() => expect(within(card).getByRole("alert").textContent).toContain("has no review to send"));
+	});
+
 	test("a self-review on a PR of mine offers Send to worker instead of Post — it stays inside Tend", async () => {
 		const calls: Array<{ action: string; input: unknown }> = [];
 		const view = deskOf(drawOf({ now: NOW, prs: [{ number: 3470, author: ME, isDraft: true, remembered: { draft: { event: "REQUEST_CHANGES", findings: 1 } } }] }), "3470", async (action, input) => { calls.push({ action, input }); return {}; });

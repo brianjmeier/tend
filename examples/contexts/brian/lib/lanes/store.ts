@@ -59,6 +59,8 @@ export type StoreSpec<F, S extends Remembered<D, L>, D, L extends string, W exte
   handoff?: Handoff<S, L>
   /** The failure budget at this stamp is spent — or the error is one waking the worker cannot fix: the lane gives the subject back, and the context says so where the subject's people look (the PRs context closes its review claim on the pull request). */
   onGiveUp?: (subject: S, lane: L, outcome: Outcome<D, L>, io: Io) => Promise<void>
+  /** A report's outcome is written: what the context does next with it — the PRs context hands a self-review to the PR's author. */
+  afterSettle?: (key: K, lane: L, outcome: Outcome<D, L>) => Promise<void>
 }
 
 export type StoreState<S, D, L extends string, W extends string, K extends Key> = {
@@ -225,6 +227,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     if (standing === undefined) return
     const outcome = await spec.settle(standing, report, { lane, session }, io)
     await remembered(key, asReported(outcome), lane, (memory) => heard(memory, io.now()))
+    await spec.afterSettle?.(key, lane, outcome)
   }
   const settleReports = async () => {
     for (const subject of state.subjects) {

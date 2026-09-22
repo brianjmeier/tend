@@ -1,9 +1,8 @@
 // lanes.ts — a lane is a name, a switch, a list of rules and one way to start a worker; a worker's report settles as its own word on landing. Imports facts, memory, rules, briefs, lib/lanes.
 
-import { lines, fixBrief, rereviewBrief, reviewBrief, reviewForAuthor, SELF_REVIEW_LANDING, selfReviewBrief } from "./briefs"
+import { lines, fixBrief, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, selfReviewBrief } from "./briefs"
 import { claimMarker, closeMarker, short } from "./facts"
 import type { Head } from "./facts"
-import { quietly } from "./lib/errors"
 import type { Settings } from "./lib/prs-settings"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import { failedWhyOf } from "./lib/lanes/memory"
@@ -56,35 +55,31 @@ export const postReview = async (pr: PullRequest, review: Review, io: Io): Promi
   await io.github.post(pr.gh.number, closing(review), review.head, review.verdict)
 }
 
-/** Where a review of ours is heard. Someone else's PR hears it on GitHub: a claim announces it, a land posts it, a give-up closes the claim. A draft of mine hears it inside Tend alone: a land marks the draft ready and stays on the desk, a hold mails the findings to its author — nothing else reaches GitHub. */
+/** Where a review of ours is heard. Someone else's PR hears it on GitHub: a claim announces it, a land posts it, a hold waits for Post, a give-up closes the claim. A draft of mine hears it inside Tend alone: a land marks the draft ready and stays on the desk, and every word — held or landed — goes back to its author on its own (`returnsToAuthor`, the store's afterSettle): nothing waits for a person's click, nothing else reaches GitHub. */
 export type ReviewRoute = {
   lane: "review" | "self-review"
   isPublic: boolean
+  returnsToAuthor: boolean
   launch: (settings: Settings) => { model?: string; thinkingLevel?: string }
   /** Lands the review and answers what the desk keeps of it. */
   land: (pr: PullRequest, review: Review, io: Io) => Promise<Review | null>
-  hold: (pr: PullRequest, review: Review, io: Io) => Promise<void>
 }
 const onGitHub: ReviewRoute = {
   lane: "review",
   isPublic: true,
+  returnsToAuthor: false,
   launch: () => ({}),
   land: async (pr, review, io) => { await postReview(pr, review, io); return null },
-  hold: async () => {},
 }
 // Only a land at the current head undrafts: a moved head is reviewed again there.
 const inTend: ReviewRoute = {
   lane: "self-review",
   isPublic: false,
+  returnsToAuthor: true,
   launch: (settings) => ({ model: settings.selfReview?.model, thinkingLevel: settings.selfReview?.thinkingLevel }),
   land: async (pr, review, io) => {
     if (pr.gh.isDraft && review.head === pr.gh.head && io.github.setDraft !== undefined) await io.github.setDraft(pr.gh.number, false)
     return review
-  },
-  // The author is gone: the draft on the desk carries the findings to a person instead.
-  hold: async (pr, review, io) => {
-    const author = pr.memory.sessions.fix
-    if (author !== undefined) await quietly(io.workers.send(author, reviewForAuthor(pr, review)))
   },
 }
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
@@ -164,12 +159,9 @@ export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, nudgeLane, cl
 
 const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict })
 
-// The review's own landing judgment decides, on either route: a hold waits on the desk as a draft, a land goes where its route hears it.
+// The review's own landing judgment decides, on either route: a hold stands as a draft, a land goes where its route hears it.
 const settleReview = async (route: ReviewRoute, pr: PullRequest, report: Review, session: Session, io: Io): Promise<Outcome> => {
-  if (!report.land) {
-    await route.hold(pr, report, io)
-    return { kind: "drafted", session, stamp: report.head, draft: report, landing: landingOf(report) }
-  }
+  if (!report.land) return { kind: "drafted", session, stamp: report.head, draft: report, landing: landingOf(report) }
   const kept = await route.land(pr, report, io)
   return { kind: "handled", session, stamp: report.head, by: route.lane, landing: landingOf(report), kept }
 }

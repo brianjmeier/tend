@@ -34,7 +34,8 @@ const REVIEW_REPORT = [
 // The managed clone is `--single-branch`: `origin/<base>` is no ref there, and a hand-made one goes stale. The rebase is told the base's real tip and the one fetch that reaches it.
 const rebaseOnto = (pr: PullRequest) => `\`git fetch origin ${pr.gh.baseRef}\` and rebase onto FETCH_HEAD — this clone is --single-branch, so \`origin/${pr.gh.baseRef}\` is not a real ref here`
 
-export const fixBrief = (pr: PullRequest, me: string) => {
+/** A fix of the PR at its head: what GitHub says it owes, and — sent from the desk — the review its fixer should answer. */
+export const fixBrief = (pr: PullRequest, me: string, review: Review | null = null) => {
   const threadsOwed = threadsAwaitingAuthor(pr.gh, me).length
   return lines([
     `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
@@ -45,6 +46,7 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,
     threadsOwed > 0 && `- ${threadsOwed} review threads await your reply.`,
     `- Reply in every review thread you address; do not resolve human threads (resolve bot threads you fully addressed).`,
+    review !== null && reviewForAuthor(pr, review),
     LANDING_JUDGMENT,
     FIX_LANDING,
     ...FIX_REPORT,

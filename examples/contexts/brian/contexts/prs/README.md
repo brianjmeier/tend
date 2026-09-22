@@ -86,10 +86,13 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   before the start, a `land` posted as filed, a hold waiting as a draft for
   Post, a give-up closing the claim); a draft of mine hears it inside Tend
   alone (`inTend` — no claim, nothing posted: a `land` at the current head
-  marks the draft ready and stays on the desk as `kept`, a hold mails the
-  findings to the authoring worker and waits on the desk with no Post).
-  **Send to worker** (`send-review`, open to agents too) mails the review on
-  the desk to the authoring worker. Every landing and hold goes to the
+  marks the draft ready and stays on the desk as `kept`; a hold stands on
+  the desk with no Post). A self-review never waits for a click: once it
+  settles (`afterSettle`), a hold goes to the authoring worker — or, with
+  none, starts a fixer briefed with it (`fixBrief(pr, me, review)`), the
+  PR's author from then on — and a land goes to the authoring worker where
+  there is one. **Send to worker** (`send-review`, open to agents too) does
+  the same by hand, starting a fixer when no worker wrote the PR. Every landing and hold goes to the
   ledger (`lib/ledger.ts`, `ledger/prs.jsonl` under the state root) for the
   retrospective to read a week later.
   - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix (a conflict, red

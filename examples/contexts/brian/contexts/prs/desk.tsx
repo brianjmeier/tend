@@ -155,6 +155,10 @@ function DraftCard({ row, controls }: { readonly row: Row; readonly controls: Co
 				<VerbPress verb={post} pr={row.number} controls={controls} kind="primary" />
 				<VerbPress verb={discard} pr={row.number} controls={controls} />
 			</div>
+			{[post, discard].map((verb) => {
+				const failure = failureOf(controls, row.number)(verb);
+				return failure ? <div role="alert" key={verb.id} className="text-note text-red">{failure}</div> : null;
+			})}
 		</section>
 	);
 }

@@ -925,6 +925,8 @@ describe("a draft handed over for babysitting", () => {
 		expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
 		expect((await tend.remembered(9)).landing).toEqual({ land: true, why: "the findings are addressed", verdict: "APPROVE" });
 		expect(await tend.remembered(9)).toMatchObject({ draft: null, kept: { head: PUSHED, event: "APPROVE" } });
+		expect(spoken(tend).at(-1)).toMatchObject({ session: "author-9", words: expect.stringContaining(`Self-review of PR #9 at head ${PUSHED.slice(0, 7)} landed`) });
+		tend.worker("author-9", "resting");
 		await tend.tick();
 		expect(row(tend, 9)).toMatchObject({ plate: "yours" });
 		expect(commented(tend).map((event) => event.body)).toEqual(["@coderabbitai please review"]);
@@ -975,17 +977,41 @@ describe("a draft handed over for babysitting", () => {
 		expect(commented(tend)).toEqual([]);
 	});
 
-	test("a landed self-review stays on the desk, and Send to worker mails it to the author — nothing on GitHub", async () => {
+	test("a landed self-review goes back to its author on its own and stays on the desk; Send to worker mails it again — nothing on GitHub", async () => {
 		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "clean and small" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect((await tend.remembered(9)).kept).toEqual({ head: headOf(9), event: "APPROVE" });
+		const landed = `Self-review of PR #9 at head ${headOf(9).slice(0, 7)} landed`;
+		const mailed = () => spoken(tend).map((event) => [event.session, event.words.startsWith(landed)]);
+		expect(mailed()).toEqual([["author-9", true]]);
 		await tend.press.sendReview(9);
-		expect(spoken(tend)).toMatchObject([{ session: "author-9", words: expect.stringContaining(`Self-review of PR #9 at head ${headOf(9).slice(0, 7)} landed`) }]);
+		expect(mailed()).toEqual([["author-9", true], ["author-9", true]]);
 		await tend.press.discard(9);
 		expect((await tend.remembered(9)).kept).toBeNull();
+		expect(posted(tend)).toEqual([]);
+		expect(commented(tend)).toEqual([]);
+	});
+
+	test("a held self-review of a draft no worker wrote starts a fix worker briefed with it, with no click; Send to worker then reaches that worker", async () => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true })] });
+		await tend.tick();
+		await tend.press.review(9);
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, why: "two findings need the author" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(started(tend)).toHaveLength(2);
+		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "fixing" });
+		expect(started(tend)[1]!.goal).toContain("Fix PR #9 (brian/the-9 → main)");
+		expect(started(tend)[1]!.goal).toContain(`Self-review of PR #9 at head ${headOf(9).slice(0, 7)} held the draft back:`);
+		expect(started(tend)[1]!.session).not.toBe("sess-1");
+		tend.worker(started(tend)[1]!.session, "resting");
+		await tend.press.sendReview(9);
+		expect(started(tend)).toHaveLength(2);
+		expect(spoken(tend).at(-1)).toMatchObject({ session: started(tend)[1]!.session, words: expect.stringContaining("Self-review of PR #9") });
 		expect(posted(tend)).toEqual([]);
 		expect(commented(tend)).toEqual([]);
 	});
