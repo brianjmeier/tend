@@ -301,7 +301,7 @@ export function Sidebar({
      A peek is a look and not a workbench: it goes back the moment the hand
      leaves the column, which is exactly what carrying a station out of it
      would do, so it draws no handles. */
-  const sortable = onSortStations !== undefined && !phone && !peeks
+  const sortable = onSortStations !== undefined && !phone && !rail
   const carry = useCarry({
     zones: [{ zone: STATION_ZONE, label: "Stations", keys: sections.map((section) => section.contextId) }],
     enabled: sortable,
@@ -416,7 +416,8 @@ export function Sidebar({
       data-peek={peeks ? "" : undefined}
       className={cx(
         "flex flex-none flex-col overflow-hidden border-r border-line bg-paper-deep px-2 pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none",
-        (slideOver || peeks) && "fixed bottom-0 left-0 top-[env(safe-area-inset-top)] z-[var(--z-menu)] shadow-pop",
+        slideOver && "fixed bottom-0 left-0 top-[env(safe-area-inset-top)] z-[var(--z-menu)] shadow-pop",
+        rail && "h-full",
       )}
       style={{ width: standing }}
     >
@@ -467,7 +468,20 @@ export function Sidebar({
         >
           <RailBody sections={sections} activeTab={activeTab} inset={inset} handlers={h} />
         </aside>
-        {peeking ? column : null}
+        <div
+          data-peek-shell=""
+          aria-hidden={!peeking}
+          inert={!peeking}
+          className="fixed bottom-0 left-0 top-[env(safe-area-inset-top)] z-[var(--z-menu)] overflow-hidden shadow-pop transition-[width,visibility] duration-[160ms] ease-out motion-reduce:transition-none"
+          style={{
+            width: peeking ? standing : railWidth,
+            visibility: peeking ? "visible" : "hidden",
+            transitionDelay: peeking ? "0s, 0s" : "0s, 160ms",
+            pointerEvents: peeking ? "auto" : "none",
+          }}
+        >
+          {column}
+        </div>
       </>
     )
   }

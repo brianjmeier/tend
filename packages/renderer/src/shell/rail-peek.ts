@@ -1,11 +1,14 @@
 /**
- * What a pointer resting on the folded rail asks for (⌘B): the rail's own
- * column asks for the peek, anywhere past the standing column's right edge
+ * A narrow strip at the window's left edge asks for the peek; anywhere
+ * past the standing column's right edge
  * gives it back, and the band between the two is the column itself. Pure
  * geometry — the shell listens, this decides.
  */
 
-/** How long the pointer rests on the rail before the column comes out —
+/** The trigger stays clear of the collapsed rail's buttons. */
+export const PEEK_EDGE_PX = 6
+
+/** How long the pointer rests at the edge before the column comes out —
  *  long enough that crossing the rail on the way somewhere else is not a
  *  peek. */
 export const PEEK_DWELL_MS = 200
@@ -16,7 +19,7 @@ export const PEEK_GRACE_MS = 120
 export type PeekMove = "open" | "close" | "hold"
 
 /**
- * What a pointer at `x` means for the peek: the rail's own column asks
+ * What a pointer at `x` means for the peek: the leftmost six pixels ask
  * for it, anywhere past the standing column's right edge gives it back,
  * and the band between the two is the column itself — where the hand is
  * already reading, and nothing changes.
@@ -24,17 +27,15 @@ export type PeekMove = "open" | "close" | "hold"
 export const peekMoveAt = (
   x: number,
   {
-    railWidth,
     columnWidth,
     peeking,
   }: {
-    readonly railWidth: number
     readonly columnWidth: number
     readonly peeking: boolean
   },
 ): PeekMove => {
-  if (peeking) return x < columnWidth ? "hold" : "close"
-  if (x < railWidth) return "open"
+  if (peeking) return x >= 0 && x < columnWidth ? "hold" : "close"
+  if (x >= 0 && x < PEEK_EDGE_PX) return "open"
   return "hold"
 }
 

@@ -76,7 +76,7 @@ const peekedRail = async (): Promise<RenderResult> => {
 
   fireEvent.keyDown(window, { key: "b", metaKey: true })
   expect(readBoardPreferences().railFolded).toBe(true)
-  fireEvent.pointerMove(window, { pointerType: "mouse", clientX: 40 })
+  fireEvent.pointerMove(window, { pointerType: "mouse", clientX: 2 })
   /* The dwell is 200 ms of real time; wait it out. */
   await waitFor(() => expect(view.container.querySelector("[data-peek]")).not.toBeNull())
 
@@ -84,6 +84,17 @@ const peekedRail = async (): Promise<RenderResult> => {
 }
 
 describe("the rail's peek and the pointer that leaves", () => {
+  test("hovering over a rail button leaves it usable without opening the peek", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    fireEvent.keyDown(window, { key: "b", metaKey: true })
+    fireEvent.pointerMove(window, { pointerType: "mouse", clientX: 42 })
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    expect(view.container.querySelector("[data-peek]")).toBeNull()
+    const rail = view.container.querySelector("[data-rail]")!
+    expect(rail.querySelector("button")).not.toBeNull()
+  })
+
   test("a pointer out the window puts an open peek back at once", async () => {
     const view = await peekedRail()
 

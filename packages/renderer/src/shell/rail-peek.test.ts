@@ -6,31 +6,32 @@ const railWidth = 84
 const columnWidth = 244
 
 describe("what a pointer on the folded rail asks for", () => {
-  test("inside the rail, with nothing out, it opens", () => {
-    expect(peekMoveAt(42, { railWidth, columnWidth, peeking: false })).toBe("open")
-    expect(peekMoveAt(0, { railWidth, columnWidth, peeking: false })).toBe("open")
-    expect(peekMoveAt(railWidth - 1, { railWidth, columnWidth, peeking: false })).toBe("open")
+  test("only the narrow window edge opens the peek", () => {
+    expect(peekMoveAt(42, { columnWidth, peeking: false })).toBe("hold")
+    expect(peekMoveAt(0, { columnWidth, peeking: false })).toBe("open")
+    expect(peekMoveAt(5, { columnWidth, peeking: false })).toBe("open")
+    expect(peekMoveAt(6, { columnWidth, peeking: false })).toBe("hold")
   })
 
   test("past the rail's edge with nothing out it holds", () => {
-    expect(peekMoveAt(railWidth, { railWidth, columnWidth, peeking: false })).toBe("hold")
-    expect(peekMoveAt(500, { railWidth, columnWidth, peeking: false })).toBe("hold")
+    expect(peekMoveAt(railWidth, { columnWidth, peeking: false })).toBe("hold")
+    expect(peekMoveAt(500, { columnWidth, peeking: false })).toBe("hold")
   })
 
   test("while out, the rail's own band and the column under the hand hold it", () => {
-    expect(peekMoveAt(42, { railWidth, columnWidth, peeking: true })).toBe("hold")
-    expect(peekMoveAt(railWidth, { railWidth, columnWidth, peeking: true })).toBe("hold")
-    expect(peekMoveAt(columnWidth - 1, { railWidth, columnWidth, peeking: true })).toBe("hold")
+    expect(peekMoveAt(42, { columnWidth, peeking: true })).toBe("hold")
+    expect(peekMoveAt(railWidth, { columnWidth, peeking: true })).toBe("hold")
+    expect(peekMoveAt(columnWidth - 1, { columnWidth, peeking: true })).toBe("hold")
   })
 
   test("past the column's right edge, out gives it back", () => {
-    expect(peekMoveAt(columnWidth, { railWidth, columnWidth, peeking: true })).toBe("close")
-    expect(peekMoveAt(900, { railWidth, columnWidth, peeking: true })).toBe("close")
+    expect(peekMoveAt(columnWidth, { columnWidth, peeking: true })).toBe("close")
+    expect(peekMoveAt(900, { columnWidth, peeking: true })).toBe("close")
   })
 
-  test("a pointer that left the window to the left is still in the rail", () => {
-    expect(peekMoveAt(-20, { railWidth, columnWidth, peeking: false })).toBe("open")
-    expect(peekMoveAt(-20, { railWidth, columnWidth, peeking: true })).toBe("hold")
+  test("a pointer outside the window cannot open or hold a peek", () => {
+    expect(peekMoveAt(-20, { columnWidth, peeking: false })).toBe("hold")
+    expect(peekMoveAt(-20, { columnWidth, peeking: true })).toBe("close")
   })
 })
 

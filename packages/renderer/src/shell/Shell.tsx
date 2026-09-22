@@ -1212,7 +1212,7 @@ export function Shell({
     }
     const onMove = (event: globalThis.PointerEvent) => {
       if (event.pointerType === "touch" || event.pointerType === "pen") return
-      const move = peekMoveAt(event.clientX, { railWidth, columnWidth, peeking })
+      const move = peekMoveAt(event.clientX, { columnWidth, peeking })
       const rest = peekRestFor(move, peekTimers.current)
       if (rest === "keep") return
       if (rest === "clear") {
