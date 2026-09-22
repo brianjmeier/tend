@@ -740,3 +740,30 @@ describe("the contexts a session owns (session-owned contexts)", () => {
     expect(held[0]!.rows.map((row) => row.name)).toEqual(["Other", "Extract"])
   })
 })
+
+/* 3a: the order the person dragged their stations into, applied to the
+   finished column — landings, owned rows and budgets still read the board's
+   order; only how the sections stand changes. */
+describe("the order the stations stand in", () => {
+  const board = [context("a", "A", []), context("b", "B", []), context("c", "C", [])]
+  const standing = (order?: readonly string[]) =>
+    sidebarSections({
+      contexts: board,
+      machinePins: new Map(),
+      folded: new Set(),
+      expanded: new Set(),
+      ...(order === undefined ? {} : { order }),
+    }).map((section) => section.contextId)
+
+  test("an order naming every station stands in it", () => {
+    expect(standing(["c", "a", "b"])).toEqual(["c", "a", "b"])
+  })
+
+  test("an order naming some: the named first in that order, the rest after in board order", () => {
+    expect(standing(["c"])).toEqual(["c", "a", "b"])
+  })
+
+  test("an order naming a station no longer on the board is ignored, without a crash", () => {
+    expect(standing(["b", "gone", "c"])).toEqual(["b", "c", "a"])
+  })
+})

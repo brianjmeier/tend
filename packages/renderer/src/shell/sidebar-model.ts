@@ -37,6 +37,7 @@ import type { ContextPresentation } from "../../../protocol/src/presentation"
 import { ownerSessionIdOf } from "../contexts/owned-context"
 import type { ViewFailureReport } from "../contexts/view-failures"
 import { ageOf, childrenIndexOf } from "../sessions/subagents"
+import { applyCardOrder } from "./card-order"
 import { deskTab, pageTab, sessionDeskTab } from "./tab-id"
 
 export const SIDEBAR_ROW_BUDGET = 6
@@ -202,6 +203,7 @@ export const sidebarSections = ({
   expanded,
   detachedSessionIds = new Set(),
   budget = SIDEBAR_ROW_BUDGET,
+  order,
   now,
   viewFailures,
 }: {
@@ -213,6 +215,10 @@ export const sidebarSections = ({
   readonly expanded: ReadonlySet<string>
   readonly detachedSessionIds?: ReadonlySet<string>
   readonly budget?: number
+  /** The order this person dragged their stations into, by context id.
+   *  The ones it names stand first, in the order it names them; a station
+   *  it has never seen follows after them where the board listed it. */
+  readonly order?: readonly string[]
   /** The clock, for the rows' ages. */
   readonly now?: number
   /** The renderer's failed views, by context: a cue only while the context
@@ -232,7 +238,11 @@ export const sidebarSections = ({
     [...landings.values()]
       .filter((landing) => landing.tab === tab)
       .map((landing) => landing.home.nestedRowOf(landing.session, drawnElsewhere, arrivalsOf))
-  return homes.map((home) => sectionOf(home, { folded, expanded, budget, machinePins, viewFailures, arrivalsOf, drawnElsewhere, ownedOf }))
+  const sections = homes.map((home) => sectionOf(home, { folded, expanded, budget, machinePins, viewFailures, arrivalsOf, drawnElsewhere, ownedOf }))
+  /* The person's order is the last word: the column is built whole —
+     landings, owned rows and budgets read exactly what they read before —
+     and only the standing order of the finished sections changes. */
+  return applyCardOrder(sections, (section) => section.contextId, order)
 }
 
 /* ——— the contexts a session owns ——— */

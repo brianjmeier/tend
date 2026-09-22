@@ -199,6 +199,17 @@ describe("what is not a move", () => {
     expect(said()).toBe("Carrying — 1 of 1 in Empty")
   })
 
+  test("a row that keeps its handle somewhere of its own says where: the grip wears the class it is given", () => {
+    const { container } = render(
+      <Grip label="Carry Workers" held={false} onPointerDown={() => {}} onKeyDown={() => {}} className="absolute inset-0 !h-full !w-full" />,
+    )
+    const grip = container.querySelector("[data-carry-grip]") as HTMLElement
+    expect(grip.className).toContain("absolute inset-0 !h-full !w-full")
+    /* Its own sizing still stands ahead of what it is handed, so a caller
+       that hands it nothing keeps the 12px gutter. */
+    expect(grip.className).toContain("w-3")
+  })
+
   test("the press that starts a carry never reaches the row under it", () => {
     const opened: string[] = []
     const { container } = render(

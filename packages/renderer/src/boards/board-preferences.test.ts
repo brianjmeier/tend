@@ -16,6 +16,7 @@ import {
   setBoardZoom,
   setChatColumn,
   setSheetShare,
+  setStationOrder,
   setRailFolded,
   setWorkersFolded,
   setContextCardOrder,
@@ -150,6 +151,50 @@ describe("what the board remembers about how it was left", () => {
     expect(readBoardPreferences().cardOrders.has("workers")).toBe(false)
   })
 
+  test("the order the hand dragged the stations into stands in the one document and is read back", () => {
+    setStationOrder(["workers", "reviewers", "planner"])
+    expect(stored().stationOrder).toEqual(["workers", "reviewers", "planner"])
+    expect(readBoardPreferences().stationOrder).toEqual([
+      "workers",
+      "reviewers",
+      "planner",
+    ])
+
+    writeDocument({
+      collapsed: [],
+      orders: {},
+      stationOrder: ["planner", "workers"],
+    })
+    expect(readBoardPreferences().stationOrder).toEqual(["planner", "workers"])
+  })
+
+  test("an empty station order forgets the key", () => {
+    setStationOrder(["workers", "reviewers"])
+    setStationOrder([])
+    expect("stationOrder" in stored()).toBe(false)
+    expect(readBoardPreferences().stationOrder).toBeUndefined()
+  })
+
+  test("writing the same station order twice does not touch the document", () => {
+    setStationOrder(["workers", "reviewers"])
+    const standing = readBoardPreferences()
+    const before = store().getItem("tend.board")
+
+    setStationOrder(["workers", "reviewers"])
+
+    expect(store().getItem("tend.board")).toBe(before)
+    expect(readBoardPreferences()).toBe(standing)
+  })
+
+  test("a station order that is not an array of strings is no order at all", () => {
+    writeDocument({ collapsed: [], orders: {}, stationOrder: "workers" })
+    expect(readBoardPreferences().stationOrder).toBeUndefined()
+    writeDocument({ collapsed: [], orders: {}, stationOrder: { first: "workers" } })
+    expect(readBoardPreferences().stationOrder).toBeUndefined()
+    writeDocument({ collapsed: [], orders: {}, stationOrder: [3, true, null] })
+    expect(readBoardPreferences().stationOrder).toBeUndefined()
+  })
+
   test("one write does not disturb what the others wrote", () => {
     setContextCollapsed("workers", true)
     setContextCardOrder("reviewers", ["two", "one"])
@@ -259,6 +304,22 @@ describe("forgetting the contexts that left the board", () => {
       collapsed: ["workers"],
       orders: { workers: ["sess-b", "sess-a"] },
     })
+  })
+
+  test("drops the stations that left the board and keeps the rest in their order", () => {
+    setStationOrder(["workers", "retired", "reviewers"])
+
+    pruneBoardPreferences(["workers", "reviewers"])
+
+    expect(readBoardPreferences().stationOrder).toEqual([
+      "workers",
+      "reviewers",
+    ])
+    expect(stored().stationOrder).toEqual(["workers", "reviewers"])
+
+    pruneBoardPreferences(["planner"])
+    expect("stationOrder" in stored()).toBe(false)
+    expect(readBoardPreferences().stationOrder).toBeUndefined()
   })
 
   test("keeps the appearance, which belongs to no context", () => {

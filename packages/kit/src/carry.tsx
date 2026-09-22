@@ -350,6 +350,9 @@ export function Grip({ label, held, onPointerDown, onKeyDown, className }: GripP
         /* Touch has no hover: the handle stands on every row (h7). */
         "touch:opacity-100",
         FOCUS_RING,
+        /* Last, so a row that keeps its handle somewhere of its own — the
+           sidebar section's icon slot — can say where and how big. */
+        className,
       )}
       onPointerDown={onPointerDown}
       /* The press that starts a carry never reaches the row under it: a

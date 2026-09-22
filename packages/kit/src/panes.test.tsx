@@ -234,6 +234,54 @@ describe("the header state slot", () => {
     expect(cue.textContent).toBe("view failed")
     expect(cue.nextElementSibling?.getAttribute("data-count")).toBe("")
   })
+
+  test("a section with no grip draws no handle, and its icon, name, count and + stand as before", () => {
+    const view = render(<SidebarSection label="Workers" icon="users" count={3} />)
+
+    expect(document.querySelector("[data-carry-grip]")).toBeNull()
+    const slot = document.querySelector('[class*="size-[14px]"]') as HTMLElement
+    expect(slot.querySelector("svg")).not.toBeNull()
+    expect(slot.className).toContain("text-muted")
+    expect(view.getByRole("button", { name: "Workers" }).textContent).toBe("Workers")
+    expect(document.querySelector("[data-count]")?.textContent).toBe("3")
+    expect(view.getByRole("button", { name: "Add to Workers" })).not.toBeNull()
+  })
+
+  test("a section given a grip draws its handle in the icon's slot, named and listening", () => {
+    const pressed: string[] = []
+    render(
+      <SidebarSection
+        label="Workers"
+        icon="users"
+        count={3}
+        grip={{ label: "Carry Workers", held: false, onPointerDown: () => pressed.push("down"), onKeyDown: () => {} }}
+      />,
+    )
+
+    const grip = document.querySelector("[data-carry-grip]") as HTMLButtonElement
+    expect(grip).not.toBeNull()
+    expect(grip.getAttribute("aria-label")).toBe("Carry Workers")
+    fireEvent.pointerDown(grip)
+    expect(pressed).toEqual(["down"])
+  })
+
+  test("pressing the grip does not open the section under it", () => {
+    const opened: string[] = []
+    render(
+      <SidebarSection
+        label="Workers"
+        icon="users"
+        count={3}
+        onOpen={() => opened.push("open")}
+        grip={{ label: "Carry Workers", held: false, onPointerDown: () => {}, onKeyDown: () => {} }}
+      />,
+    )
+
+    const grip = document.querySelector("[data-carry-grip]") as HTMLButtonElement
+    fireEvent.pointerDown(grip)
+    fireEvent.click(grip)
+    expect(opened).toEqual([])
+  })
 })
 
 describe("the session header's ref chips", () => {

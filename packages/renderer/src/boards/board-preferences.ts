@@ -72,6 +72,11 @@ export type BoardPreferences = {
    *  drawn 244. A drawing preference like a column's width, so it lives
    *  here and never rides the wire. */
   readonly sidebarWidth?: number
+  /** The order this person dragged their stations into — the context
+   *  ids, the ones it names first. Absent is the daemon's listing
+   *  order. A drawing preference like a column's width, so it lives
+   *  here and never rides the wire. */
+  readonly stationOrder?: readonly string[]
   /** The sheet's share of its pane along the divider's axis (h4) — where
    *  the hand left the divider, 0–1. Absent is the drawn split. */
   readonly sheetShare?: number
@@ -382,6 +387,7 @@ const load = (): BoardPreferences => {
     workers,
     chatColumn,
     sidebarWidth,
+    stationOrder,
     sheetShare,
     focus,
     detached,
@@ -397,6 +403,7 @@ const load = (): BoardPreferences => {
       readonly workers?: unknown
       readonly chatColumn?: unknown
       readonly sidebarWidth?: unknown
+      readonly stationOrder?: unknown
       readonly sheetShare?: unknown
       readonly focus?: unknown
       readonly detached?: unknown
@@ -417,9 +424,11 @@ const load = (): BoardPreferences => {
     }
   }
   const workspaceSlice = workspaceIn(workspace)
+  const stationOrderIds = stringsIn(stationOrder)
   return {
     collapsedContextIds: new Set(stringsIn(collapsed)),
     cardOrders,
+    ...(stationOrderIds.length === 0 ? {} : { stationOrder: stationOrderIds }),
     ...(appearance === "light" || appearance === "dark" ? { appearance } : {}),
     ...(typeof zoom === "number" && zoomStands(zoom) && zoom !== 1
       ? { zoom }
@@ -445,6 +454,9 @@ const serialize = (preferences: BoardPreferences): string =>
       : { appearance: preferences.appearance }),
     collapsed: [...preferences.collapsedContextIds],
     orders: Object.fromEntries(preferences.cardOrders),
+    ...(preferences.stationOrder === undefined
+      ? {}
+      : { stationOrder: preferences.stationOrder }),
     ...(preferences.zoom === undefined ? {} : { zoom: preferences.zoom }),
     ...(preferences.railFolded === true ? { rail: "folded" } : {}),
     ...(preferences.workersFolded === true ? { workers: "folded" } : {}),
@@ -560,6 +572,16 @@ export const setContextCardOrder = (
     return { ...current, cardOrders }
   })
 
+/** The order the hand put the stations in; an empty list forgets it. */
+export const setStationOrder = (ids: readonly string[]): void =>
+  commit((current) => {
+    if (orderStands(current.stationOrder, ids)) return current
+    if (ids.length === 0) {
+      const { stationOrder: _, ...rest } = current
+      return rest
+    }
+    return { ...current, stationOrder: [...ids] }
+  })
 
 /** Remembers the appearance the board is standing in. */
 export const rememberAppearance = (appearance: "light" | "dark"): void =>
@@ -822,6 +844,9 @@ export const pruneBoardPreferences = (
       live.has(id),
     )
     const orders = [...current.cardOrders].filter(([id]) => live.has(id))
+    const standingStations =
+      current.stationOrder === undefined ? [] : current.stationOrder
+    const stationOrder = standingStations.filter((id) => live.has(id))
     const closedBoardSessionIds =
       liveSessions === undefined
         ? current.closedBoardSessionIds
@@ -855,18 +880,20 @@ export const pruneBoardPreferences = (
     if (
       collapsed.length === current.collapsedContextIds.size &&
       orders.length === current.cardOrders.size &&
+      stationOrder.length === standingStations.length &&
       closedBoardSessionIds.size === current.closedBoardSessionIds.size &&
       workspaceStands &&
       focus === current.focus
     ) {
       return current
     }
-    const { focus: _, ...kept } = current
+    const { focus: _, stationOrder: _standing, ...kept } = current
     return {
       ...kept,
       ...(focus === undefined ? {} : { focus }),
       collapsedContextIds: new Set(collapsed),
       cardOrders: new Map(orders),
+      ...(stationOrder.length === 0 ? {} : { stationOrder }),
       closedBoardSessionIds,
       ...(workspace === undefined ||
       workspaceIsDefault({

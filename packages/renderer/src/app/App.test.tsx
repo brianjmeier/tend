@@ -1080,10 +1080,13 @@ describe("a context's desk", () => {
     await waitFor(() => expect(view.getByText("This context’s view exports no desk.")).toBeDefined())
   })
 
-  test("a desk key naming a session no context holds says so", async () => {
+  test("a desk keyed by a session that left the board leaves with it (DK-13)", async () => {
     gatheredTreeLeftAs(["d:planner/session:sess-gone"])
     const view = renderBoard(deskClient())
-    await waitFor(() => expect(view.getByText("This session left the board.")).toBeDefined())
+    /* The tab is that session's own desk, so it is pruned with the session
+       rather than kept as a pane with a note where a name should be. */
+    await waitFor(() => expect(view.queryByText("This session left the board.")).toBeNull())
+    expect(view.container.querySelector("[data-tab-id='d:planner/session:sess-gone']")).toBeNull()
   })
 
   test("a view without a Desk export is told so and nothing moves", async () => {

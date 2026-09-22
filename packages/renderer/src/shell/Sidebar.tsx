@@ -10,10 +10,12 @@
  * every press is the shell's.
  */
 
-import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { Fragment, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import {
   cx,
+  CarryGhost,
+  DropLine,
   EmptyState,
   FOCUS_RING,
   Icon,
@@ -23,6 +25,7 @@ import {
   SidebarRow,
   SidebarSection,
   StateDot,
+  useCarry,
 } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { FRAME_WORD, frameBusy } from "./ContextPage"
@@ -121,6 +124,8 @@ function WindowInset({ height }: { readonly height: number }) {
 }
 
 export const SIDEBAR_WIDTH = 244
+/** The column is one list, so its stations stand in one zone. */
+const STATION_ZONE = "stations"
 /** How far the hand may take the edge before the sidebar folds to the rail
  *  (the sheet's own rule: drag to the edge and the column goes away). */
 export const SIDEBAR_MIN = 180
@@ -230,10 +235,12 @@ export function Sidebar({
   folded: rail = false,
   phone = false,
   slideOver = false,
+  peeking = false,
   opening = false,
   width,
   touch = false,
   onWidth,
+  onSortStations,
   handlers: h,
 }: {
   readonly sections: readonly SidebarSectionModel[]
@@ -253,6 +260,10 @@ export function Sidebar({
   readonly phone?: boolean
   /** The tablet's portrait: the sidebar slid over the one pane (T3). */
   readonly slideOver?: boolean
+  /** Folded, with the pointer resting on the rail (`rail-peek.ts`): the
+   *  rail keeps its place in the row and the full column is drawn over
+   *  it, so the stage never moves for a look at a name. */
+  readonly peeking?: boolean
   /** The phone's Home while the daemon connects: the wait under the bar. */
   readonly opening?: boolean
   /** The width this person pinned the column to; absent is the drawn 244. */
@@ -262,6 +273,10 @@ export function Sidebar({
   /** Where the hand left the edge. Absent = no edge is drawn (the phone's
    *  Home, a slide-over drawer: neither is a column beside anything). */
   readonly onWidth?: (width: number) => void
+  /** Where the hand left the stations: the context ids in their new
+   *  order. Absent = a column whose stations cannot be sorted (the
+   *  phone's Home, which is stack navigation and not a column). */
+  readonly onSortStations?: (contextIds: readonly string[]) => void
   readonly handlers: SidebarHandlers
 }) {
   /* The column's own width, bounded: a document written by an older build
@@ -276,18 +291,27 @@ export function Sidebar({
       else next.add(tab)
       return next
     })
-  if (rail) {
-    return (
-      <aside
-        aria-label="Sidebar"
-        data-rail=""
-        className="flex flex-none flex-col items-center overflow-hidden border-r border-line bg-paper-deep pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none"
-        style={{ width: railWidth }}
-      >
-        <RailBody sections={sections} activeTab={activeTab} inset={inset} handlers={h} />
-      </aside>
-    )
-  }
+  /* A peek is the rail's own thing (`rail-peek.ts`): folded, with the
+     pointer resting on the rail, the full column is drawn fixed over the
+     rail that keeps its place in the row. */
+  const peeks = rail && peeking
+  /* The stations stand in one zone, in the order they are drawn. A column
+     whose hand may sort them is the desktop's and the slide-over's — the
+     phone's Home is stack navigation, and the rail maps the same sections.
+     A peek is a look and not a workbench: it goes back the moment the hand
+     leaves the column, which is exactly what carrying a station out of it
+     would do, so it draws no handles. */
+  const sortable = onSortStations !== undefined && !phone && !peeks
+  const carry = useCarry({
+    zones: [{ zone: STATION_ZONE, label: "Stations", keys: sections.map((section) => section.contextId) }],
+    enabled: sortable,
+    onDrop: ({ key, before }) => {
+      if (onSortStations === undefined) return
+      const rest = sections.map((section) => section.contextId).filter((contextId) => contextId !== key)
+      const at = before === null ? rest.length : rest.indexOf(before)
+      onSortStations([...rest.slice(0, at), key, ...rest.slice(at)])
+    },
+  })
   /* Every depth uses the same row affordances and independent fold state. */
   const rowOf = (row: SidebarRowModel, child?: boolean) => (
     <SidebarRow
@@ -317,57 +341,136 @@ export function Sidebar({
     </div>
   )
   const rows = (
-    <div className={cx("min-h-0 flex-1 overflow-y-auto", phone && "pb-[env(safe-area-inset-bottom)]")}>
-      {sections.map((section) => (
-        <div key={section.contextId} className={phone ? "" : "mt-[6px]"} data-sidebar-section={section.contextId}>
-          <SidebarSection
-            label={section.title}
-            icon={section.icon}
-            count={section.count}
-            needsYou={section.needsYou}
-            machine={section.machine}
-            open={section.open}
-            add={section.add}
-            pending={section.pending}
-            {...(section.cue === undefined ? {} : { cue: section.cue })}
-            menuOpen={openMenu === section.contextId}
-            phone={phone}
-            onToggle={() => h.onToggleSection(section.contextId)}
-            onAdd={() => h.onAdd(section.contextId)}
-            onOpen={() => h.onOpenPage(section.contextId)}
-            onMore={(anchor) => h.onSectionMore(section.contextId, anchor)}
-            onContextMenu={(event) => h.onSectionMenu(section.contextId, event)}
-          />
-          {section.frame === null ? null : (
-            <FrameRow frame={section.frame} phone={phone} onRetry={() => h.onRetryFrame(section.contextId)} />
-          )}
-          {section.open
-            ? section.groups === undefined
-              ? section.rows.map(row => branchOf(row))
-              : section.groups.map((group) => (
-                  <div key={group.id} data-sidebar-group={group.id}>
-                    {group.label.length === 0 ? null : <GroupHeader label={group.label} count={group.rows.length} phone={phone} />}
-                    {group.rows.map(row => branchOf(row))}
-                  </div>
-                ))
-            : null}
-          {section.open && (section.hidden > 0 || section.expanded) ? (
-            <button
-              type="button"
-              className={cx(
-                "block cursor-pointer rounded-chip border-0 bg-transparent text-left text-faint hover:text-muted",
-                phone ? "pb-1 pl-11 text-[13px]" : "pl-[26px] pt-[2px] text-meta",
-                FOCUS_RING,
-              )}
-              onClick={() => h.onExpandSection(section.contextId, !section.expanded)}
+    <div
+      className={cx("min-h-0 flex-1 overflow-y-auto", phone && "pb-[env(safe-area-inset-bottom)]")}
+      {...(sortable ? carry.zoneProps(STATION_ZONE) : {})}
+    >
+      {sections.map((section) => {
+        const props = sortable ? carry.rowProps(STATION_ZONE, section.contextId) : null
+        return (
+          <Fragment key={section.contextId}>
+            {props?.insertBefore === true ? <DropLine /> : null}
+            <div
+              className={cx(phone ? "" : "mt-[6px]", props?.lifted === true && "opacity-40")}
+              data-sidebar-section={section.contextId}
+              {...(props === null
+                ? {}
+                : { onPointerEnter: props.onPointerEnter, onPointerMove: props.onPointerMove, "data-carry-key": props["data-carry-key"] })}
             >
-              {section.expanded ? "show less" : `+ ${section.hidden} more`}
-            </button>
-          ) : null}
-        </div>
-      ))}
+              <SidebarSection
+                label={section.title}
+                icon={section.icon}
+                count={section.count}
+                needsYou={section.needsYou}
+                machine={section.machine}
+                open={section.open}
+                add={section.add}
+                pending={section.pending}
+                {...(section.cue === undefined ? {} : { cue: section.cue })}
+                {...(sortable ? { grip: carry.grip(STATION_ZONE, section.contextId, section.title) } : {})}
+                menuOpen={openMenu === section.contextId}
+                phone={phone}
+                onToggle={() => h.onToggleSection(section.contextId)}
+                onAdd={() => h.onAdd(section.contextId)}
+                onOpen={() => h.onOpenPage(section.contextId)}
+                onMore={(anchor) => h.onSectionMore(section.contextId, anchor)}
+                onContextMenu={(event) => h.onSectionMenu(section.contextId, event)}
+              />
+              {section.frame === null ? null : (
+                <FrameRow frame={section.frame} phone={phone} onRetry={() => h.onRetryFrame(section.contextId)} />
+              )}
+              {section.open
+                ? section.groups === undefined
+                  ? section.rows.map(row => branchOf(row))
+                  : section.groups.map((group) => (
+                      <div key={group.id} data-sidebar-group={group.id}>
+                        {group.label.length === 0 ? null : <GroupHeader label={group.label} count={group.rows.length} phone={phone} />}
+                        {group.rows.map(row => branchOf(row))}
+                      </div>
+                    ))
+                : null}
+              {section.open && (section.hidden > 0 || section.expanded) ? (
+                <button
+                  type="button"
+                  className={cx(
+                    "block cursor-pointer rounded-chip border-0 bg-transparent text-left text-faint hover:text-muted",
+                    phone ? "pb-1 pl-11 text-[13px]" : "pl-[26px] pt-[2px] text-meta",
+                    FOCUS_RING,
+                  )}
+                  onClick={() => h.onExpandSection(section.contextId, !section.expanded)}
+                >
+                  {section.expanded ? "show less" : `+ ${section.hidden} more`}
+                </button>
+              ) : null}
+            </div>
+          </Fragment>
+        )
+      })}
+      {sortable && carry.insertAtEnd(STATION_ZONE) ? <DropLine /> : null}
     </div>
   )
+  const column = (
+    <aside
+      aria-label="Sidebar"
+      data-slide-over={slideOver ? "" : undefined}
+      data-peek={peeks ? "" : undefined}
+      className={cx(
+        "flex flex-none flex-col overflow-hidden border-r border-line bg-paper-deep px-2 pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none",
+        (slideOver || peeks) && "fixed bottom-0 left-0 top-[env(safe-area-inset-top)] z-[var(--z-menu)] shadow-pop",
+      )}
+      style={{ width: standing }}
+    >
+      <WindowInset height={inset} />
+      <div className="flex h-11 flex-none items-center gap-2 pl-[10px] pr-1" data-tauri-drag-region="">
+        {/* The mark is Home's door (rulings 4, G14 A + G19-C): the leaf and
+            the wordmark; no search row, no Home row — ⌘K is the overlay. */}
+        <button
+          type="button"
+          aria-label="Home"
+          title="Home"
+          className={cx("inline-flex cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent p-0 text-ink hover:bg-hover", FOCUS_RING)}
+          onClick={h.onHome}
+        >
+          <Icon name="leaf" size={18} />
+          <span className="font-hand text-wordmark font-semibold leading-none">Tend</span>
+        </button>
+        <span className="flex-1" />
+        <IconButton name="panel_left" label="Collapse" size={15} onClick={h.onCollapse} />
+      </div>
+      {rows}
+      <div className="mt-auto flex flex-none items-center gap-1 border-t border-line px-1 pt-[6px]">
+        <IconButton name="archive" label="Archive" size={15} onClick={h.onArchive} />
+        <IconButton name="settings" label="Settings" size={15} onClick={h.onSettings} />
+        <span className="flex-1" />
+        <button
+          type="button"
+          className={cx(
+            "inline-flex cursor-pointer items-center gap-[6px] rounded-chip border-0 bg-transparent px-[6px] font-mono text-[10.5px] text-faint hover:bg-hover",
+            FOCUS_RING,
+          )}
+          onClick={h.onMachines}
+        >
+          <StateDot state="settled" size={6} />
+          {machines} {machines === 1 ? "machine" : "machines"}
+        </button>
+      </div>
+    </aside>
+  )
+  if (rail) {
+    return (
+      <>
+        <aside
+          aria-label="Sidebar"
+          data-rail=""
+          className="flex flex-none flex-col items-center overflow-hidden border-r border-line bg-paper-deep pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none"
+          style={{ width: railWidth }}
+        >
+          <RailBody sections={sections} activeTab={activeTab} inset={inset} handlers={h} />
+        </aside>
+        {peeking ? column : null}
+      </>
+    )
+  }
   if (phone) {
     /* Home on the phone (page 3 M2): the bar (wordmark · archive · settings),
        the sections as the sidebar lists them — 44px rows, chevrons, children folded under. */
@@ -407,55 +510,19 @@ export function Sidebar({
       </section>
     )
   }
+  /* What the hand is holding, read once for the ghost's label. */
+  const carried = carry.carried
+  const carriedSection = carried === null ? undefined : sections.find((section) => section.contextId === carried.key)
   return (
     <>
-    <aside
-      aria-label="Sidebar"
-      data-slide-over={slideOver ? "" : undefined}
-      className={cx(
-        "flex flex-none flex-col overflow-hidden border-r border-line bg-paper-deep px-2 pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none",
-        slideOver && "fixed bottom-0 left-0 top-[env(safe-area-inset-top)] z-[var(--z-menu)] shadow-pop",
-      )}
-      style={{ width: standing }}
-    >
-      <WindowInset height={inset} />
-      <div className="flex h-11 flex-none items-center gap-2 pl-[10px] pr-1" data-tauri-drag-region="">
-        {/* The mark is Home's door (rulings 4, G14 A + G19-C): the leaf and
-            the wordmark; no search row, no Home row — ⌘K is the overlay. */}
-        <button
-          type="button"
-          aria-label="Home"
-          title="Home"
-          className={cx("inline-flex cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent p-0 text-ink hover:bg-hover", FOCUS_RING)}
-          onClick={h.onHome}
-        >
-          <Icon name="leaf" size={18} />
-          <span className="font-hand text-wordmark font-semibold leading-none">Tend</span>
-        </button>
-        <span className="flex-1" />
-        <IconButton name="panel_left" label="Collapse" size={15} onClick={h.onCollapse} />
-      </div>
-      {rows}
-      <div className="mt-auto flex flex-none items-center gap-1 border-t border-line px-1 pt-[6px]">
-        <IconButton name="archive" label="Archive" size={15} onClick={h.onArchive} />
-        <IconButton name="settings" label="Settings" size={15} onClick={h.onSettings} />
-        <span className="flex-1" />
-        <button
-          type="button"
-          className={cx(
-            "inline-flex cursor-pointer items-center gap-[6px] rounded-chip border-0 bg-transparent px-[6px] font-mono text-[10.5px] text-faint hover:bg-hover",
-            FOCUS_RING,
-          )}
-          onClick={h.onMachines}
-        >
-          <StateDot state="settled" size={6} />
-          {machines} {machines === 1 ? "machine" : "machines"}
-        </button>
-      </div>
-      </aside>
+      {column}
       {onWidth === undefined ? null : (
         <SidebarEdge width={standing} touch={touch} onWidth={onWidth} onFold={h.onCollapse} />
       )}
+      {carriedSection === undefined ? null : (
+        <CarryGhost at={carry.at}>{carriedSection.title}</CarryGhost>
+      )}
+      <span aria-live="polite" className="sr-only">{carry.announcement}</span>
     </>
   )
 }

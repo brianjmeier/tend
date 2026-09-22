@@ -8,7 +8,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-import { DropLine } from "./carry"
+import { DropLine, Grip, type GripProps } from "./carry"
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
 import { useScreen } from "./screen"
@@ -952,6 +952,7 @@ export function SidebarSection({
   onContextMenu,
   phone,
   cue,
+  grip,
   needsYou,
 }: {
   readonly label: string
@@ -974,6 +975,12 @@ export function SidebarSection({
    *  opens without a word shouting from the rail; the word for a reader,
    *  the sentence as the tooltip. */
   readonly cue?: { readonly state: DotState; readonly word: string; readonly sentence?: string }
+  /** The carry handle, when this column lets a hand sort its stations
+   *  (`useCarry`'s `grip`). It stands in the icon's slot — drawn on
+   *  hover, on focus, and while the section is in the hand, with the
+   *  icon fading under it — so sorting costs the header no width.
+   *  Absent is a header that cannot be carried. */
+  readonly grip?: GripProps
   readonly menuOpen?: boolean
   readonly onToggle?: () => void
   readonly onAdd?: () => void
@@ -992,8 +999,13 @@ export function SidebarSection({
       onContextMenu={onContextMenu}
     >
       <Fold open={open} onToggle={onToggle} size={phone ? 14 : 12} />
-      <span className="text-muted">
-        <Icon name={icon} size={phone ? 16 : 14} />
+      <span className={cx("relative inline-flex flex-none items-center justify-center text-muted", phone ? "size-4" : "size-[14px]")}>
+        <Icon
+          name={icon}
+          size={phone ? 16 : 14}
+          className={cx(grip === undefined ? undefined : "group-hover:opacity-0 group-focus-within:opacity-0", grip?.held === true && "opacity-0")}
+        />
+        {grip === undefined ? null : <Grip {...grip} className="absolute inset-0 !h-full !w-full" />}
       </span>
       <button
         type="button"
@@ -1266,8 +1278,10 @@ export function StateChip({ state, children }: { readonly state: LifeState; read
   )
 }
 
-/** The drag grip that takes the icon's place under the pointer. */
-function Grip() {
+/** The drag grip that takes the icon's place under the pointer — the
+ *  picture of a handle, not the kit's `Grip`: this card is carried by its
+ *  own press, so the dots are decoration and answer to nothing. */
+function GripDots() {
   return (
     <span aria-hidden="true" className="inline-grid flex-none grid-cols-[3px_3px] gap-[2px] p-[2px]">
       {Array.from({ length: 6 }, (_, index) => (
@@ -1367,7 +1381,7 @@ export function SubagentCard({
           <Icon name="users" size={13} />
         </span>
         <span className="hidden group-hover:inline-grid group-focus-within:inline-grid">
-          <Grip />
+          <GripDots />
         </span>
         {/* A card at rest says dot · name: its word is said once, on its
             own desk (v4 §4). The words that ask something of the reader —

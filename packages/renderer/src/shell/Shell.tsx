@@ -38,6 +38,7 @@ import {
   setWorkspaceActiveContext,
   setWorkspaceTree,
   setSidebarWidth,
+  setStationOrder,
   subscribeBoardPreferences,
 } from "../boards/board-preferences"
 import { startBoard } from "../boards/board-commands"
@@ -111,6 +112,7 @@ import { CommandPalette } from "./CommandPalette"
 import { ContextCommandCenter } from "./ContextCommandCenter"
 import { ContextPage, restingSessionsOf } from "./ContextPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
+import { PEEK_DWELL_MS, PEEK_GRACE_MS, peekMoveAt, peekRestFor, type PeekRests } from "./rail-peek"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
 import { closingVerbs, contextMenuItems, runSessionVerb, sessionMenuItems, tabCloseVerbs, type SessionMenuFacts, type SessionMenuVerbs, type TabCloseFacts, type TabCloseVerbId } from "./menus"
 import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
@@ -120,7 +122,7 @@ import { childrenIndexOf } from "../sessions/subagents"
 import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
 import { SettingsPage, isSettingsSection, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
-import { Sidebar } from "./Sidebar"
+import { Sidebar, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH } from "./Sidebar"
 import { stationOf } from "./station-of"
 import { railWidthOf, shellKindOf, windowInsetOf } from "./window-chrome"
 import { useNow } from "./clock"
@@ -337,6 +339,10 @@ export function Shell({
   const zoom = preferences.zoom ?? 1
   const inset = windowInsetOf(shellKind, zoom)
   const railWidth = railWidthOf(shellKind, zoom)
+  /* The column a peek draws over the rail: the width this person pinned,
+     else the drawn 244 — bounded the way the column itself bounds it, so
+     the edge the peek closes at is the edge that was drawn. */
+  const columnWidth = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, preferences.sidebarWidth ?? SIDEBAR_WIDTH))
   /* Key hints on the tool strip only with a hardware keyboard (h4): a
      coarse pointer (touch) says none. */
   const hardwareKeys = typeof window === "undefined" || typeof window.matchMedia !== "function" ? true : !window.matchMedia("(pointer: coarse)").matches
@@ -356,6 +362,9 @@ export function Shell({
   const onePane = phone || slideOver
   const [atHome, setAtHome] = useState(initial?.home ?? phone)
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  /* The peek is the shell's own state (⌘B): the pointer on the folded rail
+     draws the column over it, and closing the window forgets it. */
+  const [peeking, setPeeking] = useState(false)
 
   /* ————— the world ————— */
   const contextsById = useMemo(() => new Map(contexts.map((context) => [context.id, context])), [contexts])
@@ -413,6 +422,9 @@ export function Shell({
     const kind = decodeTab(tileAtPath(tree, path)?.active ?? "").kind
     return kind === "session" || kind === "terminal" || kind === "desk"
   })
+  /* Folded to the rail (⌘B, or a compact screen with a session pane open —
+     T1): one answer for the prop and the peek alike. */
+  const railFolded = !onePane && (preferences.railFolded === true || (screen.compact && sessionPaneOpen))
   const treeRef = useRef(tree)
   treeRef.current = tree
   const focusedPathRef = useRef(focusedPath)
@@ -1181,6 +1193,64 @@ export function Shell({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
+  /* ————— the peek (⌘B, rail-peek.ts) ————— */
+  /* The two rests one pointer keeps as it crosses the rail, held together
+     so the bookkeeping never scatters: the dwell before the column comes
+     out, and the grace after it goes back. */
+  const peekTimers = useRef<PeekRests>({ open: null, close: null })
+  useEffect(() => {
+    /* A finger has no hover: the tablet's slide-over and its edge swipe
+       already stand, so the peek arms for a pointer only. */
+    if (!railFolded || screen.touch || phone || slideOver) {
+      setPeeking(false)
+      return
+    }
+    const clear = () => {
+      if (peekTimers.current.open !== null) window.clearTimeout(peekTimers.current.open)
+      if (peekTimers.current.close !== null) window.clearTimeout(peekTimers.current.close)
+      peekTimers.current = { open: null, close: null }
+    }
+    const onMove = (event: globalThis.PointerEvent) => {
+      if (event.pointerType === "touch" || event.pointerType === "pen") return
+      const move = peekMoveAt(event.clientX, { railWidth, columnWidth, peeking })
+      const rest = peekRestFor(move, peekTimers.current)
+      if (rest === "keep") return
+      if (rest === "clear") {
+        clear()
+        return
+      }
+      clear()
+      if (rest === "open") {
+        peekTimers.current = { open: window.setTimeout(() => setPeeking(true), PEEK_DWELL_MS), close: null }
+        return
+      }
+      peekTimers.current = { open: null, close: window.setTimeout(() => setPeeking(false), PEEK_GRACE_MS) }
+    }
+    /* A pointer out the window's own edge fires no further moves, and a
+       blur takes the hand clean away: either way there is nothing left to
+       read, so the column goes back at once — carry's drag listens for the
+       same blur for the same reason. */
+    const onLeave = () => {
+      clear()
+      setPeeking(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      onLeave()
+    }
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("blur", onLeave)
+    document.documentElement.addEventListener("pointerleave", onLeave)
+    window.addEventListener("keydown", onKey)
+    return () => {
+      clear()
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("blur", onLeave)
+      document.documentElement.removeEventListener("pointerleave", onLeave)
+      window.removeEventListener("keydown", onKey)
+    }
+  }, [railFolded, screen.touch, phone, slideOver, railWidth, columnWidth, peeking])
+
   /* ————— the drag ————— */
   const drag = usePaneDrag(root, ({ tabId, target, outside }) => {
     const standing = treeRef.current
@@ -1606,6 +1676,7 @@ export function Shell({
        minute for the whole shell, not a timer per row. */
     now,
     viewFailures,
+    ...(preferences.stationOrder === undefined ? {} : { order: preferences.stationOrder }),
     ...(phone ? { budget: PHONE_SIDEBAR_ROW_BUDGET } : {}),
   })
   const machines = new Set([...machinePins.values()].map((pin) => pin.pinned)).size
@@ -1945,10 +2016,10 @@ export function Shell({
           activeTab={active}
           inset={inset}
           railWidth={railWidth}
-          /* ⌘B, or a compact screen with a session pane open (T1). */
-          folded={!onePane && (preferences.railFolded === true || (screen.compact && sessionPaneOpen))}
+          folded={railFolded}
           phone={phone}
           slideOver={slideOver}
+          peeking={peeking}
           /* The phone's first connect: the Home's bar with the wait under
              it (Loaders row 02), never an empty Home and never a second bar. */
           opening={phoneOpening}
@@ -1959,6 +2030,9 @@ export function Shell({
              Home and a slide-over drawer have no edge to pull. */
           {...(preferences.sidebarWidth === undefined ? {} : { width: preferences.sidebarWidth })}
           {...(phone || slideOver ? {} : { touch: screen.kind === "tablet", onWidth: setSidebarWidth })}
+          /* The phone's Home is stack navigation, not a column: it has no
+             stations to drag into an order, so it gets no sort. */
+          {...(phone ? {} : { onSortStations: setStationOrder })}
           handlers={sidebarHandlers}
         />
       )}
