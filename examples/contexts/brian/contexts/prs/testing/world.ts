@@ -183,6 +183,8 @@ export type Memory = {
 	session: string | null;
 	checkout: string | null;
 	draft: { head: string; event: string } | null;
+	/** A landed review kept on the desk for reading. */
+	kept: { head: string; event: string } | null;
 	instructions: string[];
 	isMuted: boolean;
 	/** The worker's last word on landing: whether it landed, why, and the verdict where the work was a review. */

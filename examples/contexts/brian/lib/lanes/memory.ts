@@ -36,6 +36,8 @@ export type Memory<D, L extends string = string> = {
   question: string | null
   instruction: string | null
   draft: D | null
+  /** A worker's word that landed, kept for a person to read: it asks nothing and holds no lane back. */
+  kept: D | null
   /** The stamp each lane handled the subject at — the one stamp only Tend knows: two lanes may work one subject in turn, and neither is done by the other's work. */
   handled: Partial<Record<L, Stamp>>
   /** The refs handling left on the subject: they stand after the session that brought them is gone. */
@@ -69,7 +71,7 @@ export type Memory<D, L extends string = string> = {
 const NO_FAILURE = { failedAt: null, failedCount: 0, failedWhy: null, failedRetryable: true } as const
 
 export const emptyMemory = <D, L extends string = string>(): Memory<D, L> =>
-  ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], acted: {}, actedAt: 0, landing: null, reportedAt: 0, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
+  ({ sessions: {}, question: null, instruction: null, draft: null, kept: null, handled: {}, refs: [], acted: {}, actedAt: 0, landing: null, reportedAt: 0, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
 
 /** A subject as the store holds it: its memory, and when the read that produced it began — the store stamps `readAt`, so a rule can tell a read that predates Tend's last act on the subject. */
 export type Remembered<D, L extends string = string> = { memory: Memory<D, L>; readAt?: number }
@@ -80,8 +82,8 @@ export const MAX_ATTEMPTS = 4
 export type Outcome<D, L extends string = string> =
   /** `from`: the lane that handed the session over — it moves, one session standing in one lane. */
   | { kind: "started"; session: Session; stamp: Stamp; from?: L }
-  /** `acted`: the handling changed the subject on the source — a push — so the next read must begin after it. `landing`: the worker's word on whether that work landed or held. `keepDraft`: this handling is no answer to the draft that stands (another lane's work — the author's push under a held self-review), so the draft stays. */
-  | { kind: "handled"; session: Session; stamp: Stamp; by: L; refs?: Ref[]; acted?: boolean; landing?: Landing; keepDraft?: boolean }
+  /** `acted`: the handling changed the subject on the source — a push — so the next read must begin after it. `landing`: the worker's word on whether that work landed or held. `keepDraft`: this handling is no answer to the draft that stands (another lane's work — the author's push under a held self-review), so the draft stays. `kept`: the landed word itself, kept for a person to read. */
+  | { kind: "handled"; session: Session; stamp: Stamp; by: L; refs?: Ref[]; acted?: boolean; landing?: Landing; keepDraft?: boolean; kept?: D | null }
   /** Held for a person's eyes: the draft waits for Post, and `landing` says why the worker held it. */
   | { kind: "drafted"; session: Session; stamp: Stamp; draft: D; landing?: Landing }
   | { kind: "question"; session: Session; question: string }
@@ -146,7 +148,7 @@ export const remember = <D, L extends string>(memory: Memory<D, L>, outcome: Out
     }
     case "question": return { ...settled, question: outcome.question, instruction: memory.instruction }
     case "drafted":  return { ...settled, draft: outcome.draft, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }
-    case "handled":  return { ...settled, draft: outcome.keepDraft === true ? memory.draft : null, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, refs: withRefs(memory.refs, outcome.refs), landing: outcome.keepDraft === true && memory.draft !== null ? memory.landing : withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
+    case "handled":  return { ...settled, draft: outcome.keepDraft === true ? memory.draft : null, kept: outcome.kept ?? memory.kept, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, refs: withRefs(memory.refs, outcome.refs), landing: outcome.keepDraft === true && memory.draft !== null ? memory.landing : withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
     case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), instruction: outcome.instruction, landing: null }
   }
 }
@@ -178,7 +180,7 @@ export const presses = {
   answer:   <D, L extends string>(m: Memory<D, L>, text: string): Memory<D, L> => ({ ...m, pressed: true, pressedFor: null, instruction: text, question: null }),
   mute:     <D, L extends string>(m: Memory<D, L>, at: Stamp | "*"): Memory<D, L> => ({ ...m, mutedAt: at }),
   unmute:   <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, mutedAt: null }),
-  discard:  <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, draft: null }),
+  discard:  <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, draft: null, kept: null }),
   postDone: <D, L extends string>(m: Memory<D, L>, stamp: Stamp, by: L): Memory<D, L> => ({ ...m, draft: null, handled: { ...m.handled, [by]: stamp } }),
   /** Stop forgets the running sessions of the lanes named — the ones this store owns; a resting one is kept, there is nothing to stop. */
   stopped:  <D, L extends string>(m: Memory<D, L>, lanes: readonly L[]): Memory<D, L> =>

@@ -65,7 +65,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   push our ask out of them.
 - **briefs.ts** — what a worker is told: `fixBrief`, `reviewBrief`,
   `rereviewBrief` (a draft of a head that moved), `selfReviewBrief`, and
-  the findings a held self-review sends back to its author. Every brief
+  `reviewForAuthor` — a self-review as its author reads it, held or landed. Every brief
   carries the landing judgment (`lib/landing-judgment.ts`, one prompt for
   every lane of both contexts) in place of a leash, and the worker decides
   whether its work lands or holds for Brian's eyes, filing `land` and one
@@ -81,11 +81,15 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   judgment (above). `settle` reads no switch: a `pushed` is landed and an
   act on GitHub; a `ready` is a fix committed and held — handled at this
   head so nothing restarts — until **Push** tells the worker `Push it.` and
-  it files `pushed`; a `reviewed` with `land` is posted as filed, one
-  without waits as a draft for Post — and from the self-review lane, a
-  `land` at the PR's current head also marks the draft ready for review,
-  while a hold mails the findings back to the authoring worker instead of
-  waiting for Post alone. Every landing and hold goes to the
+  it files `pushed`; a `reviewed` settles by its **review route**
+  (`lanes.ts`): someone else's PR hears it on GitHub (`onGitHub` — a claim
+  before the start, a `land` posted as filed, a hold waiting as a draft for
+  Post, a give-up closing the claim); a draft of mine hears it inside Tend
+  alone (`inTend` — no claim, nothing posted: a `land` at the current head
+  marks the draft ready and stays on the desk as `kept`, a hold mails the
+  findings to the authoring worker and waits on the desk with no Post).
+  **Send to worker** (`send-review`, open to agents too) mails the review on
+  the desk to the authoring worker. Every landing and hold goes to the
   ledger (`lib/ledger.ts`, `ledger/prs.jsonl` under the state root) for the
   retrospective to read a week later.
   - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix (a conflict, red
@@ -104,15 +108,17 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     head · pressed or switch on → a claim comment on the PR, then a worker with
     `reviewBrief`.
   - **self-review** (Self-reviewing): caught up · mine · a draft · handed over
-    (a session stands on it — the babysit adoption is the arming; a draft
-    Brian writes by hand has no worker and waits on Your drafts) · not muted ·
+    or pressed (a session stands on it — the babysit adoption is the arming;
+    a draft Brian writes by hand has no worker and waits on Your drafts until
+    he presses Review, which also runs it again past a give-up) · not muted ·
     nobody on it · no open question · no held review at this head · not
     self-reviewed at this head (the author's push is the fix lane's stamp and
-    never counts) · not given up → a claim comment, then a reviewer that never
+    never counts) · not given up → no claim — a self-review never reaches
+    GitHub but for the undraft — and a reviewer that never
     saw the author's reasoning (its own session, never a handoff; the route is
     the `selfReview` setting) with `selfReviewBrief`; a held review's draft at
     an older head rides back in as `rereviewBrief`. Only its `land: true` at
-    the current head marks the PR ready and lets the ordinary watch begin; a
+    the current head marks the PR ready (nothing posted) and lets the ordinary watch begin; a
     hold mails the author the findings (the row reads `fixing`), the author's
     pushed head restarts the review there (`self-review` while it runs), and
     Brian reads each review on the PR's desk like any other.

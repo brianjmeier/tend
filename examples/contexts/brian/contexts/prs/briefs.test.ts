@@ -82,13 +82,13 @@ describe("the review brief", () => {
 });
 
 describe("the self-review brief", () => {
-	test("a draft handed over is reviewed before the world sees it: the judgment, then landing as posted-and-ready, holding as findings back to the author", () => {
+	test("a draft handed over is reviewed before the world sees it: the judgment, then landing as marked-ready with nothing posted, holding as findings back to the author", () => {
 		const brief = selfReviewBrief(pull({ number: 7, author: ME }), DEV);
 		expect(brief).toContain("Review PR #7 (brian/the-7 → main)");
 		expect(brief).toContain("a draft of @brian's");
-		expect(brief).toContain("Do not post to GitHub yourself; the PRs context posts.");
+		expect(brief).toContain("This review stays inside Tend: never post, comment or review on GitHub.");
 		expect(brief).toContain(LANDING_JUDGMENT);
-		expect(brief).toContain("Landing here is the review being posted on GitHub as you filed it and the pull request marked ready for review: file `reviewed` with `land: true`.");
+		expect(brief).toContain("Landing here is the pull request marked ready for review, with nothing posted to GitHub: file `reviewed` with `land: true`.");
 		expect(brief).toContain("Holding is filing `reviewed` with `land: false`: your findings go back to the author");
 		expect(brief).toContain("- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;");
 		expect(brief).not.toMatch(/Brian/);
@@ -97,7 +97,7 @@ describe("the self-review brief", () => {
 	test("the person's words ride at the end under their login, and a re-review after the head moved carries the self-review's landing, deciding afresh", () => {
 		expect(selfReviewBrief(pull({ number: 7, author: ME }, "the deadline field is the risky part"), DEV).endsWith("\n@brian says: the deadline field is the risky part")).toBe(true);
 		const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "one finding", verdict: "REQUEST_CHANGES", findings: ["a finding"], land: false, why: "held for the author" };
-		const brief = rereviewBrief(pull({ number: 7, author: ME, head: "b".repeat(40) }), draft, "Landing here is the review being posted on GitHub as you filed it and the pull request marked ready for review: file `reviewed` with `land: true`.");
+		const brief = rereviewBrief(pull({ number: 7, author: ME, head: "b".repeat(40) }), draft, "Landing here is the pull request marked ready for review, with nothing posted to GitHub: file `reviewed` with `land: true`.");
 		expect(brief).toContain("The head moved from aaaaaaa to bbbbbbb.");
 		expect(brief).toContain("deciding afresh whether it lands or holds");
 		expect(brief).toContain(LANDING_JUDGMENT);

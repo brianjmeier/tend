@@ -33,6 +33,8 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	gates: [],
 	question: null,
 	draft: null,
+	reviewOnDesk: null,
+	isReviewPublic: true,
 	session: null,
 	instruction: null,
 	whyNot: { fix: ["not yours"], review: [] },

@@ -1,4 +1,4 @@
-// briefs.ts — what a worker is told: the fix, the review, the re-review of a moved head, the self-review of a handed-over draft, and the findings a held self-review sends back. Imports facts, memory, lib/landing-judgment.
+// briefs.ts — what a worker is told: the fix, the review, the re-review of a moved head, the self-review of a draft of mine, and the self-review as its author reads it. Imports facts, memory, lib/landing-judgment.
 
 import { short, threadsAwaitingAuthor } from "./facts"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
@@ -6,10 +6,10 @@ import type { PullRequest, Review } from "./memory"
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
-// What landing and holding is for each lane, said right after the judgment. A fix lands by pushing and holds as a commit that is not pushed; a review lands by being posted and holds as a draft. The person is `settings.me` wherever a sentence needs one; no brief carries a name.
+// What landing and holding is for each lane, said right after the judgment. A fix lands by pushing and holds as a commit that is not pushed; a review lands by being posted and holds as a draft; a self-review never reaches GitHub — it lands by the draft being marked ready. The person is `settings.me` wherever a sentence needs one; no brief carries a name.
 const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, do not push, and file `ready` — a person reads the branch and tells you `Push it.`, and you then push and file `pushed`."
 const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post."
-export const SELF_REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it and the pull request marked ready for review: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: your findings go back to the author, the pull request stays a draft, and the review waits as a draft for a person to read."
+export const SELF_REVIEW_LANDING = "Landing here is the pull request marked ready for review, with nothing posted to GitHub: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: your findings go back to the author, the pull request stays a draft, and the review waits as a draft for a person to read."
 
 const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
 
@@ -69,21 +69,21 @@ export const rereviewBrief = (pr: PullRequest, draft: Review, landing: string = 
   landing,
 ])
 
-/** The self-review of a draft handed over for babysitting: a reviewer that never saw the author's reasoning reads the PR before the world does; the PR is marked ready only when the review lands, and a held review's findings go back to the author. */
+/** The self-review of a draft of mine: a reviewer that never saw the author's reasoning reads the PR before the world does, entirely inside Tend; the PR is marked ready only when the review lands, and a held review's findings go back to the author. */
 export const selfReviewBrief = (pr: PullRequest, me: string) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)} — a draft of @${me}'s, shown to the world only when your review lands it.`,
-  "Use the `review-pr` skill in Tend PR-context mode. Do not post to GitHub yourself; the PRs context posts.",
+  "Use the `review-pr` skill in Tend PR-context mode. This review stays inside Tend: never post, comment or review on GitHub.",
   LANDING_JUDGMENT,
   SELF_REVIEW_LANDING,
   ...REVIEW_REPORT,
   saidBy(me, pr.memory.instruction),
 ])
 
-/** The findings a held self-review sends back to the authoring worker: the PR and the head reviewed, what the review said, and that a pushed head is reviewed again. */
-export const findingsForAuthor = (pr: PullRequest, report: Review): string => lines([
-  `Self-review of PR #${pr.gh.number} at head ${short(report.head)} held the draft back:`,
+/** A self-review as its author reads it: the PR and the head reviewed, whether it landed, what it said, and — held — that a pushed head is reviewed again. */
+export const reviewForAuthor = (pr: PullRequest, report: Review): string => lines([
+  report.land ? `Self-review of PR #${pr.gh.number} at head ${short(report.head)} landed — the PR is ready for review:` : `Self-review of PR #${pr.gh.number} at head ${short(report.head)} held the draft back:`,
   report.summary === "" ? false : report.summary,
   ...report.findings.map((finding) => `- ${finding}`),
-  "Fix what holds and push a new head; the self-review runs again at it. The review stands on the PR's desk for a person meanwhile.",
+  !report.land && "Fix what holds and push a new head; the self-review runs again at it. The review stands on the PR's desk for a person meanwhile.",
 ])
 

@@ -11,7 +11,7 @@ export const reportInput = {
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
 	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES"], optional: true, description: "Required for reviewed." },
 	findings: { type: "array", items: "string", optional: true, description: "One line per finding; [] when none. Reviewed only." },
-	land: { type: "boolean", optional: true, description: "Reviewed only: true posts the review as filed; false holds it as a draft for a person to post. Required for reviewed." },
+	land: { type: "boolean", optional: true, description: "Reviewed only: true lands it — a review of someone else's PR is posted as filed; a self-review of a draft marks it ready and posts nothing. False holds it as a draft on the desk. Required for reviewed." },
 	why: { type: "string", optional: true, description: "One specific sentence on why the work landed or held — the fact, not the category. Required for pushed, ready and reviewed." },
 	question: { type: "string", optional: true, description: "Required for question: one concrete question." },
 	reason: { type: "string", optional: true, description: "Required for nothing and failed." },

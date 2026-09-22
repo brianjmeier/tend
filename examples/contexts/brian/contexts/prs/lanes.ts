@@ -1,6 +1,6 @@
 // lanes.ts — a lane is a name, a switch, a list of rules and one way to start a worker; a worker's report settles as its own word on landing. Imports facts, memory, rules, briefs, lib/lanes.
 
-import { findingsForAuthor, lines, fixBrief, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, selfReviewBrief } from "./briefs"
+import { lines, fixBrief, rereviewBrief, reviewBrief, reviewForAuthor, SELF_REVIEW_LANDING, selfReviewBrief } from "./briefs"
 import { claimMarker, closeMarker, short } from "./facts"
 import type { Head } from "./facts"
 import { quietly } from "./lib/errors"
@@ -9,17 +9,15 @@ import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneO
 import { failedWhyOf } from "./lib/lanes/memory"
 import type { Filed } from "./lib/lanes/store"
 import type { LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
-import { doesOweFix, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isDraft, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isReviewWanted } from "./rules"
+import { doesOweFix, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isDraft, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isReviewWanted } from "./rules"
 
 export type { Settings }
-
-export type ReviewEvent = Verdict | "COMMENT"
 
 export type Io = LaneIo<Report> & {
   settings: Settings
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
-    post: (number: number, review: Review, at: Head, event: ReviewEvent) => Promise<unknown>
+    post: (number: number, review: Review, at: Head, verdict: Verdict) => Promise<unknown>
     autoMerge: (number: number, on: boolean) => Promise<void>
     setDraft?: (number: number, draft: boolean) => Promise<void>
     comment: (number: number, body: string) => Promise<void>
@@ -33,7 +31,7 @@ const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: p
 
 export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh(), launch: { model?: string; thinkingLevel?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch })
 
-// A review of ours is announced before it starts — the claim other agents read — unless our own claim already stands at this head. The posted review closes it with the marker in its own body, never a second comment; a start that fails withdraws it by comment, best-effort, since a claim decays in a day by protocol.
+// A review of someone else's PR is announced before it starts — the claim other agents read — unless our own claim already stands at this head. The posted review closes it with the marker in its own body, never a second comment; a start that fails withdraws it by comment, best-effort, since a claim decays in a day by protocol.
 export const AGENT = "tend"
 const claimComment = (pr: PullRequest, me: string) => lines([
   claimMarker(AGENT, pr.gh.head),
@@ -53,22 +51,48 @@ const underClaim = async (pr: PullRequest, io: Io, start: () => Promise<Outcome>
     throw error
   }
 }
-export const startReviewer = (pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> =>
-  underClaim(pr, io, () => startWorker(pr, "review", io, brief, handoff))
-
-// A self-reviewer's session is always its own — never the author's handed over (`fresh`, so no lane hands its session in) — and its route is the selfReview setting's; the claim is the same one every review of ours announces.
-export const startSelfReviewer = (pr: PullRequest, io: Io, brief: string): Promise<Outcome> =>
-  underClaim(pr, io, () => startWorker(pr, "self-review", io, brief, fresh(), { model: io.settings.selfReview?.model, thinkingLevel: io.settings.selfReview?.thinkingLevel }))
-
 const closing = (review: Review): Review => ({ ...review, summary: lines([closeMarker(AGENT, review.head), review.summary]) })
-/** GitHub refuses an author's own APPROVE or REQUEST_CHANGES, so a review of our own PR goes as a COMMENT whose body names the verdict; the settle and the row read the verdict from the lane's own record, never GitHub's event. */
-const asPublished = (pr: PullRequest, review: Review, me: string): { review: Review; event: ReviewEvent } =>
-  isMine.holds(pr, me)
-    ? { review: { ...review, summary: lines([`**${review.verdict}**`, review.summary]) }, event: "COMMENT" }
-    : { review, event: review.verdict }
 export const postReview = async (pr: PullRequest, review: Review, io: Io): Promise<void> => {
-  const { review: published, event } = asPublished(pr, review, io.settings.me)
-  await io.github.post(pr.gh.number, closing(published), review.head, event)
+  await io.github.post(pr.gh.number, closing(review), review.head, review.verdict)
+}
+
+/** Where a review of ours is heard. Someone else's PR hears it on GitHub: a claim announces it, a land posts it, a give-up closes the claim. A draft of mine hears it inside Tend alone: a land marks the draft ready and stays on the desk, a hold mails the findings to its author — nothing else reaches GitHub. */
+export type ReviewRoute = {
+  lane: "review" | "self-review"
+  isPublic: boolean
+  launch: (settings: Settings) => { model?: string; thinkingLevel?: string }
+  /** Lands the review and answers what the desk keeps of it. */
+  land: (pr: PullRequest, review: Review, io: Io) => Promise<Review | null>
+  hold: (pr: PullRequest, review: Review, io: Io) => Promise<void>
+}
+const onGitHub: ReviewRoute = {
+  lane: "review",
+  isPublic: true,
+  launch: () => ({}),
+  land: async (pr, review, io) => { await postReview(pr, review, io); return null },
+  hold: async () => {},
+}
+// Only a land at the current head undrafts: a moved head is reviewed again there.
+const inTend: ReviewRoute = {
+  lane: "self-review",
+  isPublic: false,
+  launch: (settings) => ({ model: settings.selfReview?.model, thinkingLevel: settings.selfReview?.thinkingLevel }),
+  land: async (pr, review, io) => {
+    if (pr.gh.isDraft && review.head === pr.gh.head && io.github.setDraft !== undefined) await io.github.setDraft(pr.gh.number, false)
+    return review
+  },
+  // The author is gone: the draft on the desk carries the findings to a person instead.
+  hold: async (pr, review, io) => {
+    const author = pr.memory.sessions.fix
+    if (author !== undefined) await quietly(io.workers.send(author, reviewForAuthor(pr, review)))
+  },
+}
+export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
+export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isMine.holds(pr, me) ? inTend : onGitHub)
+
+export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => {
+  const start = () => startWorker(pr, route.lane, io, brief, handoff, route.launch(io.settings))
+  return route.isPublic ? underClaim(pr, io, start) : start()
 }
 
 /** The close a review that gives up leaves on the PR: the claim is withdrawn with the count and the last reason — the lock a bricked review would otherwise hold for a day. An error retrying cannot fix says so instead of a count. */
@@ -98,19 +122,19 @@ export const reviewLane: Lane = {
   switch: "reviewing",
   needsWorker: true,
   rules: [...theirs, isProviderUp, ...unclaimed, isNotAdr, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
-  work: (pr, io, handoff) => startReviewer(pr, io, reviewBrief(pr, io.settings.me), handoff),
+  work: (pr, io, handoff) => startReviewer(onGitHub, pr, io, reviewBrief(pr, io.settings.me), handoff),
 }
 
 /** The lane's `hasNoDraftAtHead` lets only a draft of an older head stand: that one rides back in as a re-review, else the review starts afresh. */
 const selfReviewBriefOf = (pr: PullRequest, me: string) => (pr.memory.draft === null ? selfReviewBrief(pr, me) : rereviewBrief(pr, pr.memory.draft, SELF_REVIEW_LANDING))
 
-// Armed by the handoff alone (hasSession): a draft Brian writes by hand has no worker and stands on Your drafts for his press.
+// Armed by the handoff (a session stands on it) or his Review press: a draft Brian writes by hand has no worker and stands on Your drafts for that press. The self-reviewer's session is always its own — never the author's handed over (`fresh`).
 export const selfReviewLane: Lane = {
   name: "self-review",
   switch: null,
   needsWorker: true,
-  rules: [isCaughtUp, isProviderUp, isMine, isDraft, hasSession, isNotMuted, isNotBusy, hasNoOpenQuestion, hasNoDraftAtHead, isNotSelfReviewedAtHead, isNotGivenUp],
-  work: (pr, io) => startSelfReviewer(pr, io, selfReviewBriefOf(pr, io.settings.me)),
+  rules: [isCaughtUp, isProviderUp, isMine, isDraft, isHandedOverOrPressed, isNotMuted, isNotBusy, hasNoOpenQuestion, hasNoDraftAtHead, isNotSelfReviewedAtHead, isNotGivenUp],
+  work: (pr, io) => startReviewer(inTend, pr, io, selfReviewBriefOf(pr, io.settings.me), fresh()),
 }
 
 export const cleanupLane: Lane = {
@@ -140,24 +164,14 @@ export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, nudgeLane, cl
 
 const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict })
 
-// A review it lands is posted as filed; one it holds waits as a draft for Post.
-const settleReview = async (pr: PullRequest, report: Review, session: Session, io: Io): Promise<Outcome> => {
-  if (!report.land) return { kind: "drafted", session, stamp: report.head, draft: report, landing: landingOf(report) }
-  await postReview(pr, report, io)
-  return { kind: "handled", session, stamp: report.head, by: "review", landing: landingOf(report) }
-}
-
-// A draft under self-review: the review's own landing judgment is the undraft gate, never the author's word. Land posts the review and — at the current head — marks the PR ready; hold sends the findings back to the author and keeps the review on the desk as a draft.
-const settleSelfReview = async (pr: PullRequest, report: Review, session: Session, io: Io): Promise<Outcome> => {
+// The review's own landing judgment decides, on either route: a hold waits on the desk as a draft, a land goes where its route hears it.
+const settleReview = async (route: ReviewRoute, pr: PullRequest, report: Review, session: Session, io: Io): Promise<Outcome> => {
   if (!report.land) {
-    const author = pr.memory.sessions.fix
-    // The author is gone: the draft on the desk carries the findings to a person instead.
-    if (author !== undefined) await quietly(io.workers.send(author, findingsForAuthor(pr, report)))
+    await route.hold(pr, report, io)
     return { kind: "drafted", session, stamp: report.head, draft: report, landing: landingOf(report) }
   }
-  await postReview(pr, report, io)
-  if (pr.gh.isDraft && report.head === pr.gh.head && io.github.setDraft !== undefined) await io.github.setDraft(pr.gh.number, false)
-  return { kind: "handled", session, stamp: report.head, by: "self-review", landing: landingOf(report) }
+  const kept = await route.land(pr, report, io)
+  return { kind: "handled", session, stamp: report.head, by: route.lane, landing: landingOf(report), kept }
 }
 
 // The worker's report is its word on landing. A push is its act on GitHub, told to us by the report, and landed; a fix it held is committed and not pushed — handled at this head, so nothing restarts, until Push. No switch is read: the rail says whether a lane starts, never what its worker may finish.
@@ -170,7 +184,7 @@ export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneN
     case "question": return { kind: "question", session, question: report.question }
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, keepDraft: filed.lane === "fix" && keepDraft }
     case "failed":   return { kind: "failed", session, stamp: pr.gh.head, why: report.reason }
-    case "reviewed": return filed.lane === "self-review" ? settleSelfReview(pr, report, session, io) : settleReview(pr, report, session, io)
+    case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io)
   }
 }
 

@@ -2,11 +2,11 @@
 
 import { quietly } from "./lib/errors"
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
-import { rereviewBrief } from "./briefs"
-import { lanes, giveUpComment, postReview, settle, stackOrder, startReviewer, type Io } from "./lanes"
+import { rereviewBrief, reviewForAuthor } from "./briefs"
+import { lanes, giveUpComment, routeOf, settle, stackOrder, startReviewer, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { EMPTY_MEMORY, presses, remember, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
+import { EMPTY_MEMORY, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
 
@@ -91,12 +91,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     state: STATE,
     ledger: { context: "prs", subjectOf: (pr) => ({ id: `#${pr.gh.number}`, url: pr.gh.url, title: pr.gh.title }) },
     settle,
-    // Giving up is said where the PR's people look: a review's claim is a lock other agents honor, so it closes on the PR with the reason rather than decay for a day; and a provider wall pauses new claims for the hour, so one cap does not brick PR after PR.
+    // Giving up is said where the PR's people look: a review's claim — only someone else's PR is claimed — is a lock other agents honor, so it closes on the PR with the reason rather than decay for a day; and a provider wall pauses new claims for the hour, so one cap does not brick PR after PR.
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
       if (category === "budget" || category === "authentication") noteProviderWall(io.now())
       // Best-effort, as every claim withdraw is: a refused close is no reason to lose the tick — the marker decays in a day, the row already says why.
-      if ((lane === "review" || lane === "self-review") && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, outcome)))
+      if (lane === "review" && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, outcome)))
     },
     handoff: wokenWhicheverLane,
     pace: {
@@ -123,7 +123,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const actions = {
     fix:       (n: number, words: string | null = null) => core.actions.press(n, "fix", words),
-    review:    (n: number, words: string | null = null) => core.actions.press(n, "review", words),
+    // Review on a draft of mine is its self-review: the press runs it again, past a give-up at this head, handed over or not.
+    review:    (n: number, words: string | null = null) => {
+      const pr = core.subjectOf(n)
+      return core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, words)
+    },
     send:      (n: number, words: string) => core.actions.press(n, "fix", words),
     answer:    core.actions.answer,
     mute:      (n: number) => {
@@ -133,6 +137,16 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     },
     unmute:    core.actions.unmute,
     discard:   core.actions.discard,
+    // The review on the desk — held or landed — goes to the PR's authoring worker; nothing reaches GitHub.
+    sendReview: async (n: number) => {
+      const pr = core.subjectOf(n)
+      const memory = core.memoryOf(n)
+      const review = reviewOnDeskOf(memory)
+      if (pr === undefined || review === null) throw new Error(`#${n} has no review to send`)
+      const author = memory.sessions.fix
+      if (author === undefined) throw new Error(`#${n} has no worker to send the review to`)
+      await io.workers.send(author, reviewForAuthor(pr, review))
+    },
     stop:      core.actions.stop,
     // Push tells the fixer that held its work to push; it files `pushed` and the row lands.
     push:      (n: number) => core.actions.tell(n, "fix", "Push it."),
@@ -141,9 +155,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       const pr = core.subjectOf(n)
       const draft = core.memoryOf(n).draft
       if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
-      if (draft.head !== pr.gh.head) return core.write(n, remember(pr.memory, await startReviewer(pr, io, rereviewBrief(pr, draft), wokenWhicheverLane), "review"))
-      await postReview(pr, draft, io)
-      await core.write(n, presses.postDone(core.memoryOf(n), draft.head, "review"))
+      const route = routeOf(pr, io.settings.me)
+      if (!route.isPublic) throw new Error(`#${n}'s review is a self-review; it stays inside Tend and is never posted`)
+      if (draft.head !== pr.gh.head) return core.write(n, remember(pr.memory, await startReviewer(route, pr, io, rereviewBrief(pr, draft), wokenWhicheverLane), route.lane))
+      await route.land(pr, draft, io)
+      await core.write(n, presses.postDone(core.memoryOf(n), draft.head, route.lane))
       core.quicken()
     },
     setDraft: async (n: number, draft: boolean) => {

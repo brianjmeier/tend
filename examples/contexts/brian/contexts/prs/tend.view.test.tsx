@@ -752,6 +752,15 @@ describe("the desk carries the worker's question and the drafted review", () => 
 		fireEvent.click(within(card).getByRole("button", { name: "Discard" }));
 		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "post", input: { pr: 3462 } }, { action: "discard", input: { pr: 3462 } }]));
 	});
+
+	test("a self-review on a PR of mine offers Send to worker instead of Post — it stays inside Tend", async () => {
+		const calls: Array<{ action: string; input: unknown }> = [];
+		const view = deskOf(drawOf({ now: NOW, prs: [{ number: 3470, author: ME, isDraft: true, remembered: { draft: { event: "REQUEST_CHANGES", findings: 1 } } }] }), "3470", async (action, input) => { calls.push({ action, input }); return {}; });
+		const card = view.container.querySelector("[data-draft]") as HTMLElement;
+		expect(within(card).queryByRole("button", { name: "Post" })).toBeNull();
+		fireEvent.click(within(card).getByRole("button", { name: "Send to worker" }));
+		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "send-review", input: { pr: 3470 } }]));
+	});
 });
 
 describe("a market PR's desk leads with the obligation (ruling 22)", () => {

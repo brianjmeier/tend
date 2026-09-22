@@ -1,8 +1,8 @@
 // view.ts — a PR's situation, and the one record the page draws from it. Imports facts, memory, rules, lanes.
 
 import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview } from "./facts"
-import { fixLane, lanes, reviewLane, type Lane } from "./lanes"
-import { currentSession, hasLandedAt, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches, type Verdict } from "./memory"
+import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
+import { currentSession, hasLandedAt, reviewOnDeskOf, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches, type Verdict } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
 import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
 
@@ -41,7 +41,10 @@ export type Row = {
   /** The desk's Next and its then-clause, each `Gate · reason`; the row prints `headline` under `headlineGate` instead. */
   next: string | null; then: string[]
   gates: Gate[]
-  question: string | null; draft: Review | null; session: Session | null; instruction: string | null
+  question: string | null; draft: Review | null
+  /** The review on the desk — a held draft, else a self-review that landed — and whether it is heard on GitHub (Post) or stays inside Tend (Send to worker). */
+  reviewOnDesk: Review | null
+  isReviewPublic: boolean; session: Session | null; instruction: string | null
   /** What would still refuse the lane after a press — a wait is not counted, a press stands pending behind it: empty where Fix or Review starts or queues something. */
   whyNot: { fix: string[]; review: string[] }
 }
@@ -133,6 +136,8 @@ const asksYou: Holds        = (pr) => pr.memory.question !== null
 const wasRefused: Holds     = (pr) => pr.memory.refusal !== null
 const refusedHeadline = (pr: PullRequest) => `report refused · ${refusalOf(pr.memory).why}`
 const hasDraft: Holds       = (pr) => pr.memory.draft !== null
+/** A held review only GitHub could take — someone else's PR; a self-review's draft is read on the desk, never posted. */
+const hasDraftToPost: Holds = (pr, me) => hasDraft(pr, me) && routeOf(pr, me).isPublic
 const isWorking: Holds      = (pr) => isBusy(pr.memory)
 const isMutedByMe: Holds    = (pr, me) => isMine.holds(pr, me) && isMuted(pr)
 const isMutedForMe: Holds   = (pr, me) => !isMine.holds(pr, me) && isMuted(pr)
@@ -162,7 +167,8 @@ const isApprovedWithoutMe: Holds = (pr, me) => isTheirsToReview(pr, me) && hasRe
 const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isNotAdr.holds(pr, me) && isCiGreenToReview.holds(pr, me) && isReviewWanted.holds(pr, me)
 const isAnotherAgentsToVolunteerFor: Holds = (pr, me) => canVolunteer(pr, me) && isClaimedByAnother(pr, me)
 
-const pendingLaneOf = (pr: PullRequest): Lane | undefined => lanes.find((lane) => lane.name === pr.memory.pending)
+const laneNamed = (name: LaneName | null): Lane | undefined => lanes.find((lane) => lane.name === name)
+const pendingLaneOf = (pr: PullRequest): Lane | undefined => laneNamed(pr.memory.pending)
 const waitsOf = (pr: PullRequest, me: string): string[] => {
   const lane = pendingLaneOf(pr)
   return lane === undefined ? [] : waits(lane.rules, pr, me).map((rule) => rule.reason)
@@ -229,7 +235,8 @@ export const SITUATIONS: Situation[] = [
   { holds: isFixing,     plate: "working",    press: "stop",      says: says(() => "fixing", "ok") },
   { holds: isWorking,    plate: "working",    press: "stop",      says: says(() => "reviewing", "ok") },
   { holds: isFixHeld,    plate: "needsYou",   press: "push",      says: says((pr) => heldHeadline("Fix ready", pr), "warn") },
-  { holds: hasDraft,     plate: "needsYou",   press: "post",      says: says(draftHeadline, "warn") },
+  { holds: hasDraftToPost, plate: "needsYou", press: "post",      says: says(draftHeadline, "warn") },
+  { holds: hasDraft,     plate: "needsYou",   press: null,        says: says(draftHeadline, "warn") },
   { holds: gaveUpOnMineRefused, plate: "later",    press: null,   says: says(gaveUpHeadline(fixLane), "bad") },
   { holds: gaveUpOnMine, plate: "needsYou",   press: "fix",       says: says(gaveUpReason, "bad") },
   { holds: gaveUpOnTheirsRefused, plate: "later",  press: null, says: says(gaveUpHeadline(reviewLane), "bad") },
@@ -291,6 +298,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const said = situation.says(pr, me)
   const laterGroup = situation.plate === "later" ? pick(LATER, pr, me).group : null
   const mine = isMine.holds(pr, me)
+  const route = routeOf(pr, me)
   const [nearest, ...later] = nextsOf(pr, me)
   return {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
@@ -303,7 +311,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates: gatesOf(gh, me),
-    question: memory.question, draft: memory.draft, session: currentSession(memory), instruction: memory.instruction,
-    whyNot: { fix: refusalsOf(fixLane, pr, me), review: refusalsOf(reviewLane, underMode(bare, switches.reviewing), me) },
+    question: memory.question, draft: memory.draft, reviewOnDesk: reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
+    whyNot: { fix: refusalsOf(fixLane, pr, me), review: refusalsOf(laneNamed(route.lane) ?? reviewLane, underMode(bare, switches.reviewing), me) },
   }
 }

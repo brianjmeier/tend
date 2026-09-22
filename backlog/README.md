@@ -82,6 +82,7 @@ idiom, and a fault harness. Brian's focus after the audit.
 | [CS-08 — Reap the processes a worker leaves behind](core-stability/issues/08-worker-process-reaping.md) | task | ready-for-human |
 | [CS-09 — A refused stream object says why, instead of reading as a dead socket](core-stability/issues/09-stream-refusal-carries-its-reason.md) | bug | ready-for-agent |
 | [CS-10 — Every Worker that was running is working again after a reset](core-stability/issues/10-work-resumes-after-reset.md) | feature | needs-triage |
+| [CS-16 — A hosted context's first transfer after a source change is refused without a reason](core-stability/issues/16-hosted-transfer-refused-once-per-change.md) | bug | needs-triage |
 
 ## Launch decoupling
 

@@ -127,16 +127,16 @@ function AutoMergeSwitch({ row, controls }: { readonly row: Row; readonly contro
 const VERDICT_TONE = { APPROVE: "green", REQUEST_CHANGES: "red" } as const;
 const VERDICT_WORD = { APPROVE: "approve", REQUEST_CHANGES: "request changes" } as const;
 
-/** The drafted review: the verdict, the body, the findings, Post and Discard. */
+/** The review on the desk — a held draft, or a self-review that landed: the verdict, the body, the findings; Post where GitHub hears it, Send to worker where it stays inside Tend, and Discard. */
 function DraftCard({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
-	const draft = row.draft;
+	const draft = row.reviewOnDesk;
 	if (draft === null) return null;
-	const post = VERB.post(row.number);
+	const post = row.isReviewPublic ? VERB.post(row.number) : VERB.sendReview(row.number);
 	const discard = VERB.discard(row.number);
 	return (
 		<section data-draft={row.number} aria-label={`Drafted review for PR ${row.number}`} className="mt-5 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3">
 			<div className="flex flex-wrap items-center gap-2">
-				<span className="text-row-title font-semibold text-ink">Draft</span>
+				<span className="text-row-title font-semibold text-ink">{row.draft === null ? "Self-review" : "Draft"}</span>
 				<Chip tone={VERDICT_TONE[draft.verdict]} mono={false}>{VERDICT_WORD[draft.verdict]}</Chip>
 				<span className="font-mono text-fact text-muted">at {draft.head.slice(0, 7)}</span>
 			</div>

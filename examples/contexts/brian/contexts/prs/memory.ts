@@ -25,6 +25,8 @@ export type LaneName = "fix" | "review" | "self-review" | "nudge" | "cleanup"
 export type Memory = LaneMemory<Review, LaneName>
 export type Outcome = LaneOutcome<Review, LaneName>
 export const EMPTY_MEMORY: Memory = emptyMemory()
+/** The review a person reads on the PR's desk: a held draft, else a self-review that landed. */
+export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ?? memory.kept
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; readAt?: number }
 

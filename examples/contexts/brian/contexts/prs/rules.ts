@@ -49,9 +49,11 @@ export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",  
 export const isReviewWanted      = rule("isReviewWanted",      "not asked",             (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
 export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || wasDequeued(pr) || !isHandledAtHead(pr) || isRedAtPushedHead(pr))
 export const isNotReviewedAtHead = rule("isNotReviewedAtHead", "reviewed at this head", (pr) => pr.memory.pressed || (!isReviewedAtHead(pr) && !isHandledAtHead(pr)))
-/** The self-review's own stamp, and a posted review's (Post of a held self-review marks `review`): the author's push — fix's stamp — is what a new head is re-reviewed at, never a reason to skip it. */
+/** The self-review's own stamp, and a review of ours posted at this head (a held self-review was once posted by Post, marking `review`): the author's push — fix's stamp — is what a new head is re-reviewed at, never a reason to skip it. */
 export const isNotSelfReviewedAtHead = rule("isNotSelfReviewedAtHead", "self-reviewed at this head", (pr) =>
   pr.memory.pressed || (pr.memory.handled["self-review"] !== pr.gh.head && pr.memory.handled.review !== pr.gh.head))
+/** A draft is self-reviewed once handed over — a session stands on it — or when he presses Review on it. */
+export const isHandedOverOrPressed = rule("isHandedOverOrPressed", "no worker", (pr) => pr.memory.pressed || Object.keys(pr.memory.sessions).length > 0)
 /** A held self-review's draft at this head waits on the author; a draft of an older head rides the re-review the moved head restarts. */
 export const hasNoDraftAtHead  = rule("hasNoDraftAtHead",  "self-review waits on the author", (pr) => pr.memory.draft === null || pr.memory.draft.head !== pr.gh.head)
 export const isNotClaimedByAnother = rule("isNotClaimedByAnother", "another agent is on it", (pr, me) => pr.memory.pressed || !isClaimedByAnother(pr, me))

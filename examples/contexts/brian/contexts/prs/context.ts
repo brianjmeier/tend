@@ -164,8 +164,13 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				input: prInput, access: "user",
 				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.post(input.pr)),
 			},
+			"send-review": {
+				description: "Send the review on this PR's desk — held or landed — to the PR's authoring worker. Nothing is posted to GitHub.",
+				input: prInput, access: "all",
+				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.sendReview(input.pr)),
+			},
 			discard: {
-				description: "Discard the drafted review.",
+				description: "Discard the review on the desk.",
 				input: prInput, access: "user",
 				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.discard(input.pr)),
 			},
