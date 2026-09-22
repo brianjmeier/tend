@@ -1,13 +1,15 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "tend"
 
-type Shape = Extract<BoardOp, { op: "add" }>["shape"]
-type Box = Extract<Shape, { kind: "rect" | "ellipse" | "diamond" }>
-type Direction = "TD" | "LR"
-type Point = { x: number; y: number }
-type Extent = { x: number; y: number; w: number; h: number }
-type Node = { id: string; text: string; kind: "rect" | "ellipse" | "diamond" }
-type Edge = { from: string; to: string; text?: string }
-type Destination = { board: string } & (
+export type Shape = Extract<BoardOp, { op: "add" }>["shape"]
+type Arrow = Extract<Shape, { kind: "arrow" }>
+type FlowShape = Box | Arrow
+export type Box = Extract<Shape, { kind: "rect" | "ellipse" | "diamond" }>
+export type Direction = "TD" | "LR"
+export type Point = { x: number; y: number }
+export type Extent = { x: number; y: number; w: number; h: number }
+export type Node = { id: string; text: string; kind: "rect" | "ellipse" | "diamond" }
+export type Edge = { from: string; to: string; text?: string }
+export type Destination = { board: string } & (
   | { context: string; session?: never }
   | { session: string; context?: never }
 )
@@ -23,16 +25,19 @@ export type FlowchartInput = {
 
 const refuse = (detail: string): never => { throw new Error(`Flowchart: ${detail}`) }
 const isFinitePlace = (...values: number[]): boolean => values.every(Number.isFinite)
-const identifier = /^[A-Za-z][A-Za-z0-9_]{0,23}$/
+export const identifier = /^[A-Za-z][A-Za-z0-9_]{0,23}$/
+/** What a label may say: 1–120 plain characters, no markup and no syntax delimiter. */
+export const isPlainLabel = (text: string): boolean =>
+  text.trim().length > 0 && text.length <= 120 && !/[\[\]{}()<>|;"\\\x00-\x1f]/.test(text)
 const label = (raw: string, within: string): string => {
   const text = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw
-  if (text.trim().length === 0 || text.length > 120 || /[\[\]{}()<>|;"\\\x00-\x1f]/.test(text)) {
+  if (!isPlainLabel(text)) {
     return refuse(`labels must contain 1–120 plain characters, without markup or syntax delimiters, in "${within}".`)
   }
   return text
 }
 
-type Graph = { direction: Direction; nodes: Node[]; edges: Edge[] }
+export type Graph = { direction: Direction; nodes: Node[]; edges: Edge[] }
 type Section = { direction: Direction; statements: string[] }
 type Budget = { nodes: number; edges: number }
 
@@ -139,10 +144,30 @@ function ranksOf(graph: Graph): Map<string, number> {
 }
 
 const BOX_HEIGHT = 90
-const BOX_GAP = 70
+export const BOX_GAP = 70
+
+/** Move only new geometry forward until it clears every explicit box bound.
+ * Text and arrow routes have no explicit rectangular bounds in the board read. */
+export function vacantExtent<T extends Extent>(desired: T, occupied: readonly Extent[], direction: Direction): T {
+  const placed = { ...desired }
+  for (let attempt = 0; attempt <= occupied.length; attempt++) {
+    if (!isFinitePlace(placed.x, placed.y, placed.x + placed.w, placed.y + placed.h)) refuse("layout coordinates overflow.")
+    const collisions = occupied.filter(other =>
+      placed.x < other.x + other.w && other.x < placed.x + placed.w &&
+      placed.y < other.y + other.h && other.y < placed.y + placed.h)
+    if (collisions.length === 0) return placed
+    // Each step passes at least one obstacle; later steps cannot hit it again.
+    if (direction === "TD") placed.y = Math.max(...collisions.map(other => other.y + other.h + BOX_GAP))
+    else placed.x = Math.max(...collisions.map(other => other.x + other.w + BOX_GAP))
+  }
+  return refuse("no finite collision-free placement.")
+}
+
+export const boxBounds = (shapes: readonly Shape[]): Box[] => shapes.filter((shape): shape is Box =>
+  shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond")
 
 /** Siblings share a rank and occupy separate lanes; ranks run down a TD diagram and across an LR one. */
-function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) => string, reserve: (id: string) => string): Map<string, Box> {
+export function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) => string, reserve: (id: string) => string): Map<string, Box> {
   const rank = ranksOf(graph)
   const width = Math.max(160, ...graph.nodes.map(node => node.text.length * 9 + 40))
   const isDown = graph.direction === "TD"
@@ -160,7 +185,7 @@ function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) => string
   return placed
 }
 
-const selfLoopPoints = (box: Box): Point[] => [
+export const selfLoopPoints = (box: Box): Point[] => [
   { x: box.x + box.w + BOX_GAP, y: box.y + box.h / 2 },
   { x: box.x + box.w + BOX_GAP, y: box.y - BOX_GAP / 2 },
   { x: box.x + box.w / 2, y: box.y - BOX_GAP / 2 },
@@ -170,9 +195,9 @@ const selfLoopPoints = (box: Box): Point[] => [
 function layoutArrows(
   graph: Graph, boxes: Map<string, Box>, prefix: string,
   nodeId: (id: string) => string, reserve: (id: string) => string,
-): { shapes: Shape[]; bends: Point[] } {
+): { shapes: Arrow[]; bends: Point[] } {
   const bends: Point[] = []
-  const shapes = graph.edges.map((edge, index): Shape => {
+  const shapes = graph.edges.map((edge, index): Arrow => {
     const isSelfLoop = edge.from === edge.to
     const points = isSelfLoop ? selfLoopPoints(boxes.get(edge.from)!) : []
     if (!isFinitePlace(...points.flatMap(point => [point.x, point.y]))) refuse("layout coordinates overflow.")
@@ -198,7 +223,7 @@ const extentOf = (boxes: Box[], bends: Point[]): Extent => {
 
 /** One diagram, from one origin, plus the box extent it occupies. */
 function layoutDiagram(graph: Graph, origin: Point, prefix: string, reserve: (id: string) => string): {
-  shapes: Shape[]; extent: Extent
+  shapes: FlowShape[]; extent: Extent
 } {
   const nodeId = (id: string) => `${prefix}:node:${id}`
   const boxes = layoutBoxes(graph, origin, nodeId, reserve)
@@ -206,7 +231,7 @@ function layoutDiagram(graph: Graph, origin: Point, prefix: string, reserve: (id
   return { shapes: [...boxes.values(), ...arrows.shapes], extent: extentOf([...boxes.values()], arrows.bends) }
 }
 
-const BLOCK_GAP = 120
+export const BLOCK_GAP = 120
 
 /** Blocks after the first follow the one before them: below a TD diagram, right of an LR one. */
 function nextBlockOrigin(at: Point, direction: Direction, extent: Extent): Point {
@@ -227,7 +252,7 @@ const cover = (bounds: Extent, extent: Extent): Extent => {
   }
 }
 
-const reserverOver = (taken: readonly string[]): ((id: string) => string) => {
+export const reserverOver = (taken: readonly string[]): ((id: string) => string) => {
   const ids = new Set(taken)
   return (id: string) => {
     if (ids.has(id)) refuse(`shape ID collision: ${id}. Choose another namespace.`)
@@ -237,22 +262,42 @@ const reserverOver = (taken: readonly string[]): ((id: string) => string) => {
 }
 
 /** Every diagram laid out from one origin, each block following the one before it. */
-function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserve: (id: string) => string): {
-  shapes: Shape[]; extent: Extent
+function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserve: (id: string) => string, occupied: Extent[]): {
+  shapes: Shape[]; extent: Extent; origin: Point
 } {
+  let firstOrigin = origin
   const shapes: Shape[] = []
   let at: Point = { x: origin.x, y: origin.y }
   let bounds: Extent = { x: origin.x, y: origin.y, w: 0, h: 0 }
   for (const [index, graph] of graphs.entries()) {
     const placed = layoutDiagram(graph, at, `${namespace}:${index}`, reserve)
-    shapes.push(...placed.shapes)
-    bounds = cover(bounds, placed.extent)
+    const clear = vacantExtent(placed.extent, occupied, graph.direction)
+    const dx = clear.x - placed.extent.x
+    const dy = clear.y - placed.extent.y
+    for (const shape of placed.shapes) {
+      if (shape.kind === "arrow") {
+        shapes.push({ ...shape, ...(shape.points === undefined ? {} : {
+          points: shape.points.map(point => ({ x: point.x + dx, y: point.y + dy })),
+        }) })
+      } else shapes.push({ ...shape, x: shape.x + dx, y: shape.y + dy })
+    }
+    placed.extent = clear
+    occupied.push(clear)
+    at = { x: at.x + dx, y: at.y + dy }
+    if (index === 0) firstOrigin = at
+    bounds = index === 0 ? placed.extent : cover(bounds, placed.extent)
     at = nextBlockOrigin(at, graph.direction, placed.extent)
   }
-  return { shapes, extent: bounds }
+  return { shapes, extent: bounds, origin: firstOrigin }
 }
 
-function checkDestination(destination: Destination): void {
+/** Every diagram in the source, or a refusal; the budget is the source's total. */
+export function parseFlowchart(source: string): Graph[] {
+  const budget: Budget = { nodes: 0, edges: 0 }
+  return sections(source).map(section => parseSection(section, budget))
+}
+
+export function checkDestination(destination: Destination): void {
   const owner = "context" in destination ? destination.context : destination.session
   if ((destination.context !== undefined) === (destination.session !== undefined) ||
     typeof owner !== "string" || owner.length === 0 ||
@@ -263,7 +308,7 @@ function checkDestination(destination: Destination): void {
 
 /** Convert the README's strict subset completely before returning any add operations. */
 export function mermaidFlowchart(source: string, input: FlowchartInput): {
-  basedOnRevision: number; patch: BoardPatchInput; extent: Extent
+  basedOnRevision: number; patch: BoardPatchInput; extent: Extent; origin: Point
 } {
   if (!("shapes" in input.board)) return refuse("a full board read is required.")
   if (!Number.isSafeInteger(input.board.revision) || input.board.revision < 0) refuse("invalid board revision.")
@@ -272,14 +317,15 @@ export function mermaidFlowchart(source: string, input: FlowchartInput): {
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
   if (!isFinitePlace(origin.x, origin.y)) refuse("origin must be finite.")
 
-  const budget: Budget = { nodes: 0, edges: 0 }
-  const graphs = sections(source).map(section => parseSection(section, budget))
-  if (input.board.shapes.length + budget.nodes + budget.edges > 500) refuse("destination would exceed 500 shapes.")
+  const graphs = parseFlowchart(source)
+  const drawn = graphs.reduce((sum, graph) => sum + graph.nodes.length + graph.edges.length, 0)
+  if (input.board.shapes.length + drawn > 500) refuse("destination would exceed 500 shapes.")
   const reserve = reserverOver(input.board.shapes.map(shape => shape.id))
-  const stacked = stackDiagrams(graphs, namespace, origin, reserve)
+  const stacked = stackDiagrams(graphs, namespace, origin, reserve, boxBounds(input.board.shapes))
   return {
     basedOnRevision: input.board.revision,
     patch: { ...destination, ops: stacked.shapes.map(shape => ({ op: "add", shape })) },
     extent: stacked.extent,
+    origin: stacked.origin,
   }
 }

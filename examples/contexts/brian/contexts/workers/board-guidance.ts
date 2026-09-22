@@ -56,8 +56,8 @@ text) around a lane is fine; its caption is a \`text\` shape at its top-left.
 ## The tools, and what each is good at
 
 - **\`board.patch\`** — any shape and any change: add, edit a label, colour or
-  link, group, remove, select, file cards. It is the only way to change a
-  drawing that already exists.
+  link, group, remove, select, file cards. It changes a drawing however it came
+  to be.
 - **\`boardFlowchart\`** — flowchart source becomes routed native shapes.
   Give an origin \`x\`/\`y\`, or an \`anchor\` with a \`relation\` (\`below\` or
   \`rightOf\`), a \`gap\` and an optional \`alignment\`, and the diagram lands
@@ -66,6 +66,15 @@ text) around a lane is fine; its caption is a \`text\` shape at its top-left.
   below a \`TD\` block or right of an \`LR\` one. The source is already the node
   list and the edge list, so the practices above apply to it before anything is
   called.
+- **\`boardFlowchartSource\`** — a flowchart you inserted, read back as source
+  from the drawing as it is now: nodes, then edges, one header per diagram, and
+  beside it what the source has no words for (colours, links, hand routes).
+- **\`boardFlowchartRevise\`** — the whole source as it should now read, under
+  the same \`namespace\`; only the difference is patched. A node that stays
+  keeps the place, colour and link it has and an arrow that stays keeps its
+  route; a new node lands beside the nodes that stayed; what the source drops is
+  removed. Nothing is stored beside the board — the drawing is the only truth,
+  and the source is read from it each time.
 - **\`boardPlace\`** — one box beside an existing one with a gap, from the
   board's current geometry.
 
@@ -125,7 +134,12 @@ refuse the whole insertion, which is one additions-only patch. Both actions act
 on your own session, so omit session, and use only actions actually present in
 your tool catalogue. Neither helper is atomic and \`basedOnRevision\` is
 provenance, not a lock: after an uncertain result, read before retrying so you
-do not duplicate work.
+do not duplicate work. \`boardFlowchartSource\` and \`boardFlowchartRevise\`
+take the namespace of an inserted flowchart; they refuse a label they cannot
+spell in the subset, a shape under the namespace they did not draw, and an arrow
+that does not join two nodes of its diagram — change those with \`board.patch\`.
+A revision keyed on node IDs and directed pairs: renaming a node ID in the
+source removes the old node and adds a new one.
 
 ## Pairing on your own files
 

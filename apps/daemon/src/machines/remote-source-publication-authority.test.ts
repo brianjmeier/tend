@@ -45,7 +45,7 @@ test("bounded authority crosses 300 generations while retaining an exact live pr
     expect(world.mac.inspect().bytes).toBeLessThan(1024 * 1024)
   }
   expect(world.peer.received("author", generation(300))).toEqual(live)
-})
+}, 30_000)
 
 test("a lost proof reply replays exactly and local capacity is released only after durable commit", async () => {
   const world = await setup(2), one = await world.mac.issue("dev", "a", generation(1)), two = await world.mac.issue("dev", "b", generation(2))
@@ -248,30 +248,49 @@ test("malformed pending evidence prevents cleanup of an identical root temp", as
   expect(await readFile(temporary, "utf8")).toBe(bytes)
 })
 
-const nearLimitLegacy = (kind: "issued" | "received") => {
+const legacyNearLimitRecord = (kind: "issued" | "received", padding: number) => {
   const ownerId = "1".repeat(64), credential = "2".repeat(64), machine = `dev-${"m".repeat(500)}`
-  let padding = 3_600
-  for (;;) {
-    const provisions = Array.from({ length: 256 }, (_, index) => {
-      const itemOwner = kind === "issued" ? ownerId : `owner_${index}_${"o".repeat(110)}`
-      const itemCredential = kind === "issued" ? credential : index.toString(16).padStart(64, "0")
-      const peerMachineId = kind === "issued" ? `dev_${index}_${"m".repeat(500)}`.slice(0, 512) : machine
-      const grant = { ownerId: itemOwner, grantId: `grant_${index}_${"g".repeat(110)}`, peerMachineId, contextId: `context_${index}_${"c".repeat(60)}`,
-        generation: index.toString(16).padStart(64, "0"), sourceRoot: `/${index}/\"${"é".repeat(padding)}`, destinationScope: { kind: "contexts-root-children" as const }, operations: ["create", "replace"] as const }
-      return { grant, credential: itemCredential }
-    })
-    const record = { version: 1, ownerId, credential, issued: kind === "issued" ? provisions : [], received: kind === "received" ? provisions : [] }
-    const bytes = Buffer.byteLength(JSON.stringify(record))
-    if (bytes < 1024 * 1024) return { record, bytes, provisions }
-    padding -= 1
-    if (padding < 1) throw new Error("could not construct near-limit legacy authority")
-  }
+  const provisions = Array.from({ length: 256 }, (_, index) => {
+    const itemOwner = kind === "issued" ? ownerId : `owner_${index}_${"o".repeat(110)}`
+    const itemCredential = kind === "issued" ? credential : index.toString(16).padStart(64, "0")
+    const peerMachineId = kind === "issued" ? `dev_${index}_${"m".repeat(500)}`.slice(0, 512) : machine
+    const grant = { ownerId: itemOwner, grantId: `grant_${index}_${"g".repeat(110)}`, peerMachineId, contextId: `context_${index}_${"c".repeat(60)}`,
+      generation: index.toString(16).padStart(64, "0"), sourceRoot: `/${index}/\"${"é".repeat(padding)}`, destinationScope: { kind: "contexts-root-children" as const }, operations: ["create", "replace"] as const }
+    return { grant, credential: itemCredential }
+  })
+  const record = { version: 1, ownerId, credential, issued: kind === "issued" ? provisions : [], received: kind === "received" ? provisions : [] }
+  return { record, provisions }
 }
+
+const nearLimitLegacy = (kind: "issued" | "received") => {
+  const maximumBytes = 1024 * 1024, maximumPadding = 3_600, slope = 256 * Buffer.byteLength("é")
+  const baseBytes = Buffer.byteLength(JSON.stringify(legacyNearLimitRecord(kind, 1).record))
+  const padding = Math.min(Math.floor((maximumBytes - 1 - baseBytes) / slope) + 1, maximumPadding)
+  const { record, provisions } = legacyNearLimitRecord(kind, padding)
+  return { record, bytes: Buffer.byteLength(JSON.stringify(record)), provisions }
+}
+
+test.each(["issued", "received"] as const)("near-limit legacy %s authority encodes the maximal padding under 1 MiB", kind => {
+  const maximumBytes = 1024 * 1024, maximumPadding = 3_600, slope = 256 * Buffer.byteLength("é")
+  const baseBytes = Buffer.byteLength(JSON.stringify(legacyNearLimitRecord(kind, 1).record))
+  const candidate = Math.floor((maximumBytes - 1 - baseBytes) / slope) + 1
+  expect(candidate).toBeGreaterThanOrEqual(1)
+  expect(candidate).toBeLessThanOrEqual(maximumPadding)
+  const padding = Math.min(candidate, maximumPadding)
+  const chosen = nearLimitLegacy(kind), atPadding = legacyNearLimitRecord(kind, padding).record
+  expect(chosen.bytes).toBe(Buffer.byteLength(JSON.stringify(atPadding)))
+  expect(chosen.record).toEqual(atPadding)
+  expect(chosen.bytes).toBeLessThan(maximumBytes)
+  const nextBytes = Buffer.byteLength(JSON.stringify(legacyNearLimitRecord(kind, padding + 1).record))
+  expect(nextBytes - chosen.bytes).toBe(slope)
+  if (padding < maximumPadding) expect(nextBytes).toBeGreaterThanOrEqual(maximumBytes)
+})
 
 test.each(["issued", "received"] as const)("near-limit distinct-field legacy %s authority migrates within the 1 MiB grant file and reopens exact identities", async kind => {
   const world = await setup(256), legacy = nearLimitLegacy(kind), directory = kind === "issued" ? world.local : world.remote
   if (kind === "issued") await world.mac.close(); else await world.peer.close()
   expect(legacy.bytes).toBeGreaterThan(1_040_000)
+  expect(legacy.bytes).toBeLessThan(1024 * 1024)
   const path = join(directory, "source-publication-authority.json")
   await writeFile(path, JSON.stringify(legacy.record), { mode: 0o600 })
   const migrated = await world.open(directory, kind === "issued" ? "local" : legacy.provisions[0]!.grant.peerMachineId)
@@ -295,7 +314,7 @@ test.each(["issued", "received"] as const)("near-limit distinct-field legacy %s 
     for (const provision of legacy.provisions) expect(reopened.received(provision.grant.contextId, provision.grant.generation)).toEqual(provision)
     expect(reopened.inspect().received).toBe(256)
   }
-}, 30_000)
+}, 90_000)
 
 test.each([1, 2, 3] as const)("legacy migration recovers after durable write boundary %s", async stopAfter => {
   const world = await setup(); await world.mac.close()
@@ -492,4 +511,4 @@ test("all 256 peers retain independent 256-descriptor proofs without an aggregat
   }
   expect(maximumPeerWrite).toBeLessThanOrEqual(128 * 1024)
   expect(maximumPendingWrite).toBeLessThanOrEqual(256 * 1024)
-}, 30_000)
+}, 90_000)

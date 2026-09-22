@@ -1,0 +1,32 @@
+name: Gate
+# The gate target (REL-02): what needs a real binary, a real sidecar or a
+# real bound — the packaged daemon, the real-socket fault harness, the
+# runtime-resources cycle, the streaming benchmark, the phone home sidecar
+# and every *.gate.ts. It runs on every pull request alongside the fast
+# shards in tests.yml, and additionally on main, on every tag, nightly, and
+# by hand. The whole pipeline targets under five minutes with a seven-minute
+# ceiling; that timing is not yet verified. The runner is macOS because the
+# packaged-daemon suite writes its fixtures under /private/tmp.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['**']
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun run test:gate

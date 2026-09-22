@@ -316,7 +316,11 @@ nativeTest('rooted directory enumeration refuses observed mutations and closes d
       renameSync(join(dir, 'sub'), join(dir, 'old')); symlinkSync('old', join(dir, 'sub'))
     })).toThrow('changed')
     expectNoLeakedFds(before)
-    expect(() => roots.list({ root: 'work', path: '' }, () => writeFileSync(join(dir, 'new'), ''))).toThrow('changed')
+    const directoryBefore = statSync(dir)
+    expect(() => roots.list({ root: 'work', path: '' }, () => {
+      writeFileSync(join(dir, 'new'), '')
+      utimesSync(dir, directoryBefore.atime, new Date(directoryBefore.mtimeMs + 1000))
+    })).toThrow('changed')
     expectNoLeakedFds(before)
   } finally { roots.close() }
 })

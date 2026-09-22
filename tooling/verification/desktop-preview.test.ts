@@ -1,12 +1,17 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { artifactPaths, buildCommands, buildEnvironment, cleanupPreview, createPlan, finishBuild, prepareStart, seedPreview, startPreview, verifyPreviewRuntime } from "./desktop-preview"
 
 const roots: string[] = []
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }) })
+const captureReader = (expected: string) => {
+  const reads: ReturnType<typeof createPlan>[] = []
+  const readIdentifier = (plan: ReturnType<typeof createPlan>) => { reads.push(plan); return expected }
+  return { reads, readIdentifier }
+}
 const fixture = async () => {
-  const parent = await mkdtemp("/private/tmp/tdp-")
+  const parent = await mkdtemp(join(await realpath("/tmp"), "tdp-"))
   roots.push(parent)
   const root = join(parent, "preview")
   await mkdir(root)
@@ -20,12 +25,13 @@ const fixture = async () => {
       ? `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${plan.identifier}</string></dict></plist>`
       : "fixture executable", { mode: 0o700 })
   }
-  await finishBuild(plan)
-  return { parent, root, home, plan }
+  const { readIdentifier } = captureReader(plan.identifier)
+  await finishBuild(plan, readIdentifier)
+  return { parent, root, home, plan, readIdentifier }
 }
 
 test("preview requires the reviewed Bun 1.4.2 runtime and its matching Linux cache before building", async () => {
-  const cache = await mkdtemp("/private/tmp/tdp-runtime-")
+  const cache = await mkdtemp(join(await realpath("/tmp"), "tdp-runtime-"))
   roots.push(cache)
   const runtime = { platform: "darwin" as const, version: "1.4.2", hasTerminal: true, cache }
   await writeFile(join(cache, "bun-linux-x64-baseline-v1.3.5"), "old cached runtime")
@@ -39,7 +45,7 @@ test("preview requires the reviewed Bun 1.4.2 runtime and its matching Linux cac
 })
 
 test("preview refuses a symlink in place of its matching Linux runtime", async () => {
-  const cache = await mkdtemp("/private/tmp/tdp-runtime-")
+  const cache = await mkdtemp(join(await realpath("/tmp"), "tdp-runtime-"))
   roots.push(cache)
   const runtime = join(cache, "bun-linux-x64-baseline-v1.4.2")
   const elsewhere = join(cache, "elsewhere")
@@ -49,10 +55,10 @@ test("preview refuses a symlink in place of its matching Linux runtime", async (
 })
 
 test("debug build and launch keep all configured ownership separate without changing HOME", async () => {
-  const { root, home, plan } = await fixture()
+  const { root, home, plan, readIdentifier } = await fixture()
   const commands = buildCommands(plan, "/repo", "/opt/homebrew/bin/bun")
   expect(commands.at(-1)?.argv).toEqual(["/opt/homebrew/bin/bun", "run", "tauri", "build", "--debug", "--bundles", "app", "--config", join(root, "tauri.preview.json"), "--", "--locked", "--offline"])
-  const launch = await prepareStart(root, home)
+  const launch = await prepareStart(root, home, readIdentifier)
   expect(plan.identifier).toBe("dev.tend.qa.1234abcd")
   expect(plan.appData).toBe(join(home, "Library/Application Support", plan.identifier))
   expect(launch.argv).toEqual([join(plan.bundle, "Contents/MacOS/tend-native")])
@@ -64,7 +70,7 @@ test("debug build and launch keep all configured ownership separate without chan
 
 for (const fault of ["missing-seed", "invalid-seed", "escaped-contexts", "wrong-profile", "wrong-identifier", "changed-binary", "wrong-owner", "symlink-seed"] as const) {
   test(`launch refuses ${fault} before producing an executable command`, async () => {
-    const { root, home, plan } = await fixture()
+    const { root, home, plan, readIdentifier } = await fixture()
     const settings = join(plan.appData, "settings.json")
     if (fault === "missing-seed") await rm(settings)
     if (fault === "invalid-seed") await writeFile(settings, "invalid")
@@ -84,9 +90,33 @@ for (const fault of ["missing-seed", "invalid-seed", "escaped-contexts", "wrong-
       await writeFile(elsewhere, JSON.stringify({ appearance: "system", contextsDirectory: plan.contexts }))
       await symlink(elsewhere, settings)
     }
-    await expect(prepareStart(root, home)).rejects.toThrow()
+    await expect(prepareStart(root, home, readIdentifier)).rejects.toThrow()
   })
 }
+
+test("finishBuild refuses a wrong identifier reader after consulting it for the built bundle", async () => {
+  const { plan } = await fixture()
+  const { reads, readIdentifier } = captureReader("dev.tend.qa.deadbeef")
+  await expect(finishBuild(plan, readIdentifier)).rejects.toThrow("built bundle identifier")
+  expect(reads.map(candidate => candidate.bundle)).toEqual([plan.bundle])
+})
+
+test("prepareStart refuses a wrong identifier reader after consulting it for the built bundle", async () => {
+  const { root, home, plan } = await fixture()
+  const { reads, readIdentifier } = captureReader("dev.tend.qa.deadbeef")
+  await expect(prepareStart(root, home, readIdentifier)).rejects.toThrow("bundle identifier changed")
+  expect(reads.map(candidate => candidate.bundle)).toEqual([plan.bundle])
+})
+
+test.skipIf(process.platform !== "darwin")("the default plutil reader accepts the built bundle and refuses a rewritten identifier", async () => {
+  const { root, home, plan } = await fixture()
+  await expect(finishBuild(plan)).resolves.toBeUndefined()
+  await expect(prepareStart(root, home)).resolves.toBeDefined()
+  const plist = join(plan.bundle, "Contents/Info.plist")
+  await writeFile(plist, `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.tend.qa.deadbeef</string></dict></plist>`)
+  await expect(finishBuild(plan)).rejects.toThrow("built bundle identifier")
+  await expect(prepareStart(root, home)).rejects.toThrow("bundle identifier changed")
+})
 
 test("cleanup refuses a live process, preserves evidence, and deletes only its owned app data", async () => {
   const { root, home, plan } = await fixture()
@@ -159,17 +189,18 @@ const previewChild = () => {
 }
 
 test("competing starts and cleanup cannot enter while the first start is recording ownership", async () => {
-  const { root, home, plan } = await fixture()
+  const { root, home, plan, readIdentifier } = await fixture()
   const spawned = deferred<void>()
   const record = deferred<void>()
   const running = previewChild()
   let spawns = 0
   const first = startPreview(root, home, {
+    readIdentifier,
     spawn: () => { spawns += 1; spawned.resolve(); return running.child },
     record: async () => { await record.promise },
   })
   await spawned.promise
-  await expect(startPreview(root, home, { spawn: () => { spawns += 1; const other = previewChild(); other.exit.resolve(0); return other.child } })).rejects.toThrow("already in progress")
+  await expect(startPreview(root, home, { readIdentifier, spawn: () => { spawns += 1; const other = previewChild(); other.exit.resolve(0); return other.child } })).rejects.toThrow("already in progress")
   await expect(cleanupPreview(root, home)).rejects.toThrow("already in progress")
   expect(spawns).toBe(1)
   expect(await Bun.file(join(plan.appData, "settings.json")).exists()).toBe(true)
@@ -181,12 +212,13 @@ test("competing starts and cleanup cannot enter while the first start is recordi
 
 for (const failAt of [1, 2]) {
   test(`ownership write failure ${failAt} terminates and joins its newly spawned child before releasing admission`, async () => {
-    const { root, home } = await fixture()
+    const { root, home, readIdentifier } = await fixture()
     const running = previewChild()
     const failure = new Error("ownership record refused")
     let records = 0
     let settled = false
     const start = startPreview(root, home, {
+      readIdentifier,
       spawn: () => running.child,
       record: async () => { if (++records === failAt) throw failure },
     })

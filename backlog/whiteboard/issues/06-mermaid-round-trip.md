@@ -1,7 +1,7 @@
 # WB-06 — Editing a drawing through Mermaid, not only creating one with it
 
 ID: WB-06
-Status: needs-triage
+Status: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: none (ticket dependencies)
@@ -17,32 +17,84 @@ asked for it as its own ticket rather than part of the prompt work.
 
 ## Outcome
 
-Undecided. Two options were named; this ticket records them and the questions
-they raise, not a recommendation.
+The drawing is the only truth, and Mermaid is a lens on it. Option 1, made
+safe by turning the round trip into a difference rather than a replacement:
+nothing is stored beside the board, the source is read from the shapes each
+time, and a revision patches only what the source changed.
 
-## Options named
+`examples/board-authoring/flowchart-revision.ts` (copied to
+`examples/contexts/brian/lib/board-authoring/`) adds two pure helpers, and
+`lib/board-actions.ts` publishes them to Workers and PRs beside
+`boardFlowchart` and `boardPlace`:
 
-1. **Shapes → Mermaid.** Reconstruct source from the shapes of a namespace when
-   an edit is wanted, let the agent rewrite it, and re-insert. Nothing extra is
-   stored; the drawing stays the only truth.
-2. **Keep the source beside the drawing.** Store the Mermaid redundantly with
-   the board (or the namespace) so the agent can read what it wrote and re-emit
-   a changed version without reconstructing anything.
+- `flowchartSource(board, namespace)` — the shapes under a namespace spelled
+  back as source: nodes first, then edges, one header per diagram, the
+  direction read from the way most arrows run. Beside it, `unsaid`: the facts
+  the source has no words for (a node's colour or link, an arrow's colour or
+  hand route). The lens does not guess: a label the subset cannot spell, a
+  shape under the namespace the helper did not draw, an arrow that does not
+  join two nodes of its diagram, or an empty namespace refuses and names the
+  shape, pointing at `board.patch`.
+- `reviseFlowchart(source, { destination, board, namespace })` — the smallest
+  patch that makes the drawing say what the source says, keyed on node ID and
+  directed pair. What stays keeps its position, size, colour, link and route;
+  a changed label or kind is a `replace` in place; what the source drops is
+  removed, arrows before nodes; a new node lands where a fresh layout would
+  put it, shifted by the median offset of the nodes that stayed; a diagram the
+  source gains lands below everything under the namespace, one it loses is
+  removed whole. An unchanged source is an empty patch with `unchanged: true`.
 
-## Open questions / prerequisites
+## The open questions, answered
 
-For option 1: what survives reconstruction. Hand-moved positions, hand-bent
-arrows, colours, links and file cards have no Mermaid spelling, so a round trip
-either drops them or has to be defined to preserve them. Whether reconstruction
-refuses a namespace the user has edited by hand is itself a product decision.
+**What survives reconstruction?** Everything, because reconstruction is never
+followed by re-insertion. Hand-moved positions, hand-bent arrows, colours and
+links have no Mermaid spelling and never need one: the revision keys on
+identity and touches only the fields the source owns (label, kind, the set of
+nodes and edges). The reader lists them as `unsaid` so the agent knows they
+are there and will stay.
 
-For option 2: the stored source goes stale the moment the user moves, renames,
-recolours or deletes a shape by hand — which copy is then truth, and how a
-reader can tell. Whether a re-insertion replaces the namespace's shapes (losing
-the user's hand edits) or adds beside them (leaving two drawings of one thing).
-Where the source lives so that it is not mistaken for board content, and who
-reads it back.
+**Does reconstruction refuse a namespace the user edited by hand?** Only when
+the hand edit left something the lens cannot honestly spell — a label with
+parentheses, a text shape given a namespace ID, an arrow rewired to a foreign
+shape. Then it refuses, names the shape, and says to use `board.patch`. Moving,
+colouring, linking and bending are not refusals; they are `unsaid`.
 
-Both: whether an edit is expressed as source at all, or whether the honest
-answer stays `board.patch` for changing what already exists, with Mermaid only
-for creating.
+**Which copy is truth?** There is one copy. The source is derived on read and
+discarded on write.
+
+**Replace or add beside?** Neither: diff. A re-emitted source with the same
+node IDs is an edit of the same shapes; a renamed node ID is a removal and an
+addition, which the skill says in one line.
+
+**Where does the source live and who reads it back?** Nowhere; the agent
+asks `boardFlowchartSource` when it wants to edit through source, and may
+equally use `board.patch`. The catalogue in both skills names the pair beside
+the rest without ranking them (D046).
+
+**Is an edit expressed as source at all?** Sometimes. `board.patch` remains
+right for a colour, a link, a position, one label. Source is right when the
+change is structural — nodes and edges in, out, or relabelled across a
+diagram — and the agent chooses.
+
+## Acceptance evidence
+
+- `examples/board-authoring/flowchart-revision.test.ts` — read-back, the empty
+  patch, hand edits surviving a relabel, placement of new nodes and new
+  diagrams, self-cycles bending around a moved node, direction read from a
+  drawing dragged sideways, and every refusal; all against the daemon's pure
+  patcher.
+- `examples/contexts/brian/lib/board-actions.test.ts` — the two actions over a
+  fixture session board.
+- `examples/contexts/brian/lib/board-authoring/copies.test.ts` keeps the copy
+  byte-identical.
+- `apps/daemon/src/agents/source.test.ts` — the bundled skill names both and no
+  longer calls `board.patch` the only way to change a drawing.
+
+## Left open
+
+Direction is inferred, not stored, so a diagram someone spread sideways reads
+back as `LR`; that is the honest reading of the drawing. Collision-aware
+placement of new nodes is the same open item it is for insertion. A namespace
+held by several diagrams re-indexes nothing: the source's diagram order is the
+index order, so reordering diagrams in the source moves their contents between
+indices and reads as removals and additions.

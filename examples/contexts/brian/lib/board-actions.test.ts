@@ -98,3 +98,87 @@ test("an agent may not draw on another session's board", async () => {
 	await expect(flowchart({ board: "sheet", session: "session-2", source: "flowchart TD\nA[One]", namespace: "ns", x: 0, y: 0 }))
 		.rejects.toThrow("your own session");
 });
+
+const drawing: readonly Shape[] = [
+	plan,
+	{ id: "ns:0:node:A", kind: "rect", x: 100, y: 300, w: 160, h: 90, text: "One", color: "amber" },
+	{ id: "ns:0:node:B", kind: "rect", x: 100, y: 460, w: 160, h: 90, text: "Two" },
+	{ id: "ns:0:edge:0", kind: "arrow", from: "ns:0:node:A", to: "ns:0:node:B", route: "auto" },
+];
+
+test("a drawing reads back as source with what the source cannot say, and a same-saying revision patches nothing", async () => {
+	const { tend, ctx, patches } = fixture(drawing);
+	const read = await boardActions.boardFlowchartSource.run(tend, { board: "sheet", namespace: "ns" }, ctx);
+	expect(read).toEqual({ basedOnRevision: 7, source: "flowchart TD\n  A[One]\n  B[Two]\n  A --> B", unsaid: ["A is amber"] });
+	const same = await boardActions.boardFlowchartRevise.run(tend, { board: "sheet", namespace: "ns", source: read.source }, ctx);
+	expect(same).toEqual({ basedOnRevision: 7, summary: { added: 0, removed: 0, changed: 0, kept: 3 }, unchanged: true });
+	expect(patches).toEqual([]);
+});
+
+test("a revision patches only the difference and keeps the colour of the node it relabels", async () => {
+	const { tend, ctx, patches } = fixture(drawing);
+	const answer = await boardActions.boardFlowchartRevise.run(tend, {
+		board: "sheet", namespace: "ns", source: "flowchart TD\n  A[Uno] --> B[Two]\n  B --> C[Three]",
+	}, ctx);
+	expect(answer).toMatchObject({ basedOnRevision: 7, summary: { added: 2, removed: 0, changed: 1, kept: 2 } });
+	expect(patches[0]!.ops.map((op) => op.op)).toEqual(["replace", "add", "add"]);
+	expect(patches[0]!.ops[0]).toMatchObject({ op: "replace", shape: { id: "ns:0:node:A", text: "Uno", color: "amber", x: 100, y: 300 } });
+});
+
+test("an occupied absolute origin returns the actual collision-free placement", async () => {
+  const { patches, flowchart } = fixture();
+  const answer = await flowchart({ board: "sheet", source: "flowchart TD\nA[New]", namespace: "ns", x: plan.x, y: plan.y });
+  const node = boxes(patches[0]!)[0]!;
+  expect(node.y).toBeGreaterThanOrEqual(plan.y + plan.h);
+  expect(answer.origin).toEqual({ x: node.x, y: node.y });
+});
+
+/** A chain whose node IDs can all be renamed at once, so one revision rebuilds the whole drawing. */
+const chainShapes = (count: number): Shape[] => {
+	const nodes = Array.from({ length: count }, (_, index): Shape => ({
+		id: `ns:0:node:A${index}`, kind: "rect", x: 100, y: 300 + index * 160, w: 160, h: 90, text: `Node ${index}`,
+	}));
+	const edges = Array.from({ length: count - 1 }, (_, index): Shape => ({
+		id: `ns:0:edge:${index}`, kind: "arrow", from: `ns:0:node:A${index}`, to: `ns:0:node:A${index + 1}`, route: "auto",
+	}));
+	return [...nodes, ...edges];
+};
+
+test("a revision past the patch budget refuses and calls no board.patch", async () => {
+	const { tend, ctx, patches } = fixture(chainShapes(51));
+	const source = [
+		"flowchart TD",
+		...Array.from({ length: 51 }, (_, index) => `  B${index}[Node ${index}]`),
+		...Array.from({ length: 50 }, (_, index) => `  B${index} --> B${index + 1}`),
+	].join("\n");
+	await expect(boardActions.boardFlowchartRevise.run(tend, { board: "sheet", namespace: "ns", source }, ctx))
+		.rejects.toThrow("202 operations exceed the 200-operation revision budget");
+	expect(patches).toHaveLength(0);
+});
+
+const budgetSource = (nodeCount: number, edgeCount: number): string => {
+	const nodes = Array.from({ length: nodeCount }, (_, index) => `N${index}[Node]`);
+	const edges: string[] = [];
+	for (let to = 1; to < nodeCount && edges.length < edgeCount; to++) {
+		for (let from = 0; from < to && edges.length < edgeCount; from++) {
+			edges.push(`N${from} --> N${to}`);
+		}
+	}
+	return ["flowchart TD", ...nodes, ...edges].join("\n");
+};
+
+test("an insertion past the source budget refuses before any board.patch", async () => {
+	const { patches, flowchart } = fixture();
+	await expect(flowchart({ board: "sheet", source: budgetSource(80, 121), namespace: "ns", x: 0, y: 0 }))
+		.rejects.toThrow("120 edges");
+	expect(patches).toHaveLength(0);
+});
+
+test("an insertion at exactly 200 additions patches once with no splitting", async () => {
+	const { patches, flowchart } = fixture();
+	const answer = await flowchart({ board: "sheet", source: budgetSource(80, 120), namespace: "ns", x: 0, y: 0 });
+	expect(answer.basedOnRevision).toBe(7);
+	expect(patches).toHaveLength(1);
+	expect(patches[0]!.ops).toHaveLength(200);
+	expect(patches[0]!.ops.filter((op) => op.op === "add")).toHaveLength(200);
+});

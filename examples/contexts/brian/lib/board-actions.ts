@@ -1,6 +1,7 @@
 import type { ActionProps, BoardReadBoard, InferActionInput, Tend } from "tend";
 import { relativePlacement, type RelativePlacementInput } from "./board-authoring/relative-placement";
 import { mermaidFlowchart } from "./board-authoring/mermaid-flowchart";
+import { flowchartSource, reviseFlowchart } from "./board-authoring/flowchart-revision";
 
 const destination = {
 	board: { type: "string", description: "Session board ID." },
@@ -30,6 +31,16 @@ const flowchartInput = {
 	relation: { type: "string", enum: ["below", "rightOf"], optional: true, description: "Where the diagram goes relative to the anchor." },
 	gap: { type: "number", optional: true, description: "Space between the anchor and the diagram." },
 	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the diagram lines up with the anchor; start by default." },
+} as const;
+
+const namespaceInput = {
+	...destination,
+	namespace: { type: "string", description: "The namespace the flowchart was inserted under." },
+} as const;
+
+const revisionInput = {
+	...namespaceInput,
+	source: { type: "string", description: "The whole flowchart source as it should now read, in the same subset boardFlowchart takes. Only the differences are patched." },
 } as const;
 
 /** Context actions hold broader authority than agents: constrain the destination before reading or writing. */
@@ -100,10 +111,31 @@ export const boardActions = {
 			const { target, board } = await readDestination(tend, input, ctx);
 			const draft = { destination: target, board, namespace: input.namespace };
 			const layOut = (origin: { x: number; y: number }) => mermaidFlowchart(input.source, { ...draft, origin });
-			const origin = originOf(input, board, () => layOut({ x: 0, y: 0 }).extent);
+			const origin = originOf(input, board, () => mermaidFlowchart(input.source, { ...draft, board: { revision: board.revision, shapes: [] }, origin: { x: 0, y: 0 } }).extent);
 			const plan = layOut(origin);
 			const result = await tend.board.patch(plan.patch);
-			return { basedOnRevision: plan.basedOnRevision, origin, result };
+			return { basedOnRevision: plan.basedOnRevision, origin: plan.origin, result };
+		},
+	},
+	boardFlowchartSource: {
+		access: "context",
+		description: "Read a flowchart you inserted back as Mermaid source, from the drawing as it is now — nodes first, then edges, one header per diagram — with a list of what the source has no words for (colours, links, hand-routed arrows). Refuses labels it cannot spell and shapes it did not draw; change those with board.patch.",
+		input: namespaceInput,
+		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof namespaceInput>, ctx: ActionProps) => {
+			const { board } = await readDestination(tend, input, ctx);
+			return { basedOnRevision: board.revision, ...flowchartSource(board, input.namespace) };
+		},
+	},
+	boardFlowchartRevise: {
+		access: "context",
+		description: "Change a flowchart you inserted by giving its whole source as it should now read. Only what differs is patched: a node that stays keeps the position, size, colour and link it has, an arrow that stays keeps its route, a new node lands beside the nodes that stayed, and what the source drops is removed. A diagram the source gains lands below the drawing; one it loses is removed.",
+		input: revisionInput,
+		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof revisionInput>, ctx: ActionProps) => {
+			const { target, board } = await readDestination(tend, input, ctx);
+			const plan = reviseFlowchart(input.source, { destination: target, board, namespace: input.namespace });
+			if (plan.patch.ops.length === 0) return { basedOnRevision: plan.basedOnRevision, summary: plan.summary, unchanged: true };
+			const result = await tend.board.patch(plan.patch);
+			return { basedOnRevision: plan.basedOnRevision, summary: plan.summary, result };
 		},
 	},
 } as const;

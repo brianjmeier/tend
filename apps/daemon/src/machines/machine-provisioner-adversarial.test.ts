@@ -2262,10 +2262,44 @@ exec ${realFlock} "$@"
           stderr: "pipe",
         },
       )
+      let liveStderr = ""
+      const liveStderrDrained = new Response(liveHolder.stderr)
+        .text()
+        .then((drained) => {
+          liveStderr = drained
+        })
+        .catch(() => undefined)
+      const throwLiveHolderExit = async (
+        path: string,
+        exitCode: number,
+      ): Promise<void> => {
+        await liveStderrDrained
+        throw new Error(
+          `live holder exited with ${exitCode} before ${path}; stderr=${liveStderr}`,
+        )
+      }
+      const waitForLiveMilestone = async (path: string): Promise<void> => {
+        const deadline = Date.now() + 10_000
+        for (;;) {
+          const exitCode = liveHolder.exitCode
+          if (exitCode !== null) {
+            await throwLiveHolderExit(path, exitCode)
+          }
+          if (await Bun.file(path).exists()) return
+          if (Date.now() >= deadline) {
+            const lateExit = liveHolder.exitCode
+            if (lateExit !== null) {
+              await throwLiveHolderExit(path, lateExit)
+            }
+            throw new Error(`Timed out waiting for ${path}; stderr=${liveStderr}`)
+          }
+          await Bun.sleep(5)
+        }
+      }
       try {
-        await waitForPath(liveLock)
+        await waitForLiveMilestone(liveLock)
         liveHolder.stdin.end()
-        await waitForPath(flockReady)
+        await waitForLiveMilestone(flockReady)
         const refused = Bun.spawnSync(
           [
             "sh",
@@ -2291,6 +2325,7 @@ exec ${realFlock} "$@"
           expect(await Bun.file(path).exists()).toBe(false)
         }
       } finally {
+        await writeFile(flockRelease, "release\n").catch(() => undefined)
         liveHolder.stdin.end()
         liveHolder.kill()
         await liveHolder.exited.catch(() => undefined)
@@ -2396,6 +2431,7 @@ exec ${realFlock} "$@"
         }
       }
     },
+    30_000,
   )
 
   test("a proved orphan socket is recovered only under the exact transaction lock", async () => {

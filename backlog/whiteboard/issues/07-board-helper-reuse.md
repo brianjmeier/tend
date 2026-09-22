@@ -18,6 +18,9 @@ re-derived by hand. The simplify pass on #210 found them and left them, because
 each fix widens the public `tend` surface for an examples-only helper. None is a
 correctness bug today; this ticket records them so the decision is made once.
 
+WB-06's `flowchart-revision.ts` inherits item 2 (its own literal `500`) and
+item 1 by way of `layoutBoxes`; the outcome here settles it for both files.
+
 ## The four re-derivations
 
 1. **Box width.** `mermaid-flowchart.ts` sizes every box for its whole label on

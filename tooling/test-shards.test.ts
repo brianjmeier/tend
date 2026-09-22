@@ -1,0 +1,294 @@
+import { expect, test } from "bun:test"
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import {
+  assign,
+  bunSpawn,
+  discoverTestFiles,
+  formatResults,
+  gateFiles,
+  isTestFile,
+  mergeSummaries,
+  parseSummary,
+  runShards,
+  SHARD_TARGETS,
+  shards,
+  type ShardProcess,
+  type Spawn,
+  type TargetName,
+} from "./test-shards"
+
+const repository = join(import.meta.dir, "..")
+
+test("every test file in this tree belongs to exactly one shard or to the gate, and every gate entry exists", async () => {
+  const files = await discoverTestFiles(repository)
+  const assignment = assign(files)
+  expect(assignment.unclaimed).toEqual([])
+  expect(assignment.missingGate).toEqual([])
+  const claimed = Object.values(assignment.targets).flat().sort()
+  expect(claimed).toEqual(files)
+  expect(assignment.targets.gate).toEqual(expect.arrayContaining([...gateFiles, ...files.filter((file) => file.endsWith(".gate.ts"))]))
+})
+
+test("the longest root claims a file, the gate claims its named files and every .gate.ts, and the rest is refused", () => {
+  const assignment = assign([
+    "apps/daemon/src/state/state-document.test.ts",
+    "apps/daemon/src/contexts/context-hosting.test.ts",
+    "apps/daemon/src/machines/machine-ssh.test.ts",
+    "tooling/visual/src/visual-client.test.ts",
+    "tooling/check-boundaries.test.ts",
+    "poc/dynamic-station/decider.test.ts",
+    "examples/contexts/command.test.ts",
+    "apps/daemon/src/contexts/context-view.gate.ts",
+    "apps/daemon/src/transport/daemon-server.gate.ts",
+    "tooling/verification/packaged-daemon.behavior.test.ts",
+    "native/tend-shell/escaped.test.ts",
+  ])
+  expect(assignment.targets.core).toEqual(["apps/daemon/src/state/state-document.test.ts", "tooling/check-boundaries.test.ts", "poc/dynamic-station/decider.test.ts"])
+  expect(assignment.targets.contexts).toEqual(["apps/daemon/src/contexts/context-hosting.test.ts"])
+  expect(assignment.targets.machines).toEqual(["apps/daemon/src/machines/machine-ssh.test.ts"])
+  expect(assignment.targets.ui).toEqual(["tooling/visual/src/visual-client.test.ts"])
+  expect(assignment.targets.examples).toEqual(["examples/contexts/command.test.ts"])
+  expect(assignment.targets.gate).toEqual(["apps/daemon/src/contexts/context-view.gate.ts", "apps/daemon/src/transport/daemon-server.gate.ts", "tooling/verification/packaged-daemon.behavior.test.ts"])
+  expect(assignment.unclaimed).toEqual(["native/tend-shell/escaped.test.ts"])
+  expect(assignment.missingGate).toEqual(gateFiles.filter((file) => file !== "tooling/verification/packaged-daemon.behavior.test.ts"))
+})
+
+test("the default run covers all five shards, and the typed shard map carries the two new roots", () => {
+  expect(SHARD_TARGETS).toEqual(["core", "contexts", "machines", "ui", "examples"])
+  expect(Object.keys(shards)).toEqual([...SHARD_TARGETS])
+  expect(shards.contexts.roots).toEqual(["apps/daemon/src/contexts/"])
+  expect(shards.machines.roots).toEqual(["apps/daemon/src/machines/"])
+  expect(shards.core.roots).toEqual([
+    "apps/daemon/", "apps/cli/", "apps/relay/", "apps/site/",
+    "packages/protocol/", "packages/boards/", "packages/tend/",
+    "tests/", "tooling/", "docs/", "poc/",
+  ])
+})
+
+test("discovery matches Bun's test-file names plus .gate.ts, and neither follows a symlinked directory nor enters node_modules", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-shards-"))
+  const outside = await mkdtemp(join(tmpdir(), "tend-shards-outside-"))
+  try {
+    await mkdir(join(root, "apps/x"), { recursive: true })
+    await mkdir(join(root, "node_modules/dep"), { recursive: true })
+    await writeFile(join(root, "apps/x/a.test.ts"), "")
+    await writeFile(join(root, "apps/x/b_test.ts"), "")
+    await writeFile(join(root, "apps/x/c.spec.tsx"), "")
+    await writeFile(join(root, "apps/x/d.gate.ts"), "")
+    await writeFile(join(root, "apps/x/e.ts"), "")
+    await writeFile(join(root, "apps/x/test-support.ts"), "")
+    await writeFile(join(root, "node_modules/dep/dep.test.ts"), "")
+    await writeFile(join(outside, "linked.test.ts"), "")
+    await symlink(outside, join(root, "linked"))
+    expect(await discoverTestFiles(root)).toEqual(["apps/x/a.test.ts", "apps/x/b_test.ts", "apps/x/c.spec.tsx", "apps/x/d.gate.ts"])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+    await rm(outside, { recursive: true, force: true })
+  }
+  expect(isTestFile("clock.test.tsx")).toBe(true)
+  expect(isTestFile("test-clock.ts")).toBe(false)
+  expect(isTestFile("latest.ts")).toBe(false)
+})
+
+test("discovery does not enter the ignored agent worktrees, and an ordinary unclaimed source test is still refused", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-shards-worktrees-"))
+  try {
+    await mkdir(join(root, ".claude/worktrees/worker/packages/kit"), { recursive: true })
+    await mkdir(join(root, ".codex/worktrees/worker/apps/daemon"), { recursive: true })
+    await mkdir(join(root, "packages/protocol"), { recursive: true })
+    await mkdir(join(root, "native"), { recursive: true })
+    await writeFile(join(root, ".claude/worktrees/worker/packages/kit/a.test.ts"), "")
+    await writeFile(join(root, ".codex/worktrees/worker/apps/daemon/b.test.ts"), "")
+    await writeFile(join(root, "packages/protocol/kept.test.ts"), "")
+    await writeFile(join(root, "native/escaped.test.ts"), "")
+    const files = await discoverTestFiles(root)
+    expect(files).toEqual(["native/escaped.test.ts", "packages/protocol/kept.test.ts"])
+    const assignment = assign(files)
+    expect(assignment.targets.core).toEqual(["packages/protocol/kept.test.ts"])
+    expect(assignment.unclaimed).toEqual(["native/escaped.test.ts"])
+    expect(assignment.missingGate).toEqual([...gateFiles])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+const bunOutput = `
+b.test.ts:
+(fail) bad [0.17ms]
+
+a.test.ts:
+(pass) ok [0.03ms]
+(skip) sk
+(todo) td
+
+ 1 pass
+ 1 skip
+ 1 todo
+ 1 fail
+ 2 expect() calls
+Ran 4 tests across 2 files. [32.00ms]
+`
+
+test("a shard's summary is read from Bun's closing lines, and a shard that never reached them reads as zeros", () => {
+  expect(parseSummary(bunOutput)).toEqual({ pass: 1, fail: 1, skip: 1, todo: 1, error: 0, tests: 4, files: 2 })
+  expect(parseSummary("Ran 1 test across 1 file. [3.00ms]\n 1 pass\n")).toEqual({ pass: 1, fail: 0, skip: 0, todo: 0, error: 0, tests: 1, files: 1 })
+  expect(parseSummary("error: Cannot find module\n")).toEqual({ pass: 0, fail: 0, skip: 0, todo: 0, error: 0, tests: 0, files: 0 })
+  expect(mergeSummaries([parseSummary(bunOutput), parseSummary(bunOutput)])).toEqual({ pass: 2, fail: 2, skip: 2, todo: 2, error: 0, tests: 8, files: 4 })
+})
+
+const scripted = (script: { stdout?: string[]; stderr?: string[]; exitCode: number; ticks: number[] }, clock: { at: number }): ShardProcess => {
+  const stream = (lines: string[]) => new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const line of lines) controller.enqueue(new TextEncoder().encode(line))
+      controller.close()
+    },
+  })
+  return {
+    stdout: stream(script.stdout ?? []),
+    stderr: stream(script.stderr ?? []),
+    exited: Promise.resolve().then(() => { clock.at += script.ticks.shift() ?? 0; return script.exitCode }),
+  }
+}
+
+test("every target is spawned at once with its own files as ./paths from its own directory, lines stream under the shard's name, and one failing shard fails the run", async () => {
+  const clock = { at: 1_000 }
+  const spawned: { command: readonly string[]; cwd: string }[] = []
+  const scripts: Record<Exclude<TargetName, "gate">, { stdout?: string[]; stderr?: string[]; exitCode: number; ticks: number[] }> = {
+    core: { stdout: ["bun test v1\n"], stderr: [" 3 pass\n", "Ran 3 tests across 2 files. [1.00s]\n"], exitCode: 0, ticks: [1_500] },
+    contexts: { stderr: [" 2 pass\nRan 2 tests across 1 file. [1.50s]\n"], exitCode: 0, ticks: [1_200] },
+    machines: { stderr: [" 1 pass\n 1 skip\nRan 2 tests across 1 file. [0.25s]\n"], exitCode: 0, ticks: [250] },
+    ui: { stderr: ["(fail) broke\n", " 1 fail\n 1 pass\nRan 2 tests across 1 file. [2.00s]\n"], exitCode: 1, ticks: [2_000] },
+    examples: { stderr: [" 2 pass\nRan 2 tests acr", "oss 1 file. [0.50s]\n"], exitCode: 0, ticks: [500] },
+  }
+  const nameOf = (options: { command: readonly string[]; cwd: string }): Exclude<TargetName, "gate"> => {
+    if (options.cwd.endsWith("/examples")) return "examples"
+    if (options.command.includes("./packages/kit/k.test.ts")) return "ui"
+    if (options.command.includes("./apps/daemon/src/contexts/context-hosting.test.ts")) return "contexts"
+    if (options.command.includes("./apps/daemon/src/machines/machine-ssh.test.ts")) return "machines"
+    return "core"
+  }
+  const spawn: Spawn = (options) => {
+    spawned.push(options)
+    return scripted(scripts[nameOf(options)], clock)
+  }
+  const out: string[] = []
+  const err: string[] = []
+  const { results, exitCode } = await runShards({
+    root: "/repo",
+    targets: ["core", "contexts", "machines", "ui", "examples"],
+    files: {
+      core: ["apps/daemon/a.test.ts", "tooling/t.test.ts"],
+      contexts: ["apps/daemon/src/contexts/context-hosting.test.ts"],
+      machines: ["apps/daemon/src/machines/machine-ssh.test.ts"],
+      ui: ["packages/kit/k.test.ts"],
+      examples: ["examples/contexts/c.test.ts"],
+      gate: ["tooling/verification/packaged-daemon.behavior.test.ts"],
+    },
+    spawn,
+    now: () => clock.at,
+    stdout: (line) => out.push(line),
+    stderr: (line) => err.push(line),
+  })
+  expect(spawned.length).toBe(5)
+  expect(spawned.map((call) => [call.cwd, ...call.command.slice(2)])).toEqual([
+    ["/repo", "./apps/daemon/a.test.ts", "./tooling/t.test.ts"],
+    ["/repo", "./apps/daemon/src/contexts/context-hosting.test.ts"],
+    ["/repo", "./apps/daemon/src/machines/machine-ssh.test.ts"],
+    ["/repo", "./packages/kit/k.test.ts"],
+    ["/repo/examples", "./contexts/c.test.ts"],
+  ])
+  expect(spawned.every((call) => call.command[0] === process.execPath && call.command[1] === "test")).toBe(true)
+  expect(out).toEqual(["[core] bun test v1"])
+  expect(err).toContain("[ui] (fail) broke")
+  expect(err).toContain("[contexts] Ran 2 tests across 1 file. [1.50s]")
+  expect(err).toContain("[examples] Ran 2 tests across 1 file. [0.50s]")
+  expect(exitCode).toBe(1)
+  expect(results.map((result) => [result.name, result.exitCode, result.summary.pass, result.summary.fail, result.summary.files])).toEqual([
+    ["core", 0, 3, 0, 2],
+    ["contexts", 0, 2, 0, 1],
+    ["machines", 0, 1, 0, 1],
+    ["ui", 1, 1, 1, 1],
+    ["examples", 0, 2, 0, 1],
+  ])
+  const table = formatResults(results)
+  expect(table).toContain("all")
+  expect(table.split("\n").at(-1)).toMatch(/^all\s+9\s+1\s+1\s+0\s+0\s+11\s+6\s+\d+\.\ds\s+failed$/)
+})
+
+test("a requested target with no files refuses the run before anything is spawned: a bare bun test would run the whole tree, and no tests must not pass", async () => {
+  const spawned: unknown[] = []
+  const { results, exitCode, empty } = await runShards({
+    root: "/repo",
+    targets: ["core", "gate"],
+    files: { core: ["apps/daemon/a.test.ts"], gate: [] },
+    spawn: (options) => { spawned.push(options); return scripted({ exitCode: 0, ticks: [] }, { at: 0 }) },
+    now: () => 0,
+    stdout: () => {},
+    stderr: () => {},
+  })
+  expect(spawned).toEqual([])
+  expect(results).toEqual([])
+  expect(empty).toEqual(["gate"])
+  expect(exitCode).toBe(2)
+})
+
+test("a requested new shard with no files refuses the run before anything is spawned", async () => {
+  const spawned: unknown[] = []
+  const { results, exitCode, empty } = await runShards({
+    root: "/repo",
+    targets: ["core", "machines"],
+    files: { core: ["apps/daemon/a.test.ts"], machines: [] },
+    spawn: (options) => { spawned.push(options); return scripted({ exitCode: 0, ticks: [] }, { at: 0 }) },
+    now: () => 0,
+    stdout: () => {},
+    stderr: () => {},
+  })
+  expect(spawned).toEqual([])
+  expect(results).toEqual([])
+  expect(empty).toEqual(["machines"])
+  expect(exitCode).toBe(2)
+})
+
+test("a real bun test collects every file it is handed, a .gate.ts included, from the root and from the examples directory", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-shards-run-"))
+  try {
+    await mkdir(join(root, "apps/x"), { recursive: true })
+    await mkdir(join(root, "examples/contexts"), { recursive: true })
+    const suite = (name: string) => `import { test } from "bun:test"\ntest(${JSON.stringify(name)}, () => {})\n`
+    await writeFile(join(root, "apps/x/d.gate.ts"), suite("gate"))
+    await writeFile(join(root, "apps/x/a.test.ts"), suite("core"))
+    await writeFile(join(root, "examples/contexts/c.test.ts"), suite("example"))
+    const { results, exitCode } = await runShards({
+      root,
+      targets: ["gate", "examples"],
+      files: { gate: ["apps/x/d.gate.ts", "apps/x/a.test.ts"], examples: ["examples/contexts/c.test.ts"] },
+      spawn: bunSpawn,
+      now: () => 0,
+      stdout: () => {},
+      stderr: () => {},
+    })
+    expect(exitCode).toBe(0)
+    expect(results.map((result) => [result.name, result.exitCode, result.summary.tests, result.summary.files])).toEqual([
+      ["gate", 0, 2, 2],
+      ["examples", 0, 1, 1],
+    ])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("the wall clock a shard reports comes from the injected clock", async () => {
+  const clock = { at: 10_000 }
+  const { results } = await runShards({
+    root: "/repo",
+    targets: ["core"],
+    files: { core: ["apps/daemon/a.test.ts"] },
+    spawn: () => scripted({ stderr: [" 1 pass\nRan 1 test across 1 file. [1.00ms]\n"], exitCode: 0, ticks: [42_500] }, clock),
+    now: () => clock.at,
+    stdout: () => {},
+    stderr: () => {},
+  })
+  expect(results[0]?.seconds).toBe(42.5)
+})

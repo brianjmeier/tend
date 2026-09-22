@@ -87,13 +87,17 @@ ends; \`green\` shipped, \`amber\` open, \`muted\` done or aside.
 ### The tools, and what each is good at
 
 - **\`board.patch\`** — any shape and any change: add, edit a label, colour or
-  link, group, remove, select, file cards. It is the only way to change a
-  drawing that already exists.
+  link, group, remove, select, file cards. It changes a drawing however it came
+  to be.
 - **\`boardFlowchart\`**, where a context publishes it — flowchart source
   becomes routed native shapes at an origin you choose, or beside a shape you
   name. Several diagrams in one source are laid out as separate blocks. The
   source is already the node list and the edge list, so the practices above
   apply to it before anything is called.
+- **\`boardFlowchartSource\` and \`boardFlowchartRevise\`**, where a context
+  publishes them — a flowchart you inserted reads back as source from the
+  drawing as it is now, and the whole source as it should now read patches only
+  the difference: what stays keeps its place, colour, link and route.
 - **\`boardPlace\`**, where a context publishes it — one box beside an existing
   one with a gap, from the board's current geometry.
 

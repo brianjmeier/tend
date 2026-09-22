@@ -1,6 +1,6 @@
 # Board authoring helpers
 
-Copy either TypeScript helper beside your context or import it into authored CLI
+Copy any of the TypeScript helpers beside your context or import it into authored CLI
 code. They have only type imports from public `tend`; neither calls the daemon,
 reads files, runs Mermaid, or changes a board. Expose them through an authored
 action with the scope and inputs you choose. They introduce no SDK verbs.
@@ -75,8 +75,11 @@ flowchart TD
   escapes, or syntax delimiters: brackets, braces, parentheses, angle brackets,
   pipe, semicolon, backslash or embedded double quotes.
 - Bounds: 32,768 source characters, 80 nodes, 120 edges, and at most 500 shapes
-  after insertion, counted as totals across every diagram in the source. These keep one result within the existing 200-operation patch
-  bound. The daemon still validates its final board size and all ordinary limits.
+  after insertion, counted as totals across every diagram in the source. An
+  insertion is additions only, so its patch holds at most 80 + 120 = 200 `add`
+  operations. A source past any bound refuses before `mermaidFlowchart` returns
+  a patch, and one insertion is never split across calls. The daemon still
+  validates its final board size and all ordinary limits.
 
 All other syntax refuses before a patch is returned: scripts/HTML, `click`,
 `style`, classes, directives, comments, subgraphs, alternate arrow forms,
@@ -133,9 +136,78 @@ and geometry and each arrow's label can subsequently be edited with regular
 `set` operations, without retaining or reparsing the source text. Existing
 notes, links, selections and other content are not targeted by the helper.
 
+## Changing a drawing through its source
+
+`flowchart-revision.ts` is the lens: nothing is stored beside the board, and
+the drawing stays the only truth.
+
+`flowchartSource(fullBoard, namespace)` spells the shapes inserted under a
+namespace back as source — nodes first, then edges, one header per diagram,
+`TD` or `LR` read from the way most arrows run (or, with no arrows, from the
+way the boxes spread) — and returns beside it `unsaid`, the facts the source has
+no words for: a node's colour or link, an arrow's colour or hand route. It does
+not guess: a label the subset cannot spell, a shape under the namespace the
+helper did not draw, an arrow that does not join two nodes of its diagram, or
+an empty namespace refuses and names the shape.
+
+`reviseFlowchart(source, { destination, board, namespace })` takes the whole
+source as it should now read and returns the smallest patch that makes the
+drawing say the same, keyed on node ID and directed pair. A node that stays
+keeps its position, size, colour and link, replaced in place only when its label
+or kind changed; an arrow that stays keeps its route and bends, replaced only
+when its label changed; what the source drops is removed, arrows before nodes.
+A new node lands where a fresh layout would put it, shifted by the median offset
+of the nodes that stayed; with none staying, the block keeps its top-left. A
+diagram the source gains lands below everything under the namespace; one it
+loses is removed whole. The result carries `summary` counts and an empty `ops`
+list when nothing differs.
+
+Source blocks pair with the drawing's diagram indices in sorted order, so a
+source that leaves the same gaps as the drawing is unchanged. The *n*-th block
+matches the *n*-th existing index; a block the source gains takes an index
+strictly above the largest drawn; trailing blocks the source drops remove the
+original indices they paired with. Source order — not the numeric index —
+decides correspondence, so a drawing holding only diagram `1` is revised by a
+one-block source, and one holding `0` and `2` by a two-block source. Geometry,
+colours and links survive because a paired index never moves. Collision
+avoidance reserves the same paired indices: a block that stays put keeps its
+space, and a diagram the source drops frees its own.
+
+```ts
+import { flowchartSource, reviseFlowchart } from './flowchart-revision'
+
+const { source, unsaid } = flowchartSource(board, 'request42')
+const revised = reviseFlowchart(source.replace('Publish', 'Ship it'), {
+  destination: { context: ctx.id, board: 'design' }, board, namespace: 'request42',
+})
+if (revised.patch.ops.length > 0) await tend.board.patch(revised.patch)
+```
+
+## Collision-aware placement
+
+Insertion moves each new diagram as a block past occupied boxes. Revision keeps
+all surviving geometry fixed and moves only new nodes past surviving boxes,
+other diagrams, unrelated boxes, and nodes added earlier in the same plan.
+Placement is deterministic, follows the diagram direction, and leaves a 70-unit
+gap when resolving a collision; a clear requested position stays unchanged. Boxes removed by the revision do not reserve space.
+
+This uses explicit rectangle, ellipse, and diamond bounds from the supplied
+read. Text has no measured bounds in that read; arrow crossings and label
+collisions still require visual review. Existing overlaps are preserved.
+
 ## Revision and verification limits
 
-Both helpers refuse an `unchanged` board read without shapes. `basedOnRevision`
+`reviseFlowchart` applies the daemon's per-call limit as its own atomic revision
+budget. It counts removals, replacements, and additions together and refuses
+more than 200 before returning, naming the operation count and asking for a
+smaller structural revision. A revision is one `board.patch`; the helper never
+splits the write across calls, raises the daemon's limit, or truncates
+operations, and the calling action sends no patch when the helper refuses.
+`mermaidFlowchart` is additions only, under 80 nodes and 120 edges counted
+across the whole source, so one fresh insertion carries at most 200 `add`
+operations; a source past any bound refuses before the helper returns a patch.
+
+Every helper refuses an `unchanged` board read without shapes. `basedOnRevision`
 is provenance for the supplied geometry, **not a compare-and-swap fence**.
 `BoardPatchInput` has no expected-revision field. Another hand can move an anchor
 or add content between read and patch; a fresh read narrows that window but does

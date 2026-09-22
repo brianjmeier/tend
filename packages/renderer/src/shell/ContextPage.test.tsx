@@ -17,6 +17,8 @@ import { ContextPage } from "./ContextPage"
 
 afterEach(cleanup)
 
+const historyDate = (at: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+
 const pin: TendBoardMachinePin = { contextId: "prs", pinned: "brian@dev-brian", declared: "brian@dev-brian" }
 
 const context = (extra: Partial<TendBoardStation>): TendBoardStation => ({
@@ -190,8 +192,8 @@ describe("the context ⋯'s History (WC-08)", () => {
     const rows = document.querySelectorAll("[data-context-history] [data-context-change]")
     expect([...rows].map((row) => row.getAttribute("data-context-change"))).toEqual(["replace-2", "reload-1"])
     const first = rows[0]!.querySelector("button")!
-    expect(first.textContent).toBe("18 Sepwf-review · dev-brianRetry a review the agent seat refused+1 ~2 −0")
-    expect(rows[1]!.querySelector("button")!.textContent).toBe("17 SepyouReloaded from disk+2 ~0 −0 +3 more")
+    expect(first.textContent).toBe(`${historyDate("2026-09-18T09:12:00.000Z")}wf-review · dev-brianRetry a review the agent seat refused+1 ~2 −0`)
+    expect(rows[1]!.querySelector("button")!.textContent).toBe(`${historyDate("2026-09-17T18:40:00.000Z")}youReloaded from disk+2 ~0 −0 +3 more`)
     expect(document.querySelector("[data-context-change-detail]")).toBeNull()
     fireEvent.click(first)
     const detail = document.querySelector("[data-context-change-detail]") as HTMLElement

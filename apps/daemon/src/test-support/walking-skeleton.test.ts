@@ -1236,7 +1236,6 @@ describe("an action over the wire — §7's complete integration", () => {
       ),
     ).toBe(false)
     expect(world.writer.current().archived[0]!.session.id).toBe(id)
-    expect(Object.keys(world.writer.current().invocations)).toHaveLength(1)
 
     const callAs = (
       credential: string,
@@ -1255,6 +1254,7 @@ describe("an action over the wire — §7's complete integration", () => {
     const replay = await callAs(token, "sessions.archive", { invocationId })
     expect(replay.status).toBe(200)
     expect(await replay.json()).toEqual({})
+    expect(Object.keys(world.writer.current().invocations)).toHaveLength(1)
 
     const beforeRefusals = world.writer.current()
     const staleNew = await callAs(token, "sessions.archive", {

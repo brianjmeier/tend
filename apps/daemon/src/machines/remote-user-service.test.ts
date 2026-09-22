@@ -201,21 +201,100 @@ state /home/brian/.local/share/dev.michiadas.tend/state
     "systemd accepts the rendered lock-first reconstruction unit",
     async () => {
       const root = await mkdtemp(join(tmpdir(), "tend-systemd-unit-"))
-      const unitPath = join(root, "dev.michiadas.tend.daemon.service")
+      const unitDirectory = join(root, "units")
+      const generatorDirectory = join(root, "generators")
+      const homeDirectory = join(root, "home")
+      const configDirectory = join(root, "config")
+      const dataDirectory = join(root, "data")
+      const runtimeDirectory = join(root, "runtime")
+      const unitPath = join(
+        unitDirectory,
+        "dev.michiadas.tend.daemon.service",
+      )
+      const fixtureText =
+        "[Unit]\nDescription=Verification fixture\nDefaultDependencies=no\n"
+      const verify = (subject: string): { exitCode: number; stderr: string } => {
+        const verified = spawnSync(
+          "systemd-analyze",
+          ["--user", "--generators=no", "--man=no", "verify", subject],
+          {
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              HOME: homeDirectory,
+              XDG_CONFIG_HOME: configDirectory,
+              XDG_DATA_HOME: dataDirectory,
+              XDG_RUNTIME_DIR: runtimeDirectory,
+              SYSTEMD_UNIT_PATH: unitDirectory,
+              SYSTEMD_GENERATOR_PATH: generatorDirectory,
+              SYSTEMD_ENVIRONMENT_GENERATOR_PATH: generatorDirectory,
+            },
+          },
+        )
+        if (verified.error !== undefined) throw verified.error
+        return { exitCode: verified.status ?? 1, stderr: verified.stderr }
+      }
+
       try {
         const plan = createRemoteUserServicePlan({
           remoteUid: String(process.getuid?.() ?? 0),
           remoteHome: "/home/tend-test",
           machineId: "tend-test@dev.internal",
         })
-        await writeFile(unitPath, plan.service.unitText, { mode: 0o600 })
-        const verified = spawnSync("systemd-analyze", ["verify", unitPath], {
-          encoding: "utf8",
+        for (const directory of [
+          unitDirectory,
+          generatorDirectory,
+          homeDirectory,
+          configDirectory,
+          dataDirectory,
+          runtimeDirectory,
+        ]) {
+          await mkdir(directory, { mode: 0o700 })
+          await chmod(directory, 0o700)
+        }
+        await writeFile(join(unitDirectory, "basic.target"), fixtureText, {
+          mode: 0o600,
         })
-        expect({
-          exitCode: verified.status,
-          stderr: verified.stderr,
-        }).toEqual({ exitCode: 0, stderr: "" })
+        await writeFile(join(unitDirectory, "shutdown.target"), fixtureText, {
+          mode: 0o600,
+        })
+        await writeFile(unitPath, plan.service.unitText, { mode: 0o600 })
+
+        expect(verify(unitPath)).toEqual({ exitCode: 0, stderr: "" })
+        expect(await readFile(unitPath, "utf8")).toBe(plan.service.unitText)
+
+        const unknownOptionPath = join(
+          unitDirectory,
+          "tend-invalid-option.service",
+        )
+        await writeFile(
+          unknownOptionPath,
+          plan.service.unitText.replace(
+            "[Service]\n",
+            "[Service]\nTendInvalidVerificationOption=yes\n",
+          ),
+          { mode: 0o600 },
+        )
+        expect(verify(unknownOptionPath).stderr).toContain(
+          "TendInvalidVerificationOption",
+        )
+
+        const missingExecutablePath = join(
+          unitDirectory,
+          "tend-missing-executable.service",
+        )
+        await writeFile(
+          missingExecutablePath,
+          plan.service.unitText.replace(
+            /^ExecStart=.*$/m,
+            `ExecStart=${join(root, "missing-executable")}`,
+          ),
+          { mode: 0o600 },
+        )
+        const missingExecutable = verify(missingExecutablePath)
+        expect(missingExecutable.exitCode).not.toBe(0)
+        expect(missingExecutable.stderr).toContain("missing-executable")
+        expect(await readFile(unitPath, "utf8")).toBe(plan.service.unitText)
       } finally {
         await rm(root, { recursive: true, force: true })
       }

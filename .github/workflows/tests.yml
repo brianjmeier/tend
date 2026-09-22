@@ -1,0 +1,44 @@
+name: Tests
+# The sharded suite (REL-02) on every pull request: core, contexts, machines,
+# ui and examples, one runner each, so "green" means the suites and not only the
+# fault harness and the streaming benchmark. The full gate (real binaries,
+# sidecars and bounds; `bun run test:gate`) also runs on every pull request, in
+# gate.yml, and additionally on main, on every tag, nightly and by hand. The
+# whole pipeline targets under five minutes with a seven-minute ceiling; that
+# timing is not yet verified. Membership is total: tooling/test-shards.ts refuses
+# (exit 2) when a test file belongs to no shard and is not in the gate, and
+# the membership job proves that on its own.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  membership:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun run tooling/test-shards.ts --list
+  shard:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [core, contexts, machines, ui, examples]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun run tooling/test-shards.ts ${{ matrix.shard }}

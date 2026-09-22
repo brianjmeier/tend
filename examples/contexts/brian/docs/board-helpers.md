@@ -1,6 +1,6 @@
 # Board helpers
 
-Two context actions, shared by every context in this profile whose agents hold a
+Four context actions, shared by every context in this profile whose agents hold a
 session board: Workers and PRs. Agents omit `session` and can only use their own
 session's boards. Users supply a session currently owned by that context. Neither
 action edits another context's board.
@@ -13,6 +13,10 @@ action edits another context's board.
   `x`, `y` or an `anchor` with a `relation` (`below` or `rightOf`), a `gap` and
   an optional `alignment`. Exactly one of the two: giving both, or neither,
   refuses.
+- `boardFlowchartSource`: read a flowchart inserted under a `namespace` back as
+  Mermaid source, from the drawing as it is now.
+- `boardFlowchartRevise`: give a `namespace` and the whole `source` as it should
+  now read; only the differences are patched.
 
 For example, `boardPlace` with `anchor: "plan"`, `relation: "below"`, `gap: 30`,
 `alignment: "center"`, `w: 160`, and `h: 80` centers a new box below the plan.
@@ -68,9 +72,42 @@ IDs refuse instead of overwriting; missing boards can be created by flowchart
 insertion, while relative placement needs an existing anchor. Read failures are
 not treated as empty boards. `basedOnRevision` records the read revision, not a
 compare-and-swap guarantee. Concurrent edits can still affect placement. Inspect
-the board after uncertain results before retrying; use normal patches to revise
-existing diagrams. Placement does not retain a positional relationship, and text
-fitting/routing can change geometry. Inspect the resulting image for overlaps.
+the board after uncertain results before retrying. Placement does not retain a
+positional relationship, and text fitting/routing can change geometry. Inspect
+the resulting image for overlaps.
+
+## Changing a drawing through its source
+
+Nothing is stored beside the board. The drawing is the only truth, and Mermaid
+is a lens on it: `boardFlowchartSource` spells the shapes under a namespace back
+as source — nodes first, then edges, one header per diagram, the direction read
+from the way the arrows run — and beside it lists what the source has no words
+for: `C is green`, `D --> A is routed by hand`, `B is linked to session …`. The
+lens does not guess. A label someone hand-edited into something the subset
+cannot spell, a shape under the namespace the helper did not draw, or an arrow
+that does not join two nodes of its diagram refuses and names the shape; those
+are changed with `board.patch`.
+
+`boardFlowchartRevise` takes the whole source as it should now read and patches
+only the difference, keyed on node ID and directed pair:
+
+- a node that stays keeps the position, size, colour and link it has, and is
+  replaced in place only when its label or kind changed;
+- an arrow that stays keeps its route and bends, and is replaced in place only
+  when its label changed;
+- a node the source drops is removed, its arrows first;
+- a new node lands where a fresh layout of the diagram would put it, shifted by
+  the median offset of the nodes that stayed — so a drawing someone dragged as
+  a whole gains its new node in the right place, and one node dragged far aside
+  does not drag the newcomer with it; a new self-cycle bends around the node
+  where it actually is;
+- a diagram the source gains lands below everything drawn under the namespace;
+  one the source loses is removed whole.
+
+The answer carries a summary — `added`, `removed`, `changed`, `kept` — and, when
+the source already says what the drawing says, `unchanged: true` with no patch
+issued. The same limits and refusals as insertion apply, and a revision is one
+patch that refuses entirely if any diagram in the source is invalid.
 
 ## One copy, several contexts
 
@@ -78,8 +115,7 @@ The actions live in `lib/board-actions.ts` and the pure helpers in
 `lib/board-authoring/`, reached through each context's existing `lib` link, so
 there is one copy rather than one per context. A context publishes them by
 spreading `boardActions` into its own `actions`. The action contract is identical
-everywhere: `boardPlace` and `boardFlowchart` refuse a session that is not the
-caller's own and not owned by the context they are published in.
+everywhere: every action refuses a session that is not the caller's own and not owned by the context they are published in.
 
 The pure helpers were copied from Tend's examples on 2026-09-08 and are kept byte-for-byte
 the same as `examples/board-authoring/`. They are owned source; runtime code does not

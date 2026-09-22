@@ -28,6 +28,7 @@ export const createPlan = (root: string, home: string, nonce: string) => {
 }
 type Plan = ReturnType<typeof createPlan>
 type Manifest = Plan & { hashes?: Record<string, string> }
+type IdentifierReader = (plan: Plan) => string
 const json = async (path: string): Promise<Record<string, unknown>> => {
   const value: unknown = JSON.parse(await readFile(path, "utf8"))
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("Preview document is not an object.")
@@ -123,9 +124,9 @@ const bundleIdentifier = (plan: Plan): string => {
   if (answer.exitCode !== 0) throw new Error("Preview bundle identifier could not be read.")
   return answer.stdout.toString().trim()
 }
-export const finishBuild = async (plan: Plan) => {
+export const finishBuild = async (plan: Plan, readIdentifier: IdentifierReader = bundleIdentifier) => {
   await regular(join(plan.bundle, "Contents/Info.plist"))
-  if (bundleIdentifier(plan) !== plan.identifier) throw new Error("The built bundle identifier is not the preview identifier.")
+  if (readIdentifier(plan) !== plan.identifier) throw new Error("The built bundle identifier is not the preview identifier.")
   const hashes: Record<string, string> = {}
   for (const path of artifactPaths) hashes[path] = await digest(join(plan.bundle, path))
   await writeJson(join(plan.root, manifestName), { ...plan, hashes })
@@ -148,13 +149,13 @@ const checkStopped = async (plan: Plan) => {
     if (alive(owner.pid)) throw new Error("A preview process is still running; quit it before starting or cleaning up.")
   }
 }
-export const prepareStart = async (root: string, home = homedir()) => {
+export const prepareStart = async (root: string, home = homedir(), readIdentifier: IdentifierReader = bundleIdentifier) => {
   const plan = await readPlan(root, home)
   await checkSettings(plan)
   await checkStopped(plan)
   if (Buffer.byteLength(join(plan.appData, "tend.sock")) >= 104) throw new Error("Preview socket path is too long for macOS.")
   await regular(join(plan.bundle, "Contents/Info.plist"))
-  if (bundleIdentifier(plan) !== plan.identifier) throw new Error("Preview bundle identifier changed.")
+  if (readIdentifier(plan) !== plan.identifier) throw new Error("Preview bundle identifier changed.")
   for (const path of artifactPaths) {
     if (plan.hashes?.[path] !== await digest(join(plan.bundle, path))) throw new Error("Preview artifacts no longer match the captured debug build.")
   }
@@ -233,8 +234,9 @@ type PreviewChild = {
 export const startPreview = async (root: string, home = homedir(), ports: {
   readonly spawn?: (argv: string[], environment: NodeJS.ProcessEnv) => PreviewChild
   readonly record?: (path: string, value: unknown) => Promise<void>
+  readonly readIdentifier?: IdentifierReader
 } = {}): Promise<number> => withPreviewAdmission(root, home, async () => {
-  const launch = await prepareStart(root, home)
+  const launch = await prepareStart(root, home, ports.readIdentifier)
   const child = ports.spawn?.(launch.argv, launch.environment) ?? Bun.spawn(launch.argv, { env: launch.environment, stdout: "pipe", stderr: "pipe" })
   // Begin draining both pipes immediately, even if recording ownership fails.
   const drain = Promise.allSettled([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()] as const)

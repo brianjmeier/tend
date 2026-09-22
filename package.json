@@ -17,9 +17,9 @@
     "shot": "node tooling/visual/shot.mjs",
     "measure": "node tooling/visual/measure.mjs",
     "compare": "node tooling/visual/compare.mjs",
-    "test": "bun test",
-    "test:ui": "bun test ./packages/renderer/ ./packages/kit/ ./apps/desktop/src/ ./apps/mobile/web/src/ ./tooling/visual/ && bun run test:examples",
-    "test:examples": "cd examples && bun test",
+    "test": "bun run tooling/test-shards.ts",
+    "test:ui": "bun run tooling/test-shards.ts ui",
+    "test:examples": "bun run tooling/test-shards.ts examples",
     "check-types": "bun run check-types:core && bun run check-types:ui && bun run check-types:examples",
     "check-types:core": "tsc --project tsconfig.json --noEmit",
     "check-types:ui": "tsc --project packages/renderer/tsconfig.json --noEmit",
@@ -29,7 +29,11 @@
     "tauri:build": "bun run build:mobile && bun run build:sidecar && cd native/tend-shell && tauri build",
     "check-deps": "bun run tooling/check-boundaries.ts && bun run check-runtime",
     "check-runtime": "bun run tooling/check-runtime-ownership.ts",
-    "relay:local": "apps/relay/run-local.sh"
+    "relay:local": "apps/relay/run-local.sh",
+    "test:core": "bun run tooling/test-shards.ts core contexts machines",
+    "test:contexts": "bun run tooling/test-shards.ts contexts",
+    "test:machines": "bun run tooling/test-shards.ts machines",
+    "test:gate": "bun run tooling/test-shards.ts gate"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

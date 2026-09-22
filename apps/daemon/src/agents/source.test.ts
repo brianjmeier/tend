@@ -255,11 +255,7 @@ while :; do /bin/sleep 1; done
     )
     const built = await Bun.build({
       entrypoints: [entry],
-      compile: {
-        target:
-          process.arch === "arm64" ? "bun-darwin-arm64" : "bun-darwin-x64",
-        outfile: executable,
-      },
+      compile: { outfile: executable },
       minify: true,
     })
     expect(built.success).toBe(true)
@@ -328,6 +324,8 @@ describe("the tend-board skill", () => {
       "Place beside, never on top",
       "a colour or one more node",
       "The tools, and what each is good at",
+      "boardFlowchartSource",
+      "boardFlowchartRevise",
       "pick what suits the drawing",
       "The same content written twice",
     ]) {
@@ -348,6 +346,8 @@ describe("the tend-board skill", () => {
     for (const source of [written, pairing]) {
       expect(source).not.toMatch(/\b(first|second) way\b/)
       expect(source).not.toMatch(/at most 12 nodes/i)
+      /* A drawing that came from source can be changed through source too. */
+      expect(source).not.toContain("the only way to change a drawing")
     }
     expect(pairing).not.toContain("40 characters")
   })

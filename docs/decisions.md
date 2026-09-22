@@ -1977,3 +1977,38 @@ practices, the tool catalogue and the one-line image check, and ranks no tool;
 the pairing source references the practices without restating them. A fresh
 conversation asked for a diagram draws labels within the limit, connects every
 node, and is free to choose how it draws.
+
+### D047 — A drawing made from source is changed through a difference, and the source is never stored
+
+**Status:** Proposed on 2026-09-16 with this change; accepted on merge.
+
+**Decision:** A flowchart inserted from Mermaid source can be read back as
+source from the shapes under its namespace (`flowchartSource`) and changed by
+handing over the whole source as it should now read (`reviseFlowchart`). The
+board stores nothing beside the shapes: the source is derived on every read and
+discarded on every write. A revision is a difference keyed on node ID and
+directed pair, so a node or arrow that stays keeps every field the source has
+no words for — position, size, colour, link, route and bends — and only the
+fields the source owns change: label, kind, and the set of nodes and edges. The
+reader lists those wordless facts beside the source as `unsaid`, and refuses
+rather than guesses when a hand edit left a shape it cannot honestly spell,
+naming the shape and pointing at `board.patch`. Both remain items in the tool
+catalogue beside `board.patch`, unranked (D046).
+
+**Why:** WB-06 named two options — reconstruct source from shapes, or store the
+source redundantly — and the questions each raised: what survives a round trip,
+which copy is truth once the user moves a box by hand, whether a re-insertion
+replaces or adds beside. Storing the source creates a second truth that goes
+stale on the first drag and a reader who cannot tell. Reconstructing and
+re-inserting loses every hand edit. A difference keyed on identity needs neither:
+there is one truth, and the round trip never writes anything the source did not
+change. It also matches how an agent already edits code — a whole file back,
+only the hunks applied.
+
+**Behavioral proof required:** `examples/board-authoring/flowchart-revision.test.ts`
+shows, through the daemon's pure patcher, a relabelled node keeping the position
+and colour it was given by hand, a relabelled arrow keeping its bend, unchanged
+source producing no ops, dropped nodes removed with their arrows first, new nodes
+placed relative to the nodes that stayed, and every refusal. The bundled
+`tend-board` skill names both tools and no longer calls `board.patch` the only
+way to change a drawing.

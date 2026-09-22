@@ -212,3 +212,24 @@ test("the bounds are totals across the diagrams, and one bad diagram refuses the
   expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TD", input)).toThrow("labeled node")
   expect(input).toEqual(before)
 })
+
+for (const direction of ["TD", "LR"] as const) {
+  test(`insertion avoids existing boxes and earlier blocks (${direction})`, () => {
+    const obstacle: Shape = { id: "obstacle", kind: "rect", x: 100, y: 200, w: 400, h: 300 }
+    const input = { ...options(), board: { revision: 1, shapes: [obstacle] } }
+    const source = `flowchart ${direction}\nA[Start] --> A\nflowchart TD\nB[Next]`
+    const plan = mermaidFlowchart(source, input)
+    const nodes = plan.patch.ops.flatMap(op => op.op === "add" && "w" in op.shape ? [op.shape] : [])
+    for (const [index, node] of nodes.entries()) {
+      for (const other of [obstacle, ...nodes.slice(0, index)]) {
+        expect(node.x + node.w <= other.x || other.x + other.w <= node.x ||
+          node.y + node.h <= other.y || other.y + other.h <= node.y).toBe(true)
+      }
+    }
+    const loop = plan.patch.ops.find(op => op.op === "add" && op.shape.kind === "arrow")
+    if (loop?.op !== "add" || loop.shape.kind !== "arrow") throw new Error("expected loop")
+    expect(loop.shape.points![0]!.x).toBe(nodes[0]!.x + nodes[0]!.w + 70)
+    expect(mermaidFlowchart(source, input)).toEqual(plan)
+    expect(input.board.shapes).toEqual([obstacle])
+  })
+}

@@ -1,0 +1,280 @@
+import { expect, test } from "bun:test"
+import type { BoardReadBoard } from "tend"
+import { applyBoardPatch } from "../../apps/daemon/src/sessions/session-boards"
+import { flowchartSource, reviseFlowchart } from "./flowchart-revision"
+import { mermaidFlowchart } from "./mermaid-flowchart"
+
+const destination = { context: "ctx", board: "design" } as const
+const source = `flowchart TD
+  A[Receive request] --> B{Valid?}
+  B -->|yes| C[Publish]
+  B -->|no| D[Revise]
+  D --> A`
+
+type FullBoard = Extract<BoardReadBoard, { shapes: unknown }>
+const shapeById = (board: FullBoard, id: string) => board.shapes.find(shape => shape.id === id)
+
+/** A drawing inserted the ordinary way, then edited by hand the way a person
+ *  does: a node dragged, coloured, and an arrow bent. */
+const drawn = (): FullBoard => {
+  const empty: FullBoard = { revision: 0, shapes: [{ id: "note", kind: "text", x: -300, y: 0, text: "Keep" }] }
+  const plan = mermaidFlowchart(source, { destination, board: empty, namespace: "flow", origin: { x: 100, y: 100 } })
+  const inserted = applyBoardPatch({ design: empty }, "design", plan.patch.ops, () => false)!
+  const edited = applyBoardPatch(inserted, "design", [
+    { op: "set", id: "flow:0:node:C", fields: { x: 900, y: 40, color: "green" } },
+    { op: "set", id: "flow:0:edge:3", fields: { points: [{ x: 50, y: 300 }] } },
+  ], () => false)!
+  return edited.design!
+}
+
+const revise = (board: FullBoard, next: string) => {
+  const plan = reviseFlowchart(next, { destination, board, namespace: "flow" })
+  const after = applyBoardPatch({ design: board }, "design", plan.patch.ops, () => false)!.design!
+  return { plan, after }
+}
+
+test("the drawing reads back as source, nodes before edges, with what the source cannot say beside it", () => {
+  const read = flowchartSource(drawn(), "flow")
+  expect(read.source).toBe(`flowchart TD
+  A[Receive request]
+  B{Valid?}
+  C[Publish]
+  D[Revise]
+  A --> B
+  B -->|yes| C
+  B -->|no| D
+  D --> A`)
+  expect(read.unsaid).toEqual(["C is green", "D --> A is routed by hand"])
+})
+
+test("source that says the same thing is an empty patch", () => {
+  const board = drawn()
+  const { plan } = revise(board, flowchartSource(board, "flow").source)
+  expect(plan.patch.ops).toEqual([])
+  expect(plan.summary).toEqual({ added: 0, removed: 0, changed: 0, kept: 8 })
+  expect(plan.basedOnRevision).toBe(board.revision)
+})
+
+test("what stays keeps its hand edits; what changes is replaced in place; what is new lands beside what stays", () => {
+  const board = drawn()
+  const next = `flowchart TD
+  A[Receive request] --> B{Valid?}
+  B -->|yes| C[Ship it]
+  B -->|no| D[Revise]
+  D -->|again| A
+  C --> E(Done)`
+  const { plan, after } = revise(board, next)
+  expect(plan.summary).toEqual({ added: 2, removed: 0, changed: 2, kept: 6 })
+  /* The dragged, coloured node keeps its place and colour under its new label. */
+  expect(shapeById(after, "flow:0:node:C")).toMatchObject({ x: 900, y: 40, color: "green", text: "Ship it" })
+  /* The bent arrow keeps its bend under its new label. */
+  expect(shapeById(after, "flow:0:edge:3")).toMatchObject({ route: "hand", points: [{ x: 50, y: 300 }], text: "again" })
+  /* The new node is an ellipse placed by the layout, shifted to where the drawing is. */
+  const added = shapeById(after, "flow:0:node:E")
+  expect(added).toMatchObject({ kind: "ellipse", text: "Done" })
+  expect(shapeById(after, "flow:0:edge:4")).toMatchObject({ from: "flow:0:node:C", to: "flow:0:node:E", route: "auto" })
+  /* Nothing outside the namespace moved. */
+  expect(shapeById(after, "note")).toEqual(shapeById(board, "note"))
+  expect(shapeById(after, "flow:0:node:A")).toEqual(shapeById(board, "flow:0:node:A"))
+})
+
+test("a new node lands where the layout puts it relative to the nodes that stayed, not at the origin", () => {
+  const board = drawn()
+  const { after } = revise(board, `${source}\n  D --> F[Escalate]`)
+  const revise_ = shapeById(board, "flow:0:node:D")!
+  const added = shapeById(after, "flow:0:node:F")!
+  if (!("y" in revise_) || !("y" in added)) throw new Error("expected boxes")
+  expect(added.y).toBeGreaterThan(revise_.y)
+  expect(added.x).toBeGreaterThanOrEqual(100)
+})
+
+test("what the source drops is removed, arrows before nodes, and the removal is counted", () => {
+  const board = drawn()
+  const { plan, after } = revise(board, "flowchart TD\n  A[Receive request] --> B{Valid?}")
+  expect(plan.patch.ops.map(op => op.op)).toEqual(["remove", "remove", "remove", "remove", "remove"])
+  expect(plan.patch.ops.slice(0, 3).map(op => "id" in op && op.id)).toEqual(["flow:0:edge:1", "flow:0:edge:2", "flow:0:edge:3"])
+  expect(plan.summary).toEqual({ added: 0, removed: 5, changed: 0, kept: 3 })
+  expect(shapeById(after, "flow:0:node:C")).toBeUndefined()
+  expect(shapeById(after, "flow:0:node:A")).toEqual(shapeById(board, "flow:0:node:A"))
+})
+
+test("a diagram the source gains lands below everything drawn, and one it loses is removed whole", () => {
+  const board = drawn()
+  const grown = revise(board, `${source}\nflowchart LR\n  X[Read] --> Y[Write]`)
+  expect(grown.plan.summary.added).toBe(3)
+  const x = shapeById(grown.after, "flow:1:node:X")
+  if (x === undefined || !("y" in x)) throw new Error("expected box")
+  const lowest = Math.max(...board.shapes.flatMap(shape => "h" in shape ? [shape.y + shape.h] : []))
+  expect(x.y).toBe(lowest + 120)
+  expect(x.x).toBe(100)
+  const read = flowchartSource(grown.after, "flow")
+  expect(read.source).toContain("flowchart LR\n  X[Read]\n  Y[Write]\n  X --> Y")
+  const shrunk = revise(grown.after, source)
+  expect(shrunk.plan.summary.removed).toBe(3)
+  expect(shapeById(shrunk.after, "flow:1:node:X")).toBeUndefined()
+})
+
+test("a self-cycle added later bends around the node where it actually is", () => {
+  const board = drawn()
+  const { after } = revise(board, `${source}\n  C --> C`)
+  const loop = shapeById(after, "flow:0:edge:4")
+  expect(loop).toMatchObject({ route: "hand", from: "flow:0:node:C", to: "flow:0:node:C" })
+  if (loop?.kind !== "arrow") throw new Error("expected arrow")
+  expect(Math.min(...loop.points!.map(point => point.x))).toBeGreaterThan(900)
+})
+
+test("direction is read from the drawing, so a diagram dragged sideways reads back as LR", () => {
+  const board = drawn()
+  const sideways = applyBoardPatch({ design: board }, "design", [
+    { op: "set", id: "flow:0:node:A", fields: { x: 0, y: 0 } },
+    { op: "set", id: "flow:0:node:B", fields: { x: 400, y: 0 } },
+    { op: "set", id: "flow:0:node:C", fields: { x: 800, y: 0 } },
+    { op: "set", id: "flow:0:node:D", fields: { x: 800, y: 200 } },
+  ], () => false)!.design!
+  expect(flowchartSource(sideways, "flow").source.startsWith("flowchart LR")).toBe(true)
+})
+
+test("the lens refuses to guess: labels it cannot spell, shapes it did not draw, and an empty namespace", () => {
+  const board = drawn()
+  const renamed = applyBoardPatch({ design: board }, "design", [
+    { op: "set", id: "flow:0:node:A", fields: { text: "Receive (request)" } },
+  ], () => false)!.design!
+  expect(() => flowchartSource(renamed, "flow")).toThrow("flow:0:node:A cannot be written in Mermaid; change it with board.patch")
+  const intruded = applyBoardPatch({ design: board }, "design", [
+    { op: "add", shape: { id: "flow:0:node:Z", kind: "text", x: 0, y: 0, text: "hand note" } },
+  ], () => false)!.design!
+  expect(() => flowchartSource(intruded, "flow")).toThrow("flow:0:node:Z is not a flowchart shape")
+  expect(() => reviseFlowchart(source, { destination, board: intruded, namespace: "flow" })).toThrow("not a flowchart shape")
+  const stranger = applyBoardPatch({ design: board }, "design", [
+    { op: "add", shape: { id: "flow:0:edge:9", kind: "arrow", from: "note", to: "flow:0:node:A" } },
+  ], () => false)!.design!
+  expect(() => flowchartSource(stranger, "flow")).toThrow("does not join two nodes of its diagram")
+  expect(() => flowchartSource(board, "other")).toThrow("nothing is drawn under other")
+  expect(() => reviseFlowchart("flowchart TD\n  A[X] --> B[Y] --> C[Z]", { destination, board, namespace: "flow" })).toThrow("chains")
+})
+
+test("new nodes avoid hand-moved survivors, other diagrams and foreign boxes without moving them", () => {
+  const board = drawn()
+  // E would normally land at (100, 580); move a surviving node there.
+  const occupied = applyBoardPatch({ design: board }, "design", [
+    { op: "set", id: "flow:0:node:C", fields: { x: 100, y: 580 } },
+    { op: "add", shape: { id: "foreign", kind: "rect", x: 100, y: 740, w: 300, h: 90 } },
+    { op: "add", shape: { id: "flow:1:node:X", kind: "rect", text: "Stay", x: 100, y: 900, w: 300, h: 90 } },
+  ], () => false)!.design!
+  const next = `${source}\n C --> E[Done]\n E --> F[Finish]\nflowchart TD\n X[Stay]`
+  const { plan, after } = revise(occupied, next)
+  const added = after.shapes.filter(shape => shape.id.endsWith(":E") || shape.id.endsWith(":F"))
+  for (const node of added) {
+    if (!("w" in node)) throw new Error("expected box")
+    for (const other of after.shapes) {
+      if (node.id === other.id || !("w" in other)) continue
+      expect(node.x + node.w <= other.x || other.x + other.w <= node.x ||
+        node.y + node.h <= other.y || other.y + other.h <= node.y).toBe(true)
+    }
+  }
+  for (const shape of occupied.shapes) expect(shapeById(after, shape.id)).toEqual(shape)
+  expect(reviseFlowchart(next, { destination, board: occupied, namespace: "flow" })).toEqual(plan)
+})
+
+test("a replacement node can reuse the space of a removed node", () => {
+  const board = drawn()
+  const { after } = revise(board, "flowchart TD\nZ[Replacement]")
+  expect(shapeById(after, "flow:0:node:Z")).toMatchObject({ x: 100, y: 40 })
+})
+
+/** Three blocks, so a diagram can be removed from the middle by hand and the
+ *  drawing keeps a gap the source has no block for. */
+const sparseBoard = (): FullBoard =>
+  revise(drawn(), `${source}\nflowchart TD\n  X[Read] --> Y[Write]\nflowchart LR\n  P[Ping] --> Q[Pong]`).after
+
+const withoutDiagrams = (board: FullBoard, indices: number[]): FullBoard => {
+  const doomed = board.shapes.filter(shape => indices.some(index => shape.id.startsWith(`flow:${index}:`)))
+  const removals = [
+    ...doomed.filter(shape => shape.kind === "arrow"),
+    ...doomed.filter(shape => shape.kind !== "arrow"),
+  ].map(shape => ({ op: "remove" as const, id: shape.id }))
+  return applyBoardPatch({ design: board }, "design", removals, () => false)!.design!
+}
+
+test("a drawing holding only a later diagram is unchanged by a source that leaves the same gap", () => {
+  const board = withoutDiagrams(sparseBoard(), [0, 2])
+  const read = flowchartSource(board, "flow")
+  expect(read.source).toBe("flowchart TD\n  X[Read]\n  Y[Write]\n  X --> Y")
+  const plan = reviseFlowchart(read.source, { destination, board, namespace: "flow" })
+  expect(plan.patch.ops).toEqual([])
+  expect(plan.summary).toEqual({ added: 0, removed: 0, changed: 0, kept: 3 })
+})
+
+test("a sparse drawing pairs source blocks with sorted indices; relabel, append and removal keep identities", () => {
+  const board = withoutDiagrams(sparseBoard(), [1])
+  const read = flowchartSource(board, "flow")
+  expect(read.source.startsWith("flowchart TD\n  A[Receive request]")).toBe(true)
+  expect(read.source).toContain("flowchart LR\n  P[Ping]\n  Q[Pong]\n  P --> Q")
+  const same = reviseFlowchart(read.source, { destination, board, namespace: "flow" })
+  expect(same.patch.ops).toEqual([])
+  expect(same.summary).toEqual({ added: 0, removed: 0, changed: 0, kept: 11 })
+  /* The relabel lands on the later block's original index, not its source position. */
+  const relabelled = revise(board, read.source.replace("P[Ping]", "P[Pinged]"))
+  expect(relabelled.plan.patch.ops).toEqual([
+    { op: "replace", shape: expect.objectContaining({ id: "flow:2:node:P", text: "Pinged" }) },
+  ])
+  const ping = shapeById(board, "flow:2:node:P")!
+  if (!("x" in ping)) throw new Error("expected box")
+  expect(shapeById(relabelled.after, "flow:2:node:P")).toMatchObject({ x: ping.x, y: ping.y, text: "Pinged" })
+  /* A block the source gains takes an index strictly above the largest drawn. */
+  const appended = revise(board, `${read.source}\nflowchart TD\n  Z[Finally]`)
+  expect(shapeById(appended.after, "flow:3:node:Z")).toMatchObject({ text: "Finally" })
+  /* A trailing block the source drops removes its original index and leaves the rest fixed. */
+  const firstBlock = read.source.slice(0, read.source.indexOf("\n\n"))
+  const trimmed = revise(board, firstBlock)
+  expect(trimmed.plan.summary.removed).toBe(3)
+  expect(shapeById(trimmed.after, "flow:2:node:P")).toBeUndefined()
+  for (const shape of board.shapes.filter(candidate => candidate.id.startsWith("flow:0:"))) {
+    expect(shapeById(trimmed.after, shape.id)).toEqual(shape)
+  }
+})
+
+const inserted = (next: string): FullBoard => {
+  const empty: FullBoard = { revision: 0, shapes: [] }
+  const plan = mermaidFlowchart(next, { destination, board: empty, namespace: "flow", origin: { x: 100, y: 100 } })
+  return applyBoardPatch({ design: empty }, "design", plan.patch.ops, () => false)!.design!
+}
+
+/** A chain of 80 nodes and 79 edges; renaming every node ID rebuilds the whole drawing. */
+const chainSource = (ids: (index: number) => string): string => {
+  const lines = ["flowchart TD"]
+  for (let index = 0; index < 80; index += 1) lines.push(`  ${ids(index)}[Node ${index}]`)
+  for (let index = 0; index < 79; index += 1) lines.push(`  ${ids(index)} --> ${ids(index + 1)}`)
+  return lines.join("\n")
+}
+
+/** 80 nodes and 120 edges — the source bounds — so a full relabel is exactly 200 replacements. */
+const wideSource = (word: string, edgeLabel: (edge: number) => string | null): string => {
+  const lines = ["flowchart TD"]
+  for (let index = 0; index < 80; index += 1) lines.push(`  N${index}[${word} ${index}]`)
+  let edge = 0
+  const arrow = (from: string, to: string) => {
+    const text = edgeLabel(edge)
+    lines.push(`  ${from} -->${text === null ? "" : `|${text}|`} ${to}`)
+    edge += 1
+  }
+  for (let index = 0; index < 79; index += 1) arrow(`N${index}`, `N${index + 1}`)
+  for (let index = 2; index <= 42; index += 1) arrow("N0", `N${index}`)
+  return lines.join("\n")
+}
+
+test("a structural revision past the atomic 200-operation budget refuses before returning a patch", () => {
+  const board = inserted(chainSource(index => `A${index}`))
+  expect(() => reviseFlowchart(chainSource(index => `B${index}`), { destination, board, namespace: "flow" }))
+    .toThrow("318 operations exceed the 200-operation revision budget; make a smaller structural revision")
+})
+
+test("a revision of exactly the 200-operation budget is accepted and applied", () => {
+  const board = inserted(wideSource("Base", () => null))
+  const { plan, after } = revise(board, wideSource("Next", edge => `e${edge}`))
+  expect(plan.patch.ops).toHaveLength(200)
+  expect(plan.patch.ops.every(op => op.op === "replace")).toBe(true)
+  expect(plan.summary).toEqual({ added: 0, removed: 0, changed: 200, kept: 0 })
+  expect(shapeById(after, "flow:0:node:N79")).toMatchObject({ text: "Next 79" })
+  expect(shapeById(after, "flow:0:edge:119")).toMatchObject({ text: "e119", route: "auto" })
+})

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
+import type { Stats } from "node:fs"
 import {
   chmod,
   link,
@@ -7,6 +8,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readlink,
   rm,
   stat,
   symlink,
@@ -31,6 +33,43 @@ const execute = (
     stderr: child.stderr,
   }
 }
+
+type ReceiptStatSample = Pick<
+  Stats,
+  | "dev"
+  | "ino"
+  | "mode"
+  | "nlink"
+  | "uid"
+  | "gid"
+  | "rdev"
+  | "size"
+  | "blksize"
+  | "blocks"
+  | "mtimeMs"
+  | "ctimeMs"
+  | "birthtimeMs"
+> & {
+  readonly atime?: Date
+  readonly atimeMs?: number
+  readonly atimeNs?: bigint
+}
+
+const immutableReceiptStats = (stats: ReceiptStatSample) => ({
+  dev: stats.dev,
+  ino: stats.ino,
+  mode: stats.mode,
+  nlink: stats.nlink,
+  uid: stats.uid,
+  gid: stats.gid,
+  rdev: stats.rdev,
+  size: stats.size,
+  blksize: stats.blksize,
+  blocks: stats.blocks,
+  mtimeMs: stats.mtimeMs,
+  ctimeMs: stats.ctimeMs,
+  birthtimeMs: stats.birthtimeMs,
+})
 
 const createFixture = async () => {
   const remoteHome = await mkdtemp("/tmp/tend-process-receipt-")
@@ -80,7 +119,10 @@ describe("remote daemon process receipt", () => {
       const lockBefore = await readFile(fixture.daemon.socket.lockPath)
       const statusBefore = await readFile(join(fixture.pidDirectory, "status"))
       const cmdlineBefore = await readFile(join(fixture.pidDirectory, "cmdline"))
-      const executableBefore = await lstat(join(fixture.pidDirectory, "exe"))
+      const executablePath = join(fixture.pidDirectory, "exe")
+      const executableBefore = await lstat(executablePath)
+      const executableTargetBefore = await readlink(executablePath)
+      expect(executableBefore.isSymbolicLink()).toBe(true)
 
       expect(
         execute(
@@ -100,11 +142,65 @@ describe("remote daemon process receipt", () => {
       expect(await readFile(join(fixture.pidDirectory, "cmdline"))).toEqual(
         cmdlineBefore,
       )
-      expect(await lstat(join(fixture.pidDirectory, "exe"))).toEqual(
-        executableBefore,
+      const executableAfter = await lstat(executablePath)
+      expect(executableAfter.isSymbolicLink()).toBe(true)
+      expect(await readlink(executablePath)).toBe(executableTargetBefore)
+      expect(immutableReceiptStats(executableAfter)).toEqual(
+        immutableReceiptStats(executableBefore),
       )
     } finally {
       await rm(fixture.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("the immutable receipt projection tolerates access accounting and detects identity changes", () => {
+    const baseStats = {
+      dev: 7,
+      ino: 11,
+      mode: 0o120777,
+      nlink: 1,
+      uid: 501,
+      gid: 20,
+      rdev: 0,
+      size: 42,
+      blksize: 4096,
+      blocks: 8,
+      mtimeMs: 1000,
+      ctimeMs: 2000,
+      birthtimeMs: 3000,
+      atime: new Date(111000),
+      atimeMs: 111000,
+      atimeNs: 111000000n,
+    }
+    const baseProjection = immutableReceiptStats(baseStats)
+    const negativeControls: ReadonlyArray<Partial<ReceiptStatSample>> = [
+      { dev: 8 },
+      { ino: 12 },
+      { mode: 0o100644 },
+      { nlink: 2 },
+      { uid: 502 },
+      { gid: 21 },
+      { rdev: 1 },
+      { size: 43 },
+      { blksize: 8192 },
+      { blocks: 9 },
+      { mtimeMs: 1001 },
+      { ctimeMs: 2001 },
+      { birthtimeMs: 3001 },
+    ]
+
+    expect(
+      immutableReceiptStats({
+        ...baseStats,
+        atime: new Date(999000),
+        atimeMs: 999000,
+        atimeNs: 999000000n,
+      }),
+    ).toEqual(baseProjection)
+    for (const change of negativeControls) {
+      expect(immutableReceiptStats({ ...baseStats, ...change })).not.toEqual(
+        baseProjection,
+      )
     }
   })
 

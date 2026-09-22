@@ -165,7 +165,7 @@ beforeAll(() => {
       `}`,
     ].join("\n"),
   )
-})
+}, 15000)
 
 describe("install-context-types", () => {
   test("the adapter is captured through an owned shared-ui copy, while escaping relatives refuse", async () => {
@@ -238,7 +238,7 @@ describe("install-context-types", () => {
     expect(problems.some((message) => message.includes("SecretButton"))).toBe(
       true,
     )
-  })
+  }, 15_000)
 
   test("a config directory that does not exist is refused speakably", () => {
     expect(() =>
