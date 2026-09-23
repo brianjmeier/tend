@@ -4,22 +4,18 @@
  * carries a time, a level and the error's stack and cause chain, and lands
  * in `<state>/daemon.log` rather than a stderr nobody reads in the field.
  *
- * Owners take a `Report` in their options for tests and for the few that
- * route a failure somewhere narrower; `report` is the default they fall back
- * to. `reporter` is the process-wide seam: a test spies on `reporter.report`
- * the way it used to spy on `console.error`, and nothing else rebinds it.
+ * Owners take a `Report` in their options — for tests, which hand in their
+ * own and read what was said, and for the few that route a failure somewhere
+ * narrower; `report` is the default they fall back to. Nothing rebinds it:
+ * a test that wants the lines injects a reporter into the owner it drives.
  */
 
 import { daemonLog } from "./daemon-log"
 
 export type Report = (message: string, detail?: unknown) => void
 
-export const reporter: { report: Report } = {
-  report: (message, detail) => daemonLog.error(message, detail),
-}
-
 /** The default reporter — an `error` line in the daemon log. */
-export const report: Report = (message, detail) => reporter.report(message, detail)
+export const report: Report = (message, detail) => daemonLog.error(message, detail)
 
 /** An owner's own reporter, or the daemon's. */
 export const reporterOf = (own: Report | undefined): Report => own ?? report

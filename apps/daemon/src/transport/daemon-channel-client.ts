@@ -39,7 +39,7 @@ import {
   encodeForwardedAgent,
   type ForwardedAgent,
 } from "./daemon-forwarded-agent"
-import { report } from "../runtime/report"
+import { reporterOf, type Report } from "../runtime/report"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 type UnixFetch = (
@@ -372,7 +372,11 @@ export const createDaemonChannelClient = (options: {
     snapshot(): number
     report(generation: number): void
   }
+  /** Where a fault or a refusal is spoken, once per streak; the daemon log
+   *  unless the owner hands in its own. */
+  readonly report?: Report
 }): DaemonChannelClient => {
+  const report = reporterOf(options.report)
   const fetchUnix = options.fetch ?? (fetch as UnixFetch)
   const requestTimeoutMs = options.requestTimeoutMs ?? DAEMON_REQUEST_TIMEOUT_MS
   const idleReadTimeoutMs = options.idleReadTimeoutMs ?? IDLE_READ_TIMEOUT_MS

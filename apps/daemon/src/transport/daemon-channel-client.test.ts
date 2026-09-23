@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test"
+import { expect, test } from "bun:test"
 import { mkdtemp, rmdir, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -1455,34 +1455,29 @@ test("the forwarded conversation stream's silence is bounded: the idle bound end
 })
 
 test("a protocol refusal says refused and is logged once per streak; a hello of another build says skew", async () => {
-  const { reporter } = await import("../runtime/report")
   const seen: string[] = []
-  const spy = spyOn(reporter, "report").mockImplementation((message) => { seen.push(message) })
-  try {
-    let answer: () => Response = () => ndjson([envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" }), { nonsense: true }])
-    const client = createDaemonChannelClient({
-      socketPath: "/tmp/remote.sock",
-      machineId: "brian@dev.internal",
-      fetch: async () => answer(),
-    })
-    const read = () => client.readSnapshots({ onOpen: () => {}, onSnapshot: () => {}, onClosed: () => {} }).catch((error: unknown) => error)
-    const refused = await read()
-    expect(refused).toBeInstanceOf(MachineUnavailable)
-    expect((refused as MachineUnavailable).reason).toBe("refused")
-    expect((refused as MachineUnavailable).cause).toBeInstanceOf(Error)
-    await read()
-    expect(seen.filter((line) => line.includes("refused"))).toHaveLength(1)
+  let answer: () => Response = () => ndjson([envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" }), { nonsense: true }])
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async () => answer(),
+    report: (message) => { seen.push(message) },
+  })
+  const read = () => client.readSnapshots({ onOpen: () => {}, onSnapshot: () => {}, onClosed: () => {} }).catch((error: unknown) => error)
+  const refused = await read()
+  expect(refused).toBeInstanceOf(MachineUnavailable)
+  expect((refused as MachineUnavailable).reason).toBe("refused")
+  expect((refused as MachineUnavailable).cause).toBeInstanceOf(Error)
+  await read()
+  expect(seen.filter((line) => line.includes("refused"))).toHaveLength(1)
 
-    answer = () => ndjson([envelope(0, { type: "hello", buildId: "0.0.0-other" }), envelope(1, { type: "status", status: "ready" })])
-    const skewed = await read()
-    expect(skewed).toBeInstanceOf(MachineUnavailable)
-    expect((skewed as MachineUnavailable).reason).toBe("skew")
-    expect(seen.filter((line) => line.includes("another build"))).toHaveLength(1)
-    await read()
-    expect(seen.filter((line) => line.includes("another build"))).toHaveLength(1)
-  } finally {
-    spy.mockRestore()
-  }
+  answer = () => ndjson([envelope(0, { type: "hello", buildId: "0.0.0-other" }), envelope(1, { type: "status", status: "ready" })])
+  const skewed = await read()
+  expect(skewed).toBeInstanceOf(MachineUnavailable)
+  expect((skewed as MachineUnavailable).reason).toBe("skew")
+  expect(seen.filter((line) => line.includes("another build"))).toHaveLength(1)
+  await read()
+  expect(seen.filter((line) => line.includes("another build"))).toHaveLength(1)
 })
 
 test("a machine failure carries its reason and cause behind the unchanged speakable sentence", () => {

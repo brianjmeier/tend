@@ -93,7 +93,7 @@ import {
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ConversationTranscriptFacts } from "../conversations/conversation-host"
-import { report } from "../runtime/report"
+import { reporterOf, type Report } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 
 const LOCAL_MACHINE_ID = "local"
@@ -462,8 +462,12 @@ export const createSessionHost = (options: {
   inheritedPath?: string
   /** The same pager used by the stream, so read cursors name that baseline. */
   conversationPager?: ReturnType<typeof createConversationPager>
+  /** Where a failure with no caller left to reject into is spoken; the
+   *  daemon log unless the owner hands in its own. */
+  report?: Report
 }): SessionHost => {
   const { writer, socketPath } = options
+  const report = reporterOf(options.report)
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
   const timers = options.timers ?? realTimers
   let pollingStarted = false
@@ -505,6 +509,7 @@ export const createSessionHost = (options: {
     timers,
     orphanCleanupCapacity: options.orphanCleanupCapacity,
     orphanCleanupMaxAttempts: options.orphanCleanupMaxAttempts,
+    report,
   })
   const mail = createSessionMail({ scope, writer, timers })
   const requests = createContextRequests({ scope, writer })

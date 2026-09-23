@@ -3,7 +3,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
-import { describe, expect, spyOn, test } from "bun:test"
+import { beforeEach, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -19,10 +19,21 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { Timers } from "../runtime/timers"
 import { makeTendHandle } from "./tend-handle"
 import { fakeTerminalSpawn, gatedTerminalSpawn } from "../test-support/test-terminal"
-import { reporter } from "../runtime/report"
+import type { Report } from "../runtime/report"
 import type { Launch, RetirableTerminalSpawn, SessionRef, Terminal } from "../../../../packages/tend/src/index"
 
 const ADAPTER_TIMEOUT = "The terminal adapter did not answer within 5 seconds."
+
+/* What the hosts under test report — each one is created with this
+   reporter — kept per test instead of written to the daemon log. */
+let reported: (readonly [message: string, detail: unknown])[] = []
+beforeEach(() => { reported = [] })
+const recordReport: Report = (message, detail) => { reported.push([message, detail]) }
+/** The reports made from now on, as `[message, detail]` pairs. */
+const reportsFromHere = () => {
+  const start = reported.length
+  return { get lines() { return reported.slice(start) } }
+}
 
 const bareContext = (id: string): ContextRecord => ({
   id,
@@ -97,7 +108,7 @@ const openWorld = async (
     contexts: [bareContext("workers"), bareContext("planner")],
   }))
   const fake = fakeTerminal()
-  const host = createSessionHost({ scope: runtime.scope("services"),
+  const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
     writer,
     socketPath: "/tmp/test-tend.sock",
     ...options,
@@ -226,7 +237,7 @@ describe("spawn", () => {
       },
     }
     const fake = fakeTerminal()
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
     })
@@ -409,7 +420,7 @@ describe("spawn", () => {
       contexts: [bareContext("workers")],
     }))
     const fake = fakeTerminal()
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/remote-tend.sock",
       machineId: "brian@dev.internal",
@@ -515,7 +526,7 @@ describe("spawn", () => {
       contexts: [bareContext("workers")],
     }))
     const scheduled: Array<{ callback: () => void; delayMs: number }> = []
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -563,7 +574,7 @@ describe("spawn", () => {
     const scheduled = new Map<unknown, () => void>()
     const killed: string[] = []
     let finishSpawn!: (id: string) => void
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -654,7 +665,7 @@ describe("kill", () => {
     const scheduled = new Map<unknown, () => void>()
     let blockKill = false
     let finishKill!: () => void
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -853,7 +864,7 @@ describe("the alive poll", () => {
       cleared: boolean
     }
     const scheduled: Scheduled[] = []
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -1750,11 +1761,10 @@ describe("archive, restore, rename — amendment 01", () => {
         if (attempts === 1) throw new Error("the transcript is busy")
       },
     } as never)
-    const quiet = spyOn(reporter, "report").mockImplementation(() => {})
+    const quiet = reportsFromHere()
     await once.host.userVerbs().delete(once.id)
     expect(attempts).toBe(2)
-    expect(quiet.mock.calls).toEqual([])
-    quiet.mockRestore()
+    expect(quiet.lines).toEqual([])
     await once.writer.close()
 
     const twice = await world()
@@ -1765,12 +1775,11 @@ describe("archive, restore, rename — amendment 01", () => {
         throw new Error("the transcript is busy")
       },
     } as never)
-    const errors = spyOn(reporter, "report").mockImplementation(() => {})
+    const errors = reportsFromHere()
     await twice.host.userVerbs().delete(twice.id)
     expect(tries).toBe(2)
-    expect(errors.mock.calls).toHaveLength(1)
-    expect(String(errors.mock.calls[0]?.[0])).toContain(twice.id)
-    errors.mockRestore()
+    expect(errors.lines).toHaveLength(1)
+    expect(String(errors.lines[0]?.[0])).toContain(twice.id)
     /* The record is gone either way — the commit was durable first. */
     expect(twice.writer.current().archived).toEqual([])
     await runtime.dispose(); await twice.writer.close()
@@ -1863,7 +1872,7 @@ describe("archive, restore, rename — amendment 01", () => {
       },
     }
     const fake = fakeTerminal()
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
     })
@@ -2352,19 +2361,15 @@ describe("the arc-C review pins — CAS width", () => {
           Promise.reject(new Error("zellij 0.39 is too old for this layout")),
         )
       }
-    const complaints = spyOn(reporter, "report").mockImplementation(() => {})
-    try {
-      await expect(
-        tend.sessions.spawn({ displayName: "X", launch: { executable: "sh" } }),
-      ).rejects.toThrow(/retired activation/)
-      expect(
-        complaints.mock.calls.some((call) =>
-          call.join(" ").includes("zellij 0.39 is too old for this layout"),
-        ),
-      ).toBe(true)
-    } finally {
-      complaints.mockRestore()
-    }
+    const complaints = reportsFromHere()
+    await expect(
+      tend.sessions.spawn({ displayName: "X", launch: { executable: "sh" } }),
+    ).rejects.toThrow(/retired activation/)
+    expect(
+      complaints.lines.some((call) =>
+        call.join(" ").includes("zellij 0.39 is too old for this layout"),
+      ),
+    ).toBe(true)
     await runtime.dispose(); await writer.close()
   })
 })
@@ -2379,8 +2384,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     const scheduled = new Map<unknown, () => void>()
     let finishSpawn!: (id: string) => void
-    const errors = spyOn(reporter, "report").mockImplementation(() => {})
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const errors = reportsFromHere()
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -2415,13 +2420,13 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await expect(spawning).rejects.toThrow(ADAPTER_TIMEOUT)
       finishSpawn("orphan-rejected")
       while (
-        !errors.mock.calls.some((call) =>
+        !errors.lines.some((call) =>
           call.some((part) => String(part).includes("cleanup rejected")),
         )
       ) {
         await Bun.sleep(0)
       }
-      expect(errors.mock.calls.some((call) =>
+      expect(errors.lines.some((call) =>
         call.some((part) =>
           String(part).includes(
             "a retired adapter call could not be reconciled",
@@ -2429,7 +2434,6 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         ),
       )).toBe(true)
     } finally {
-      errors.mockRestore()
       await runtime.dispose(); await writer.close()
     }
   })
@@ -2448,7 +2452,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const started = new Promise<void>((resolve) => {
       killStarted = resolve
     })
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -2513,7 +2517,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const started = new Promise<void>((resolve) => {
       killStarted = resolve
     })
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -2570,8 +2574,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         contexts: [bareContext("workers")],
       }))
       const killed: string[] = []
-      const errors = spyOn(reporter, "report").mockImplementation(() => {})
-      const host = createSessionHost({ scope: runtime.scope("services"),
+      const errors = reportsFromHere()
+      const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
         writer,
         socketPath: "/tmp/test-tend.sock",
       })
@@ -2601,12 +2605,11 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         ).rejects.toThrow(/left the board mid-spawn/)
         expect(killed).toEqual(["orphan-result"])
         expect(
-          errors.mock.calls.some((call) =>
+          errors.lines.some((call) =>
             call.some((part) => String(part).includes("cleanup rejected")),
           ),
         ).toBe(outcome === "reject")
       } finally {
-        errors.mockRestore()
         await runtime.dispose(); await writer.close()
       }
     },
@@ -2625,14 +2628,14 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         unknown,
         { callback: () => void; delayMs: number }
       >()
-      const errors = spyOn(reporter, "report").mockImplementation(() => {})
+      const errors = reportsFromHere()
       const releaseCleanup = Promise.withResolvers<void>()
       let spawnCount = 0
       let cleanupStarted!: () => void
       const started = new Promise<void>((resolve) => {
         cleanupStarted = resolve
       })
-      const host = createSessionHost({ scope: runtime.scope("services"),
+      const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
         writer,
         socketPath: "/tmp/test-tend.sock",
         timers: {
@@ -2693,7 +2696,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       try {
         await expect(reviving).rejects.toThrow(/left the board mid-revive/)
         expect(
-          errors.mock.calls.some((call) =>
+          errors.lines.some((call) =>
             call.some((part) =>
               String(part).includes(
                 outcome === "hang" ? ADAPTER_TIMEOUT : "revive cleanup rejected",
@@ -2703,7 +2706,6 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         ).toBe(outcome !== "resolve")
       } finally {
         releaseCleanup.resolve()
-        errors.mockRestore()
         await runtime.dispose(); await writer.close()
       }
     },
@@ -2733,7 +2735,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     const firstKills: string[] = []
     const secondKills: string[] = []
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
     })
@@ -2782,7 +2784,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         secondKills,
       ),
     )
-    const errors = spyOn(reporter, "report").mockImplementation(() => {})
+    const errors = reportsFromHere()
     try {
       await expect(
         host.verbsFor("first").spawn({
@@ -2809,7 +2811,6 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         example.secondSessionId,
       ])
     } finally {
-      errors.mockRestore()
       await runtime.dispose(); await writer.close()
     }
   })
@@ -2823,8 +2824,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     let kills = 0
     let stopCanResolve = false
-    const errors = spyOn(reporter, "report").mockImplementation(() => {})
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const errors = reportsFromHere()
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       orphanCleanupMaxAttempts: 4,
@@ -2869,7 +2870,6 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await host.pollOnce()
       expect(kills).toBe(5)
     } finally {
-      errors.mockRestore()
       await runtime.dispose(); await writer.close()
     }
   })
@@ -2883,8 +2883,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     let spawnCalls = 0
     let refuseCommit = true
-    const errors = spyOn(reporter, "report").mockImplementation(() => {})
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const errors = reportsFromHere()
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       orphanCleanupCapacity: 1,
@@ -2928,7 +2928,6 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       ).rejects.toThrow("cleanup capacity remains occupied")
       expect(spawnCalls).toBe(1)
     } finally {
-      errors.mockRestore()
       await runtime.dispose(); await writer.close()
     }
   })
@@ -2943,8 +2942,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let kills = 0
     let hang = false
     let release!: () => void
-    const errors = spyOn(reporter, "report").mockImplementation(() => {})
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const errors = reportsFromHere()
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
     })
@@ -2989,7 +2988,6 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await Promise.all([first, second])
       expect(kills).toBe(2)
     } finally {
-      errors.mockRestore()
       await runtime.dispose(); await writer.close()
     }
   })
@@ -3009,8 +3007,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCalls = 0
     let lateCleanupAttempts = 0
     let admissionProbe = false
-    const errors = spyOn(reporter, "report").mockImplementation(() => {})
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const errors = reportsFromHere()
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -3107,7 +3105,6 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await host.pollOnce()
       expect(lateCleanupAttempts).toBe(attemptsAfterStop)
     } finally {
-      errors.mockRestore()
       await runtime.dispose(); await writer.close()
     }
   })
@@ -3155,7 +3152,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       finishRetirement = resolve
     })
     let living = true
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
     })
@@ -3226,7 +3223,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCount = 0
     let token = ""
     let retired = false
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -3348,8 +3345,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let finishRevive!: (id: string) => void
     let spawnCalls = 0
     let lateCleanupAttempts = 0
-    const errors = spyOn(reporter, "report").mockImplementation(() => {})
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const errors = reportsFromHere()
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -3427,7 +3424,6 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await host.pollOnce()
       expect(lateCleanupAttempts).toBe(2)
     } finally {
-      errors.mockRestore()
       await runtime.dispose(); await writer.close()
     }
   })
@@ -3445,8 +3441,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     >()
     let spawnCalls = 0
     let retireCalls = 0
-    const errors = spyOn(reporter, "report").mockImplementation(() => {})
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const errors = reportsFromHere()
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -3499,7 +3495,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       ])).toBe(true)
       expect(retireCalls).toBe(1)
       expect(
-        errors.mock.calls.some((call) =>
+        errors.lines.some((call) =>
           call.some((part) =>
             String(part).includes(
               "a retired adapter call could not be reconciled",
@@ -3516,7 +3512,6 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       expect(spawnCalls).toBe(1)
       expect(scheduled.size).toBe(0)
     } finally {
-      errors.mockRestore()
       await runtime.dispose(); await writer.close()
     }
   })
@@ -3531,8 +3526,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const scheduled = new Map<unknown, { callback: () => void; delayMs: number }>()
     let kills = 0
     let hang = false
-    const errors = spyOn(reporter, "report").mockImplementation(() => {})
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const errors = reportsFromHere()
+    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -3592,7 +3587,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       expect(kills).toBe(3)
       expect(stopped).toBe(true)
       expect(
-        errors.mock.calls.some((call) =>
+        errors.lines.some((call) =>
           call.some((part) =>
             String(part).includes(
               "a retired adapter call could not be reconciled",
@@ -3603,7 +3598,6 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await host.pollOnce()
       expect(kills).toBe(3)
     } finally {
-      errors.mockRestore()
       await runtime.dispose(); await writer.close()
     }
   })
@@ -4435,7 +4429,7 @@ describe("daemon-owned session polling", () => {
     let reenterStop = () => {}
     let reentrantStop: Promise<void> | undefined
     const scheduled: Array<{ callback: () => void; delay: number; cleared: boolean }> = []
-    const host = createSessionHost({
+    const host = createSessionHost({ report: recordReport,
       scope: owner.scope("services"), writer, socketPath: "/tmp/poll-owner.sock",
       timers: {
         setTimeout: (callback, delay) => {
@@ -4482,7 +4476,7 @@ describe("daemon-owned session polling", () => {
     let retired = false
     let holdWrites = false
     let poll: (() => void) | undefined
-    const host = createSessionHost({
+    const host = createSessionHost({ report: recordReport,
       scope: owner.scope("services"), socketPath: "/tmp/poll-commit.sock",
       writer: {
         ...writer,
@@ -4544,7 +4538,7 @@ describe("daemon-owned session polling", () => {
     const entered = Promise.withResolvers<void>()
     const publication = Promise.withResolvers<void>()
     const fake = fakeTerminal("held-publication")
-    const host = createSessionHost({
+    const host = createSessionHost({ report: recordReport,
       scope: owner.scope("services"), socketPath: "/tmp/spawn-commit.sock",
       writer: {
         ...writer,

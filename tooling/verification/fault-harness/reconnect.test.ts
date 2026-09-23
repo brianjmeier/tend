@@ -9,7 +9,7 @@
  * a request made during the drop is refused within its deadline rather
  * than parked. `fault-harness.md` says what each case proves.
  */
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test"
+import { afterEach, beforeEach, expect, test } from "bun:test"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
 import { createDaemonChannelClient, type DaemonChannelClient } from "../../../apps/daemon/src/transport/daemon-channel-client"
@@ -17,7 +17,7 @@ import { createRemoteMachineSupervisor } from "../../../apps/daemon/src/machines
 import { MachineUnavailable } from "../../../apps/daemon/src/machines/machine-failures"
 import { createSnapshotMerger, type SnapshotSource } from "../../../apps/daemon/src/state/snapshot-merge"
 import type { WireSnapshot } from "../../../apps/daemon/src/state/state-document"
-import { reporter } from "../../../apps/daemon/src/runtime/report"
+import type { Report } from "../../../apps/daemon/src/runtime/report"
 import { RECONNECT_GRACE_MS, type ConnectionState } from "../../../packages/protocol/src/connection-state"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 import { createMockChannelTransport, type MockChannelTransport } from "./mock-channel-transport"
@@ -29,14 +29,12 @@ let runtime: DaemonRuntime
 /* The daemon log's lines, kept for the cases that read them rather than
    printed under every drop the harness makes on purpose. */
 let reports: string[] = []
-let reporting: ReturnType<typeof spyOn> | undefined
+const report: Report = (message) => { reports.push(message) }
 beforeEach(() => {
   runtime = createDaemonRuntime()
   reports = []
-  reporting = spyOn(reporter, "report").mockImplementation((message) => { reports.push(message) })
 })
 afterEach(async () => {
-  reporting?.mockRestore()
   await runtime.dispose()
 })
 
@@ -97,6 +95,7 @@ const harness = (transport: MockChannelTransport, options: {
   let client: DaemonChannelClient | undefined
   const supervisor = createRemoteMachineSupervisor({
     runtime,
+    report,
     machine: {
       id: machineId,
       deployDaemon: async () => {
@@ -114,6 +113,7 @@ const harness = (transport: MockChannelTransport, options: {
           fetch: transport.fetch,
           requestTimeoutMs: options.requestTimeoutMs ?? 200,
           idleReadTimeoutMs: options.idleReadTimeoutMs ?? 300,
+          report,
         })
         return client
       },

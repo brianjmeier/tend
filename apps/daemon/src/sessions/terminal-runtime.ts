@@ -3,7 +3,7 @@ import type { Timers } from "../runtime/timers"
 import { withDeadline } from "../runtime/deadline"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
-import { report } from "../runtime/report"
+import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 
 export interface TerminalSpawn {
@@ -27,8 +27,11 @@ export const createTerminalRuntime = (options: {
   timers: Timers
   orphanCleanupCapacity?: number
   orphanCleanupMaxAttempts?: number
+  /** Where a cleanup failure no caller awaits is spoken; the daemon log by default. */
+  report?: Report
 }) => {
   const { timers } = options
+  const report = reporterOf(options.report)
   const scope = options.scope.child(undefined, options.beforeDrain)
   const operations = scope.child()
   /** Bound every asynchronous Terminal seam. A call that answers after its
