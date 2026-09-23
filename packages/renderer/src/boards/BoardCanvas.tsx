@@ -59,6 +59,7 @@ import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, t
 import type { BoardComment, BoardCommentState, BoardCommentTarget } from "../../../boards/src/board-comments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 
 import {
   BoardTabs,
@@ -1957,6 +1958,15 @@ export function BoardCanvas({
     gestureRef.current = next
     setGesture(next)
   }
+  /* A move is painted in the frame that carried it (BD-05): the gesture's
+     render is flushed inside the handler. Left to React's own task it
+     would run after this frame's animation callbacks and be painted one
+     frame late — a pointermove is already one per frame, so nothing is
+     batched away by flushing it. */
+  const paintGesture = (next: Gesture) => {
+    gestureRef.current = next
+    flushSync(() => setGesture(next))
+  }
 
   /* The keys (h4, sheet-keys.ts): Esc clears the selection — out of an
      editor first — and never leaves the pane; ⌘A / ⌘D / ⌘Z; Delete; the
@@ -2364,7 +2374,7 @@ export function BoardCanvas({
       return
     }
     if (gestureRef.current.kind === "idle") return
-    holdGesture(penMove(gestureRef.current, world, toBoard(event), event.shiftKey))
+    paintGesture(penMove(gestureRef.current, world, toBoard(event), event.shiftKey))
   }
   const onPointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
     const pen = event.pointerType === "pen" && penDownId.current === event.pointerId
