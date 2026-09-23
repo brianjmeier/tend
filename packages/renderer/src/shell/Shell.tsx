@@ -1663,8 +1663,10 @@ export function Shell({
             onReload={(contextId) => onReload([contextId])}
             onRelease={(contextId) => void onRelease(contextId).catch(refuse)}
             onOpenContext={(contextId) => openTab(pageTab(contextId), "replace", path)}
-            onOpenSession={(sessionId) => {
-              const place = sessionPlace(sessionId)
+            onOpenSession={(sessionId, contextId) => {
+              /* A repair just spawned is not on the board yet: name its tab
+                 from the station's context, as the page's own press does. */
+              const place = sessionPlace(sessionId) ?? (contextId === undefined ? null : sessionDeskTab(contextId, sessionId))
               if (place !== null) openTab(place, "replace")
             }}
             onRefreshStations={refreshStations}

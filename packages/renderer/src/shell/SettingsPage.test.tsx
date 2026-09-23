@@ -117,7 +117,7 @@ const mount = (
     /** The daemon's answer to `stations.repair`; every call is recorded in `calls.repaired`. */
     readonly repairStation?: (name: string) => Promise<{ readonly sessionId: string }>
     /** Where the shell opens the repair conversation. */
-    readonly onOpenSession?: (sessionId: string) => void
+    readonly onOpenSession?: (sessionId: string, contextId: string | undefined) => void
     /** Where the page keeps the New station… record; absent, the window's local storage. */
     readonly storage?: Storage
   } = {},
@@ -997,12 +997,14 @@ describe("Configure (S3)", () => {
       contexts: [context("dir:alpha", "alpha", { frame: { kind: "reload-failing", detail: sentence } })],
       stations: [{ name: "alpha", origin: "written", title: "Alpha", needsSetup: sentence }],
       repairStation: async () => ({ sessionId: "w-fix-alpha" }),
-      onOpenSession: (sessionId) => opened.push(sessionId),
+      onOpenSession: (sessionId, contextId) => opened.push(`${contextId}/${sessionId}`),
     })
     const fix = await view.findByRole("button", { name: "Fix with an agent" })
     fireEvent.click(fix)
     await waitFor(() => expect(calls.repaired).toEqual(["alpha"]))
-    await waitFor(() => expect(opened).toEqual(["w-fix-alpha"]))
+    /* The row's context rides with the session: a repair just spawned is
+       not on the board yet, and the shell names its tab from it. */
+    await waitFor(() => expect(opened).toEqual(["dir:alpha/w-fix-alpha"]))
   })
 
   test("a directory that never evaluated offers Fix for its syntax failure, even without settings", async () => {
@@ -1012,14 +1014,14 @@ describe("Configure (S3)", () => {
       contexts: [context("dir:beta", "beta", { frame: { kind: "reload-failing", detail: sentence } })],
       stations: [{ name: "beta", origin: "written", contextId: "dir:beta", title: "beta" }],
       repairStation: async () => ({ sessionId: "w-fix-beta" }),
-      onOpenSession: (sessionId) => opened.push(sessionId),
+      onOpenSession: (sessionId, contextId) => opened.push(`${contextId}/${sessionId}`),
     })
     await waitFor(() => expect(view.container.querySelector("[data-context-row='dir:beta'] [role=alert]")).not.toBeNull())
     const row = view.container.querySelector("[data-context-row='dir:beta']") as HTMLElement
     expect(within(row).getByRole("alert").textContent).toContain(sentence)
     fireEvent.click(within(row).getByRole("button", { name: "Fix with an agent" }))
     await waitFor(() => expect(calls.repaired).toEqual(["beta"]))
-    await waitFor(() => expect(opened).toEqual(["w-fix-beta"]))
+    await waitFor(() => expect(opened).toEqual(["dir:beta/w-fix-beta"]))
   })
 })
 

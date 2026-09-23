@@ -339,8 +339,10 @@ export function SettingsPage({
   readonly onReload: (contextId: string) => void
   readonly onRelease: (contextId: string) => void
   readonly onOpenContext: (contextId: string) => void
-  /** Open the repair conversation the daemon spawned for a station. */
-  readonly onOpenSession?: (sessionId: string) => void
+  /** Open the repair conversation the daemon spawned for a station. The
+   *  session may not be on the board yet when the daemon answers, so the
+   *  row's context — where the repair was spawned — rides with it. */
+  readonly onOpenSession?: (sessionId: string, contextId: string | undefined) => void
   /** Ask the shell to read the stations again (a verb landed, or the
    *  section opened on a list that may have moved since). */
   readonly onRefreshStations: () => void
@@ -424,10 +426,10 @@ export function SettingsPage({
         onRefreshStations()
       })
   }
-  const fixStation = (name: string) =>
+  const fixStation = (name: string, contextId: string | undefined) =>
     runStationVerb(name, () =>
       client.repairStation(name).then(({ sessionId }) => {
-        openSession(sessionId)
+        openSession(sessionId, contextId)
       }),
     )
   /** Opening the sheet clears the row's last refusal: what prints inside is
@@ -671,11 +673,11 @@ export function SettingsPage({
                     {sheet || refusal === undefined ? null : (
                       <StationRefusal
                         sentence={stationRefusal(refusal)}
-                        onFix={() => fixStation(station.name)}
+                        onFix={() => fixStation(station.name, station.contextId)}
                         {...(refusal instanceof StationHeldElsewhere ? { onMachines: () => setSection("machines") } : {})}
                       />
                     )}
-                    {station.needsSetup === undefined ? null : <StationRefusal sentence={station.needsSetup} onFix={() => fixStation(station.name)} />}
+                    {station.needsSetup === undefined ? null : <StationRefusal sentence={station.needsSetup} onFix={() => fixStation(station.name, station.contextId)} />}
                     {sheet && station.settings !== undefined ? (
                       <div className={cx(phone ? "px-4 py-2" : "px-[10px] py-2")}>
                         <StationSettings
@@ -689,7 +691,7 @@ export function SettingsPage({
                           {...(refusal === undefined ? {} : { refusal: stationRefusal(refusal) })}
                           onSave={(values) => saveConfigure(station, values)}
                           onCancel={() => setConfiguring(null)}
-                          onFix={() => fixStation(station.name)}
+                          onFix={() => fixStation(station.name, station.contextId)}
                         />
                       </div>
                     ) : null}
@@ -748,7 +750,7 @@ export function SettingsPage({
                       {stationNeedsSetup === undefined ? null : (
                         <StationRefusal
                           sentence={stationNeedsSetup}
-                          {...(station === undefined ? {} : { onFix: () => fixStation(station.name) })}
+                          {...(station === undefined ? {} : { onFix: () => fixStation(station.name, context.id) })}
                         />
                       )}
                       {/* A station that cannot run is one press from an
@@ -761,7 +763,7 @@ export function SettingsPage({
                       ) : (
                         <StationRefusal
                           sentence={`${standing.word}: ${standing.failure}`}
-                          {...(stationNeedsSetup === undefined ? { onFix: () => fixStation(station.name) } : {})}
+                          {...(stationNeedsSetup === undefined ? { onFix: () => fixStation(station.name, context.id) } : {})}
                         />
                       )}
                       {sheet && station !== undefined && stationSettings !== undefined ? (
@@ -777,7 +779,7 @@ export function SettingsPage({
                             {...(stationFailure === undefined ? {} : { refusal: stationRefusal(stationFailure) })}
                             onSave={(values) => saveConfigure(station, values)}
                             onCancel={() => setConfiguring(null)}
-                            onFix={() => fixStation(station.name)}
+                            onFix={() => fixStation(station.name, context.id)}
                           />
                         </div>
                       ) : null}
