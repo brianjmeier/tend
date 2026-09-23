@@ -477,7 +477,8 @@ export interface Tend<Region = unknown, Card = unknown> {
 
   board: {
     /** Verb: draw on a conversation's whiteboard — geometry only, ops in
-     *  order; an unknown board id creates the board. Context code and the
+     *  order; `create: true` starts a new board, and an unknown id without
+     *  it refuses, naming the live boards. Context code and the
      *  user name the session; an agent's own is implied.
      *
      *  Answers what it drew about the file cards in the patch (DK-12): a
@@ -637,6 +638,9 @@ export type BoardPatchInput = {
    *  conversation (a workspace may keep a notes board). Never together with `session`. */
   context?: string
   board: string
+  /** Start this board: the id must not name a board the holder has. Without
+   *  it the board must exist — an unknown id refuses, listing the live ones. */
+  create?: boolean
   ops: BoardOp[]
 }
 

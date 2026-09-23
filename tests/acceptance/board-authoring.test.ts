@@ -54,7 +54,7 @@ export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({
 `)
     await world.host.tick()
     const target = { context: "drawing", board: "design" }
-    await expectOk(world, "board.patch", { ...target, ops: [
+    await expectOk(world, "board.patch", { ...target, create: true, ops: [
       { op: "add", shape: { id: "plan", kind: "rect", x: 100, y: 50, w: 200, h: 100, text: "Plan" } },
       { op: "add", shape: { id: "note", kind: "text", x: -200, y: -100, text: "Keep this note" } },
     ] })

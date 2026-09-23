@@ -94,6 +94,10 @@ export const describeBoards = (
   const lines: string[] = []
   for (const [id, board] of Object.entries(boards ?? {})) {
     const label = board.name === undefined || board.name === "" ? id : board.name
+    /* The agent is shown the id it must pass back, and the name the person
+       calls the board by (WB-10): an agent that saw only the name drew a
+       second board under it. */
+    const head = label === id ? `board ${id}` : `board ${id} ${JSON.stringify(label)}`
     const before = seen.get(id)
     const current = new Map(board.shapes.map((shape) => [shape.id, fingerprint(shape)]))
     next.set(id, { revision: board.revision, shapes: current })
@@ -108,7 +112,7 @@ export const describeBoards = (
     const removed = before === undefined ? [] : [...before.shapes.keys()].filter((held) => !current.has(held))
     const changes = changed.length + removed.length
     rows.push({ board: id, label, revision: board.revision, changes, unchanged: false })
-    lines.push(`board ${label} @${board.revision}`)
+    lines.push(`${head} @${board.revision}`)
     lines.push(...changed)
     lines.push(...removed.map((held) => `- ${held}`))
     if (board.selection !== undefined && board.selection.length > 0) {
@@ -167,6 +171,18 @@ export const splitBoardDelta = (
   return { words: text.slice(0, at), delta, summary: summaryOf(delta) }
 }
 
+/** A board line's label for the person: its name when the line carries one
+ *  (`board b-pgx7v8 "Board 1" @3`), else what stands before the revision —
+ *  the id, or a name as older messages spelled it (`board Board 1 @3`). */
+const boardHeadOf = (line: string): { label: string; revision: string; unchanged: boolean } | null => {
+  const named = /^board \S+ ("(?:[^"\\]|\\.)*") @(\d+)( unchanged)?$/.exec(line)
+  if (named !== null) {
+    return { label: JSON.parse(named[1]!) as string, revision: named[2]!, unchanged: named[3] !== undefined }
+  }
+  const plain = /^board (.+) @(\d+)( unchanged)?$/.exec(line)
+  return plain === null ? null : { label: plain[1]!, revision: plain[2]!, unchanged: plain[3] !== undefined }
+}
+
 /** "pipeline @2 · 3 changes" — one clause per board line. The row that
  *  shows this already says the word 'board'; the clauses do not repeat it. */
 const summaryOf = (delta: string): string => {
@@ -175,11 +191,11 @@ const summaryOf = (delta: string): string => {
   let index = 0
   while (index < lines.length) {
     const line = lines[index]!
-    const head = /^board (.+) @(\d+)( unchanged)?$/.exec(line)
+    const head = boardHeadOf(line)
     index += 1
     if (head === null) continue
-    if (head[3] !== undefined) {
-      parts.push(`${head[1]} @${head[2]} unchanged`)
+    if (head.unchanged) {
+      parts.push(`${head.label} @${head.revision} unchanged`)
       continue
     }
     let changes = 0
@@ -187,7 +203,7 @@ const summaryOf = (delta: string): string => {
       if (!lines[index]!.startsWith("selection:")) changes += 1
       index += 1
     }
-    parts.push(`${head[1]} @${head[2]} · ${changes} change${changes === 1 ? "" : "s"}`)
+    parts.push(`${head.label} @${head.revision} · ${changes} change${changes === 1 ? "" : "s"}`)
   }
   return parts.join(" · ")
 }

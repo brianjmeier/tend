@@ -41,7 +41,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       role: "frontline", goal: "Plan the release", scenario: { kind: "idle", tag: "planner" },
     })
     const target = { session: owner, board: "plan" }
-    await expectOk(world, "board.patch", { ...target, ops: [
+    await expectOk(world, "board.patch", { ...target, create: true, ops: [
       { op: "add", shape: { id: "deliver", kind: "rect", x: 0, y: 0, w: 200, h: 96, text: "  Deliver the diff  " } },
       { op: "add", shape: { id: "note", kind: "text", x: 0, y: 200, text: "Keep this note" } },
     ] })

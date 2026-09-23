@@ -488,24 +488,67 @@ export const unlinkSessionInDocument = (
 export const selectorOf = (caller: BoardCaller): BoardSelector =>
   caller.kind === "agent" ? { session: caller.sessionId } : "user"
 
+/** How the holder's live boards are named back to a caller that missed:
+ *  the id it must pass, then the name it may have passed instead. */
+const boardsListed = (boards: BoardsRecord): string =>
+  Object.entries(boards)
+    .map(([id, board]) =>
+      board.name === undefined || board.name === "" ? id : `${id} (${JSON.stringify(board.name)})`,
+    )
+    .join(", ")
+
+/** Starting a board is deliberate (WB-10): a patch names a board its holder
+ *  has, or says `create` and names one it does not. A miss refuses before
+ *  any op is read, naming the live boards by id and name, so a caller that
+ *  passed a board's name instead of its id corrects itself in one step. */
+const assertBoardAddressed = (
+  boards: BoardsRecord,
+  boardId: string,
+  create: boolean,
+  holder: string,
+): void => {
+  const exists = boards[boardId] !== undefined
+  if (create && exists) {
+    speakably(
+      `${holder} already holds a board "${boardId}"; leave out "create" to draw on it, or choose a new id.`,
+    )
+  }
+  if (create || exists) return
+  const live = boardsListed(boards)
+  speakably(
+    live === ""
+      ? `${holder} holds no board "${boardId}" and no boards yet; send "create": true to start one.`
+      : `${holder} holds no board "${boardId}". Its boards: ${live}. Pass one of those ids as "board", or send "create": true to start a new board.`,
+  )
+}
+
 /** The pure update: one board's ops in order, then the bounds, then the
  *  revision. Returns the session's whole boards map, or undefined when the
  *  last board was dropped — so "no boards" is spelled by absence alone.
  *  `selector` is the hand that sent the ops — what a `select` records.
- *  `onDrop` receives the board after every preceding op in the patch. */
+ *  `onDrop` receives the board after every preceding op in the patch.
+ *  `create` starts the board, which must not exist yet; without it the
+ *  board must. */
 export const applyBoardPatch = (
   standing: BoardsRecord | undefined,
   boardId: string,
   ops: readonly BoardOp[],
   sessionExists: (id: string) => boolean,
-  selector: BoardSelector = "user",
-  onDrop?: (board: BoardRecord) => void,
-  shelf: { limit: number; holder: string } = {
-    limit: BOARDS_MAX_PER_SESSION,
-    holder: "This conversation",
-  },
+  options: {
+    selector?: BoardSelector
+    onDrop?: (board: BoardRecord) => void
+    shelf?: { limit: number; holder: string }
+    create?: boolean
+  } = {},
 ): BoardsRecord | undefined => {
+  const {
+    selector = "user",
+    onDrop,
+    shelf = { limit: BOARDS_MAX_PER_SESSION, holder: "This conversation" },
+    create = false,
+  } = options
   const boards: BoardsRecord = { ...(standing ?? {}) }
+  assertBoardAddressed(boards, boardId, create, shelf.holder)
   const existing = boards[boardId]
   if (existing === undefined && Object.keys(boards).length >= shelf.limit) {
     speakably(
@@ -733,6 +776,10 @@ export const createSessionBoards = (options: {
       speakably("board.patch needs the session whose board to draw on.")
     }
     const ops = decodeOps(decoded.ops as unknown[])
+    const create = decoded.create === true
+    if (create && ops.some((op) => op.op === "restore")) {
+      speakably('A restore brings back a closed board; it does not take "create".')
+    }
     let answer: BoardPatchAnswer = {}
 
     await writer.write((document: StateDocument) => {
@@ -755,9 +802,11 @@ export const createSessionBoards = (options: {
           boardId,
           ops,
           (id) => findLive(document, id) !== undefined,
-          selectorOf(caller),
-          undefined,
-          { limit: BOARDS_MAX_PER_CONTEXT, holder: `The context "${context.id}"` },
+          {
+            selector: selectorOf(caller),
+            shelf: { limit: BOARDS_MAX_PER_CONTEXT, holder: `The context "${context.id}"` },
+            create,
+          },
         )
         const { boards: _old, ...rest } = context
         return {
@@ -827,9 +876,12 @@ export const createSessionBoards = (options: {
           boardId,
           ops,
           (id) => findLive(document, id) !== undefined,
-          selectorOf(caller),
-          (board) => {
-            closedBoard = board
+          {
+            selector: selectorOf(caller),
+            onDrop: (board) => {
+              closedBoard = board
+            },
+            create,
           },
         )
         const { boards: _old, archivedBoards: standingArchive, boardViewers, ...restRun } = run
@@ -916,7 +968,12 @@ export const createSessionBoards = (options: {
     if (boardId !== undefined) {
       const board = held[boardId]
       if (board === undefined) {
-        speakably(`${holderName} holds no board "${boardId}".`)
+        const live = boardsListed(Object.fromEntries(Object.entries(held).filter(([id]) => visible(id))))
+        speakably(
+          live === ""
+            ? `${holderName} holds no board "${boardId}".`
+            : `${holderName} holds no board "${boardId}". Its boards: ${live}. Pass one of those ids as "board".`,
+        )
       }
       assertMayLook(boardId)
       if (asImage) {

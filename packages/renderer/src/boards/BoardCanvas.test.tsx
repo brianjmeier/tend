@@ -787,7 +787,7 @@ describe("the Board", () => {
     await Promise.resolve()
     expect(it.patches).toHaveLength(1)
     /* One patch: the empty stroke and the drawn name 'Board N' (h4). */
-    expect(it.patches[0]).toMatchObject({ session: "sess-plan", ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] })
+    expect(it.patches[0]).toMatchObject({ session: "sess-plan", create: true, ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] })
     expect(it.patches[0]?.board).toMatch(/^b-[a-z0-9]{6}$/)
     expect(it.patches[0]?.board).not.toBe("plan")
     /* No words about it: the control is the whole affordance. */
@@ -815,7 +815,7 @@ describe("the Board", () => {
     expect(svg.querySelector('[data-shape="intake"]')?.textContent).toBe("intake")
     fireEvent.click(view.getByRole("button", { name: "New board" }))
     await Promise.resolve()
-    expect(it.patches[0]).toMatchObject({ context: "prs", ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] })
+    expect(it.patches[0]).toMatchObject({ context: "prs", create: true, ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] })
     expect(it.patches[0]).not.toHaveProperty("session")
   })
 
@@ -832,7 +832,7 @@ describe("the Board", () => {
     fireEvent.pointerUp(svg, { clientX: 20, clientY: 10, pointerId: 1 })
     await Promise.resolve()
     expect(it.patches).toHaveLength(1)
-    expect(it.patches[0]).toMatchObject({ context: "prs", board: "pr:3075" })
+    expect(it.patches[0]).toMatchObject({ context: "prs", board: "pr:3075", create: true })
     expect(it.patches[0]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "rect" } })
     /* The stroke rides ahead of the snapshot on the empty sheet. */
     expect(svg.querySelector('[data-shape]')).not.toBeNull()

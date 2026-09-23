@@ -106,7 +106,7 @@ describe("board.patch", () => {
   test("an agent can author HTML, revise it and connect it to ordinary shapes", async () => {
     const { boards, boardsOf } = await world()
     const html = { id: "page", kind: "html" as const, x: 200, y: 0, w: 640, h: 480, html: '<h1 id="title">First</h1>' }
-    await boards.patch({ session: "sess-plan", board: "review", ops: [
+    await boards.patch({ session: "sess-plan", board: "review", create: true, ops: [
       { op: "add", shape: rect("note") }, { op: "add", shape: html },
       { op: "add", shape: { id: "pointer", kind: "arrow", from: "note", to: "page" } },
     ] }, own)
@@ -116,12 +116,13 @@ describe("board.patch", () => {
     ] }, own)
     expect(boardsOf("sess-plan")?.review?.shapes.find((shape) => shape.id === "page")).toEqual({ ...html, html: '<h1 id="title">Revised</h1>', w: 800 })
   })
-  test("an unknown board id creates it; ops apply in order; the revision counts patches", async () => {
+  test("create starts a board; ops apply in order; the revision counts patches", async () => {
     const { writer, boards, boardsOf } = await world()
     await boards.patch(
       {
         session: "sess-plan",
         board: "plan",
+        create: true,
         ops: [
           { op: "add", shape: rect("a") },
           { op: "add", shape: rect("b", 200) },
@@ -165,10 +166,62 @@ describe("board.patch", () => {
     await writer.close()
   })
 
+  test("a patch naming a board the conversation does not hold refuses whole, listing its boards by id and name", async () => {
+    const { writer, boards, boardsOf } = await world()
+    /* The person's board: minted id, drawn name — what the WB-10 agent saw
+       as "Board 1" and passed back as if it were the id. */
+    await boards.patch(
+      { session: "sess-plan", board: "b-pgx7v8", create: true, ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] },
+      user,
+    )
+    await boards.patch({ session: "sess-plan", board: "b-pgx7v8", ops: [{ op: "add", shape: rect("s-569vm8") }] }, user)
+    await boards.patch({ session: "sess-plan", board: "scratch", create: true, ops: [{ op: "clear" }] }, user)
+    const before = boardsOf("sess-plan")
+    await expect(
+      boards.patch(
+        { board: "Board 1", ops: [{ op: "add", shape: { id: "s-next", kind: "rect", x: 432, y: 170, w: 180, h: 70, text: "Next" } }] },
+        own,
+      ),
+    ).rejects.toThrow(
+      'This conversation holds no board "Board 1". Its boards: b-pgx7v8 ("Board 1"), scratch. Pass one of those ids as "board", or send "create": true to start a new board.',
+    )
+    expect(boardsOf("sess-plan")).toEqual(before)
+    /* Reading by the name refuses the same way, so the next call can use the id. */
+    await expect(boards.read({ board: "Board 1" }, own)).rejects.toThrow(
+      'The session "sess-plan" holds no board "Board 1". Its boards: b-pgx7v8 ("Board 1"), scratch. Pass one of those ids as "board".',
+    )
+    /* A conversation with no board yet says so, and how to start one. */
+    await expect(
+      boards.patch({ board: "plan", ops: [{ op: "add", shape: rect("a") }] }, worker),
+    ).rejects.toThrow('This conversation holds no board "plan" and no boards yet; send "create": true to start one.')
+    expect(boardsOf("sess-worker")).toBeUndefined()
+    await writer.close()
+  })
+
+  test("create starts a board and only a new one; a restore names a closed board and takes no create", async () => {
+    const { writer, boards, boardsOf } = await world()
+    await boards.patch({ board: "plan", create: true, ops: [{ op: "add", shape: rect("a") }] }, own)
+    expect(boardsOf("sess-plan")).toEqual({ plan: { revision: 1, shapes: [rect("a")] } })
+    await expect(
+      boards.patch({ board: "plan", create: true, ops: [{ op: "add", shape: rect("b") }] }, own),
+    ).rejects.toThrow('This conversation already holds a board "plan"; leave out "create" to draw on it, or choose a new id.')
+    expect(boardsOf("sess-plan")).toEqual({ plan: { revision: 1, shapes: [rect("a")] } })
+    await boards.patch({ board: "plan", ops: [{ op: "drop" }] }, own)
+    await expect(
+      boards.patch({ board: "plan", create: true, ops: [{ op: "clear" }] }, own),
+    ).rejects.toThrow(/closed in history; restore it or use another id/)
+    await expect(
+      boards.patch({ board: "plan", create: true, ops: [{ op: "restore" }] }, own),
+    ).rejects.toThrow('A restore brings back a closed board; it does not take "create".')
+    await boards.patch({ board: "plan", ops: [{ op: "restore" }] }, own)
+    expect(boardsOf("sess-plan")).toEqual({ plan: { revision: 2, shapes: [rect("a")] } })
+    await writer.close()
+  })
+
   test("a patch is whole: one bad op refuses all of it, by name", async () => {
     const { writer, boards, boardsOf } = await world()
     const attempt = (ops: unknown[]) =>
-      boards.patch({ session: "sess-plan", board: "plan", ops }, user)
+      boards.patch({ session: "sess-plan", board: "plan", create: true, ops }, user)
     await expect(attempt([])).rejects.toThrow(/at least one op/)
     await expect(attempt([{ op: "add", shape: rect("a") }, { op: "remove", id: "zz" }])).rejects.toThrow(
       /ops\[1\] \(remove\): the board holds no shape "zz"/,
@@ -193,7 +246,7 @@ describe("board.patch", () => {
   test("set merges fields and re-reads the shape whole; id, kind, and link have their own ops", async () => {
     const { writer, boards, boardsOf } = await world()
     await boards.patch(
-      { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect("a") }] },
+      { session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: rect("a") }] },
       user,
     )
     const attempt = (fields: unknown) =>
@@ -213,7 +266,7 @@ describe("board.patch", () => {
   test("link names a session on the board; unlink forgets it; a linked session may then draw here", async () => {
     const { writer, boards, boardsOf } = await world()
     await boards.patch(
-      { board: "plan", ops: [{ op: "add", shape: rect("w") }] },
+      { board: "plan", create: true, ops: [{ op: "add", shape: rect("w") }] },
       own,
     )
     /* Another session's credential, not yet linked: refused. */
@@ -271,8 +324,10 @@ describe("board.patch", () => {
     const { writer, boards, boardsOf } = await world()
     const attempt = (ops: unknown[], caller = user) =>
       boards.patch({ session: "sess-plan", board: "plan", ops }, caller)
+    const start = (ops: unknown[]) =>
+      boards.patch({ session: "sess-plan", board: "plan", create: true, ops }, user)
     await expect(
-      attempt([
+      start([
         {
           op: "add",
           shape: { id: "t", kind: "text", x: 0, y: 0, text: "worker", link: { session: "sess-worker" } },
@@ -282,7 +337,7 @@ describe("board.patch", () => {
       /ops\[0\] \(add\): only a box — rect, ellipse or diamond — stands for a session; "t" is a text\./,
     )
     await expect(
-      attempt([
+      start([
         { op: "add", shape: rect("a") },
         { op: "add", shape: rect("b", 200) },
         { op: "add", shape: { id: "ab", kind: "arrow", from: "a", to: "b", link: { session: "sess-worker" } } },
@@ -290,7 +345,7 @@ describe("board.patch", () => {
     ).rejects.toThrow(/"ab" is a arrow\./)
     expect(boardsOf("sess-plan")).toBeUndefined()
 
-    await attempt([
+    await start([
       { op: "add", shape: rect("a") },
       { op: "add", shape: rect("b", 200) },
       { op: "add", shape: { id: "ab", kind: "arrow", from: "a", to: "b" } },
@@ -329,7 +384,7 @@ describe("board.patch", () => {
     await expect(boards.patch({ board: "plan", ops: [{ op: "clear" }] }, user)).rejects.toThrow(
       /needs the session whose board/,
     )
-    await boards.patch({ board: "plan", ops: [{ op: "add", shape: rect("a") }] }, own)
+    await boards.patch({ board: "plan", create: true, ops: [{ op: "add", shape: rect("a") }] }, own)
     await boards.patch(
       { session: "sess-plan", board: "plan", ops: [{ op: "rename", name: "by context" }] },
       { kind: "context", contextId: "planner" },
@@ -359,7 +414,7 @@ describe("board.patch", () => {
   test("drop archives a board whole; restore returns it, and nothing follows a drop", async () => {
     const { writer, boards, boardsOf } = await world()
     for (const board of ["one", "two"]) {
-      await boards.patch({ session: "sess-plan", board, ops: [{ op: "add", shape: rect("a") }] }, user)
+      await boards.patch({ session: "sess-plan", board, create: true, ops: [{ op: "add", shape: rect("a") }] }, user)
     }
     expect(Object.keys(boardsOf("sess-plan") as object)).toEqual(["one", "two"])
     await expect(
@@ -423,10 +478,10 @@ describe("board.patch", () => {
   test("the bounds refuse whole rather than trimming", async () => {
     const { writer, boards } = await world()
     for (let index = 0; index < BOARDS_MAX_PER_SESSION; index += 1) {
-      await boards.patch({ session: "sess-plan", board: `b${index}`, ops: [{ op: "clear" }] }, user)
+      await boards.patch({ session: "sess-plan", board: `b${index}`, create: true, ops: [{ op: "clear" }] }, user)
     }
     await expect(
-      boards.patch({ session: "sess-plan", board: "one-more", ops: [{ op: "clear" }] }, user),
+      boards.patch({ session: "sess-plan", board: "one-more", create: true, ops: [{ op: "clear" }] }, user),
     ).rejects.toThrow(new RegExp(`already holds ${BOARDS_MAX_PER_SESSION} boards`))
     const many = Array.from({ length: BOARD_MAX_SHAPES }, (_, index) => ({
       op: "add",
@@ -461,6 +516,7 @@ describe("board.patch", () => {
       {
         session: "sess-plan",
         board: "plan",
+        create: true,
         ops: [
           { op: "add", shape: rect("a") },
           { op: "add", shape: { ...rect("w", 200), link: { session: "sess-worker" } } },
@@ -508,10 +564,10 @@ describe("board.patch", () => {
     await writer.close()
   })
 
-  test("rename alone creates a board, and clear alone creates an unnamed one", async () => {
+  test("a create with a rename alone starts a named board, and with a clear alone an unnamed one", async () => {
     const { writer, boards, boardsOf } = await world()
-    await boards.patch({ session: "sess-plan", board: "named", ops: [{ op: "rename", name: "the plan" }] }, user)
-    await boards.patch({ session: "sess-plan", board: "b-abc123", ops: [{ op: "clear" }] }, user)
+    await boards.patch({ session: "sess-plan", board: "named", create: true, ops: [{ op: "rename", name: "the plan" }] }, user)
+    await boards.patch({ session: "sess-plan", board: "b-abc123", create: true, ops: [{ op: "clear" }] }, user)
     expect(boardsOf("sess-plan")).toEqual({
       named: { name: "the plan", revision: 1, shapes: [] },
       "b-abc123": { revision: 1, shapes: [] },
@@ -525,6 +581,7 @@ describe("board.patch", () => {
       {
         session: "sess-plan",
         board: "plan",
+        create: true,
         ops: [
           { op: "add", shape: rect("free") },
           { op: "add", shape: { ...rect("taken", 200), link: { session: "sess-worker" } } },
@@ -623,7 +680,7 @@ describe("the hand behind a selection", () => {
   test("a select records whose hand made it — the user's, or the session's whose credential sent it", async () => {
     const { boards, boardsOf } = await world()
     await boards.patch(
-      { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect("a") }, { op: "add", shape: rect("b", 200) }] },
+      { session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: rect("a") }, { op: "add", shape: rect("b", 200) }] },
       user,
     )
     await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "select", ids: ["a"] }] }, user)
@@ -646,7 +703,7 @@ describe("the hand behind a selection", () => {
     const select = async (ids: string[]) =>
       boards.patch({ board: "plan", ops: [{ op: "select", ids }] }, own)
     await boards.patch(
-      { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect("a") }, { op: "add", shape: rect("b", 200) }] },
+      { session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: rect("a") }, { op: "add", shape: rect("b", 200) }] },
       user,
     )
     await select(["a"])
@@ -669,6 +726,7 @@ describe("the hand behind a selection", () => {
       {
         session: "sess-plan",
         board: "plan",
+        create: true,
         ops: [
           { op: "add", shape: { ...rect("a"), color: "accent" } },
           { op: "add", shape: { id: "t", kind: "text", x: 0, y: 80, text: "title", size: "l", bold: true } },
@@ -703,11 +761,12 @@ describe("board.read", () => {
       {
         session: "sess-plan",
         board: "plan",
+        create: true,
         ops: [{ op: "add", shape: rect("a") }, { op: "select", ids: ["a"] }, { op: "rename", name: "the plan" }],
       },
       user,
     )
-    await boards.patch({ session: "sess-plan", board: "notes", ops: [{ op: "clear" }] }, user)
+    await boards.patch({ session: "sess-plan", board: "notes", create: true, ops: [{ op: "clear" }] }, user)
     const plan = {
       name: "the plan",
       revision: 1,
@@ -753,8 +812,8 @@ describe("board.read", () => {
 
   test("a linked session reads the board it is linked on and nothing else; the user and context code read all", async () => {
     const { writer, boards } = await world()
-    await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect("a") }] }, user)
-    await boards.patch({ session: "sess-plan", board: "private", ops: [{ op: "add", shape: rect("z") }] }, user)
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: rect("a") }] }, user)
+    await boards.patch({ session: "sess-plan", board: "private", create: true, ops: [{ op: "add", shape: rect("z") }] }, user)
     const idsOf = (answer: Awaited<ReturnType<SessionBoards["read"]>>) =>
       "boards" in answer ? Object.keys(answer.boards) : []
     /* Not linked anywhere: the page is empty, a named board refuses. */
@@ -780,6 +839,7 @@ describe("board.read", () => {
       {
         session: "sess-plan",
         board: "plan",
+        create: true,
         ops: [
           { op: "add", shape: rect("a") },
           { op: "add", shape: rect("b", 200) },
@@ -821,7 +881,9 @@ describe("file cards", () => {
 
   test("a card is placed, connected, moved, selected, removed and put back like any shape", async () => {
     const { writer, boards, boardsOf } = await world()
-    const patch = (ops: unknown[]) => boards.patch({ session: "sess-plan", board: "plan", ops }, user)
+    /* The first stroke starts the board, as the canvas's first stroke on a wanted board does. */
+    const patch = (ops: unknown[]) =>
+      boards.patch({ session: "sess-plan", board: "plan", create: boardsOf("sess-plan")?.plan === undefined, ops }, user)
     const held = () => boardsOf("sess-plan")?.plan
     await patch([
       { op: "add", shape: rect("a") },
@@ -870,7 +932,9 @@ describe("file cards", () => {
      that nobody is told. The patch applies either way; it just answers. */
   test("the patch answers which file cards name this conversation's machine", async () => {
     const { writer, boards, boardsOf } = await world()
-    const patch = (ops: unknown[]) => boards.patch({ session: "sess-plan", board: "plan", ops }, user)
+    /* The first stroke starts the board, as the canvas's first stroke on a wanted board does. */
+    const patch = (ops: unknown[]) =>
+      boards.patch({ session: "sess-plan", board: "plan", create: boardsOf("sess-plan")?.plan === undefined, ops }, user)
 
     /* `sess-plan` is on "local"; this card names "devbox". The person
        cannot open it from here whatever is on disk over there, because a
@@ -900,7 +964,8 @@ describe("file cards", () => {
 
   test("malformed provenance refuses the whole patch by name; a card never stands for a session", async () => {
     const { writer, boards, boardsOf } = await world()
-    const attempt = (ops: unknown[]) => boards.patch({ session: "sess-plan", board: "plan", ops }, user)
+    const attempt = (ops: unknown[]) =>
+      boards.patch({ session: "sess-plan", board: "plan", create: boardsOf("sess-plan")?.plan === undefined, ops }, user)
     await expect(attempt([{ op: "add", shape: { ...card("ev"), range: { from: 9, to: 4 } } }])).rejects.toThrow(
       /ops\[0\] \(add\)\.shape\.range\.to must be at least ops\[0\] \(add\)\.shape\.range\.from\./,
     )
@@ -959,6 +1024,7 @@ describe("file cards", () => {
       {
         session: "sess-plan",
         board: "plan",
+        create: true,
         ops: [
           { op: "add", shape: rect("a") },
           { op: "add", shape: card("ev", 400) },
@@ -1040,7 +1106,7 @@ describe("context boards", () => {
 
   test("the user, the owning context, and any session hosted in it draw; a foreign context or session is refused by name", async () => {
     const { writer, boards, held } = await twoContexts()
-    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("registry") }] }, user)
+    await boards.patch({ ...pr, create: true, ops: [{ op: "add", shape: rect("registry") }] }, user)
     await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("rls", 200) }] }, prsCode)
     await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("importer", 400) }] }, review)
     await boards.patch({ ...pr, ops: [{ op: "select", ids: ["importer"] }] }, fixer)
@@ -1087,8 +1153,8 @@ describe("context boards", () => {
 
   test("reads name the owner; a hosted session sees every board, a foreign one only what it is linked on", async () => {
     const { writer, boards } = await twoContexts()
-    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("a") }] }, user)
-    await boards.patch({ context: "prs", board: "pr:3078", ops: [{ op: "add", shape: rect("b") }] }, user)
+    await boards.patch({ ...pr, create: true, ops: [{ op: "add", shape: rect("a") }] }, user)
+    await boards.patch({ context: "prs", board: "pr:3078", create: true, ops: [{ op: "add", shape: rect("b") }] }, user)
     const owner = { context: "prs" }
     expect(await boards.read({ context: "prs" }, review)).toEqual({
       boards: {
@@ -1115,7 +1181,7 @@ describe("context boards", () => {
 
   test("a context board keeps no history: drop deletes it, restore and the archive read refuse", async () => {
     const { writer, boards, held } = await twoContexts()
-    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("a") }] }, user)
+    await boards.patch({ ...pr, create: true, ops: [{ op: "add", shape: rect("a") }] }, user)
     await boards.patch({ ...pr, ops: [{ op: "drop" }] }, prsCode)
     expect(held()).toBeUndefined()
     expect(Object.hasOwn(writer.current().contexts[0]!, "boards")).toBe(false)
@@ -1124,7 +1190,7 @@ describe("context boards", () => {
     )
     await expect(boards.archived({ context: "prs" }, user)).rejects.toThrow(/keep no history/)
     /* The id is free again: a new board, from revision one. */
-    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("b") }] }, review)
+    await boards.patch({ ...pr, create: true, ops: [{ op: "add", shape: rect("b") }] }, review)
     expect(held()?.["pr:3075"]?.revision).toBe(1)
     await writer.close()
   })
@@ -1132,17 +1198,17 @@ describe("context boards", () => {
   test("the shelf is wider than a conversation's, and refuses whole past it", async () => {
     const { writer, boards } = await twoContexts()
     for (let index = 0; index < BOARDS_MAX_PER_CONTEXT; index += 1) {
-      await boards.patch({ context: "prs", board: `pr:${index}`, ops: [{ op: "clear" }] }, user)
+      await boards.patch({ context: "prs", board: `pr:${index}`, create: true, ops: [{ op: "clear" }] }, user)
     }
     await expect(
-      boards.patch({ context: "prs", board: "pr:one-more", ops: [{ op: "clear" }] }, user),
+      boards.patch({ context: "prs", board: "pr:one-more", create: true, ops: [{ op: "clear" }] }, user),
     ).rejects.toThrow(new RegExp(`The context "prs" already holds ${BOARDS_MAX_PER_CONTEXT} boards`))
     await writer.close()
   })
 
   test("context boards ride the snapshot whole, beside the context's sessions", async () => {
     const { writer, boards } = await twoContexts()
-    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("a") }] }, user)
+    await boards.patch({ ...pr, create: true, ops: [{ op: "add", shape: rect("a") }] }, user)
     const snapshot = projectSnapshot(writer.current())
     const prs = snapshot.contexts.find((context) => context.id === "prs")
     expect(prs?.boards).toEqual({ "pr:3075": { revision: 1, shapes: [rect("a")] } })
@@ -1185,7 +1251,7 @@ describe("fit and routing at patch time", () => {
   test("a box added with prose lands already tall enough, and a longer text grows it again", async () => {
     const { writer, boards } = await world()
     await boards.patch(
-      { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: box("why", 0, 0, prose) }] },
+      { session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: box("why", 0, 0, prose) }] },
       user,
     )
     const added = (await shapesOf(boards))[0]!
@@ -1215,6 +1281,7 @@ describe("fit and routing at patch time", () => {
       {
         session: "sess-plan",
         board: "plan",
+        create: true,
         ops: [
           { op: "add", shape: box("a", 0, 0) },
           { op: "add", shape: box("b", 500, 0) },
@@ -1261,8 +1328,9 @@ describe("fit and routing at patch time", () => {
   })
 
   test("setting points takes an automatic arrow into the author's hand until explicitly released", async () => {
-    const { writer, boards } = await world()
-    const patch = (ops: object[]) => boards.patch({ session: "sess-plan", board: "plan", ops }, user)
+    const { writer, boards, boardsOf } = await world()
+    const patch = (ops: object[]) =>
+      boards.patch({ session: "sess-plan", board: "plan", create: boardsOf("sess-plan")?.plan === undefined, ops }, user)
     await patch([
       { op: "add", shape: box("a", 0, 0) },
       { op: "add", shape: box("b", 500, 0) },
@@ -1287,6 +1355,7 @@ describe("fit and routing at patch time", () => {
       {
         session: "sess-plan",
         board: "plan",
+        create: true,
         ops: [
           { op: "add", shape: box("a", 0, 0) },
           { op: "add", shape: box("b", 500, 0) },
@@ -1312,6 +1381,7 @@ describe("fit and routing at patch time", () => {
       {
         session: "sess-plan",
         board: "plan",
+        create: true,
         ops: [
           { op: "add", shape: box("a", 0, 0) },
           { op: "add", shape: box("b", 500, 0) },

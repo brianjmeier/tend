@@ -29,13 +29,16 @@ shows what the worker is doing.
 
 1. **The delta under the user's message.** When the user sends a message
    while boards exist, Tend appends a block headed \`${TEND_BOARD_DELTA_HEADER}\`:
-   one \`board <name> @<revision>\` line per board, then only the shapes that
+   one \`board <id> "<name>" @<revision>\` line per board (\`board <id>
+   @<revision>\` when it has no name of its own), then only the shapes that
    are new or changed since you last saw it (\`<id> <kind> <x>,<y> <w>×<h>
    "text"\`, arrows as \`<id> arrow <from> → <to>\`), \`- <id>\` for removed
    shapes, and \`selection: <ids>\` when the user has something selected. An
-   unchanged board prints \`board <name> @<revision> unchanged\`. Read this
-   first; it is usually all you need. The selection is the user's focus —
-   "this part" means the selected shapes.
+   unchanged board prints \`board <id> "<name>" @<revision> unchanged\`. Read
+   this first; it is usually all you need. The selection is the user's focus —
+   "this part" means the selected shapes. The id (\`b-pgx7v8\`) is what every
+   call takes as \`board\`; the quoted name ("Board 1") is what the person
+   calls it, and is never an id.
 2. **\`board.read\`** — call \`tend\` with \`{"command": "board.read", "input":
    {}}\` to read every board whole, or \`{"board": "<id>"}\` for one. Pass
    \`"since": <revision>\` to get \`{revision, unchanged: true}\` for boards that
@@ -135,8 +138,16 @@ not show: an arrow crossing a box, a caption sitting on a stroke.
 
 Draw with \`{"command": "board.patch", "input": {"board": "<id>", "ops":
 [...]}}\`. One call carries every op for one intention (a whole diagram, one
-rename, one move); do not send a call per shape. An unknown board id creates
-the board.
+rename, one move); do not send a call per shape.
+
+\`board\` is the id of a board the conversation holds. A patch naming any
+other id refuses, draws nothing, and lists the boards there are as
+\`id ("name")\` — pick the id from that list and send the patch again. Draw on
+the board the person is looking at; start another only when they ask for one,
+or when there is none: send \`"create": true\` with a short id of your choosing,
+\`{"command": "board.patch", "input": {"board": "plan", "create": true, "ops":
+[{"op": "rename", "name": "Plan"}, ...]}}\`. A create naming a board that
+already exists refuses.
 
 Shapes carry \`kind\` (the key is \`kind\`, never \`type\`) and a unique \`id\`
 you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
@@ -269,7 +280,8 @@ These are replaceable preferences, not tool permissions. Follow the human’s ch
 Whenever the user asks for something visual, draw it on the conversation's
 board with native editable shapes. This includes diagrams, flows, architecture,
 comparisons, timelines, and sketches, even when the user does not say "board".
-Read the board first, preserve existing work, and create a board if none exists.
+Read the board first, preserve existing work, and draw on the board the person
+has; start one (\`"create": true\`) only when there is none.
 Use the board tools to make the drawing; describing a drawing or printing a
 tool payload in chat does not fulfill the request.
 
@@ -332,11 +344,13 @@ again and again:
 
 The same diagram the \`tend-board\` skill shows as flowchart source, drawn
 here with shape ops instead. The user says: "the tests claim the daemon
-restarts on SIGTERM, but the logs show it stays up — draw it". You reply with
-the two sentences that matter, and draw:
+restarts on SIGTERM, but the logs show it stays up — draw it". The
+conversation has no board yet. You reply with the two sentences that matter,
+and start one:
 
 \`\`\`json
-{"command": "board.patch", "input": {"board": "sigterm", "ops": [
+{"command": "board.patch", "input": {"board": "sigterm", "create": true, "ops": [
+  {"op": "rename", "name": "SIGTERM"},
   {"op": "add", "shape": {"id": "tests", "kind": "rect", "x": 0, "y": 0, "w": 160, "h": 60, "text": "tests: restarts on SIGTERM"}},
   {"op": "add", "shape": {"id": "logs", "kind": "rect", "x": 260, "y": 0, "w": 160, "h": 60, "text": "logs: stays up"}},
   {"op": "add", "shape": {"id": "why", "kind": "diamond", "x": 110, "y": 150, "w": 200, "h": 80, "text": "who handles the signal?"}},

@@ -14,9 +14,9 @@ export const nextBoardName = (taken: readonly (string | undefined)[]): string =>
   return `Board ${n}`
 }
 
-/** The ops that start a board: patching an unknown id creates it, `clear`
- *  on a fresh board is the empty stroke, and the rename gives it its
- *  drawn name. */
+/** The patch that starts a board: `create` makes starting deliberate (an
+ *  unknown id without it refuses), `clear` on a fresh board is the empty
+ *  stroke, and the rename gives it its drawn name. */
 export const startBoard = (
   client: TendClientPort,
   address: BoardAddress | string,
@@ -25,7 +25,7 @@ export const startBoard = (
   const id = newBoardId()
   return {
     id,
-    done: client.patchBoard({ ...selectorOf(address), board: id, ops: [{ op: "clear" }, { op: "rename", name }] }),
+    done: client.patchBoard({ ...selectorOf(address), board: id, create: true, ops: [{ op: "clear" }, { op: "rename", name }] }),
   }
 }
 

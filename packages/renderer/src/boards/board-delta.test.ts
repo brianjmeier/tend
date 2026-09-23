@@ -83,7 +83,7 @@ describe("describeBoards", () => {
     expect(delta.text).toBe(
       [
         "[tend board]",
-        "board pipeline @1",
+        'board pipeline @1',
         'a rect 0,0 140×60 "intake"',
         'ab arrow a → 300,30 "then"',
         'm text 0,100 "model: luna"',
@@ -98,6 +98,19 @@ describe("describeBoards", () => {
       { board: "scratch", label: "scratch", revision: 0, changes: 0, unchanged: false },
     ])
     expect(withBoardDelta("draw it", delta)).toBe(`draw it\n\n${delta.text}`)
+  })
+
+  test("a named board prints its id beside its name, so the agent can pass the id back (WB-10)", () => {
+    const delta = describeBoards(
+      { "b-pgx7v8": { name: "Board 1", revision: 3, shapes: [rect("s-569vm8", 200)] } },
+      new Map(),
+    )
+    expect(delta.text).toBe(["[tend board]", 'board b-pgx7v8 "Board 1" @3', "s-569vm8 rect 200,0 140×60"].join("\n"))
+    /* The person's row still reads by the name. */
+    expect(delta.rows).toEqual([{ board: "b-pgx7v8", label: "Board 1", revision: 3, changes: 1, unchanged: false }])
+    expect(splitBoardDelta(withBoardDelta("add a box", delta)).summary).toBe("Board 1 @3 · 1 change")
+    /* A message spoken before ids rode the line still summarizes by its name. */
+    expect(splitBoardDelta("[tend board]\nboard Board 1 @3\nx rect 0,0 1×1").summary).toBe("Board 1 @3 · 1 change")
   })
 
   test("after a send, only what moved prints; an unmoved board appends nothing", () => {

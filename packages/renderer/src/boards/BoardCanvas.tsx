@@ -300,7 +300,7 @@ type Camera = { readonly x: number; readonly y: number; readonly scale: number }
 export { newBoardId, nextBoardName, selectorOf, startBoard } from "./board-commands"
 
 /** A board asked for by id before its first stroke: empty, revision 0, so
- *  the sheet draws and the first patch creates it. */
+ *  the sheet draws and the first patch creates it (with `create`). */
 const EMPTY_BOARD: BoardRecord = { revision: 0, shapes: [] }
 
 /* The state word lives with the glance now; the canvas still exports it. */
@@ -1963,8 +1963,11 @@ export function BoardCanvas({
     const revision = Math.max(standing?.revision ?? 0, ...inFlight.map((entry) => entry.revision)) + 1
     const entry: PendingPatch = { board: onBoard, revision, ops: sent }
     setPending((held) => [...held, entry])
+    /* The first stroke on a wanted board that is not drawn yet starts it;
+       every later patch names a board that exists. */
+    const create = standing === undefined && inFlight.length === 0
     client
-      .patchBoard({ ...selector, board: onBoard, ops: sent })
+      .patchBoard({ ...selector, board: onBoard, ...(create ? { create } : {}), ops: sent })
       .then(() => {
         if (ops.some((op) => op.op === "drop")) {
           onDropped?.(onBoard)

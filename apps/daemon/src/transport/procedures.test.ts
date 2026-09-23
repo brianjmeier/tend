@@ -1037,7 +1037,7 @@ describe("the hosting procedures", () => {
     /* A patch without file cards answers nothing about them (DK-12). */
     expect(
       await procedures["board.patch"]!(
-        { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect }] },
+        { session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: rect }] },
         { caller: { kind: "user" } },
       ),
     ).toEqual({})
@@ -1205,7 +1205,7 @@ describe("the board read", () => {
     })
     const rect = { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" }
     await procedures["board.patch"]!(
-      { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect }] },
+      { session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: rect }] },
       { caller: { kind: "user" } },
     )
     const owner = { session: "sess-plan" }
