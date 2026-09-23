@@ -99,3 +99,63 @@ describe("a PR's review state maps onto a state the day already has", () => {
     expect(laneGroupOf(row("r", { review: "in review", needsYou: true }), NOW)).toBe("needs you")
   })
 })
+
+describe("a boundary lifts only a planned row (ruling 2026-09-23)", () => {
+  const soon = [NOW + 10 * MINUTE]
+
+  test("a back-burner row whose block ends within 15 m stays with the back-burner", () => {
+    expect(laneGroupOf(row("b", { standing: "back-burner", edges: soon }), NOW)).toBe("back-burner")
+  })
+
+  test("an outside row whose block ends within 15 m stays outside", () => {
+    expect(laneGroupOf(row("o", { standing: "outside", edges: soon }), NOW)).toBe("outside")
+  })
+
+  test("a row in review is back-burner, so a boundary does not lift it", () => {
+    expect(laneGroupOf(row("r", { review: "in review", edges: soon }), NOW)).toBe("back-burner")
+  })
+
+  test("a back-burner row with changes asked is working again, so a boundary lifts it", () => {
+    expect(laneGroupOf(row("r", { standing: "back-burner", review: "changes asked", edges: soon }), NOW)).toBe("boundary")
+  })
+
+  test("a done row is not lifted by a boundary", () => {
+    expect(laneGroupOf(row("d", { review: "merged", edges: soon }), NOW)).toBe("done")
+  })
+
+  test("needs you still lifts a back-burner or outside row", () => {
+    const rows = [row("working", { createdAt: 1 }), row("outside", { standing: "outside", needsYou: true, edges: soon, createdAt: 2 })]
+    expect(idsOf(orderLane(rows, NOW))).toEqual(["outside", "working"])
+  })
+})
+
+describe("an outside session stays outside whatever its PR says (ruling 2026-09-23)", () => {
+  test.each(["in review", "changes asked", "merged", "closed"] as const)("outside with a PR %s stands in outside", (review) => {
+    expect(laneGroupOf(row("o", { standing: "outside", review }), NOW)).toBe("outside")
+  })
+})
+
+describe("how a PR ends (ruling 2026-09-23)", () => {
+  test("a PR closed without merging needs you", () => {
+    expect(laneGroupOf(row("c", { standing: "back-burner", review: "closed" }), NOW)).toBe("needs you")
+  })
+
+  test("a closed PR stands with the needs-you group, ahead of a boundary", () => {
+    const rows = [row("boundary", { edges: [NOW + MINUTE], createdAt: 1 }), row("closed", { review: "closed", createdAt: 2 })]
+    expect(idsOf(orderLane(rows, NOW))).toEqual(["closed", "boundary"])
+  })
+
+  test("a closed PR on a child lifts its parent", () => {
+    const parent = row("parent", { standing: "back-burner", children: [row("child", { review: "closed" })] })
+    expect(laneGroupOf(parent, NOW)).toBe("needs you")
+  })
+
+  test("a PR merged while the row's own standing is still working counts as done", () => {
+    expect(laneGroupOf(row("m", { standing: "working", review: "merged" }), NOW)).toBe("done")
+  })
+
+  test("done rows stand last, after outside and back-burner", () => {
+    const rows = [row("done", { standing: "done", createdAt: 1 }), row("outside", { standing: "outside", createdAt: 2 }), row("back", { standing: "back-burner", createdAt: 3 })]
+    expect(idsOf(orderLane(rows, NOW))).toEqual(["back", "outside", "done"])
+  })
+})

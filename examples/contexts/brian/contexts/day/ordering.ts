@@ -1,9 +1,9 @@
-// ordering.ts — the one rule the workers' lane, its foot group and the tree count are ordered by: needs you → a boundary within 15 m → working → back-burner → outside → done, and start order inside a group. A PR's review state maps onto those states; nothing a model says moves a row. Imports time. No Tend import; nothing here reaches node.
+// ordering.ts — the one rule the workers' lane, its foot group and the tree count are ordered by: needs you → a boundary within 15 m → working → back-burner → outside → done, and start order inside a group. A boundary lifts only a planned (working) row. A PR's review state maps onto those states for the rows Day manages — an outside row stays outside — and a PR closed without merging needs you; nothing a model says moves a row. Imports time. No Tend import; nothing here reaches node.
 
 import type { Instant } from "./time"
 
 export type Standing = "working" | "back-burner" | "outside" | "done"
-export type ReviewState = "in review" | "changes asked" | "merged"
+export type ReviewState = "in review" | "changes asked" | "merged" | "closed"
 export type LaneGroup = "needs you" | "boundary" | Standing
 
 export type LaneRow = {
@@ -18,18 +18,26 @@ export type LaneRow = {
 
 const BOUNDARY_WITHIN = 15 * 60 * 1000
 const PRECEDENCE: LaneGroup[] = ["needs you", "boundary", "working", "back-burner", "outside", "done"]
-const STANDING_IN: Record<ReviewState, Standing> = { "in review": "back-burner", "changes asked": "working", merged: "done" }
+const STANDING_IN: Record<Exclude<ReviewState, "closed">, Standing> = { "in review": "back-burner", "changes asked": "working", merged: "done" }
 
-const doesAnyoneNeedYou = (row: LaneRow): boolean => row.needsYou || row.children.some(doesAnyoneNeedYou)
+const doesDayManage = (row: LaneRow): boolean => row.standing !== "outside"
+
+const wasClosedUnmerged = (row: LaneRow): boolean => doesDayManage(row) && row.review === "closed"
+
+const doesAnyoneNeedYou = (row: LaneRow): boolean => row.needsYou || wasClosedUnmerged(row) || row.children.some(doesAnyoneNeedYou)
 
 const hasBoundarySoon = (row: LaneRow, now: Instant): boolean => row.edges.some((edge) => edge >= now && edge - now <= BOUNDARY_WITHIN)
 
-const standingOf = (row: LaneRow): Standing => (row.review === undefined ? row.standing : STANDING_IN[row.review])
+const standingOf = (row: LaneRow): Standing => {
+  if (row.review === undefined || row.review === "closed" || !doesDayManage(row)) return row.standing
+  return STANDING_IN[row.review]
+}
 
 export const laneGroupOf = (row: LaneRow, now: Instant): LaneGroup => {
   if (doesAnyoneNeedYou(row)) return "needs you"
-  if (hasBoundarySoon(row, now)) return "boundary"
-  return standingOf(row)
+  const standing = standingOf(row)
+  if (standing === "working" && hasBoundarySoon(row, now)) return "boundary"
+  return standing
 }
 
 const byStart = (left: LaneRow, right: LaneRow): number => {
