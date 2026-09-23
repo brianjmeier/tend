@@ -203,3 +203,51 @@ describe("the context ⋯'s History (WC-08)", () => {
     expect(document.querySelector("[data-context-change-detail]")).toBeNull()
   })
 })
+
+describe("the requests a station holds (SDK-08)", () => {
+  const NOW = Date.parse("2026-09-23T12:00:00.000Z")
+  const requests = [
+    { id: "req-1", from: { kind: "context" as const, contextId: "backlog" }, to: "prs", kind: "babysit", input: { pr: 41, sessionId: "sess-9" }, openedAt: "2026-09-23T11:46:00.000Z", outcome: { state: "pending" as const } },
+    { id: "req-2", from: { kind: "user" as const }, to: "prs", kind: "x-unheard-of", input: ["raw", 1], openedAt: "2026-09-23T10:00:00.000Z", outcome: { state: "pending" as const } },
+  ]
+
+  test("the header shows a neutral count; opening it lists the rows through requests.list, kind and JSON verbatim", async () => {
+    const asked: string[] = []
+    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async (contextId) => { asked.push(contextId); return requests } })
+    const view = render(
+      <ContextPage
+        context={context({ requests: { waiting: 2, asked: 0 } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={() => {}}
+        now={() => NOW}
+        names={{ context: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    const count = view.getByRole("button", { name: "2 requests waiting" })
+    expect(asked).toEqual([])
+    fireEvent.click(count)
+    expect(asked).toEqual(["prs"])
+    await view.findByText("from Backlog")
+    const rows = [...document.querySelectorAll("[data-request-list] [data-request]")]
+    expect(rows.map((row) => row.querySelector("[data-request-kind]")!.textContent)).toEqual(["babysit", "x-unheard-of"])
+    expect([...document.querySelectorAll("[data-request-list] pre")].map((block) => block.textContent)).toEqual([
+      JSON.stringify({ pr: 41, sessionId: "sess-9" }, null, 2),
+      JSON.stringify(["raw", 1], null, 2),
+    ])
+    expect(rows[0]!.textContent).toContain("14m")
+    expect(rows[1]!.textContent).toContain("from you")
+    /* Nothing is decoded and nothing is offered: no settle, no refuse. */
+    expect(document.querySelector("[data-request-list]")!.querySelectorAll("button")).toHaveLength(0)
+    expect(document.body.textContent!.toLowerCase()).not.toContain("inbox")
+    fireEvent.click(count)
+    expect(document.querySelector("[data-request-list]")).toBeNull()
+  })
+
+  test("a station nothing waits for and that asked nothing shows no count", () => {
+    mount({})
+    expect(document.querySelector("[data-request-count]")).toBeNull()
+  })
+})

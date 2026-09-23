@@ -539,9 +539,14 @@ export type ManagedWork<T> = {
   name; a receiver that is only failing to load keeps its record, and its
   requests stay pending. A request from a sender that has gone is dropped
   once it is answered. Bounds refuse speakably: 256 pending per receiver,
-  256 unforgotten per sender, 16 KiB per input or result. Bodies never
-  ride the snapshot; they are fetched through `requests.list`, the same
-  rule as mail. Agents hold all four; an agent settles only what is addressed to the context
+  256 unforgotten per sender, 16 KiB per input or result. The snapshot
+  carries only each context's `requests: { waiting, asked }` counts (absent
+  when both are zero); bodies are fetched through `requests.list`, the same
+  rule as mail. The station header prints the count as neutral words ("2
+  requests waiting"), and opening it lists the rows — the other party, the
+  `kind` verbatim, the age, where each stands, and the input and answer as
+  raw JSON — through the kit's `RequestList`: nothing decoded, no per-kind
+  path, no verb on a row. Agents hold all four; an agent settles only what is addressed to the context
   that holds its session.
 - **One implementation per verb, lifecycle hooks included.** The one
   `sessions.archive` / `sessions.kill` implementation resolves the

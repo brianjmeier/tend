@@ -188,6 +188,10 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
   /* Page 5 G7/G8: the shell's terminal pane (state=shell-terminal / -lost). */
   setWorkspaceTree(s2Tile(["s:sh-zsh", "shells"]))
   setWorkspaceActiveContext("s:sh-zsh")
+} else if (layoutParam === "requests") {
+  /* SDK-08: the Workers page (state=requests), where two requests wait. */
+  setWorkspaceTree({ ...s2Tile(["workers"]), history: { entries: ["workers"], at: 0 } })
+  setWorkspaceActiveContext("workers")
 } else if (layoutParam === "m2home") {
   /* Page 3 M2: the phone's Home (the sidebar as a screen) — nothing open. */
   setWorkspaceTree(null)
@@ -474,6 +478,17 @@ if (logVerb === "log" || logVerb === "log-more" || logVerb === "log-filter") {
   }
   window.setTimeout(() => openLog(0), 200)
 }
+/* `ui=requests` presses the page header's request count, so its list opens
+   (SDK-08) — a person's press once the page has painted. */
+if (ui === "requests") {
+  const press = (attempt: number) => {
+    const count = document.querySelector<HTMLButtonElement>("[data-request-count]")
+    /* Pressed once: a second run of this script must not close it again. */
+    if (count !== null) { if (count.getAttribute("aria-expanded") !== "true") count.click() }
+    else if (attempt < 60) window.setTimeout(() => press(attempt + 1), 50)
+  }
+  window.setTimeout(() => press(0), 150)
+}
 /* `ui=plan-open:<node>` opens that node's brief in the desk's plan region
    ("Before it runs"): the file glyph on the box whose title matches,
    pressed once the desk has painted — a person's press, so the view still
@@ -530,7 +545,7 @@ if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
   )
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g2archive|g3settings|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|d1day)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|requests|m4session|m5sheet|g2archive|g3settings|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|d1day)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

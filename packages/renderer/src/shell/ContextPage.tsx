@@ -11,8 +11,9 @@ import { usePresentationMenu } from "./presentation-menu"
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
 
-import { IconButton, Menu, PageHeader, type HeaderStateProps, type PaneNav, type RegionStage } from "../../../kit/src/index"
-import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationChange } from "../../../protocol/src/client"
+import { cx, FOCUS_RING, IconButton, Menu, PageHeader, RequestList, type HeaderStateProps, type PaneNav, type RegionStage } from "../../../kit/src/index"
+import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendContextRequest, TendStationChange } from "../../../protocol/src/client"
+import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
 import { ContextHistoryMenu } from "./context-history-menu"
 import { ModelMenu } from "../sessions/model-menu"
 import { shortMachine } from "../sessions/names"
@@ -64,6 +65,9 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
   "reload-failing": "Build failed",
 }
 
+/** Names nobody gave: a party reads as its id. */
+const UNNAMED: RequestNames = { context: () => undefined, session: () => undefined }
+
 /** A frame in motion: its clock sweeps, it offers no Retry. */
 export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "reconnecting"
 
@@ -105,6 +109,8 @@ export function ContextPage({
   phone,
   inset,
   stage,
+  now = Date.now,
+  names = UNNAMED,
 }: {
   readonly context: TendBoardStation
   readonly pin: TendBoardMachinePin | undefined
@@ -114,7 +120,7 @@ export function ContextPage({
   readonly inset?: boolean
   /** The daemon's hands the ⋯ speaks through: the model list (off a live
    *  session's agent), the context default, the context's actions. */
-  readonly client: Pick<TendClientPort, "chat" | "configureContext" | "dispatchAction" | "stationHistory">
+  readonly client: Pick<TendClientPort, "chat" | "configureContext" | "dispatchAction" | "stationHistory" | "listRequests">
   readonly verbs: Omit<ContextMenuVerbs, "defaultModel" | "history">
   readonly onRefuse: (error: unknown) => void
   /** The frame slot's verb (Reload while a version waits, Retry otherwise). */
@@ -124,6 +130,11 @@ export function ContextPage({
   readonly stage?: RegionStage
   /** The body, handed the header's action slot for the view's + and verbs. */
   readonly renderBody: (host: HTMLElement | null) => ReactNode
+  /** The clock a request row's age is read from. */
+  readonly now?: () => number
+  /** How a request's other party is named: the board's contexts and
+   *  sessions, which this page does not hold. */
+  readonly names?: RequestNames
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null)
   const scroll = usePageScrollMemory(context.id)
@@ -158,6 +169,38 @@ export function ContextPage({
       cancelled = true
     }
   }, [menu, liveSessionId, client, onRefuse])
+
+  /* The requests (SDK-08) are read as their list opens — bodies never ride
+     the snapshot, only the count the header prints. A refusal reaches the
+     shell's refuse hand and the list stays empty with its reason. */
+  const [requestsOpen, setRequestsOpen] = useState(false)
+  const [requests, setRequests] = useState<readonly TendContextRequest[] | null>(null)
+  const requestsRef = useRef<HTMLDivElement | null>(null)
+  const insideRequests = useCallback(
+    (target: EventTarget | null) => target instanceof Node && (requestsRef.current?.contains(target) ?? false),
+    [],
+  )
+  const closeRequests = useCallback(() => setRequestsOpen(false), [])
+  useDismiss(requestsOpen, insideRequests, closeRequests)
+  useEffect(() => {
+    setRequests(null)
+    if (!requestsOpen) return
+    let cancelled = false
+    void client.listRequests(context.id).then(
+      (listed) => {
+        if (!cancelled) setRequests(listed)
+      },
+      (error: unknown) => {
+        if (cancelled) return
+        setRequests([])
+        onRefuse(error)
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [requestsOpen, context.id, client, onRefuse])
+  const requestWords = requestCountWords(context.requests)
 
   /* The change log is read as the History opens (null until the daemon
      answers); a refusal reaches the shell's refuse hand and the list stays
@@ -241,6 +284,38 @@ export function ContextPage({
             data-title-actions-for={context.id}
             className="inline-flex items-center gap-[10px] empty:hidden"
           />
+        )}
+        {requestWords.length === 0 ? null : (
+          <span ref={requestsRef} className="relative inline-flex">
+            <button
+              type="button"
+              data-request-count
+              aria-expanded={requestsOpen}
+              aria-label={requestWords}
+              className={cx("cursor-pointer whitespace-nowrap rounded-row border-0 bg-transparent px-2 py-1 text-meta text-muted hover:bg-hover hover:text-ink", FOCUS_RING)}
+              onClick={() => setRequestsOpen((open) => !open)}
+            >
+              {/* The phone's bar keeps room for the title: the count alone. */}
+              {phone ? requestCountWords(context.requests, "short") : requestWords}
+            </button>
+            {requestsOpen ? (
+              <div
+                role="region"
+                aria-label="Requests"
+                className={cx(
+                  "z-[3] overflow-y-auto rounded-menu bg-surface p-1 shadow-pop",
+                  /* On the phone the list spans the screen inside its 16px
+                     gutters; on the desk it hangs under the count. */
+                  phone ? "fixed inset-x-4 top-14 max-h-[70vh]" : "absolute right-0 top-9 max-h-[60vh] w-[420px] max-w-[calc(100vw-32px)]",
+                )}
+              >
+                <RequestList
+                  rows={requests === null ? [] : requestRowsFor(requests, context.id, names, now())}
+                  emptyReason={requests === null ? "Reading the requests…" : "No request stands here."}
+                />
+              </div>
+            ) : null}
+          </span>
         )}
         <IconButton name="dots" label="Context menu" size={phone ? 20 : 15} box={phone ? 44 : 28} active={menu !== "closed"} onClick={() => setMenu((held) => (held === "closed" ? "open" : "closed"))} />
         {menu === "closed" ? null : (

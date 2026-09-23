@@ -43,6 +43,21 @@ test("a context's owner rides the snapshot as its session id; a non-string owner
   expect(decodeOne(wireContext({ ownerSessionId: 7 })).snapshots).toEqual([])
 })
 
+test("a context's request counts ride the snapshot as two counts; anything else refuses the frame", () => {
+  const decodeOne = (context: unknown) => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(snapshotLine({ revision: 1, contexts: [context] }, 2))
+    return world
+  }
+  expect(decodeOne(wireContext({ requests: { waiting: 2, asked: 0 } })).snapshots[0]?.contexts[0]?.requests).toEqual({ waiting: 2, asked: 0 })
+  expect("requests" in (decodeOne(wireContext()).snapshots[0]?.contexts[0] ?? {})).toBe(false)
+  expect(decodeOne(wireContext({ requests: { waiting: 1 } })).snapshots).toEqual([])
+  expect(decodeOne(wireContext({ requests: { waiting: -1, asked: 0 } })).snapshots).toEqual([])
+  expect(decodeOne(wireContext({ requests: { waiting: 1, asked: 0, bodies: [] } })).snapshots).toEqual([])
+})
+
 const wireContext = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
