@@ -96,3 +96,17 @@ describe("the zone is an IANA name", () => {
     expect(planningClockOf({ zone: "Europe/Madrid" }).zone).toBe("Europe/Madrid")
   })
 })
+
+describe("the clock writes the words the page prints, in Day's zone", () => {
+  const buenosAires = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
+
+  test("an instant's wall time, HH:MM", () => {
+    expect(buenosAires.timeOf(utc("2026-09-21T13:12:00Z"))).toBe("10:12")
+    expect(buenosAires.timeOf(utc("2026-09-22T02:05:00Z"))).toBe("23:05")
+  })
+
+  test("an instant's date as the crumb writes it: weekday, day, month", () => {
+    expect(buenosAires.dateOf(utc("2026-09-21T13:12:00Z"))).toBe("Mon 21 Sep")
+    expect(buenosAires.dateOf(utc("2026-09-24T02:00:00Z"))).toBe("Wed 23 Sep")
+  })
+})

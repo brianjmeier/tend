@@ -1,0 +1,50 @@
+import { describe, expect, test } from "bun:test"
+
+import { dayDrawOf } from "./draw"
+import { EMPTY_STATE, type State } from "./memory"
+import { planningClockOf } from "./time"
+
+const utc = (iso: string): number => Date.parse(iso)
+
+const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
+const HOURS = { from: "09:00", to: "17:00" }
+/** Monday 21 September 2026, 10:12 in Buenos Aires. */
+const NOW = utc("2026-09-21T13:12:00Z")
+
+const state: State = {
+  ...EMPTY_STATE,
+  blocks: [
+    { id: "b-day", title: "Bring the Day station to life", start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z") },
+    { id: "b-loop", title: "Close the loop", start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z") },
+    { id: "b-yesterday", title: "Yesterday's block", start: utc("2026-09-20T13:00:00Z"), end: utc("2026-09-20T14:00:00Z") },
+  ],
+}
+
+describe("the day as the daemon draws it", () => {
+  test("the rail runs the working hours of now's planning day, labelled in Day's zone, the now-line stamped", () => {
+    const drawn = dayDrawOf(state, clock, HOURS, NOW)
+    expect(drawn.day).toEqual({
+      label: "Mon 21 Sep",
+      now: NOW,
+      nowLabel: "10:12",
+      rail: { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T20:00:00Z"), hours: 8 },
+      hours: ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"],
+    })
+    expect(drawn.zone).toBe("America/Argentina/Buenos_Aires")
+  })
+
+  test("today's blocks stand in the You lane with their span in words; another day's do not", () => {
+    const drawn = dayDrawOf(state, clock, HOURS, NOW)
+    expect(drawn.blocks.map((block) => [block.id, block.spanLabel])).toEqual([["b-day", "09:00 – 11:30"], ["b-loop", "13:00 – 15:00"]])
+    expect(drawn.blocks[0]).toMatchObject({ title: "Bring the Day station to life", span: { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z") }, state: "resting", children: [], menu: [], press: null })
+  })
+
+  test("before the projection there are no workers, no sources, and the rail is off", () => {
+    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW)).toMatchObject({ workers: [], sources: [], afk: "off", blocks: [] })
+  })
+
+  test("working hours the clocks skip on a shift day are refused with the reason, never moved", () => {
+    const madrid = planningClockOf({ zone: "Europe/Madrid" })
+    expect(() => dayDrawOf(EMPTY_STATE, madrid, { from: "02:30", to: "05:30" }, utc("2026-03-29T08:00:00Z"))).toThrow("02:30 does not happen on 2026-03-29 in Europe/Madrid: the clocks go forward 60 minutes.")
+  })
+})

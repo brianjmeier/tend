@@ -1,0 +1,54 @@
+// draw.ts — the store as the daemon draws it: the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, and today's blocks with their span in words. Workers, sources and the rail's state arrive with later slices. Imports memory, presentation (types), settings (types), time.
+
+import type { Block, State } from "./memory"
+import type { DayDrawLike, DrawnBlock } from "./presentation"
+import type { WorkingHours } from "./settings"
+import type { Instant, LocalTime, PlanningClock, PlanningDay } from "./time"
+
+const HOUR = 60 * 60 * 1000
+
+const edgeOf = (clock: PlanningClock, day: PlanningDay, time: LocalTime): Instant => {
+  const edge = clock.instantAt(day, time)
+  if (edge.kind === "gap") throw new Error(edge.reason)
+  return edge.at
+}
+
+const overlaps = (block: Block, from: Instant, to: Instant): boolean => block.start < to && block.end > from
+
+const blockDrawn = (clock: PlanningClock, block: Block): DrawnBlock => ({
+  id: block.id,
+  title: block.title,
+  span: { start: block.start, end: block.end },
+  spanLabel: `${clock.timeOf(block.start)} – ${clock.timeOf(block.end)}`,
+  state: "resting",
+  word: "",
+  headline: "",
+  headlineTone: "none",
+  chips: [],
+  age: "",
+  press: null,
+  menu: [],
+  children: [],
+})
+
+export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant): DayDrawLike => {
+  const day = clock.dayOf(now)
+  const bounds = clock.boundsOf(day)
+  const start = edgeOf(clock, day, hours.from)
+  const end = edgeOf(clock, day, hours.to)
+  const rows = Math.round((end - start) / HOUR)
+  return {
+    day: {
+      label: clock.dateOf(now),
+      now,
+      nowLabel: clock.timeOf(now),
+      rail: { start, end, hours: rows },
+      hours: Array.from({ length: rows }, (_, index) => clock.timeOf(start + index * HOUR)),
+    },
+    zone: clock.zone,
+    sources: [],
+    afk: "off",
+    blocks: state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end)).map((block) => blockDrawn(clock, block)),
+    workers: [],
+  }
+}

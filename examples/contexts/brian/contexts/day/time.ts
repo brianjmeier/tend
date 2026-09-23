@@ -1,4 +1,4 @@
-// time.ts — Day's clock: the planning day an instant falls on, the instant a local time is on a planning day, and a planning day's bounds (23, 24 or 25 hours). Every time rule reads the zone through `planningClockOf`, the one door, so the zone can move to a daemon-wide value without a rule changing. No Tend import; nothing here reaches node.
+// time.ts — Day's clock: the planning day an instant falls on, the instant a local time is on a planning day, a planning day's bounds (23, 24 or 25 hours), and the words the page prints an instant as. Every time rule reads the zone through `planningClockOf`, the one door, so the zone can move to a daemon-wide value without a rule changing. No Tend import; nothing here reaches node.
 
 /** Milliseconds since the epoch: the only shape a time has inside Day. */
 export type Instant = number
@@ -17,6 +17,10 @@ export type PlanningClock = {
   dayOf: (at: Instant) => PlanningDay
   instantAt: (day: PlanningDay, time: LocalTime) => LocalInstant
   boundsOf: (day: PlanningDay) => DayBounds
+  /** The wall time the page prints, `10:12`. */
+  timeOf: (at: Instant) => LocalTime
+  /** The date the crumb prints, `Mon 21 Sep`. */
+  dateOf: (at: Instant) => string
 }
 
 const MINUTE = 60 * 1000
@@ -38,6 +42,9 @@ const formatterIn = (zone: string): Intl.DateTimeFormat => {
     throw zoneRefusal(zone)
   }
 }
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 const pad = (value: number): string => String(value).padStart(2, "0")
 const dayKey = ({ year, month, day }: Pick<Wall, "year" | "month" | "day">): PlanningDay => `${year}-${pad(month)}-${pad(day)}`
@@ -74,6 +81,15 @@ const clockIn = (zone: string): PlanningClock => {
   const offsetAt = (at: Instant): number => asUtc(wallOf(at)) - Math.floor(at / 1000) * 1000
 
   const dayOf = (at: Instant): PlanningDay => dayKey(wallOf(at))
+  const timeOf = (at: Instant): LocalTime => {
+    const wall = wallOf(at)
+    return `${pad(wall.hour)}:${pad(wall.minute)}`
+  }
+  const dateOf = (at: Instant): string => {
+    const wall = wallOf(at)
+    const weekday = new Date(Date.UTC(wall.year, wall.month - 1, wall.day)).getUTCDay()
+    return `${WEEKDAYS[weekday]} ${wall.day} ${MONTHS[wall.month - 1]}`
+  }
 
   /** A wall time is real when the offset a day before or the one a day after maps back onto it; neither is a gap, both a fold. */
   const instantAt = (day: PlanningDay, time: LocalTime): LocalInstant => {
@@ -101,7 +117,7 @@ const clockIn = (zone: string): PlanningClock => {
     return { start, end, hours: (end - start) / HOUR }
   }
 
-  return { zone, dayOf, instantAt, boundsOf }
+  return { zone, dayOf, instantAt, boundsOf, timeOf, dateOf }
 }
 
 /** The one door every time rule reads the zone through: today Day's own `zone` setting, one day the daemon-wide zone. */

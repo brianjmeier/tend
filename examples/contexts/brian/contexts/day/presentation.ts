@@ -1,0 +1,100 @@
+// presentation.ts — the one drawn shape the page reads (`DayDrawLike`), the words on it (the crumb, the lane headers, the legend), and what the shell reads of Day (the subtitle, the header ⋯). Imports page; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
+
+import type { ContextMenuAction, ContextPresenter, IconName, LifeState, RailBounds } from "tend/kit"
+
+import type { LaneRow } from "./ordering"
+import { laneCountsOf } from "./page"
+
+export type Tone = "bad" | "warn" | "ok" | "none"
+
+/** A row's lead press, drawn as a bare glyph: the action it dispatches with the row's id, the word in its tooltip. */
+export type DrawnPress = { readonly action: string; readonly label: string; readonly icon: IconName }
+/** One entry of a row's ⋯. */
+export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean }
+
+type DrawnRow = {
+  readonly id: string
+  readonly title: string
+  /** The row's span, two instants; null for work never placed on the clock. */
+  readonly span: { readonly start: number; readonly end: number } | null
+  /** The span as the page prints it, `11:00 – 13:00`, in Day's zone. */
+  readonly spanLabel: string
+  readonly state: LifeState
+  /** The lowercase word beside the title: `needs you`, `back-burner`, `outside`, `flexible`; empty for none. */
+  readonly word: string
+  /** The second line: `State · fact · fact`. */
+  readonly headline: string
+  readonly headlineTone: Tone
+  readonly chips: readonly string[]
+  readonly age: string
+  readonly press: DrawnPress | null
+  readonly menu: readonly DrawnMenuItem[]
+}
+
+/** A block in Brian's lane, positioned on the clock; its tickets are its children. */
+export type DrawnBlock = DrawnRow & {
+  readonly span: { readonly start: number; readonly end: number }
+  readonly children: readonly DrawnChild[]
+}
+export type DrawnChild = { readonly id: string; readonly title: string; readonly state: LifeState; readonly word: string; readonly age: string }
+
+/** A row in the workers' lane: what the comparator reads (`LaneRow`) with what the page prints; its workers are its children. */
+export type DrawnWorker = DrawnRow & Omit<LaneRow, "children"> & { readonly children: DrawnWorker[] }
+
+export type DayDrawLike = {
+  readonly day: {
+    /** `Mon 21 Sep`, in Day's zone. */
+    readonly label: string
+    readonly now: number
+    readonly nowLabel: string
+    readonly rail: RailBounds
+    /** One label per hour row, top to bottom. */
+    readonly hours: readonly string[]
+  }
+  readonly zone: string
+  /** The sources' names: `Google Calendar · Linear · THE`. */
+  readonly sources: readonly string[]
+  readonly afk: "off" | "on"
+  readonly blocks: readonly DrawnBlock[]
+  readonly workers: readonly DrawnWorker[]
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
+
+/** Whether a context's draw is Day's. */
+export const dayDrawOf = (draw: unknown): DayDrawLike | null => {
+  if (!isRecord(draw) || !isRecord(draw.day) || !Array.isArray(draw.blocks) || !Array.isArray(draw.workers)) return null
+  return draw as DayDrawLike
+}
+
+export const LEGEND = "↑↓ move · ↵ open ⌥↵ open beside · P park · L later · T take over · ⌘⇧W wrap up"
+
+export const AFK_MODES: readonly { readonly value: "off" | "on"; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
+
+const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
+const counted = (count: number, word: string): string[] => (count === 0 ? [] : [`${count} ${word}`])
+const needYouWord = (count: number): string[] => (count === 0 ? [] : [plural(count, "needs you", "need you")])
+
+/** The lane headers' counts, apart: the total, then each non-zero count in the comparator's order. */
+const workersHeaderOf = (workers: readonly DrawnWorker[]): string[] => {
+  const counts = laneCountsOf(workers)
+  return [String(counts.total), ...needYouWord(counts.needYou), ...counted(counts.working, "working"), ...counted(counts.backBurner, "back-burner"), ...counted(counts.outside, "outside")]
+}
+
+/** `Mon 21 Sep · 10:12 · Google Calendar · Linear · THE · 2 workers · 1 needs you`, and each lane header's counts. */
+export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly lanes: { readonly you: string[]; readonly workers: string[] } } => {
+  const counts = laneCountsOf(draw.workers)
+  const workersWord = counts.total === 0 ? [] : [plural(counts.total, "worker", "workers")]
+  return {
+    crumb: [draw.day.label, draw.day.nowLabel, ...draw.sources, ...workersWord, ...needYouWord(counts.needYou)].join(" · "),
+    lanes: { you: [String(draw.blocks.length)], workers: workersHeaderOf(draw.workers) },
+  }
+}
+
+export const dayMenu = (): ContextMenuAction[] => [{ id: "refresh", label: "Refresh", action: "refresh", input: {} }]
+
+export const presentDay: ContextPresenter = ({ draw }) => {
+  const drawn = dayDrawOf(draw)
+  if (drawn === null) return {}
+  return { subtitle: crumbOf(drawn).crumb, menu: dayMenu() }
+}
