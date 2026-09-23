@@ -1,9 +1,9 @@
-import { expect, spyOn, test } from "bun:test"
+import { expect, test } from "bun:test"
 import { randomUUID } from "node:crypto"
-import * as fsPromises from "node:fs/promises"
 import {
   chmod,
   mkdtemp,
+  open,
   readdir,
   rename,
   rm,
@@ -16,6 +16,7 @@ import { join } from "node:path"
 
 import {
   openRemoteOwnershipLedger,
+  type OwnershipFilesystem,
   type RemoteContextOwnership,
 } from "./remote-ownership"
 
@@ -41,14 +42,18 @@ const ledgerPath = async (directory: string): Promise<string> => {
   return join(directory, name)
 }
 
-const failDirectorySyncs = (directory: string, errors: readonly Error[]) => {
-  const realOpen = fsPromises.open.bind(fsPromises)
+/** Node's own open, handed to the ledger that opens through it. `failNext`
+ *  makes the directory's next syncs reject with the given errors, in order.
+ *  Only that ledger sees the failure — nothing else in the process opens
+ *  through it. */
+const interposedDirectorySyncs = (directory: string) => {
+  let armed: readonly Error[] = []
   let failures = 0
-  const openSpy = spyOn(fsPromises, "open").mockImplementation(
-    async (path, flags, mode) => {
-      const handle = await realOpen(path, flags, mode)
+  const filesystem: OwnershipFilesystem = {
+    open: (async (path: Parameters<typeof open>[0], flags?: Parameters<typeof open>[1], mode?: Parameters<typeof open>[2]) => {
+      const handle = await open(path, flags, mode)
       if (
-        failures >= errors.length ||
+        failures >= armed.length ||
         String(path) !== directory ||
         flags !== "r"
       ) {
@@ -56,20 +61,18 @@ const failDirectorySyncs = (directory: string, errors: readonly Error[]) => {
       }
       return {
         sync: async () => {
-          throw errors[failures++]!
+          throw armed[failures++]!
         },
         close: () => handle.close(),
       } as unknown as typeof handle
-    },
-  )
+    }) as typeof open,
+  }
   return {
+    filesystem,
+    failNext: (errors: readonly Error[]) => { armed = errors; failures = 0 },
     failures: () => failures,
-    restore: () => openSpy.mockRestore(),
   }
 }
-
-const failNextDirectorySync = (directory: string, error: Error) =>
-  failDirectorySyncs(directory, [error])
 
 test("remote ownership replaces atomically as a private 0600 file", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-mode-"))
@@ -108,18 +111,14 @@ test("remote ownership accepts an optional suspended marker without weakening ol
 test("a rejected directory sync restores the prior durable ownership generation", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-sync-"))
   try {
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    const injected = interposedDirectorySyncs(stateDirectory)
+    const ledger = await openRemoteOwnershipLedger({ stateDirectory, filesystem: injected.filesystem })
     await ledger.replace([ownership()])
     const syncFailure = new Error("injected ownership directory sync failure")
-    const injected = failNextDirectorySync(stateDirectory, syncFailure)
-
-    try {
-      await expect(ledger.replace([ownership("reviewers")])).rejects.toBe(
-        syncFailure,
-      )
-    } finally {
-      injected.restore()
-    }
+    injected.failNext([syncFailure])
+    await expect(ledger.replace([ownership("reviewers")])).rejects.toBe(
+      syncFailure,
+    )
 
     expect(injected.failures()).toBe(1)
     const reopened = await openRemoteOwnershipLedger({ stateDirectory })
@@ -135,15 +134,11 @@ test("a rejected directory sync restores the prior durable ownership generation"
 test("a rejected first directory sync leaves no durable ownership claim", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-first-sync-"))
   try {
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    const injected = interposedDirectorySyncs(stateDirectory)
+    const ledger = await openRemoteOwnershipLedger({ stateDirectory, filesystem: injected.filesystem })
     const syncFailure = new Error("injected first ownership directory sync failure")
-    const injected = failNextDirectorySync(stateDirectory, syncFailure)
-
-    try {
-      await expect(ledger.replace([ownership()])).rejects.toBe(syncFailure)
-    } finally {
-      injected.restore()
-    }
+    injected.failNext([syncFailure])
+    await expect(ledger.replace([ownership()])).rejects.toBe(syncFailure)
 
     expect(injected.failures()).toBe(1)
     const reopened = await openRemoteOwnershipLedger({ stateDirectory })
@@ -157,20 +152,16 @@ test("a rejected first directory sync leaves no durable ownership claim", async 
 test("a failed ownership rollback keeps the primary sync failure first", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-rollback-"))
   try {
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    const injected = interposedDirectorySyncs(stateDirectory)
+    const ledger = await openRemoteOwnershipLedger({ stateDirectory, filesystem: injected.filesystem })
     await ledger.replace([ownership()])
     const primary = new Error("injected ownership directory sync failure")
     const rollback = new Error("injected ownership rollback sync failure")
-    const injected = failDirectorySyncs(stateDirectory, [primary, rollback])
+    injected.failNext([primary, rollback])
 
-    let failure: unknown
-    try {
-      failure = await ledger
-        .replace([ownership("reviewers")])
-        .catch((error: unknown) => error)
-    } finally {
-      injected.restore()
-    }
+    const failure = await ledger
+      .replace([ownership("reviewers")])
+      .catch((error: unknown) => error)
 
     expect(injected.failures()).toBe(2)
     expect(failure).toBeInstanceOf(AggregateError)
@@ -289,27 +280,24 @@ test("remote ownership refuses a pathname replacement after validation", async (
       { mode: 0o600 },
     )
     const original = path + ".original"
-    const realOpen = fsPromises.open.bind(fsPromises)
     let swapped = false
-    const openSpy = spyOn(fsPromises, "open").mockImplementation(
-      async (candidate, flags, mode) => {
+    /* The ledger's own open of its file is where the swap lands: the
+       standing file becomes a symlink to another private ledger. */
+    const swapping: OwnershipFilesystem = {
+      open: (async (candidate: Parameters<typeof open>[0], flags?: Parameters<typeof open>[1], mode?: Parameters<typeof open>[2]) => {
         if (String(candidate) === path && !swapped) {
           await rename(path, original)
           await symlink(victim, path)
           swapped = true
         }
-        return realOpen(candidate, flags, mode)
-      },
-    )
-
-    try {
-      await expect(
-        openRemoteOwnershipLedger({ stateDirectory }),
-      ).rejects.toThrow("The remote context ownership ledger is invalid.")
-      expect(swapped).toBe(true)
-    } finally {
-      openSpy.mockRestore()
+        return open(candidate, flags, mode)
+      }) as typeof open,
     }
+
+    await expect(
+      openRemoteOwnershipLedger({ stateDirectory, filesystem: swapping }),
+    ).rejects.toThrow("The remote context ownership ledger is invalid.")
+    expect(swapped).toBe(true)
   } finally {
     await rm(stateDirectory, { recursive: true, force: true })
   }

@@ -119,6 +119,14 @@ const decodeLedger = (source: string): RemoteContextOwnership[] => {
   return contexts
 }
 
+/** The one filesystem call the ledger's custody rests on — every open of
+ *  the ledger, its temporaries and its directory goes through it. Absent,
+ *  Node's own; a test interposes on exactly this call. */
+export type OwnershipFilesystem = {
+  readonly open: typeof open
+}
+const nodeFilesystem: OwnershipFilesystem = { open }
+
 const removeIfPresent = async (path: string): Promise<void> => {
   try {
     await unlink(path)
@@ -128,12 +136,13 @@ const removeIfPresent = async (path: string): Promise<void> => {
 }
 
 const readLedgerFile = async (
+  files: OwnershipFilesystem,
   path: string,
   uid: number | undefined,
 ): Promise<string> => {
   let file: Awaited<ReturnType<typeof open>> | undefined
   try {
-    file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
+    file = await files.open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
     const before = await file.stat()
     if (
       !before.isFile() ||
@@ -196,7 +205,9 @@ export type RemoteOwnershipLedger = {
 
 export const openRemoteOwnershipLedger = async (options: {
   readonly stateDirectory: string
+  readonly filesystem?: Partial<OwnershipFilesystem>
 }): Promise<RemoteOwnershipLedger> => {
+  const files: OwnershipFilesystem = { ...nodeFilesystem, ...options.filesystem }
   await mkdir(options.stateDirectory, { recursive: true, mode: 0o700 })
   const directoryStats = await lstat(options.stateDirectory)
   const uid = process.getuid?.()
@@ -208,7 +219,7 @@ export const openRemoteOwnershipLedger = async (options: {
     throw new Error("The remote context ownership directory is not private.")
   }
   const syncDirectory = async (): Promise<void> => {
-    const directory = await open(options.stateDirectory, "r")
+    const directory = await files.open(options.stateDirectory, "r")
     try {
       await directory.sync()
     } finally {
@@ -228,7 +239,7 @@ export const openRemoteOwnershipLedger = async (options: {
   let entries: RemoteContextOwnership[] = []
   let ledgerPresent = true
   try {
-    entries = decodeLedger(await readLedgerFile(path, uid))
+    entries = decodeLedger(await readLedgerFile(files, path, uid))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
     ledgerPresent = false
@@ -252,7 +263,7 @@ export const openRemoteOwnershipLedger = async (options: {
       )
       let installed = false
       try {
-        const file = await open(temporary, "wx", 0o600)
+        const file = await files.open(temporary, "wx", 0o600)
         try {
           await file.writeFile(payload, "utf8")
           await file.sync()
@@ -279,7 +290,7 @@ export const openRemoteOwnershipLedger = async (options: {
               )
               let rollbackInstalled = false
               try {
-                const rollback = await open(rollbackTemporary, "wx", 0o600)
+                const rollback = await files.open(rollbackTemporary, "wx", 0o600)
                 try {
                   await rollback.writeFile(rollbackPayload, "utf8")
                   await rollback.sync()
