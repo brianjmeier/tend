@@ -15,6 +15,7 @@
 
 import type { BoardRecord } from "../../boards/src/board-geometry"
 import type { ConversationRead } from "./conversation-pages"
+import type { CredentialListing } from "./credentials-wire"
 import type {
   GatewayAddress,
   GatewayStatus,
@@ -677,6 +678,13 @@ export interface TendClientPort {
    *  refusal as its brief — Tend is agent first: a station that cannot run
    *  still gets one. Rejects with the daemon's speakable refusal. */
   readonly repairStation: (name: string) => Promise<{ readonly sessionId: string }>
+  /** Every host's declared credentials, entered or not — names and a yes/no,
+   *  never a value (CFG-05). */
+  readonly listCredentials: () => Promise<CredentialListing>
+  /** Enter a value for a credential a station on the reading daemon's own
+   *  host declares; the value goes to that host's store and nowhere else.
+   *  Rejects with the daemon's speakable refusal. */
+  readonly enterCredential: (name: string, value: string) => Promise<void>
   /** Copy a local source directory under the contexts directory and
    *  activate it — `contexts.load`, the user's hand (CB-01). Rejects with
    *  the daemon's speakable refusal. */
@@ -728,6 +736,8 @@ export interface FakeTendClientOptions {
     values: Readonly<Record<string, unknown>>,
   ) => Promise<void>
   readonly repairStation?: (name: string) => Promise<{ readonly sessionId: string }>
+  readonly listCredentials?: () => Promise<CredentialListing>
+  readonly enterCredential?: (name: string, value: string) => Promise<void>
   readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
   readonly stationHistory?: (contextId: string) => Promise<readonly TendStationChange[]>
   readonly configureContext?: (
@@ -922,6 +932,8 @@ export const createFakeTendClient = (
     customizeStation: options.customizeStation ?? noDaemon,
     configureStation: options.configureStation ?? noDaemon,
     repairStation: options.repairStation ?? noDaemon,
+    listCredentials: options.listCredentials ?? noDaemon,
+    enterCredential: options.enterCredential ?? noDaemon,
     loadContext: options.loadContext ?? noDaemon,
     stationHistory: options.stationHistory ?? noDaemon,
     configureContext: options.configureContext ?? noDaemon,

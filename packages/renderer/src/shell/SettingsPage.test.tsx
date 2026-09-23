@@ -1023,3 +1023,40 @@ describe("Configure (S3)", () => {
     expect(within(sheet).getByText(token)).toBeDefined()
   })
 })
+
+test("Settings › Credentials lists every host's declared credentials, on the pane and a section deep on the phone", async () => {
+  const client = createFakeTendClient(
+    { status: "ready", settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }, snapshot: { revision: 1, contexts: [] } },
+    {
+      listCredentials: async () => ({
+        hosts: [{ machine: "local", local: true, credentials: [{ name: "JEV_KEY", entered: false, stations: [{ id: "jev", writable: false }] }] }],
+        unreachable: [],
+      }),
+    },
+  )
+  const page = (phone: boolean) => (
+    <SettingsPage
+      client={client}
+      settings={client.getState().settings}
+      contexts={[]}
+      stations={[]}
+      pins={[]}
+      reloading={new Set()}
+      releasing={new Set()}
+      onReload={() => {}}
+      onRelease={() => {}}
+      onOpenContext={() => {}}
+      onRefreshStations={() => {}}
+      {...(phone ? { phone: true } : {})}
+    />
+  )
+  const pane = render(page(false))
+  fireEvent.click(pane.getByRole("button", { name: "Credentials" }))
+  expect(await pane.findByText("JEV_KEY")).toBeDefined()
+  pane.unmount()
+
+  const handset = render(page(true))
+  fireEvent.click(handset.getByRole("button", { name: /^Credentials/ }))
+  expect(await handset.findByText("JEV_KEY")).toBeDefined()
+  expect(handset.getByRole("button", { name: "Enter JEV_KEY" })).toBeDefined()
+})

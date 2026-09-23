@@ -7,6 +7,7 @@
  * lives here.
  */
 
+import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
@@ -338,6 +339,8 @@ export interface ProcedurePorts {
   readonly customizeStation: TendClientPort["customizeStation"]
   readonly configureStation: TendClientPort["configureStation"]
   readonly repairStation: TendClientPort["repairStation"]
+  readonly listCredentials: TendClientPort["listCredentials"]
+  readonly enterCredential: TendClientPort["enterCredential"]
   readonly loadContext: TendClientPort["loadContext"]
   readonly stationHistory: TendClientPort["stationHistory"]
   readonly configureContext: TendClientPort["configureContext"]
@@ -371,6 +374,10 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     },
     repairStation: async (name) =>
       decodeRepairReceipt(await call("stations.repair", { name })),
+    listCredentials: async () => decodeCredentialListing(await call("credentials.list", {})),
+    enterCredential: async (name, value) => {
+      await call("credentials.enter", { name, value })
+    },
     /* The request rides whole — the daemon's schema is the arbiter — and
        only the facts the page acts on come back decoded (CB-01). */
     loadContext: async (request) => decodeContextLoadReceipt(await call("stations.load", request)),

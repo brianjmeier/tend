@@ -284,6 +284,28 @@ describe("the user's hand on stations", () => {
     ])
   })
 
+  test("lists every host's credentials as names and entered, and enters a value on this host by name", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      if (name !== "credentials.list") return {}
+      return {
+        hosts: [{ machine: "local", local: true, credentials: [{ name: "JEV_KEY", entered: false, value: "x", stations: [{ id: "jev", writable: false }] }] }],
+        unreachable: [],
+      }
+    })
+
+    expect(await ports.listCredentials()).toEqual({
+      hosts: [{ machine: "local", local: true, credentials: [{ name: "JEV_KEY", entered: false, stations: [{ id: "jev", writable: false }] }] }],
+      unreachable: [],
+    })
+    await ports.enterCredential("JEV_KEY", "jev-secret")
+    expect(calls).toEqual([
+      { name: "credentials.list", body: {} },
+      { name: "credentials.enter", body: { name: "JEV_KEY", value: "jev-secret" } },
+    ])
+  })
+
   test("repairs a station by name and answers the session id", async () => {
     const calls: Array<{ name: string; body: object }> = []
     const ports = wireVerbs(async (name, body) => {

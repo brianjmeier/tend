@@ -36,7 +36,7 @@ refusal in the daemon's words naming the provider and where to enter it.
 - [x] `tend.credentials.read(name)` (or the chosen name) on the `Tend` handle
   (`packages/tend/src/handle.ts`), typed, refusing with `The credential
   "<name>" is not entered; enter it in Settings › Credentials.` when absent.
-- [ ] Settings › Credentials: one row per credential a hosted station
+- [x] Settings › Credentials: one row per credential a hosted station
   declared (`defineStation({ credentials: ["TYPESAFE_API_KEY"] })` or the
   chosen shape), entered through the secret-ask envelope
   (`secretAskOf`, `ASK_KINDS` "secret"), shown as entered/not entered, never
@@ -104,3 +104,36 @@ refusal in the daemon's words naming the provider and where to enter it.
   the state document and its kept generations, the pins, the change log,
   every wire answer, the board stream and a transfer snapshot for the value.
   Settings › Credentials (the rows, the secret-ask entry) is CFG-05b.
+- 2026-09-23 — Brian's rulings for CFG-05b:
+  1. **Remote credentials are status only on the Mac.** Settings ›
+     Credentials shows every host's declared credentials as entered / not
+     entered; a remote host's value is entered on that host itself (Day's
+     Google token is minted by the station's consent flow on dev-brian).
+     Only names and a yes/no cross the machine link, never a value. The Mac
+     routes `credentials.list` to its remote daemons; it enters values only
+     for its own host.
+  2. **A paired phone may enter a credential**: `credentials.enter` stays
+     gated like `stations.configure` (the user's, a device included; never
+     an agent).
+- 2026-09-23 — CFG-05b delivered Settings › Credentials.
+  `credentials.list` answers `{ hosts: [{ machine, local, credentials }],
+  unreachable: [{ machineId, detail }] }` on every daemon; the reading
+  daemon's router fans it out to each machine, marks their hosts
+  `local: false`, and names a machine it could not reach beside the hosts
+  it could (h8). Each hop decodes through
+  `packages/protocol/src/credentials-wire.ts`, which rebuilds every row from
+  `name`, `entered` and the declaring stations' `id`/`writable` alone, so
+  nothing else a far daemon answers crosses. `credentials.enter` is not
+  routed: a value only ever reaches the store of the daemon that is asked.
+  The section (`packages/renderer/src/shell/CredentialSettings.tsx`) groups
+  rows per host — dot · name · declaring stations · entered / not entered;
+  a local row's one lead press is the bare pencil glyph (Enter, or Replace
+  once entered), which opens the secret ask's own masked field
+  (`SecretField`, the field a `secret`-kind ask is answered through) under
+  the row; ⏎ enters, the row flips, and the value is never drawn. A remote
+  host's rows have no press and say the value is entered on that host.
+  "Through the secret-ask envelope" is read as that field: Settings is not a
+  conversation, so there is no pi dialog to wrap; the value rides
+  `credentials.enter` and nothing else. The remaining criterion (ST-16's
+  key, `PRS_*`, the Workers gcloud sign-in) stays open as follow-up work, as
+  recorded above — it is not CFG-05b's.

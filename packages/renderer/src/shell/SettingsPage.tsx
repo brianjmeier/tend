@@ -7,6 +7,9 @@
  * deep (G16). Changes apply instantly, no Cancel/Done. The phone and path
  * pieces are today's (PhoneSettings, PathField).
  *
+ * Credentials (CFG-05b) lists every host's declared credentials, entered
+ * or not, and takes a value for this host's own.
+ *
  * Stations (TDA-18) lists every discovered station under the directory
  * field — dot · name · machine · state · the verbs that exist — and carries
  * the one 'New station…' affordance (CB-01): the shipped Station builder's
@@ -29,13 +32,14 @@ import { shortMachine } from "../sessions/names"
 import { FRAME_WORD, frameBusy } from "./ContextPage"
 import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF } from "./palette-index"
 import { beginNewContext, newContextRequestId, readNewContextRecord, settleNewContext, writeNewContextRecord, type NewContextAttempt } from "./new-context-request"
+import { CredentialSettings } from "./CredentialSettings"
 import { PathField } from "./PathField"
 import { PhoneSettings } from "./PhoneSettings"
 import { stationOf } from "./station-of"
 import { getUpdatesPort } from "../platform/updates"
 import { UpdateSettings } from "./UpdateSettings"
 
-export type SettingsSection = "appearance" | "stations" | "phone" | "machines" | "keyboard" | "updates"
+export type SettingsSection = "appearance" | "stations" | "credentials" | "phone" | "machines" | "keyboard" | "updates"
 
 export const isSettingsSection = (value: string | undefined): value is SettingsSection =>
   SECTIONS.some(([section]) => section === value)
@@ -43,6 +47,7 @@ export const isSettingsSection = (value: string | undefined): value is SettingsS
 const SECTIONS: ReadonlyArray<readonly [SettingsSection, string, IconName]> = [
   ["appearance", "Appearance", "settings"],
   ["stations", "Stations", "file"],
+  ["credentials", "Credentials", "wrench"],
   ["phone", "Connections", "kbd"],
   ["machines", "Machines", "bolt"],
   ["keyboard", "Keyboard", "command"],
@@ -551,6 +556,7 @@ export function SettingsPage({
   const facts: Readonly<Record<SettingsSection, string>> = {
     appearance: live?.appearance ?? "",
     stations: live?.contextsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
+    credentials: "",
     phone: "",
     machines: String(machines.length),
     keyboard: String(keyCount),
@@ -882,6 +888,8 @@ export function SettingsPage({
             )}
           </div>
         )
+      case "credentials":
+        return <CredentialSettings client={client} {...(phone ? { phone: true } : {})} />
       case "phone":
         return (
           <div className={phone ? "px-4 py-2" : "px-[10px] py-1"}>
