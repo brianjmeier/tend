@@ -76,6 +76,12 @@ export type BoardReader = {
   readonly strokeWidth: (id: string) => Promise<number | null>
   readonly shapeIds: () => Promise<readonly string[]>
   readonly selectedIds: () => Promise<readonly string[]>
+  /** A shape's label as painted, its lines joined by "\n"; null when it wears none. */
+  readonly label: (id: string) => Promise<string | null>
+  /** The shape editor's value while one is open; null otherwise. */
+  readonly editor: () => Promise<string | null>
+  /** The on-screen box of a selection's corner handle, or null when none is drawn. */
+  readonly handleBox: (corner: "nw" | "ne" | "sw" | "se") => Promise<Box | null>
   readonly currentTool: () => Promise<string | null>
   /** The harness's mount counter (BD-01): how many times visual.tsx evaluated. */
   readonly mounts: () => Promise<number>
@@ -328,6 +334,18 @@ const boardOf = (page: Page, profile: Profile): BoardReader => {
       }, id),
     shapeIds: () => page.locator("svg[data-board] [data-shape]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-shape") ?? "")),
     selectedIds: () => page.locator("svg[data-board] [data-shape][data-selected]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-shape") ?? "")),
+    label: (id) =>
+      page.evaluate((shapeId) => {
+        const label = document.querySelector(`[data-shape="${shapeId}"] [data-label]`)
+        if (label === null) return null
+        const lines = [...label.querySelectorAll("tspan")].map((line) => line.textContent ?? "")
+        return lines.length === 0 ? (label.textContent ?? "") : lines.join("\n")
+      }, id),
+    editor: async () => {
+      const field = page.locator('textarea[aria-label="Shape text"]').first()
+      return (await field.count()) === 0 ? null : field.inputValue()
+    },
+    handleBox: (corner) => page.locator(`[data-handle="${corner}"]`).first().boundingBox(),
     currentTool: () => page.locator("[data-sheet]").first().getAttribute("data-tool"),
     mounts: () => page.evaluate(() => Number(document.documentElement.dataset.visualMounts ?? "0")),
   }

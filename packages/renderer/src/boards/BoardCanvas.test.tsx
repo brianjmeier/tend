@@ -11,12 +11,15 @@ import { setScreenWidth } from "../../test-support/test-dom"
 import { afterEach, describe, expect, jest, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
+import { TOOL_TITLE } from "../../../kit/src/board"
 import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/src/board-card"
 import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession } from "../../../protocol/src/client"
+import { TOOL_GLYPH, TOOL_LETTER } from "../sheet/sheet-keys"
 import { applyOpsLocally } from "./apply-ops"
 import { arrowEnds, BoardCanvas, fitCamera, sessionStateWord, wheelCamera } from "./BoardCanvas"
+import type { Tool } from "./pen"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -165,12 +168,39 @@ describe("the Board", () => {
     expect(view.container.querySelector('[data-shape="w"] [data-card="state"]')).not.toBeNull()
   })
 
-  test("a printable key replaces selected text before tool shortcuts; composition does not save", () => {
+  test("with a box selected, every tool letter switches the tool and C opens the colours; no key opens the editor over its text (BD-03)", () => {
+    /* Each key sheetCommandOf maps, with one labelled box selected; a key
+       that maps to nothing ("x", a digit) is nothing. */
+    const cases: readonly { key: string; pressed?: string; colours?: true }[] = [
+      ...(Object.keys(TOOL_LETTER) as Tool[]).map((tool) => ({ key: TOOL_LETTER[tool].toLowerCase(), pressed: TOOL_TITLE[TOOL_GLYPH[tool]] })),
+      { key: "c", colours: true },
+      { key: "x" },
+      { key: "2" },
+    ]
+    for (const { key, pressed, colours } of cases) {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["intake"] } })} />)
+      const label = () => view.container.querySelector('[data-shape="intake"] [data-label]')?.textContent
+      const toolOn = () => view.container.querySelector("[data-sheet]")?.getAttribute("data-tool")
+      const before = toolOn()
+      expect(label()).toBe("intake")
+      fireEvent.keyDown(document.body, { key })
+      expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
+      if (pressed !== undefined) expect(view.getByRole("button", { name: pressed }).getAttribute("aria-pressed")).toBe("true")
+      else expect(toolOn()).toBe(before)
+      if (colours === true) expect(view.getByRole("group", { name: "Colours" })).toBeTruthy()
+      expect(label()).toBe("intake")
+      expect(it.patches.flatMap((patch) => patch.ops).filter((op) => op.op === "set")).toEqual([])
+      view.unmount()
+    }
+  })
+
+  test("Enter on one selected box opens the editor holding its text; composition does not save", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
-    fireEvent.keyDown(document.body, { key: "r" })
+    fireEvent.keyDown(document.body, { key: "Enter" })
     const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
-    expect(editor.value).toBe("r")
+    expect(editor.value).toBe("model: sol")
     fireEvent.input(editor, { target: { value: "review\nthen publish" } })
     fireEvent.keyDown(editor, { key: "Enter", isComposing: true })
     expect(it.patches).toHaveLength(0)

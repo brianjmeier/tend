@@ -15,6 +15,7 @@ import { scenarioOf } from "./board-proof/scenario"
 import { installPointerMarkerInPage, installPointerWitnessInPage, summarizePointers, takePointersFromPage } from "./board-proof/pointers"
 import { fingerOf, type TouchEventType, type TouchPoint } from "./board-proof/proof"
 import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPage, type FrameSource } from "./board-proof/timing"
+import letterKey from "./board-scenarios/letter-key"
 import smoke from "./board-scenarios/smoke"
 
 describe("the arguments", () => {
@@ -380,7 +381,8 @@ describe("a scenario file", () => {
     expect(scenarioOf("example", 42)).toMatchObject({ error: expect.stringContaining("not a scenario object") })
   })
 
-  test("smoke has that shape and plays on all three profiles", () => {
+  test("smoke has that shape and plays on all three profiles; the ported audit scenarios play where their finding was", () => {
     expect(scenarioOf("smoke", { default: smoke })).toMatchObject({ name: "smoke", profiles: ["desk", "ipad-land", "ipad-port"] })
+    expect(scenarioOf("letter-key", { default: letterKey })).toMatchObject({ name: "letter-key", profiles: ["desk"] })
   })
 })

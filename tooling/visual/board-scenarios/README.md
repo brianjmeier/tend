@@ -58,7 +58,9 @@ export default example
   `move`, `up`, `stroke` with `forceAt(t)`). `keys` is Playwright's keyboard
   (`press("ControlOrMeta+z")`). `board` reads the canvas back: `camera()`,
   `toScreen(point)`, `shapeBox(id)`, `geometry(id)`, `strokeWidth(id)`,
-  `shapeIds()`, `selectedIds()`, `currentTool()`, `mounts()`.
+  `shapeIds()`, `selectedIds()`, `label(id)` (the painted lines joined by
+  `\n`), `editor()` (the open shape editor's value, or null),
+  `handleBox(corner)`, `currentTool()`, `mounts()`.
 - **Printed facts** are every `fact(name, value)`, every `timing.take(label)`
   and every `pointers.take(label)`, on the console as the run goes and in
   `<profile>.facts.json`, whose `video` and `shots` are file names beside it.
@@ -88,3 +90,6 @@ scenario to one finding, and name what it measures in `about`.
 - `smoke` — the harness mounts once (BD-01) and each profile's input reaches
   the board: a mouse drag, a nudge and an undo on the desk; a finger tap and
   drag, and a pen stroke with pressure, on the iPads.
+- `letter-key` — BD-03's audit finding: with "rank" selected, R picks the
+  Rectangle tool and opens no editor, Enter rewrites nothing, and a drag
+  draws one rectangle while "rank" keeps its label (desk).

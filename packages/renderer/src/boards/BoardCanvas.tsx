@@ -1922,20 +1922,10 @@ export function BoardCanvas({
         setEditor(undefined)
         return
       }
+      /* A bare letter is its tool's, whatever is selected (BD-03): only
+         Enter and a double-click open the editor, and it holds the shape's
+         own text. A key that maps to nothing is nothing. */
       const command = sheetCommandOf(event, editable)
-      /* A bare letter with one shape selected starts editing its words —
-         except N, the Comment tool's, which opens the composer on it (the
-         keyboard's way to a comment). */
-      if (command?.kind !== "fit" && command?.kind !== "actual" && !(command?.kind === "tool" && command.tool === "comment") &&
-          !editable && !event.metaKey && !event.ctrlKey && !event.altKey &&
-          event.key.length === 1 && event.key !== " " && selection.size === 1) {
-        const only = shapes.find((shape) => selection.has(shape.id))
-        if (only !== undefined && hasOwnWords(only)) {
-          event.preventDefault()
-          openEditorOn(only, event.key)
-          return
-        }
-      }
       if (command === null || board === undefined) return
       switch (command.kind) {
         case "escape":
@@ -2064,11 +2054,11 @@ export function BoardCanvas({
      waypoint: grabbing one hands the route to the person. */
   const waypointArrow = waypointArrowOf(shapes, selection)
 
-  const openEditorOn = (shape: BoardShape, initial?: string) => {
+  const openEditorOn = (shape: BoardShape) => {
     /* A path has no words; an evidence card's are the retained bytes, and a
        file card's are the file's own name — neither is text to type over. */
     if (!hasOwnWords(shape)) return
-    setEditor({ kind: "shape", id: shape.id, value: initial ?? shape.text ?? "" })
+    setEditor({ kind: "shape", id: shape.id, value: shape.text ?? "" })
   }
   const commitEditor = () => {
     const standing = editorRef.current
