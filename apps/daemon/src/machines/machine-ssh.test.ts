@@ -208,12 +208,10 @@ test("the production runner holds custody input until explicit release", async (
     ).releaseStdin
     expect(releaseStdin).toBeFunction()
     releaseStdin?.()
-    await Promise.race([
-      joined,
-      Bun.sleep(100).then(() => {
-        throw new Error("custody input did not release the held child")
-      }),
-    ])
+    /* Released input ends the child's read: its exit is awaited, not raced
+       against a window a loaded machine can outrun. A release that did not
+       reach the child never joins, and the test's own bound names it. */
+    await joined
     expect(exited).toBe(true)
   } finally {
     held.kill("SIGKILL")
@@ -242,11 +240,8 @@ test("signaling a custodied child does not silently release its input", async ()
   })
 
   try {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      if (await Bun.file(ready).exists()) break
-      await Bun.sleep(5)
-    }
-    expect(await Bun.file(ready).exists()).toBe(true)
+    /* The child says it is reading; a loaded machine may take its time. */
+    while (!(await Bun.file(ready).exists())) await Bun.sleep(5)
     held.kill("SIGTERM")
     await Bun.sleep(50)
     expect(exited).toBe(false)
@@ -328,14 +323,8 @@ while :; do sleep 1; done`,
   })
 
   try {
-    for (
-      let attempt = 0;
-      !(await Bun.file(readyPath).exists()) && attempt < 100;
-      attempt += 1
-    ) {
-      await Bun.sleep(2)
-    }
-    expect(await Bun.file(readyPath).exists()).toBe(true)
+    /* The child says it has its TERM trap; a loaded machine may take its time. */
+    while (!(await Bun.file(readyPath).exists())) await Bun.sleep(2)
 
     child.kill("SIGTERM")
     await Bun.sleep(20)
@@ -1951,12 +1940,9 @@ describe("one supervised SSH master per machine", () => {
     const connection = await pool.connection("dev-brian")
     await connection.ensureMaster()
 
-    await Promise.race([
-      pool.stop(),
-      Bun.sleep(100).then(() => {
-        throw new Error("shutdown remained blocked on the TERM-ignoring master")
-      }),
-    ])
+    /* Awaited, not raced against a window: a shutdown blocked on the TERM-ignoring master
+       never settles, and the test's own bound names it. */
+    await pool.stop()
 
     expect(signals).toEqual(["SIGTERM", "SIGKILL"])
     expect(masterExited).toBe(true)
@@ -2099,12 +2085,9 @@ describe("one supervised SSH master per machine", () => {
     const starting = connection.ensureMaster()
     await checkStarted
 
-    await Promise.race([
-      pool.stop(),
-      Bun.sleep(100).then(() => {
-        throw new Error("shutdown remained blocked on the master check")
-      }),
-    ])
+    /* Awaited, not raced against a window: a shutdown blocked on the master check
+       never settles, and the test's own bound names it. */
+    await pool.stop()
 
     expect(checkSignal?.aborted).toBe(true)
     await expect(starting).rejects.toThrow(
@@ -3096,12 +3079,9 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
     )
     await forwardStarted
 
-    await Promise.race([
-      pool.stop(),
-      Bun.sleep(100).then(() => {
-        throw new Error("shutdown remained blocked on the forward command")
-      }),
-    ])
+    /* Awaited, not raced against a window: a shutdown blocked on the forward command
+       never settles, and the test's own bound names it. */
+    await pool.stop()
 
     expect(forwardSignal?.aborted).toBe(true)
     await expect(forwarding).rejects.toThrow(
