@@ -131,18 +131,22 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
     schemaVersion: 1,
     invocations,
   })
+  const [, rung] = STATE_DOCUMENT_MIGRATIONS
 
+  /* The rung on its own, as history: the 2 → 3 rung then drops every
+     `failed` record it wrote, so a restore never shows what it did. */
   test("a record without a caller is the user's; one that names its hand, a result, and a plain refusal are left alone", () => {
-    const restored = restore(
+    expect(rung!.from).toBe(1)
+    const lifted = rung!.apply(
       versioned({
         old: { outcome: "error", message: "GitHub rate limit hit — resting 4m, until 20:04 UTC.", failed },
         agent: { outcome: "error", message: "no", failed: { ...failed, caller: "agent" } },
         plain: { outcome: "error", message: "The PR does not exist." },
         ok: { outcome: "result", result: { sessionId: "s" } },
       }),
+      { now: NOW },
     )
-    expect(restored.migrations.map((step) => step.from)).toEqual([1, 2])
-    expect(restored.document.invocations).toEqual({
+    expect(lifted.invocations).toEqual({
       old: { outcome: "error", message: "GitHub rate limit hit — resting 4m, until 20:04 UTC.", failed: { ...failed, caller: "user" } },
       agent: { outcome: "error", message: "no", failed: { ...failed, caller: "agent" } },
       plain: { outcome: "error", message: "The PR does not exist." },
@@ -150,9 +154,19 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
     })
   })
 
-  test("a current file that names a hand the decoder does not know is refused for what it is", () => {
-    const raw = { ...versioned({ odd: { outcome: "error", message: "no", failed: { ...failed, caller: "context" } } }), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION }
-    expect(() => restore(raw)).toThrow(/failed.caller must be "user", "device", or "agent"/)
+  test("a version-1 file climbs through to today with its refusals' outcomes and messages intact", () => {
+    const stamped = JSON.stringify(["agent", 3, "actions.prs.post", "inv-1"])
+    const restored = restore(
+      versioned({
+        [stamped]: { outcome: "error", message: "no", failed },
+        ok: { outcome: "result", result: { sessionId: "s" } },
+      }),
+    )
+    expect(restored.migrations.map((step) => step.from)).toEqual([1, 2])
+    expect(restored.document.invocations).toEqual({
+      [stamped]: { outcome: "error", message: "no" },
+      ok: { outcome: "result", result: { sessionId: "s" } },
+    })
   })
 })
 
@@ -205,6 +219,37 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
   test("a shape the rung does not know is left for the decoder", () => {
     expect(() => restore({ ...withFeed(), contexts: "nope" })).toThrow(/contexts must be an array/)
     expect(() => restore({ ...withFeed(), contexts: [7] })).toThrow(/contexts\[0\] must be an object/)
+  })
+
+  test("every failed-launch record goes: a replayable refusal keeps its outcome, message and code; one kept under a minted key goes whole", () => {
+    const failed = { verb: "actions.c.explode", input: { pr: 7 }, at: stamp, caller: "user" }
+    const stamped = JSON.stringify(["user", "inv-explode"])
+    const retained = JSON.stringify(["device", "phone-1", "inv-held"])
+    const minted = "8d0c9a5e-2f7b-4c1e-9a53-0f6d3b2a1c4e"
+    const restored = restore({
+      ...withFeed(),
+      invocations: {
+        [stamped]: { outcome: "error", message: "The action could not complete.", failed },
+        [retained]: { outcome: "error", message: "held", code: "station-held-elsewhere", failed: { ...failed, caller: "device" } },
+        [minted]: { outcome: "error", message: "The action could not complete.", failed },
+        plain: { outcome: "error", message: "The PR does not exist." },
+        ok: { outcome: "result", result: { sessionId: "s" } },
+      },
+      retainedInvocations: [retained],
+    })
+    expect(restored.document.invocations).toEqual({
+      [stamped]: { outcome: "error", message: "The action could not complete." },
+      [retained]: { outcome: "error", message: "held", code: "station-held-elsewhere" },
+      plain: { outcome: "error", message: "The PR does not exist." },
+      ok: { outcome: "result", result: { sessionId: "s" } },
+    })
+    expect(restored.document.retainedInvocations).toEqual([retained])
+  })
+
+  test("a current file that still carries a failed-launch record is refused for what it is", () => {
+    const failed = { verb: "actions.c.explode", input: {}, at: stamp, caller: "user" }
+    const raw = { ...JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)), invocations: { odd: { outcome: "error", message: "no", failed } } }
+    expect(() => restore(raw)).toThrow(/"failed"/)
   })
 
   test("the pre-attention document (CFG-04's fixture) climbs every rung and restores without the feed", async () => {

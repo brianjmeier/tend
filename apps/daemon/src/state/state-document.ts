@@ -284,22 +284,6 @@ export type ContextRecord = {
   ownerSessionId?: string
 }
 
-/** Whose hand a refused action was: the wire caller's kind, never its
- *  session, device or credential. The desktop and the CLI are the user; a
- *  paired phone is a device; a session credential — local or forwarded —
- *  is an agent. No context dispatches an action over the wire (a loop
- *  calls its own controller in-process), so the record names only the
- *  three hands the door admits (PR-03). */
-export type FailedLaunchCaller = "user" | "device" | "agent"
-
-const FAILED_LAUNCH_CALLERS: readonly unknown[] = ["user", "device", "agent"] satisfies FailedLaunchCaller[]
-
-export const isFailedLaunchCaller = (value: unknown): value is FailedLaunchCaller =>
-  FAILED_LAUNCH_CALLERS.includes(value)
-
-/** A refused ACTION as its invocation record keeps it (ledger 190). */
-export type FailedLaunch = { verb: string; input: unknown; at: string; caller: FailedLaunchCaller }
-
 export type StoredInvocationAnswer =
   | { outcome: "result"; result: unknown }
   | {
@@ -308,9 +292,6 @@ export type StoredInvocationAnswer =
       /** A structured refusal the page branches on (a station held on
        *  another machine). Absent on every plain refusal. */
       code?: string
-      /** A refused ACTION keeps what was asked, when, and by whose hand
-       *  (ledger 190, PR-03). Absent on every other refusal. */
-      failed?: FailedLaunch
     }
 
 /** An archived session: off the board, record kept whole, owner named. */
@@ -1177,26 +1158,11 @@ const decodeInvocation = (
     return { outcome: "result", result: record.result }
   }
   if (record.outcome === "error") {
-    expectKeys(record, ["outcome", "message"], ["failed", "code"], where)
-    let failed: FailedLaunch | undefined
-    if (Object.hasOwn(record, "failed")) {
-      if (!isRecord(record.failed)) refuse(`${where}.failed must be an object`)
-      expectExactKeys(record.failed, ["verb", "input", "at", "caller"], `${where}.failed`)
-      if (!isFailedLaunchCaller(record.failed.caller)) {
-        refuse(`${where}.failed.caller must be "user", "device", or "agent"`)
-      }
-      failed = {
-        verb: expectString(record.failed.verb, `${where}.failed.verb`),
-        input: record.failed.input,
-        at: expectStamp(record.failed.at, `${where}.failed.at`),
-        caller: record.failed.caller,
-      }
-    }
+    expectKeys(record, ["outcome", "message"], ["code"], where)
     return {
       outcome: "error",
       message: expectString(record.message, `${where}.message`),
       ...(Object.hasOwn(record, "code") ? { code: expectString(record.code, `${where}.code`) } : {}),
-      ...(failed === undefined ? {} : { failed }),
     }
   }
   refuse(`${where}.outcome must be "result" or "error"`)

@@ -128,7 +128,8 @@ const migrateV0ToV1: StateDocumentMigration = {
 /** Version 1 → 2: a failed launch names whose hand it was (PR-03). A record
  *  written before the caller was stored is the user's — every such hand was
  *  treated as one then, so old data keeps reading as it did. Only the `failed` records of refused actions carry it; a rung that
- *  meets any other shape leaves it for the decoder. */
+ *  meets any other shape leaves it for the decoder. Kept as history: the
+ *  2 → 3 rung drops every such record with the feed that read them. */
 const migrateV1ToV2: StateDocumentMigration = {
   from: 1,
   summary: "failed launches name their caller",
@@ -145,16 +146,29 @@ const migrateV1ToV2: StateDocumentMigration = {
   },
 }
 
+/** Whether a stored answer's key is one a caller can replay under: the
+ *  daemon namespaces every stamped invocation as a JSON array (its caller's
+ *  kind first). A key that is not one was minted for an unstamped call. */
+const isReplayableKey = (key: string): boolean => {
+  try { return Array.isArray(JSON.parse(key)) }
+  catch { return false }
+}
+
 /** Version 2 → 3: the Inbox feed is gone (its page went in #173, its
  *  daemon feed after). A document written while it existed carries the one
  *  user's Inbox record — first sightings, read marks, kept copies — as
- *  `inbox`, and each context's projected rows as `inboxItems`. Nothing reads
- *  either any more, so the rung drops both and everything else is left
- *  exactly as it was. A shape the rung does not know is left for the
- *  decoder to refuse. */
+ *  `inbox`, and each context's projected rows as `inboxItems`. It also
+ *  carries the feed's fourth source: every refused action's `failed` record
+ *  (verb, input, moment, hand) on its stored answer, and — for a caller that
+ *  stamped no invocation — a whole answer kept under a minted key only so
+ *  the feed could list it. Nothing reads any of it any more, so the rung
+ *  drops the record, the rows, every `failed` record, and every answer kept
+ *  under a minted key; a replayable answer keeps its outcome and message
+ *  exactly, and everything else is left as it was. A shape the rung does not
+ *  know is left for the decoder to refuse. */
 const migrateV2ToV3: StateDocumentMigration = {
   from: 2,
-  summary: "the retired Inbox feed leaves the document",
+  summary: "the retired Inbox feed and its failed-launch records leave the document",
   apply: (raw) => {
     const { inbox: _inbox, ...rest } = raw
     const contexts = mapArray(raw.contexts, (context) => {
@@ -162,7 +176,26 @@ const migrateV2ToV3: StateDocumentMigration = {
       const { inboxItems: _items, ...kept } = context
       return kept
     })
-    return { ...rest, ...(raw.contexts === undefined ? {} : { contexts }) }
+    let invocations: unknown = raw.invocations
+    if (isRecord(raw.invocations)) {
+      /* A retained answer is someone's to collect, whatever its key. */
+      const retained = new Set(Array.isArray(raw.retainedInvocations) ? raw.retainedInvocations : [])
+      const kept: Record<string, unknown> = {}
+      for (const [id, answer] of Object.entries(raw.invocations)) {
+        if (!isRecord(answer) || !Object.hasOwn(answer, "failed")) {
+          kept[id] = answer
+        } else if (isReplayableKey(id) || retained.has(id)) {
+          const { failed: _failed, ...refusal } = answer
+          kept[id] = refusal
+        }
+      }
+      invocations = kept
+    }
+    return {
+      ...rest,
+      ...(raw.contexts === undefined ? {} : { contexts }),
+      ...(raw.invocations === undefined ? {} : { invocations }),
+    }
   },
 }
 

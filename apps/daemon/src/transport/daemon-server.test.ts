@@ -834,9 +834,11 @@ describe("POST /v1/rpc/<name>", () => {
     }
   })
 
-  test("a throwing procedure answers its speakable message; a refused action is kept as a failed launch naming its hand (ledger 190, PR-03)", async () => {
+  test("a throwing procedure answers its speakable message; an unstamped refusal keeps nothing, and a stamped one replays as it was answered", async () => {
+    let calls = 0
     const { socketPath, writer } = await startTestDaemon({
       "actions.c.explode": async () => {
+        calls += 1
         throw new Error("The action could not complete.")
       },
     })
@@ -845,21 +847,15 @@ describe("POST /v1/rpc/<name>", () => {
     expect((await response.json()).error).toEqual({
       message: "The action could not complete.",
     })
-    /* No invocationId: the desktop's dispatch, kept under a minted id. */
-    expect(Object.values(writer.current().invocations)).toEqual([
-      {
-        outcome: "error",
-        message: "The action could not complete.",
-        failed: { verb: "actions.c.explode", input: { pr: 7 }, at: expect.stringMatching(/^\d{4}-/), caller: "user" },
-      },
-    ])
-    /* A stamped invocation keeps the same record under its own key. */
+    /* No invocationId: the desktop's dispatch has nothing to replay. */
+    expect(writer.current().invocations).toEqual({})
     await rpc(socketPath, "actions.c.explode", { invocationId: "inv-explode" })
-    expect(writer.current().invocations[userInvocationKey("inv-explode")]).toEqual({
-      outcome: "error",
-      message: "The action could not complete.",
-      failed: { verb: "actions.c.explode", input: {}, at: expect.stringMatching(/^\d{4}-/), caller: "user" },
+    expect(writer.current().invocations).toEqual({
+      [userInvocationKey("inv-explode")]: { outcome: "error", message: "The action could not complete." },
     })
+    const replayed = await rpc(socketPath, "actions.c.explode", { invocationId: "inv-explode" })
+    expect((await replayed.json()).error).toEqual({ message: "The action could not complete." })
+    expect(calls).toBe(2)
   })
 
   test("a refusal that spans lines or runs past the bound reaches the caller as one sentence within it (CS-11)", async () => {

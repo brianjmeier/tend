@@ -100,7 +100,9 @@ adapter can vary; they are not themselves a measure of depth.
   the file's `buildId` and dropped from the document. The 1 → 2 rung names
   the user as the hand of a failed launch written before the caller was
   stored (PR-03); the 2 → 3 rung drops the retired Inbox feed — the
-  document's `inbox` record and each context's `inboxItems`. A new
+  document's `inbox` record, each context's `inboxItems`, and the refused
+  actions' `failed` records it listed (a replayable answer keeps its outcome
+  and message; one kept under a minted key only for the feed goes whole). A new
   optional field needs no rung; a field the decoder must be
   able to require gets one, and the ladder is the only place a "written
   before X" rule may live. A file a newer build wrote — a `schemaVersion`

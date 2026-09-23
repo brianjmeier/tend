@@ -914,7 +914,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
       ],
       invocations: {
         ...document.invocations,
-        "inv-3": { outcome: "error", message: "git timed out", failed: { verb: "actions.workers.delegate", input: { goal: "x" }, at: "2026-09-03T10:06:00.000Z", caller: "agent" } },
+        "inv-3": { outcome: "error", message: "git timed out" },
         "inv-4": { outcome: "error", message: '"alpha" is loaded on dev-box. Unload it there (Settings › Machines › Release) before loading it here.', code: "station-held-elsewhere" },
       },
       composer: { recents: [{ provider: "litellm", modelId: "kimi" }] },
@@ -1082,18 +1082,21 @@ describe("a document written before attention was stored (CFG-04)", () => {
 
   test("the strict decoder refuses the unversioned file for the facts it lacks and the feed it still carries", async () => {
     const raw = (await legacy()) as { inbox: unknown; invocations: Record<string, unknown> }
-    /* The first fact the decoder meets: the retired Inbox record (rung
-       2 → 3); with that gone, the failed launch's hand (PR-03, rung 1 → 2). */
+    /* The first fact the decoder meets: the retired Inbox record; with that
+       gone, the refused action's record the feed listed (both rung 2 → 3). */
     expect(() => decodeStateDocument(raw)).toThrow(/carries an unknown key "inbox"/)
     const { inbox: _inbox, ...withoutFeed } = raw
-    expect(() => decodeStateDocument(withoutFeed)).toThrow(/invocations\["inv-git"\].failed is missing "caller"/)
+    expect(() => decodeStateDocument(withoutFeed)).toThrow(/invocations\["inv-git"\] carries an unknown key "failed"/)
   })
 
   test("through the ladder it restores whole, without the feed, and writes back as itself", async () => {
     const restored = restoreStateDocument(await legacy(), { now: Date.parse("2026-09-03T11:00:00.000Z"), buildId: "test" }).document
     expect(restored).not.toHaveProperty("inbox")
     for (const context of restored.contexts) expect(context).not.toHaveProperty("inboxItems")
-    expect(Object.keys(restored.invocations)).toEqual(["inv-git"])
+    /* Its one stored answer is a refused action's record under a key no
+       caller can replay (every replayable key is namespaced): it existed
+       only for the feed, and goes with it. */
+    expect(restored.invocations).toEqual({})
     expect(decodeStateDocument(JSON.parse(JSON.stringify(restored)))).toEqual(restored)
   })
 })
