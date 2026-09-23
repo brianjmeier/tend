@@ -31,8 +31,9 @@ pixels, with the verdict *inside the window* / *RUNS OFF the window*.
    Main has no OpenCode program, so the tour's sentence cannot be produced
    by the app on main. These frames are the kit's `Toast` under the app's
    own compiled sheet in Chromium, the verbatim sentence from the tour's
-   `capture-output.txt`, at 1440 and 390 — the same page the new test
-   `packages/kit/src/toast-wrap.test.tsx` measures. Geist is not served
+   `capture-output.txt`, at 1440 and 390 — the same page the new gate
+   `packages/kit/src/toast-wrap.gate.ts` (`bun run test:gate`; a real
+   Chromium is a real binary) measures. Geist is not served
    into that page, so the fallback sans draws the words.
    - Before: 1653px wide at both widths; −107px off the desktop's left edge,
      −632px off the phone's.
@@ -48,7 +49,9 @@ the same pill.
 
 `after-sheet-{light,dark}-05-toast-section.png`: the new section of
 `visual.html?state=kit` / `kit-dark` — a short toast, a warning toast, a
-long one at the sheet's width, and the long one in a 390px frame.
+long one at the sheet's width, and the long one in a 390px frame — a
+390px content box with the pill centred in it, so the pill is the phone's
+358×112 with 16px each side (`capture-output.txt`, the `sheet` lines).
 
 ## Files
 

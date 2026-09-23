@@ -10,10 +10,18 @@
  * tour's, verbatim (backlog/cli-first-citizen/evidence/2026-09-23-307-rulings).
  * Geist is not served into the page, so the fallback sans draws the words;
  * every rule here holds for any face, since the cap is the window's.
+ *
+ * A real Chromium is a real binary, so this is a gate file (`*.gate.ts`,
+ * tooling/test-shards.ts): `bun run test:gate` runs it, and plain `bun test`
+ * and the ui shard never see it, so a machine without a browser stays green
+ * on the everyday suite. The browser is `TEND_CHROMIUM`, else Playwright's
+ * own download, else the machine's Chrome; `launchChromium` names all three
+ * when none is there.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
+import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { chromium, type Browser } from "playwright"
 import { compile } from "tailwindcss"
@@ -58,12 +66,24 @@ const sheetFor = async (): Promise<string> => {
 
 /** The Chromium to run: `TEND_CHROMIUM` names the machine's own (the
  *  pixel check's `shot.mjs` reads the same), else Playwright's download,
- *  else the machine's Chrome. */
-const launchChromium = (): Promise<Browser> => {
+ *  else the machine's Chrome. With none of the three, the refusal names
+ *  all three instead of Playwright's own "chrome is not found". */
+const launchChromium = async (): Promise<Browser> => {
   const own = process.env.TEND_CHROMIUM
   if (own !== undefined && own !== "") return chromium.launch({ executablePath: own })
   if (existsSync(chromium.executablePath())) return chromium.launch()
-  return chromium.launch({ channel: "chrome" })
+  try {
+    return await chromium.launch({ channel: "chrome" })
+  } catch (cause) {
+    throw new Error(
+      "This gate needs a Chromium, and none is here. Supply one of: " +
+        "TEND_CHROMIUM=/path/to/chrome (the machine's own build, as tooling/visual/shot.mjs reads); " +
+        "`bunx playwright install chromium` (Playwright's own download, " +
+        `looked for at ${chromium.executablePath()}); ` +
+        "or Google Chrome installed where Playwright's `chrome` channel finds it.",
+      { cause },
+    )
+  }
 }
 
 type Box = { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number; readonly width: number; readonly height: number }
@@ -91,7 +111,7 @@ const measure = async (width: number, sentence: string, appearance: "light" | "d
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 })
   try {
     const phone = width < 600 ? " data-phone" : ""
-    const markup = renderToStaticMarkup(<Toast>{sentence}</Toast>)
+    const markup = renderToStaticMarkup(createElement(Toast, null, sentence))
     await page.setContent(
       `<!doctype html><html data-appearance="${appearance}"${phone}><head><meta name="viewport" content="width=device-width"><style>${sheet}</style></head><body>${markup}</body></html>`,
       { waitUntil: "load" },

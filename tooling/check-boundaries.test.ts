@@ -114,6 +114,20 @@ test("an agent program's word in the daemon's conversation code, the state docum
   ])
 })
 
+test("a gate file is a test, not shared source: a kit gate may reach a daemon module the way a kit test may", async () => {
+  const root = await tree({
+    "apps/daemon/src/runtime/owner.ts": daemonOwner,
+    "apps/daemon/src/contexts/styles.ts": `export const candidates = () => []\n`,
+    "packages/kit/src/token.ts": plainKit,
+    "packages/kit/src/token.gate.ts": `import { candidates } from "../../../apps/daemon/src/contexts/styles"\nexport const gate = candidates()\n`,
+    "packages/kit/src/token.test.ts": `import { candidates } from "../../../apps/daemon/src/contexts/styles"\nexport const suite = candidates()\n`,
+  })
+  const result = await check(root)
+  expect(result.exit).toBe(0)
+  expect(result.violations).toEqual([])
+  expect(result.stdout).toBe("Architecture boundaries checked across 3 source modules.")
+})
+
 test("the repository itself keeps effect inside apps/daemon/src", async () => {
   const result = await cli(repository)
   expect(result.violations).toEqual([])

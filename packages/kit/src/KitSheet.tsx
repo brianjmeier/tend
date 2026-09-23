@@ -525,7 +525,10 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
             kept for the next try.
           </Toast>
           <Line gap={24}>
-            <div className="w-[390px] rounded-card border border-line bg-paper p-4" data-phone-frame="">
+            {/* The phone's window to the pixel: a 390px content box (the
+                border sits outside it) with the pill centred in it, so the
+                cap leaves the 358px it leaves on the phone. */}
+            <div className="flex w-[390px] box-content justify-center rounded-card border border-line bg-paper px-0 py-4" data-phone-frame="">
               <Toast rest>
                 Pi is not installed: "pi" is not on the launch PATH — install a current pi (@earendil-works/pi-coding-agent) where your shell finds it; the conversation was not revived and its session
                 is kept for the next try.
