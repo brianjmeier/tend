@@ -58,4 +58,9 @@ export {
   type TerminalSessionId,
 } from "./machines"
 export * from "./context-config"
+export {
+  credentialDeclarationsOf,
+  type CredentialDeclaration,
+  type DeclaredCredential,
+} from "./credentials"
 export { setting, settingsOf, type SettingField, type SettingsOf, type SettingsSchema } from "./settings"

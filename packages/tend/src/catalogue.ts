@@ -26,7 +26,11 @@ type MethodName<Value, Prefix extends string = ""> = {
  *  call paths. */
 type TendNonToolKey = "manage" | "contexts"
 /** Handle-only powers: reachable by trusted context code, never a wire verb. */
-type TendHandleOnlyPath = "stations.host" | "stations.release"
+type TendHandleOnlyPath =
+  | "stations.host"
+  | "stations.release"
+  | "credentials.read"
+  | "credentials.write"
 
 /** Every catalogue entry's path — the verbs and the reads —
  *  derived from the whole interface rather than copied. */

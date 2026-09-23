@@ -15,6 +15,7 @@ import {
   wellFormedName,
 } from "./refusals"
 import { isSettingsSchema, type SettingsSchema } from "./settings"
+import { expectCredentialDeclarations, type CredentialDeclaration } from "./credentials"
 
 export type LoopSection<Region, Card> = {
   /** `"<n>s"` or `"<n>m"` — the cadence sits beside the code it schedules. */
@@ -132,6 +133,11 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   /** Where the configured settings put the station: called once after
    *  evaluation with the admitted values; its answer replaces `machine`. */
   machineOf?: (settings: Readonly<Record<string, unknown>>) => MachineDeclaration
+  /** The provider credentials this station reads from its host's store
+   *  through `tend.credentials` — a name, or `{ name, writable: true }` for
+   *  one it may write back. Each host holds its own; Settings › Credentials
+   *  lists one row per declared name. */
+  credentials?: readonly CredentialDeclaration[]
   loop?: LoopSection<Region, Card>
   actions?: Record<string, ActionSection<Region, Card>>
   arrival?: ArrivalSection<Region, Card>
@@ -164,6 +170,7 @@ const CONFIG_KEYS = [
   "machine",
   "settings",
   "machineOf",
+  "credentials",
   "loop",
   "actions",
   "arrival",
@@ -324,6 +331,7 @@ export const defineStation = <Region = unknown, Card = unknown>(
   if (config.machineOf !== undefined && config.settings === undefined) {
     speakably("machineOf needs settings to read; declare them or write machine alone.")
   }
+  if (config.credentials !== undefined) expectCredentialDeclarations(config.credentials)
   if (config.loop !== undefined) expectLoopSection(config.loop)
   if (config.actions !== undefined) expectActionsSection(config.actions)
   if (config.arrival !== undefined) expectArrivalSection(config.arrival)

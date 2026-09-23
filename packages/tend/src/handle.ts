@@ -342,6 +342,18 @@ export interface Tend<Region = unknown, Card = unknown> {
    *  undeclared station reads an empty record. */
   readonly settings: Readonly<Record<string, unknown>>
 
+  /** Trusted station code only — no wire verb, no agent tool. The provider
+   *  credentials this station declared, held by the daemon that hosts it:
+   *  each host keeps its own and none crosses the machine link. */
+  credentials: {
+    /** Read: the entered value of a credential this station declares. An
+     *  absent one refuses with where to enter it. */
+    read(name: string): Promise<string>
+    /** Verb: store a new value for a credential this station declares
+     *  `writable: true` — a rotated refresh token. Any other is refused. */
+    write(name: string, value: string): Promise<void>
+  }
+
   stations: {
     /** Verb: publish captured source and return its accepted activation. Local
      * creation is supported; replacement and remote loading currently refuse.
