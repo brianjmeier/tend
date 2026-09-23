@@ -364,6 +364,7 @@ function mountDesk({
   rememberDesk,
   boards,
   toolBody,
+  active,
   Conversation = FakeConversation,
 }: {
   readonly toolBody?: ComponentType<ConversationToolBodyProps>
@@ -383,6 +384,8 @@ function mountDesk({
   readonly rememberDesk?: (desk: string | null) => void
   /** `null` = the shell lent this desk no whiteboard (DK-02). */
   readonly boards?: null
+  /** Whether the shell has this desk's tab selected (DK-01's window ⌘J). */
+  readonly active?: boolean
 }) {
   /* The memory is a fact of the session, exactly as the shell hands it
      over: the desk reads what it left off the staged session (DK-08). The
@@ -410,6 +413,7 @@ function mountDesk({
     ...(arrangement === undefined ? {} : { arrangement }),
     ...(onArrangement === undefined ? {} : { onArrangement }),
     ...(rememberDesk === undefined ? {} : { rememberDesk }),
+    ...(active === undefined ? {} : { active }),
   }
   type Over = Partial<Mounted> & { readonly arrangement?: DeskArrangement }
   const mount = (over: Over) => {
@@ -420,7 +424,11 @@ function mountDesk({
         : { sessions: remembering(over.staged) }),
       ...over,
     }
-    const arranged = over.arrangement === undefined ? extra : { ...extra, arrangement: over.arrangement }
+    const arranged = {
+      ...extra,
+      ...(over.arrangement === undefined ? {} : { arrangement: over.arrangement }),
+      ...(over.active === undefined ? {} : { active: over.active }),
+    }
     return <WorkerDesk {...merged} {...deskFacts(merged.draw, merged.sessions)} {...arranged} />
   }
   const view = render(mount({}))
@@ -596,6 +604,43 @@ describe("the desk", () => {
     /* A press INSIDE a desk is that desk's own, whatever was in front. */
     fireEvent.keyDown(a.view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "j", metaKey: true })
     expect(settledA).toHaveLength(2)
+    expect(settledB).toHaveLength(1)
+  })
+
+  test("a desk behind another tab of its pane — mounted, hidden, and told so — never answers the window's ⌘J: the desk on screen does, whichever was mounted or worked in first", () => {
+    const daemon = fakeDaemon()
+    const even: DeskArrangement = {
+      opened: ["files", "board", "chat"],
+      layout: { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] },
+    }
+    const settledA: DeskArrangement[] = []
+    const settledB: DeskArrangement[] = []
+    /* Two Worker tabs in one pane: A was restored first and worked in, then
+       the person switched to B. The shell keeps A mounted and hidden. */
+    const a = mountDesk({ daemon, arrangement: tuckedIn(even, "chat"), onArrangement: (next) => settledA.push(next), active: true })
+    const b = mountDesk({ daemon, arrangement: tuckedIn(even, "chat"), onArrangement: (next) => settledB.push(next), active: false })
+    act(() => {
+      ;(a.view.container.querySelector("[data-worker-desk] button") as HTMLButtonElement).focus()
+      ;(document.activeElement as HTMLElement).blur()
+    })
+    a.rerender({ active: false, arrangement: tuckedIn(even, "chat") })
+    b.rerender({ active: true, arrangement: tuckedIn(even, "chat") })
+    /* ⌘J from the tab strip: B is the desk in front of the person. A's
+       conversation coming back — and being remembered as back — behind
+       the tab would be the desk moving where nobody looks. */
+    fireEvent.keyDown(document.body, { key: "j", metaKey: true })
+    expect(settledA).toHaveLength(0)
+    expect(settledB).toHaveLength(1)
+    /* Switched back: A is on screen again and answers. */
+    a.rerender({ active: true, arrangement: tuckedIn(even, "chat") })
+    b.rerender({ active: false, arrangement: tuckedIn(even, "chat") })
+    fireEvent.keyDown(document.body, { key: "j", metaKey: true })
+    expect(settledA).toHaveLength(1)
+    expect(settledB).toHaveLength(1)
+    /* With neither on screen, nobody answers rather than the wrong one. */
+    a.rerender({ active: false, arrangement: tuckedIn(even, "chat") })
+    fireEvent.keyDown(document.body, { key: "j", metaKey: true })
+    expect(settledA).toHaveLength(1)
     expect(settledB).toHaveLength(1)
   })
 
@@ -2400,7 +2445,9 @@ describe("a Worker nobody has opened anything in", () => {
     /* Still a conversation alone: the board is not opened for the agent. */
     expect(view.queryByRole("region", { name: "Board" })).toBeNull()
     expect(view.container.querySelector("[data-boards]")).toBeNull()
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    /* The mount's effects have run (`render` is wrapped in act): the desk
+       asked the daemon for nothing to find out about the drawing — the fact
+       arrived with the session. */
     expect(daemon.calls).toEqual([])
     /* But the door says so: a dot, and the label names the reason. */
     const door = view.container.querySelector("[data-desk-board-door]")!
@@ -2432,38 +2479,32 @@ describe("a Worker nobody has opened anything in", () => {
     expect(none.view.container.querySelector("[data-desk-board-waiting]")).toBeNull()
   })
 
-  test("the shell's `⋯ → Open board` lands here as a request: the board region opens — from closed or from the rail — once per request, and the request is consumed by its id (DK-09)", () => {
+  test("the shell's `⋯ → Open board` lands here as a request: the board region opens — from closed or from the rail — once per request, by its id (DK-09)", () => {
     const daemon = fakeDaemon()
-    const consumed: number[] = []
-    const consume = (id: number) => consumed.push(id)
     const { view, rerender } = mountDesk({ daemon, desk: null })
     expect(view.queryByRole("region", { name: "Board" })).toBeNull()
     /* A row's, a tab's or ⌘K's Open board: the shell asks, the desk answers
        with its own region — the sheet the verb used to toggle is not here. */
-    rerender({ boardRequest: { id: 1 }, consumeBoardRequest: consume })
+    rerender({ boardRequest: { id: 1 } })
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
-    expect(consumed).toEqual([1])
     /* The same request re-rendered is not a second press: the board tucked
        by hand stays on the rail. */
     fireEvent.click(view.getByRole("button", { name: "Tuck the board · B" }))
     expect(view.container.querySelector("[data-desk-board-tucked]")).not.toBeNull()
-    rerender({ boardRequest: { id: 1 }, consumeBoardRequest: consume })
+    rerender({ boardRequest: { id: 1 } })
     expect(view.container.querySelector("[data-desk-board-tucked]")).not.toBeNull()
-    expect(consumed).toEqual([1])
     /* A new request brings it back from the rail. */
-    rerender({ boardRequest: { id: 2 }, consumeBoardRequest: consume })
+    rerender({ boardRequest: { id: 2 } })
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(view.container.querySelector("[data-desk-board-tucked]")).toBeNull()
-    expect(consumed).toEqual([1, 2])
   })
 
-  test("a desk lent no whiteboard consumes the shell's Open board and opens nothing — the request does not stand forever (DK-09)", () => {
+  test("a desk lent no whiteboard opens nothing for the shell's Open board (DK-09)", () => {
     const daemon = fakeDaemon()
-    const consumed: number[] = []
     const { view, rerender } = mountDesk({ daemon, desk: null, boards: null })
-    rerender({ boardRequest: { id: 7 }, consumeBoardRequest: (id) => consumed.push(id) })
+    rerender({ boardRequest: { id: 7 } })
     expect(view.queryByRole("region", { name: "Board" })).toBeNull()
-    expect(consumed).toEqual([7])
+    expect(view.container.querySelector("[data-desk-board-door]")!.getAttribute("data-desk-board-door")).toBe("unavailable")
   })
 
   test("opening a region puts it on the desk and in what is remembered — one blob, holding both lists", async () => {

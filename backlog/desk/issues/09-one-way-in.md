@@ -155,13 +155,18 @@ draws it over a view's desk and never over the session.
   open a desk — and [DK-08](08-the-desk-remembers.md) owns where a desk's board region lives.
   *(Fixed 2026-09-23, on the closing proof's finding that neither ticket had taken it: the verb
   no longer toggles the pane's sheet; it opens the tab and leaves one standing request per session
-  (`Shell.tsx` `requestBoard`), which whichever surface draws that session's desk answers and
-  consumes by id — the session pane with its sheet (`SessionPane.tsx`), or a view's own desk with
-  its board region (`DeskProps.boardRequest` / `consumeBoardRequest`; `WorkerDesk` opens or
-  untucks its board). A request that lands before the desk mounts still opens it; a consumed one
-  is never repeated. Tests: `App.test.tsx` "⋯ → Open board on a row whose view draws its own desk
-  asks THAT desk for its board…" and "…whose view has no desk lands on the session surface…";
-  `worker-desk.test.tsx` "the shell's `⋯ → Open board` lands here as a request…".)*
+  (`Shell.tsx` `requestBoard`), which whichever surface draws that session's desk answers — the
+  session pane with its sheet (`SessionPane.tsx`), or a view's own desk with its board region
+  (`DeskProps.boardRequest`; `WorkerDesk` opens or untucks its board). The shell hands a request
+  over exactly once and counts it delivered when the desk has been drawn with it (`DeskStage.tsx`),
+  so a request that lands before the desk mounts still opens it, a delivered one is never repeated,
+  a desk that reads no request leaves none standing for the next surface that draws the session,
+  and a request for a session that leaves the board before any desk drew it goes with the session.
+  Tests: `App.test.tsx` "⋯ → Open board on a row whose view draws its own desk asks THAT desk for
+  its board…", "…whose view has no desk lands on the session surface…" and "a request for a
+  session that leaves the board before its desk is drawn goes with it…"; `DeskStage.test.tsx` "the
+  shell's Open board is handed to the desk once it is drawn…"; `worker-desk.test.tsx` "the shell's
+  `⋯ → Open board` lands here as a request…".)*
 - **`RegionView` refuses `stage.open` for a view with no `Desk`** (`RegionView.tsx:529`, a console
   warning). A view with no desk can therefore reach a session desk only through `openSession`, never
   through `open(sessionKey(id))`. Harmless today, because the shell always lends `openSession`, and

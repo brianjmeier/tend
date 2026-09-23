@@ -89,4 +89,36 @@ describe("the tucked conversation's activity dot", () => {
     desk.rerender({ revision: 11 })
     expect(desk.result.current.chatActivity).toBe(true)
   })
+
+  test("a lent arrangement that puts the conversation on the rail AFTER the desk opened counts from that moment — the rail is read off the desk as drawn, not off a tuck this desk made", () => {
+    const desk = renderHook(
+      (props: { readonly revision: number; readonly given: DeskArrangement }) =>
+        useDeskStanding({
+          remembered: undefined,
+          revision: props.revision,
+          capacity: whole,
+          openOn: undefined,
+          given: props.given,
+          onArrangement: undefined,
+          rememberDesk: undefined,
+          tablet: false,
+        }),
+      { initialProps: { revision: 10, given: even } },
+    )
+    expect(desk.result.current.standingOf("chat")).toBe("standing")
+    /* The owner changes the arrangement from outside: the conversation is
+       on the rail now, and nothing has happened since. */
+    desk.rerender({ revision: 10, given: chatOnTheRail })
+    expect(desk.result.current.standingOf("chat")).toBe("tucked")
+    expect(desk.result.current.chatActivity).toBe(false)
+    desk.rerender({ revision: 12, given: chatOnTheRail })
+    expect(desk.result.current.chatActivity).toBe(true)
+    /* Lent back to the row and to the rail again: the clock starts over. */
+    desk.rerender({ revision: 12, given: even })
+    expect(desk.result.current.chatActivity).toBe(false)
+    desk.rerender({ revision: 13, given: chatOnTheRail })
+    expect(desk.result.current.chatActivity).toBe(false)
+    desk.rerender({ revision: 14, given: chatOnTheRail })
+    expect(desk.result.current.chatActivity).toBe(true)
+  })
 })

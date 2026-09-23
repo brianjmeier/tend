@@ -263,8 +263,8 @@ function SessionDesk({
   arrangement: givenArrangement,
   onArrangement,
   rememberDesk,
+  active,
   boardRequest,
-  consumeBoardRequest,
   frame,
   dispatch,
   stage,
@@ -727,13 +727,17 @@ function SessionDesk({
     window.setTimeout(() => deskRef.current?.querySelector<HTMLTextAreaElement>("[data-desk-chat] textarea")?.focus(), 0)
   }, [standing.open])
   /* And from the rest of the window — the sidebar, a strip, no focus at
-     all — the same answer, by the desk that last held the focus. */
+     all — the same answer, by the desk that last held the focus among the
+     desks on screen: one behind another tab of its pane (`active` false)
+     is still mounted and still listening, and must not answer. */
   const composeRef = useRef(compose)
   composeRef.current = compose
+  const shownRef = useRef(active !== false)
+  shownRef.current = active !== false
   useEffect(() => {
     const desk = deskRef.current
     if (desk === null) return
-    return listenForCompose(desk, () => composeRef.current())
+    return listenForCompose(desk, () => composeRef.current(), () => shownRef.current)
   }, [])
 
   /* An agent's stroke does NOT press this door (DK-08). The desk has no
@@ -750,15 +754,13 @@ function SessionDesk({
   /* The shell's own `⋯ → Open board` — a row's, a tab's, ⌘K's — lands here
      (DK-09): this desk draws its board as a region the shell's sheet never
      reaches, so the shell asks and the desk answers with the region. Once
-     per request: consumed by id, so the next mount does not repeat it. */
+     per request, by its id: the shell hands each request over exactly
+     once, so a re-render with the same one is not a second press. */
   const boardRequestId = boardRequest?.id
-  const answerBoard = useRef({ open: () => {}, consume: consumeBoardRequest })
-  answerBoard.current = { open: () => { if (Boards !== undefined) standing.open("board") }, consume: consumeBoardRequest }
+  const answerBoard = useRef(() => {})
+  answerBoard.current = () => { if (Boards !== undefined) standing.open("board") }
   useEffect(() => {
-    if (boardRequestId === undefined) return
-    const { open, consume } = answerBoard.current
-    open()
-    consume?.(boardRequestId)
+    if (boardRequestId !== undefined) answerBoard.current()
   }, [boardRequestId])
 
   /* The doors, in one menu. Two of them are real; the other two name the

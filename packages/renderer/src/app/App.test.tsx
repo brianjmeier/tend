@@ -1145,18 +1145,26 @@ describe("a context's desk", () => {
 
   /* ————— DK-09: `⋯ → Open board` from outside the session's pane ————— */
 
-  /* A view whose desk draws its own board region. It prints the shell's
-     request as it stands and answers it on a press, so both halves — the
-     request landing, and its consumption by id — are visible. */
+  /* A view whose desk draws its own board region. It keeps every request
+     the shell ever handed it, by id, so both halves show: the request
+     landing once, and the shell handing it over only once — the desk's own
+     answer is its business (`worker-desk.test.tsx`). */
   const boardAskedSource = [
     `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
     `export default (props) => runtime.createElement("div", { "data-asked-view": "" })`,
-    `export const Desk = (props) => runtime.createElement("div",`,
-    `  { "data-asked-desk": props.staged, "data-board-request": props.boardRequest === undefined ? "none" : String(props.boardRequest.id) },`,
-    `  runtime.createElement("button", { type: "button", onClick: () => props.consumeBoardRequest(props.boardRequest.id) }, "Answer the board"))`,
+    `export const Desk = (props) => {`,
+    `  const [handed, setHanded] = runtime.useState([])`,
+    `  const id = props.boardRequest === undefined ? undefined : props.boardRequest.id`,
+    `  runtime.useEffect(() => { if (id !== undefined) setHanded((held) => [...held, id]) }, [id])`,
+    `  return runtime.createElement("div", { "data-asked-desk": props.staged, "data-board-requests": handed.join(",") })`,
+    `}`,
   ].join("\n")
   const sidebarRow = (view: RenderResult, name: RegExp) =>
     within(view.getByRole("complementary", { name: "Sidebar" })).getByRole("button", { name })
+  const openBoardFrom = (row: HTMLElement, view: RenderResult) => {
+    fireEvent.contextMenu(row)
+    fireEvent.click(view.getByRole("menuitem", { name: /^Open board/ }))
+  }
 
   test("⋯ → Open board on a row whose view draws its own desk asks THAT desk for its board, and never toggles the shell's sheet (DK-09)", async () => {
     const patches: unknown[] = []
@@ -1174,25 +1182,60 @@ describe("a context's desk", () => {
       ),
     )
     await waitFor(() => expect(sidebarRow(view, /^Fixing #7/)).toBeDefined())
-    fireEvent.contextMenu(sidebarRow(view, /^Fixing #7/))
-    fireEvent.click(view.getByRole("menuitem", { name: /^Open board/ }))
+    openBoardFrom(sidebarRow(view, /^Fixing #7/), view)
     /* The verb opened the session's desk — the view's own — and the request
-       stands on it, having arrived before the desk mounted. */
-    await waitFor(() => expect(view.container.querySelector("[data-asked-desk='session:sess-c1']")).not.toBeNull())
-    const desk = () => view.container.querySelector("[data-asked-desk]")!
-    expect(desk().getAttribute("data-board-request")).toBe("1")
+       landed on it, having arrived before the desk mounted. */
+    const desk = await waitFor(() => {
+      const drawn = view.container.querySelector("[data-asked-desk='session:sess-c1']")
+      expect(drawn).not.toBeNull()
+      return drawn as HTMLElement
+    })
+    await waitFor(() => expect(desk.getAttribute("data-board-requests")).toBe("1"))
     /* The shell started no sheet board of its own: the desk answers, not
        the pane's sheet, which this desk never reads. */
     expect(patches).toEqual([])
     expect(view.queryByRole("region", { name: "Board" })).toBeNull()
-    /* Answered: consumed by id, and gone. */
-    fireEvent.click(view.getByRole("button", { name: "Answer the board" }))
-    await waitFor(() => expect(desk().getAttribute("data-board-request")).toBe("none"))
+    /* Handed over once: the shell has let go of it, so the desk's later
+       renders — a snapshot arriving — bring no second copy. */
+    expect(desk.getAttribute("data-board-requests")).toBe("1")
     /* Asked again, from the tab's own ⋯ this time: a new request, never the
        old one repeated. */
-    fireEvent.contextMenu(view.getByRole("tab", { name: /Fixing #7/ }))
-    fireEvent.click(view.getByRole("menuitem", { name: /^Open board/ }))
-    await waitFor(() => expect(desk().getAttribute("data-board-request")).toBe("2"))
+    openBoardFrom(view.getByRole("tab", { name: /Fixing #7/ }), view)
+    await waitFor(() => expect(desk.getAttribute("data-board-requests")).toBe("1,2"))
+  })
+
+  test("a request for a session that leaves the board before its desk is drawn goes with it — the session restored later is not handed a press made for a desk that is gone (DK-09)", async () => {
+    const pending = new Map<string, (source: string) => void>()
+    const reviews = { ...aContext("reviews", "Reviews", [conversation]), view: { href: "/v1/views/reviews/deskgone", fingerprint: "deskgone" } }
+    const client = createFakeTendClient(ready([reviews]), {
+      chat,
+      fetchViewBundle: (href) => new Promise<string>((resolve) => pending.set(href, resolve)),
+    })
+    gatheredTreeLeftAs(["reviews"])
+    const view = renderBoard(client)
+    await waitFor(() => expect(sidebarRow(view, /^Fixing #7/)).toBeDefined())
+    /* Open board while the view is still loading: the desk is not drawn,
+       so the request stands. */
+    openBoardFrom(sidebarRow(view, /^Fixing #7/), view)
+    await waitFor(() => expect(pending.has("/v1/views/reviews/deskgone")).toBe(true))
+    expect(view.container.querySelector("[data-asked-desk]")).toBeNull()
+    /* The session is archived — it leaves the board — and comes back. */
+    client.publish(ready([{ ...reviews, sessions: [] }]))
+    await waitFor(() => expect(within(view.getByRole("complementary", { name: "Sidebar" })).queryByRole("button", { name: /^Fixing #7/ })).toBeNull())
+    client.publish(ready([reviews]))
+    await waitFor(() => expect(sidebarRow(view, /^Fixing #7/)).toBeDefined())
+    /* Opened again, plainly, once the view is here: the desk is handed no
+       request — the press was for a desk that left with the session. */
+    pending.get("/v1/views/reviews/deskgone")!(boardAskedSource)
+    fireEvent.click(sidebarRow(view, /^Fixing #7/))
+    const desk = await waitFor(() => {
+      const drawn = view.container.querySelector("[data-asked-desk='session:sess-c1']")
+      expect(drawn).not.toBeNull()
+      return drawn as HTMLElement
+    })
+    /* And a fresh press reaches it, so the desk is not merely deaf. */
+    openBoardFrom(view.getByRole("tab", { name: /Fixing #7/ }), view)
+    await waitFor(() => expect(desk.getAttribute("data-board-requests")).toBe("2"))
   })
 
   test("⋯ → Open board on a row whose view has no desk lands on the session surface, which opens its sheet — and leaves one already open alone (DK-09)", async () => {
@@ -1216,18 +1259,23 @@ describe("a context's desk", () => {
       ),
     )
     await waitFor(() => expect(sidebarRow(view, /^Q3 roadmap/)).toBeDefined())
-    fireEvent.contextMenu(sidebarRow(view, /^Q3 roadmap/))
-    fireEvent.click(view.getByRole("menuitem", { name: /^Open board/ }))
+    openBoardFrom(sidebarRow(view, /^Q3 roadmap/), view)
     /* The session's desk is the shell's session surface here, and its sheet
        is the board the verb names. */
     expect(await view.findByRole("region", { name: "Board" })).toBeDefined()
     expect(readBoardPreferences().closedBoardSessionIds.size).toBe(0)
-    /* Open board is not a toggle: asked again, the sheet stays. */
-    fireEvent.contextMenu(sidebarRow(view, /^Q3 roadmap/))
-    fireEvent.click(view.getByRole("menuitem", { name: /^Open board/ }))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    /* Open board is not a toggle: asked again, the sheet stays. The press
+       is answered in the pane's effect, which the click's `act` has
+       flushed by the time it returns — a toggle would already have closed
+       the sheet and written the session into the closed set. */
+    openBoardFrom(sidebarRow(view, /^Q3 roadmap/), view)
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(readBoardPreferences().closedBoardSessionIds.size).toBe(0)
+    /* And the pane's own toggle still closes it — the verb above is not a
+       toggle because it asks, not because the sheet cannot close. */
+    fireEvent.click(view.getByRole("button", { name: "Board · B" }))
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    expect([...readBoardPreferences().closedBoardSessionIds]).toEqual(["sess-p1"])
   })
 })
 

@@ -117,28 +117,24 @@ export function useDeskStanding({
   )
   /* A tucked conversation that has moved since it was tucked. The wire has
      no per-conversation unread count, so the desk derives one: the revision
-     the conversation stood at when it went to the rail, stamped in the same
-     transition that tucks it rather than watched by an effect afterwards.
+     the conversation stood at when it went to the rail, stamped at the
+     moment the desk first draws it there.
 
-     A conversation that is ALREADY on the rail when the desk opens — a
-     remembered desk (DK-08), or an arrangement lent from outside — went
-     there at no transition this desk saw, so its moment is the open
-     itself: what the person has not seen is whatever comes after it. */
-  const [tuckedAt, setTuckedAt] = useState<number | null>(() => (regions.tucked.includes("chat") ? revision : null))
-  /** The revision the conversation went to the rail at: none while it
-   *  stands, the one it already had while it stays there, this one when it
-   *  goes now. */
-  const chatTuckedAt = (base: DeskArrangement, next: RegionLayout): number | null => {
-    if (!next.tucked.includes("chat")) return null
-    return base.layout.tucked.includes("chat") ? tuckedAt : revision
-  }
-  const arrangeOn = (base: DeskArrangement, given: RegionLayout) => {
-    const next = capped(regions, given, base.opened)
-    setTuckedAt(chatTuckedAt(base, next))
-    settle(settleLayout(base, next))
-  }
+     That moment is read off the regions as drawn, not off the gesture:
+     the conversation reaches the rail by a tuck this desk makes, by an
+     arrangement lent from outside (`given`) that changes under it, by the
+     iPad's own reading of a layout — and, for one ALREADY on the rail when
+     the desk opens (a remembered desk, DK-08), by the open itself. Whichever
+     way, what the person has not seen is whatever comes after that draw,
+     and a way onto the rail that stamped nothing would wear no dot however
+     much followed. */
+  const chatOnRail = regions.tucked.includes("chat")
+  const [rail, setRail] = useState<{ readonly tucked: boolean; readonly at: number | null }>(() => ({ tucked: chatOnRail, at: chatOnRail ? revision : null }))
+  if (rail.tucked !== chatOnRail) setRail({ tucked: chatOnRail, at: chatOnRail ? revision : null })
+  const tuckedAt = rail.tucked === chatOnRail ? rail.at : chatOnRail ? revision : null
+  const arrangeOn = (base: DeskArrangement, given: RegionLayout) => settle(settleLayout(base, capped(regions, given, base.opened)))
   const arrange = (next: RegionLayout) => arrangeOn(desk, next)
-  const chatActivity = regions.tucked.includes("chat") && tuckedAt !== null && revision > tuckedAt
+  const chatActivity = chatOnRail && tuckedAt !== null && revision > tuckedAt
 
   const standingOf = (key: string): Standing => {
     if (!opened.includes(key)) return "closed"

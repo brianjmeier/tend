@@ -602,9 +602,12 @@ export function Shell({
      (DK-09): one standing request per session, answered by whichever
      surface draws that session's desk — the session pane with its sheet,
      or a view's own desk with its board region — and consumed by id once
-     it has, so a request that lands before the desk mounts still opens it
-     and a consumed one is never repeated on the next mount. The ids only
-     ever climb, so a consumption can never take a newer request with it. */
+     it has been handed over, so a request that lands before the desk mounts
+     still opens it and a delivered one is never repeated on the next mount.
+     The ids only ever climb, so a consumption can never take a newer
+     request with it. A request for a session that leaves the board before
+     any surface drew it goes with the session: the press was for a desk
+     that is gone, not for whatever draws the session after a restore. */
   const [boardRequests, setBoardRequests] = useState<Readonly<Record<string, { readonly id: number }>>>({})
   const boardRequestSerial = useRef(0)
   const requestBoard = useCallback((sessionId: string) => {
@@ -618,6 +621,13 @@ export function Shell({
       return rest
     })
   }, [])
+  useEffect(() => {
+    setBoardRequests((current) => {
+      const standing = Object.keys(current).filter((sessionId) => sessionsById.has(sessionId))
+      if (standing.length === Object.keys(current).length) return current
+      return Object.fromEntries(standing.map((sessionId) => [sessionId, current[sessionId]!]))
+    })
+  }, [sessionsById])
   /* ⌘K 'New worker…' and Delegate… from a shape open the page's intake
      (ledger 33, h4): one standing request per context, which the view's
      RegionIntake consumes once it has opened (ledger 142). */

@@ -285,3 +285,82 @@ describe("the desk's conversation surface", () => {
     expect(bare.container.querySelector("[data-composer-lead]")).toBeNull()
   })
 })
+
+/* What the shell tells a view's desk about itself, and what it hands it
+   once. The desk here prints what it is given and answers nothing, so the
+   stage's own doing is what shows. */
+describe("the shell's word to a view's desk", () => {
+  const printingDesk = `
+    const React = globalThis[Symbol.for("tend.view.react")];
+    export default () => null;
+    export const Desk = (props) => React.createElement("div", {
+      "data-printed-desk": "",
+      "data-active": String(props.active),
+      "data-board-request": props.boardRequest === undefined ? "none" : String(props.boardRequest.id),
+    });
+  `
+  const printed = { ...prs, view: { href: "/v1/views/prs/printing-desk", fingerprint: "printing-desk" } }
+
+  test("whether its tab is the selected one reaches the desk as `active`, and follows the tab (DK-01)", async () => {
+    const client = createFakeTendClient({ status: "ready" } as never, { fetchViewBundle: async () => printingDesk })
+    const tree = (active: boolean) => <DeskStage client={client} context={printed} contexts={[printed]} staged="session:sess-hand" stage={noStage} active={active} />
+    const view = render(tree(true))
+    const desk = await waitFor(() => {
+      const drawn = view.container.querySelector("[data-printed-desk]")
+      expect(drawn).not.toBeNull()
+      return drawn as HTMLElement
+    })
+    expect(desk.getAttribute("data-active")).toBe("true")
+    /* The person switched tabs: the desk stays mounted, hidden, and is told. */
+    view.rerender(tree(false))
+    expect(desk.getAttribute("data-active")).toBe("false")
+  })
+
+  test("the shell's Open board is handed to the desk once it is drawn — and counted delivered then, whether or not the desk reads it (DK-09)", async () => {
+    const pending = new Map<string, (source: string) => void>()
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      fetchViewBundle: (href) => new Promise<string>((resolve) => pending.set(href, resolve)),
+    })
+    const consumed: number[] = []
+    /* Its own href: a loaded view is cached by it, and this one must load. */
+    const held = { ...prs, view: { href: "/v1/views/prs/printing-desk-held", fingerprint: "printing-desk-held" } }
+    const tree = (request: { readonly id: number } | undefined) => (
+      <DeskStage
+        client={client}
+        context={held}
+        contexts={[held]}
+        staged="session:sess-hand"
+        stage={noStage}
+        active
+        {...(request === undefined ? {} : { boardRequest: request })}
+        consumeBoardRequest={(id) => consumed.push(id)}
+      />
+    )
+    /* The request lands before the view has loaded: nobody has been shown
+       it, so it stands. */
+    const view = render(tree({ id: 1 }))
+    await waitFor(() => expect(pending.has("/v1/views/prs/printing-desk-held")).toBe(true))
+    expect(view.getByRole("status")).toBeDefined()
+    expect(consumed).toEqual([])
+    /* The desk is drawn with it — its chance to answer — and the shell is
+       told it was delivered, so a desk that reads no request (this one)
+       leaves none standing for the next surface that draws the session. */
+    pending.get("/v1/views/prs/printing-desk-held")!(printingDesk)
+    const desk = await waitFor(() => {
+      const drawn = view.container.querySelector("[data-printed-desk]")
+      expect(drawn).not.toBeNull()
+      return drawn as HTMLElement
+    })
+    expect(desk.getAttribute("data-board-request")).toBe("1")
+    expect(consumed).toEqual([1])
+    /* The shell drops it; a re-render is not a second delivery. */
+    view.rerender(tree(undefined))
+    expect(desk.getAttribute("data-board-request")).toBe("none")
+    view.rerender(tree(undefined))
+    expect(consumed).toEqual([1])
+    /* A new press is a new id, delivered the same way. */
+    view.rerender(tree({ id: 2 }))
+    expect(desk.getAttribute("data-board-request")).toBe("2")
+    expect(consumed).toEqual([1, 2])
+  })
+})

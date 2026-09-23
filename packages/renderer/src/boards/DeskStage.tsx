@@ -252,7 +252,8 @@ export function DeskStage({
    *  its own, so it never stands over that one. */
   readonly header?: ReactNode
   /** The shell's `⋯ → Open board` for the staged session (DK-09), handed
-   *  to the view's own desk; the session surface above answers it itself. */
+   *  to the view's own desk once and consumed on delivery; the session
+   *  surface above answers and consumes it itself. */
   readonly boardRequest?: { readonly id: number }
   readonly consumeBoardRequest?: (id: number) => void
 }) {
@@ -329,6 +330,23 @@ export function DeskStage({
   )
 
   const label = `${context.title} · ${staged} on stage`
+  /* The view's own desk, once its module is here; null while it loads or
+     failed, and where the view exports none. */
+  const Desk = href !== null && failure === null && module !== null && module.href === href ? module.module.Desk : null
+  /* The shell's `⋯ → Open board` (DK-09) is delivered to a view's desk
+     exactly once: once the desk has been drawn with it, it has had its
+     chance to answer, and the shell counts it consumed. A desk that reads
+     no `boardRequest` must not leave the request standing to be answered
+     by the next surface that draws this session — a session pane opening
+     its sheet on a press made minutes ago. The desk's own answer comes in
+     its own effect, which runs before this one (children first). */
+  const boardRequestId = boardRequest?.id
+  const consumeRef = useRef(consumeBoardRequest)
+  consumeRef.current = consumeBoardRequest
+  const deskDrawn = Desk !== null
+  useEffect(() => {
+    if (deskDrawn && boardRequestId !== undefined) consumeRef.current?.(boardRequestId)
+  }, [deskDrawn, boardRequestId])
   const body = (() => {
     if (href === null) {
       /* A context with no view still holds workers, and a worker still has
@@ -359,7 +377,6 @@ export function DeskStage({
         </DeskNote>
       )
     }
-    const Desk = module.module.Desk
     if (Desk === null) {
       /* No desk of the view's own is not a refusal: a worker's desk is
          Tend's to draw (DK-09). The note survives for a key that names
@@ -380,15 +397,15 @@ export function DeskStage({
           Conversation={Conversation}
           Boards={Boards}
           rememberDesk={rememberDesk}
+          active={active}
           {...(boardRequest === undefined ? {} : { boardRequest })}
-          {...(consumeBoardRequest === undefined ? {} : { consumeBoardRequest })}
         />
       </DeskErrorBoundary>
     )
   })()
   /* The session surface is a pane of its own, header and all; everything
      else the desk draws stands under the phone's bar. */
-  const own = staffed !== null && (href === null || (module !== null && module.href === href && module.module.Desk === null))
+  const own = staffed !== null && (href === null || (failure === null && module !== null && module.href === href && Desk === null))
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-auto flex-col overflow-hidden" aria-label={label} data-desk="">
       {own ? null : header}

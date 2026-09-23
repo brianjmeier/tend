@@ -321,16 +321,24 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
    *  it — a harness, a board with no daemon — and then a desk simply opens
    *  on its default each time. */
   rememberDesk?: (desk: string | null) => void
+  /** Whether the desk is on screen: its tab is the one selected in its
+   *  pane. The shell keeps every tab of a pane mounted and hides the
+   *  others, so a desk is told rather than left to guess — a window-wide
+   *  key (DK-01's ⌘J) must be answered by a desk the person can see, never
+   *  by one standing behind another tab. Absent = on screen (a harness). */
+  active?: boolean
   /** The shell asking this desk to show its board (DK-09): a session's
    *  `⋯ → Open board` from a row, a tab or ⌘K lands on the session's desk,
    *  and where the view draws that desk the board is a region of the
    *  view's — the shell's own sheet never reaches it, so the shell asks.
-   *  The request stands until the desk consumes it by id, so one that
-   *  arrived before the desk mounted still lands, and one consumed is never
-   *  repeated when the desk is next mounted. A desk lent no `Boards`
-   *  consumes it and opens nothing. Absent in a harness. */
+   *  It is handed over exactly once: a request that arrived before the
+   *  desk mounted is handed on the mount, and once a desk has been drawn
+   *  with it the shell counts it delivered — so a desk answers a request by
+   *  its `id` and never sees the same one on a later mount, and a desk that
+   *  reads no request leaves none standing for the next surface that draws
+   *  this session. A desk lent no `Boards` opens nothing. Absent in a
+   *  harness. */
   boardRequest?: { readonly id: number }
-  consumeBoardRequest?: (id: number) => void
 }
 
 /* ————— the selection ————— */
