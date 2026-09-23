@@ -25,6 +25,18 @@ const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.pus
 const subtle = crypto.subtle
 const text = (value: string) => new TextEncoder().encode(value)
 
+/** A phone's pipe through the relay, handed to the line the instant it
+ *  exists — as a phone does — so nothing the relay says on it (a door's
+ *  refusal the moment the pipe opens) can land before the line listens.
+ *  Anything the line needs is settled before the socket is made. */
+const phonePipe = (port: number, home: string, fingerprint: string) =>
+  openSealedLine({ socket: new WebSocket(`ws://127.0.0.1:${port}/h/${home}/pipe`) as unknown as SealSocket, fingerprint })
+
+/** The link has said hello to the relay; a loaded machine may take its time. */
+const connected = async (link: HomeLink) => {
+  while (link.status().state !== "connected") await Bun.sleep(10)
+}
+
 /** Two sockets wired to each other in process, delivering in order. */
 const socketPair = () => {
   type Side = {
@@ -170,8 +182,7 @@ describe("a sealed line over a pair of sockets", () => {
     const reader = forever.body!.getReader()
     expect(new TextDecoder().decode((await reader.read()).value)).toBe("first\n")
     await reader.cancel()
-    const deadline = Date.now() + 2_000
-    while (cancelled === before && Date.now() < deadline) await Bun.sleep(10)
+    while (cancelled === before) await Bun.sleep(10)
     expect(cancelled).toBe(before + 1)
     expect((await line.fetch("/v1/health")).status).toBe(200)
   })
@@ -368,12 +379,9 @@ describe("a sealed line through the relay", () => {
     })
     running.push(link)
     link.connect()
-    const deadline = Date.now() + 3_000
-    while (link.status().state !== "connected" && Date.now() < deadline) await Bun.sleep(10)
-    expect(link.status().state).toBe("connected")
+    await connected(link)
 
-    const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME}/pipe`) as unknown as SealSocket
-    const line = await openSealedLine({ socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
+    const line = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, key.publicJwk))
     expect(link.pipes).toBe(1)
     const health = await line.fetch("/v1/health", { headers: { cookie: "tend_session=deadbeef" } })
     expect(health.status).toBe(200)
@@ -399,8 +407,7 @@ describe("a sealed line through the relay", () => {
     expect(everything).not.toContain("/v1/health")
 
     line.close()
-    const gone = Date.now() + 2_000
-    while (link.pipes !== 0 && Date.now() < gone) await Bun.sleep(10)
+    while (link.pipes !== 0) await Bun.sleep(10)
     expect(link.pipes).toBe(0)
   })
 
@@ -414,14 +421,10 @@ describe("a sealed line through the relay", () => {
     })
     running.push(link)
     link.connect()
-    const deadline = Date.now() + 3_000
-    while (link.status().state !== "connected" && Date.now() < deadline) await Bun.sleep(10)
-    const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME}/pipe`) as unknown as SealSocket
+    await connected(link)
     const key = await mintSealKey(subtle)
-    const refused = await openSealedLine({
-      socket,
-      fingerprint: await sealFingerprint(subtle, key.publicJwk),
-    }).catch((error: unknown) => error)
+    const refused = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, key.publicJwk))
+      .catch((error: unknown) => error)
     expect(refused).toBeInstanceOf(LineClosed)
     /* The phone hears the refusal itself, not a plain close: this door has
        no key, so the pipe never opens. */
@@ -441,19 +444,16 @@ describe("a sealed line through the relay", () => {
     })
     running.push(link)
     link.connect()
-    const deadline = Date.now() + 3_000
-    while (link.status().state !== "connected" && Date.now() < deadline) await Bun.sleep(10)
+    await connected(link)
 
     const other = await mintSealKey(subtle)
-    const wrong = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME}/pipe`) as unknown as SealSocket
-    const refused = await openSealedLine({ socket: wrong, fingerprint: await sealFingerprint(subtle, other.publicJwk) }).catch(
+    const refused = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, other.publicJwk)).catch(
       (error: unknown) => error,
     )
     expect(refused).toBeInstanceOf(LineClosed)
     expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
 
-    const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME}/pipe`) as unknown as SealSocket
-    const line = await openSealedLine({ socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
+    const line = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, key.publicJwk))
     const forever = await line.fetch("/v1/forever")
     const reader = forever.body!.getReader()
     await reader.read()
@@ -533,11 +533,8 @@ test("a maximum attachment crosses a real relay's sealed WebSocket", async () =>
   })
   running.push(link)
   link.connect()
-  const deadline = Date.now() + 3000
-  while (link.status().state !== "connected" && Date.now() < deadline) await Bun.sleep(10)
-  expect(link.status().state).toBe("connected")
-  const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME}/pipe`) as unknown as SealSocket
-  const line = await openSealedLine({ socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
+  await connected(link)
+  const line = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, key.publicJwk))
   try {
     const body = JSON.stringify({ machine: "local", name: "sample.pdf", base64: Buffer.alloc(10 * 1024 * 1024).toString("base64") })
     const response = await line.fetch("/v1/rpc/machines.upload", { method: "POST", body })
