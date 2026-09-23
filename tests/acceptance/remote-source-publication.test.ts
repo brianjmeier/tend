@@ -27,7 +27,7 @@ if(input.write){await mkdir(directory,{recursive:true});await writeFile(join(dir
 return tend.stations.load({requestId:input.requestId,source:{machine:${JSON.stringify(peer)},directory,expectedManifest},destinationName:input.destinationName,operation:input.replacement?{kind:"replace",...input.replacement}:{kind:"create"},...(input.replacement?{change:{subject:"Replace the published child in place",body:"Acceptance: the authored replacement carries its change message."}}:{})})
 }}}})`
 
-const configurationDaemonSource = (paths: { state: string; contexts: string; socket: string; remoteSocket: string; loseAck: string; lostAck: string; interruptRetirement: string; retired: string }) => {
+const configurationDaemonSource = (paths: { state: string; contexts: string; socket: string; remoteSocket: string; loseAck: string; lostAck: string; interruptRetirement: string; retired: string; holdRelay: string; relayHeld: string }) => {
   const module = (path: string) => JSON.stringify(join(daemonSource, path))
   return `import {existsSync} from "node:fs"; import {mkdir,writeFile,unlink} from "node:fs/promises"; import {join} from "node:path";
 import {createDaemonRuntime} from ${module("runtime/daemon-runtime.ts")};
@@ -61,7 +61,9 @@ const hosting=startContextHosting({runtime,writer,stateDirectory:paths.state,con
 loadContext:(contextId,input,lease)=>loads.load({kind:"context",contextId},input,lease)});
 runtime.own(()=>hosting.stop());sessions.wireHosting(hosting);
 loads=createContextLoadService({runtime,stateDirectory:paths.state,contextsRoot:paths.contexts,hosting,remoteExecution:true,verifyPublication:authority.verify});
-const relay=createSourcePublicationRelay({runtime,authority,machines:remote,loads,pollIntervalMs:50});
+const pauseFor=(ms,signal)=>new Promise((resolve,reject)=>{if(signal.aborted)return reject(signal.reason);const abort=()=>{clearTimeout(timer);reject(signal.reason)},timer=setTimeout(()=>{signal.removeEventListener("abort",abort);resolve()},ms);signal.addEventListener("abort",abort,{once:true})});
+const relayWait=async(ms,signal)=>{await pauseFor(ms,signal);if(!existsSync(paths.holdRelay))return;await writeFile(paths.relayHeld,"between-passes");try{while(existsSync(paths.holdRelay))await pauseFor(5,signal)}finally{await unlink(paths.relayHeld).catch(()=>{})}};
+const relay=createSourcePublicationRelay({runtime,authority,machines:remote,loads,pollIntervalMs:50,wait:relayWait});
 await reconcileDaemonBeforeServing({sourcePublications:loads,hosting,remoteHosting:undefined,sessions});await hosting.tick();
 const procedures={...buildProcedures({sessions,loadContext:input=>loads.load({kind:"user"},input),drawContext:hosting.drawContext,actionTools:hosting.actionTools,reloadContext:hosting.reload,releaseMachinePin:hosting.releaseMachinePin}),
 "test.publication-generations":async input=>{const count=input.count,startOrdinal=input.startOrdinal,directory=join(paths.state,"generation-source"),started=Date.now();await mkdir(directory,{recursive:true});
@@ -82,10 +84,11 @@ test("offline authored publication survives two daemon restarts and a lost ackno
   const macSocket = join(root, "mac.sock"), remoteSocket = join(root, "dev.sock"), authoring = join(root, "dev-authoring")
   const loseAck = join(root, "lose-ack"), lostAck = join(root, "lost-ack"), worker = join(root, "configuration-daemon.ts")
   const interruptRetirement = join(root, "interrupt-retirement"), retired = join(root, "retired")
+  const holdRelay = join(root, "hold-relay"), relayHeld = join(root, "relay-held")
   for (const path of [macState, macContexts, remoteState, remoteContexts, join(macContexts, "author"), join(macContexts, "session-holder")]) await mkdir(path, { mode: 0o700 })
   await writeFile(join(macContexts, "author", "tend.context.ts"), authorSource(authoring))
   await writeFile(join(macContexts, "session-holder", "tend.context.ts"), `import {defineContext,local} from "tend"; ${terminal} export default defineContext({id:"session-holder",title:"Session Holder",machine:local({terminal})})`)
-  await writeFile(worker, configurationDaemonSource({ state: macState, contexts: macContexts, socket: macSocket, remoteSocket, loseAck, lostAck, interruptRetirement, retired }))
+  await writeFile(worker, configurationDaemonSource({ state: macState, contexts: macContexts, socket: macSocket, remoteSocket, loseAck, lostAck, interruptRetirement, retired, holdRelay, relayHeld }))
   const manifest = join(root, "artifact-manifest"); await writeFile(manifest, `runtime ${"a".repeat(64)}\ndaemon ${"b".repeat(64)}\n`, { mode: 0o600 })
   type Owned = { child: ReturnType<typeof Bun.spawn>; output: Promise<string>; errors: Promise<string>; stop(): Promise<void> }
   const owned = new Set<Owned>()
@@ -131,20 +134,31 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     return { status: response.status, text, value: text ? JSON.parse(text) : undefined }
   }
   const publication = { requestId: "offline-request", write: true, destinationName: "not-known-at-deployment" }
-  /* The relay polls the devbox's custody every 50 ms. A publish that lands
-     while custody is held is told "Publication custody is busy; retry the
-     same request." (500) — the product's transient answer — and retries it,
-     as the loops below do for every 500; any other answer is the finding. */
-  const answered = async (input: Record<string, unknown>, invocationId: string) => {
-    let answer = await rpc("actions.author.publish", { ...input, invocationId })
-    for (let attempt = 0; answer.status === 500 && answer.text.includes("Publication custody is busy") && attempt < 200; attempt++) {
-      await Bun.sleep(25)
-      answer = await rpc("actions.author.publish", { ...input, invocationId: `${invocationId}-${attempt}` })
-    }
-    return answer
-  }
   try {
     let devbox = await startRemote(), mac = await startMac()
+    /* The mac's relay polls the devbox's custody every 50 ms, and a publish
+       that lands inside a pass is told "Publication custody is busy" (500).
+       A lone publish whose answer is the finding is made between passes:
+       the relay is held in its pause (the fixture writes `relayHeld` once
+       its pass has ended), the one call is made with its own invocation
+       id, and the relay is released. Nothing here is a window or a retry;
+       the test's own timeout is the hang bound. */
+    const answered = async (input: Record<string, unknown>, invocationId: string) => {
+      const untilMarker = async (present: boolean) => {
+        while ((await Bun.file(relayHeld).exists()) !== present) {
+          if (mac.child.exitCode !== null) throw new Error(`the mac daemon exited ${mac.child.exitCode} while its relay was held:\n${(await mac.errors).slice(-2000)}`)
+          await Bun.sleep(5)
+        }
+      }
+      await writeFile(holdRelay, "held")
+      try {
+        await untilMarker(true)
+        return await rpc("actions.author.publish", { ...input, invocationId })
+      } finally {
+        await rm(holdRelay, { force: true })
+        await untilMarker(false)
+      }
+    }
     await mac.stop()
     const pending = await rpc("actions.author.publish", { ...publication, invocationId: "first-attempt" })
     expect(pending.status, pending.text).toBe(500)
