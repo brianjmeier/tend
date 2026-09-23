@@ -213,6 +213,17 @@ const run = (
 ): ReturnType<typeof Bun.spawnSync> =>
   Bun.spawnSync(["/bin/sh", "-c", script, label, ...argv])
 
+/** The same script run without holding the event loop: its exit and output. */
+const runAsync = async (
+  script: string,
+  label: string,
+  argv: readonly string[],
+): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
+  const child = Bun.spawn(["/bin/sh", "-c", script, label, ...argv], { stdout: "pipe", stderr: "pipe" })
+  const [exitCode, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+  return { exitCode, stdout, stderr }
+}
+
 const missing = (path: string): Promise<boolean> =>
   lstat(path).then(
     () => false,
@@ -346,7 +357,10 @@ test.skipIf(process.platform !== "linux")(
 test.skipIf(process.platform !== "linux")(
   "every exact rollback crash prefix converges to one clean predecessor",
   async () => {
-    for (const state of [
+    /* Each crash prefix is its own root and its own script run; they run
+       side by side, so the file-system syncs the script makes overlap
+       instead of queueing one prefix behind the next. */
+    await Promise.all(([
       "fresh",
       "parked",
       "restored",
@@ -354,7 +368,7 @@ test.skipIf(process.platform !== "linux")(
       "cleanup-manifest",
       "cleanup-empty",
       "clean",
-    ] as const) {
+    ] as const).map(async (state) => {
       const root = await mkdtemp(join(tmpdir(), `tend-active-${state}-`))
       const uid = String(process.getuid?.() ?? 0)
       const active = join(root, "active")
@@ -388,7 +402,7 @@ test.skipIf(process.platform !== "linux")(
           }
         }
 
-        const result = run(
+        const result = await runAsync(
           RESTORE_PREVIOUS_ACTIVE_GENERATION,
           `tend-test-restore-${state}`,
           restoreArguments({ root, active, previous, rejected, uid }),
@@ -403,7 +417,7 @@ test.skipIf(process.platform !== "linux")(
       } finally {
         await rm(root, { recursive: true, force: true })
       }
-    }
+    }))
   },
 )
 
