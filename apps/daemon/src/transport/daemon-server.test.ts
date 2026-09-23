@@ -262,6 +262,23 @@ const startSessionDaemon = async (
 const userInvocationKey = (invocationId: string): string =>
   JSON.stringify(["user", invocationId])
 
+/** A store that already holds `count` ordinary user answers, oldest first,
+ *  each the answer an echo gives — committed in one write instead of one
+ *  RPC each, so the invocation bound is crossed by the few calls a test
+ *  makes over the wire. */
+const holdingAnswers = async (writer: StateWriter, prefix: string, count: number) => {
+  await writer.writeIfChanged((document) => ({
+    ...document,
+    invocations: {
+      ...document.invocations,
+      ...Object.fromEntries(Array.from({ length: count }, (_, index) => [
+        userInvocationKey(`${prefix}-${index}`),
+        { outcome: "result" as const, result: { index } },
+      ])),
+    },
+  }))
+}
+
 const agentInvocationKey = (
   token: string,
   procedure: string,
@@ -2037,13 +2054,15 @@ describe("when the answer cannot be stored", () => {
       expect(
         replacementWriter.current().contexts[0]?.pendingVersion,
       ).not.toBeNull()
-      for (let index = 0; index < 513; index += 1) {
-        const noise = await rpc(socketPath, "noise", {
-          invocationId: `reload-noise-${index}`,
-          index,
-        })
-        expect(noise.status).toBe(200)
-      }
+      /* A full window of ordinary answers behind the retained receipt,
+         then one more over the wire: ordinary pruning runs past it. */
+      await holdingAnswers(replacementWriter, "reload-noise", 512)
+      const noise = await rpc(socketPath, "noise", {
+        invocationId: "reload-noise-512",
+        index: 512,
+      })
+      expect(noise.status).toBe(200)
+      expect(Object.keys(replacementWriter.current().invocations)).not.toContain(userInvocationKey("reload-noise-0"))
       const replay = await rpc(socketPath, "host.reload", {
         contextId: "workers",
         expectedFingerprint: pendingFingerprint,
@@ -2096,11 +2115,15 @@ describe("the invocation store's bound", () => {
     const { socketPath, writer } = await startTestDaemon({
       echo: async (input) => input,
     })
-    for (let index = 0; index < 520; index += 1) {
+    /* One short of the bound, then nine answers over the wire cross it. */
+    await holdingAnswers(writer, "inv", 511)
+    expect(Object.keys(writer.current().invocations)).toHaveLength(511)
+    for (let index = 511; index < 520; index += 1) {
       await rpc(socketPath, "echo", { invocationId: `inv-${index}`, index })
     }
     const stored = Object.keys(writer.current().invocations)
     expect(stored.length).toBe(512)
+    expect(stored).toEqual(Array.from({ length: 512 }, (_, index) => userInvocationKey(`inv-${index + 8}`)))
     expect(stored).not.toContain(userInvocationKey("inv-0"))
     expect(stored).toContain(userInvocationKey("inv-519"))
     /* Within the window, the stored answer still replays. */
@@ -2125,9 +2148,13 @@ describe("the invocation store's bound", () => {
       fingerprint: "ready-v1",
     })
     expect(await retained.json()).toEqual({ fingerprint: "ready-v1" })
-    for (let index = 0; index < 520; index += 1) {
+    /* Ordinary answers fill the whole window behind it, then more arrive
+       over the wire and push the oldest ordinary ones out. */
+    await holdingAnswers(writer, "noise", 511)
+    for (let index = 511; index < 520; index += 1) {
       await rpc(socketPath, "echo", { invocationId: `noise-${index}`, index })
     }
+    expect(Object.keys(writer.current().invocations)).not.toContain(userInvocationKey("noise-0"))
 
     expect(writer.current().retainedInvocations).toEqual([
       userInvocationKey("reload-retained"),
@@ -2152,7 +2179,8 @@ describe("the invocation store's bound", () => {
     })
     expect(await acknowledged.json()).toEqual({ fingerprint: "ready-v1" })
     expect(writer.current().retainedInvocations).toEqual([])
-    expect(runs).toBe(521)
+    /* The retained call and the nine over the wire ran; neither replay did. */
+    expect(runs).toBe(10)
   }, 30_000)
 
   test("a retained answer replays after daemon restart without re-running", async () => {
