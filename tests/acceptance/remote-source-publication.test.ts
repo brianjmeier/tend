@@ -7,6 +7,10 @@ import type { StationLoadReceipt } from "../../packages/tend/src/index"
 import { STATE_DOCUMENT_FILENAME } from "../../apps/daemon/src/state/state-writer"
 
 const daemonSource = resolve(import.meta.dir, "../../apps/daemon/src")
+/* The mac authority's grant limit for the round trip: the fewest grants
+   that leave room for the published child, the live generation and the
+   next one, so the generations run the authority at its limit. */
+const DEFAULT_TEST_GRANTS = 4
 const peer = "brian@dev.internal"
 const terminal = 'const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})};'
 const childSource = `import {defineContext,ssh} from "tend"; ${terminal} let calls=0;
@@ -43,7 +47,7 @@ const paths=${JSON.stringify(paths)},runtime=createDaemonRuntime();
 const writer=await openStateWriter({ scope: runtime.scope("writer"),stateDirectory:paths.state});
 const sessions=createSessionHost({scope:runtime.scope("sessions"),writer,socketPath:paths.socket});
 const merger=createSnapshotMerger({local:writer});runtime.own(()=>merger.stop(),"merger");
-const authority=await openSourcePublicationAuthority({runtime,stateDirectory:paths.state,machineId:"local",limits:{grants:Number(process.env.TEND_TEST_PUBLICATION_GRANTS??12)}});
+const authority=await openSourcePublicationAuthority({runtime,stateDirectory:paths.state,machineId:"local",limits:{grants:Number(process.env.TEND_TEST_PUBLICATION_GRANTS??${DEFAULT_TEST_GRANTS})}});
 const client=createDaemonChannelClient({socketPath:paths.remoteSocket,machineId:${JSON.stringify(peer)},requestTimeoutMs:5000,fetch:async(url,init)=>{
 const response=await fetch(url,init);
 if(String(url).endsWith("/source-publications.settle")&&existsSync(paths.loseAck)){await response.arrayBuffer();await unlink(paths.loseAck);await writeFile(paths.lostAck,"settled");throw new Error("injected lost settlement acknowledgement")}
@@ -252,18 +256,23 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     }
     expect(historicalRefusal.status, historicalRefusal.text).toBe(400)
     expect(historicalRefusal.value).toEqual(refusal.value)
-    /* Every generation is a real activation on the sidecar — a context build,
-       about two seconds — so the round trip crosses the authority's grant
-       limit at a small limit by default (12 grants, 16 generations, ~80 s).
-       The 256-grant inventory itself is proven in
+    /* Every generation is a real activation on the sidecar — a context build —
+       so the round trip crosses the authority's grant limit at a small limit
+       by default (4 grants, 6 generations): more grants are issued over the
+       run than the limit holds at once, so each generation's grant comes
+       from a retired one. The 256-grant inventory itself is proven in
        remote-source-publication-authority.test.ts; the full-size proof is
        TEND_TEST_PUBLICATION_GRANTS=256 TEND_TEST_PUBLICATION_GENERATIONS=260
        and takes about eleven minutes. */
-    const generationCount = Number(process.env.TEND_TEST_PUBLICATION_GENERATIONS ?? 16)
+    const grantLimit = Number(process.env.TEND_TEST_PUBLICATION_GRANTS ?? DEFAULT_TEST_GRANTS)
+    const generationCount = Number(process.env.TEND_TEST_PUBLICATION_GENERATIONS ?? 6)
     let liveSession: Awaited<ReturnType<typeof rpc>> | undefined, archivedSession: Awaited<ReturnType<typeof rpc>> | undefined
     let activations = 0, generations: Awaited<ReturnType<typeof rpc>> | undefined
-    for (let startOrdinal = 1; startOrdinal <= generationCount; startOrdinal += 10) {
-      const batchCount = Math.min(10, generationCount - startOrdinal + 1)
+    /* At least two batches, so the sessions spawned after the first live
+       through the rest; at most ten generations per call. */
+    const batchSize = Math.min(10, Math.ceil(generationCount / 2))
+    for (let startOrdinal = 1; startOrdinal <= generationCount; startOrdinal += batchSize) {
+      const batchCount = Math.min(batchSize, generationCount - startOrdinal + 1)
       generations = await rpc("test.publication-generations", { count: batchCount, startOrdinal }, {}, macSocket)
       expect(generations.status, `generation batch ${startOrdinal}: ${generations.text}`).toBe(200)
       activations += generations.value.activations
@@ -278,6 +287,9 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     }
     if (generationCount > 256) expect(generations!.value.nextOrdinal).toBeGreaterThan(256)
     expect(activations).toBe(generationCount)
+    /* The limit was crossed: more grants issued than it holds, never more held. */
+    expect(generations!.value.nextOrdinal - 1).toBeGreaterThan(grantLimit)
+    expect(generations!.value.issued).toBeLessThanOrEqual(grantLimit)
     expect(generations!.value.issued).toBeLessThanOrEqual(256)
     const remoteAuthority = JSON.parse(await readFile(join(remoteState, "source-publication-authority.json"), "utf8"))
     expect(remoteAuthority.received.length).toBeLessThanOrEqual(256)
