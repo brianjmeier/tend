@@ -6,8 +6,7 @@
  * update writes to the source and the draw shows it; the saved filter is a
  * file of its own that the draw reads back; a session's ask goes onto the
  * ticket as a comment and the next comment answers it as mail; the spec
- * session is spawned wearing its ticket; the daemon's inbox lists what the
- * row says needs Brian.
+ * session is spawned wearing its ticket; a row says when it needs Brian.
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
@@ -143,7 +142,6 @@ test("the loop reads the source and draws the page: rows on their plates, the sw
     cost: null,
   })
   expect(drawn.readAge).toBe(0)
-  expect(drawn.inbox).toEqual([])
 })
 
 test("Brian's update writes to the source and the draw shows the row where it landed; a lane's switch is drawn as set", async () => {
@@ -228,7 +226,6 @@ test("a session's ask to Brian stands on the ticket's row as Asks you, with the 
   const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Split into two PRs?", kind: "confirm", about: { kind: "ticket", id: "THE-1" } }, { kind: "agent", sessionId: f.worker.id })) as { id: string }
   await f.invoke("refresh", {})
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Asks you · Split into two PRs?", press: "answer", ask: { id: asked.id, from: f.worker.id, question: "Split into two PRs?", kind: "confirm", options: [] } })
-  expect(f.lastDraw().inbox).toEqual([{ id: "ticket:THE-1", kind: "needs", title: "THE-1 Emit Deadline events", what: "Asks you · Split into two PRs?", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "THE-1" } }])
   await f.invoke("answer", { sessionId: f.worker.id, requestId: asked.id, confirmed: true })
   expect(f.mail).toEqual([{ id: f.worker.id, body: `The person answered your ask ${asked.id} — "Split into two PRs?"\nAnswer: Yes` }])
   await f.invoke("refresh", {})
@@ -245,23 +242,20 @@ test("the spec session Brian presses for is spawned wearing its ticket — THE-1
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Speccing", sessions: { spec: { id: spec.id } } })
 })
 
-test("the daemon's inbox lists every row that needs Brian as the row says it — a spec worker that gave up among them — and nothing while none does", async () => {
+test("a spec worker that gave up needs Brian only once it has failed four times, as the row says it", async () => {
   const f = await fixture()
   await f.loop()
-  expect(f.lastDraw().inbox).toEqual([])
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
   await f.invoke("report", { kind: "failed", reason: "no access to the repo" }, { kind: "agent", sessionId: spec.id })
   await f.loop()
   expect(f.lastDraw().rows[0]).toMatchObject({ headline: "Speccing", state: "working" })
-  expect(f.lastDraw().inbox).toEqual([])
   for (let failures = 2; failures <= 4; failures += 1) {
     await f.invoke("report", { kind: "failed", reason: "still no access" }, { kind: "agent", sessionId: spec.id })
     await f.loop()
   }
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Failed 4 times", state: "needs" })
-  expect(f.lastDraw().inbox).toEqual([{ id: "ticket:THE-1", kind: "needs", title: "THE-1 Emit Deadline events", what: "Failed 4 times", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "THE-1" } }])
 })
 
 test("Spec stands is an action of the context: a ticket changed since its spec is specced at today's text on the press, no worker starts and no comment is written", async () => {

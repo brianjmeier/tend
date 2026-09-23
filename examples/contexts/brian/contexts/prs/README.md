@@ -215,8 +215,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   way in. A report is accepted only for a session some PR remembers, or one
   wearing the `pr` ref every worker gets at spawn (the PR is then adopted
   under the fix lane); any other is refused with the reason, never silently
-  taken. The Inbox row's `at` is the moment its word was said — the
-  refusal's, else the last report's (`reportedAt`) — never the draw's.
+  taken.
 
 The view stands on the row alone: `presentation.ts` (the sidebar, ⌘K, the
 subtitle), `region.tsx` (the page: plates, folds, the rails, the stack

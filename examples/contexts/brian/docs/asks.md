@@ -9,7 +9,7 @@ the verbs-and-briefs lane.
 
 ```
 asks.ts          the shape, its decode, the row shape and the words   (safe in a view)
-asks-rows.ts     a session row's second line; the inbox rows          (safe in a view)
+asks-rows.ts     a session row's second line                          (safe in a view)
 asks-record.ts   the one durable file, synchronous, settle by id      (node)
 asks-actions.ts  `ask` and `answer`, the routing table, delivery      (node)
 ```
@@ -100,11 +100,8 @@ Brian, the question as its hand line and the shape to answer in. On Workers,
 desk header reads the same). The view answers a row whose `ask` stands
 whatever its life, so a wait on a ticket or a thread takes a paste.
 
-`inboxRowsOf(asks, sessions)` lists the open asks to you from sessions on the
-board as `needs` rows with `reply: {action: "answer", input: {sessionId,
-requestId}}` and the asking session as target; Workers publishes them beside
-the roster's own. ⌘K's Needs you reads the row states (L1), so the amber row
-is what it lists; the Inbox keeps the row until it is answered.
+⌘K's Needs you reads the row states (L1), so the amber row is what it lists
+until the ask is answered.
 
 ## The ticket adapter (`contexts/backlog/asks.ts`)
 

@@ -136,21 +136,19 @@ test("a row's answer rides sessions.respond in the daemon's one shape (R10): an 
   await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r5", value: "a" })).rejects.toThrow("not on the board")
 })
 
-test("a Worker asks Brian (lib/asks): the ask stands on its row and in the inbox with the row's Reply; the row's answer settles it, mails the Worker, and pi's dialog is untouched", async () => {
+test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answer settles it, mails the Worker, and pi's dialog is untouched", async () => {
   const f = await fixture()
   expect(f.context.actions?.ask?.access).toBe("all")
   const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" }, { kind: "agent", sessionId: f.isolated.id })) as { id: string; words: string }
   expect(asked.words).toContain("End your turn")
-  /* Drawn the moment it lands: the region carries the open ask and its inbox row. */
+  /* Drawn the moment it lands: the region carries the open ask. */
   const drawn = f.draws.at(-1)!
   expect(drawn.asks).toMatchObject([{ id: asked.id, from: { kind: "session", id: f.isolated.id }, to: { kind: "you" }, kind: "confirm", answer: null }])
-  expect(drawn.inbox).toMatchObject([{ id: `ask:${asked.id}`, kind: "needs", title: "worker:iso · Fix the thing", what: "asks you: Split the migration into two PRs?", unresolved: true, reply: { action: "answer", input: { sessionId: f.isolated.id, requestId: asked.id } }, target: { kind: "session", id: f.isolated.id } }])
   /* The row's Yes press is the answer; the Worker hears it as mail; the record settles; the row clears on the draw. */
   await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, value: "Yes" })
   expect(f.mail).toEqual([{ id: f.isolated.id, body: `The person answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }])
   expect(f.kit.get(f.isolated.id).responses).toEqual([])
   expect(f.draws.at(-1)!.asks).toEqual([])
-  expect(f.draws.at(-1)!.inbox).toEqual([])
   /* A second answer to the same ask is refused with the accepted one. */
   await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, value: "No" })).rejects.toThrow("already answered: Yes")
   /* Workers delivers to no ticket: a builder asks the ticket through the backlog context. */
@@ -215,7 +213,7 @@ nativeTest("the authority is the canonical hosting machine: an SSH alias accepts
 
 /* ————— done: the Worker says its work is finished, and Brian decides what becomes of it ————— */
 
-nativeTest("a Worker says it is done: only its own session may say so, the roster keeps the word and the PR, and the draw carries it as a need with an inbox row", async () => {
+nativeTest("a Worker says it is done: only its own session may say so, the roster keeps the word and the PR, and the draw carries it on the Worker", async () => {
   const f = await fixture()
   const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." })).rejects.toThrow("Worker")
@@ -227,11 +225,10 @@ nativeTest("a Worker says it is done: only its own session may say so, the roste
   expect(entry.done).toMatchObject({ summary: "Pushed the fix; PR is up.", pr: 42 })
   const drawn = f.draws.at(-1)!
   expect(drawn.workers.find((worker) => worker.slot === "iso")?.done).toMatchObject({ summary: "Pushed the fix; PR is up.", pr: 42 })
-  expect(drawn.inbox).toMatchObject([{ kind: "needs", unresolved: true, what: "done: Pushed the fix; PR is up. · PR #42", target: { kind: "session", id: f.isolated.id } }])
   /* Said again, the later word stands; with no PR, none is named. */
   await f.invoke("done", { summary: "Nothing to push after all." }, { kind: "agent", sessionId: f.isolated.id })
   expect((await roster.entries()).find((candidate) => candidate.slot === "iso")!.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
-  expect(f.draws.at(-1)!.inbox).toMatchObject([{ what: "done: Nothing to push after all." }])
+  expect(f.draws.at(-1)!.workers.find((worker) => worker.slot === "iso")?.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
 })
 
 test("a builder the Backlog asked for through Workers' inbox is launched by the loop as this context's own — a frontline Worker of the Backlog's, wearing the ticket ref — and the request is answered with its slot", async () => {

@@ -116,10 +116,9 @@ export function useDeskStanding({
     [givenArrangement, onArrangement, rememberDesk],
   )
   /* A tucked conversation that has moved since it was tucked. The wire has
-     no per-conversation unread count — the kit's `unread` dot is scoped to
-     inbox rows — so the desk derives one: the revision the conversation
-     stood at when it went to the rail, stamped in the same transition that
-     tucks it rather than watched by an effect afterwards. */
+     no per-conversation unread count, so the desk derives one: the revision
+     the conversation stood at when it went to the rail, stamped in the same
+     transition that tucks it rather than watched by an effect afterwards. */
   const [tuckedAt, setTuckedAt] = useState<number | null>(null)
   /** The revision the conversation went to the rail at: none while it
    *  stands, the one it already had while it stays there, this one when it

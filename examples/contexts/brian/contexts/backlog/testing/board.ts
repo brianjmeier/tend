@@ -145,7 +145,6 @@ export const drawOf = (world: World): BacklogDrawLike => {
     },
     readAge: (world.readAgeMinutes ?? 12) * 60_000,
     restingUntil: null,
-    inbox: [],
   }
 }
 

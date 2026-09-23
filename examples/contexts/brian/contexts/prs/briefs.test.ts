@@ -106,7 +106,7 @@ describe("the self-review brief", () => {
 	});
 });
 
-// Twelve reports on the daemon were refused for the shape an older skill example spells — `needsBrian` for `land`, no `why` — and the refusal's only trace was a board inbox nobody draws. The brief is the words the worker reads last; they spell the action's shape, and this test reads that shape off the action so the two cannot drift.
+// Twelve reports on the daemon were refused for the shape an older skill example spells — `needsBrian` for `land`, no `why` — and the refusal's only trace was the daemon's Inbox feed, which nothing drew. The brief is the words the worker reads last; they spell the action's shape, and this test reads that shape off the action so the two cannot drift.
 describe("the brief spells the report action's exact shape", () => {
 	const fix = fixBrief(pull({ number: 3260, author: ME }), DEV);
 	const review = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);

@@ -155,8 +155,7 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
 - **draw.ts** — `backlogDrawOf`: the store as `presentation.ts`'s
   `BacklogDrawLike`; its rows carry the refs the ticket keeps and the
   builder's session wears, each once, the open ask to Brian and a wait on
-  another party, and the daemon's inbox lists the rows `needsYou` says need
-  Brian.
+  another party.
 - **action-inputs.ts** — what each press and verb takes, as the wire
   declares it.
 - **view.ts** — `Row` and the situation table; state words capitalized where

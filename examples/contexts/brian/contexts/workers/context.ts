@@ -45,7 +45,6 @@ import type { WorkflowRecord } from "./workflows/workflow-record";
 import { messageInput, recipientOf, reportingEntryOf, type MessageInput } from "./messaging/worker-messaging";
 import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
-import { inboxRowsOf } from "./lib/asks-rows";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
 import { boardActions } from "./lib/board-actions";
 import type { StewardRule } from "./folders/folder-access";
@@ -233,15 +232,13 @@ export const createWorkersContext = (
 	 *  folders this draw, never the page — a filing's own refusal says why. */
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
 	/** The region as every draw carries it: the pairing facts, the monitors,
-	 *  the folders, and the record's open asks — each one to the person from a
-	 *  session on this board an inbox row beside the roster's own. */
+	 *  the folders, and the record's open asks. */
 	const regionOf = async (tend: Tend<WorkerRegion, WorkerCard>, projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
 		const facts = withDeskFacts(projection, ctx.sessions, pairing(tend));
 		const [folders, workflowRecords] = await Promise.all([foldersOrNone(), workflowsOrNone()]);
 		return {
 			...facts,
-			inbox: [...(facts.inbox ?? []), ...inboxRowsOf(open, ctx.sessions)],
 			login,
 			monitors: standingMonitors,
 			folders,
@@ -309,7 +306,6 @@ export const createWorkersContext = (
 	   configuration, ledger 177): the shell reads them off the wire. */
 		icon: "users",
 		settings: WORKERS_SETTINGS,
-		inbox: (draw) => draw.inbox ?? [],
 		machine: guidedMachine(profile),
 		loop: {
 			every: "30s",

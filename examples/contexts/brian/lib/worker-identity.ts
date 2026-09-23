@@ -16,3 +16,14 @@ export const slotFromDisplayName = (displayName: string): string | undefined => 
 		? identity.slice(WORKER_PREFIX.length)
 		: undefined;
 };
+
+/** The spoken name: the session's title once the namer spoke, the goal while
+ *  the name still wears the `worker:<slot>` join key or no session exists. */
+export const workerTitle = (
+	worker: { readonly goal: string; readonly sessionId: string | null },
+	sessions: ReadonlyMap<string, { readonly displayName: string }>,
+): string => {
+	const session = worker.sessionId === null ? undefined : sessions.get(worker.sessionId);
+	if (session === undefined) return worker.goal;
+	return slotFromDisplayName(session.displayName) === undefined ? session.displayName : worker.goal;
+};

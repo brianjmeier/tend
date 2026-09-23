@@ -163,8 +163,6 @@ export type Seen = {
 	refusal: string | null;
 };
 
-export type InboxSeen = { id: string; what: string; at: string; unresolved: boolean; target: { kind: "desk"; key: string } };
-
 /** What Tend did out in the world: workers started, spoken to and stopped, GitHub written to. */
 export type Happened =
 	| { kind: "started"; pr: number; session: string; checkout: string; goal: string; model?: string; thinkingLevel?: string }

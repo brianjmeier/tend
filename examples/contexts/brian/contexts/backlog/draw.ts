@@ -1,4 +1,4 @@
-// draw.ts — the store as the daemon draws it: the rows with what only the draw adds (the refs the builder's session wears, the open ask to Brian, a wait on another party), the switches, the filter, the read's age, and the inbox of rows that need Brian. Imports asks, filters, presentation (types), view, lib/asks.
+// draw.ts — the store as the daemon draws it: the rows with what only the draw adds (the refs the builder's session wears, the open ask to Brian, a wait on another party), the switches, the filter and the read's age. Imports asks, filters, presentation (types), view, lib/asks.
 
 import { askOnTicket, waitOnTicket } from "./asks"
 import { choicesOf, clauseDrawn, type Filters } from "./filters"
@@ -8,10 +8,7 @@ import type { WornRef } from "./memory"
 import type { BacklogDrawLike, DrawnRow } from "./presentation"
 import type { Facets } from "./sources/contract"
 import type { Store } from "./store"
-import { needsYou, type Row } from "./view"
-
-/** A ticket that needs Brian, as the daemon's Inbox lists it. */
-export type InboxItem = { id: string; kind: "needs"; title: string; what: string; at: string; unresolved: true; target: { kind: "desk"; key: string } }
+import type { Row } from "./view"
 
 const rowAskOf = (asks: readonly Ask[], row: Row): DrawnRow["ask"] => {
   const standing = askOnTicket(asks, row.id)
@@ -56,8 +53,5 @@ export const backlogDrawOf = (standing: Store, world: DrawWorld): BacklogDrawLik
     },
     readAge: state.refreshedAt === 0 ? null : now() - state.refreshedAt,
     restingUntil: standing.restingUntil(),
-    inbox: rows
-      .filter(needsYou)
-      .map((row): InboxItem => ({ id: `ticket:${row.id}`, kind: "needs", title: `${row.id} ${row.title}`, what: row.headline, at: new Date(now()).toISOString(), unresolved: true, target: { kind: "desk", key: row.id } })),
   }
 }

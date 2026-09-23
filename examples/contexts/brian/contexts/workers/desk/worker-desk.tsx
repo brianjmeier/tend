@@ -1116,9 +1116,8 @@ function SessionDesk({
       min: REGION_MIN.chat,
       minBlock: REGION_MIN_BLOCK.chat,
       /* A tucked conversation says it has moved since it went to the rail:
-         the wire carries no per-conversation unread count (the kit's own
-         `unread` dot is scoped to inbox rows), so the desk derives one
-         honestly from the revision it had when it was tucked. */
+         the wire carries no per-conversation unread count, so the desk
+         derives one honestly from the revision it had when it was tucked. */
       ...(chatActivity ? { dot: "unread" as const } : {}),
       node: (
         <div data-desk-chat="" className="flex min-h-0 min-w-0 flex-1 flex-col">

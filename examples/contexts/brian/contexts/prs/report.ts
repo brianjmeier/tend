@@ -41,7 +41,7 @@ export const reportOf = (input: InferActionInput<typeof reportInput>): Report =>
 	}
 };
 
-/** The report as the lane settles it — or, where its shape cannot be read, the refusal written onto the PR's row before the worker hears it: a `failed` row in a board inbox nobody draws was the only trace, and the worker's word went unread. */
+/** The report as the lane settles it — or, where its shape cannot be read, the refusal written onto the PR's row before the worker hears it: a `failed` row in the daemon's Inbox feed, which nothing drew, was the only trace, and the worker's word went unread. */
 export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>): Promise<Report> => {
 	try { return reportOf(input); }
 	catch (error) {

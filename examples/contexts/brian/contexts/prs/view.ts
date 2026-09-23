@@ -26,8 +26,9 @@ export type Row = {
   /** What the pending press stands behind, in the rules' words; empty where the worker is about to start. */
   waits: string[]
   actionError: string | null
-  /** When the row's word was said — the refusal's moment where a report was refused, else the worker's last report's; 0 before any. */
-  saidAt: number
+  /** Retired with the Inbox feed: nothing writes it. It stays optional only
+   *  until tooling/visual's fixtures stop spelling it, then goes. */
+  saidAt?: number
   waitingHours: number
   parent: number | null
   alsoAsked: string[]
@@ -267,11 +268,6 @@ const LATER: Later[] = [
 
 const HOUR_MS = 3_600_000
 
-// The rows the Inbox carries: the next move is Brian's — an answer, a Post, a Push, or a sign-off only he can give on GitHub.
-export const isWaitingOnBrian = (row: Row) => row.press === "answer" || row.press === "post" || row.press === "push" || (row.plate === "needsYou" && row.press === null)
-
-export type InboxRow = { id: string; kind: "pr"; title: string; what: string; at: string; unresolved: true; target: { kind: "desk"; key: string } }
-
 /** What the page is drawn from. */
 export type PrsDraw = {
   rows: Row[]
@@ -281,15 +277,7 @@ export type PrsDraw = {
   readAge: number | null
   /** GitHub asked us to rest until then. */
   restingUntil: number | null
-  inbox: InboxRow[]
 }
-/** The Inbox's rows, each stamped with the moment its word was said — the same across draws while the row stands; a memory from before the moment was kept wears the read's. */
-export const inboxOf = (rows: Row[], readAt: number): InboxRow[] =>
-  rows
-    .filter(isWaitingOnBrian)
-    .map((row) => ({ id: `pr:${row.number}`, kind: "pr", title: `#${row.number} ${row.title}`, what: row.headline, at: new Date(row.saidAt === 0 ? readAt : row.saidAt).toISOString(), unresolved: true, target: { kind: "desk", key: String(row.number) } }))
-
-const saidAtOf = (pr: PullRequest): number => (pr.memory.refusal === null ? pr.memory.reportedAt : pr.memory.refusal.at)
 
 export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number): Row => {
   const { gh, memory } = bare
@@ -303,7 +291,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   return {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), landing: memory.landing,
-    pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError, saidAt: saidAtOf(pr),
+    pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError,
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),

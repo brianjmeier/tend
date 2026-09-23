@@ -289,8 +289,7 @@ one. Only the Worker's own session may say it; the word stands in the roster
 next so the agent ends its turn and waits.
 
 The page files a done Worker under Needs you with the word `done · PR #42 ·
-your call`, the Inbox carries the ask, and the desk leads the conversation
-with it: the summary and the choices. **Clean up** archives the session and
+your call`, and the desk leads the conversation with it: the summary and the choices. **Clean up** archives the session and
 deletes its clone and its background subworkers' clones, local work included
 (the cascade above, then the discard).
 With a PR, **Babysit #42 here** hands this very session to the PRs context —
@@ -457,7 +456,7 @@ there in the ask's shape — a confirm as Yes · No — through this context's
 knows is answered on the record and mailed to the Worker (`sessions.send`, so
 a resting Worker is revived to hear it); any other request is pi's dialog
 over `sessions.respond`, as before. The open asks ride the draw as `asks`,
-each one an inbox `needs` row with the row's Reply beside the roster's own.
+each one on the asking session's row with the row's Reply.
 An ask on a ticket is the backlog context's (`actions.backlog.ask`): Workers
 delivers to no ticket and says so. A Slack question is posted by the Worker
 through its own Slack tool first, behind the permission, then recorded with
@@ -512,7 +511,7 @@ Lifecycle and outcome are separate. A background worker can be `returned`
 with `result.status: failed`. Terminal provider errors from the public
 conversation transcript are persisted with their message, category, HTTP
 status, retryability, model and thinking setting when available. They appear
-in supervisor mail, `inspect.lastError`, and the Inbox. Old errors from earlier
+in supervisor mail and `inspect.lastError`. Old errors from earlier
 turns and failed tool calls do not mark a later successful turn failed.
 Unreported rests and unavailable diagnostics remain `unknown`.
 

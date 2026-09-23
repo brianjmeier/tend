@@ -11,7 +11,7 @@ import { commentInput, createInput, filtersInput, idInput, modeInput, patchInput
 import * as verbs from "./actions"
 import { ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
-import { backlogDrawOf, type InboxItem } from "./draw"
+import { backlogDrawOf } from "./draw"
 import { filterChosen, filtersFile, type Filters } from "./filters"
 import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
 import { askActions, responseIn } from "./lib/asks-actions"
@@ -130,7 +130,6 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     id: contextId,
     title: "Backlog",
     icon: "list",
-    inbox: (draw) => draw.inbox as InboxItem[],
     machine: profile.execution.machine(),
     loop: {
       every: "30s",

@@ -10,8 +10,8 @@ import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { flatten, pageOf, PLATES } from "../page"
 import { withParents } from "../store"
-import { inboxOf as inboxRowsOf, rowOf, type Press, type Row } from "../view"
-import { DEV, headOf, loginOf, ME, myVerdictStateOf, NOW, type InboxSeen, type Plate, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
+import { rowOf, type Press, type Row } from "../view"
+import { DEV, headOf, loginOf, ME, myVerdictStateOf, NOW, type Plate, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
 const HOUR_MS = 3_600_000
@@ -159,7 +159,6 @@ export const drawOf = (world: World) => ({
   repository: world.repository ?? "acme/repo",
   readAge: 60_000,
   restingUntil: null,
-  inbox: inboxOf(world).map((item) => ({ ...item, kind: "pr" as const, title: `#${item.id.slice(3)}`, unresolved: true as const })),
 })
 
 /** The one row of a PR. */
@@ -180,9 +179,5 @@ export const stacks = (world: World): Record<Plate, { root: number; under: numbe
   const drawn = pageOf(rowsOf(world))
   return Object.fromEntries(PLATES.map((plate) => [plate, drawn[plate].map((node) => ({ root: node.row.number, under: flatten(node.children).map((row) => row.number) }))])) as Record<Plate, { root: number; under: number[] }[]>
 }
-
-/** What the page tells the Inbox: every row waiting on Brian's answer, stamped as the context stamps it. */
-export const inboxOf = (world: World): InboxSeen[] =>
-  inboxRowsOf(rowsOf(world), Date.parse(world.now ?? NOW)).map(({ id, what, at, unresolved, target }) => ({ id, what, at, unresolved, target }))
 
 export { ME }

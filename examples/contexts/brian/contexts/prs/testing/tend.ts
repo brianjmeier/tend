@@ -11,10 +11,9 @@ import type { Io } from "../lanes"
 import { currentSession, type Report, type Session } from "../memory"
 import { resetProviderWall } from "../rules"
 import { GitHubRateLimited, makeStore } from "../store"
-import { inboxOf } from "../view"
 import { BASE_HEAD, seenRows } from "./board"
 import type { LedgerRecord } from "../lib/ledger"
-import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type InboxSeen, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
+import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
 const MINUTE_MS = 60_000
@@ -340,8 +339,6 @@ export const tendOf = async (world: World) => {
       /** A report filed in a shape the action refuses — `needsBrian` for `land`, no `why` — as the context writes the refusal onto the PR before the worker hears it. */
       refused: async (session: string, why: string) => { await store.actions.refuse(subjectOf(session), why) },
     },
-    /** What the page tells the Inbox now, stamped as the context stamps it. */
-    inbox: (): InboxSeen[] => inboxOf(store.rows(), store.read().refreshedAt).map(({ id, what, at, unresolved, target }) => ({ id, what, at, unresolved, target })),
     /** What Brian sees now. */
     seen: (): Seen[] => seenRows(store.rows()),
     /** What Tend remembers about a PR. */

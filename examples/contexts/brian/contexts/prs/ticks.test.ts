@@ -399,7 +399,7 @@ describe("a fix worker's report", () => {
 	});
 });
 
-// Twelve reports on the daemon were refused for their shape — `needsBrian` for `land`, no `why` — and the only trace was a `failed` row in a board inbox the shell no longer draws; the worker wrote its word in chat and quit, the quit read as a failure, and Brian never learned why.
+// Twelve reports on the daemon were refused for their shape — `needsBrian` for `land`, no `why` — and the only trace was a `failed` row in the daemon's Inbox feed, which nothing drew; the worker wrote its word in chat and quit, the quit read as a failure, and Brian never learned why.
 describe("a report the context could not read", () => {
 	test("is said on the row at once under Needs you and stays through what follows — the quit, the wakes, the give-up — until the worker files a report that reads", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
@@ -434,27 +434,6 @@ describe("a report the context could not read", () => {
 		expect(row(tend, 3260).headline).not.toContain("report refused");
 		await tend.press.stop(3261);
 		expect(row(tend, 3261).headline).not.toContain("report refused");
-	});
-
-	test("the Inbox row's moment is the refusal's, the same on every draw and after the next read; a held fix's is its report's", async () => {
-		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
-		await tend.tick();
-		await tend.reports.refused("sess-1", "needs `land`");
-		const [refused] = tend.inbox();
-		expect(refused).toMatchObject({ id: "pr:3260", what: "report refused · needs `land`", unresolved: true, target: { kind: "desk", key: "3260" } });
-		tend.wait(5);
-		expect(tend.inbox()).toEqual([refused]);
-		await tend.tick();
-		expect(tend.inbox()).toEqual([refused]);
-		await tend.reports.fix("sess-1", { pr: 3260, verdict: "ready", why: "touches the deadline migration" });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		const [held] = tend.inbox();
-		expect(held).toMatchObject({ id: "pr:3260", what: "Fix ready · held: touches the deadline migration" });
-		expect(Date.parse(held!.at)).toBeGreaterThan(Date.parse(refused!.at));
-		tend.wait(9);
-		await tend.tick();
-		expect(tend.inbox()).toEqual([held]);
 	});
 });
 

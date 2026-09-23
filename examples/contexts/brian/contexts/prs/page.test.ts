@@ -7,8 +7,8 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { drawOf, inboxOf, page, seen, seenPr, stacks } from "./testing/board";
-import { headOf, ME, NOW, type Plate, type Pull, type Thread, type World, type WorldPull } from "./testing/world";
+import { drawOf, page, seen, seenPr, stacks } from "./testing/board";
+import { headOf, ME, type Plate, type Pull, type Thread, type World, type WorldPull } from "./testing/world";
 
 const OLDER = "a".repeat(40);
 const world = (...prs: WorldPull[]): World => ({ prs });
@@ -34,7 +34,7 @@ describe("a row is carried as JSON", () => {
 	test("no field of a fresh draw is undefined — the daemon refuses the draw otherwise; a cleared slot reads null", () => {
 		const draw = drawOf(market);
 		expect(undefinedPaths(draw, "draw")).toEqual([]);
-		expect(draw.rows.map((row) => [row.pending, row.actionError, row.saidAt])).toEqual(draw.rows.map(() => [null, null, 0]));
+		expect(draw.rows.map((row) => [row.pending, row.actionError])).toEqual(draw.rows.map(() => [null, null]));
 	});
 });
 
@@ -145,7 +145,7 @@ describe("a PR a worker failed repeatedly on at its head", () => {
 	});
 });
 
-// A worker's report filed in a shape the context cannot read — `needsBrian` for `land`, no `why` — used to leave one trace: a `failed` row in a board inbox the shell no longer draws. The worker then wrote its word in chat and quit, and the quit read as a failure.
+// A worker's report filed in a shape the context cannot read — `needsBrian` for `land`, no `why` — used to leave one trace: a `failed` row in the daemon's Inbox feed, which nothing drew. The worker then wrote its word in chat and quit, and the quit read as a failure.
 describe("a report the context could not read", () => {
 	const refusedOn = (over: Partial<WorldPull>) => seenPr(world({ number: 3475, ci: "failing", ...over, remembered: { refusal: "needs `land`", ...over.remembered } }), 3475);
 
@@ -215,9 +215,10 @@ describe("the worker's word on landing", () => {
 		expect(page(world(asked3473, { number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding" } } })).landed).toEqual([3462]);
 	});
 
-	test("a held fix and a held review are the Inbox's", () => {
-		const inbox = inboxOf(world(mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches auth" } } }), { number: 3462, remembered: { draft: { event: "APPROVE", why: "first time" } } }));
-		expect(inbox.map((item) => [item.id, item.what])).toEqual([["pr:3260", "Fix ready · held: touches auth"], ["pr:3462", "Review ready · Approved · held: first time"]]);
+	test("a held fix and a held review wait on Brian under Needs you", () => {
+		const held = world(mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches auth" } } }), { number: 3462, remembered: { draft: { event: "APPROVE", why: "first time" } } });
+		expect(seenPr(held, 3260)).toMatchObject({ plate: "needsYou", headline: "Fix ready · held: touches auth" });
+		expect(seenPr(held, 3462)).toMatchObject({ plate: "needsYou", headline: "Review ready · Approved · held: first time" });
 	});
 });
 
@@ -469,21 +470,12 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 	});
 });
 
-describe("the rows the Inbox is told about", () => {
-	test("every row that needs Brian's answer is in the Inbox, unresolved, opening on its PR", () => {
+describe("the rows that wait on Brian", () => {
+	test("a worker's question stands under Needs you in its own words", () => {
 		const calls = world(
 			mine(3470, { remembered: { fix: { state: "question", question: "keep both columns?" } } }),
 		);
-		expect(inboxOf(calls)).toEqual([
-			{ id: "pr:3470", what: "asks you · keep both columns?", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "3470" } },
-		]);
-	});
-
-	test("a refused report is the Inbox's too, stamped with the moment it was refused", () => {
-		const refused = world(mine(3475, { ci: "failing", remembered: { refusal: "needs `land`" } }));
-		expect(inboxOf(refused)).toEqual([
-			{ id: "pr:3475", what: "report refused · needs `land`", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "3475" } },
-		]);
+		expect(seenPr(calls, 3470)).toMatchObject({ plate: "needsYou", headline: "asks you · keep both columns?" });
 	});
 
 	test("an ADR is never a volunteer: unasked it waits under Later as ADR gated; asked, it stands under Needs you with Review to press", () => {
@@ -500,9 +492,5 @@ describe("the rows the Inbox is told about", () => {
 		);
 		expect(seenPr(claimed, 7)).toMatchObject({ plate: "needsYou", headline: "asked you · @alan's agent is reviewing", press: "Review" });
 		expect(seenPr(claimed, 8)).toMatchObject({ plate: "later", headline: "@alan's agent is reviewing", press: null });
-	});
-
-	test("no call, no row", () => {
-		expect(inboxOf(market)).toEqual([]);
 	});
 });

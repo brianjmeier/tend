@@ -7,7 +7,7 @@ The live setup is managed separately; this directory contains only sanitized sou
 
 ## Start here
 
-- `contexts/workers/`: delegation, managed checkouts, lifecycle, inbox, and boards.
+- `contexts/workers/`: delegation, managed checkouts, lifecycle, and boards.
 - `contexts/prs/`: one shared pull-request store, reviews, fixing, and PR list/detail views.
 - `contexts/shells/`: shell sessions on the Work machine.
 - `contexts/tunnels/`: local forwarding; a devbox Worker asks for a port through Workers' `requestTunnel`.

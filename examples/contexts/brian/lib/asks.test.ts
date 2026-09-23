@@ -1,7 +1,7 @@
 /**
  * lib/asks, spoken as the world: a worker asks, the record keeps it, Brian's
  * row answers it, the worker hears the answer as mail. What the record says
- * decides what the row reads and what the Inbox lists.
+ * decides what the row reads.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -13,7 +13,7 @@ import type { ActionProps, Tend } from "tend";
 import { answerText, confirmedAsk, decodeAsk, requestIdOf, responseOf, shapeOf, shortDigest, wordsOf, type Ask } from "./asks";
 import { askActions, responseIn, settleAndDeliver, type AnswerInput, type AskInput } from "./asks-actions";
 import { asksRecord } from "./asks-record";
-import { inboxRowsOf, rowAskOf } from "./asks-rows";
+import { rowAskOf } from "./asks-rows";
 
 const garbage: string[] = [];
 afterEach(() => {
@@ -80,28 +80,6 @@ describe("what the record says → what the row reads", () => {
 		expect(() => responseOf(ask({ kind: "select", options: ["Squash", "Rebase"] }), { value: "Merge" })).toThrow("Squash, Rebase");
 		expect(responseOf(ask({ kind: "text" }), { value: "Keep one PR." })).toEqual({ value: "Keep one PR.", confirmed: null });
 		expect(() => responseOf(ask({ kind: "text" }), { confirmed: true })).toThrow("words");
-	});
-
-	test("the Inbox lists an open ask to Brian from a session on the board as a needs row with the row's Reply, and nothing once it is answered or when the asker is elsewhere", () => {
-		const record1 = record();
-		record1.open(ask());
-		record1.open(ask({ id: "ask:2", from: { kind: "session", id: "sess-elsewhere" } }));
-		record1.open(ask({ id: "ask:3", to: { kind: "ticket", id: "THE-1" }, kind: "text" }));
-		const board = [{ id: "sess-builder", displayName: "Migration builder" }];
-		expect(inboxRowsOf(record1.openAsks(), board)).toEqual([
-			{
-				id: "ask:ask:1",
-				kind: "needs",
-				title: "Migration builder",
-				what: "asks you: Split the migration into two PRs?",
-				at: expect.any(String),
-				unresolved: true,
-				reply: { action: "answer", input: { sessionId: "sess-builder", requestId: "ask:1" } },
-				target: { kind: "session", id: "sess-builder" },
-			},
-		]);
-		record1.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: true });
-		expect(inboxRowsOf(record1.openAsks(), board)).toEqual([]);
 	});
 });
 

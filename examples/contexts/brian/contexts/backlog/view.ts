@@ -107,7 +107,7 @@ export const SITUATIONS: Situation[] = [
 const wasRefused: Holds = (s) => s.memory.actionError !== null
 const stateOf = (situation: Situation, s: Subject): RowState => (situation.state === "resting" && wasRefused(s, ME) ? "broken" : situation.state)
 
-/** Whether the row waits on Brian: what the daemon's inbox and ⌘K Needs you count. */
+/** Whether the row waits on Brian: what ⌘K Needs you counts. */
 export const needsYou = (row: Pick<Row, "state">) => row.state === "needs"
 
 const plateOf = (s: Subject): Plate => (isMuted(s) ? "notNow" : PLATE_OF_STATUS[s.ticket.status])

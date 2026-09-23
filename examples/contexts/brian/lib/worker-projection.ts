@@ -4,7 +4,6 @@
  * lifecycle state, a depth and a tree — the same order `inspect` answers in.
  */
 import { identityFromDisplayName } from "./display-name";
-import { workerInboxRows, type WorkerInboxRow } from "./worker-inbox";
 import { cloneInUseOf, isRetired, type CleanupFailure } from "./worker-lifecycle";
 import { slotFromDisplayName, type RosterEntry, type WorkerOrigin, type WorkerRole, type WorkerWorkspace } from "./worker-roster";
 import type { Card } from "./card";
@@ -70,10 +69,6 @@ export type WorkerGroupMember = {
 export type WorkerGroup = { head: WorkerGroupHead; members: WorkerGroupMember[] };
 
 export type WorkersProjection = {
-	/** The rows this context publishes to the daemon's inbox feed (h6):
-	 *  returned background Workers and failed launches. Absent on a
-	 *  projection built by hand. */
-	inbox?: WorkerInboxRow[];
 	summary: {
 		live: number;
 		resting: number;
@@ -378,7 +373,6 @@ export const projectWorkers = (
 		workers,
 		ungrouped: unmigrated.filter((session) => !isRostered(session)).map((session) => session.id),
 		cleanupFailures: [...cleanupFailures],
-		inbox: workerInboxRows(workers, live),
 	};
 };
 

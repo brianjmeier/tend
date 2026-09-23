@@ -3,7 +3,7 @@ import { Suggestion, type RegionProps } from "tend/kit";
 
 import type { WorkerRegion, WorkerSummary } from "./controller";
 import { messageOf } from "./lib/errors";
-import { workerTitle } from "./lib/worker-inbox";
+import { workerTitle } from "./lib/worker-identity";
 import type { WorkerDone } from "./view-model-rows";
 
 /* ————— the offer a done word raises (storage cleanup, 2026-09-17) ————— */
@@ -18,7 +18,7 @@ const declined = new Set<string>();
 type CleanupOffer = { readonly key: string; readonly sessionId: string; readonly name: string; readonly pr: number | null };
 
 /** The done words standing on the board right now, newest first, each
- *  Worker named the way its row and its inbox ask name it. */
+ *  Worker named the way its row names it. */
 const offersOf = (draw: WorkerRegion | null, sessions: ReadonlyMap<string, { readonly displayName: string }>): CleanupOffer[] => {
 	const hasDoneWordOnBoard = (worker: WorkerSummary): worker is WorkerSummary & { done: WorkerDone; sessionId: string } =>
 		worker.done !== undefined && worker.sessionId !== null && sessions.has(worker.sessionId);

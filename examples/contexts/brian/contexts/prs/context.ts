@@ -22,7 +22,7 @@ import { mailboxOf } from "./lib/lanes/mailbox";
 import type { Mode, Report } from "./memory";
 import { reportInput, reportOnto } from "./report";
 import { makeStore, type Store } from "./store";
-import { inboxOf, type PrsDraw } from "./view";
+import type { PrsDraw } from "./view";
 
 export type { PrsDraw, Row } from "./view";
 
@@ -61,14 +61,12 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 
 	const drawOf = (standing: Store): PrsDraw => {
 		const state = standing.read();
-		const rows = standing.rows();
 		return {
-			rows,
+			rows: standing.rows(),
 			switches: state.switches,
 			repository,
 			readAge: state.refreshedAt === 0 ? null : Date.now() - state.refreshedAt,
 			restingUntil: standing.restingUntil(),
-			inbox: inboxOf(rows, state.refreshedAt),
 		};
 	};
 
@@ -91,7 +89,6 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 		id: contextId,
 		title: "Pull Requests",
 		icon: "git",
-		inbox: (draw) => draw.inbox,
 		machine: profile.execution.machine(),
 		loop: {
 			every: "30s",
