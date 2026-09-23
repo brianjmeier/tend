@@ -1,0 +1,112 @@
+import { describe, expect, test } from "bun:test"
+
+import {
+  BOARD_COMMENT_MAX_CHARS,
+  BOARD_COMMENT_MAX_QUOTE_CHARS,
+  BOARD_COMMENT_MAX_REPLIES,
+  BOARD_COMMENT_MAX_SELECTOR_CHARS,
+  BOARD_MAX_COMMENTS,
+  boardDrawing,
+  withoutDraftComments,
+  type BoardComment,
+} from "./board-comments"
+import { cloneBoard, decodeBoard, type BoardRecord } from "./board-geometry"
+
+const refuse = (detail: string): never => {
+  throw new Error(detail)
+}
+const decode = (value: unknown) => decodeBoard(value, "board", refuse)
+
+const shape = { id: "page", kind: "html" as const, x: 0, y: 0, w: 640, h: 480, html: "<h1 id=\"title\">Hi</h1>" }
+const draft: BoardComment = {
+  id: "bc-draft",
+  target: { shape: "page", element: { selector: "#title", text: "Hi" }, at: { x: 40, y: 20 }, box: { x: 0, y: 0, w: 640, h: 480 } },
+  author: "user",
+  body: "Bigger, please.",
+  state: "draft",
+  revision: 3,
+  createdAt: "2026-09-23T10:00:00.000Z",
+}
+const sent: BoardComment = {
+  ...draft,
+  id: "bc-sent",
+  target: { shape: "page", at: { x: 600, y: 400 } },
+  state: "sent",
+  sentAt: "2026-09-23T10:05:00.000Z",
+  to: "sess-plan",
+  replies: [{ author: { session: "sess-plan" }, body: "Done in @5.", at: "2026-09-23T10:06:00.000Z" }],
+}
+const resolved: BoardComment = {
+  ...sent,
+  id: "bc-resolved",
+  state: "resolved",
+  resolvedAt: "2026-09-23T10:07:00.000Z",
+  resolvedBy: "user",
+}
+const board = (comments: unknown[]): unknown => ({ revision: 5, shapes: [shape], comments })
+
+describe("board comments ride the board record", () => {
+  test("a draft, a sent comment with its thread, and a resolved one survive decoding and cloning whole", () => {
+    const decoded = decode(board([draft, sent, resolved]))
+    expect(decoded.comments).toEqual([draft, sent, resolved])
+    const copy = cloneBoard(decoded)
+    expect(copy).toEqual(decoded)
+    expect(copy.comments![1]!.replies).not.toBe(decoded.comments![1]!.replies)
+    expect(copy.comments![0]!.target.at).not.toBe(decoded.comments![0]!.target.at)
+    /* A board without comments keeps the one spelling of none. */
+    expect("comments" in cloneBoard(decode({ revision: 1, shapes: [shape] }))).toBe(false)
+  })
+
+  test("each state carries exactly its own facts", () => {
+    const refused: [string, unknown][] = [
+      ["a draft that says it was sent", { ...draft, sentAt: sent.sentAt, to: "sess-plan" }],
+      ["a draft with a thread", { ...draft, replies: sent.replies }],
+      ["a sent comment with no recipient", { ...sent, to: undefined }],
+      ["a sent comment that says it was resolved", { ...sent, resolvedAt: resolved.resolvedAt, resolvedBy: "user" }],
+      ["a resolved comment that says by no one", { ...resolved, resolvedBy: undefined }],
+      ["an unknown state", { ...draft, state: "archived" }],
+      ["an unknown key", { ...draft, colour: "red" }],
+      ["an empty body", { ...draft, body: "  " }],
+      ["a clock that is not an instant", { ...draft, createdAt: "yesterday" }],
+      ["an empty thread", { ...sent, replies: [] }],
+      ["an author that is nobody", { ...draft, author: { robot: "x" } }],
+      ["a point that is not a point", { ...draft, target: { shape: "page", at: { x: 1 } } }],
+    ]
+    for (const [why, comment] of refused) {
+      const clean = JSON.parse(JSON.stringify(comment)) as unknown
+      expect(() => decode(board([clean])), why).toThrow()
+    }
+  })
+
+  test("the bounds hold at the decoder: count, ids, body, selector, quote, thread", () => {
+    expect(() => decode(board([]))).toThrow("non-empty")
+    expect(() => decode(board([draft, draft]))).toThrow('repeats the id "bc-draft"')
+    const many = Array.from({ length: BOARD_MAX_COMMENTS + 1 }, (_, index) => ({ ...draft, id: `bc-${index}` }))
+    expect(() => decode(board(many))).toThrow(`at most ${BOARD_MAX_COMMENTS}`)
+    expect(decode(board(many.slice(0, BOARD_MAX_COMMENTS))).comments).toHaveLength(BOARD_MAX_COMMENTS)
+    expect(() => decode(board([{ ...draft, body: "x".repeat(BOARD_COMMENT_MAX_CHARS + 1) }]))).toThrow(`${BOARD_COMMENT_MAX_CHARS}`)
+    const element = (selector: string, text: string) => ({ ...draft, target: { ...draft.target, element: { selector, text } } })
+    expect(() => decode(board([element("x".repeat(BOARD_COMMENT_MAX_SELECTOR_CHARS + 1), "")]))).toThrow("selector")
+    expect(() => decode(board([element("#title", "x".repeat(BOARD_COMMENT_MAX_QUOTE_CHARS + 1))]))).toThrow("text")
+    const thread = Array.from({ length: BOARD_COMMENT_MAX_REPLIES + 1 }, () => sent.replies![0]!)
+    expect(() => decode(board([{ ...sent, replies: thread }]))).toThrow(`${BOARD_COMMENT_MAX_REPLIES}`)
+  })
+})
+
+describe("what every hand but the person's sees", () => {
+  test("drafts are taken out; sent and resolved stay; a board holding only drafts spells none", () => {
+    const all = decode(board([draft, sent, resolved]))
+    expect(withoutDraftComments(all).comments?.map((comment) => comment.id)).toEqual(["bc-sent", "bc-resolved"])
+    const onlyDrafts = decode(board([draft]))
+    expect("comments" in withoutDraftComments(onlyDrafts)).toBe(false)
+    expect(withoutDraftComments(onlyDrafts).shapes).toEqual([shape])
+    /* Nothing to hide costs nothing: the same board comes back. */
+    const noDrafts = decode(board([sent]))
+    expect(withoutDraftComments(noDrafts)).toBe(noDrafts)
+  })
+
+  test("the drawing alone carries no comment at all", () => {
+    const all: BoardRecord = decode(board([draft, sent]))
+    expect(boardDrawing(all)).toEqual({ revision: 5, shapes: [shape] })
+  })
+})

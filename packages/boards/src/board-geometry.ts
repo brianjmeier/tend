@@ -1,4 +1,5 @@
 import { expectKeys, type Refuse } from "../../protocol/src/decode"
+import { cloneBoardComment, decodeBoardComments, type BoardComment } from "./board-comments"
 
 /**
  * Boards: the geometry a conversation's whiteboard holds, and the one
@@ -337,6 +338,9 @@ export type BoardRecord = {
   /** Whose hand picked it: the user's, or the session's whose credential
    *  sent the select. Present exactly when `selection` is. */
   selectedBy?: BoardSelector
+  /** What the person said about the drawing (board-comments.ts), oldest
+   *  first. Absent is none. Never counted in `revision`. */
+  comments?: BoardComment[]
 }
 
 /** The hand behind a selection. Context code selects as the user. */
@@ -675,7 +679,7 @@ export const decodeBoard = (
   refuse: Refuse,
 ): BoardRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, ["revision", "shapes"], ["name", "selection", "selectedBy"], where, refuse)
+  expectKeys(value, ["revision", "shapes"], ["name", "selection", "selectedBy", "comments"], where, refuse)
   const revision = value.revision
   if (
     typeof revision !== "number" ||
@@ -717,6 +721,9 @@ export const decodeBoard = (
       refuse(`${where}.selectedBy names a hand while nothing is selected`)
     }
     board.selectedBy = decodeSelector(value.selectedBy, `${where}.selectedBy`, refuse)
+  }
+  if (Object.hasOwn(value, "comments")) {
+    board.comments = decodeBoardComments(value.comments, `${where}.comments`, refuse)
   }
   return board
 }
@@ -800,6 +807,7 @@ export const cloneBoard = (board: BoardRecord): BoardRecord => ({
               ? { context: board.selectedBy.context }
               : { session: board.selectedBy.session },
       }),
+  ...(board.comments === undefined ? {} : { comments: board.comments.map(cloneBoardComment) }),
 })
 
 /* The document's values are the writer's own; every reader hands back a
