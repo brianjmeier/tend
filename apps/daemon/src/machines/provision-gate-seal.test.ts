@@ -29,9 +29,11 @@ import {
 } from "./provision-gate-seal"
 import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
 import {
+  expectedUid,
   expectRetiredFence,
   type LegacyFence,
   legacyFence,
+  outcome,
   releaseHolder,
   retireByHand,
   startHolder,
@@ -99,12 +101,6 @@ const cleanRetiredFence = (fence: LegacyFence): ReturnType<typeof Bun.spawnSync>
     fence.token,
     "/proc",
   ])
-
-const outcome = (result: ReturnType<typeof Bun.spawnSync>) => ({
-  exitCode: result.exitCode,
-  stdout: result.stdout?.toString(),
-  stderr: result.stderr?.toString(),
-})
 
 const forwardCompleteFenceArgv = (input: {
   readonly root: string
@@ -440,7 +436,6 @@ test.skipIf(!linux)(
       join(tmpdir(), "tend-complete-lock-sealed-persistent-"),
     )
     const token = "7".repeat(32)
-    const expectedUid = String(process.getuid?.() ?? 0)
     const holderBody = `${token} 999996 ${expectedUid}\n`
     const gate = join(root, "provision.gate")
     const lock = join(root, "provision.lock")
@@ -560,7 +555,6 @@ test.skipIf(!linux)(
   "forward completion refuses pre-anchor and invalid descriptor states without mutation",
   async () => {
     const token = "8".repeat(32)
-    const expectedUid = String(process.getuid?.() ?? 0)
     const holderBody = `${token} 999995 ${expectedUid}\n`
     const roots = await Promise.all([
       mkdtemp(join(tmpdir(), "tend-refuse-lock-sealed-")),
@@ -689,7 +683,6 @@ test.skipIf(!linux)(
       join(tmpdir(), "tend-complete-anchored-persistent-"),
     )
     const token = "9".repeat(32)
-    const expectedUid = String(process.getuid?.() ?? 0)
     const holderBody = `${token} 999994 ${expectedUid}\n`
     const gate = join(root, "provision.gate")
     const lock = join(root, "provision.lock")
@@ -782,7 +775,6 @@ test.skipIf(!linux)(
       join(tmpdir(), "tend-complete-live-anchor-persistent-"),
     )
     const token = "a".repeat(32)
-    const expectedUid = String(process.getuid?.() ?? 0)
     const gate = join(root, "provision.gate")
     const lock = join(root, "provision.lock")
     const anchor = join(root, `provision.gate.unsealed-${token}`)
@@ -976,7 +968,7 @@ describe.skipIf(!linux)("persistent authority's reconstruction of the retired pa
       root,
       join(root, "provision.lock"),
       join(root, "provision.gate"),
-      String(process.getuid?.() ?? 0),
+      expectedUid,
     ])
   const exactPair = async (fence: LegacyFence) => {
     for (const [path, body] of [[fence.lock, PROVISION_LOCK_SEAL_V1], [fence.gate, PROVISION_GATE_SEAL_V1]] as const) {
@@ -1045,7 +1037,6 @@ test.skipIf(!linux)(
     const root = await mkdtemp(join(tmpdir(), "tend-provision-gate-seal-"))
     const gate = join(root, "provision.gate")
     const unsealedAnchor = join(root, "provision.gate.unsealed-test")
-    const expectedUid = String(process.getuid?.() ?? 0)
     const assertLegacyGate = (): number =>
       Bun.spawnSync([
         "/bin/sh",
@@ -1088,7 +1079,6 @@ test.skipIf(!linux)(
     const persistentGate = join(persistentRoot, "provision.gate")
     const blockerReady = join(root, "legacy-blocker-ready")
     const token = "3".repeat(32)
-    const expectedUid = String(process.getuid?.() ?? 0)
     let blocker: ReturnType<typeof Bun.spawn> | undefined
 
     try {
@@ -1290,7 +1280,6 @@ test.skipIf(!linux)(
     const currentToken = "2".repeat(32)
     const oldCandidate = join(root, `provision.owner-${oldToken}`)
     const currentCandidate = join(root, `provision.owner-${currentToken}`)
-    const expectedUid = String(process.getuid?.() ?? 0)
     let oldHolder: ReturnType<typeof Bun.spawn> | undefined
     let currentHolder: ReturnType<typeof Bun.spawn> | undefined
 

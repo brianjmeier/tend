@@ -17,6 +17,13 @@ import { HOLD_TRANSACTION_LOCK } from "../provision-lock-holder"
 
 export const expectedUid = String(process.getuid?.() ?? 0)
 
+/** A script run's exit and output, read as text. */
+export const outcome = (result: ReturnType<typeof Bun.spawnSync>) => ({
+  exitCode: result.exitCode,
+  stdout: result.stdout?.toString(),
+  stderr: result.stderr?.toString(),
+})
+
 export const waitForPath = async (path: string): Promise<void> => {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     if (await Bun.file(path).exists()) return

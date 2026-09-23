@@ -29,6 +29,7 @@ import {
   RESTORE_PREVIOUS_ACTIVE_GENERATION,
   WRITE_ACTIVE_MANIFEST_TEMP,
 } from "./provision-activation-filesystem"
+import { expectedUid, outcome } from "./test-support/provision-fence"
 
 /* The Linux cases run the real provision shell scripts, and every process
    they fork is real time on a loaded machine. The production activation
@@ -220,12 +221,6 @@ const run = (
 ): ReturnType<typeof Bun.spawnSync> =>
   Bun.spawnSync(["/bin/sh", "-c", script, label, ...argv])
 
-const outcome = (result: ReturnType<typeof Bun.spawnSync>) => ({
-  exitCode: result.exitCode,
-  stdout: result.stdout?.toString(),
-  stderr: result.stderr?.toString(),
-})
-
 const missing = (path: string): Promise<boolean> =>
   lstat(path).then(
     () => false,
@@ -252,7 +247,7 @@ const rollbackRoot = async (label: string): Promise<RollbackRoot> => {
     active: join(root, "active"),
     previous: join(root, `active.previous-${"c".repeat(16)}`),
     rejected: join(root, `active.incoming-${"d".repeat(16)}`),
-    uid: String(process.getuid?.() ?? 0),
+    uid: expectedUid,
   }
 }
 
@@ -518,7 +513,6 @@ test.skipIf(process.platform !== "linux")(
     for (const variant of ["valid", "digest", "extra", "symlink"] as const) {
       const root = await mkdtemp(join(tmpdir(), `tend-active-read-${variant}-`))
       const active = join(root, "active")
-      const uid = String(process.getuid?.() ?? 0)
       try {
         await chmod(root, 0o700)
         await writeGeneration(active, oldGeneration)
@@ -535,7 +529,7 @@ test.skipIf(process.platform !== "linux")(
         const executed = run(
           READ_ACTIVE_GENERATION_IDENTITY,
           `tend-test-active-read-${variant}`,
-          [active, uid],
+          [active, expectedUid],
         )
 
         if (variant === "valid") {
@@ -568,7 +562,7 @@ test.skipIf(process.platform !== "linux")(
         const extraArgument = run(
           READ_ACTIVE_GENERATION_IDENTITY,
           `tend-test-active-read-${variant}-extra`,
-          [active, uid, "unexpected"],
+          [active, expectedUid, "unexpected"],
         )
         expect({
           exitCode: extraArgument.exitCode,
@@ -589,7 +583,6 @@ test.skipIf(process.platform !== "linux")(
     const fakeBin = await mkdtemp(join(tmpdir(), "tend-active-read-bin-"))
     const active = join(root, "active")
     const shadowFind = join(fakeBin, "find")
-    const uid = String(process.getuid?.() ?? 0)
     try {
       await chmod(root, 0o700)
       await writeGeneration(active, oldGeneration)
@@ -605,7 +598,7 @@ test.skipIf(process.platform !== "linux")(
           READ_ACTIVE_GENERATION_IDENTITY,
           "tend-test-active-read-find",
           active,
-          uid,
+          expectedUid,
         ],
         {
           env: { PATH: `${fakeBin}:${process.env.PATH ?? ""}` },
