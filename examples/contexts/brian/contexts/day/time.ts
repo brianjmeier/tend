@@ -44,6 +44,8 @@ const dayKey = ({ year, month, day }: Pick<Wall, "year" | "month" | "day">): Pla
 const wallKey = (wall: Wall): string => `${dayKey(wall)} ${pad(wall.hour)}:${pad(wall.minute)}`
 const asUtc = (wall: Wall): Instant => Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second)
 
+export const isPlanningDay = (value: unknown): value is PlanningDay => typeof value === "string" && PLANNING_DAY.test(value)
+
 const dayWallOf = (day: PlanningDay): Pick<Wall, "year" | "month" | "day"> => {
   const match = PLANNING_DAY.exec(day)
   if (match === null) throw new Error(`A planning day is YYYY-MM-DD — got ${JSON.stringify(day)}.`)
