@@ -8,9 +8,11 @@
  *  - crossings: pairs of arrow segments that properly cross;
  *  - shared: pairs of axis-aligned arrow segments that run along one line
  *    (within 3 px) for more than 20 px;
- *  - through: arrow segments that pass through a box they do not bind;
+ *  - through: arrow segments that pass through the outline of a box they
+ *    do not bind (a diamond's facets, an ellipse's rim, a rect's sides);
  *  - diagonal share: the percentage of arrow segments that are neither
- *    horizontal nor vertical (an elbow's rounded corner is not one);
+ *    horizontal nor vertical, measured along an arrow's waypoints (an
+ *    elbow's rounded corner or a hand route's smoothed one is not one);
  *  - leaders: edge labels the placer displaced off their arrow;
  *  - label overlaps: edge labels printed over an earlier one;
  *  - extent: the boxes' span;
@@ -56,15 +58,17 @@ type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "fi
 type Ends = { from: BoardPoint; to: BoardPoint }
 
 /** How the scorer takes an arrow's geometry. The default is what the canvas
- *  paints: ends clipped to the shapes they bind, corners measured as the
- *  router's orthogonal bends. The audit measured centre to centre with the
- *  painted corner samples; its reconciliation test injects that. */
+ *  paints: ends clipped to the shapes they bind, and an arrow with waypoints
+ *  measured along them, auto or hand alike, so the bends are the router's or
+ *  the author's and the painted corner is not a segment. The audit measured
+ *  centre to centre along the painted corner samples; its reconciliation test
+ *  injects that. */
 export type DrawingMeasure = {
   ends: (shape: LineShape, byId: ReadonlyMap<string, BoardShape>) => Ends | undefined
-  roundedCorners: boolean
+  paintedCorners: boolean
 }
 
-const PAINTED: DrawingMeasure = { ends: boardArrowEnds, roundedCorners: false }
+const PAINTED: DrawingMeasure = { ends: boardArrowEnds, paintedCorners: false }
 
 /** Two segments within this of each other run along one line. */
 const SHARED_WITHIN_PX = 3
@@ -104,15 +108,11 @@ const runTogether = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint)
   return vertical(a, b) && vertical(c, d) && Math.abs(a.x - c.x) < SHARED_WITHIN_PX && overlapLength(a.y, b.y, c.y, d.y) > SHARED_OVERLAP_PX
 }
 
-/** Whether a segment enters the open interior of `box`, inset. Liang–Barsky
- *  clipping against the inset rectangle. */
-const passesThrough = (a: BoardPoint, b: BoardPoint, box: BoardBounds): boolean => {
-  const x0 = box.x0 + THROUGH_INSET_PX, x1 = box.x1 - THROUGH_INSET_PX
-  const y0 = box.y0 + THROUGH_INSET_PX, y1 = box.y1 - THROUGH_INSET_PX
-  if (x0 >= x1 || y0 >= y1) return false
-  const dx = b.x - a.x, dy = b.y - a.y
+/** Whether `a + t(b - a)`, for some stretch of t in [0, 1], satisfies every
+ *  half-plane `p t < q` (Cyrus–Beck; Liang–Barsky for a rectangle). */
+const clipsInside = (halfPlanes: readonly (readonly [number, number])[]): boolean => {
   let enter = 0, leave = 1
-  for (const [p, q] of [[-dx, a.x - x0], [dx, x1 - a.x], [-dy, a.y - y0], [dy, y1 - a.y]] as const) {
+  for (const [p, q] of halfPlanes) {
     if (p === 0) { if (q <= 0) return false; continue }
     const t = q / p
     if (p < 0) enter = Math.max(enter, t)
@@ -120,6 +120,34 @@ const passesThrough = (a: BoardPoint, b: BoardPoint, box: BoardBounds): boolean 
     if (enter >= leave) return false
   }
   return leave - enter > EPSILON
+}
+
+/** Whether a segment enters the open interior of a box's outline, inset:
+ *  the rectangle for a rect or file card, the facets for a diamond and the
+ *  rim for an ellipse (the outlines `boardArrowEnds` clips to). */
+const passesThrough = (a: BoardPoint, b: BoardPoint, box: BoxShape): boolean => {
+  const bounds = boardShapeBounds(box)!
+  const cx = (bounds.x0 + bounds.x1) / 2, cy = (bounds.y0 + bounds.y1) / 2
+  const rx = (bounds.x1 - bounds.x0) / 2 - THROUGH_INSET_PX, ry = (bounds.y1 - bounds.y0) / 2 - THROUGH_INSET_PX
+  if (rx <= 0 || ry <= 0) return false
+  const dx = b.x - a.x, dy = b.y - a.y
+  const ax = a.x - cx, ay = a.y - cy
+  if (box.kind === "ellipse") {
+    // ((ax + t dx) / rx)² + ((ay + t dy) / ry)² < 1, solved for t.
+    const A = (dx / rx) ** 2 + (dy / ry) ** 2
+    const B = 2 * ((ax * dx) / (rx * rx) + (ay * dy) / (ry * ry))
+    const C = (ax / rx) ** 2 + (ay / ry) ** 2 - 1
+    const disc = B * B - 4 * A * C
+    if (A === 0 || disc <= 0) return false
+    const root = Math.sqrt(disc)
+    return Math.min(1, (-B + root) / (2 * A)) - Math.max(0, (-B - root) / (2 * A)) > EPSILON
+  }
+  if (box.kind === "diamond") {
+    // ±(x − cx) / rx ± (y − cy) / ry < 1: one half-plane per facet.
+    return clipsInside(([[1, 1], [1, -1], [-1, 1], [-1, -1]] as const).map(([sx, sy]) =>
+      [sx * dx / rx + sy * dy / ry, 1 - (sx * ax / rx + sy * ay / ry)] as const))
+  }
+  return clipsInside([[-dx, ax + rx], [dx, rx - ax], [-dy, ay + ry], [dy, ry - ay]])
 }
 
 const segmentsOf = (route: readonly BoardPoint[]) =>
@@ -217,8 +245,9 @@ export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINT
     const ends = measure.ends(shape, byId)
     if (ends === undefined) return []
     const painted = renderedArrowRoute(shape, ends.from, ends.to)
-    // The router's own polyline; rounding its corners is paint.
-    const geometry = !measure.roundedCorners && shape.kind === "arrow" && shape.route === "auto" && shape.points !== undefined && shape.points.length > 0
+    // The waypoint polyline, the router's or the author's: rounding an auto
+    // route's corners and smoothing a hand route's are both paint.
+    const geometry = !measure.paintedCorners && shape.kind === "arrow" && shape.points !== undefined && shape.points.length > 0
       ? [ends.from, ...shape.points, ends.to]
       : painted
     return [{ shape, painted, segments: segmentsOf(geometry) }]
@@ -230,7 +259,7 @@ export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINT
     for (const [a, b] of own) {
       segments += 1
       if (Math.abs(b.x - a.x) > ALIGNED_PX && Math.abs(b.y - a.y) > ALIGNED_PX) diagonal += 1
-      if (boxes.some((box) => box.id !== shape.from && box.id !== shape.to && passesThrough(a, b, boardShapeBounds(box)!))) through += 1
+      if (boxes.some((box) => box.id !== shape.from && box.id !== shape.to && passesThrough(a, b, box))) through += 1
     }
     for (const other of drawn.slice(index + 1)) {
       for (const [a, b] of own) for (const [c, d] of other.segments) {

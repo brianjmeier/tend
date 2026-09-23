@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
-import { BASELINE_FILE, baselineText, caption, loadCorpus, montageSvg, scoreCorpus, table } from "./board-scorecard"
+import { BASELINE_FILE, baselineText, caption, loadCorpus, montageScale, montageSvg, scoreCorpus, table } from "./board-scorecard"
 
 test("the baseline it writes is the one committed beside the scorecard", () => {
   expect(baselineText(scoreCorpus(loadCorpus()))).toBe(readFileSync(BASELINE_FILE, "utf8"))
@@ -13,17 +13,54 @@ test("the table has one row per fixture under its header", () => {
   expect(lines.slice(1).map((line) => line.split(/\s+/)[0])).toEqual(Object.keys(scores))
 })
 
-test("a montage lays cells in rows, each image fitted inside its cell under its caption", () => {
-  const image = { data: "AAAA", width: 1120, height: 200 }
-  const cell = { caption: ["01 · before", "cross 0 · shared <1>"], image }
-  const { svg, width, height } = montageSvg([[cell, cell], [cell]], "Title & more")
-  expect(width).toBe(16 + 2 * (560 + 16))
-  expect(height).toBe(36 + 2 * (3 * 14 + 4 + 400 + 16))
-  expect(svg.match(/<image /g)).toHaveLength(3)
-  // A wide image shrinks to the cell's width and keeps its aspect.
-  expect(svg).toContain(`width="560" height="100"`)
+const drawn = (svg: string) => [...svg.matchAll(/<image x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)]
+  .map(([, x, y, width, height]) => ({ x: Number(x), y: Number(y), width: Number(width), height: Number(height) }))
+
+test("a montage draws each image at its own scale and aspect, however tall or wide", () => {
+  /* The corpus's extremes: 13 is 484×2048 and 04 is 2048×265 at the image
+     cap (drawn 1:1); a 2x render of a small board is drawn at half. */
+  const tall = { caption: ["13"], image: { data: "AAAA", width: 484, height: 2048 }, scale: 1 }
+  const wide = { caption: ["04"], image: { data: "AAAA", width: 2048, height: 265 }, scale: 1 }
+  const small = { caption: ["02 & <x>"], image: { data: "AAAA", width: 936, height: 856 }, scale: 0.5 }
+  const { svg } = montageSvg([[tall], [wide], [small]], "Title & more")
+  expect(drawn(svg).map(({ width, height }) => [width, height])).toEqual([[484, 2048], [2048, 265], [468, 428]])
   expect(svg).toContain("Title &amp; more")
-  expect(svg).toContain("cross 0 · shared &lt;1&gt;")
+  expect(svg).toContain("02 &amp; &lt;x&gt;")
+})
+
+test("a montage packs groups into rows no wider than its width, never splitting a group", () => {
+  const cell = (width: number) => ({ caption: ["c"], image: { data: "AAAA", width, height: 100 }, scale: 1 })
+  /* 900 + 900 fit one 2080 row with their gaps; the before/after pair
+     does not fit beside them and starts the next row, whole. */
+  const { svg, width } = montageSvg([[cell(900)], [cell(900)], [cell(600), cell(600)]], "t")
+  const [a, b, before, after] = drawn(svg)
+  expect(a!.y).toBe(b!.y)
+  expect(before!.y).toBe(after!.y)
+  expect(before!.y).toBeGreaterThan(a!.y + 100)
+  expect(before!.x).toBe(a!.x)
+  expect(width).toBe(16 + 900 + 16 + 900 + 16)
+})
+
+test("a group wider than the montage takes its own row and widens it", () => {
+  const cell = { caption: ["04"], image: { data: "AAAA", width: 2048, height: 265 }, scale: 1 }
+  const { svg, width } = montageSvg([[cell, cell]], "t")
+  expect(width).toBe(16 + 2048 + 16 + 2048 + 16)
+  const [before, after] = drawn(svg)
+  expect(after!.x - before!.x).toBe(2048 + 16)
+})
+
+test("a narrow image's cell stays wide enough for its caption", () => {
+  const narrow = { caption: ["x"], image: { data: "AAAA", width: 100, height: 100 }, scale: 1 }
+  const [first, second] = drawn(montageSvg([[narrow], [narrow]], "t").svg)
+  expect(second!.x - first!.x).toBeGreaterThanOrEqual(360)
+})
+
+test("an image's montage scale is its board's 1:1, never enlarged", () => {
+  expect(montageScale({ width: 936, height: 856 }, { width: 468, height: 428 })).toBe(0.5)
+  expect(montageScale({ width: 2048, height: 265 }, { width: 2458, height: 318 })).toBe(1)
+  /* Without the board (an earlier run's PNG): 2x, unless at the image cap. */
+  expect(montageScale({ width: 936, height: 856 })).toBe(0.5)
+  expect(montageScale({ width: 484, height: 2048 })).toBe(1)
 })
 
 test("a caption carries every counted defect and the phone read", () => {

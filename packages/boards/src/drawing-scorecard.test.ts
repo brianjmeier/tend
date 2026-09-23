@@ -6,10 +6,12 @@
  *  2. the targets over the corpus (the audit's 14 boards, re-laid out by the
  *     boards package's own pass): a target met today is a hard assertion, one
  *     not yet met is a `test.todo` naming the BD ticket whose PR turns it on;
- *  3. the baseline: no fixture scores worse than its committed numbers, the
- *     committed numbers are today's (an improvement re-records them with
- *     `bun run board-scorecard:baseline`), and they reconcile with the
- *     audit's `scorecard.txt`.
+ *  3. the baseline: no fixture scores worse than its committed numbers, and
+ *     the committed numbers are today's (an improvement re-records them with
+ *     `bun run board-scorecard:baseline`);
+ *  4. the reconciliation: measured the audit's way the fixtures reproduce
+ *     `scorecard.txt` exactly, and the committed baseline departs from it
+ *     only in the cells `DEPARTURES` records, each with its reason.
  *
  * The fixture set and the targets live here, in one place, and are easy to
  * change.
@@ -76,6 +78,18 @@ describe("the scorer counts each defect once", () => {
     expect(scoreDrawing(board([rect("a", 0, 0), rect("b", 400, 0), arrow("e", "a", "b")])).through).toBe(0)
   })
 
+  test("through follows a diamond's facets and an ellipse's rim, not their bounding boxes", () => {
+    /* A 200×100 diamond and ellipse at (200, 0); the arrow runs from (190, 12)
+       to (230, -8), across the empty top-left corner of each bounding box. */
+    for (const kind of ["diamond", "ellipse"] as const) {
+      const shape: BoardShape = { id: "s", kind, x: 200, y: 0, w: 200, h: 100 }
+      expect(scoreDrawing(board([shape, arrow("corner", { x: 190, y: 12 }, { x: 230, y: -8 })])).through).toBe(0)
+      expect(scoreDrawing(board([shape, arrow("middle", { x: 150, y: 50 }, { x: 450, y: 50 })])).through).toBe(1)
+    }
+    /* The same corner cut through a rect does pass through it. */
+    expect(scoreDrawing(board([rect("r", 200, 0, 200, 100), arrow("corner", { x: 190, y: 12 }, { x: 230, y: -8 })])).through).toBe(1)
+  })
+
   test("a label pushed off its shaft by a box counts one leader", () => {
     const score = scoreDrawing(board([
       rect("a", 0, 0), rect("mid", 200, 0), rect("b", 400, 0),
@@ -103,6 +117,16 @@ describe("the scorer counts each defect once", () => {
       arrow("e", "a", "b", { route: "auto", points: [{ x: 116, y: 25 }, { x: 250, y: 25 }, { x: 250, y: 225 }, { x: 284, y: 225 }] }),
     ]))
     expect(elbow.diagonalPct).toBe(0)
+    /* A hand route is measured the same way: its waypoints are the author's
+       geometry and the canvas's smoothing of its corners is paint. BD-33's
+       wrap edge is this shape: out of the row's last node, back along the
+       gutter, into the next row's first node. */
+    const wrap = scoreDrawing(board([
+      rect("last", 400, 0), rect("first", 0, 200),
+      arrow("wrap", "last", "first", { route: "hand", points: [{ x: 450, y: 125 }, { x: 50, y: 125 }] }),
+    ]))
+    expect(wrap.diagonalPct).toBe(0)
+    expect(wrap.through).toBe(0)
     const mixed = scoreDrawing(board([
       arrow("a", { x: 0, y: 0 }, { x: 100, y: 100 }),
       arrow("b", { x: 0, y: 200 }, { x: 100, y: 200 }),
@@ -170,102 +194,131 @@ describe("the scorer counts each defect once", () => {
 
 /* ————— 2. the corpus and its targets ————— */
 
-/** Where a fixture came from. The diagonal-share and text-fill targets are
- *  for helper output; a hand-placed board is the author's own geometry. */
-type Origin = "helper" | "hand" | "mixed"
+/** Where a fixture's geometry came from. A hand-placed board is its
+ *  author's, frozen, and no ticket regenerates it; a mixed board is a
+ *  helper's drawing beside the user's shapes, listed here by id. */
+type Origin = { by: "helper" } | { by: "hand" } | { by: "mixed"; user: readonly string[] }
+const HELPER: Origin = { by: "helper" }
+const HAND: Origin = { by: "hand" }
 
 /** The audit's 14 boards (2026-09-23, `backlog/board/evidence/2026-09-23-audit/agent-drawings/`):
  *  the real helpers and `applyBoardPatch` at 615df5b3, frozen until BD-24
  *  points the generator at `tend/kit`. The ST-09 RLS registry drawing joins
  *  when its source is available; today it exists only in a recording. */
 const CORPUS: Record<string, Origin> = {
-  "01-guidance-sigterm-flowchart": "helper",
-  "02-guidance-sigterm-patch": "hand",
-  "03-flowchart-decision-loop": "helper",
-  "04-architecture-lr": "helper",
-  "05-architecture-td": "helper",
-  "06-comparison-options": "helper",
-  "07-comparison-two-columns": "hand",
-  "08-file-card-notes": "hand",
-  "09-fanout-join-td": "helper",
-  "10-one-long-label": "helper",
-  "11-beside-user-drawing": "mixed",
-  "12-revised-flowchart": "helper",
-  "13-worker-lifecycle": "helper",
-  "14-two-diagrams": "helper",
+  "01-guidance-sigterm-flowchart": HELPER,
+  "02-guidance-sigterm-patch": HAND,
+  "03-flowchart-decision-loop": HELPER,
+  "04-architecture-lr": HELPER,
+  "05-architecture-td": HELPER,
+  "06-comparison-options": HELPER,
+  "07-comparison-two-columns": HAND,
+  "08-file-card-notes": HAND,
+  "09-fanout-join-td": HELPER,
+  "10-one-long-label": HELPER,
+  "11-beside-user-drawing": { by: "mixed", user: ["u1", "u2", "ua", "scribble"] },
+  "12-revised-flowchart": HELPER,
+  "13-worker-lifecycle": HELPER,
+  "14-two-diagrams": HELPER,
 }
 
 const FIXTURES = join(import.meta.dir, "drawing-scorecard-fixtures")
 const fixture = (name: string): BoardRecord => JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")) as BoardRecord
 const scored = new Map(Object.keys(CORPUS).map((name) => [name, scoreDrawing(scorecardLayout(fixture(name)))]))
 
+/** The score of the part a helper drew: the whole board for helper output,
+ *  the helper's shapes on a mixed board (laid out among the user's, then
+ *  scored without them), nothing on a hand-placed one. */
+const helperScored = new Map(Object.entries(CORPUS).flatMap(([name, origin]) => {
+  if (origin.by === "hand") return []
+  if (origin.by === "helper") return [[name, scored.get(name)!] as const]
+  const user = new Set(origin.user)
+  const laid = scorecardLayout(fixture(name))
+  return [[name, scoreDrawing({ ...laid, shapes: laid.shapes.filter((shape) => !user.has(shape.id)) })] as const]
+}))
+
 test("the corpus is exactly the committed fixture boards", () => {
   const files = readdirSync(FIXTURES).filter((file) => file.endsWith(".json")).map((file) => file.slice(0, -5)).sort()
   expect(files).toEqual(Object.keys(CORPUS).sort())
+})
+
+test("a mixed fixture's user shapes are on its board, and its helper part keeps every helper box and arrow", () => {
+  for (const [name, origin] of Object.entries(CORPUS)) {
+    if (origin.by !== "mixed") continue
+    const shapes = fixture(name).shapes
+    expect(origin.user.filter((id) => !shapes.some((shape) => shape.id === id))).toEqual([])
+    const whole = scored.get(name)!, part = helperScored.get(name)!
+    const user = shapes.filter((shape) => origin.user.includes(shape.id))
+    expect(part.nodes).toBe(whole.nodes - user.filter((shape) => shape.kind !== "arrow" && shape.kind !== "line" && shape.kind !== "path" && shape.kind !== "text").length)
+    expect(part.edges).toBe(whole.edges - user.filter((shape) => shape.kind === "arrow" || shape.kind === "line").length)
+  }
 })
 
 type Target = {
   /** What the target asks, for the test's name. */
   says: string
   meets: (score: DrawingScore) => boolean
-  appliesTo: (name: string, score: DrawingScore) => boolean
-  /** Fixtures that miss the target today, each with the ticket whose PR
-   *  turns its todo into an assertion. */
+  /** The score the target reads for a fixture, or nothing where it does
+   *  not apply. */
+  reads: (name: string) => DrawingScore | undefined
+  /** Fixtures that miss the target today, each with the ticket whose
+   *  acceptance criteria turn its todo into an assertion. */
   todo: Record<string, string>
 }
 
-const everyFixture = () => true
-const helperOutput = (name: string) => CORPUS[name] === "helper"
+const wholeBoard = (name: string) => scored.get(name)
+const helperPart = (name: string) => helperScored.get(name)
+const helperIn = (names: readonly string[], ticket: string) => Object.fromEntries(names.map((name) => [name, ticket]))
 
 const TARGETS: Record<string, Target> = {
   shared: {
-    says: "shares no collinear segment", meets: (s) => s.shared === 0, appliesTo: everyFixture,
-    todo: { "05-architecture-td": "BD-28", "06-comparison-options": "BD-28", "09-fanout-join-td": "BD-28", "13-worker-lifecycle": "BD-28" },
+    says: "shares no collinear segment", meets: (s) => s.shared === 0, reads: wholeBoard,
+    todo: helperIn(["05-architecture-td", "06-comparison-options", "09-fanout-join-td", "13-worker-lifecycle"], "BD-28"),
   },
   through: {
-    says: "runs no arrow through a box", meets: (s) => s.through === 0, appliesTo: everyFixture,
+    says: "runs no arrow through a box", meets: (s) => s.through === 0, reads: wholeBoard,
     todo: {},
   },
   leaders: {
-    says: "keeps every edge label on its arrow", meets: (s) => s.leaders === 0, appliesTo: everyFixture,
-    todo: { "03-flowchart-decision-loop": "BD-27", "06-comparison-options": "BD-27", "11-beside-user-drawing": "BD-27", "12-revised-flowchart": "BD-27", "13-worker-lifecycle": "BD-27", "14-two-diagrams": "BD-27" },
+    says: "keeps every edge label on its arrow", meets: (s) => s.leaders === 0, reads: wholeBoard,
+    todo: helperIn(["03-flowchart-decision-loop", "06-comparison-options", "11-beside-user-drawing", "12-revised-flowchart", "13-worker-lifecycle", "14-two-diagrams"], "BD-27"),
   },
   labelOverlaps: {
-    says: "prints no label over another", meets: (s) => s.labelOverlaps === 0, appliesTo: everyFixture,
-    todo: { "06-comparison-options": "BD-27" },
+    says: "prints no label over another", meets: (s) => s.labelOverlaps === 0, reads: wholeBoard,
+    todo: helperIn(["06-comparison-options"], "BD-27"),
   },
   misranks: {
-    says: "starts every source on the first rank", meets: (s) => s.misranks === 0, appliesTo: everyFixture,
-    todo: { "01-guidance-sigterm-flowchart": "BD-24", "04-architecture-lr": "BD-24", "05-architecture-td": "BD-24" },
+    says: "starts every source on the first rank", meets: (s) => s.misranks === 0, reads: wholeBoard,
+    todo: helperIn(["01-guidance-sigterm-flowchart", "04-architecture-lr", "05-architecture-td"], "BD-24"),
   },
+  /* Helper output: on a mixed board, the helper's arrows alone (fixture
+     11's user arrow is straight down; its helper's "yes" and "human" edges
+     are the diagonals). */
   diagonal: {
-    says: "draws no diagonal segment", meets: (s) => s.diagonalPct === 0, appliesTo: helperOutput,
-    todo: { "03-flowchart-decision-loop": "BD-29", "04-architecture-lr": "BD-29", "05-architecture-td": "BD-29", "06-comparison-options": "BD-29", "09-fanout-join-td": "BD-29", "12-revised-flowchart": "BD-29", "13-worker-lifecycle": "BD-29", "14-two-diagrams": "BD-29" },
+    says: "draws no diagonal segment in its helper output", meets: (s) => s.diagonalPct === 0, reads: helperPart,
+    todo: helperIn(["03-flowchart-decision-loop", "04-architecture-lr", "05-architecture-td", "06-comparison-options", "09-fanout-join-td", "11-beside-user-drawing", "12-revised-flowchart", "13-worker-lifecycle", "14-two-diagrams"], "BD-29"),
   },
+  /* BD-33's acceptance criteria own this target outright. A hand-placed
+     board is its author's frozen geometry, which no ticket lays out again,
+     so it is held to the baseline, not to 9 px; a mixed board is in, since
+     its helper chose where its drawing goes. */
   phonePx: {
     says: "reads at 9 px or more at Fit on a phone", meets: (s) => s.labelPx.phone >= 9,
-    appliesTo: (_name, score) => score.nodes <= 12,
-    /* A long flow wraps into rows (BD-33); a compact one shrinks with its
-       boxes (BD-25). A hand-placed board keeps its author's geometry, so
-       only a larger label size lifts it (BD-35), as it does fixture 09. */
-    todo: {
-      "02-guidance-sigterm-patch": "BD-35", "03-flowchart-decision-loop": "BD-25", "04-architecture-lr": "BD-33",
-      "05-architecture-td": "BD-25", "06-comparison-options": "BD-25", "07-comparison-two-columns": "BD-35",
-      "08-file-card-notes": "BD-35", "09-fanout-join-td": "BD-35", "11-beside-user-drawing": "BD-25",
-      "12-revised-flowchart": "BD-25", "14-two-diagrams": "BD-33",
-    },
+    reads: (name) => { const score = scored.get(name)!; return CORPUS[name]!.by !== "hand" && score.nodes <= 12 ? score : undefined },
+    todo: helperIn(["03-flowchart-decision-loop", "04-architecture-lr", "05-architecture-td", "06-comparison-options", "09-fanout-join-td", "11-beside-user-drawing", "12-revised-flowchart", "14-two-diagrams"], "BD-33"),
   },
   textFill: {
-    says: "fills 15 % or more of its boxes with text", meets: (s) => s.textFillPct >= 15, appliesTo: helperOutput,
-    todo: Object.fromEntries(Object.entries(CORPUS).filter(([, origin]) => origin === "helper").map(([name]) => [name, "BD-25"])),
+    says: "fills 15 % or more of its helper-drawn boxes with text", meets: (s) => s.textFillPct >= 15, reads: helperPart,
+    todo: helperIn([...helperScored.keys()], "BD-25"),
   },
 }
 
 describe("targets", () => {
   for (const [metric, target] of Object.entries(TARGETS)) {
     describe(metric, () => {
-      for (const [name, score] of scored) {
-        if (!target.appliesTo(name, score)) continue
+      for (const name of Object.keys(CORPUS)) {
+        const score = target.reads(name)
+        if (score === undefined) continue
         const owner = target.todo[name]
         const holds = () => expect(target.meets(score)).toBe(true)
         if (owner !== undefined) test.todo(`${owner}: ${name} ${target.says}`, holds)
@@ -278,15 +331,14 @@ describe("targets", () => {
     for (const target of Object.values(TARGETS)) {
       for (const [name, owner] of Object.entries(target.todo)) {
         expect(owner).toMatch(/^BD-\d+$/)
-        expect(scored.has(name)).toBe(true)
-        expect(target.appliesTo(name, scored.get(name)!)).toBe(true)
+        expect(target.reads(name)).toBeDefined()
       }
     }
   })
 
   test("each todo is still missed today; a met target must become an assertion", () => {
     const met = Object.entries(TARGETS).flatMap(([metric, target]) =>
-      Object.entries(target.todo).filter(([name]) => target.meets(scored.get(name)!)).map(([name, owner]) => `${metric}: ${name} (${owner})`))
+      Object.entries(target.todo).filter(([name]) => target.meets(target.reads(name)!)).map(([name, owner]) => `${metric}: ${name} (${owner})`))
     expect(met).toEqual([])
   })
 })
@@ -319,30 +371,34 @@ describe("baseline", () => {
   })
 })
 
-/* ————— reconciliation with the audit's scorecard.txt ————— */
+/* ————— 4. reconciliation with the audit's scorecard.txt ————— */
 
-/** The audit's table (`scorecard.txt`), columns crossings, shared, through,
- *  diagPct, leaders, labelOverlaps, extent, textFill. Its label-px columns
- *  used other sheets and a boxes-only extent, so they are not carried. */
-const AUDIT: Record<string, [number, number, number, number, number, number, string, number]> = {
-  "01-guidance-sigterm-flowchart": [0, 0, 0, 27, 0, 0, "238x890", 6],
-  "02-guidance-sigterm-patch": [0, 0, 0, 67, 0, 0, "420x380", 17],
-  "03-flowchart-decision-loop": [1, 0, 0, 26, 1, 0, "420x410", 5],
-  "04-architecture-lr": [1, 2, 0, 39, 0, 0, "2378x250", 6],
-  "05-architecture-td": [3, 3, 0, 33, 0, 0, "665x890", 7],
-  "06-comparison-options": [2, 4, 0, 26, 4, 1, "438x570", 6],
-  "07-comparison-two-columns": [0, 0, 0, 0, 0, 0, "480x260", 14],
-  "08-file-card-notes": [0, 0, 0, 38, 0, 0, "440x324", 5],
-  "09-fanout-join-td": [0, 15, 0, 26, 0, 0, "1200x410", 6],
-  "10-one-long-label": [0, 0, 0, 0, 0, 0, "373x570", 3],
-  "11-beside-user-drawing": [0, 0, 0, 29, 2, 0, "860x540", 5],
-  "12-revised-flowchart": [2, 1, 0, 32, 1, 0, "746x570", 6],
-  "13-worker-lifecycle": [0, 6, 0, 30, 3, 0, "420x2010", 6],
-  "14-two-diagrams": [0, 0, 0, 25, 1, 0, "1130x250", 5],
+/** The audit's table (`scorecard.txt`), every column: nodes, edges,
+ *  crossings, shared, through, diagPct, leaders, labelOverlaps, extent,
+ *  pxDesk, pxIpadP, pxPhone and textFill (%, rounded). */
+type AuditRow = { nodes: number; edges: number; crossings: number; shared: number; through: number; diagPct: number; leaders: number; labelOverlaps: number; extent: string; pxDesk: number; pxIpadP: number; pxPhone: number; textFill: number }
+const row = (...[nodes, edges, crossings, shared, through, diagPct, leaders, labelOverlaps, extent, pxDesk, pxIpadP, pxPhone, textFill]:
+  [number, number, number, number, number, number, number, number, string, number, number, number, number]): AuditRow =>
+  ({ nodes, edges, crossings, shared, through, diagPct, leaders, labelOverlaps, extent, pxDesk, pxIpadP, pxPhone, textFill })
+const AUDIT: Record<string, AuditRow> = {
+  "01-guidance-sigterm-flowchart": row(6, 5, 0, 0, 0, 27, 0, 0, "238x890", 11.1, 9.7, 8.4, 6),
+  "02-guidance-sigterm-patch": row(4, 3, 0, 0, 0, 67, 0, 0, "420x380", 12, 12, 8.9, 17),
+  "03-flowchart-decision-loop": row(4, 4, 1, 0, 0, 26, 1, 0, "420x410", 12, 12, 8.9, 5),
+  "04-architecture-lr": row(12, 13, 1, 2, 0, 39, 0, 0, "2378x250", 3.2, 4.8, 1.6, 6),
+  "05-architecture-td": row(10, 12, 3, 3, 0, 33, 0, 0, "665x890", 11.1, 9.7, 5.6, 7),
+  "06-comparison-options": row(5, 4, 2, 4, 0, 26, 4, 1, "438x570", 12, 12, 8.5, 6),
+  "07-comparison-two-columns": row(8, 1, 0, 0, 0, 0, 0, 0, "480x260", 12, 12, 7.8, 14),
+  "08-file-card-notes": row(4, 3, 0, 0, 0, 38, 0, 0, "440x324", 12, 12, 8.5, 5),
+  "09-fanout-join-td": row(7, 10, 0, 15, 0, 26, 0, 0, "1200x410", 6.4, 9.4, 3.1, 6),
+  "10-one-long-label": row(4, 3, 0, 0, 0, 0, 0, 0, "373x570", 12, 12, 10, 3),
+  "11-beside-user-drawing": row(9, 7, 0, 0, 0, 29, 2, 0, "860x540", 8.9, 12, 4.3, 5),
+  "12-revised-flowchart": row(6, 7, 2, 1, 0, 32, 1, 0, "746x570", 10.3, 12, 5, 6),
+  "13-worker-lifecycle": row(14, 16, 0, 6, 0, 30, 3, 0, "420x2010", 4.9, 4.3, 3.7, 6),
+  "14-two-diagrams": row(6, 4, 0, 0, 0, 25, 1, 0, "1130x250", 6.8, 10, 3.3, 5),
 }
 
 /** The audit's route: centre to centre through the waypoints, corners
- *  rounded as painted. */
+ *  sampled as painted. */
 const auditMeasure = {
   ends: (shape: Extract<BoardShape, { kind: "arrow" | "line" }>, byId: ReadonlyMap<string, BoardShape>) => {
     const centre = (anchor: string | BoardPoint) => {
@@ -354,15 +410,59 @@ const auditMeasure = {
     const from = centre(shape.from), to = centre(shape.to)
     return from === undefined || to === undefined ? undefined : { from, to }
   },
-  roundedCorners: true,
+  paintedCorners: true,
+}
+
+/** The audit's Fit: 12 px times the zoom that frames the boxes alone, with
+ *  40 px margins, on its own sheets (desk 720×900, iPad 1024×800, phone
+ *  390×700). */
+const auditPx = (extent: DrawingScore["extent"], sheet: { width: number; height: number }) =>
+  Number((12 * Math.min(1, (sheet.width - 80) / extent.w, (sheet.height - 80) / extent.h)).toFixed(1))
+
+/** A score in the audit's columns. Text fill is compared within rounding. */
+const asAuditRow = (score: DrawingScore, px: { pxDesk: number; pxIpadP: number; pxPhone: number }, audit: AuditRow): AuditRow => ({
+  nodes: score.nodes, edges: score.edges, crossings: score.crossings, shared: score.shared, through: score.through,
+  diagPct: score.diagonalPct, leaders: score.leaders, labelOverlaps: score.labelOverlaps,
+  extent: `${Math.round(score.extent.w)}x${Math.round(score.extent.h)}`, ...px,
+  textFill: Math.abs(score.textFillPct - audit.textFill) <= 0.5 ? audit.textFill : score.textFillPct,
+})
+
+/** Where the committed baseline departs from scorecard.txt, cell by cell, as
+ *  [audit, baseline]. Every departure is a change in what is measured, not
+ *  in the fixtures (the test above reproduces the audit from these same
+ *  boards):
+ *   - px: the ticket's sheets (1440×1000, 1024×1366, 390×844), not the
+ *     audit's, and the canvas's Fit, which frames every shape (arrows,
+ *     their labels, text, paths), not the boxes alone;
+ *   - shared: routes between the ends the canvas clips to, so two trunks
+ *     that meet inside a box are not a shared run;
+ *   - diagPct: along an arrow's waypoints, so an elbow's rounded corner is
+ *     not a diagonal segment (without this BD-29's elbows could never
+ *     score 0);
+ *   - fixture 12: scored as the layout pass re-routes it (below), which
+ *     moves its crossings, shared runs, diagonals and leaders.
+ *  The tickets citing the audit's numbers (BD-23, BD-28's "15 shared
+ *  segments", BD-29's "25–39 %", BD-33's px) read against this table. */
+const DEPARTURES: Record<string, Partial<Record<keyof AuditRow, [number | string, number | string]>>> = {
+  "01-guidance-sigterm-flowchart": { diagPct: [27, 0], pxDesk: [11.1, 12], pxIpadP: [9.7, 12], pxPhone: [8.4, 10.3] },
+  "03-flowchart-decision-loop": { diagPct: [26, 14] },
+  "04-architecture-lr": { shared: [2, 0], diagPct: [39, 29], pxDesk: [3.2, 6.9] },
+  "05-architecture-td": { shared: [3, 2], diagPct: [33, 9], pxDesk: [11.1, 12], pxIpadP: [9.7, 12], pxPhone: [5.6, 5.5] },
+  "06-comparison-options": { shared: [4, 1], diagPct: [26, 10] },
+  "08-file-card-notes": { diagPct: [38, 20], pxPhone: [8.5, 6] },
+  "09-fanout-join-td": { shared: [15, 6], diagPct: [26, 7], pxDesk: [6.4, 12] },
+  "11-beside-user-drawing": { pxDesk: [8.9, 12] },
+  "12-revised-flowchart": { crossings: [2, 1], shared: [1, 0], diagPct: [32, 12], leaders: [1, 2], pxDesk: [10.3, 12] },
+  "13-worker-lifecycle": { shared: [6, 3], diagPct: [30, 9], pxDesk: [4.9, 5.4], pxIpadP: [4.3, 7.6], pxPhone: [3.7, 4.5] },
+  "14-two-diagrams": { pxDesk: [6.8, 12] },
 }
 
 describe("reconciliation with the audit", () => {
-  test("measured the audit's way, the committed fixtures reproduce scorecard.txt", () => {
-    for (const [name, [crossings, shared, through, diagPct, leaders, labelOverlaps, extent, textFill]] of Object.entries(AUDIT)) {
+  test("measured the audit's way, the committed fixtures reproduce every column of scorecard.txt", () => {
+    for (const [name, audit] of Object.entries(AUDIT)) {
       const score = scoreDrawing(fixture(name), auditMeasure)
-      expect({ name, crossings: score.crossings, shared: score.shared, through: score.through, diagPct: score.diagonalPct, leaders: score.leaders, labelOverlaps: score.labelOverlaps, extent: `${Math.round(score.extent.w)}x${Math.round(score.extent.h)}`, textFillWithinRounding: Math.abs(score.textFillPct - textFill) <= 0.5 })
-        .toEqual({ name, crossings, shared, through, diagPct, leaders, labelOverlaps, extent, textFillWithinRounding: true })
+      const px = { pxDesk: auditPx(score.extent, { width: 720, height: 900 }), pxIpadP: auditPx(score.extent, { width: 1024, height: 800 }), pxPhone: auditPx(score.extent, { width: 390, height: 700 }) }
+      expect({ name, ...asAuditRow(score, px, audit) }).toEqual({ name, ...audit })
     }
   })
 
@@ -376,22 +476,14 @@ describe("reconciliation with the audit", () => {
     expect(moved).toEqual(["12-revised-flowchart"])
   })
 
-  test("the baseline differs from the audit only where the scorecard measures what is painted", () => {
-    /* The deliberate differences, and nothing else:
-       - crossings, shared and diagonal run on the painted route between
-         clipped ends, so a trunk hidden inside a box is not a shared segment;
-       - an elbow's rounded corner is not a diagonal segment;
-       - fixture 12 is scored as the layout pass re-routes it (above). */
-    for (const [name, [crossings, shared, through, diagPct, leaders, labelOverlaps, extent, textFill]] of Object.entries(AUDIT)) {
-      const score = scored.get(name)!
-      expect({ name, through: score.through, labelOverlaps: score.labelOverlaps, extent: `${Math.round(score.extent.w)}x${Math.round(score.extent.h)}`, textFillWithinRounding: Math.abs(score.textFillPct - textFill) <= 0.5 })
-        .toEqual({ name, through, labelOverlaps, extent, textFillWithinRounding: true })
-      expect(score.shared).toBeLessThanOrEqual(shared)
-      expect(score.diagonalPct).toBeLessThanOrEqual(diagPct)
-      if (name === "12-revised-flowchart") continue
-      expect({ name, crossings: score.crossings, leaders: score.leaders }).toEqual({ name, crossings, leaders })
+  test("the committed baseline departs from scorecard.txt in exactly the recorded cells", () => {
+    const departures: typeof DEPARTURES = {}
+    for (const [name, audit] of Object.entries(AUDIT)) {
+      const score = baseline[name]!
+      const now = asAuditRow(score, { pxDesk: score.labelPx.desk, pxIpadP: score.labelPx.ipadPortrait, pxPhone: score.labelPx.phone }, audit)
+      const cells = (Object.keys(audit) as (keyof AuditRow)[]).filter((column) => now[column] !== audit[column])
+      if (cells.length > 0) departures[name] = Object.fromEntries(cells.map((column) => [column, [audit[column], now[column]]]))
     }
-    const revised = scored.get("12-revised-flowchart")!
-    expect({ crossings: revised.crossings, leaders: revised.leaders }).toEqual({ crossings: 1, leaders: 2 })
+    expect(departures).toEqual(DEPARTURES)
   })
 })
