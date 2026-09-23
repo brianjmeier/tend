@@ -162,6 +162,11 @@ function layoutComponent(component: readonly string[], edges: readonly LayerEdge
     down.set(from, [...(down.get(from) ?? []), to])
     up.set(to, [...(up.get(to) ?? []), from])
   }
+  /* A sweep's ranks: down from the second, or up from the one before last. */
+  const sweep = (isDown: boolean) => {
+    const levels = ranks.map((_, level) => level)
+    return isDown ? levels.slice(1) : levels.slice(0, -1).reverse()
+  }
   /* Every edge runs down the ranks: one closing a cycle is turned round.
      An edge across several ranks passes a dummy slot in each, so no box
      sits in its way. */
@@ -185,8 +190,7 @@ function layoutComponent(component: readonly string[], edges: readonly LayerEdge
   while (orderSweeps < ORDER_SWEEPS && fewest > 0) {
     const isDown = orderSweeps % 2 === 0
     order = order.map(slots => [...slots])
-    const levels = isDown ? order.map((_, level) => level).slice(1) : order.map((_, level) => level).slice(0, -1).reverse()
-    for (const level of levels) {
+    for (const level of sweep(isDown)) {
       const beside = order[isDown ? level - 1 : level + 1]!
       const where = new Map(beside.map((id, index) => [id, index]))
       const neighbours = isDown ? up : down
@@ -217,8 +221,7 @@ function layoutComponent(component: readonly string[], edges: readonly LayerEdge
   for (; coordinatePasses < COORDINATE_PASSES; coordinatePasses++) {
     const isDown = coordinatePasses % 2 === 0
     const neighbours = isDown ? up : down
-    const levels = isDown ? order.map((_, level) => level).slice(1) : order.map((_, level) => level).slice(0, -1).reverse()
-    for (const level of levels) {
+    for (const level of sweep(isDown)) {
       const slots = order[level]!
       const targets = slots.map(id => {
         /* A node centres over the nodes it joins; the edges passing by

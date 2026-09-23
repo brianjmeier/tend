@@ -228,6 +228,11 @@ const countRankDefects = (boxes: readonly BoxShape[], arrows: readonly BoardLine
   for (const edge of edges) parent.set(find(edge.from), find(edge.to))
   const byId = new Map(boxes.map((box) => [box.id, boardShapeBounds(box)!]))
   const centre = (id: string) => { const b = byId.get(id)!; return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } }
+  /** Whether two boxes share a row or a column. */
+  const shareBand = (from: string, to: string) => {
+    const a = byId.get(from)!, b = byId.get(to)!
+    return (a.x0 < b.x1 && b.x0 < a.x1) || (a.y0 < b.y1 && b.y0 < a.y1)
+  }
   const hasIncoming = new Set(forward.map((edge) => edge.to))
   const members = new Map<string, string[]>()
   for (const edge of edges) for (const id of [edge.from, edge.to]) {
@@ -244,10 +249,6 @@ const countRankDefects = (boxes: readonly BoxShape[], arrows: readonly BoardLine
     // share a row votes across, one between boxes that share a column votes
     // down, and only those vote when there are any: a wide fan's outer
     // edges run further sideways than down, and still read down.
-    const shareBand = (from: string, to: string) => {
-      const a = byId.get(from)!, b = byId.get(to)!
-      return (a.x0 < b.x1 && b.x0 < a.x1) || (a.y0 < b.y1 && b.y0 < a.y1)
-    }
     const within = forward.filter((edge) => inGroup.has(edge.from))
     const banded = within.filter((edge) => shareBand(edge.from, edge.to))
     const votes = new Map<string, { count: number; advance: number }>()
@@ -324,16 +325,15 @@ export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINT
 
   let crossings = 0, shared = 0, through = 0, diagonal = 0, segments = 0, leaders = 0, strays = 0, labelOverlaps = 0, clashes = 0
   const labels: BoardBounds[] = []
-  drawn.forEach(({ shape, painted, segments: own }, index) => {
+  drawn.forEach(({ shape, ends, painted, segments: own }, index) => {
     for (const [a, b] of own) {
       segments += 1
       if (Math.abs(b.x - a.x) > ALIGNED_PX && Math.abs(b.y - a.y) > ALIGNED_PX) diagonal += 1
       if (boxes.some((box) => box.id !== shape.from && box.id !== shape.to && passesThrough(a, b, box))) through += 1
     }
     // A head where another arrow leaves the box it enters.
-    const head = drawn[index]!.ends.to
     if (typeof shape.to === "string" && drawn.some((other, at) => at !== index && other.shape.from === shape.to &&
-      Math.hypot(other.ends.from.x - head.x, other.ends.from.y - head.y) < SHARED_WITHIN_PX)) clashes += 1
+      Math.hypot(other.ends.from.x - ends.to.x, other.ends.from.y - ends.to.y) < SHARED_WITHIN_PX)) clashes += 1
     for (const other of drawn.slice(index + 1)) {
       for (const [a, b] of own) for (const [c, d] of other.segments) {
         if (properlyCross(a, b, c, d)) crossings += 1
