@@ -537,6 +537,15 @@ function SessionDesk({
      element away with it: the focus goes back to the glyph that opens it,
      never to <body> and the top of the document. */
   const findGlyph = useRef<HTMLSpanElement | null>(null)
+  const findField = useRef<HTMLInputElement | null>(null)
+  const openFind = () => {
+    if (requested === null) return
+    setFindOpen(true)
+    window.setTimeout(() => {
+      findField.current?.focus()
+      findField.current?.select()
+    }, 0)
+  }
   const closeFind = () => {
     setFindOpen(false)
     setQuery("")
@@ -774,7 +783,16 @@ function SessionDesk({
       min: REGION_MIN.files,
       minBlock: REGION_MIN_BLOCK.files,
       node: (
-        <div data-desk-files="" className="@container/files flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+        <div
+          data-desk-files=""
+          className="@container/files flex min-h-0 min-w-0 flex-1 flex-col bg-surface"
+          onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
+              event.preventDefault()
+              openFind()
+            }
+          }}
+        >
         {files === undefined ? (
           /* A session with no root here (a Worker without a workspace yet,
              or in a foreign checkout) has no Files: said, never pretended. */
@@ -833,7 +851,7 @@ function SessionDesk({
               size={13}
               box={smallBox}
               disabled={requested === null}
-              onClick={() => (findOpen ? closeFind() : setFindOpen(true))}
+              onClick={() => (findOpen ? closeFind() : openFind())}
             />
           </span>
           {markdownShown ? (
@@ -891,6 +909,7 @@ function SessionDesk({
           <div className="flex h-8 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 touch:h-11" data-desk-find="">
             <Icon name="search" size={12} className="flex-none text-faint" />
             <input
+              ref={findField}
               type="search"
               aria-label="Find in file"
               placeholder="Find"

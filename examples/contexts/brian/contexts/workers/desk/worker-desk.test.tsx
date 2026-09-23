@@ -2155,6 +2155,25 @@ describe("find in file", () => {
     expect(view.queryByRole("searchbox", { name: "Find in file" })).toBeNull()
     expect(document.activeElement).toBe(view.getByRole("button", { name: "Find in file" }))
   })
+
+  test("⌘F and Ctrl+F from the editor open find, and a second press selects the query standing in it", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    fireEvent.keyDown(editor.contentDOM, { key: "f", metaKey: true })
+    const field = view.getByRole("searchbox", { name: "Find in file" }) as HTMLInputElement
+    fireEvent.input(field, { target: { value: "scope" } })
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(view.queryByRole("searchbox", { name: "Find in file" })).toBeNull()
+
+    fireEvent.keyDown(editor.contentDOM, { key: "F", ctrlKey: true })
+    const again = view.getByRole("searchbox", { name: "Find in file" }) as HTMLInputElement
+    fireEvent.input(again, { target: { value: "scope" } })
+    editor.focus()
+    fireEvent.keyDown(editor.contentDOM, { key: "f", metaKey: true })
+    await waitFor(() => expect(document.activeElement).toBe(again))
+    expect([again.selectionStart, again.selectionEnd]).toEqual([0, "scope".length])
+  })
 })
 
 /* ————— the phone ————— */

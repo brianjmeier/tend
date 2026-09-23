@@ -154,6 +154,11 @@ describe("opening a file", () => {
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
   })
 
+  test("a long line wraps inside the editor rather than scrolling it sideways", async () => {
+    const { editor } = await mount({ transport: fakeTransport().transport })
+    expect(editor.lineWrapping).toBe(true)
+  })
+
   test("a companion stays a labelled region beside the editor, never a tab", async () => {
     const { view } = await mount({ transport: fakeTransport().transport, companion: <div>the board</div> })
     const board = view.getByRole("region", { name: "Board" })

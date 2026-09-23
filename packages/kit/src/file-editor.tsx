@@ -79,19 +79,9 @@ const editorTheme = EditorView.theme({
      different colours because they mean different things and must be able
      to stand at once. */
   ".cm-tend-cue": { backgroundColor: "var(--color-accent-wash)" },
-  /* The verbs follow the words rather than sitting at the far end: a block
-     widget is as wide as the LONGEST LINE of the file, so anything pushed
-     right lands off the edge of a narrow editor — the one dismissal among
-     them.
-     The other half of the same fault is DK-06's, and is here: a lens line
-     WIDER than the editor used to run off it, because a block widget is
-     laid out against the document's width and knows nothing of the box.
-     It wraps now, inside a cap `lensWidth` writes from the scroller's own
-     width — so the row is as wide as what a reader can see, never as wide
-     as the longest line. Pinning it to the visible edge (`sticky`) was
-     tried in DK-10 and backed out: a row wider than the editor could then
-     never be scrolled to. Wrapping means it never is. */
-  ".cm-tend-lens": { maxWidth: "var(--tend-lens-max, none)", width: "fit-content", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", padding: "1px 12px", color: "var(--color-accent-text)", fontFamily: "var(--font-sans)", fontSize: "var(--text-meta)", backgroundColor: "var(--color-accent-wash)" },
+  /* The lines wrap, so a block widget is as wide as the box the reader
+     sees: the lens row wraps inside it and its verbs follow the words. */
+  ".cm-tend-lens": { width: "fit-content", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", padding: "1px 12px", color: "var(--color-accent-text)", fontFamily: "var(--font-sans)", fontSize: "var(--text-meta)", backgroundColor: "var(--color-accent-wash)" },
   ".cm-tend-lens button": { border: "0", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit", padding: "0 2px", whiteSpace: "nowrap" },
   ".cm-tend-lens button:first-of-type": { marginLeft: "6px" },
   /* Under a finger the row and every verb in it are 44px tall — the phone's
@@ -102,33 +92,6 @@ const editorTheme = EditorView.theme({
   /* A line the buffer changed since it was read: the gutter says which,
      so an edit is visible without diffing by eye. */
   ".cm-tend-changed": { color: "var(--color-accent-text)" },
-})
-
-/** How wide the reader's box actually is, written where the lens line can
- *  read it. A block widget is laid out against the DOCUMENT's width — the
- *  longest line — so nothing inside it can tell; the scroller can, minus
- *  the gutters it is offset by. Read and written in CodeMirror's own
- *  measure phase, never in the update itself. */
-const measureLens = (view: EditorView): void => {
-  view.requestMeasure({
-    /* Keyed, so the several dispatches a frame can carry (a doc change and
-       the cue's own) queue ONE measure rather than one each. */
-    key: measureLens,
-    read: (measured) => measured.scrollDOM.clientWidth - (measured.dom.querySelector<HTMLElement>(".cm-gutters")?.offsetWidth ?? 0),
-    write: (room, measured) => {
-      /* The width only moves when the box does, and this listener hears
-         every keystroke: writing the same value back would re-style the
-         editor's root for nothing. */
-      const room_ = `${room}px`
-      if (room > 0 && measured.dom.style.getPropertyValue("--tend-lens-max") !== room_) {
-        measured.dom.style.setProperty("--tend-lens-max", room_)
-      }
-    },
-  })
-}
-
-const lensWidth = EditorView.updateListener.of((update) => {
-  if (update.geometryChanged) measureLens(update.view)
 })
 
 const highlight = HighlightStyle.define([
@@ -1017,6 +980,7 @@ function CodeMirrorHost({
       highlightActiveLineGutter(),
       highlightActiveLine(),
       drawSelection(),
+      EditorView.lineWrapping,
       history(),
       grammar.of(grammarNow),
       syntaxHighlighting(highlight),
@@ -1028,7 +992,6 @@ function CodeMirrorHost({
         ...defaultKeymap,
       ]),
       editorTheme,
-      lensWidth,
       ...cueOwn.extensions,
       /* A changed line wears a mark in the gutter: what this buffer has
          moved since it was read, without diffing by eye. */
@@ -1081,7 +1044,6 @@ function CodeMirrorHost({
     if (parent === null) return
     const editor = new EditorView({ parent, state: makeState("", []) })
     view.current = editor
-    measureLens(editor)
     applied.current = -1
     return () => {
       editor.destroy()
