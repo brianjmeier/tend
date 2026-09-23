@@ -134,6 +134,8 @@ export type RunOutcome = {
 }
 
 export const centreOf = (box: Box): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+/** Whether two readings agree within a tolerance (1 by default). */
+export const near = (a: number, b: number, within = 1): boolean => Math.abs(a - b) <= within
 const between = (from: Point, to: Point, t: number): Point => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
 
 const mouseOf = (page: Page): Mouse => ({

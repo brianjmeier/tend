@@ -9,9 +9,7 @@
  *  double-click edited only under Select. Exits non-zero when the tool on
  *  open is not select, a pick or a move misses, or a pen tap picks or
  *  edits. */
-import { centreOf, type Proof, type Scenario } from "../board-proof/proof"
-
-const near = (a: number, b: number, within = 1): boolean => Math.abs(a - b) <= within
+import { centreOf, near, type Proof, type Scenario } from "../board-proof/proof"
 
 const withMouse = async ({ board, mouse, page, keys, fact, check, shot, settle }: Proof): Promise<void> => {
   const intake = await board.shapeBox("intake")

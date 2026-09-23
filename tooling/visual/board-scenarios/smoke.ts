@@ -5,9 +5,7 @@
  *  Exits non-zero when the entry evaluated twice, when a console warning
  *  says createRoot ran on the same container, or when the board did not
  *  move as the input said. */
-import { centreOf, type Proof, type Scenario } from "../board-proof/proof"
-
-const near = (a: number, b: number, within = 1): boolean => Math.abs(a - b) <= within
+import { centreOf, near, type Proof, type Scenario } from "../board-proof/proof"
 
 const mountedOnce = async ({ board, fact, check, consoleErrors }: Proof): Promise<void> => {
   const mounts = await board.mounts()

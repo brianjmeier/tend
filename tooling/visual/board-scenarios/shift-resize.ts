@@ -10,15 +10,15 @@ import { centreOf, type Box, type Geometry, type Point, type Proof, type Scenari
 /* The ratio and the anchor are read from the geometry (board units, the
    stroke left out), which is what the pen sets; the screen-pixel sizes
    are printed as the audit printed them. */
-const ratioOf = (box: Geometry): number => box.w / box.h
-const sw = (box: Geometry): Point => ({ x: box.x, y: box.y + box.h })
+type Extent = Pick<Geometry, "x" | "y" | "w" | "h">
+const ratioOf = (box: Extent): number => box.w / box.h
+const sw = (box: Extent): Point => ({ x: box.x, y: box.y + box.h })
 const size = (box: Box): string => `${Math.round(box.width)}×${Math.round(box.height)} (ratio ${(box.width / box.height).toFixed(2)})`
-const boundsOf = (a: Geometry, b: Geometry): Geometry => ({
+const boundsOf = (a: Extent, b: Extent): Extent => ({
   x: Math.min(a.x, b.x),
   y: Math.min(a.y, b.y),
   w: Math.max(a.x + a.w, b.x + b.w) - Math.min(a.x, b.x),
   h: Math.max(a.y + a.h, b.y + b.h) - Math.min(a.y, b.y),
-  selected: null,
 })
 
 /** A shift-drag of one corner handle, by (dx, dy) screen px, with a shot mid-way. */
