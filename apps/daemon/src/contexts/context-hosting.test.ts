@@ -50,9 +50,8 @@ import {
   type RemoteMachineGateway,
 } from "../machines/remote-contexts"
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
-import { createSessionHost } from "../sessions/session-host"
+import { createSessionHost, type ConversationCustody, type SessionHost } from "../sessions/session-host"
 import { createSessionBoards } from "../sessions/session-boards"
-import type { SessionHost } from "../sessions/session-host"
 import { repairStation } from "./station-repair"
 import { createInstallationView } from "../bootstrap/installation-view"
 import { projectSnapshot, type ContextRecord, type SessionRecord } from "../state/state-document"
@@ -5816,8 +5815,11 @@ export default defineContext({
      told first and where it stands. Nothing launches. */
   const recordRepairSpawns = (sessions: SessionHost) => {
     const spawned: Array<{ contextId: string; displayName: string; executable: string; prompt?: string; cwd?: string }> = []
-    sessions.wireConversations({
-      spawnInto: async (contextId: string, input: { displayName: string; program: AgentProgram; prompt?: string; cwd?: string }) => {
+    /* Only the verb a repair reaches, typed against the real custody so its
+       signature cannot drift; a spawn path that reached any other member
+       would fail here as an undefined call. */
+    const custody: Pick<ConversationCustody, "spawnInto"> = {
+      spawnInto: async (contextId, input) => {
         spawned.push({
           contextId,
           displayName: input.displayName,
@@ -5827,7 +5829,8 @@ export default defineContext({
         })
         return { id: `fix-${spawned.length}` }
       },
-    } as never)
+    }
+    sessions.wireConversations(custody as ConversationCustody)
     return spawned
   }
 
@@ -6130,6 +6133,19 @@ export default defineContext({
     await expect(world.host.repairBrief("ghost")).rejects.toThrow(
       'There is no station named "ghost".',
     )
+  })
+
+  test("a repair brief for a directory Tend could not read names no file it never read", async () => {
+    const { contextsRoot, host } = await openWorld()
+    const directory = await writeContextDirectory(contextsRoot, "twins", staticContextSource("twins", "Twins"))
+    await writeFile(join(directory, "tend.station.ts"), staticContextSource("twins", "Twins"))
+    await host.tick()
+
+    expect((await host.repairBrief("twins")).brief.split("\n")).toEqual([
+      `Tend could not run the station "twins" at ${directory}.`,
+      `The daemon said: ${directory} holds both tend.station.ts and tend.context.ts — keep one.`,
+      `Edit the files under ${directory}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
+    ])
   })
 
   test("the repair brief for a syntax error names the file that refused and the station's README", async () => {

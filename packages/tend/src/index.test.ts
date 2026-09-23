@@ -395,6 +395,15 @@ describe("defineStation", () => {
     ).toThrow('defineStation does not know the key "extras".')
   })
 
+  test("a missing id or title is refused in the station's own name", () => {
+    expect(() => defineStation({ ...minimalConfig(), id: "a b" })).toThrow(
+      "A station id is required: letters, digits, hyphens or underscores — no dots, no spaces.",
+    )
+    expect(() => defineStation({ ...minimalConfig(), title: " " })).toThrow(
+      "A station title is required: one trimmed line, at most 80 characters.",
+    )
+  })
+
   test("a value that is not an object is refused in the call's own name", () => {
     expect(() => defineStation(undefined as never)).toThrow(
       "defineStation needs a configuration object.",

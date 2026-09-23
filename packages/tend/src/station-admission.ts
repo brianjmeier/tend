@@ -193,11 +193,11 @@ export const admitStation = (config: unknown): void => {
   refuseUnknownKeys(config, CONFIG_KEYS, "defineStation")
   if (typeof config.id !== "string" || !wellFormedName.test(config.id)) {
     speakably(
-      "A context id is required: letters, digits, hyphens or underscores — no dots, no spaces.",
+      "A station id is required: letters, digits, hyphens or underscores — no dots, no spaces.",
     )
   }
   if (typeof config.title !== "string" || !isOneTrimmedLine(config.title, 80)) {
-    speakably("A context title is required: one trimmed line, at most 80 characters.")
+    speakably("A station title is required: one trimmed line, at most 80 characters.")
   }
   if (config.icon !== undefined && !isIconName(config.icon)) {
     speakably(

@@ -3547,7 +3547,10 @@ export const startContextHosting = (options: {
           ? `Its settings file is ${settingsFileOf(personDirectory)}.`
           : `Its settings file is ${settingsFileOf(personDirectory)}. It declares: ${JSON.stringify(schema, null, 2)}`,
       )
-    } else if (failure !== undefined) {
+    } else if (failure !== undefined && state.discoveryFailed === undefined) {
+      /* Only a build or evaluation read the entry. A discovery failure (an
+         unreadable directory, both entry names at once) never did: its
+         entryPath may be a guess, and the daemon's sentence names the path. */
       lines.push(`The file that refused is ${state.entryPath}, or a file it imports.`)
     }
     const readme = await readmeOf(state)
