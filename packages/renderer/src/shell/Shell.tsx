@@ -75,6 +75,7 @@ import {
   type RefChip,
 } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
+import { useTimers } from "../../../kit/src/clock"
 import { Opening } from "./Opening"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
@@ -1206,6 +1207,8 @@ export function Shell({
      so the bookkeeping never scatters: the dwell before the column comes
      out, and the grace after it goes back. */
   const peekTimers = useRef<PeekRests>({ open: null, close: null })
+  /* The dwell and the grace run on the kit's timers (clock.ts). */
+  const timers = useTimers()
   useEffect(() => {
     /* A finger has no hover: the tablet's slide-over and its edge swipe
        already stand, so the peek arms for a pointer only. */
@@ -1214,8 +1217,8 @@ export function Shell({
       return
     }
     const clear = () => {
-      if (peekTimers.current.open !== null) window.clearTimeout(peekTimers.current.open)
-      if (peekTimers.current.close !== null) window.clearTimeout(peekTimers.current.close)
+      if (peekTimers.current.open !== null) timers.clearTimeout(peekTimers.current.open)
+      if (peekTimers.current.close !== null) timers.clearTimeout(peekTimers.current.close)
       peekTimers.current = { open: null, close: null }
     }
     const onMove = (event: globalThis.PointerEvent) => {
@@ -1229,10 +1232,10 @@ export function Shell({
       }
       clear()
       if (rest === "open") {
-        peekTimers.current = { open: window.setTimeout(() => setPeeking(true), PEEK_DWELL_MS), close: null }
+        peekTimers.current = { open: timers.setTimeout(() => setPeeking(true), PEEK_DWELL_MS), close: null }
         return
       }
-      peekTimers.current = { open: null, close: window.setTimeout(() => setPeeking(false), PEEK_GRACE_MS) }
+      peekTimers.current = { open: null, close: timers.setTimeout(() => setPeeking(false), PEEK_GRACE_MS) }
     }
     /* A pointer out the window's own edge fires no further moves, and a
        blur takes the hand clean away: either way there is nothing left to
@@ -1257,7 +1260,7 @@ export function Shell({
       document.documentElement.removeEventListener("pointerleave", onLeave)
       window.removeEventListener("keydown", onKey)
     }
-  }, [railFolded, screen.touch, phone, slideOver, railWidth, columnWidth, peeking])
+  }, [railFolded, screen.touch, phone, slideOver, railWidth, columnWidth, peeking, timers])
 
   /* ————— the drag ————— */
   const drag = usePaneDrag(root, ({ tabId, target, outside }) => {

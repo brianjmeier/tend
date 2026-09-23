@@ -171,6 +171,10 @@ const neverVerbs = {
 
 const field = (view: ReturnType<typeof render>) => view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
 const ready = (view: ReturnType<typeof render>) => waitFor(() => expect(view.getByRole("button", { name: "Kimi K3" })).toBeDefined())
+/** One turn of the event loop: every continuation of a promise that has
+ *  already settled has run, and nothing still waiting has. What a
+ *  "nothing more happens" assertion stands on. */
+const turn = () => act(async () => { await new Promise<void>((resolve) => setImmediate(resolve)) })
 
 describe("dropping files on the conversation", () => {
   const dragged = (files: readonly File[]) => ({ dataTransfer: { types: ["Files"], files, dropEffect: "none" } })
@@ -273,7 +277,7 @@ describe("the composer", () => {
     expect(view.getByText("Please check the tests")).toBeDefined()
     expect(view.getByText("Sending…")).toBeDefined()
     pushSnapshot("s1", { revision: 2, status: "idle", messages: [], draft: "Please check the tests" })
-    await new Promise(resolve => setTimeout(resolve, 30))
+    await turn()
     expect(field(view).value).toBe("")
     expect(view.getByText("Please check the tests")).toBeDefined()
     saved.resolve()
@@ -289,7 +293,7 @@ describe("the composer", () => {
     pushSnapshot("s1", { revision: 2, status: "running", messages: [{ role: "user", content: "already sent" }] })
     await waitFor(() => expect(view.getByText("already sent")).toBeDefined())
     delivery.reject(new Error("response timed out"))
-    await new Promise(resolve => setTimeout(resolve, 30))
+    await turn()
     expect(field(view).value).toBe("")
     expect(view.getAllByText("already sent")).toHaveLength(1)
     expect(view.queryByText("response timed out")).toBeNull()

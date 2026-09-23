@@ -88,6 +88,14 @@ const leftAs = (workspace: unknown) => {
   reloadBoardPreferences()
 }
 
+/** The palette activates a row's click across two animation frames
+ *  (CommandPalette.tsx): awaited as the frames they are, not as a number
+ *  of milliseconds. */
+const twoFrames = () =>
+  act(async () => {
+    for (let frame = 0; frame < 2; frame += 1) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  })
+
 const tabIds = (view: RenderResult) =>
   [...view.container.querySelectorAll<HTMLElement>("[data-workspace-tab-id]")].map((tab) => tab.dataset.workspaceTabId)
 const panes = (view: RenderResult) => view.container.querySelectorAll("[data-pane-path]").length
@@ -405,9 +413,7 @@ describe("the sidebar and the panes", () => {
 
     expect(settings.getAttribute("aria-selected")).toBe("true")
     expect(scrolled).toBe(true)
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    })
+    await twoFrames()
     expect(view.queryByRole("dialog", { name: "Jump to" }) === null).toBe(true)
     expect(clickedWhileSelected).toBe(true)
     expect(tabIds(view)).toContain("p:settings")
@@ -433,9 +439,7 @@ describe("the sidebar and the panes", () => {
        the target into the palette input. The open palette still owns it. */
     fireEvent.keyDown(window, { key: ",", metaKey: true })
 
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    })
+    await twoFrames()
     expect(scrolled).toBe(true)
     expect(clickedWhileSelected).toBe(true)
     expect(view.queryByRole("dialog", { name: "Jump to" })).toBeNull()

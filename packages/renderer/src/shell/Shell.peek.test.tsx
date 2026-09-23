@@ -8,9 +8,12 @@ import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, type RenderResult } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, type RenderResult } from "@testing-library/react"
 
 import { TendApp } from "../app/App"
+import { TimersContext } from "../../../kit/src/clock"
+import { manualClock } from "../../../kit/test-support/manual-timers"
+import { PEEK_DWELL_MS } from "./rail-peek"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
 import { resetViewFailures } from "../contexts/view-failures"
 import { installExternalLinkPort } from "../platform/external-links"
@@ -69,34 +72,46 @@ const leftAs = (workspace: unknown) => {
   reloadBoardPreferences()
 }
 
-/** Fold to the rail and rest a pointer there until the column is out. */
-const peekedRail = async (): Promise<RenderResult> => {
+/** The app on a clock the test steps (kit clock.ts): the peek's dwell
+ *  and grace run on it. */
+const mount = () => {
+  const clock = manualClock()
   leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
-  const view = render(<TendApp client={createFakeTendClient(world())} />)
+  const view = render(
+    <TimersContext.Provider value={clock.timers}>
+      <TendApp client={createFakeTendClient(world())} />
+    </TimersContext.Provider>,
+  )
+  return { view, rest: (ms: number) => act(() => clock.advance(ms)) }
+}
 
+/** Fold to the rail and rest a pointer there until the column is out. */
+const peekedRail = (): RenderResult => {
+  const { view, rest } = mount()
   fireEvent.keyDown(window, { key: "b", metaKey: true })
   expect(readBoardPreferences().railFolded).toBe(true)
   fireEvent.pointerMove(window, { pointerType: "mouse", clientX: 2 })
-  /* The dwell is 200 ms of real time; wait it out. */
-  await waitFor(() => expect(view.container.querySelector("[data-peek]")).not.toBeNull())
-
+  /* The column comes out once the pointer has dwelt, not before. */
+  rest(PEEK_DWELL_MS - 1)
+  expect(view.container.querySelector("[data-peek]")).toBeNull()
+  rest(1)
+  expect(view.container.querySelector("[data-peek]")).not.toBeNull()
   return view
 }
 
 describe("the rail's peek and the pointer that leaves", () => {
-  test("hovering over a rail button leaves it usable without opening the peek", async () => {
-    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
-    const view = render(<TendApp client={createFakeTendClient(world())} />)
+  test("hovering over a rail button leaves it usable without opening the peek", () => {
+    const { view, rest } = mount()
     fireEvent.keyDown(window, { key: "b", metaKey: true })
     fireEvent.pointerMove(window, { pointerType: "mouse", clientX: 42 })
-    await new Promise((resolve) => setTimeout(resolve, 250))
+    rest(PEEK_DWELL_MS + 50)
     expect(view.container.querySelector("[data-peek]")).toBeNull()
     const rail = view.container.querySelector("[data-rail]")!
     expect(rail.querySelector("button")).not.toBeNull()
   })
 
-  test("a pointer out the window puts an open peek back at once", async () => {
-    const view = await peekedRail()
+  test("a pointer out the window puts an open peek back at once", () => {
+    const view = peekedRail()
 
     fireEvent.pointerLeave(document.documentElement)
 
@@ -104,8 +119,8 @@ describe("the rail's peek and the pointer that leaves", () => {
     expect(view.container.querySelector("[data-rail]")).not.toBeNull()
   })
 
-  test("a window that loses focus puts an open peek back at once", async () => {
-    const view = await peekedRail()
+  test("a window that loses focus puts an open peek back at once", () => {
+    const view = peekedRail()
 
     fireEvent.blur(window)
 

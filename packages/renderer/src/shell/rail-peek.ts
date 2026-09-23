@@ -42,9 +42,11 @@ export const peekMoveAt = (
 /** The rests one pointer keeps as it crosses the rail: the dwell before
  *  the column comes out, and the grace after it goes back. A handle of
  *  `null` is a rest nobody is keeping. */
+/** A timer's handle, whatever the timers hand back (kit clock.ts). */
+export type PeekHandle = unknown
 export type PeekRests = {
-  readonly open: number | null
-  readonly close: number | null
+  readonly open: PeekHandle | null
+  readonly close: PeekHandle | null
 }
 
 /** What a move does to the rests already standing. A deadline is set

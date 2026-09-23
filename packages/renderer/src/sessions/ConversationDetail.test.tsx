@@ -1,6 +1,8 @@
 import "../../test-support/test-dom"
-import { expect, test } from "bun:test"
-import { render } from "@testing-library/react"
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, render } from "@testing-library/react"
+
+afterEach(cleanup)
 import { createPageTendClient } from "../client/page-client"
 import { createChatController } from "../chat/chat-session"
 import { ConversationDetail } from "./ConversationDetail"

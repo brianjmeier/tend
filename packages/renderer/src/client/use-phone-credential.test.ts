@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 
 import { SKEW_RELOAD_KEY, shouldReloadForSkew } from "./use-phone-credential"
 
@@ -47,7 +47,10 @@ describe("shouldReloadForSkew", () => {
 })
 
 import "../../test-support/test-dom"
-import { act, renderHook, waitFor } from "@testing-library/react"
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
+
+/* No hook outlives its test. */
+afterEach(cleanup)
 
 import { createFakeTendClient } from "../../../protocol/src/client"
 import {
@@ -220,8 +223,9 @@ describe("the phone's credential at boot", () => {
       })
       rerender()
     })
+    /* The pairing settles through promises alone: one turn of the loop. */
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20))
+      await new Promise<void>((resolve) => setImmediate(resolve))
     })
     expect(result.current.state.phase).toBe("paired")
     expect(held.held()).toEqual(remembered)
