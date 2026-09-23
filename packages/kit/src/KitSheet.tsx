@@ -59,6 +59,10 @@ import { Segmented } from "./primitives"
 
 const W = 1240
 
+/** A revive refusal in the program's own words, long enough to wrap (UX-19). */
+const LONG_REFUSAL =
+  'Pi is not installed: "pi" is not on the launch PATH — install a current pi (@earendil-works/pi-coding-agent) where your shell finds it; the conversation was not revived and its session is kept for the next try.'
+
 const DECK_STATES = [
   { state: "needs", word: "needs you", count: 1 },
   { state: "working", word: "working", count: 1 },
@@ -520,19 +524,13 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
               Revive the session to open its board
             </Toast>
           </Line>
-          <Toast rest>
-            Pi is not installed: "pi" is not on the launch PATH — install a current pi (@earendil-works/pi-coding-agent) where your shell finds it; the conversation was not revived and its session is
-            kept for the next try.
-          </Toast>
+          <Toast rest>{LONG_REFUSAL}</Toast>
           <Line gap={24}>
             {/* The phone's window to the pixel: a 390px content box (the
                 border sits outside it) with the pill centred in it, so the
                 cap leaves the 358px it leaves on the phone. */}
             <div className="flex w-[390px] box-content justify-center rounded-card border border-line bg-paper px-0 py-4" data-phone-frame="">
-              <Toast rest>
-                Pi is not installed: "pi" is not on the launch PATH — install a current pi (@earendil-works/pi-coding-agent) where your shell finds it; the conversation was not revived and its session
-                is kept for the next try.
-              </Toast>
+              <Toast rest>{LONG_REFUSAL}</Toast>
             </div>
             <span className="text-meta text-muted">the same sentence at the phone's 390px</span>
           </Line>

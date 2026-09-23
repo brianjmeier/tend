@@ -795,6 +795,8 @@ export function Banner({
 const TOAST_PILL =
   "flex w-max max-w-[calc(100%-32px)] min-h-8 items-start gap-[10px] rounded-card bg-surface px-3 py-[6px] text-ui leading-5 text-ink shadow-pop"
 
+const TOAST_TONE = { error: "text-red", warning: "text-amber", info: "text-faint" } as const
+
 export function Toast({
   children,
   tone = "error",
@@ -816,7 +818,7 @@ export function Toast({
           : "fixed bottom-4 left-1/2 z-[var(--z-drag)] -translate-x-1/2 phone:bottom-[calc(16px+env(safe-area-inset-bottom))]",
       )}
     >
-      <span className={cx("flex h-5 flex-none items-center", tone === "error" ? "text-red" : tone === "warning" ? "text-amber" : "text-faint")}>
+      <span className={cx("flex h-5 flex-none items-center", TOAST_TONE[tone])}>
         <Icon name={tone === "error" ? "x" : "clock"} size={14} />
       </span>
       <span data-toast-words="" className="min-w-0 wrap-anywhere">
