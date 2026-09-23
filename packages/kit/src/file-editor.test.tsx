@@ -35,7 +35,7 @@ import { buildContextViewModule } from "../../../apps/daemon/src/contexts/contex
 import { publishContextViewRuntime } from "../../renderer/src/contexts/tend-view-runtime"
 import { setScreenWidth } from "../../renderer/test-support/test-dom"
 import { installEditMenu, type EditMenuItem } from "./edit-menu"
-import { bubblePlace, FileEditor, type FileEditorStatus } from "./file-editor"
+import { anchorFor, bubblePlace, FileEditor, type FileEditorStatus, type MeasuredView } from "./file-editor"
 import { draftKey, memoryDraftStore, type CompletionReply, type CompletionRequest, type DraftStore, type FileEditorResource, type FileEditorShare, type FileEditorTransport, type SaveOutcome, type SavedFile } from "./file-editor-model"
 import * as tendKit from "./index"
 
@@ -406,6 +406,98 @@ describe("sharing a selection", () => {
     fireEvent.click(within(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement).getByText(/lines 1–2/))
     expect(shares[1]!.provenance).toEqual({ kind: "unsaved", version: 2, baseRevision: "abcdef1234", stored: true })
     expect(shares[1]!.text).toBe("scope = 1\n// 😀")
+  })
+
+  test("the bubble hides while the pointer is down — a drag under way has nothing over it — and hangs again once the pointer lets go (DK-03)", async () => {
+    const { view, editor } = await mount({ transport: fakeTransport().transport, onShare: () => {} })
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+    /* The press lands on the editor's content, as a drag starts. (CodeMirror's
+       own press handling runs too and, with nothing painted, moves the
+       selection; it stays a selection, which is all the bubble needs.) */
+    fireEvent.mouseDown(editor.contentDOM)
+    expect(view.container.querySelector("[data-file-editor-bubble]")).toBeNull()
+    expect(editor.state.selection.main.empty).toBe(false)
+    fireEvent.mouseUp(editor.contentDOM)
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+  })
+
+  test("the bubble's containing block is the editor's own box — a stage holding the editor alone, not the region around it (DK-03)", async () => {
+    const { view, editor } = await mount({ transport: fakeTransport().transport, onShare: () => {} })
+    select(editor, 6, 21)
+    const bubble = await waitFor(() => {
+      const held = view.container.querySelector("[data-file-editor-bubble]")
+      expect(held).not.toBeNull()
+      return held as HTMLElement
+    })
+    /* `anchorFor` measures against the editor's box; an `absolute` bubble
+       hangs from its nearest positioned ancestor, so that ancestor must be
+       a `relative` stage holding the editor and nothing that shifts the
+       box's origin — positioned against the region, the bubble was off by
+       the file tree's width beside the editor. */
+    const stage = view.container.querySelector("[data-file-editor-stage]") as HTMLElement
+    expect(stage).not.toBeNull()
+    expect(stage.className.split(" ")).toContain("relative")
+    expect(bubble.className.split(" ")).toContain("absolute")
+    expect(bubble.parentElement).toBe(stage)
+    expect(stage.contains(editor.dom)).toBe(true)
+    expect(stage.contains(view.container.querySelector("[data-file-editor-status]"))).toBe(false)
+    expect(stage.querySelector("header")).toBeNull()
+  })
+})
+
+/* The reading behind the bubble: `anchorFor` on a painted view. happy-dom
+   paints nothing, so the view is the slice `anchorFor` measures, with the
+   selection's lines where CodeMirror would have put them: a 600px box at
+   the viewport's top, the document starting 4px into it, 20px lines of ten
+   characters, and — when asked for — a 40px lens line standing over line
+   10 inside that line's block. */
+describe("the bubble's anchor, read off the view", () => {
+  const LENS_LINE = 10
+  const painted = ({ from, to, head, lens = false }: { readonly from: number; readonly to: number; readonly head: number; readonly lens?: boolean }): MeasuredView => {
+    const lineOf = (pos: number) => Math.floor(pos / 10)
+    /* Document-relative, as CodeMirror's blocks are: the lens adds 40px to
+       its line's block and pushes every later line down by as much. */
+    const blockTop = (line: number) => line * 20 + (lens && line > LENS_LINE ? 40 : 0)
+    return {
+      state: { selection: { main: { empty: from === to, from, to, head } } },
+      dom: { getBoundingClientRect: () => ({ top: 0, bottom: 600, left: 0, height: 600 }) },
+      documentTop: 4,
+      lineBlockAt: (pos) => ({ top: blockTop(lineOf(pos)), height: lens && lineOf(pos) === LENS_LINE ? 60 : 20 }),
+      /* The text line itself, in the viewport: under the lens where there is one. */
+      coordsAtPos: (pos) => {
+        const line = lineOf(pos)
+        const top = 4 + blockTop(line) + (lens && line === LENS_LINE ? 40 : 0)
+        return { top, bottom: top + 20, left: 120 + (pos % 10) * 8 }
+      },
+    }
+  }
+
+  test("a selection over three lines that ended low hangs the bubble over its FIRST line's block, measured from the document's top — not over the head's line", () => {
+    const view = painted({ from: 105, to: 125, head: 125 })
+    /* Line 10's block stands at 204–224 in the viewport; the head's line
+       (12) at 244–264. Hung from the head the bubble would sit on lines
+       10–11: `bottom: 362` instead of `402`. */
+    expect(anchorFor(view, 500)).toEqual({ x: 160, y: 402, above: true })
+  })
+
+  test("one that ended high hangs it under its LAST line's block", () => {
+    const view = painted({ from: 105, to: 125, head: 125 })
+    expect(anchorFor(view, 60)).toEqual({ x: 160, y: 270, above: false })
+  })
+
+  test("a block carries the widgets riding with its line: over a cued line the bubble clears the lens line standing over it, not just the text", () => {
+    const view = painted({ from: 105, to: 108, head: 108, lens: true })
+    /* The text of line 10 is painted at 244; its block, lens included,
+       starts at 204 — and that is what the bubble clears. */
+    expect(view.coordsAtPos(105)?.top).toBe(244)
+    expect(anchorFor(view, 500)).toEqual({ x: 184, y: 402, above: true })
+  })
+
+  test("the head is the end the pointer let go at, whichever end that is; an empty selection has no anchor", () => {
+    expect(anchorFor(painted({ from: 103, to: 125, head: 103 }), 60)?.x).toBe(144)
+    expect(anchorFor(painted({ from: 103, to: 125, head: 125 }), 60)?.x).toBe(160)
+    expect(anchorFor(painted({ from: 107, to: 107, head: 107 }))).toBeNull()
   })
 })
 

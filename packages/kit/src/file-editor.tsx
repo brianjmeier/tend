@@ -475,6 +475,19 @@ export const bubblePlace = ({ box, head, first, last, pointerY }: BubbleGeometry
   return (low ? (overFits ?? underFits) : (underFits ?? overFits)) ?? { x, y: BUBBLE_GAP_PX, above: low }
 }
 
+/** The slice of an `EditorView` the bubble's place is read from — named so
+ *  the reading can be proved on a painted geometry, which the test DOM
+ *  never has (`coordsAtPos` is null there). */
+export type MeasuredView = {
+  readonly state: { readonly selection: { readonly main: { readonly empty: boolean; readonly from: number; readonly to: number; readonly head: number } } }
+  readonly dom: { getBoundingClientRect(): BubbleGeometry["box"] }
+  /** Where the document's top is in the viewport: line blocks are measured
+   *  from it, not from the box. */
+  readonly documentTop: number
+  lineBlockAt(pos: number): { readonly top: number; readonly height: number }
+  coordsAtPos(pos: number): (LineEdges & { readonly left: number }) | null
+}
+
 /** `bubblePlace`, read off a painted view: the head is where the selection
  *  ended (or its end, for a selection made without a head in view), and
  *  the first and last lines are the selection's two ends as whole line
@@ -482,7 +495,7 @@ export const bubblePlace = ({ box, head, first, last, pointerY }: BubbleGeometry
  *  the first cued line clears the lens line standing over it too. A
  *  selection is a fact; where it is on screen is a measurement, and the
  *  bubble is never withheld for want of one. */
-const anchorFor = (view: EditorView, pointerY?: number): BubbleAnchor | null => {
+export const anchorFor = (view: MeasuredView, pointerY?: number): BubbleAnchor | null => {
   const selection = view.state.selection.main
   if (selection.empty) return null
   const block = (pos: number): LineEdges => {
