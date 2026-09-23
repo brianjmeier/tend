@@ -1655,8 +1655,8 @@ export function BoardCanvas({
   const [paint] = useState(() => boardPainter())
   const board = paint(stored, pending, activeId)
   const shapes = board?.shapes ?? NO_SHAPES
-  const standing = useMemo(() => paintedOf(shapes), [shapes])
-  const byId = standing.byId
+  const undrafted = useMemo(() => paintedOf(shapes), [shapes])
+  const byId = undrafted.byId
   // A draft follows the same fitting and collision layout as the eventual patch.
   // Keep the committed map separate: equality at commit must compare to saved text.
   const draftBoard = useMemo(() => {
@@ -1669,7 +1669,7 @@ export function BoardCanvas({
         : undefined
     return draftOp === undefined ? board : applyOpsLocally(board, [draftOp])
   }, [board, byId, editor])
-  const painted = useMemo(() => (draftBoard === undefined || draftBoard === board ? standing : paintedOf(draftBoard.shapes)), [draftBoard, board, standing])
+  const painted = useMemo(() => (draftBoard === undefined || draftBoard === board ? undrafted : paintedOf(draftBoard.shapes)), [draftBoard, board, undrafted])
   const paintedShapes = painted.shapes
   const paintedById = painted.byId
   const selection = new Set(board?.selection ?? [])
@@ -1963,10 +1963,7 @@ export function BoardCanvas({
      would run after this frame's animation callbacks and be painted one
      frame late — a pointermove is already one per frame, so nothing is
      batched away by flushing it. */
-  const paintGesture = (next: Gesture) => {
-    gestureRef.current = next
-    flushSync(() => setGesture(next))
-  }
+  const paintGesture = (next: Gesture) => flushSync(() => holdGesture(next))
 
   /* The keys (h4, sheet-keys.ts): Esc clears the selection — out of an
      editor first — and never leaves the pane; ⌘A / ⌘D / ⌘Z; Delete; the
@@ -2874,7 +2871,7 @@ export function BoardCanvas({
               )
             })}
             {preview.filter((shape) => shape.kind !== "html").map((shape) => (
-              <Shape key={shape.id} shape={shape} painted={standing} selected={false} preview {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
+              <Shape key={shape.id} shape={shape} painted={undrafted} selected={false} preview {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
             ))}
             {marquee === undefined ? null : (
               <rect

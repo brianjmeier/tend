@@ -1787,7 +1787,8 @@ describe("the Board", () => {
         ] satisfies BoardShape[]
       }).flat()
 
-    test("on a 96-shape board, fifty pointermoves of a one-box drag paint no shape but the moved one", () => {
+    /** The 96-shape board on a camera at 1:1, each shape's paints counted. */
+    const counted = () => {
       const it = world()
       const painted = new Map<string, number>()
       const view = render(
@@ -1798,7 +1799,11 @@ describe("the Board", () => {
           onShapePainted={(id) => painted.set(id, (painted.get(id) ?? 0) + 1)}
         />,
       )
-      const svg = view.getByRole("img", { name: "many" })
+      return { view, svg: view.getByRole("img", { name: "many" }), painted }
+    }
+
+    test("on a 96-shape board, fifty pointermoves of a one-box drag paint no shape but the moved one", () => {
+      const { svg, painted } = counted()
       expect(svg.querySelectorAll("[data-shape]")).toHaveLength(96)
       expect(painted.size).toBe(96)
       /* The press picks intake0 and the first move past the slop lifts it
@@ -1814,21 +1819,10 @@ describe("the Board", () => {
       fireEvent.pointerUp(svg, { clientX: 190, clientY: 78, pointerId: 1 })
     })
 
-    /** The 96-shape board on a camera at 1:1, its paints counted, and a
-     *  pinch: two fingers down, the second walked 200 px away over twenty
-     *  moves (three times their span), both lifted. */
+    /** The counted board and a pinch: two fingers down, the second walked
+     *  200 px away over twenty moves (three times their span), both lifted. */
     const pinched = () => {
-      const it = world()
-      const painted = new Map<string, number>()
-      const view = render(
-        <BoardCanvas
-          client={it.client}
-          session={session({ plan: { name: "many", revision: 1, shapes: many(), selection: [] } })}
-          initialCamera={{ x: 0, y: 0, scale: 1 }}
-          onShapePainted={(id) => painted.set(id, (painted.get(id) ?? 0) + 1)}
-        />,
-      )
-      const svg = view.getByRole("img", { name: "many" })
+      const { view, svg, painted } = counted()
       const finger = (pointerId: number, at: { x: number; y: number }) => ({ clientX: at.x, clientY: at.y, pointerId, pointerType: "touch", buttons: 1 })
       const pinch = () => {
         fireEvent.pointerDown(svg, { ...finger(7, { x: 300, y: 300 }), button: 0 })
