@@ -26,9 +26,9 @@ export type LedgerSubject = { id: string; url: string; title: string }
 export const NO_URL = ""
 export type LedgerRecord = { at: number; context: string; lane: string; subject: LedgerSubject; stamp: Stamp; land: boolean; why: string; session: string }
 
-/** A worker's report the context could not read — filed in a shape the action refuses — and when: the worker's word is unread until it files one that reads, or the person presses. A quit, a wake or a moved stamp does not read it away. */
-export type Refusal = { why: string; at: number }
-export const NO_REFUSAL: Refusal = { why: "", at: 0 }
+/** A worker's report the context could not read — filed in a shape the action refuses: the worker's word is unread until it files one that reads, or the person presses. A quit, a wake or a moved stamp does not read it away. */
+export type Refusal = { why: string }
+export const NO_REFUSAL: Refusal = { why: "" }
 
 export type Memory<D, L extends string = string> = {
   /** One session per lane: the lane that started it remembers it, and the lane that wakes it is the one told to go on. */
@@ -48,8 +48,6 @@ export type Memory<D, L extends string = string> = {
   actedAt: number
   /** The agent's last word on landing its work, kept so the row can say the reason and not a setting. */
   landing: Landed<L> | null
-  /** When the worker's last report was read — the moment the row's word (a landing, a draft, a question) is from; 0 before any. */
-  reportedAt: number
   /** The worker's last report, where it could not be read; null once one reads. */
   refusal: Refusal | null
   /** The stamp a worker last failed or quit at, how many times in a row it failed there, and the last failure's reason: the first failures wake the worker again, the one at MAX_ATTEMPTS gives the subject back to the person — as does the first one waking cannot fix (`failedRetryable: false`), however many came before it. */
@@ -71,7 +69,7 @@ export type Memory<D, L extends string = string> = {
 const NO_FAILURE = { failedAt: null, failedCount: 0, failedWhy: null, failedRetryable: true } as const
 
 export const emptyMemory = <D, L extends string = string>(): Memory<D, L> =>
-  ({ sessions: {}, question: null, instruction: null, draft: null, kept: null, handled: {}, refs: [], acted: {}, actedAt: 0, landing: null, reportedAt: 0, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
+  ({ sessions: {}, question: null, instruction: null, draft: null, kept: null, handled: {}, refs: [], acted: {}, actedAt: 0, landing: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
 
 /** A subject as the store holds it: its memory, and when the read that produced it began — the store stamps `readAt`, so a rule can tell a read that predates Tend's last act on the subject. */
 export type Remembered<D, L extends string = string> = { memory: Memory<D, L>; readAt?: number }
@@ -119,8 +117,8 @@ export const landingOf = <D, L extends string>(outcome: Outcome<D, L>): (Landing
 }
 
 /** What a retirement keeps of the memory: the stamps, the moments, the mute — everything a worker left goes with it. */
-const retired = <D, L extends string>({ handled, acted, actedAt, reportedAt, mutedAt, pressedFor }: Memory<D, L>): Memory<D, L> =>
-  ({ ...emptyMemory<D, L>(), handled, acted, actedAt, reportedAt, mutedAt, pressedFor })
+const retired = <D, L extends string>({ handled, acted, actedAt, mutedAt, pressedFor }: Memory<D, L>): Memory<D, L> =>
+  ({ ...emptyMemory<D, L>(), handled, acted, actedAt, mutedAt, pressedFor })
 
 /** The failure's reason where the worker left none: a stall said nothing, a quit filed nothing. */
 export const STALLED_WITHOUT_A_WORD = "stalled without a word"
@@ -164,11 +162,11 @@ export const unstarted = <D, L extends string>(memory: Memory<D, L>, actionError
   ({ ...memory, pending: null, actionError })
 
 /** A report filed in a shape the context could not read: the row says so until a report reads or the person presses — the failure that follows (the worker writes its word in chat and quits) must not take it off the row. */
-export const refused = <D, L extends string>(memory: Memory<D, L>, why: string, at: number): Memory<D, L> =>
-  ({ ...memory, refusal: { why, at } })
-/** A report read at this moment: the row's word is from now, and any refusal before it is answered. */
-export const heard = <D, L extends string>(memory: Memory<D, L>, at: number): Memory<D, L> =>
-  ({ ...memory, reportedAt: at, refusal: null })
+export const refused = <D, L extends string>(memory: Memory<D, L>, why: string): Memory<D, L> =>
+  ({ ...memory, refusal: { why } })
+/** A report read: any refusal before it is answered. */
+export const heard = <D, L extends string>(memory: Memory<D, L>): Memory<D, L> =>
+  ({ ...memory, refusal: null })
 export const refusalOf = <D, L extends string>(memory: Memory<D, L>): Refusal => memory.refusal ?? NO_REFUSAL
 
 export const presses = {
@@ -243,11 +241,17 @@ const failuresOfOneRetryFile = (raw: Record<string, unknown>): number => {
   return raw.failedAt === raw.retriedAt ? 2 : 1
 }
 
-/** Only the fields a memory has today: what an older file kept beside them — a watch, a waiting proposal — is gone with the feature. */
+/** A refusal as an older file kept it carried its moment too (`at`, which only the Inbox row read): the why is all it says now. */
+const refusalIn = (raw: unknown): Refusal | null => {
+  const why = typeof raw === "object" && raw !== null ? (raw as { why?: unknown }).why : undefined
+  return typeof why === "string" ? { why } : null
+}
+
+/** Only the fields a memory has today: what an older file kept beside them — a watch, a waiting proposal, the moment a report was read (`reportedAt`, which only the Inbox row read) — is gone with the feature. */
 const known = <D, L extends string>(raw: Record<string, unknown>): Memory<D, L> => {
   const empty = emptyMemory<D, L>()
   const failedCount = typeof raw.failedCount === "number" ? raw.failedCount : failuresOfOneRetryFile(raw)
-  return { ...empty, ...Object.fromEntries(Object.entries(raw).filter(([field]) => field in empty)), failedCount }
+  return { ...empty, ...Object.fromEntries(Object.entries(raw).filter(([field]) => field in empty)), failedCount, refusal: refusalIn(raw.refusal) }
 }
 
 // A session no lane claims was the lane that handled or was pressed for it, else the first legacy lane's; a stamp no lane claims was every lane's — a handler no memory names was every lane's.

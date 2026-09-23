@@ -28,7 +28,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   already nudged the bot at this head, and any agent's standing review claim
   (below).
 - **memory.ts** — `Memory` (a session and a handled head per lane · question ·
-  instruction · draft · `acted` per lane · actedAt · `landing` · reportedAt ·
+  instruction · draft · `acted` per lane · actedAt · `landing` ·
   `refusal` · mutedAt · pressed) and the two ways it changes: `remember` over a worker's `Outcome`,
   and `presses` for Brian's. `landing` is the worker's last word on its
   work — `{by, stamp, land, why}` — kept so the row says the reason and

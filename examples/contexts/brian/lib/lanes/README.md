@@ -23,9 +23,8 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   `landing` its work — `{by, stamp, land, why, verdict?}`: whether it landed or held
   for a person's eyes, one specific sentence why, and the verdict where the
   lane's work is a judgment (a review's APPROVE), kept so a row says the
-  reason and the verdict and never a setting (`hasLandedAt` · `isHeldAt`), when the last
-  report was read (`reportedAt`: the moment a row's word is from) and a
-  report the context could not read (`refusal`: `{why, at}`, written by
+  reason and the verdict and never a setting (`hasLandedAt` · `isHeldAt`), and a
+  report the context could not read (`refusal`: `{why}`, written by
   `refused`, taken off by `heard` — the next report read — or a press or
   stop, never by the quit, the wake or the moved stamp that follow it). The rail is
   `Mode = off · on`. `remember(memory, outcome, lane)` folds an `Outcome` in
@@ -35,7 +34,8 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   unless it is the same lane's newer word at the same stamp, which supersedes
   it; `presses` are the person's. One versioned file holds the
   switches and every memory; `decodeState` reads a `true`, `ask` or `auto`
-  switch as `on`, drops the fields of gone features (`watch`, `wants`),
+  switch as `on`, drops the fields of gone features (`watch`, `wants`,
+  `reportedAt`, a refusal's `at`),
   folds an older file's one `session`/`handledAt` in (`legacyLanes`: a
   session no lane claims goes to the lane that handled or was pressed for
   it, else the first; a stamp no lane claims was every lane's) and its

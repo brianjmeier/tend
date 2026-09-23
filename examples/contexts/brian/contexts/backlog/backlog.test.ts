@@ -13,7 +13,7 @@ import type { Io } from "./lanes"
 import type { LedgerRecord } from "./lib/ledger"
 import type { Mode, Report, Session, SwitchName } from "./memory"
 import { countOf, flatten, pageOf, PLATES } from "./page"
-import { needsYou, type Plate } from "./view"
+import type { Plate } from "./view"
 import { DEFAULT_FILTER, type Patch, type Ticket } from "./sources/contract"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { stampOf } from "./rules"
@@ -263,7 +263,6 @@ describe("what a row says", () => {
     tend.report("sess-1", { kind: "spec", body: "the spec", land: false, why: "it splits the ticket in two" })
     await tend.tick()
     expect(tend.row("THE-1")).toMatchObject({ headline: "Spec ready · held: it splits the ticket in two", press: "post", state: "needs" })
-    expect(needsYou(tend.row("THE-1"))).toBe(true)
     await tend.store.actions.spec("THE-2")
     await tend.tick()
     for (let failures = 1; failures <= 4; failures += 1) {
@@ -271,13 +270,11 @@ describe("what a row says", () => {
       await tend.tick()
     }
     expect(tend.row("THE-2")).toMatchObject({ headline: "Failed 4 times", state: "needs" })
-    expect(needsYou(tend.row("THE-2"))).toBe(true)
     await tend.store.actions.start("THE-3")
     tend.linearNow([{ id: "THE-1", status: "inProgress" }, { id: "THE-2", status: "inProgress" }, { id: "THE-3", status: "inProgress", blockedBy: ["THE-2"] }, { id: "THE-4", status: "prioritized" }])
     await tend.tick()
     expect(tend.row("THE-3").actionError).toContain("blocked")
     expect(tend.row("THE-3")).toMatchObject({ state: "broken" })
-    expect(needsYou(tend.row("THE-3"))).toBe(false)
     expect(tend.row("THE-4")).toMatchObject({ headline: "No spec", state: "resting" })
     await tend.store.actions.notNow("THE-4")
     expect(tend.row("THE-4")).toMatchObject({ headline: "Not now", state: "resting" })
@@ -506,7 +503,6 @@ describe("starting", () => {
     tend.report(builder, { kind: "ready", summary: "branch pushed", branch: "brian/the-1", why: "touches the auth middleware the ticket did not name" })
     await tend.tick()
     expect(tend.row("THE-1")).toMatchObject({ headline: "Build ready · held: touches the auth middleware the ticket did not name", press: "open", state: "needs", headlineTone: "warn" })
-    expect(needsYou(tend.row("THE-1"))).toBe(true)
     expect(tend.ledger.at(-1)).toMatchObject({ lane: "start", land: false, why: "touches the auth middleware the ticket did not name", session: builder })
     await tend.tick()
     expect(delegated(tend)).toHaveLength(1)

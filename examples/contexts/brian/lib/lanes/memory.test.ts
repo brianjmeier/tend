@@ -83,6 +83,16 @@ describe("today's file", () => {
     expect(switches).toEqual({ fixing: "on", reviewing: "off" })
   })
 
+  test("a report's read moment and a refusal's moment, which only the Inbox row read, are gone; the refusal's why stands", () => {
+    const text = JSON.stringify({ version: 4, switches: {}, memories: {
+      "1": { ...emptyMemory(), reportedAt: 9, refusal: { why: "needs `land`", at: 5 } },
+      "2": { ...emptyMemory(), reportedAt: 9, refusal: null },
+    } })
+    const { memories } = decodeState<null, "fixing" | "reviewing", number, Lane>(text, SPEC)
+    expect(memories.get(1)).toEqual({ ...emptyMemory(), refusal: { why: "needs `land`" } })
+    expect(memories.get(2)).toEqual(emptyMemory())
+  })
+
   test("a newer file is refused rather than misread", () => {
     expect(() => decodeState(JSON.stringify({ version: 5, switches: {}, memories: {} }), SPEC)).toThrow("prs.json is version 5; this build reads 4")
   })
@@ -209,14 +219,14 @@ describe("how a memory moves", () => {
     expect(remember(memory, { kind: "acted" }, "fix").acted).toEqual({ cleanup: "h1" })
   })
 
-  test("a report the context could not read stands through the quit and the wake that follow it — the worker writes its word in chat and quits — and a report read at a moment takes it off and stamps the moment; a stop and a retirement take it off too", () => {
-    let memory: Memory<null, Lane> = refused(emptyMemory(), "needs `land`", 5)
+  test("a report the context could not read stands through the quit and the wake that follow it — the worker writes its word in chat and quits — and a report read takes it off; a stop and a retirement take it off too", () => {
+    let memory: Memory<null, Lane> = refused(emptyMemory(), "needs `land`")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     memory = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
-    expect(memory).toMatchObject({ refusal: { why: "needs `land`", at: 5 }, reportedAt: 0, failedAt: "h1", failedCount: 1 })
-    expect(refusalOf(memory)).toEqual({ why: "needs `land`", at: 5 })
-    expect(heard(memory, 9)).toMatchObject({ refusal: null, reportedAt: 9 })
-    expect(refusalOf(heard(memory, 9))).toBe(NO_REFUSAL)
+    expect(memory).toMatchObject({ refusal: { why: "needs `land`" }, failedAt: "h1", failedCount: 1 })
+    expect(refusalOf(memory)).toEqual({ why: "needs `land`" })
+    expect(heard(memory)).toMatchObject({ refusal: null })
+    expect(refusalOf(heard(memory))).toBe(NO_REFUSAL)
     expect(presses.stopped(memory, ["fix"])).toMatchObject({ refusal: null })
     expect(remember(memory, { kind: "retired", session: null }, "fix")).toMatchObject({ refusal: null })
   })

@@ -226,7 +226,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     const standing = subjectOf(key)
     if (standing === undefined) return
     const outcome = await spec.settle(standing, report, { lane, session }, io)
-    await remembered(key, asReported(outcome), lane, (memory) => heard(memory, io.now()))
+    await remembered(key, asReported(outcome), lane, heard)
     await spec.afterSettle?.(key, lane, outcome)
   }
   const settleReports = async () => {
@@ -367,7 +367,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     // A Worker that took the subject up on its own hands its session over: it is watched from that session on, as the lane's.
     adopt:   (key: K, lane: L, session: Session) => write(key, presses.adopt(memoryOf(key), lane, session)),
     /** A worker's report the context could not read: the subject's row says so until a report reads or the person presses. */
-    refuse:  (key: K, why: string) => write(key, refused(memoryOf(key), why, io.now())),
+    refuse:  (key: K, why: string) => write(key, refused(memoryOf(key), why)),
     setSwitch,
   }
 
