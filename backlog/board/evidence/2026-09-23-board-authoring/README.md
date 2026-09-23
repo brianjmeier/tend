@@ -98,7 +98,7 @@ Live, on this branch's isolated daemon and the desktop renderer, with a
 throwaway station whose desk opens one board of a conversation by id before
 it is drawn ([`fable-sketch-view.tsx.txt`](fable-sketch-view.tsx.txt); steps
 in [`fable-steps.mjs.txt`](fable-steps.mjs.txt), the run's log in
-[`fable-drive.log`](fable-drive.log)):
+[`fable-drive.txt`](fable-drive.txt)):
 
 | | |
 |---|---|

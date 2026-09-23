@@ -1,0 +1,11 @@
+console.error: Failed to load resource: the server responded with a status of 400 (Bad Request)
+desk session: sess-f9f8965c-06c8
+before the first stroke: 200 {"boards":{"b-hft3x1":{"name":"Board 1","revision":1,"shapes":[]}},"owner":{"session":"sess-f9f8965c-06c8"}}
+after the first stroke: 200 {"boards":{"b-hft3x1":{"name":"Board 1","revision":1,"shapes":[]},"b-sketch":{"revision":1,"shapes":[{"id":"s-s7aeri","kind":"rect","x":272,"y":260,"w":180,"h":90}],"selection":["s-s7aeri"],"selectedBy":"user"}},"owner":
+after the first stroke: toasts []
+after the archive: 200 {"boards":{"b-hft3x1":{"name":"Board 1","revision":1,"shapes":[]}},"owner":{"session":"sess-f9f8965c-06c8"}}
+console.error: Failed to load resource: the server responded with a status of 400 (Bad Request)
+console.error: Failed to load resource: the server responded with a status of 400 (Bad Request)
+console.error: Failed to load resource: the server responded with a status of 400 (Bad Request)
+after the stroke that follows the archive: 200 {"boards":{"b-hft3x1":{"name":"Board 1","revision":1,"shapes":[]}},"owner":{"session":"sess-f9f8965c-06c8"}}
+after the stroke that follows the archive: toasts ["The board \"b-sketch\" is closed in history; restore it or use another id."]
