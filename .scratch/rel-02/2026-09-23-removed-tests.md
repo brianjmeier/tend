@@ -10,9 +10,17 @@ No test was skipped or disabled, and no test carries a budget above Bun's
 5 s default that this branch gave it: the landing pass's workload budgets
 (section 6) and the other raised or kept test budgets the branch had
 touched (the relay grace case in section 3, context-hosting in section 5)
-are withdrawn in section 7, where each case was made cheap instead. The
-one exception is a frontend wait, kit `tip.test.tsx`, which is left for
-Fable (7.5). Several tests run less volume against a smaller injected bound (section
+are withdrawn in section 7, where each case was made cheap instead.
+
+**Open blocker (REL-02 is not done):** this branch still raises one wait.
+Kit `tip.test.tsx` waits for its tooltip with a `waitFor` budget of 1.9 s
+(`TIP_DELAY_MS + 1_500`), above testing-library's 1 s default, and the
+branch added it (main used fake timers there, which are banned). The test
+is frontend code, so under D-04 the fix is Fable's (7.5). Until Fable's
+change lands, the branch breaks Brian's no-raised-timeout rule and its PR
+must say so as an open blocker, not as done.
+
+Several tests run less volume against a smaller injected bound (section
 3). Entries 1, 2 and 7 are the removed or narrowed assertions.
 
 ## 1. daemon-sidecar.test "remote manifest startup failures happen before server publication" — five of its eight real-daemon scenarios
@@ -177,7 +185,7 @@ real-script provision suites `setDefaultTimeout(20_000)` and the artifact-GC
 case 20 s. Those budgets are gone, and so are the branch's other raised or
 kept budgets: the relay grace case's `authGraceMs + 10_000` and
 context-hosting's 15 s. This branch raises no budget above what main gave a
-case, with one frontend exception left to Fable (7.5). It removed several
+case, except one frontend wait, which is an open blocker for Fable (7.5). It removed several
 (context-hosting 30 s and 180 s, terminal-attachments 10 s and 15 s,
 channel-client 10 s, the loader and App `waitFor` timeouts, and the
 remote-hosting file-bound case's 30 s) and lowered one (the default
@@ -517,9 +525,12 @@ active pair unchanged. The GC script is captured from one deploy per file
   mac daemon exits. The case's 900 s budget, main's, was sized for the
   opt-in 260-generation run; the default run (about 40 s alone) is now
   bounded at 180 s, and only the opt-in run keeps 900 s.
-- **Not changed here (frontend, D-04):** kit `tip.test.tsx` still waits
-  with `waitFor(…, { timeout: TIP_DELAY_MS + 1_500, interval: 20 })`,
-  1.9 s against testing-library's 1 s default. That is Fable's to change:
+- **Open blocker, not changed here (frontend, D-04):** kit `tip.test.tsx`
+  still waits with `waitFor(…, { timeout: TIP_DELAY_MS + 1_500, interval: 20 })`,
+  1.9 s against testing-library's 1 s default. This branch added that
+  budget (main used `jest.useFakeTimers` + `advanceTimersByTime(400)`,
+  which is banned), so the branch raises a timeout until it is fixed, and
+  its PR is blocked on it. That is Fable's to change:
   either wait for the popup with no budget of its own (a MutationObserver
   on `document.body`, bounded by the case's 5 s), or prove the 400 ms
   default through `TipDelayContext`'s default value and prove a short

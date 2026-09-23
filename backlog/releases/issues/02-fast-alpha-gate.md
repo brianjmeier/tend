@@ -5,7 +5,7 @@ Status: ready-for-agent
 Type: task
 Priority: high (Brian, 2026-09-15: "tests cannot take that long")
 Created: 2026-09-16
-Blocked by: none
+Blocked by: Fable's kit `tip.test.tsx` change (D-04; see Comments, 2026-09-23 open blocker)
 Spec: none (releases has no spec; the gate is described in `docs/reviews/2026-09-15-alpha30.md`)
 
 ## Problem
@@ -118,3 +118,16 @@ Four more fixes came out of the runs: two fixture races that main also has,
 and a 20 s workload budget for the real-script provision suites. They are
 listed in `.scratch/rel-02/2026-09-23-removed-tests.md` §6. Evidence is in
 `backlog/releases/evidence/2026-09-23-rel02-fast-suite/`.
+
+2026-09-23, open blocker (branch `claude/rel02-fast-gate-linear`). The
+branch still raises one wait, so REL-02 is not done and its PR cannot go
+in as done. Kit `packages/kit/src/tip.test.tsx` waits for the tooltip with
+`waitFor(…, { timeout: TIP_DELAY_MS + 1_500, interval: 20 })`, which is
+1.9 s against testing-library's 1 s default. The branch added it to
+replace main's fake timers, which are banned. The file is frontend code,
+so under D-04 Fable changes it. Either wait for the popup with no budget
+of its own (a MutationObserver on `document.body`, bounded by the case's
+5 s), or prove the 400 ms default through `TipDelayContext`'s default
+value and prove a short stood delay on the real clock. The PR body names
+this as an open blocker until Fable's change is on the branch. Ledger:
+`.scratch/rel-02/2026-09-23-removed-tests.md` §7.5.
