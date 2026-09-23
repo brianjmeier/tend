@@ -320,6 +320,17 @@ describe("the Day scenes", () => {
     expect(dayOf("day-back").day.nowLabel).toBe("13:34")
   })
 
+  test("day-cut is the morning after three cuts by hand: a project with its tickets, a ticket by its id, a line of text, and empty time between them", () => {
+    const draw = dayOf("day-cut") as unknown as { blocks: { title: string; chips: string[]; headline: string; spanLabel: string; children: { id: string }[] }[] }
+    expect(draw.blocks.map((block) => [block.title, block.chips, block.headline, block.spanLabel])).toEqual([
+      ["Bring the Day station to life", ["Project · Linear"], "In progress · 1 of 3 tickets done", "09:00 – 11:30"],
+      ["THE-4410", [], "Not begun", "11:30 – 12:00"],
+      ["Close the loop", [], "Not begun", "13:00 – 15:00"],
+    ])
+    expect(draw.blocks[0]!.children.map((child) => child.id)).toEqual(["THE-4401", "THE-4402", "THE-4403"])
+    expect(getVisualState("day-cut-dark").settings?.appearance).toBe("dark")
+  })
+
   test("day-empty is the first run: no north, no block, no worker", () => {
     const draw = dayOf("day-empty")
     expect(draw.norths).toEqual([])

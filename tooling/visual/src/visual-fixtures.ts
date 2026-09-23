@@ -2078,7 +2078,7 @@ const backlogContexts: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-empty); layout=d1day
+/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
    examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
    draw is the one the context will publish once the projection lands: the
@@ -2086,7 +2086,11 @@ const backlogContexts: readonly TendBoardStation[] = [
    Brian's blocks with their tickets inside, the workers' blocks with their
    workers inside, the two beside the plan, every word the design drew. The
    scenes are the same day at 10:12, 11:40 (eleven workers), 12:00 and
-   13:34, and the first-run empty day; the Tend north stands over each but
+   13:34, the morning after three cuts by hand (day-cut: a project, a
+   ticket by its id, a line of text, as the daemon draws a block it has
+   just been handed — no press, nothing behind ⋯ yet — with an hour of
+   empty time at noon to drag across), and the first-run empty day; the
+   Tend north stands over each but
    the empty day, and day-norths stands two scopes' norths side by side. */
 const DAY_ZONE = "America/Argentina/Buenos_Aires"
 /** A wall time on that Monday, as an instant: Buenos Aires is three hours behind UTC. */
@@ -2163,6 +2167,11 @@ const dayBack = dayScene("13:34", [
   dayWorkerBlock("intake", "Backlog intake", "11:00", "13:00", { headline: "Building · 1 worker · 1 needs you", headlineTone: "warn", children: [asksYou("THE-4398", "Untangle the intake flow", "24m")] }),
   ...besideThePlan,
 ])
+const dayCut = dayScene("10:12", [
+  dayMorning.blocks[0]!,
+  dayBlock("b-4410", "THE-4410", "11:30", "12:00", { headline: "Not begun", menu: [] }),
+  dayBlock("b-loop", "Close the loop", "13:00", "15:00", { headline: "Not begun", menu: [] }),
+], dayMorning.workers)
 const dayEmpty = dayScene("10:12", [], [], [])
 const dayNorths: DayDrawLike = { ...dayMorning, norths: [TEND_NORTH, SHARING_NORTH] }
 const dayContextsOf = (draw: DayDrawLike): readonly TendBoardStation[] => [
@@ -2665,7 +2674,7 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Brian's Backlog page (`layout=b1backlog`) and the desk of THE-4335 (`layout=b2ticket`). */
   backlog: ready(backlogContexts, "light", s2Pins),
   "backlog-dark": ready(backlogContexts, "dark", s2Pins),
-  /* Brian's Day page (`layout=d1day`): the morning, two norths side by side, the crowded lane, noon, the afternoon, the first run. */
+  /* Brian's Day page (`layout=d1day`): the morning, two norths side by side, the crowded lane, noon, the afternoon, three cuts by hand, the first run. */
   day: ready(dayContextsOf(dayMorning), "light", s2Pins),
   "day-dark": ready(dayContextsOf(dayMorning), "dark", s2Pins),
   "day-norths": ready(dayContextsOf(dayNorths), "light", s2Pins),
@@ -2673,6 +2682,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-crowded": ready(dayContextsOf(dayCrowded), "light", s2Pins),
   "day-noon": ready(dayContextsOf(dayNoon), "light", s2Pins),
   "day-back": ready(dayContextsOf(dayBack), "light", s2Pins),
+  "day-cut": ready(dayContextsOf(dayCut), "light", s2Pins),
+  "day-cut-dark": ready(dayContextsOf(dayCut), "dark", s2Pins),
   "day-empty": ready(dayContextsOf(dayEmpty), "light", s2Pins),
   "day-crowded-dark": ready(dayContextsOf(dayCrowded), "dark", s2Pins),
   "day-back-dark": ready(dayContextsOf(dayBack), "dark", s2Pins),
@@ -2970,7 +2981,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view; a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
 }
 
 /* The harness's client, wired once it exists, for the fixtures that
