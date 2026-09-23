@@ -17,7 +17,7 @@ import {
 } from "../../../packages/renderer/src/boards/board-preferences"
 import { installDetachedWindowPort, type DetachedWindowPort } from "../../../packages/renderer/src/boards/own-window"
 import type { ShellProps } from "../../../packages/renderer/src/shell/Shell"
-import { DECIDED_AGES, DECIDED_RENDER, getVisualState, getVisualClientOptions, wireVisualWhiteboard, WORKFLOW_NODE_DESK } from "./visual-fixtures"
+import { DECIDED_AGES, DECIDED_RENDER, getVisualState, getVisualClientOptions, visualAgentHand, wireVisualWhiteboard, WORKFLOW_NODE_DESK } from "./visual-fixtures"
 import { StationView } from "../../../packages/kit/src/station-view"
 import { createVisualTendClient } from "./visual-client"
 import type { WorkspaceTree } from "../../../packages/renderer/src/boards/workspace-layout"
@@ -79,6 +79,9 @@ function renderApp() {
 const state = getVisualState(stateName)
 const client = createVisualTendClient(state, getVisualClientOptions(stateName))
 wireVisualWhiteboard(client)
+/* The agent's hand on the board's comments, for a scripted capture to
+   play (`window.tendVisual.agentHand.reply(…)`, PR #289). */
+;(window as unknown as { tendVisual?: unknown }).tendVisual = { agentHand: visualAgentHand }
 
 /* Deterministic workspace screenshots: single gathers everything into one
    tile's tabs; nested is a stable hand-authored split with the remaining

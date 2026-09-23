@@ -9,12 +9,15 @@ import { presentFixtureContext } from "./presentation-fixtures"
  */
 
 import type { BoardRecord } from "../../../packages/boards/src/board-geometry"
+import type { BoardComment } from "../../../packages/boards/src/board-comments"
 import { applyOpsLocally } from "../../../packages/renderer/src/boards/apply-ops"
+import { boxOf } from "../../../packages/renderer/src/boards/board-comment-layout"
 import type { BoardOp } from "../../../packages/tend/src/index"
 import type {
   FakeTendClient,
   FakeTendClientOptions,
   TendBoardArchivePort,
+  TendBoardCommentsPort,
   TendArchivedSession,
   TendBoardStation,
   TendContextRequest,
@@ -887,6 +890,106 @@ const since = (minutes: number): { createdAt: string; lastActiveAt: string } => 
   createdAt: new Date(Date.now() - minutes * 60_000).toISOString(),
   lastActiveAt: new Date(Date.now() - Math.min(minutes, 3) * 60_000).toISOString(),
 })
+
+/* PR #289: an agent's HTML page on the board, and the person's comments on
+   it (D1–D4). The page is long enough to scroll inside its box and wears
+   hover styles of its own; its colours are inherited from the sheet's
+   tokens so it reads in both appearances. Drawn beside a box, an arrow and
+   a note, at 1:1 in the harness camera. */
+const HTML_COMMENTS_PAGE = `<style>
+  body{font-family:Geist,Inter,system-ui,sans-serif;padding:22px 24px 36px;max-width:440px;margin:0}
+  .kicker{font:600 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;opacity:.6}
+  h1{font-size:31px;line-height:1.05;margin:12px 0 8px;letter-spacing:-.02em}
+  p.lede{font-size:15px;line-height:1.5;opacity:.75;margin:0 0 18px}
+  .steps{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 22px}
+  .step{border:1px solid rgba(128,128,128,.28);border-radius:10px;padding:14px;transition:transform .12s,box-shadow .12s;cursor:default}
+  .step:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.14)}
+  .step.accent{background:rgba(56,127,75,.12)}
+  .step .n{font:500 22px/1 ui-monospace,Menlo,monospace;opacity:.55}
+  .step h2{font-size:15px;margin:10px 0 6px}
+  .step p{font-size:12.5px;line-height:1.45;margin:0;opacity:.7}
+  a.cta{display:inline-block;background:#387f4b;color:#fff;padding:11px 16px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px}
+  a.cta:hover{background:#2f6b3f}
+  section.more{margin-top:30px;border-top:1px solid rgba(128,128,128,.28);padding-top:22px}
+  section.more h2{font-size:20px;margin:0 0 8px}
+  section.more p{font-size:14px;line-height:1.55;opacity:.75;margin:0 0 12px}
+  ul.list{padding-left:18px;font-size:14px;line-height:1.6;opacity:.8}
+  ul.list li:hover{opacity:1;text-decoration:underline}
+  footer{margin-top:30px;font-size:12px;opacity:.55}
+</style>
+<div class="kicker">Field notes / a quieter workspace</div>
+<h1 id="headline">Good ideas need room.</h1>
+<p class="lede" id="lede">A shared place to collect your thoughts, shape your next step, and make something together.</p>
+<div class="steps">
+  <div class="step" id="step-1"><div class="n">01</div><h2>Gather the pieces</h2><p>Notes, sketches, and a little space to think.</p></div>
+  <div class="step accent" id="step-2"><div class="n">02</div><h2>Find a direction</h2><p>Turn a rough idea into the next useful step.</p></div>
+  <div class="step" id="step-3"><div class="n">03</div><h2>Ask for a hand</h2><p>Leave a note where it matters; the agent answers there.</p></div>
+  <div class="step" id="step-4"><div class="n">04</div><h2>Ship the small thing</h2><p>One page, one board, one message.</p></div>
+</div>
+<a class="cta" id="cta" href="https://example.org/start">Start a workspace →</a>
+<section class="more" id="why">
+  <h2>Why a page on a board?</h2>
+  <p>A drawing says where things go; a page says what they look like. The board keeps both beside each other, so a comment on a heading and a comment on an arrow arrive in the same batch.</p>
+  <p>Scroll this page inside its box. Drag it, and the whole page moves with the box. Under the Comment tool, press an element to say something about it.</p>
+  <ul class="list" id="list">
+    <li>Nothing here runs: no scripts, no links, no forms.</li>
+    <li>The page keeps its own styles and its hover states.</li>
+    <li>The sheet lends it its colours, so it reads in the dark too.</li>
+  </ul>
+</section>
+<section class="more" id="next">
+  <h2>What happens next</h2>
+  <p>Send the batch and the agent reads every comment by its id — the element's selector and the words it showed ride along — then replies or resolves each one on the board.</p>
+</section>
+<footer id="footer">Drawn by the design agent · revision 4</footer>`
+
+const HTML_COMMENTS_SHAPES: BoardRecord["shapes"] = [
+  { id: "landing", kind: "html", x: 300, y: 64, w: 490, h: 400, html: HTML_COMMENTS_PAGE },
+  { id: "calm", kind: "rect", x: 48, y: 200, w: 176, h: 84, text: "A calmer place\nto work together", color: "green" },
+  { id: "a1", kind: "arrow", from: "calm", to: "landing" },
+  { id: "draft-note", kind: "text", x: 48, y: 120, text: "first draft", color: "muted" },
+  { id: "caption", kind: "text", x: 300, y: 500, text: "HTML lives alongside your shapes\nand arrows." },
+]
+const htmlCommentsAt = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString()
+/* The seeded comments: a draft on the headline, a sent one on the box with
+   the agent's reply, a resolved one on the lede. */
+const HTML_COMMENTS_SEEDED: readonly BoardComment[] = [
+  {
+    id: "bc-seed-1", target: { shape: "landing", element: { selector: "#headline", text: "Good ideas need room." }, at: { x: 340, y: 120 }, box: { x: 300, y: 64, w: 490, h: 400 } },
+    author: "user", body: "Make this heading shorter — five words at most.", state: "draft", revision: 4, createdAt: htmlCommentsAt(3),
+  },
+  {
+    id: "bc-seed-2", target: { shape: "calm", at: { x: 136, y: 242 }, box: { x: 48, y: 200, w: 176, h: 84 } },
+    author: "user", body: "Rename this to Parse — it feeds the page.", state: "sent", revision: 4, createdAt: htmlCommentsAt(40), sentAt: htmlCommentsAt(35), to: "w-extract",
+    replies: [{ author: { session: "w-extract" }, body: "Renamed and re-linked the arrow. Want the caption to follow?", at: htmlCommentsAt(30) }],
+  },
+  {
+    id: "bc-seed-3", target: { shape: "landing", element: { selector: "#lede", text: "A shared place to collect your thoughts, shape your next step, and make something together." }, at: { x: 400, y: 190 }, box: { x: 300, y: 64, w: 490, h: 400 } },
+    author: "user", body: "Trim the lede to one sentence.", state: "resolved", revision: 3, createdAt: htmlCommentsAt(90), sentAt: htmlCommentsAt(85), to: "w-extract",
+    replies: [{ author: { session: "w-extract" }, body: "Trimmed.", at: htmlCommentsAt(80) }], resolvedAt: htmlCommentsAt(78), resolvedBy: { session: "w-extract" },
+  },
+]
+const htmlCommentsBoard = (comments: readonly BoardComment[]): BoardRecord => ({
+  name: "Landing page review",
+  revision: 4,
+  shapes: [...HTML_COMMENTS_SHAPES],
+  ...(comments.length === 0 ? {} : { comments: [...comments] }),
+})
+/* The shell's contexts with Extract's boards replaced by the review board,
+   so the board layouts (s2board, t1session, m5sheet) open it. */
+const htmlCommentsContexts = (comments: readonly BoardComment[]): readonly TendBoardStation[] =>
+  s2Contexts.map((held) =>
+    held.id !== "workers"
+      ? held
+      : {
+          ...held,
+          sessions: held.sessions.map((session) =>
+            session.id !== "w-extract" || session.conversation === undefined
+              ? session
+              : { ...session, conversation: { ...session.conversation, boards: { review: htmlCommentsBoard(comments) } } },
+          ),
+        },
+  )
 
 const s2Contexts: readonly TendBoardStation[] = [
   {
@@ -2935,6 +3038,13 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "prs-desk-3473": ready([{ ...s2Contexts[1]!, draw: s2MarketDeskBoard }], "light", s2Pins),
   shell: ready(s2Contexts, "light", s2Pins),
   "shell-dark": ready(s2Contexts, "dark", s2Pins),
+  /* PR #289: the review board with a draft, a replied and a resolved
+     comment (`layout=s2board`, `t1session`, `m5sheet`); `-fresh` holds no
+     comment yet, for the flow from the first draft to the agent's reply. */
+  "html-comments": ready(htmlCommentsContexts(HTML_COMMENTS_SEEDED), "light", s2Pins),
+  "html-comments-dark": ready(htmlCommentsContexts(HTML_COMMENTS_SEEDED), "dark", s2Pins),
+  "html-comments-fresh": ready(htmlCommentsContexts([]), "light", s2Pins),
+  "html-comments-fresh-dark": ready(htmlCommentsContexts([]), "dark", s2Pins),
   /* The Shipped stations plate (`layout=g3stations`, the Configure sheet
      `g3configure`): the shell's board with the settings tab open on
      Stations, the fixture's native `workers` with a settings schema and the
@@ -3396,6 +3506,10 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "shell-terminal-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, attachment: lostAttachment },
   "shell-presence": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "shell-presence-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
+  "html-comments": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "html-comments-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "html-comments-fresh": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "html-comments-fresh-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   /* The failed views' daemon: it answers the Workers bundle with the
      failure the state names, reloads nothing (a held reload keeps the
      Reload press busy for inspection), and serves the other pages. */
@@ -3480,6 +3594,113 @@ async function applyWhiteboardPatch(input: {
       })),
     },
   })
+}
+
+/* The harness's stand-in for the daemon's comment verbs (PR #289): each
+   one rewrites the board's comments on the fixture's snapshot and
+   republishes it, the way `board.comments.*` land on the next snapshot.
+   The bounds and the refusals are the daemon's; here only the sentences
+   a flow meets. */
+let commentSerial = 0
+const rewriteBoard = (input: { session?: string; context?: string; board: string }, change: (board: BoardRecord) => BoardRecord): void => {
+  const client = wiredClient
+  if (client === undefined) return
+  const state = client.getState()
+  if (state.status !== "ready" || state.snapshot === undefined) return
+  client.publish({
+    ...state,
+    snapshot: {
+      ...state.snapshot,
+      revision: state.snapshot.revision + 1,
+      contexts: state.snapshot.contexts.map((context) => {
+        if (input.context === context.id && context.boards?.[input.board] !== undefined) {
+          return { ...context, boards: { ...context.boards, [input.board]: change(context.boards[input.board]!) } }
+        }
+        return {
+          ...context,
+          sessions: context.sessions.map((session) => {
+            const board = session.conversation?.boards?.[input.board]
+            if (session.id !== input.session || session.conversation === undefined || board === undefined) return session
+            return { ...session, conversation: { ...session.conversation, boards: { ...session.conversation.boards, [input.board]: change(board) } } }
+          }),
+        }
+      }),
+    },
+  })
+}
+const withComments = (board: BoardRecord, comments: readonly BoardComment[]): BoardRecord => {
+  const { comments: _held, ...rest } = board
+  return comments.length === 0 ? rest : { ...rest, comments: [...comments] }
+}
+export function visualBoardCommentsPort(): TendBoardCommentsPort {
+  return {
+  draft: async (input) => {
+    const id = input.comment ?? `bc-${(commentSerial += 1).toString(36).padStart(4, "0")}`
+    rewriteBoard(input, (board) => {
+      const held = board.comments ?? []
+      if (input.comment !== undefined) {
+        return withComments(board, held.map((comment) => (comment.id === input.comment ? { ...comment, body: input.body.trim() } : comment)))
+      }
+      const target = input.target
+      if (target === undefined) throw new Error("A new draft needs its target: {shape, at}, and an element for a place inside an HTML shape.")
+      const shape = board.shapes.find((candidate) => candidate.id === target.shape)
+      if (shape === undefined) throw new Error(`The board "${input.board}" holds no shape "${target.shape}".`)
+      const box = boxOf(shape)
+      const comment: BoardComment = {
+        id, target: { ...target, ...(box === undefined ? {} : { box }) }, author: "user", body: input.body.trim(), state: "draft", revision: board.revision, createdAt: new Date().toISOString(),
+      }
+      return withComments(board, [...held, comment])
+    })
+    return { comment: id }
+  },
+  send: async (input) => {
+    const sent: string[] = []
+    rewriteBoard(input, (board) => {
+      const held = board.comments ?? []
+      const chosen = held.filter((comment) => comment.state === "draft" && (input.comments === undefined || input.comments.includes(comment.id)))
+      if (chosen.length === 0) throw new Error(`The board "${input.board}" holds no draft to send.`)
+      const at = new Date().toISOString()
+      return withComments(board, held.map((comment) => {
+        if (!chosen.includes(comment)) return comment
+        sent.push(comment.id)
+        return { ...comment, state: "sent", sentAt: at, to: input.to }
+      }))
+    })
+    return { sent }
+  },
+  reply: async (input) => {
+    rewriteBoard(input, (board) => withComments(board, (board.comments ?? []).map((comment) =>
+      comment.id === input.comment ? { ...comment, replies: [...(comment.replies ?? []), { author: "user", body: input.body.trim(), at: new Date().toISOString() }] } : comment)))
+  },
+  resolve: async (input) => {
+    rewriteBoard(input, (board) => withComments(board, (board.comments ?? []).map((comment) => {
+      if (comment.id !== input.comment || comment.state === "draft") return comment
+      if (input.resolved === false) {
+        const { resolvedAt: _at, resolvedBy: _by, ...rest } = comment
+        return { ...rest, state: "sent" }
+      }
+      return comment.state === "resolved" ? comment : { ...comment, state: "resolved", resolvedAt: new Date().toISOString(), resolvedBy: "user" }
+    })))
+  },
+  delete: async (input) => {
+    rewriteBoard(input, (board) => withComments(board, (board.comments ?? []).filter((comment) => comment.id !== input.comment)))
+  },
+  }
+}
+/** The agent's side, for the harness to play: a reply threads under a sent
+ *  comment, a resolve closes it — as the next snapshot, the way the daemon
+ *  answers `board.comments.reply` / `.resolve` from a session. */
+export const visualAgentHand = {
+  reply: (input: { session: string; board: string; comment: string; body: string }): void =>
+    rewriteBoard(input, (board) => withComments(board, (board.comments ?? []).map((comment) =>
+      comment.id === input.comment && comment.state !== "draft"
+        ? { ...comment, replies: [...(comment.replies ?? []), { author: { session: input.session }, body: input.body, at: new Date().toISOString() }] }
+        : comment))),
+  resolve: (input: { session: string; board: string; comment: string }): void =>
+    rewriteBoard(input, (board) => withComments(board, (board.comments ?? []).map((comment) =>
+      comment.id === input.comment && comment.state === "sent"
+        ? { ...comment, state: "resolved", resolvedAt: new Date().toISOString(), resolvedBy: { session: input.session } }
+        : comment))),
 }
 
 /** The fake-client options a state needs beside its snapshot, when it does. */
