@@ -95,8 +95,19 @@ test("an explicitly supplied local manifest remains intended input through captu
   await expect(next.loads.load(user, invalid)).rejects.toThrow("different input")
 }, 30_000)
 
-const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = []
-afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose(); for (const root of roots.splice(0)) await rm(root, { recursive: true }) })
+const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = [], restores: Array<() => void> = []
+afterEach(async () => {
+  for (const runtime of runtimes.splice(0)) await runtime.dispose()
+  /* Only after every hosted station is gone: a loop tick reads XDG_STATE_HOME afresh. */
+  for (const restore of restores.splice(0)) restore()
+  for (const root of roots.splice(0)) await rm(root, { recursive: true })
+})
+/** Point the state root at a private directory until this test's runtimes are disposed. */
+const privateStateHome = (path: string) => {
+  const previous = process.env.XDG_STATE_HOME
+  process.env.XDG_STATE_HOME = path
+  restores.push(() => { if (previous === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = previous })
+}
 const user = { kind: "user" as const }, context = { kind: "context" as const, contextId: "author" }
 const change = { subject: "Rewrite the controller", body: "Why: the test replaces the running source.\nTested: bun test context-load.test.ts" }
 const live = { assertLive() {} }
@@ -198,36 +209,30 @@ test("the shipped Workers takes a one-line README replacement, locally and publi
   const resource = join(setup.root, "resource")
   await writeContextSourceBundle(join(import.meta.dir, "../../../.."), resource)
   const source = join(resource, "native", "workers")
-  const previousState = process.env.XDG_STATE_HOME
-  process.env.XDG_STATE_HOME = join(setup.root, "xdg-state")
-  try {
-    const authority = await openSourcePublicationAuthority({ runtime: authorityRuntime, stateDirectory: setup.stateDirectory, machineId: "local" })
-    const provision = await authority.issue("brian@dev.internal", "author", "a".repeat(64))
-    const owner = await setup.open({ verifyPublication: authority.verify })
-    const created = { requestId: "workers", source: { machine: "local", directory: source }, destinationName: "workers", operation: { kind: "create" } } satisfies StationLoadInput
-    const original = await owner.loads.load(user, created)
-    expect(original).toMatchObject({ contextId: "workers", activation: { machine: "local" } })
+  privateStateHome(join(setup.root, "xdg-state"))
+  const authority = await openSourcePublicationAuthority({ runtime: authorityRuntime, stateDirectory: setup.stateDirectory, machineId: "local" })
+  const provision = await authority.issue("brian@dev.internal", "author", "a".repeat(64))
+  const owner = await setup.open({ verifyPublication: authority.verify })
+  const created = { requestId: "workers", source: { machine: "local", directory: source }, destinationName: "workers", operation: { kind: "create" } } satisfies StationLoadInput
+  const original = await owner.loads.load(user, created)
+  expect(original).toMatchObject({ contextId: "workers", activation: { machine: "local" } })
 
-    await appendFile(join(source, "README.md"), "\nA line a local Worker staged.\n")
-    const local = await owner.loads.load(user, { ...created, requestId: "workers-local-readme", change, operation: {
-      kind: "replace", expectedContextId: original.contextId, expectedSourceDigest: original.sourceDigest,
-    } })
-    expect(local).toMatchObject({ requestId: "workers-local-readme", contextId: "workers", activation: { machine: "local" } })
-    expect(local.sourceDigest).not.toBe(original.sourceDigest)
+  await appendFile(join(source, "README.md"), "\nA line a local Worker staged.\n")
+  const local = await owner.loads.load(user, { ...created, requestId: "workers-local-readme", change, operation: {
+    kind: "replace", expectedContextId: original.contextId, expectedSourceDigest: original.sourceDigest,
+  } })
+  expect(local).toMatchObject({ requestId: "workers-local-readme", contextId: "workers", activation: { machine: "local" } })
+  expect(local.sourceDigest).not.toBe(original.sourceDigest)
 
-    await appendFile(join(source, "README.md"), "\nA line the devbox Worker staged.\n")
-    const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(source)
-    const capture = filesystem.inspectTree(directory).source; directory.close(); filesystem.close()
-    const published = { ...created, requestId: "workers-devbox-readme",
-      change: { ...change, author: { kind: "session" as const, id: "worker-1", machine: "brian@dev.internal" } },
-      source: { machine: "brian@dev.internal", directory: "/remote/workers", expectedManifest: capture.manifest },
-      operation: { kind: "replace", expectedContextId: local.contextId, expectedSourceDigest: local.sourceDigest } } satisfies PublicationInput
-    const remote = await owner.loads.loadPublication("brian@dev.internal", createPublicationRequest(provision.grant, published, capture), capture)
-    expect(remote).toMatchObject({ requestId: "workers-devbox-readme", contextId: "workers", sourceDigest: capture.sourceDigest })
-  } finally {
-    if (previousState === undefined) delete process.env.XDG_STATE_HOME
-    else process.env.XDG_STATE_HOME = previousState
-  }
+  await appendFile(join(source, "README.md"), "\nA line the devbox Worker staged.\n")
+  const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(source)
+  const capture = filesystem.inspectTree(directory).source; directory.close(); filesystem.close()
+  const published = { ...created, requestId: "workers-devbox-readme",
+    change: { ...change, author: { kind: "session" as const, id: "worker-1", machine: "brian@dev.internal" } },
+    source: { machine: "brian@dev.internal", directory: "/remote/workers", expectedManifest: capture.manifest },
+    operation: { kind: "replace", expectedContextId: local.contextId, expectedSourceDigest: local.sourceDigest } } satisfies PublicationInput
+  const remote = await owner.loads.loadPublication("brian@dev.internal", createPublicationRequest(provision.grant, published, capture), capture)
+  expect(remote).toMatchObject({ requestId: "workers-devbox-readme", contextId: "workers", sourceDigest: capture.sourceDigest })
 }, 60_000)
 
 test("contexts.source reads the digest a replacement then accepts, names the destination, and refuses a tree the owner cannot publish", async () => {

@@ -77,13 +77,26 @@ const startHosting = (options: Omit<TestHostingOptions, "runtime">) => startTest
 import { writeContextSourceBundle } from "../../../../tooling/build/context-source-bundle"
 
 const running: Array<{ host: ContextHost; writer: StateWriter }> = []
+const restores: Array<() => void> = []
 
 afterEach(async () => {
   for (const { host, writer } of running.splice(0)) {
     await host.stop()
     await writer.close()
   }
+  /* Only once every hosted station has stopped: a loop tick reads XDG_STATE_HOME afresh. */
+  for (const restore of restores.splice(0)) restore()
 })
+
+/** Point the state root at a private directory until this test's hosts have stopped. */
+const privateStateHome = (path: string) => {
+  const previous = process.env.XDG_STATE_HOME
+  process.env.XDG_STATE_HOME = path
+  restores.push(() => {
+    if (previous === undefined) delete process.env.XDG_STATE_HOME
+    else process.env.XDG_STATE_HOME = previous
+  })
+}
 
 const openWorld = async (
   extra: Pick<
@@ -5475,22 +5488,16 @@ describe("native stations from the shipped root", () => {
     await writeContextSourceBundle(join(import.meta.dir, "../../../.."), resource)
     await cp(join(resource, "native", "workers"), join(world.nativeStationsRoot, "workers"), { recursive: true })
     /* Workers keeps its roster, asks and requests under the state root: a private one. */
-    const previousState = process.env.XDG_STATE_HOME
-    process.env.XDG_STATE_HOME = join(world.stateDirectory, "..", "xdg-state")
-    try {
-      await world.host.tick()
-      const workers = () => contextsOf(world.writer).find((context) => context.id === "workers")
-      await eventually(() => {
-        const record = workers()
-        expect(record?.draw !== null || record?.conditions.some((condition) => condition.kind === "loop-failing")).toBe(true)
-      })
-      expect(workers()?.conditions).toEqual([])
-      expect(workers()?.draw).toMatchObject({ workers: [], repositories: [], machine: "local" })
-      expect(workers()?.draw).not.toHaveProperty("login")
-    } finally {
-      if (previousState === undefined) delete process.env.XDG_STATE_HOME
-      else process.env.XDG_STATE_HOME = previousState
-    }
+    privateStateHome(join(world.stateDirectory, "..", "xdg-state"))
+    await world.host.tick()
+    const workers = () => contextsOf(world.writer).find((context) => context.id === "workers")
+    await eventually(() => {
+      const record = workers()
+      expect(record?.draw !== null || record?.conditions.some((condition) => condition.kind === "loop-failing")).toBe(true)
+    })
+    expect(workers()?.conditions).toEqual([])
+    expect(workers()?.draw).toMatchObject({ workers: [], repositories: [], machine: "local" })
+    expect(workers()?.draw).not.toHaveProperty("login")
   })
 
   test("the same name in both roots hosts the user's directory, not the native", async () => {

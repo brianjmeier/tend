@@ -29,11 +29,14 @@ const namespace = "tend-captured-source"
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc"]
 /* An extensionless import resolves as the on-disk build resolves it, so a tree
    that builds from disk builds captured (WC-13). Bun's order, probed on 1.4.2:
-   a code module, then JSON, and only then the folder's index the same way;
-   `.jsonc` is never reached without its extension. Two code modules of one
-   stem still refuse: Bun would pick by an order (`.jsx` before `.ts`) no
-   author writes against, so the capture asks for the extension instead. */
-const codeExtensions = [".tsx", ".jsx", ".ts", ".mjs", ".js", ".cjs"]
+   a code module (.tsx .jsx .mts .ts .mjs .js .cts .cjs), then JSON, and only
+   then the folder's index the same way; `.jsonc` is never reached without its
+   extension. Two code modules of one stem still refuse: Bun would pick by an
+   order (`.jsx` before `.ts`) no author writes against, so the capture asks
+   for the extension instead. A lone `.mts` or `.cts` is what Bun would load,
+   so it is resolved and then refused by onLoad, never skipped for the JSON
+   or index behind it. */
+const codeExtensions = [".tsx", ".jsx", ".mts", ".ts", ".mjs", ".js", ".cts", ".cjs"]
 const resolveExtensionless = (path: string, captured: (candidate: string) => boolean): string | "ambiguous" | undefined => {
   for (const stem of [path, `${path}/index`]) {
     const code = codeExtensions.map(extension => stem + extension).filter(captured)

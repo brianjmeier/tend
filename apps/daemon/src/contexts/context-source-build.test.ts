@@ -7,6 +7,7 @@ import { createContextSourceManifest, type CapturedContextSource } from "./conte
 import { digestEncodedContextTransferFiles } from "./context-transfer"
 import { buildCapturedContextSource, buildCapturedContextSourceInProcess, prepareCapturedContextSource } from "./context-source-build"
 import { collectContextTransferSnapshotInProcess } from "./context-discovery"
+import { buildContextBundle } from "./context-build"
 
 let runtime: DaemonRuntime
 const roots: string[] = []
@@ -79,15 +80,35 @@ test("an extensionless import resolves in Bun's own order: a code module before 
   await expect(build(titled({ "lib.jsonc": '{"title":"Commented"}' }))).rejects.toThrow("not in the captured source")
 }, 20_000)
 
-test("the shipped Workers tree builds captured exactly as it builds from disk", async () => {
+test("a stem holding an .mts or .cts module refuses rather than falling through to its JSON or its folder's index", async () => {
+  /* Bun's order on 1.4.2 is .tsx .jsx .mts .ts .mjs .js .cts .cjs .json: on
+     disk `./lib` beside lib.mts loads lib.mts, which a capture cannot load. */
+  const titled = (files: Record<string, string>) => captured({ "tend.context.ts": controller, ...files })
+  const mts = `export const title = "Mts"`
+  const cts = `export const title = "Cts"`
+  await expect(build(titled({ "lib.mts": mts, "lib.json": '{"title":"Json"}' }))).rejects.toThrow("unsupported")
+  await expect(build(titled({ "lib.mts": mts, "lib/index.ts": `export const title = "Index"` }))).rejects.toThrow("unsupported")
+  await expect(build(titled({ "lib.cts": cts, "lib.json": '{"title":"Json"}' }))).rejects.toThrow("unsupported")
+  await expect(build(titled({ "lib.mts": mts, "lib.ts": `export const title = "Ts"` }))).rejects.toThrow("ambiguous")
+  await expect(build(titled({ "lib/index.cts": cts, "lib/index.json": '{"title":"Json"}' }))).rejects.toThrow("unsupported")
+}, 20_000)
+
+test("the shipped Workers tree builds captured to the same station it builds from disk", async () => {
   const directory = join(import.meta.dir, "../../../../examples/contexts/brian/contexts/workers")
   const snapshot = await collectContextTransferSnapshotInProcess(directory)
   expect(snapshot.files.map(file => file.path)).toEqual(expect.arrayContaining(["settings.ts", "settings.json", "tend.context.ts"]))
   const files = snapshot.files.map(file => ({ path: file.path, contents: file.contents }))
   const manifest = createContextSourceManifest(files.map(file => ({ path: file.path, bytes: Buffer.from(file.contents, "base64") })))
-  const result = await buildCapturedContextSourceInProcess({ manifest, files, sourceDigest: digestEncodedContextTransferFiles(files) }, await temporary())
-  expect(result.controllerSource.length).toBeGreaterThan(0)
-  expect(result.view.status).toBe("built")
+  const source = { manifest, files, sourceDigest: digestEncodedContextTransferFiles(files) }
+  const inProcess = await buildCapturedContextSourceInProcess(source, await temporary())
+  expect(inProcess.view.status).toBe("built")
+  const fromCapture = (await prepareCapturedContextSource({ runtime, source, stateDirectory: await temporary() })).config
+  const fromDisk = (await buildContextBundle({ runtime, entryPath: join(directory, "tend.context.ts"), directoryName: "workers", stateDirectory: await temporary() })).config
+  expect(fromCapture.id).toBe(fromDisk.id)
+  expect(fromCapture.title).toBe(fromDisk.title)
+  /* `./settings` resolved to settings.ts on both sides: the declared settings, not settings.json's values. */
+  expect(Object.keys(fromCapture.settings ?? {})).toEqual(Object.keys(fromDisk.settings ?? {}))
+  expect(Object.keys(fromDisk.settings ?? {})).toContain("gcloudAuth")
 }, 60_000)
 
 test("captured JSON imports are data, not ambient resolver metadata", async () => {
