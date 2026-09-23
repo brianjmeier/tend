@@ -269,6 +269,11 @@ export const retiredActivationError = (contextId: string): Error =>
 const notBuilt = (verb: string): Promise<never> =>
   Promise.reject(new Error(`The verb sessions.${verb} is not built yet.`))
 
+const credentialsRefusing = (reason: string): Tend["credentials"] => {
+  const refuse = (): never => { throw new Error(reason) }
+  return { read: refuse, write: refuse }
+}
+
 const sessionVerbsNotBuilt: SessionVerbs = {
   spawn: () => notBuilt("spawn"),
   kill: () => notBuilt("kill"),
@@ -361,19 +366,17 @@ export const makeTendHandle = (options: {
     })
   }
 
-  const credentialsUnreachable = (): never => {
-    if (options.owned === true) throw new Error("A session-owned context holds no credentials; its owner reads them.")
-    throw new Error("Credentials are unavailable on this daemon.")
-  }
-  const credentialStore = options.owned === true ? undefined : options.credentials
+  const credentialStore: Tend["credentials"] = options.owned === true
+    ? credentialsRefusing("A session-owned context holds no credentials; its owner reads them.")
+    : (options.credentials ?? credentialsRefusing("Credentials are unavailable on this daemon."))
   const credentials: Tend["credentials"] = {
     read: async (name) => {
       assertLive()
-      return (credentialStore ?? credentialsUnreachable()).read(name)
+      return credentialStore.read(name)
     },
     write: async (name, value) => {
       assertLive()
-      return (credentialStore ?? credentialsUnreachable()).write(name, value)
+      return credentialStore.write(name, value)
     },
   }
 

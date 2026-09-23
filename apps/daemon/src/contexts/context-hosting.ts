@@ -839,7 +839,7 @@ export const startContextHosting = (options: {
       sessionVerbs: options.sessions === undefined ? undefined : sessionVerbsFor,
       settings: ready.settings,
       credentials: stationCredentials({
-        station: { stationId: config.id, credentials: credentialDeclarationsOf(config) },
+        station: declaredCredentialsOf(config),
         backend: credentialBackend,
         hosted: hostedCredentials,
       }),
@@ -917,6 +917,11 @@ export const startContextHosting = (options: {
     return state.delegatedContextId
   }
 
+  const declaredCredentialsOf = (config: Activation["config"]): StationCredentialDeclarations => ({
+    stationId: config.id,
+    credentials: credentialDeclarationsOf(config),
+  })
+
   /** Every station this host runs for itself, with what it declared. A
    *  session-owned tree declares nothing: its handle holds no credentials. */
   const hostedCredentials = (): StationCredentialDeclarations[] =>
@@ -924,7 +929,7 @@ export const startContextHosting = (options: {
       const activation = state.activation
       return activation === undefined || activation.ownerSessionId !== undefined
         ? []
-        : [{ stationId: activation.config.id, credentials: credentialDeclarationsOf(activation.config) }]
+        : [declaredCredentialsOf(activation.config)]
     })
 
   const activationOf = (contextId: string): Activation | undefined => {
