@@ -5,7 +5,7 @@
  * alone, so nothing else a far daemon answers crosses a hop.
  */
 
-import { isRecord } from "./wire-vocabulary"
+import { decoderWith } from "./decode"
 
 export type CredentialStation = { readonly id: string; readonly writable: boolean }
 
@@ -27,40 +27,34 @@ export type CredentialListing = {
   readonly unreachable: readonly { readonly machineId: string; readonly detail: string }[]
 }
 
-const refused = (): never => {
+const { refuse, expectRecord, expectString, expectBoolean } = decoderWith(() => {
   throw new Error("The credentials listing was refused.")
-}
-
-const stringOf = (value: unknown): string => (typeof value === "string" ? value : refused())
-
-const booleanOf = (value: unknown): boolean => (typeof value === "boolean" ? value : refused())
-
-const recordOf = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : refused())
+})
 
 const listOf = <Item>(value: unknown, item: (entry: unknown) => Item): Item[] =>
-  Array.isArray(value) ? value.map(item) : refused()
+  Array.isArray(value) ? value.map(item) : refuse("list")
 
 const stationOf = (value: unknown): CredentialStation => {
-  const station = recordOf(value)
-  return { id: stringOf(station.id), writable: booleanOf(station.writable) }
+  const station = expectRecord(value, "station")
+  return { id: expectString(station.id, "id"), writable: expectBoolean(station.writable, "writable") }
 }
 
 const statusOf = (value: unknown): CredentialStatus => {
-  const status = recordOf(value)
-  return { name: stringOf(status.name), entered: booleanOf(status.entered), stations: listOf(status.stations, stationOf) }
+  const status = expectRecord(value, "credential")
+  return { name: expectString(status.name, "name"), entered: expectBoolean(status.entered, "entered"), stations: listOf(status.stations, stationOf) }
 }
 
 const hostOf = (value: unknown): CredentialHost => {
-  const host = recordOf(value)
-  return { machine: stringOf(host.machine), local: booleanOf(host.local), credentials: listOf(host.credentials, statusOf) }
+  const host = expectRecord(value, "host")
+  return { machine: expectString(host.machine, "machine"), local: expectBoolean(host.local, "local"), credentials: listOf(host.credentials, statusOf) }
 }
 
 const unreachableOf = (value: unknown): CredentialListing["unreachable"][number] => {
-  const entry = recordOf(value)
-  return { machineId: stringOf(entry.machineId), detail: stringOf(entry.detail) }
+  const entry = expectRecord(value, "unreachable")
+  return { machineId: expectString(entry.machineId, "machineId"), detail: expectString(entry.detail, "detail") }
 }
 
 export const decodeCredentialListing = (value: unknown): CredentialListing => {
-  const listing = recordOf(value)
+  const listing = expectRecord(value, "listing")
   return { hosts: listOf(listing.hosts, hostOf), unreachable: listOf(listing.unreachable, unreachableOf) }
 }

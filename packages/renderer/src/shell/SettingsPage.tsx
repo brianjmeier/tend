@@ -889,7 +889,7 @@ export function SettingsPage({
           </div>
         )
       case "credentials":
-        return <CredentialSettings client={client} {...(phone ? { phone: true } : {})} />
+        return <CredentialSettings client={client} phone={phone} />
       case "phone":
         return (
           <div className={phone ? "px-4 py-2" : "px-[10px] py-1"}>

@@ -72,12 +72,13 @@ export function CredentialSettings({
   }
 
   const row = cx("flex items-center gap-3 border-b border-line text-ink", phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui")
+  const note = cx("m-0 py-1 text-meta text-muted", phone ? "px-4" : "pl-[22px]")
   const isEmpty = listing.hosts.every((host) => host.credentials.length === 0) && listing.unreachable.length === 0
 
   const credentialRow = (host: CredentialHost, credential: CredentialStatus) => {
     const isOpen = host.local && opened === credential.name
     return (
-      <div key={credential.name} className={cx(phone ? "pl-4" : "pl-[22px]")} data-credential-row={credential.name} data-credential-state={stateWordOf(credential)}>
+      <div key={credential.name} className={phone ? "pl-4" : "pl-[22px]"} data-credential-row={credential.name} data-credential-state={stateWordOf(credential)}>
         <div className={row}>
           <StateDot state={credential.entered ? "settled" : "needs"} size={6} />
           <span className="min-w-0 flex-1 truncate font-mono">{credential.name}</span>
@@ -118,7 +119,7 @@ export function CredentialSettings({
               {host.credentials.length} {host.credentials.length === 1 ? "credential" : "credentials"}
             </span>
           </div>
-          {host.local ? null : <p className={cx("m-0 py-1 text-meta text-muted", phone ? "px-4" : "pl-[22px]")}>{remoteHostSentence(host.machine)}</p>}
+          {host.local ? null : <p className={note}>{remoteHostSentence(host.machine)}</p>}
           {host.credentials.map((credential) => credentialRow(host, credential))}
         </section>
       ))}
@@ -129,7 +130,7 @@ export function CredentialSettings({
             <span className="min-w-0 flex-1 truncate font-mono font-medium">{entry.machineId}</span>
             <span className="font-mono text-fact text-muted">out of reach</span>
           </div>
-          <p className={cx("m-0 py-1 text-meta text-muted", phone ? "px-4" : "pl-[22px]")}>{entry.detail}</p>
+          <p className={note}>{entry.detail}</p>
         </section>
       ))}
     </div>
