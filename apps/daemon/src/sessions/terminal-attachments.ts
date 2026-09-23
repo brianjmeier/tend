@@ -1,5 +1,6 @@
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
+import { realTimers, type Timers } from "../runtime/timers"
 import { stopByLadder } from "../runtime/disposable-subprocess"
 import type { TendAttachmentEvent } from "../../../../packages/protocol/src/client"
 import { ATTACHMENT_INPUT_BOUND, ATTACHMENT_OUTPUT_BOUND } from "../../../../packages/protocol/src/attachment-wire"
@@ -24,8 +25,10 @@ export type AttachmentBackend = (options: {
 }) => AttachmentProcess
 
 /** The process runs on the daemon. Its trusted attach command may itself
- * attach through SSH; the phone never supplies or executes a command. */
-export const spawnAttachmentPty: AttachmentBackend = ({ command, rows, cols, data, end }) => {
+ * attach through SSH; the phone never supplies or executes a command.
+ * `sleep` is the clock the TERM grace is waited on; the wall clock unless
+ * a test hands in its own. */
+export const createAttachmentPty = (clock: { readonly sleep?: (milliseconds: number) => Promise<void> } = {}): AttachmentBackend => ({ command, rows, cols, data, end }) => {
   if (typeof Bun.Terminal !== "function") {
     throw new Error("Remote terminal attachment requires Bun 1.3.5 or newer on the daemon.")
   }
@@ -50,10 +53,13 @@ export const spawnAttachmentPty: AttachmentBackend = ({ command, rows, cols, dat
       /* TERM, a grace, then KILL — and the exit is awaited either way. */
       await stopByLadder((signal) => process.kill(signal), process.exited, {
         ladder: [{ signal: "SIGTERM", graceMs: DEADLINE_MS }, { signal: "SIGKILL", graceMs: Infinity }],
+        ...(clock.sleep === undefined ? {} : { sleep: clock.sleep }),
       })
     })(),
   }
 }
+
+export const spawnAttachmentPty: AttachmentBackend = createAttachmentPty()
 
 const commandOf = (value: unknown): AttachmentCommand => {
   if (typeof value !== "object" || value === null) throw failure()
@@ -92,6 +98,8 @@ export const createTerminalAttachments = (options: {
   command(sessionId: string): Promise<unknown>
   spawn?: AttachmentBackend
   onCleanupError?: (error: unknown) => void
+  /** The clock the command lookup's deadline runs on; the wall clock by default. */
+  timers?: Timers
 }) => {
   const leases = new Map<string, Lease>()
   const scope = options.scope.child()
@@ -161,7 +169,7 @@ export const createTerminalAttachments = (options: {
       try {
         const command = commandOf(await withDeadline(
           Promise.race([options.command(sessionId), cancelled.promise]),
-          { ms: DEADLINE_MS, expired: () => { throw failure() } },
+          { ms: DEADLINE_MS, timers: options.timers ?? realTimers, expired: () => { throw failure() } },
         ))
         if (lease.ended || !scope.accepting || signal.aborted) throw failure()
         const stream = new ReadableStream<Uint8Array>({

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { createTerminalAttachments, type AttachmentBackend } from "./terminal-attachments"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
+import type { Timers } from "../runtime/timers"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -9,7 +11,7 @@ afterEach(() => runtime.dispose())
 const opened = { id: "lease-one", sessionId: "recorded-session", rows: 24, cols: 80 }
 const recorded = async (_id: string): Promise<unknown> => ({ argv: ["ssh", "devbox", "zellij attach recorded"] })
 /** A host owned by the ambient test runtime; `spawn` replaces the recording backend. */
-const harness = (options: { command?: (id: string) => Promise<unknown>; spawn?: AttachmentBackend; runtime?: DaemonRuntime } = {}) => {
+const harness = (options: { command?: (id: string) => Promise<unknown>; spawn?: AttachmentBackend; runtime?: DaemonRuntime; timers?: Timers } = {}) => {
   const owner = (options.runtime ?? runtime).scope("services")
   const processes: Array<{
     options: Parameters<AttachmentBackend>[0]
@@ -17,7 +19,7 @@ const harness = (options: { command?: (id: string) => Promise<unknown>; spawn?: 
     sizes: number[][]
     stopped: number
   }> = []
-  const host = createTerminalAttachments({ scope: owner, command: options.command ?? recorded, spawn: options.spawn ?? (spawned => {
+  const host = createTerminalAttachments({ scope: owner, command: options.command ?? recorded, ...(options.timers === undefined ? {} : { timers: options.timers }), spawn: options.spawn ?? (spawned => {
     const process = { options: spawned, writes: [] as number[][], sizes: [] as number[][], stopped: 0 }
     processes.push(process)
     return {
@@ -175,14 +177,21 @@ test("root shutdown cancels a held lookup and fences its late command", async ()
 
 test("command lookup still expires after five seconds and cannot spawn on late completion", async () => {
   const command = Promise.withResolvers<unknown>()
-  const { host, processes } = harness({ command: () => command.promise })
-  const started = performance.now()
-  await expect(host.open("device:A", opened, new AbortController().signal)).rejects.toThrow()
-  expect(performance.now() - started).toBeGreaterThanOrEqual(4_900)
+  const clock = testClock()
+  const { host, processes } = harness({ command: () => command.promise, timers: clock.timers })
+  let settled = false
+  const opening = host.open("device:A", opened, new AbortController().signal).finally(() => { settled = true })
+  void opening.catch(() => undefined)
+  await new Promise(resolve => setImmediate(resolve))
+  expect(clock.pending()).toEqual([5_000])
+  await clock.advance(4_999)
+  expect(settled).toBe(false)
+  await clock.advance(1)
+  await expect(opening).rejects.toThrow("The Tend session attachment is unavailable.")
   command.resolve({ argv: ["too-late"] })
   await host.stop()
   expect(processes).toHaveLength(0)
-}, 10_000)
+})
 
 for (const trigger of ["end", "root shutdown"] as const) {
   test(`synchronous ${trigger} during spawn retains the returned process until retirement`, async () => {

@@ -44,7 +44,7 @@ import { collectContextTransferSnapshot, makeDirectoryFingerprinter } from "./co
 import { createContextLoadService } from "./context-load"
 import { startLoopHost } from "./loop-host"
 import { openContextSourceFilesystem, type ContextSourceFilesystem } from "./context-source-filesystem"
-import { contextChangeLimits, createContextChangeLog, decodeShippedContextHistory, type ContextChangeLog } from "./context-change-log"
+import { contextChangeFiles, contextChangeLimits, createContextChangeLog, decodeShippedContextHistory, type ContextChangeLog } from "./context-change-log"
 import type { StationChange, StationChangeAuthor, StationLoadInput } from "../../../../packages/tend/src/index"
 import {
   createRemoteContextCoordinator,
@@ -527,11 +527,19 @@ test("the sync carries the context's change log bounded to what a hosting daemon
   const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
   const paths = (prefix: string) => Array.from({ length: contextChangeLimits.listedPaths }, (_, index) => `${prefix}/shared-module-with-a-long-descriptive-name-${String(index).padStart(3, "0")}.ts`)
   const manifestOf = (prefix: string, sha: string) => ({ version: 1 as const, files: [...paths(prefix), "tend.context.ts"].map(path => ({ path, byteLength: 1, sha256: sha.repeat(64) })) })
-  for (let index = 0; index < contextChangeLimits.recent + 1; index++) {
-    await changes.record({ contextId: "plain", requestId: `replace-${index}`, author: { kind: "session", id: "wf-1", machine: "local" }, subject: `Change ${index}`, body: "w".repeat(contextChangeLimits.bodyBytes),
-      from: { sourceDigest: "a".repeat(64), manifest: manifestOf("before", "a") }, to: { sourceDigest: "b".repeat(64), manifest: manifestOf("after", "b") } })
-  }
+  /* A full window plus the first entry, every entry at its per-entry
+     bounds, adopted in one write — the entries `record` would have written
+     one by one (the log's own windowing is context-change-log.test's). */
+  const files = contextChangeFiles(manifestOf("before", "a"), manifestOf("after", "b"))
+  const newestFirst = Array.from({ length: contextChangeLimits.recent + 1 }, (_, index): StationChange => {
+    const ordinal = contextChangeLimits.recent - index
+    return { at: new Date(Date.UTC(2026, 8, 18, 12) + ordinal * 60_000).toISOString(), requestId: `replace-${ordinal}`, contextId: "plain",
+      from: "a".repeat(64), to: "b".repeat(64), files, author: { kind: "session", id: "wf-1", machine: "local" },
+      subject: `Change ${ordinal}`, body: "w".repeat(contextChangeLimits.bodyBytes) }
+  })
+  await changes.receive("plain", newestFirst)
   const log = await changes.history("plain")
+  expect(log).toEqual(newestFirst)
   expect(Buffer.byteLength(JSON.stringify(log))).toBeGreaterThan(contextChangeLimits.shippedBytes)
   const world = await openGatedWorld({
     ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
