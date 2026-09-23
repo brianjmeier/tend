@@ -36,18 +36,23 @@ const press = (element: Element) =>
     fireEvent.click(element)
   })
 const tooltip = () => document.body.querySelector('[role="tooltip"]')
+/** A tip over a "go" button, on a manual clock of its own. */
+const tipOnClock = (onClick?: () => void) => {
+  const clocked = renderOnClock(
+    <Tip text="Open on GitHub">
+      <button onClick={onClick}>go</button>
+    </Tip>,
+  )
+  return { ...clocked, button: clocked.view.getByRole("button", { name: "go" }) }
+}
 
 describe("a tip", () => {
   /* The delay is the Tip's own timer on the kit's clock, so the test steps
      it: nothing until the delay has passed, the words at it. */
   test("waits its delay on the kit's clock, then stands with its role and its words", async () => {
-    const { view, clock, advance, advanceSettled } = renderOnClock(
-      <Tip text="Open on GitHub">
-        <button>go</button>
-      </Tip>,
-    )
+    const { button, clock, advance, advanceSettled } = tipOnClock()
     expect(TIP_DELAY_MS).toBe(400)
-    await rest(view.getByRole("button", { name: "go" }))
+    await rest(button)
     expect(tooltip()).toBeNull()
     expect(clock.pending()).toEqual([TIP_DELAY_MS])
     advance(TIP_DELAY_MS - 1)
@@ -62,12 +67,7 @@ describe("a tip", () => {
      not from its entry, so a hand still crossing the control never has a
      tip stand under it. */
   test("a pointer that moves before the delay starts it over: the tip stands its delay after the last move", async () => {
-    const { view, clock, advance, advanceSettled } = renderOnClock(
-      <Tip text="Open on GitHub">
-        <button>go</button>
-      </Tip>,
-    )
-    const button = view.getByRole("button", { name: "go" })
+    const { button, clock, advance, advanceSettled } = tipOnClock()
     await rest(button)
     advance(300)
     expect(clock.pending()).toEqual([TIP_DELAY_MS - 300])
@@ -80,12 +80,7 @@ describe("a tip", () => {
   })
 
   test("a move too small to be a hand's leaves the delay running", async () => {
-    const { view, clock, advance } = renderOnClock(
-      <Tip text="Open on GitHub">
-        <button>go</button>
-      </Tip>,
-    )
-    const button = view.getByRole("button", { name: "go" })
+    const { button, clock, advance } = tipOnClock()
     await rest(button)
     advance(300)
     await move(button, 1)
@@ -93,12 +88,7 @@ describe("a tip", () => {
   })
 
   test("a pointer that leaves before the delay disarms it: no tip stands on nothing", async () => {
-    const { view, clock, advance } = renderOnClock(
-      <Tip text="Open on GitHub">
-        <button>go</button>
-      </Tip>,
-    )
-    const button = view.getByRole("button", { name: "go" })
+    const { button, clock, advance } = tipOnClock()
     await rest(button)
     advance(TIP_DELAY_MS - 1)
     await leave(button)
@@ -111,12 +101,7 @@ describe("a tip", () => {
      what the press opened. The button's own click still runs. */
   test("a press before the delay disarms it: the button's click runs and no tip stands after it", async () => {
     const clicks: string[] = []
-    const { view, clock, advance } = renderOnClock(
-      <Tip text="Open on GitHub">
-        <button onClick={() => clicks.push("go")}>go</button>
-      </Tip>,
-    )
-    const button = view.getByRole("button", { name: "go" })
+    const { button, clock, advance } = tipOnClock(() => clicks.push("go"))
     await rest(button)
     advance(TIP_DELAY_MS - 1)
     await press(button)
@@ -127,12 +112,7 @@ describe("a tip", () => {
   })
 
   test("a pointer that leaves after the tip stands takes it down", async () => {
-    const { view, clock, advanceSettled } = renderOnClock(
-      <Tip text="Open on GitHub">
-        <button>go</button>
-      </Tip>,
-    )
-    const button = view.getByRole("button", { name: "go" })
+    const { button, clock, advanceSettled } = tipOnClock()
     await rest(button)
     await advanceSettled(TIP_DELAY_MS)
     expect(tooltip()?.textContent).toBe("Open on GitHub")
@@ -144,12 +124,7 @@ describe("a tip", () => {
   /* A keyboard's focus is not a rest: the tip stands at once, with no
      timer, so a keyboard user never waits the pointer's delay. */
   test("focus stands the tip at once, on no timer", async () => {
-    const { view, clock } = renderOnClock(
-      <Tip text="Open on GitHub">
-        <button>go</button>
-      </Tip>,
-    )
-    const button = view.getByRole("button", { name: "go" })
+    const { button, clock } = tipOnClock()
     await act(() => {
       fireEvent.focus(button)
     })

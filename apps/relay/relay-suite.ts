@@ -498,13 +498,8 @@ export const runRelaySuite = (
       async () => {
         const relay = await relayOn()
         if (relay.clock !== undefined) {
-          const socket = new WebSocket(`${relay.wsUrl}/hosts`)
+          const { socket, closed } = openSilent(relay)
           sockets.push(socket)
-          const closed = new Promise<{ code: number; reason: string }>((resolve) => {
-            socket.addEventListener("close", (event) => {
-              resolve({ code: event.code, reason: event.reason })
-            })
-          })
           await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
           /* On the relay's own clock: the grace is armed at accept, still
              armed one millisecond before it, and the close comes at it. */
@@ -512,7 +507,8 @@ export const runRelaySuite = (
           await relay.clock.advance(facts.authGraceMs - 1)
           expect(relay.clock.pending()).toContain(1)
           await relay.clock.advance(1)
-          expect(await closed).toEqual({ code: 4401, reason: "auth first" })
+          const { code, reason } = await closed
+          expect({ code, reason }).toEqual({ code: 4401, reason: "auth first" })
           return
         }
         /* The socket the first case opened, or this one's own when it runs
