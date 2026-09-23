@@ -1,39 +1,83 @@
 /**
- * The harness mounts the app once. Vite knows a module by its resolved id,
- * and React Refresh's footer imports the module's own exports by that id
- * (`/@fs/…/visual.tsx`): an HTML page that loads the entry under another
- * URL — a path alias such as `/tooling/visual/src/visual.tsx` — has it run
- * twice, as two modules. Two `TendApp`s then mount on one root; the first is
- * orphaned with its effects alive, so a failed view's cue it reported never
- * leaves the rail, and the fake client's counted fetches are spent twice
- * (UX-09's evidence was wrong for exactly this). Each harness page reaches
- * the entry by a relative import, and no config offers the alias again.
+ * The harness mounts the app once. The browser knows a module by its URL,
+ * and the code Vite serves for the entry names the entry by the URL Vite
+ * resolved it to: React Refresh's footer imports the module's own exports
+ * that way (`/@fs/…/visual.tsx`). A page that loads the entry under any
+ * other URL — a path alias such as `/tooling/visual/src/visual.tsx`, an
+ * absolute src — has the browser fetch and run it twice, as two modules.
+ * Two `TendApp`s then mount on one root; the first is orphaned with its
+ * effects alive, so a failed view's cue it reported never leaves the rail,
+ * and the fake client's counted fetches are spent twice (UX-09's evidence
+ * was wrong for exactly this). Each harness page is driven through its own
+ * Vite server here the way the browser drives it, and every URL the browser
+ * would fetch the entry by is collected: there must be exactly one.
  */
 
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { describe, expect, test } from "bun:test"
+import { createServer, type ViteDevServer } from "vite"
 
 const root = join(import.meta.dir, "../../..")
-const read = (path: string) => readFileSync(join(root, path), "utf8")
+const entryFile = join(root, "tooling/visual/src/visual.tsx")
 
-const entryReferences = (html: string): string[] =>
-  [...html.matchAll(/["']([^"']*tooling\/visual\/src\/visual\.tsx)["']/g)].map((match) => match[1]!)
+const pages = [
+  { page: "apps/desktop/visual.html", config: "apps/desktop/vite.config.ts" },
+  { page: "apps/mobile/web/visual.html", config: "apps/mobile/web/vite.config.ts" },
+]
+
+/** The module URLs a served page or module makes the browser fetch: the
+ *  page's module scripts, and the import specifiers Vite has already
+ *  rewritten to the URLs it serves them under. */
+const scriptUrls = (html: string): string[] =>
+  [...html.matchAll(/<script\b[^>]*\ssrc=["']([^"']+)["']/g)].map((match) => match[1]!)
+const importedUrls = (code: string): string[] => [
+  ...[...code.matchAll(/(?:^|[;\s])import\s+(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']/gm)].map((match) => match[1]!),
+  ...[...code.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)].map((match) => match[1]!),
+]
+
+/** Every URL by which the browser, loading `page` from `server`, fetches
+ *  the harness entry — from the page itself and from the entry's own
+ *  served code. */
+const entryUrlsReached = async (server: ViteDevServer, page: string): Promise<string[]> => {
+  const client = server.environments.client
+  const html = await server.transformIndexHtml("/visual.html", readFileSync(join(root, page), "utf8"))
+  const seen = new Set<string>()
+  const reached = new Set<string>()
+  const visit = async (url: string): Promise<void> => {
+    if (seen.has(url)) return
+    seen.add(url)
+    const served = await client.transformRequest(url)
+    if (served === null) return
+    const module = await client.moduleGraph.getModuleByUrl(url)
+    const isEntry = module?.file === entryFile
+    if (isEntry) reached.add(url)
+    /* Only the page's own modules are followed: the inline script Vite
+       lifts out of the page, and the entry, whose footer names itself. */
+    if (isEntry || url.includes("html-proxy")) {
+      for (const next of importedUrls(served.code)) await visit(next)
+    }
+  }
+  for (const url of scriptUrls(html)) await visit(url)
+  return [...reached]
+}
 
 describe("the visual harness entry", () => {
-  test.each(["apps/desktop/visual.html", "apps/mobile/web/visual.html"])(
-    "%s reaches visual.tsx by a relative import, so Vite serves it as one module",
-    (page) => {
-      const references = entryReferences(read(page))
-      expect(references.length).toBe(1)
-      expect(references[0]!.startsWith("../")).toBe(true)
-    },
-  )
-
-  test("no Vite config aliases the harness directory to a URL prefix", () => {
-    for (const config of ["apps/desktop/vite.config.ts", "apps/mobile/web/vite.config.ts"]) {
-      expect(read(config)).not.toContain('"/tooling/visual"')
+  test.each(pages)("$page is fetched by the browser under one URL, so Vite serves it as one module", async ({ page, config }) => {
+    const server = await createServer({
+      configFile: join(root, config),
+      server: { middlewareMode: true, ws: false },
+      appType: "custom",
+      logLevel: "silent",
+    })
+    try {
+      const urls = await entryUrlsReached(server, page)
+      expect(urls).toHaveLength(1)
+      /* The one URL is the file's own, not an alias that could drift from it. */
+      expect(urls[0]).toBe(`/@fs${entryFile}`)
+    } finally {
+      await server.close()
     }
   })
 })

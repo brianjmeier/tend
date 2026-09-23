@@ -517,6 +517,29 @@ if (ui === "requests-refuse" || ui === "requests-refused") {
   }
   window.setTimeout(() => refuse(0), 400)
 }
+/* `ui=menu:<item>` opens the focused page's ⋯ and presses the item by its
+   label once the menu stands (UX-09-5: Reload context, whose replacement
+   the fixture never serves, so the last-good view is what stands). */
+if (ui.startsWith("menu:")) {
+  const item = ui.slice("menu:".length)
+  const pressItem = (attempt: number) => {
+    const found = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find((each) =>
+      each.textContent?.trim().startsWith(item),
+    )
+    if (found !== undefined) found.click()
+    else if (attempt < 40) window.setTimeout(() => pressItem(attempt + 1), 50)
+  }
+  const open = (attempt: number) => {
+    const button = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (each) => each.getAttribute("aria-label") === "Context menu",
+    )
+    if (button !== undefined) {
+      button.click()
+      pressItem(0)
+    } else if (attempt < 40) window.setTimeout(() => open(attempt + 1), 50)
+  }
+  window.setTimeout(() => open(0), 100)
+}
 /* `ui=plan-open:<node>` opens that node's brief in the desk's plan region
    ("Before it runs"): the file glyph on the box whose title matches,
    pressed once the desk has painted — a person's press, so the view still

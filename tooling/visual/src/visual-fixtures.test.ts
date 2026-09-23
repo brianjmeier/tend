@@ -7,12 +7,15 @@
 import { describe, expect, test } from "bun:test"
 
 import { FRAME_KINDS } from "../../../packages/protocol/src/wire-vocabulary"
+import { createVisualTendClient } from "./visual-client"
 import {
+  HELD_WORKERS_VIEW,
   getVisualClientOptions,
   getVisualState,
   visualStateNames,
   ARRIVAL_AFTER_MS,
   arrivingFilesDispatcher,
+  wireVisualWhiteboard,
 } from "./visual-fixtures"
 
 describe("the advertised states", () => {
@@ -728,5 +731,37 @@ describe("the client options", () => {
       (name) => workersOf(name)!.view!.href,
     )
     expect(new Set(hrefs).size).toBe(hrefs.length)
+  })
+
+  /* UX-09-5: the retained last-good case — the built Workers view stands
+     with a newer version waiting; the reload the person asks for publishes
+     that version as the view, and its bundle is never served, so the
+     region keeps the last-good view whole for as long as the replacement
+     is crossing. */
+  test("the last-good state reloads into a version whose bundle never crosses, over a built view", async () => {
+    const workersOf = (name: string) => getVisualState(name).snapshot?.contexts.find((context) => context.id === "workers")
+    for (const name of ["view-last-good", "view-last-good-dark"]) {
+      const before = workersOf(name)!
+      expect(before.view).toEqual({ href: "/fixture-views/workers.js", fingerprint: "fixture-workers" })
+      expect(before.pendingVersion).toEqual({ fingerprint: HELD_WORKERS_VIEW.fingerprint })
+
+      const options = getVisualClientOptions(name)!
+      const client = createVisualTendClient(getVisualState(name), options)
+      wireVisualWhiteboard(client)
+      const receipt = await options.reloadContext!("workers", HELD_WORKERS_VIEW.fingerprint)
+      const after = client.getState()
+      const workers = after.status === "ready" ? after.snapshot?.contexts.find((context) => context.id === "workers") : undefined
+      expect(workers?.view).toEqual(HELD_WORKERS_VIEW)
+      expect(workers?.pendingVersion).toBeNull()
+      expect(receipt.fingerprint).toBe(HELD_WORKERS_VIEW.fingerprint)
+
+      /* The held bundle is never answered: a fetch that has not settled
+         when a real timer has is a fetch that never will. */
+      const held = await Promise.race([
+        options.fetchViewBundle!(HELD_WORKERS_VIEW.href).then(() => "answered", () => "refused"),
+        new Promise<string>((resolve) => setTimeout(() => resolve("held"), 50)),
+      ])
+      expect(held).toBe("held")
+    }
   })
 })

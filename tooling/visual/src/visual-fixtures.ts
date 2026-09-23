@@ -736,7 +736,7 @@ const s2Session = (
    ui/public/fixture-views (throwaway, never committed): the harness renders
    the Workers / Pull requests / … pages the daemon would serve. A missing
    build falls back to the default interior wearing the failure. */
-const fixtureView = (id: string): Pick<TendBoardStation, "view"> => ({
+const fixtureView = (id: string): { readonly view: NonNullable<TendBoardStation["view"]> } => ({
   view: { href: `/fixture-views/${id}.js`, fingerprint: `fixture-${id}` },
 })
 export const fetchFixtureView = (href: string): Promise<string> =>
@@ -3012,28 +3012,53 @@ export const recoveringViewBundle = (kind: ViewRecoveryFixture): ((href: string)
     }
   }
 }
-/** The daemon's reload for `view-reload-fixed`: the pending version lands
- *  as the built Workers view — published as the snapshot the real daemon
- *  would send, then the receipt the shell waits on. */
-const reloadFixedWorkersView: NonNullable<FakeTendClientOptions["reloadContext"]> = async (contextId, expectedFingerprint) => {
-  const client = wiredClient
-  const state = client?.getState()
-  if (client === undefined || state === undefined || state.status !== "ready" || state.snapshot === undefined) {
-    throw new Error("Tend is disconnected.")
+/** The daemon's reload of a Workers view: the pending version lands as
+ *  `view` — published as the snapshot the real daemon would send, then the
+ *  receipt the shell waits on. */
+const reloadWorkersViewTo =
+  (view: NonNullable<TendBoardStation["view"]>): NonNullable<FakeTendClientOptions["reloadContext"]> =>
+  async (contextId, expectedFingerprint) => {
+    const client = wiredClient
+    const state = client?.getState()
+    if (client === undefined || state === undefined || state.status !== "ready" || state.snapshot === undefined) {
+      throw new Error("Tend is disconnected.")
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    client.publish({
+      ...state,
+      snapshot: {
+        ...state.snapshot,
+        revision: state.snapshot.revision + 1,
+        contexts: state.snapshot.contexts.map((entry) =>
+          entry.id === contextId ? { ...entry, view, pendingVersion: null } : entry,
+        ),
+      },
+    })
+    return { fingerprint: expectedFingerprint, revision: state.snapshot.revision + 1 }
   }
-  await new Promise((resolve) => setTimeout(resolve, 300))
-  client.publish({
-    ...state,
-    snapshot: {
-      ...state.snapshot,
-      revision: state.snapshot.revision + 1,
-      contexts: state.snapshot.contexts.map((entry) =>
-        entry.id === contextId ? { ...entry, ...fixtureView("workers"), pendingVersion: null } : entry,
-      ),
-    },
-  })
-  return { fingerprint: expectedFingerprint, revision: state.snapshot.revision + 1 }
+/** `view-reload-fixed`: the reload lands the built Workers view. */
+const reloadFixedWorkersView = reloadWorkersViewTo(fixtureView("workers").view)
+
+/* UX-09-5: the retained last-good case. The Workers view is built and
+   standing, a newer version waits (`pendingVersion`), and the person's
+   Reload context (`ui=menu:Reload context`) publishes the new fingerprint —
+   the reload signal — whose bundle then never crosses the bridge. The
+   region stands as it last stood: the built view whole, inert under the
+   shell's reload, never a blank or the default interior, until the
+   replacement lands (RegionView.test "an old pair keeps running…"). */
+export const HELD_WORKERS_VIEW: NonNullable<TendBoardStation["view"]> = {
+  href: "/fixture-views/workers-held.js",
+  fingerprint: "fixture-workers-held",
 }
+const lastGoodViewContexts: readonly TendBoardStation[] = s2Contexts.map((entry) =>
+  entry.id === "workers"
+    ? { ...entry, ...fixtureView("workers"), pendingVersion: { fingerprint: HELD_WORKERS_VIEW.fingerprint } }
+    : entry,
+)
+export const lastGoodViewBundle = (href: string): Promise<string> =>
+  href === HELD_WORKERS_VIEW.href ? new Promise<string>(() => {}) : fetchFixtureView(href)
+/** `view-last-good`: the reload publishes the held version, never served. */
+const reloadHeldWorkersView = reloadWorkersViewTo(HELD_WORKERS_VIEW)
 
 /* SDK-08: a station two requests wait for, and the rows its list reads.
    The kinds are the senders' own words and the bodies raw JSON — the page
@@ -3222,6 +3247,11 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      over the last board, the page's slot as it stood (D-17). */
   "view-crashed-daemon-lost": unavailable("light", ready(viewFailureContexts.crash, "light", s2Pins).snapshot),
   "view-crashed-daemon-lost-dark": unavailable("dark", ready(viewFailureContexts.crash, "dark", s2Pins).snapshot),
+  /* The built Workers view with a newer version waiting; `ui=menu:Reload
+     context` reloads it and the replacement never lands, so the last-good
+     view stands whole (UX-09-5). */
+  "view-last-good": ready(lastGoodViewContexts, "light", s2Pins),
+  "view-last-good-dark": ready(lastGoodViewContexts, "dark", s2Pins),
   /* Pairing on Workers: Brian's Workers desk for the Extract Worker
      (`layout=x1workers`), its page under `s2contexts` and the rest. */
   "desk-workers": ready(s2WorkersDeskContexts, "light", s2Pins),
@@ -3638,6 +3668,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "view-reload-fixed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("reload-fixed"), reloadContext: reloadFixedWorkersView },
   "view-crashed-daemon-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
   "view-crashed-daemon-lost-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
+  "view-last-good": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: lastGoodViewBundle, reloadContext: reloadHeldWorkersView },
+  "view-last-good-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: lastGoodViewBundle, reloadContext: reloadHeldWorkersView },
   "desk-workers": workersSettingsClient(["example-org/monorepo"]),
   "desk-cards": workersDeskClientOptions,
   "desk-cards-dark": workersDeskClientOptions,
