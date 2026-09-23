@@ -33,6 +33,7 @@ import * as tendAgents from "../../../../packages/tend/src/agents"
 import { realTimers, type Timers } from "../runtime/timers"
 import { withDeadline } from "../runtime/deadline"
 import { invokeContextDiscoveryWorker } from "./context-discovery-worker-dispatch"
+import type { ContextDiscoveryWorker } from "./context-discovery-worker-protocol"
 import { stationSettingsFilename } from "./station-settings"
 
 const TEND_SDK_SYMBOL_KEY = "tend.sdk"
@@ -279,11 +280,13 @@ export const buildContextBundle = async (options: {
   stateDirectory: string
   /** Hosting's real clock; tests inject the same narrow timer seam loops use. */
   timers?: Timers
+  /** Who compiles the entry: the disposable Bun child unless one is handed in. */
+  worker?: ContextDiscoveryWorker
 }): Promise<ContextBundle> => {
   const buildsDirectory = join(options.stateDirectory, "context-builds")
   await mkdir(buildsDirectory, { recursive: true })
 
-  const answer = await invokeContextDiscoveryWorker({
+  const answer = await (options.worker ?? invokeContextDiscoveryWorker)({
     kind: "build",
     entryPath: options.entryPath,
   }, { runtime: options.runtime })

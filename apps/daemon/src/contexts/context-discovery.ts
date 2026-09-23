@@ -60,6 +60,7 @@ import {
   sharedUiRootFor,
 } from "./context-view-resolution"
 import { invokeContextDiscoveryWorker } from "./context-discovery-worker-dispatch"
+import type { ContextDiscoveryWorker } from "./context-discovery-worker-protocol"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
 
 export const CONTEXT_ENTRY_FILENAME = "tend.context.ts"
@@ -1402,20 +1403,29 @@ const decodeSourceResult = <T>(
   throw new Error("The context discovery worker returned an invalid source result.")
 }
 
+/** Where a discovery job runs: the daemon's runtime, its deadline, and the
+ *  worker that answers it — the disposable Bun child unless one is handed in. */
+export type DiscoveryJobOptions = {
+  readonly runtime: DaemonRuntime
+  readonly timeoutMs?: number
+  readonly worker?: ContextDiscoveryWorker
+}
+
 /** Fingerprint one complete discovery pass in one disposable Bun process.
  *  The worker is a resource boundary, not a parallelism primitive: ordering
  *  remains the stable directory order and every byte still participates. */
 export const inspectContextDirectories = async (
   directories: readonly string[],
-  options: { readonly runtime: DaemonRuntime; readonly timeoutMs?: number },
+  options: DiscoveryJobOptions,
 ): Promise<readonly DirectoryFingerprintResult[]> => {
   if (directories.length === 0) return Object.freeze([])
-  const value = await invokeContextDiscoveryWorker(
+  const { worker = invokeContextDiscoveryWorker, ...job } = options
+  const value = await worker(
     {
       kind: "fingerprints",
       directories,
     },
-    options,
+    job,
   )
   if (!Array.isArray(value) || value.length !== directories.length) {
     throw new Error(
@@ -1428,7 +1438,7 @@ export const inspectContextDirectories = async (
 /** Admission callers still require every fingerprint to succeed. */
 export const fingerprintContextDirectories = async (
   directories: readonly string[],
-  options: { readonly runtime: DaemonRuntime; readonly timeoutMs?: number },
+  options: DiscoveryJobOptions,
 ): Promise<readonly DirectoryFingerprint[]> =>
   Object.freeze((await inspectContextDirectories(directories, options)).map(result => {
     if (!result.ok) throw new ContextSourceFailure(result.message)
@@ -1438,9 +1448,10 @@ export const fingerprintContextDirectories = async (
 export const collectContextTransferSnapshot = async (
   directory: string,
   runtime: DaemonRuntime,
+  worker: ContextDiscoveryWorker = invokeContextDiscoveryWorker,
 ): Promise<ContextTransferSnapshot> => {
   const result = decodeSourceResult(
-    await invokeContextDiscoveryWorker({ kind: "snapshot", directory }, { runtime }), decodeSnapshot,
+    await worker({ kind: "snapshot", directory }, { runtime }), decodeSnapshot,
   )
   if (!result.ok) throw new ContextSourceFailure(result.message)
   return result.value
@@ -1449,10 +1460,11 @@ export const collectContextTransferSnapshot = async (
 export const collectContextTransferFiles = async (
   directory: string,
   runtime: DaemonRuntime,
+  worker?: ContextDiscoveryWorker,
 ): Promise<ContextTransferFile[]> => [
-  ...(await collectContextTransferSnapshot(directory, runtime)).files,
+  ...(await collectContextTransferSnapshot(directory, runtime, worker)).files,
 ]
 
-export const makeDirectoryFingerprinter = (runtime: DaemonRuntime): DirectoryFingerprinter =>
+export const makeDirectoryFingerprinter = (runtime: DaemonRuntime, worker?: ContextDiscoveryWorker): DirectoryFingerprinter =>
   async (directory) =>
-    (await fingerprintContextDirectories([directory], { runtime }))[0]!
+    (await fingerprintContextDirectories([directory], { runtime, worker }))[0]!

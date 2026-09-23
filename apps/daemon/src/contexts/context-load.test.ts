@@ -19,6 +19,7 @@ import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import type { StationLoadInput } from "../../../../packages/tend/src/index"
 import { openSourcePublicationAuthority } from "../machines/remote-source-publication-relay"
 import { createPublicationRequest } from "../machines/remote-source-publication-protocol"
+import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
 
 test("authenticated remote capture uses the canonical journal and replays after both source and service disappear", async () => {
   const setup = await world(), runtime = createDaemonRuntime(); runtimes.push(runtime)
@@ -113,10 +114,10 @@ const world = async () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     let loads!: ReturnType<typeof createContextLoadService>
     const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
-    const hosting = startContextHosting({ runtime, writer, contextsRoot: extra.contextsRoot ?? contextsRoot, stateDirectory, pollIntervalMs: 0, changes,
+    const hosting = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker, writer, contextsRoot: extra.contextsRoot ?? contextsRoot, stateDirectory, pollIntervalMs: 0, changes,
       loadContext: (contextId, input, lease, actor) => loads.load({ kind: "context", contextId, ...(actor === undefined ? {} : { actor }) }, input, lease) })
     runtime.own(() => hosting.stop())
-    loads = createContextLoadService({ runtime, stateDirectory, contextsRoot, hosting: host?.(hosting) ?? hosting, changes, ...extra })
+    loads = createContextLoadService({ runtime, discoveryWorker: inProcessDiscoveryWorker, stateDirectory, contextsRoot, hosting: host?.(hosting) ?? hosting, changes, ...extra })
     await reconcileDaemonBeforeServing({ sourcePublications: loads, hosting, remoteHosting: undefined,
       sessions: { pollOnce: async () => {}, startPolling() {} } })
     return { runtime, writer, hosting, loads, changes }

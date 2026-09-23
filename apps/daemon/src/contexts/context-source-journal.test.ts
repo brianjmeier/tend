@@ -15,6 +15,7 @@ import { prepareCapturedContextSource as prepareSource } from "./context-source-
 import { startContextHosting, type ContextHost } from "./context-hosting"
 import { openStateWriter } from "../state/state-writer"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
+import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
 
 const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = []
 /** Evaluation counters that canonical controllers publish on the global object. */
@@ -35,7 +36,7 @@ const world = async () => {
   const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(root), identity = filesystem.identity(directory); filesystem.close()
   const runtime = createDaemonRuntime(); runtimes.push(runtime)
   const authority = { scopeId: "scope", originScope: "context-action", sourceMachineId: "local", sourceRoot: root, destinationRoot: { directory: root, identity }, allowedOperations: ["create", "replace"] as const }
-  const options = { runtime, authority, journalDirectory: join(root, "journal"), stageDirectory: join(root, "stages"), prepare: fakePrepare }
+  const options = { runtime, authority, journalDirectory: join(root, "journal"), stageDirectory: join(root, "stages"), prepare: fakePrepare, discoveryWorker: inProcessDiscoveryWorker }
   const source = capture(), input = { source: { machineId: "local", directory: root }, destinationName: "example", sourceDigest: source.sourceDigest, operation: { kind: "create" as const } }
   return { options, source, input }
 }
@@ -69,7 +70,7 @@ const canonicalWorld = async () => {
   const open = async (overrides: { write?: typeof writeOwnerFile; host?: (host: ContextHost) => ContextHost } = {}) => {
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-    const hosting = startContextHosting({ runtime, writer, stateDirectory, contextsRoot: setup.options.authority.destinationRoot.directory, pollIntervalMs: 0 })
+    const hosting = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker, writer, stateDirectory, contextsRoot: setup.options.authority.destinationRoot.directory, pollIntervalMs: 0 })
     runtime.own(() => hosting.stop())
     let preparations = 0, prepared: Awaited<ReturnType<typeof prepareSource>> | undefined
     const journal = await openContextSourceJournal({ ...setup.options, runtime, write: overrides.write, hosting: overrides.host?.(hosting) ?? hosting,

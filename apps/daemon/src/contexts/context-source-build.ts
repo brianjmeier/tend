@@ -1,7 +1,7 @@
 /** Strict build-time inputs for a captured source generation. Runtime I/O in
  * trusted controller code is unchanged; this is not an evaluation sandbox. */
 import { isBuiltin } from "node:module"
-import { CapturedSourceBuildFailure } from "./context-discovery-worker-protocol"
+import { CapturedSourceBuildFailure, type ContextDiscoveryWorker } from "./context-discovery-worker-protocol"
 export { CapturedSourceBuildFailure }
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { basename, join, posix } from "node:path"
@@ -115,8 +115,8 @@ const compileCaptured = async (source: CapturedContextSource, virtualRoot: strin
   return { sourceDigest: source.sourceDigest, controllerSource: Buffer.from(controllerBytes).toString("base64"), view }
 }
 
-export const buildCapturedContextSource = async (options: { readonly runtime: DaemonRuntime; readonly source: CapturedContextSource }): Promise<CapturedBuildResult> => {
-  const answer = await invokeContextDiscoveryWorker({ kind: "build-captured", source: options.source }, { runtime: options.runtime })
+export const buildCapturedContextSource = async (options: { readonly runtime: DaemonRuntime; readonly source: CapturedContextSource; readonly worker?: ContextDiscoveryWorker }): Promise<CapturedBuildResult> => {
+  const answer = await (options.worker ?? invokeContextDiscoveryWorker)({ kind: "build-captured", source: options.source }, { runtime: options.runtime })
   const invalid = (): never => { throw new Error("The captured build worker returned an invalid result.") }
   if (!answer || typeof answer !== "object" || !("sourceDigest" in answer) || answer.sourceDigest !== options.source.sourceDigest || !("controllerSource" in answer) || typeof answer.controllerSource !== "string" || !("view" in answer) || !answer.view || typeof answer.view !== "object" || !("status" in answer.view)) return invalid()
   if (Buffer.from(answer.controllerSource, "base64").toString("base64") !== answer.controllerSource) return invalid()
@@ -131,7 +131,7 @@ export const buildCapturedContextSource = async (options: { readonly runtime: Da
 
 /** Evaluate the captured controller through the daemon's existing SDK gate.
  * The declared identity is not a publication claim or an activation receipt. */
-export const prepareCapturedContextSource = async (options: { readonly runtime: DaemonRuntime; readonly source: CapturedContextSource; readonly stateDirectory: string }): Promise<CapturedBuildResult & { readonly config: StationConfig }> => {
+export const prepareCapturedContextSource = async (options: { readonly runtime: DaemonRuntime; readonly source: CapturedContextSource; readonly stateDirectory: string; readonly worker?: ContextDiscoveryWorker }): Promise<CapturedBuildResult & { readonly config: StationConfig }> => {
   const built = await buildCapturedContextSource(options)
   const root = join(options.stateDirectory, "context-builds")
   await mkdir(root, { recursive: true })

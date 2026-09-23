@@ -9,11 +9,7 @@
  * once, on its first job. Imports nothing but the protocol's types.
  */
 
-import type { DaemonRuntime } from "../runtime/daemon-runtime"
-import type { ContextDiscoveryWorkerRequest } from "./context-discovery-worker-protocol"
+import type { ContextDiscoveryWorker } from "./context-discovery-worker-protocol"
 
-export const invokeContextDiscoveryWorker = async (
-  request: ContextDiscoveryWorkerRequest,
-  options: { readonly runtime: DaemonRuntime; readonly timeoutMs?: number },
-): Promise<unknown> =>
+export const invokeContextDiscoveryWorker: ContextDiscoveryWorker = async (request, options) =>
   (await import("./context-discovery-worker-client")).invokeContextDiscoveryWorker(request, options)

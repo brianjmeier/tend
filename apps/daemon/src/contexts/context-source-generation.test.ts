@@ -16,6 +16,7 @@ import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary
 import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { openContextSourceFilesystem, type ContextSourceFilesystem } from "./context-source-filesystem"
 import { OwnerFileCommitUncertainError } from "../state/owner-file"
+import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
 
 let runtime: DaemonRuntime
 const roots: string[] = []
@@ -67,12 +68,12 @@ const sourceFiles = {
   "facts.json": '{"title":"Captured"}',
 }
 const view = 'import { title } from "./lib"; export default function View() { return <div className="p-[37px]">{title}</div> }'
-const prepare = (source: CapturedContextSource, stateDirectory: string) => prepareCapturedContextSource({ runtime, source, stateDirectory })
-const fingerprints = (paths: string[]) => fingerprintContextDirectories(paths, { runtime })
+const prepare = (source: CapturedContextSource, stateDirectory: string) => prepareCapturedContextSource({ runtime, source, stateDirectory, worker: inProcessDiscoveryWorker })
+const fingerprints = (paths: string[]) => fingerprintContextDirectories(paths, { runtime, worker: inProcessDiscoveryWorker })
 /** A daemon (re)start over the same state; every host is stopped by afterEach. */
 type HostOverrides = Pick<Parameters<typeof startContextHosting>[0], "sessions" | "loadContext">
 const startHost = (paths: { contextsRoot: string; stateDirectory: string }, writer: StateWriter, options: { machineId?: string; remoteContexts?: RemoteContextDelegate } & HostOverrides = {}) => {
-  const host = startContextHosting({ runtime, writer, ...options, contextsRoot: paths.contextsRoot, stateDirectory: paths.stateDirectory, pollIntervalMs: 0 })
+  const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker, writer, ...options, contextsRoot: paths.contextsRoot, stateDirectory: paths.stateDirectory, pollIntervalMs: 0 })
   hosts.push(host)
   return host
 }

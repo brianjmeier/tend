@@ -8,6 +8,7 @@ import { prepareCapturedContextSource } from "./context-source-build"
 import { openContextSourceFilesystem, SourceTreeMoveError, type ContextSourceDirectory, type OwnedSourceTree, type RecordedSourceTree, type SourceDirectoryIdentity } from "./context-source-filesystem"
 import type { ContextHost, SourcePublicationReservation } from "./context-hosting"
 import { fingerprintContextDirectories } from "./context-discovery"
+import type { ContextDiscoveryWorker } from "./context-discovery-worker-protocol"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { CapturedContextSource } from "./context-source-snapshot"
 import * as format from "./context-source-journal-format"
@@ -77,6 +78,8 @@ export const openContextSourceJournal = async (options: {
   readonly stageDirectory: string
   readonly artifactGeneration?: string
   readonly prepare?: typeof prepareCapturedContextSource
+  /** Who answers the journal's fingerprint and build jobs; absent, the disposable Bun child. */
+  readonly discoveryWorker?: ContextDiscoveryWorker
   readonly write?: typeof writeOwnerFile
   readonly syncDirectory?: typeof syncOwnerDirectory
   readonly hosting?: Pick<ContextHost, "createSourcePublicationOwner" | "reserveSourcePublication" | "releaseSourcePublication" | "installPreparedCreate"> & Partial<Pick<ContextHost, "installPreparedReplacement" | "reconcileReleasedSource">>
@@ -84,7 +87,8 @@ export const openContextSourceJournal = async (options: {
   const authority = format.authority(options.authority), journalPath = format.canonicalPath(options.journalDirectory), stagePath = format.canonicalPath(options.stageDirectory)
   const artifactGeneration = options.artifactGeneration === undefined ? null : format.digest(options.artifactGeneration)
   const prepare = options.prepare ?? prepareCapturedContextSource, write = options.write ?? writeOwnerFile, syncDirectory = options.syncDirectory ?? syncOwnerDirectory
-  const prepareCapture = (capture: CapturedContextSource) => prepare({ runtime: options.runtime, source: capture, stateDirectory: stagePath })
+  const prepareCapture = (capture: CapturedContextSource) => prepare({ runtime: options.runtime, source: capture, stateDirectory: stagePath, worker: options.discoveryWorker })
+  const discovery = { runtime: options.runtime, worker: options.discoveryWorker }
   const declaredFacts = (prepared: Prepared) => format.preparedFacts(prepared.config, prepared.view.status, artifactGeneration)
   /** A rebuilt generation must restate the recorded declaration; only its build provenance may differ. */
   const assertDeclaration = (prepared: Prepared, prior: format.PreparedFacts) => {
@@ -330,7 +334,7 @@ export const openContextSourceJournal = async (options: {
         } else throw new Error("The source has no canonical publication intent.")
       } finally { destination.close() }
       const path = published ? join(authority.destinationRoot.directory, published.name) : join(stagePath, staged!.name)
-      const [fingerprints] = await fingerprintContextDirectories([path], { runtime: options.runtime })
+      const [fingerprints] = await fingerprintContextDirectories([path], discovery)
       if (!fingerprints) throw new Error("The prepared generation has no ordinary fingerprint.")
       assertRunning()
       const publishSource = async () => {
@@ -456,7 +460,7 @@ export const openContextSourceJournal = async (options: {
       if (progress.phase === "staged") {
         const original = inspectOriginal()
         if (!original || original.source.sourceDigest !== admitted.input.operation.expectedSourceDigest) return rejectReplacement(key, entry, progress, "expected-source")
-        const [fingerprints] = await fingerprintContextDirectories([join(stagePath, progress.receipt.tree.name)], { runtime: options.runtime })
+        const [fingerprints] = await fingerprintContextDirectories([join(stagePath, progress.receipt.tree.name)], discovery)
         if (!fingerprints) throw new Error("The replacement has no ordinary fingerprints.")
         progress = await save(key, entry, { version: 1, requestKey: key, inputDigest: admitted.inputDigest, facts: progress.facts,
           phase: "replacement-intent", stage: progress.receipt.tree, original: evidence(original), generation: { buildId: TEND_BUILD_ID, fingerprints } })

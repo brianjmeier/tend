@@ -10,6 +10,7 @@ import type { MutationLease } from "../sessions/tend-handle"
 import { syncOwnerDirectory } from "../state/owner-file"
 import type { ContextHost } from "./context-hosting"
 import { CapturedSourceBuildFailure, prepareCapturedContextSource } from "./context-source-build"
+import type { ContextDiscoveryWorker } from "./context-discovery-worker-protocol"
 import { openContextSourceFilesystem } from "./context-source-filesystem"
 import type { CapturedContextSource } from "./context-source-snapshot"
 import { openContextSourceJournal, readContextSourceJournalAdmissions, type ContextSourceAdmissionSummary, type CreationResult, type ReplacementResult } from "./context-source-journal"
@@ -49,6 +50,8 @@ export const createContextLoadService = (options: {
   /** Fault and capacity seams; limits may only reduce the production bounds. */
   limits?: Partial<Limits>
   prepare?: typeof prepareCapturedContextSource
+  /** Who answers the journals' fingerprint and build jobs; absent, the disposable Bun child. */
+  discoveryWorker?: ContextDiscoveryWorker
   write?: Parameters<typeof openContextSourceJournal>[0]["write"]
   capture?: (directory: string) => Promise<CapturedContextSource>
   verifyPublication?: (peerMachineId: string, raw: unknown) => PublicationRequest
@@ -102,7 +105,7 @@ export const createContextLoadService = (options: {
   const requestDirectory = (id: string) => join(root, format.hash(id))
   const openJournal = (authority: format.ScopeAuthority, id: string) => openContextSourceJournal({
     runtime: options.runtime, authority, hosting: options.hosting,
-    journalDirectory: join(requestDirectory(id), "journal"), stageDirectory: join(requestDirectory(id), "stages"), write: options.write,
+    journalDirectory: join(requestDirectory(id), "journal"), stageDirectory: join(requestDirectory(id), "stages"), write: options.write, discoveryWorker: options.discoveryWorker,
     prepare: async input => {
       let prepared
       try { prepared = await (options.prepare ?? prepareCapturedContextSource)(input) }

@@ -89,6 +89,7 @@ import { decodeCapturedContextSource, type CapturedContextSource } from "./conte
 import { buildContextViewModule } from "./context-view"
 import { MAXIMUM_RECENT_STATION_VIEWS } from "../../../../packages/protocol/src/context-view-surface"
 import { CONTEXT_ENTRY_FILENAME, CONTEXT_VIEW_FILENAME, stationEntryNameInDirectory } from "./context-discovery"
+import type { ContextDiscoveryWorker } from "./context-discovery-worker-protocol"
 import {
   clampDetail,
   startLoopHost,
@@ -654,9 +655,13 @@ export const startContextHosting = (options: {
   /** This host's credential store; the 0600 files under the state
    *  directory when nothing else is given. */
   credentials?: CredentialBackend
+  /** Who answers discovery jobs — fingerprints and builds. Absent, each job
+   *  runs in a disposable Bun child (`context-discovery-worker-client.ts`). */
+  discoveryWorker?: ContextDiscoveryWorker
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
   const hostingScope = options.runtime.scope("hosting")
+  const discovery = { runtime: options.runtime, worker: options.discoveryWorker }
   /* The daemon-owned tree a native is hosted from: the bundle's tree with the
      person's overlay laid over it. Nothing downstream knows it is composed. */
   const composedStationsRoot = join(stateDirectory, "stations")
@@ -1154,7 +1159,7 @@ export const startContextHosting = (options: {
     let declared: StationConfig | undefined
     try {
       const bundle = await buildContextBundle({
-        runtime: options.runtime,
+        ...discovery,
         entryPath: state.entryPath,
         directoryName: state.name,
         stateDirectory,
@@ -2088,7 +2093,7 @@ export const startContextHosting = (options: {
     if (natives.length === 0) return
     const sources = await inspectContextDirectories(
       natives.map((entry) => entry.source!),
-      { runtime: options.runtime },
+      discovery,
     )
     const overlays = await Promise.all(
       natives.map((entry) => fingerprintOverlayDirectory(entry.overlay!)),
@@ -2141,7 +2146,7 @@ export const startContextHosting = (options: {
     const readable = found.filter(entry => entry.failure === undefined)
     const inspected = await inspectContextDirectories(
       readable.map((entry) => entry.directory),
-      { runtime: options.runtime },
+      discovery,
     )
     const fingerprints = new Map(readable.map((entry, index) => [entry.name, inspected[index]!]))
     if (stopped) return
@@ -2914,7 +2919,7 @@ export const startContextHosting = (options: {
       await discoverDeclarations(directoryName)
       assertOpen()
       assertClaims()
-      const [actual] = await fingerprintContextDirectories([destination], { runtime: options.runtime })
+      const [actual] = await fingerprintContextDirectories([destination], discovery)
       assertOpen()
       assertDestination(record)
       if (actual?.whole !== generation.fingerprints.whole || actual.activation !== generation.fingerprints.activation) refuse("ordinary fingerprints changed")
@@ -3117,7 +3122,7 @@ export const startContextHosting = (options: {
     return canonical
   }
   const fingerprintOwned = async (canonical: string): Promise<DirectoryFingerprint> =>
-    (await fingerprintContextDirectories([canonical], { runtime: options.runtime }))[0]!
+    (await fingerprintContextDirectories([canonical], discovery))[0]!
   /** Build the owned tree the way `evaluate` builds a discovered one, then
    *  hold it to what a session-owned context may declare. */
   const buildOwned = async (canonical: string, contextId: string, fingerprint: DirectoryFingerprint): Promise<ReadyVersion> => {
@@ -3125,7 +3130,7 @@ export const startContextHosting = (options: {
     const found = await stationEntryNameInDirectory(canonical)
     const entryName = found === undefined ? refuse("the directory holds no tend.station.ts") : found
     const bundle = await buildContextBundle({
-      runtime: options.runtime,
+      ...discovery,
       entryPath: join(canonical, entryName),
       directoryName: `owned-${contextId}`,
       stateDirectory,
@@ -3657,7 +3662,7 @@ export const startContextHosting = (options: {
       assertClaims()
       assertPrepared()
       const fingerprintDirectory = exchanged ? join(realpathSync(contextsRoot), directoryName) : preparedDirectory
-      const [actual] = await fingerprintContextDirectories([fingerprintDirectory], { runtime: options.runtime })
+      const [actual] = await fingerprintContextDirectories([fingerprintDirectory], discovery)
       if (actual?.whole !== generation.fingerprints.whole || actual.activation !== generation.fingerprints.activation) refuse("ordinary fingerprints changed")
       assertClaims()
       assertPrepared()

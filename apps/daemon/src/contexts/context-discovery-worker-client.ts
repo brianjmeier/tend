@@ -77,6 +77,14 @@ const decodeResponse = (value: unknown): ContextDiscoveryWorkerResponse => {
   throw new Error("The context discovery worker returned an invalid response.")
 }
 
+/** A worker's parsed response as its caller receives it: the answered
+ *  value, or the refusal raised — a terminal build failure by its own class. */
+export const settleContextDiscoveryResponse = (parsed: unknown): unknown => {
+  const response = decodeResponse(parsed)
+  if (!response.ok) throw response.terminal === true ? new CapturedSourceBuildFailure(response.message) : new Error(response.message)
+  return response.value
+}
+
 /** The speakable refusals a discovery job can end with. They stay plain
  *  `Error`s on purpose: every consumer narrates them across the wire, and
  *  the sentences are part of the surface. */
@@ -147,9 +155,7 @@ const workerJob = (
     } catch {
       return yield* Effect.fail(workerResponseInvalid())
     }
-    const response = decodeResponse(parsed)
-    if (!response.ok) return yield* Effect.fail(response.terminal === true ? new CapturedSourceBuildFailure(response.message) : new Error(response.message))
-    return response.value
+    return yield* Effect.try({ try: () => settleContextDiscoveryResponse(parsed), catch: (error) => error as Error })
     /* The outer scope owns the scratch directory: its release runs when the
        whole job settles, however it settles. The subprocess bracket inside
        carries its own scope. */
