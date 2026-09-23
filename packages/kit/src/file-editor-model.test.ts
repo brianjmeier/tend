@@ -449,6 +449,29 @@ describe("switching files and reconnecting", () => {
     expect(controller.getState().buffer.text).toBe("export const prefetch = true\n")
   })
 
+  test("asking again for the file already held reads nothing: a refused request withdrawn to it is refused while the draft stands, and reads nothing even when the draft is dropped as the ask waits", async () => {
+    const fake = fakeTransport()
+    const store = refusingStore()
+    const { controller } = await open({ transport: fake.transport, store })
+    controller.edit("const scope = 5\n")
+    await tick()
+    expect(await controller.open(prefetch)).toEqual({ kind: "refused", reason: "Unsaved changes to apps/focus.ts are not stored: save or discard them first" })
+    /* The withdrawal, with the draft still standing: refused, and read nothing. */
+    expect(await controller.open(focus)).toEqual({ kind: "refused", reason: "Unsaved changes to apps/focus.ts are not stored: save or discard them first" })
+    expect(fake.loads.map((load) => load.resource.path)).toEqual([focus.path])
+    /* The withdrawal again, and the draft dropped while it waits on the
+       store's queue: the file is held and read already, so it is not
+       read again, whichever settles first. */
+    const withdrawn = controller.open(focus)
+    await controller.discardDraft()
+    expect(await withdrawn).toEqual({ kind: "opened" })
+    expect(fake.loads.map((load) => load.resource.path)).toEqual([focus.path])
+    expect(controller.getState().buffer.text).toBe("const scope = 1\n")
+    /* A clean held file asked for by hand: the same rule. */
+    expect(await controller.open(focus)).toEqual({ kind: "opened" })
+    expect(fake.loads).toHaveLength(1)
+  })
+
   test("a refresh follows the saved copy while clean, and reports a conflict instead of replacing a dirty buffer", async () => {
     const fake = fakeTransport()
     const { controller } = await open({ transport: fake.transport })

@@ -424,6 +424,13 @@ export function createFileEditorController({
       if (state.dirty && state.draft.kind === "failed") {
         return { kind: "refused", reason: `Unsaved changes to ${state.resource!.path} are not stored: save or discard them first` }
       }
+      /* The file already held and read is not opened again: nothing is
+         read, the buffer stays as it is, clean or dirty. A desk that
+         withdraws a refused request to the file the editor kept asks
+         exactly this, and what it gets must not turn on whether the draft
+         was dropped while the store's queue drained — a second read of
+         the same file was the racy answer before. */
+      if (state.phase === "ready" && state.resource !== null && sameResource(state.resource, resource)) return { kind: "opened" }
       cancelCompletion()
       lifetime.abort()
       lifetime = new AbortController()

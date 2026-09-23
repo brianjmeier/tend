@@ -909,7 +909,9 @@ describe("the file tree", () => {
     fireEvent.click(view.getByRole("button", { name: "apps/dashboard/prefetch.ts" }))
     await waitFor(() => expect(view.getByRole("button", { name: "apps/dashboard/prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
     fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "" } })
-    expect(view.getByRole("button", { name: "focus.tsx" })).toBeDefined()
+    /* The tree follows the open file: its folder — never opened by hand —
+       is listed by the daemon, and its siblings stand once that lands. */
+    expect(await view.findByRole("button", { name: "focus.tsx" })).toBeDefined()
     expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true")
   })
 
