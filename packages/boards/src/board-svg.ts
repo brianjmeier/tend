@@ -66,6 +66,7 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
     case "rect":
     case "ellipse":
     case "diamond":
+    case "html":
     case "file": {
       const box = boxOf(shape)
       return { x: box.x + box.w / 2, y: box.y + box.h / 2 }
@@ -92,7 +93,7 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
 const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point): Point => {
   if (
     shape === undefined ||
-    !(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file")
+    !(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file" || shape.kind === "html")
   ) {
     return center
   }
@@ -105,6 +106,7 @@ const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point)
   let t: number
   switch (shape.kind) {
     case "rect":
+    case "html":
     case "file":
       t = Math.min(hw / Math.abs(dx || Number.EPSILON), hh / Math.abs(dy || Number.EPSILON))
       break
@@ -261,6 +263,13 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
             ...(shape.bold === undefined ? {} : { bold: shape.bold }),
           }),
         )
+        break
+      }
+      case "html": {
+        const box = boxOf(shape)
+        take(box.x, box.y)
+        take(box.x + box.w, box.y + box.h)
+        bodies.push(`<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="white" stroke="${inkOf(shape)}"/><text x="${box.x + 12}" y="${box.y + 24}">HTML: ${escape(shape.id)} (view on board)</text>`)
         break
       }
       case "file": {

@@ -80,6 +80,17 @@ const gesture = (tool: Parameters<typeof penDown>[0], w: PenWorld, points: { x: 
 }
 
 describe("the pen", () => {
+  test("HTML is selectable, movable, duplicable and resizable through ordinary gestures", () => {
+    const html: BoardShape = { id: "html", kind: "html", x: 0, y: 0, w: 640, h: 480, html: "<h1>Hello</h1>" }
+    const w: PenWorld = { shapes: [html], selection: new Set([html.id]), ends: () => undefined }
+    expect(hitShape(w.shapes, { x: 20, y: 20 }, w.ends)).toEqual(html)
+    expect(moveOp(html, 10, 20)).toEqual({ op: "set", id: "html", fields: { x: 10, y: 20 } })
+    expect(duplicateOps(w.shapes, w.selection, () => "copy").ops[0]).toEqual({ op: "add", shape: { ...html, id: "copy", x: 10, y: 10 } })
+    const down = penDown("select", w, { at: { x: 640, y: 480 }, shift: false, handle: { id: "html", corner: "se" } })
+    expect(down.kind).toBe("resize")
+    const up = penUp("select", penMove(down, w, { x: 800, y: 600 }), w, { x: 800, y: 600 }, id)
+    expect(up).toMatchObject({ kind: "patch", ops: [{ op: "set", id: "html", fields: { x: 0, y: 0, w: 800, h: 600 } }] })
+  })
   test("a drag in the rect and ellipse tools is one add of the normalized box; a click is the default box", () => {
     expect(gesture("rect", world(), [{ x: 120, y: 80 }, { x: 60, y: 30 }, { x: 20, y: 10 }])).toEqual({
       kind: "patch",

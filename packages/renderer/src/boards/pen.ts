@@ -98,6 +98,7 @@ export type Ends = { from: BoardPoint; to: BoardPoint }
 
 /** The shape-level readings of the kind guards. */
 export const isBox = (shape: BoardShape): shape is BoxShape => isBoxKind(shape.kind)
+export const isResizable = (shape: BoardShape): shape is BoxShape | Extract<BoardShape, { kind: "html" }> => isBox(shape) || shape.kind === "html"
 export const isLine = (shape: BoardShape): shape is LineShape => isLineKind(shape.kind)
 
 /** A fresh shape id, client-side, in the same voice as a board's. */
@@ -183,6 +184,7 @@ export const hitShape = (
       case "diamond":
         if (insideBox(shape, point)) return shape
         break
+      case "html":
       case "file":
         /* A card is a rect to the finger (DK-04). */
         if (point.x >= shape.x && point.x <= shape.x + shape.w && point.y >= shape.y && point.y <= shape.y + shape.h) return shape
@@ -446,6 +448,7 @@ export const moveOp = (shape: BoardShape, dx: number, dy: number): BoardOp | und
     case "ellipse":
     case "diamond":
     case "text":
+    case "html":
     case "file":
       return { op: "set", id: shape.id, fields: { x: shape.x + dx, y: shape.y + dy } }
     case "path":
@@ -514,6 +517,7 @@ export const duplicateOps = (
       case "ellipse":
       case "diamond":
       case "text":
+      case "html":
       case "file":
         made = { ...bare, id: copy, x: bare.x + DUPLICATE_OFFSET.x, y: bare.y + DUPLICATE_OFFSET.y }
         break
@@ -568,6 +572,7 @@ export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undef
       case "rect":
       case "ellipse":
       case "diamond":
+      case "html":
       case "file":
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
@@ -628,6 +633,7 @@ export const scaleOps = (world: PenWorld, ids: ReadonlySet<string>, from: Box, t
       case "rect":
       case "ellipse":
       case "diamond":
+      case "html":
       case "file": {
         const origin = map({ x: shape.x, y: shape.y })
         return [{ op: "set", id: shape.id, fields: { x: origin.x, y: origin.y, w: shape.w * sx, h: shape.h * sy } }]
@@ -788,7 +794,7 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
       }
       if (press.handle !== undefined) {
         const shape = world.shapes.find((candidate) => candidate.id === press.handle!.id)
-        if (shape !== undefined && isBox(shape)) {
+        if (shape !== undefined && isResizable(shape)) {
           return {
             kind: "resize",
             id: shape.id,
@@ -991,7 +997,7 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
     }
     case "resize": {
       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
-      if (shape === undefined || !isBox(shape)) return []
+      if (shape === undefined || !isResizable(shape)) return []
       const box = gesture.shift ? squareResize(gesture, gesture.to) : resizeBox(gesture.box, gesture.corner, gesture.to)
       return [{ ...shape, ...box, id: "preview" }]
     }

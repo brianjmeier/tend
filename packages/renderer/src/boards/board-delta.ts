@@ -69,6 +69,8 @@ export const shapeLine = (shape: BoardShape): string => {
       return `${shape.id} line ${anchor(shape.from)} → ${anchor(shape.to)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
     /* One card, one line: the file it names, and the lines it points at
        when it points at some. */
+    case "html":
+      return `${shape.id} html ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)}${link}`
     case "file":
       return `${shape.id} file ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(shape.range === undefined ? shape.source.path : `${shape.source.path}:${shape.range.from}–${shape.range.to}`)}${link}`
     case "path": {

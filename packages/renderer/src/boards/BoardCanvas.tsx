@@ -43,6 +43,8 @@
  * there is no stylesheet behind this file.
  */
 
+import { HtmlShape, type HtmlElementTarget } from "./HtmlShape"
+import { BoardComments, type CommentTarget, type BoardComment } from "./BoardComments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
@@ -55,6 +57,7 @@ import {
   IslandVerb,
   Menu,
   Presence,
+  Press,
   SWATCHES,
   Toast,
   PHONE_STRIP_BOTTOM,
@@ -138,6 +141,7 @@ import {
   extentOf,
   IDLE,
   isBox,
+  isResizable,
   newShapeId,
   normalizeBox,
   nudgeOps,
@@ -263,7 +267,7 @@ const GLANCE_GAP = 5
 /* ————— geometry ————— */
 
 type Box = { x: number; y: number; w: number; h: number }
-type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "file" }
+type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "file" | "html" }
 
 const centroid = (points: readonly BoardPoint[]): BoardPoint => {
   if (points.length === 0) return { x: 0, y: 0 }
@@ -287,6 +291,7 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
        three drawn kinds keep their OWN, because `edgeToward` clips an
        ellipse at its rim and a diamond at its facet, and a shared literal
        here gave all four the rectangle's corner (review, #115). */
+    case "html":
     case "file":
       return {
         center: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
@@ -401,6 +406,7 @@ export const boundsOf = (shapes: readonly BoardShape[]): Box | undefined => {
       case "rect":
       case "ellipse":
       case "diamond":
+      case "html":
       case "file":
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
@@ -559,6 +565,7 @@ const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>):
     case "path":
     /* A card's words are not the author's: they are the file's own name
        and the lines it points at. */
+    case "html":
     case "file":
       return undefined
   }
@@ -1004,6 +1011,9 @@ const shapeOfCard = (card: CarriedCard, at: { x: number; y: number }, box: { w: 
 })
 
 const Shape = ({
+  picking = false,
+  onPickElement,
+  selectedElement,
   editing = false,
   shape,
   byId,
@@ -1019,6 +1029,9 @@ const Shape = ({
   scale = 1,
   pointer = "cursor-pointer",
 }: {
+  readonly selectedElement?: string
+  readonly picking?: boolean
+  readonly onPickElement?: (target: HtmlElementTarget, at: { x: number; y: number }) => void
   readonly editing?: boolean
   readonly shape: BoardShape
   readonly byId: ReadonlyMap<string, BoardShape>
@@ -1166,6 +1179,14 @@ const Shape = ({
         </g>
       )
     }
+    case "html":
+      return <g {...common}>
+        <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="fill-surface" />
+        <foreignObject x={shape.x} y={shape.y} width={shape.w} height={shape.h} style={{ pointerEvents: picking ? "auto" : "none" }}>
+          <HtmlShape html={shape.html} title={shape.id} picking={picking} selectedSelector={selectedElement} {...(onPickElement ? { onPick: onPickElement } : {})} />
+        </foreignObject>
+        {selected ? <SelectionRing box={shape} pad={pad} presence={presence} /> : null}
+      </g>
     case "file":
       /* A card wears the accent stroke when selected like a box does, and
          the agent's dashed ring when the hand is its (h4 presence). It
@@ -1349,6 +1370,9 @@ export function BoardCanvas({
      same snapshot; the patch carries the matching owner. */
   const address: BoardAddress =
     addressed ?? (session === undefined ? { session: "" } : { session: session.id })
+  const [commentMode, setCommentMode] = useState(false)
+  const [draftComments, setDraftComments] = useState<BoardComment[]>([])
+  const [commentTarget, setCommentTarget] = useState<CommentTarget>()
   const selector = selectorOf(address)
   const holder =
     "session" in address ? session?.conversation : contexts.find((candidate) => candidate.id === address.context)
@@ -1360,6 +1384,8 @@ export function BoardCanvas({
   const ids = wanted === undefined ? Object.keys(boards) : [wanted, ...Object.keys(boards)]
   const [chosen, setChosen] = useState<string | undefined>(initialBoardId)
   const activeId = chosen !== undefined && (boards[chosen] !== undefined || chosen === wanted) ? chosen : ids[0]
+  const commentBoardKey = JSON.stringify([address, activeId])
+  useEffect(() => { setCommentTarget(undefined) }, [commentBoardKey])
   const stored = activeId === undefined ? undefined : (boards[activeId] ?? (activeId === wanted ? EMPTY_BOARD : undefined))
   /* Presence is a conversation's: a context board announces no hand yet. */
   const ownFace = useBoardPresence({
@@ -1796,6 +1822,10 @@ export function BoardCanvas({
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return
+      if (commentMode) {
+        if (event.key === "Escape") { event.preventDefault(); setCommentMode(false) }
+        return
+      }
       const target = event.target
       const editable =
         target instanceof HTMLElement &&
@@ -1810,7 +1840,7 @@ export function BoardCanvas({
           !editable && !event.metaKey && !event.ctrlKey && !event.altKey &&
           event.key.length === 1 && event.key !== " " && selection.size === 1) {
         const only = shapes.find((shape) => selection.has(shape.id))
-        if (only !== undefined && only.kind !== "path" && only.kind !== "file") {
+        if (only !== undefined && only.kind !== "path" && only.kind !== "file" && only.kind !== "html") {
           event.preventDefault()
           openEditorOn(only, event.key)
           return
@@ -1846,7 +1876,7 @@ export function BoardCanvas({
         case "edit-text": {
           if (selection.size !== 1) return
           const only = shapes.find((shape) => selection.has(shape.id))
-          if (only === undefined || only.kind === "path" || only.kind === "file") return
+          if (only === undefined || only.kind === "path" || only.kind === "file" || only.kind === "html") return
           event.preventDefault()
           openEditorOn(only)
           return
@@ -1937,8 +1967,8 @@ export function BoardCanvas({
 
   /* One selected box wears corner handles; a multi-selection wears a
      dashed box with its own four. */
-  const handled = selection.size === 1 ? paintedShapes.find((shape) => selection.has(shape.id) && isBox(shape)) : undefined
-  const handleBox = handled === undefined || !isBox(handled) ? undefined : { x: handled.x, y: handled.y, w: handled.w, h: handled.h }
+  const handled = selection.size === 1 ? paintedShapes.find((shape) => selection.has(shape.id) && isResizable(shape)) : undefined
+  const handleBox = handled === undefined || !isResizable(handled) ? undefined : { x: handled.x, y: handled.y, w: handled.w, h: handled.h }
   const groupBox = selection.size > 1 ? extentOf(world, selection) : undefined
   /* One selected arrow with a route of its own wears a handle per
      waypoint: grabbing one hands the route to the person. */
@@ -1947,7 +1977,7 @@ export function BoardCanvas({
   const openEditorOn = (shape: BoardShape, initial?: string) => {
     /* A path has no words; an evidence card's are the retained bytes, and a
        file card's are the file's own name — neither is text to type over. */
-    if (shape.kind === "path" || shape.kind === "file") return
+    if (shape.kind === "path" || shape.kind === "file" || shape.kind === "html") return
     setEditor({ kind: "shape", id: shape.id, value: initial ?? shape.text ?? "" })
   }
   const commitEditor = () => {
@@ -1957,7 +1987,7 @@ export function BoardCanvas({
     switch (standing.kind) {
       case "shape": {
         const shape = byId.get(standing.id)
-        if (shape === undefined || shape.kind === "path" || shape.kind === "file" || (shape.text ?? "") === standing.value) return
+        if (shape === undefined || shape.kind === "path" || shape.kind === "file" || shape.kind === "html" || (shape.text ?? "") === standing.value) return
         patch([{ op: "set", id: standing.id, fields: { text: standing.value } }])
         return
       }
@@ -2389,7 +2419,12 @@ export function BoardCanvas({
             aria-label={board?.name ?? activeId ?? "empty"}
             data-board={activeId}
             viewBox={cameraViewport}
-            onPointerDown={onPointerDown}
+            onPointerDown={(event) => {
+              if (!commentMode) { onPointerDown(event); return }
+              const id = (event.target as Element).closest("[data-shape]")?.getAttribute("data-shape")
+              const shape = shapes.find((candidate) => candidate.id === id)
+              if (shape) setCommentTarget({ shape: shape.id, kind: shape.kind, revision: board?.revision ?? 0, at: toBoard(event) })
+            }}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             /* The browser taking the touch back (a system gesture): the
@@ -2404,7 +2439,7 @@ export function BoardCanvas({
               holdGesture(IDLE)
             }}
             onPointerLeave={hidePenDot}
-            onDoubleClick={onDoubleClick}
+            onDoubleClick={commentMode ? undefined : onDoubleClick}
             /* A card carried in from a desk (DK-04). */
             onDragOver={onDragOver}
             onDragLeave={() => setCarried(null)}
@@ -2431,9 +2466,12 @@ export function BoardCanvas({
                 <Shape
                   key={shape.id}
                   shape={shape}
+                  picking={commentMode}
+                  selectedElement={commentMode && commentTarget?.shape === shape.id ? commentTarget.element?.selector : undefined}
+                  onPickElement={(element, at) => { if (shape.kind === "html") setCommentTarget({ shape: shape.id, kind: shape.kind, revision: board?.revision ?? 0, element, at: { x: shape.x + at.x, y: shape.y + at.y } }) }}
                   byId={paintedById}
                   editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
-                  selected={selection.has(shape.id)}
+                  selected={commentMode ? commentTarget?.shape === shape.id && !commentTarget.element : selection.has(shape.id)}
                   presence={agentSelection !== undefined}
                   scale={camera.scale}
                   pointer={shapePointer}
@@ -2449,6 +2487,19 @@ export function BoardCanvas({
                   erasing={erasing.has(shape.id)}
                 />
               )
+            })}
+            {draftComments.map((comment, index) => {
+              const shape = paintedById.get(comment.target.shape)
+              const box = shape && extentOf({ ...world, shapes: paintedShapes, ends: (line) => arrowEnds(line, paintedById) }, new Set([shape.id]))
+              if (!box) return null
+              const offset = draftComments.slice(0, index).filter((entry) => entry.target.shape === shape.id).length * 22 / camera.scale
+              return <g key={comment.id} role="button" aria-label={`Comment ${index + 1} on ${shape.id}`} tabIndex={0}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => { setCommentMode(true); setCommentTarget(comment.target) }}
+                onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); setCommentMode(true); setCommentTarget(comment.target) } }}
+                transform={`translate(${box.x + box.w + offset}, ${box.y}) scale(${1 / camera.scale})`} className="cursor-pointer">
+                <circle r={9} className="fill-accent" /><text textAnchor="middle" dominantBaseline="central" className="fill-paper text-meta">{index + 1}</text>
+              </g>
             })}
             {preview.map((shape) => (
               <Shape key={shape.id} shape={shape} byId={byId} selected={false} preview scale={camera.scale} />
@@ -2513,6 +2564,22 @@ export function BoardCanvas({
           />
         </div>
 
+        {board === undefined ? null : <>
+          <div className="absolute left-3 top-12 z-[6] rounded-card bg-surface shadow-pop">
+            <Press kind="ghost" size="sm" className={commentMode ? "text-ink" : undefined} onClick={() => setCommentMode((held) => !held)}>Comments{draftComments.length ? ` · ${draftComments.length}` : ""}</Press>
+          </div>
+          <BoardComments key={commentBoardKey} open={commentMode}
+            storageKey={`tend.board-comments.v1:${commentBoardKey}`} board={`${"session" in address ? `session ${address.session}` : `context ${address.context}`} / ${activeId ?? ""}`}
+            target={commentTarget} onTarget={setCommentTarget} onDrafts={setDraftComments}
+            position={commentTarget?.at === undefined ? { left: 14, top: 96 } : {
+              left: Math.max(12, Math.min(canvasViewport.width - 316, toScreen(commentTarget.at).left + 18)),
+              top: Math.max(88, Math.min(canvasViewport.height - 280, toScreen(commentTarget.at).top + 18)),
+            }}
+            shapes={shapes.map((shape) => ({ shape: shape.id, kind: shape.kind, revision: board.revision }))}
+            recipients={contexts.flatMap((context) => context.sessions).filter((candidate) => candidate.conversation !== undefined)}
+            {...("session" in address ? { owner: address.session } : {})}
+            send={(id, body) => client.sessions.send(id, body)} onClose={() => setCommentMode(false)} />
+        </>}
         {/* ——— the islands (h4) ——— */}
         {/* Boards: name pills · + (top-left); double-click renames; the
             pill's ⋯ archives; carried to the window's edge it detaches. */}
@@ -2564,7 +2631,7 @@ export function BoardCanvas({
 
         {/* The selection island: N selected · swatches · S M L · B · the
             link verbs by the box's state · Duplicate · Delete. */}
-        {islandPlace === undefined || editor !== undefined ? null : (
+        {commentMode || islandPlace === undefined || editor !== undefined ? null : (
           <div ref={islandRef} className="absolute z-[4]" style={{ left: islandPlace.left, top: islandPlace.top }} data-island="">
             <Island className={(islandWrapped.current = islandPlace.narrow) ? "h-auto max-w-[calc(100vw-16px)] flex-wrap justify-center gap-y-1 py-1" : undefined}>
               <span className="text-meta text-muted">{islandModel.count} selected</span>

@@ -68,6 +68,15 @@ type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor }
 
 export type BoardShape =
   | (ShapeBase & {
+      /** A scriptless HTML document rendered inside this board rectangle. */
+      kind: "html"
+      x: number
+      y: number
+      w: number
+      h: number
+      html: string
+    })
+  | (ShapeBase & {
       kind: "rect" | "ellipse" | "diamond"
       x: number
       y: number
@@ -307,6 +316,7 @@ export const BOARD_SHAPE_KINDS = Object.freeze([
   "line",
   "path",
   "file",
+  "html",
 ] as const)
 
 /** The kinds that are a box: the same four numbers, drawn differently. */
@@ -344,6 +354,7 @@ export const BOARDS_MAX_PER_SESSION = 8
 export const BOARDS_MAX_PER_CONTEXT = 64
 export const BOARD_MAX_SHAPES = 500
 export const BOARD_MAX_PATH_POINTS = 2_000
+export const BOARD_MAX_HTML_CHARS = 131_072
 export const BOARD_MAX_TEXT_CHARS = 2_000
 export const BOARD_MAX_NAME_CHARS = 80
 export const BOARD_MAX_ID_CHARS = 64
@@ -616,6 +627,15 @@ export const decodeBoardShape = (
         ...(width === undefined ? {} : { width }),
       }
     }
+    case "html": {
+      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "html"], ["link", "color"], where, refuse)
+      const w = expectFinite(value.w, `${where}.w`, refuse)
+      const h = expectFinite(value.h, `${where}.h`, refuse)
+      if (w <= 0 || h <= 0) refuse(`${where} HTML dimensions must be positive`)
+      return { ...base(), kind: "html", x: expectFinite(value.x, `${where}.x`, refuse),
+        y: expectFinite(value.y, `${where}.y`, refuse), w, h,
+        html: expectText(value.html, `${where}.html`, BOARD_MAX_HTML_CHARS, refuse) }
+    }
     case "file": {
       /* No `text` and no `link`: a card carries no bytes and is nobody's
          session box. `revision` is refused without a `range` — it says
@@ -753,6 +773,8 @@ export const cloneBoardShape = (shape: BoardShape): BoardShape => {
       }
     case "path":
       return { ...shape, ...link, points: shape.points.map(clonePoint) }
+    case "html":
+      return { ...shape, ...link }
     case "file":
       return {
         ...shape,

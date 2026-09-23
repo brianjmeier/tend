@@ -138,6 +138,7 @@ the board.
 Shapes carry \`kind\` (the key is \`kind\`, never \`type\`) and a unique \`id\`
 you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
 
+- \`html\`: \`{id, kind, x, y, w, h, html}\` — a scriptless HTML document on the board, with inline CSS and data images. No scripts, external resources or navigation. Use positive dimensions and at most 131072 source characters. It moves, resizes and connects to arrows like other shapes. Keep stable element structure: user comments arrive together in Messages with the board, shape, revision, element selector and quoted text. Read the current shape before revising; an older comment may refer to an earlier version.
 - \`rect\` / \`ellipse\` / \`diamond\`: \`{id, kind, x, y, w, h, text?}\`
 - \`text\`: \`{id, kind, x, y, text, wrapWidth?, size?, bold?}\` — \`size\` is \`s\` | \`m\` |
   \`l\` (12 / 16 / 24 px; absent is \`s\`), \`bold\` is true or false

@@ -103,6 +103,19 @@ const own = { kind: "agent", sessionId: "sess-plan" } as const
 const worker = { kind: "agent", sessionId: "sess-worker" } as const
 
 describe("board.patch", () => {
+  test("an agent can author HTML, revise it and connect it to ordinary shapes", async () => {
+    const { boards, boardsOf } = await world()
+    const html = { id: "page", kind: "html" as const, x: 200, y: 0, w: 640, h: 480, html: '<h1 id="title">First</h1>' }
+    await boards.patch({ session: "sess-plan", board: "review", ops: [
+      { op: "add", shape: rect("note") }, { op: "add", shape: html },
+      { op: "add", shape: { id: "pointer", kind: "arrow", from: "note", to: "page" } },
+    ] }, own)
+    expect(boardsOf("sess-plan")?.review?.shapes.find((shape) => shape.id === "page")).toEqual(html)
+    await boards.patch({ session: "sess-plan", board: "review", ops: [
+      { op: "set", id: "page", fields: { html: '<h1 id="title">Revised</h1>', w: 800 } },
+    ] }, own)
+    expect(boardsOf("sess-plan")?.review?.shapes.find((shape) => shape.id === "page")).toEqual({ ...html, html: '<h1 id="title">Revised</h1>', w: 800 })
+  })
   test("an unknown board id creates it; ops apply in order; the revision counts patches", async () => {
     const { writer, boards, boardsOf } = await world()
     await boards.patch(
