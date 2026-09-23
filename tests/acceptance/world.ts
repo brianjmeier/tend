@@ -236,7 +236,7 @@ export const expectOk = async (
 export const mailbox = async (world: World, id: string): Promise<any[]> =>
   (await expectOk(world, "sessions.messages", { id })).messages
 
-export type ContextName = "workers" | "pr-reviewers" | "planner" | "shells"
+export type ContextName = "workers" | "pr-reviewers" | "planner" | "shells" | "asker" | "answerer"
 /** Copy the suite's terminal into a context directory; the returned source is how the context declares it. */
 export const installTerminal = async (world: World, directory: string): Promise<{ import: string; terminal: string }> => {
   await mkdir(join(directory, "fixtures"), { recursive: true })
@@ -262,7 +262,7 @@ const launch = (item, prepared) => ({ executable: ${JSON.stringify(world.depende
     cp(join(EXAMPLE_CONTEXTS, name), join(directory, "source"), { recursive: true }),
     cp(join(HERE, "fixtures/services.ts"), join(directory, "fixtures/services.ts")),
   ])
-  const recipes: Record<ContextName, { copy: () => Promise<unknown>; body: string }> = {
+  const recipes: Record<Exclude<ContextName, "asker" | "answerer">, { copy: () => Promise<unknown>; body: string }> = {
     shells: { copy: () => Promise.all(lifecycleFiles(["scenario-program.ts"])), body: `
 import { scenarioProgram } from "./scenario-program"
 export default defineContext({ id: "shells", title: "Shells", machine: local({ terminal: ${terminal}, agent: ${program} }) })
@@ -304,7 +304,39 @@ export default defineContext({ ...real, machine: local({ terminal: ${terminal} }
 })
 ` },
   }
-  const recipe = recipes[name]
+  /* SDK-08: two contexts that speak only through a request. The asker opens
+     one by its `ask` action and draws what its `ctx.asked` says; the
+     answerer's ordinary loop settles what its `ctx.requests` holds — once
+     the person drops the \`answer\` file in the world's home, so a test can
+     stand a restart between the open and the settle. */
+  const requestRecipes: Partial<Record<ContextName, { copy: () => Promise<unknown>; body: string }>> = {
+    asker: { copy: async () => {}, body: `
+export default defineContext({
+  id: "asker", title: "Asker", machine: local({ terminal: ${terminal} }),
+  loop: { every: "1s", async run(tend, ctx) {
+    await tend.draw({ asked: ctx.asked.map((request) => ({ id: request.id, kind: request.kind, outcome: request.outcome })) })
+  } },
+  actions: {
+    ask: {
+      description: "Ask the answerer for an errand.", input: { goal: "string" },
+      async run(tend, input) { return tend.requests.open({ to: "answerer", kind: "errand", input: { goal: input.goal }, id: "errand-1" }) },
+    },
+  },
+})
+` },
+    answerer: { copy: async () => {}, body: `
+import { existsSync } from "node:fs"
+export default defineContext({
+  id: "answerer", title: "Answerer", machine: local({ terminal: ${terminal} }),
+  loop: { every: "1s", async run(tend, ctx) {
+    await tend.draw({ waiting: ctx.requests.map((request) => request.id) })
+    if (!existsSync(${JSON.stringify(join(world.home, "answer"))})) return
+    for (const request of ctx.requests) await tend.requests.settle({ id: request.id, result: { done: request.input.goal } })
+  } },
+})
+` },
+  }
+  const recipe = requestRecipes[name] ?? recipes[name as Exclude<ContextName, "asker" | "answerer">]
   await recipe.copy()
   await writeFile(join(directory, "tend.context.ts"), prelude + recipe.body)
   await world.host.tick()

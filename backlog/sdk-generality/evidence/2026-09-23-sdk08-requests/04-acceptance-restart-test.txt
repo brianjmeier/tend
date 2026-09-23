@@ -1,0 +1,41 @@
+$ TEND_ACCEPTANCE=1 bun test ./tests/acceptance/requests.test.ts
+bun test v1.4.2 (744846f84)
+ 1 pass
+ 0 fail
+ 7 expect() calls
+Ran 1 test across 1 file. [6.53s]
+(pass) survives a daemon restart between the open and the settle, and the answer reaches the sender's props
+
+$ bun test apps/daemon/src/contexts/context-requests.test.ts
+bun test v1.4.2 (744846f84)
+ 26 pass
+ 0 fail
+ 78 expect() calls
+Ran 26 tests across 1 file. [3.29s]
+(pass) the receiver's props hold it with its sender stamped from the caller, never from input
+(pass) an agent is stamped as its session, and the user and a paired phone as the person
+(pass) two concurrent opens from one sender stand in commit order, whatever their clocks say
+(pass) a request reaches only a context this daemon holds
+(pass) the kind is a label and the input is JSON: both are checked and neither is read
+(pass) the same sender reopening the same id, receiver and kind gets back the request that stands
+(pass) another kind or another receiver under the same id is refused, naming what stands
+(pass) another sender's id is refused, and the request it names is left alone
+(pass) a forgotten id is free again
+(pass) the receiver answers once; the sender reads the outcome and forgets it
+(pass) a refusal is one line the sender reads in its own words
+(pass) only the receiver settles: not the sender, not the person, not a session of another context
+(pass) a request that stands nowhere cannot be settled
+(pass) only its sender forgets it, and only once it is answered; forgetting nothing is fine
+(pass) a receiver leaving the document refuses what waits for it, in its name, and the sender reads that
+(pass) a receiver that is only failing keeps its record, so what waits for it stays pending
+(pass) a request from a sender that has gone is kept while pending and dropped once it is answered
+(pass) an answered request is dropped when its sender goes after the answer
+(pass) an input or a result over 16 KiB is refused
+(pass) a receiver holds at most 256 waiting requests
+(pass) a sender holds at most 256 requests it has not forgotten
+(pass) once admission closes, every write is refused with the shutdown sentence
+(pass) a write from an activation retired before its commit is refused at the commit
+(pass) the person reads every request whole, or one context's, or one by id
+(pass) a session reads the requests of the context that holds it and the ones it opened, and no others
+(pass) survives a daemon restart between the open and the settle
+
