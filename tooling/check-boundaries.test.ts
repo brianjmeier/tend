@@ -22,9 +22,9 @@ const tree = async (files: Record<string, string>) => {
   return root
 }
 /** The command as `bun run check-deps` runs it: its exit, its one summary
- *  line and its violations. Three cases prove the command itself (a
- *  violation, a missing root, the clean repository); the rest read the
- *  check's own answer in-process. */
+ *  line and its violations. Four cases prove the command itself (a
+ *  violation, a missing root, a walk that fails partway, the clean
+ *  repository); the rest read the check's own answer in-process. */
 const cli = async (root: string) => {
   const child = Bun.spawn([process.execPath, checker, root], { stdout: "pipe", stderr: "pipe" })
   const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
@@ -136,6 +136,12 @@ test("a missing optional root is tolerated while the present ones are checked", 
 test("a readdir failure other than a missing root still fails the check", async () => {
   const root = await tree({ "packages/kit/src/token.ts": plainKit, apps: "not a directory\n" })
   await expect(checkBoundaries(root)).rejects.toThrow(/ENOTDIR/)
+  /* The command itself: a walk that throws exits non-zero and never prints
+     the success line. */
+  const result = await cli(root)
+  expect(result.exit).not.toBe(0)
+  expect(result.stdout).toBe("")
+  expect(result.violations.join("\n")).toMatch(/ENOTDIR/)
 })
 
 /* Review (#84): the walk once caught ENOENT for the whole recursion, so a
