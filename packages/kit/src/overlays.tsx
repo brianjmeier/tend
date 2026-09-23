@@ -783,16 +783,45 @@ export function Banner({
 
 /* ——— h8: refusals from verbs = toast (4s) with the reason ——— */
 
-export function Toast({ children, tone = "error" }: { readonly children: ReactNode; readonly tone?: "info" | "warning" | "error" }) {
+/**
+ * The pill: never wider than the window less 16px a side (UX-19), so a
+ * long refusal — a revive's, in the program's own words — wraps onto as
+ * many 20px lines as it needs and stays centred, the icon beside the first
+ * line; a one-line toast is the same 32px pill as before. `w-max` sizes
+ * the pill to its words up to the cap (a fixed box at `left-1/2` would
+ * otherwise shrink to the half window it can see), and `wrap-anywhere`
+ * breaks a token the window cannot hold (a path, an id).
+ */
+const TOAST_PILL =
+  "flex w-max max-w-[calc(100%-32px)] min-h-8 items-start gap-[10px] rounded-card bg-surface px-3 py-[6px] text-ui leading-5 text-ink shadow-pop"
+
+export function Toast({
+  children,
+  tone = "error",
+  rest = false,
+}: {
+  readonly children: ReactNode
+  readonly tone?: "info" | "warning" | "error"
+  /** Drawn in flow, at rest (the design sheet), instead of floating over
+   *  the window's foot. */
+  readonly rest?: boolean
+}) {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-1/2 z-[var(--z-drag)] inline-flex h-8 -translate-x-1/2 items-center gap-[10px] whitespace-nowrap rounded-card bg-surface px-3 text-ui text-ink shadow-pop phone:bottom-[calc(16px+env(safe-area-inset-bottom))]"
+      className={cx(
+        TOAST_PILL,
+        rest
+          ? "relative"
+          : "fixed bottom-4 left-1/2 z-[var(--z-drag)] -translate-x-1/2 phone:bottom-[calc(16px+env(safe-area-inset-bottom))]",
+      )}
     >
-      <span className={tone === "error" ? "text-red" : tone === "warning" ? "text-amber" : "text-faint"}>
+      <span className={cx("flex h-5 flex-none items-center", tone === "error" ? "text-red" : tone === "warning" ? "text-amber" : "text-faint")}>
         <Icon name={tone === "error" ? "x" : "clock"} size={14} />
       </span>
-      {children}
+      <span data-toast-words="" className="min-w-0 wrap-anywhere">
+        {children}
+      </span>
     </div>
   )
 }

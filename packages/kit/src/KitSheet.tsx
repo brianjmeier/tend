@@ -43,6 +43,7 @@ import {
   StateWord,
   SubagentCard,
   SubagentDeck,
+  Toast,
   ToolStrip,
   Trace,
   UserTurn,
@@ -509,6 +510,28 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
                 },
               ]}
             />
+          </Line>
+        </Sec>
+
+        <Sec title="Toast (h8) — a refusal, 4s: icon · the reason, in the program's own words; never wider than the window less 16px a side, a long one wraps and keeps the icon beside its first line (UX-19)">
+          <Line gap={24}>
+            <Toast rest>Too narrow to split</Toast>
+            <Toast rest tone="warning">
+              Revive the session to open its board
+            </Toast>
+          </Line>
+          <Toast rest>
+            Pi is not installed: "pi" is not on the launch PATH — install a current pi (@earendil-works/pi-coding-agent) where your shell finds it; the conversation was not revived and its session is
+            kept for the next try.
+          </Toast>
+          <Line gap={24}>
+            <div className="w-[390px] rounded-card border border-line bg-paper p-4" data-phone-frame="">
+              <Toast rest>
+                Pi is not installed: "pi" is not on the launch PATH — install a current pi (@earendil-works/pi-coding-agent) where your shell finds it; the conversation was not revived and its session
+                is kept for the next try.
+              </Toast>
+            </div>
+            <span className="text-meta text-muted">the same sentence at the phone's 390px</span>
           </Line>
         </Sec>
 
