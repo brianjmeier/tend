@@ -106,7 +106,7 @@ function originOf(
 export const boardActions = {
 	boardPlace: {
 		access: "context",
-		description: "Add a box below or right of an existing box on your session board. Reads current geometry; never overwrites shapes. Placement is one-time, not a retained constraint. Read the resulting board to check text fitting.",
+		description: "Add a box below or right of an existing box on your session board — use this for any beside, below, under, next-to or right-of request instead of working out x and y for board.patch. Reads current geometry; never overwrites shapes. Placement is one-time, not a retained constraint. Read the resulting board to check text fitting.",
 		input: placementInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof placementInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);

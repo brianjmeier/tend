@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./agent-guidance"
+import { TEND_TOOL_DEFINITIONS } from "./catalogue"
 
 /** Every `board.patch` call a skill shows an agent, parsed. */
 const patchesShown = (skill: string): Array<{ board: string; create?: boolean; ops: unknown[] }> =>
@@ -24,4 +25,31 @@ test("the board guidance says a board is named by its id and started only with c
   const shown = patchesShown(TEND_PAIRING_SKILL)
   expect(shown).toHaveLength(1)
   expect(shown[0]).toMatchObject({ board: "sigterm", create: true })
+})
+
+/* WB-11: asked for "a box to the right of the existing box", a real agent
+   computed coordinates for a raw patch; the guidance called the helper
+   optional and never gave the name the catalogue lists it under. */
+test("the board guidance names the placement call as the catalogue lists it, and says when to prefer it", () => {
+  const station = "claude-board"
+  const rendered = TEND_BOARD_SKILL.replaceAll("<station>", station)
+  /* Every Tend board action, under the name a station's catalogue gives it. */
+  for (const action of ["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"]) {
+    expect(rendered).toContain(`actions.${station}.${action}`)
+  }
+  expect(TEND_BOARD_SKILL).not.toContain("where a context publishes it")
+  const placement = TEND_BOARD_SKILL.slice(TEND_BOARD_SKILL.indexOf("**`actions.<station>.boardPlace`**"))
+  expect(placement.slice(0, 700)).toMatch(/beside, below, under, next to or to the right of/)
+  expect(placement.slice(0, 700)).toContain("never work out x and y yourself for a raw `board.patch`")
+  /* How to find the exact name, for any agent program. */
+  expect(TEND_BOARD_SKILL).toContain("tend tools | grep board")
+  /* The practice points at the call too. */
+  expect(TEND_BOARD_SKILL).toMatch(/Place beside, never on top\.\*\*[\s\S]*?`boardPlace`/)
+})
+
+test("the catalogue's board.patch points at the placement call and at create", () => {
+  const patch = TEND_TOOL_DEFINITIONS.find((tool) => tool.name === "board.patch")!
+  expect(patch.description).toContain("actions.<station>.boardPlace")
+  expect(patch.description).toContain("send `create: true`")
+  expect(patch.description).not.toMatch(/unknown board id creates/i)
 })

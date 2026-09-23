@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { TEND_BOARD_SKILL } from "../../packages/tend/src/agent-guidance"
 import { closeWorlds, expectOk, openWorld, rpc, installTerminal, TEST_TIMEOUT_MS } from "./world"
 
 if (process.env.TEND_ACCEPTANCE !== "1") {
@@ -58,6 +59,11 @@ export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({
     for (const action of ["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"]) {
       expect(names).toContain(`actions.drawing.${action}`)
     }
+    /* WB-11: this station has no board guidance of its own; the guidance
+       every agent gets, rendered for it, names calls its catalogue holds. */
+    const named = [...TEND_BOARD_SKILL.replaceAll("<station>", "drawing").matchAll(/actions\.drawing\.(\w+)/g)].map((match) => match[0])
+    expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"].map((action) => `actions.drawing.${action}`)))
+    for (const call of named) expect(names).toContain(call)
     const target = { context: "drawing", board: "design" }
     await expectOk(world, "board.patch", { ...target, create: true, ops: [
       { op: "add", shape: { id: "plan", kind: "rect", x: 100, y: 50, w: 200, h: 100, text: "Plan" } },

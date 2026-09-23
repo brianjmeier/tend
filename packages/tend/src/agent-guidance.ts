@@ -80,8 +80,9 @@ so most of the work is in the text you write before you call anything.
   routed for you and re-routed whenever either box moves; hand-placed points
   are yours to maintain and go stale the moment anything shifts.
 - **Place beside, never on top.** Read the board first: a new box goes beside
-  an existing one with a gap, and a new diagram goes below or to the right of
-  what is already there. Nothing the user drew moves unless they ask.
+  an existing one with a gap (\`boardPlace\` does the arithmetic), and a new
+  diagram goes below or to the right of what is already there. Nothing the
+  user drew moves unless they ask.
 - **A review finding is a colour or one more node**, never words appended to a
   label that already exists. “F1–F4 folded in” is a sentence in your reply.
 - **One patch per intention.** Fix-ups are a second, small patch.
@@ -95,17 +96,29 @@ ends; \`green\` shipped, \`amber\` open, \`muted\` done or aside.
 - **\`board.patch\`** — any shape and any change: add, edit a label, colour or
   link, group, remove, select, file cards. It changes a drawing however it came
   to be.
-- **\`boardFlowchart\`**, where a context publishes it — flowchart source
-  becomes routed native shapes at an origin you choose, or beside a shape you
-  name. Several diagrams in one source are laid out as separate blocks. The
-  source is already the node list and the edge list, so the practices above
-  apply to it before anything is called.
-- **\`boardFlowchartSource\` and \`boardFlowchartRevise\`**, where a context
-  publishes them — a flowchart you inserted reads back as source from the
-  drawing as it is now, and the whole source as it should now read patches only
-  the difference: what stays keeps its place, colour, link and route.
-- **\`boardPlace\`**, where a context publishes it — one box beside an existing
-  one with a gap, from the board's current geometry.
+Tend's board actions come with the station your conversation belongs to. The
+catalogue lists them under that station's id — \`actions.<station>.boardPlace\`
+and so on; \`tend tools | grep board\` prints the exact names. Call one like any
+tool: \`{"command": "actions.<station>.boardPlace", "input": {...}}\`, or
+\`tend call actions.<station>.boardPlace --input '{...}'\` from a shell.
+
+- **\`actions.<station>.boardPlace\`** — one box below or right of an existing
+  box, with a gap, from the board's current geometry. Any request to put
+  something beside, below, under, next to or to the right of a shape is this
+  call: give the new box's \`id\`, \`kind\`, \`text\`, \`w\` and \`h\`, the
+  \`anchor\` shape's id, the \`relation\` (\`below\` or \`rightOf\`), a \`gap\` and an
+  \`alignment\`, and let it work out the place — never work out x and y yourself for a raw \`board.patch\`.
+  Only above or to the left of a shape is yours to place by hand.
+- **\`actions.<station>.boardFlowchart\`** — flowchart source becomes routed
+  native shapes at an origin you choose, or beside a shape you name. Several
+  diagrams in one source are laid out as separate blocks. The source is already
+  the node list and the edge list, so the practices above apply to it before
+  anything is called.
+- **\`actions.<station>.boardFlowchartSource\` and
+  \`actions.<station>.boardFlowchartRevise\`** — a flowchart you inserted reads
+  back as source from the drawing as it is now, and the whole source as it
+  should now read patches only the difference: what stays keeps its place,
+  colour, link and route.
 
 Read your tool catalogue and pick what suits the drawing in front of you.
 
