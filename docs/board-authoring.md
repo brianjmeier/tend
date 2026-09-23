@@ -10,7 +10,10 @@ controller — so nothing is copied beside a station any more. The source is
 
 `boardActions` holds four ordinary station actions over `tend.board`. Spread
 them into a station's `actions` and its agents see them in their catalogue as
-`actions.<station>.boardPlace` and so on:
+`actions.<station>.boardPlace` and so on. A station that does not spread them
+offers none: Tend mounts nothing on its own, and its board guidance (one
+skill for every station) tells an agent to look in `tend tools` before it
+reaches for them, and to place with `board.patch` when they are absent.
 
 ```ts
 import { defineStation } from 'tend'

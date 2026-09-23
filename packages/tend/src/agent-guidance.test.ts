@@ -29,27 +29,35 @@ test("the board guidance says a board is named by its id and started only with c
 
 /* WB-11: asked for "a box to the right of the existing box", a real agent
    computed coordinates for a raw patch; the guidance called the helper
-   optional and never gave the name the catalogue lists it under. */
-test("the board guidance names the placement call as the catalogue lists it, and says when to prefer it", () => {
-  const station = "claude-board"
-  const rendered = TEND_BOARD_SKILL.replaceAll("<station>", station)
-  /* Every Tend board action, under the name a station's catalogue gives it. */
-  for (const action of ["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"]) {
-    expect(rendered).toContain(`actions.${station}.${action}`)
-  }
-  expect(TEND_BOARD_SKILL).not.toContain("where a context publishes it")
+   optional and never gave the name the catalogue lists it under. The kit
+   ruling (2026-09-23) makes the actions a station's to include, and the
+   skill is one file for every station, so the name it gives is the
+   catalogue's own form with the station's id left for the agent to read. */
+test("the board guidance names the placement call in the catalogue's form, and says when to prefer it", () => {
+  /* The catalogue lists a station's action as `actions.<its id>.<name>`;
+     the guidance names every Tend board action in exactly that form. */
+  const named = [...TEND_BOARD_SKILL.matchAll(/actions\.<station>\.(\w+)/g)].map((match) => match[1])
+  expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"]))
+  /* What `<station>` stands for, and where the agent reads it. */
+  expect(TEND_BOARD_SKILL).toContain("where\n`<station>` is your station's id, as that listing prints it")
+  expect(TEND_BOARD_SKILL).toContain("`tend tools | grep board` lists what your station has")
+  /* A station offers them only when its code includes them: the guidance
+     says so instead of promising a call that may not exist. */
+  expect(TEND_BOARD_SKILL).not.toContain("come with the station your conversation belongs to")
+  expect(TEND_BOARD_SKILL).toContain("A station offers them\nonly when its code includes them")
   const placement = TEND_BOARD_SKILL.slice(TEND_BOARD_SKILL.indexOf("**`actions.<station>.boardPlace`**"))
-  expect(placement.slice(0, 700)).toMatch(/beside, below, under, next to or to the right of/)
-  expect(placement.slice(0, 700)).toContain("never work out x and y yourself for a raw `board.patch`")
-  /* How to find the exact name, for any agent program. */
-  expect(TEND_BOARD_SKILL).toContain("tend tools | grep board")
-  /* The practice points at the call too. */
-  expect(TEND_BOARD_SKILL).toMatch(/Place beside, never on top\.\*\*[\s\S]*?`boardPlace`/)
+  const entry = placement.slice(0, placement.indexOf("\n- **"))
+  expect(entry).toContain("When your catalogue\n  lists it, any request to put something beside, below, under, next to or to\n  the right of a shape is this call")
+  expect(entry).toContain("rather than working out x and y yourself for a raw\n  `board.patch`")
+  expect(entry).toContain("When your catalogue does not list it, place the box with\n  `board.patch`: read the board first")
+  /* The practice points at the call too, on the same condition. */
+  expect(TEND_BOARD_SKILL).toMatch(/Place beside, never on top\.\*\*[\s\S]*?`boardPlace`, where your station offers it/)
 })
 
 test("the catalogue's board.patch points at the placement call and at create", () => {
   const patch = TEND_TOOL_DEFINITIONS.find((tool) => tool.name === "board.patch")!
-  expect(patch.description).toContain("actions.<station>.boardPlace")
+  expect(patch.description).toContain("use your station's boardPlace action when it offers one")
+  expect(patch.description).toContain("actions.<station>.boardPlace, <station> being your station's id")
   expect(patch.description).toContain("send `create: true`")
   expect(patch.description).not.toMatch(/unknown board id creates/i)
 })

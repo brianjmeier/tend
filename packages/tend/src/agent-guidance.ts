@@ -80,9 +80,9 @@ so most of the work is in the text you write before you call anything.
   routed for you and re-routed whenever either box moves; hand-placed points
   are yours to maintain and go stale the moment anything shifts.
 - **Place beside, never on top.** Read the board first: a new box goes beside
-  an existing one with a gap (\`boardPlace\` does the arithmetic), and a new
-  diagram goes below or to the right of what is already there. Nothing the
-  user drew moves unless they ask.
+  an existing one with a gap (\`boardPlace\`, where your station offers it,
+  does the arithmetic), and a new diagram goes below or to the right of what
+  is already there. Nothing the user drew moves unless they ask.
 - **A review finding is a colour or one more node**, never words appended to a
   label that already exists. “F1–F4 folded in” is a sentence in your reply.
 - **One patch per intention.** Fix-ups are a second, small patch.
@@ -96,19 +96,28 @@ ends; \`green\` shipped, \`amber\` open, \`muted\` done or aside.
 - **\`board.patch\`** — any shape and any change: add, edit a label, colour or
   link, group, remove, select, file cards. It changes a drawing however it came
   to be.
-Tend's board actions come with the station your conversation belongs to. The
-catalogue lists them under that station's id — \`actions.<station>.boardPlace\`
-and so on; \`tend tools | grep board\` prints the exact names. Call one like any
+
+Tend also ships board actions a station may offer: placement beside a shape,
+and flowcharts drawn, read back and revised as source. A station offers them
+only when its code includes them, so first look:
+\`tend tools | grep board\` lists what your station has. The catalogue names
+each one under the station's id — \`actions.<station>.boardPlace\`, where
+\`<station>\` is your station's id, as that listing prints it; this guidance is
+the same for every station and cannot print it for you. Call one like any
 tool: \`{"command": "actions.<station>.boardPlace", "input": {...}}\`, or
 \`tend call actions.<station>.boardPlace --input '{...}'\` from a shell.
 
 - **\`actions.<station>.boardPlace\`** — one box below or right of an existing
-  box, with a gap, from the board's current geometry. Any request to put
-  something beside, below, under, next to or to the right of a shape is this
-  call: give the new box's \`id\`, \`kind\`, \`text\`, \`w\` and \`h\`, the
-  \`anchor\` shape's id, the \`relation\` (\`below\` or \`rightOf\`), a \`gap\` and an
-  \`alignment\`, and let it work out the place — never work out x and y yourself for a raw \`board.patch\`.
-  Only above or to the left of a shape is yours to place by hand.
+  box, with a gap, from the board's current geometry. When your catalogue
+  lists it, any request to put something beside, below, under, next to or to
+  the right of a shape is this call: give the new box's \`id\`, \`kind\`,
+  \`text\`, \`w\` and \`h\`, the \`anchor\` shape's id, the \`relation\`
+  (\`below\` or \`rightOf\`), a \`gap\` and an \`alignment\`, and let it work out
+  the place rather than working out x and y yourself for a raw
+  \`board.patch\`. When your catalogue does not list it, place the box with
+  \`board.patch\`: read the board first and put it clear of the anchor and of
+  everything else, with a gap. Above or to the left of a shape is always
+  yours to place that way.
 - **\`actions.<station>.boardFlowchart\`** — flowchart source becomes routed
   native shapes at an origin you choose, or beside a shape you name. Several
   diagrams in one source are laid out as separate blocks. The source is already
@@ -120,6 +129,7 @@ tool: \`{"command": "actions.<station>.boardPlace", "input": {...}}\`, or
   should now read patches only the difference: what stays keeps its place,
   colour, link and route.
 
+Where your catalogue has none of these, \`board.patch\` draws everything.
 Read your tool catalogue and pick what suits the drawing in front of you.
 
 ### The same content written twice

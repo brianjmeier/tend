@@ -59,11 +59,14 @@ export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({
     for (const action of ["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"]) {
       expect(names).toContain(`actions.drawing.${action}`)
     }
-    /* WB-11: this station has no board guidance of its own; the guidance
-       every agent gets, rendered for it, names calls its catalogue holds. */
-    const named = [...TEND_BOARD_SKILL.replaceAll("<station>", "drawing").matchAll(/actions\.drawing\.(\w+)/g)].map((match) => match[0])
-    expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"].map((action) => `actions.drawing.${action}`)))
-    for (const call of named) expect(names).toContain(call)
+    /* WB-11: this station has no board guidance of its own. The one skill
+       every agent gets, as shipped, names each call in the catalogue's form
+       `actions.<station>.<name>`; with this station's id in place of
+       `<station>` (what `tend tools` prints), each is a call it holds. */
+    const named = [...TEND_BOARD_SKILL.matchAll(/actions\.<station>\.(\w+)/g)].map((match) => match[1]!)
+    expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"]))
+    const boardTools = names.filter((name) => name.startsWith("actions.drawing.board"))
+    expect(new Set(boardTools)).toEqual(new Set(named.map((action) => `actions.drawing.${action}`)))
     const target = { context: "drawing", board: "design" }
     await expectOk(world, "board.patch", { ...target, create: true, ops: [
       { op: "add", shape: { id: "plan", kind: "rect", x: 100, y: 50, w: 200, h: 100, text: "Plan" } },
