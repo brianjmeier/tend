@@ -14,7 +14,7 @@
  * For a before/after montage, run `:images` on the base, copy its directory
  * aside, and run `:images --before <copy>` on the branch. BD-23 itself moves
  * no drawing, so its proof is the corpus montage and table committed under
- * `backlog/board/evidence/BD-23/`; each layout ticket after it files its
+ * `backlog/board/evidence/2026-09-23-scorecard/`; each layout ticket after it files its
  * before/after pair beside its own evidence.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
