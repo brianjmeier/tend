@@ -117,6 +117,45 @@ test("one publication the owner still has pending does not hold the rest of the 
   await rm(directory, { recursive: true })
 })
 
+test("a completed receipt carries its change entry whole while the settlement fits the wire's 16 KB cap; an entry too long to fit is dropped, and that receipt still settles, carrying none", async () => {
+  const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
+  const provision = await mac.authority.issue(peer, "author", generation)
+  await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
+  const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority, report })
+  origin.wireAuthorityGate(run => run([]))
+  origin.wirePublishedGeneration(async () => generation)
+  const directory = join(setup.root, "source"); await mkdir(directory)
+  await writeFile(join(directory, "tend.context.ts"), sourceBytes[0]!.bytes)
+  const small = { ...input, requestId: "small", source: { ...input.source, directory } }
+  const large = { ...input, requestId: "large", source: { ...input.source, directory } }
+  await expect(origin.load("author", small, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
+  await expect(origin.load("author", large, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
+  // Every list at the log's own bound (128 paths) of long paths: a legal entry of about 58 KB, far past the settlement cap.
+  const paths = (list: string) => Array.from({ length: 128 }, (_, index) => `${list}/${"deeply-nested-directory/".repeat(5)}file-${index}.ts`)
+  const changeOf = (requestId: string, files: { added: string[]; changed: string[]; removed: string[] }) => ({ at: "2026-09-19T01:35:00.000Z", requestId, contextId: "child",
+    from: "c".repeat(64), to: "b".repeat(64), files: { ...files, omitted: 0 }, author: { kind: "session" as const, id: "sess-worker", machine: peer },
+    subject: "Document the change record", body: "What changed and why." })
+  const receiptOf = (requestId: string, revision: number, change: ReturnType<typeof changeOf>) => ({ requestId, contextId: "child", sourceDigest: capture.sourceDigest,
+    destinationName: input.destinationName, activation: { machine: peer, fingerprint: "b".repeat(64), revision }, viewStatus: "built" as const, change })
+  const smallReceipt = receiptOf("small", 85, changeOf("small", { added: ["notes.md"], changed: ["tend.context.ts"], removed: [] }))
+  const largeReceipt = receiptOf("large", 86, changeOf("large", { added: paths("added"), changed: paths("changed"), removed: paths("removed") }))
+  expect(Buffer.byteLength(JSON.stringify(largeReceipt.change))).toBeGreaterThan(16 * 1024)
+  const client: DaemonChannelClient = { registerPublicationOwner, rpc: async (name, data, options) =>
+    origin.dispatch(name.slice("source-publications.".length) as "list" | "read" | "settle", options?.publicationCredential, data),
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const relay = createSourcePublicationRelay({ runtime: mac.runtime, authority: mac.authority,
+    machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
+    loads: { loadPublication: async (machine, raw) => mac.authority.verify(machine, raw).input.requestId === "small" ? smallReceipt : largeReceipt,
+      publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
+    pollIntervalMs: 0 })
+  await relay.pollOnce()
+  expect(await origin.load("author", small, { assertLive() {} })).toEqual(smallReceipt)
+  const { change: _dropped, ...withoutChange } = largeReceipt
+  expect(await origin.load("author", large, { assertLive() {} })).toEqual(withoutChange)
+  expect(refusals).toEqual([])
+  await rm(directory, { recursive: true })
+})
+
 test("a failed poll pass is reported to the daemon and latched, and the next pass still runs", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local")
   let passes = 0
