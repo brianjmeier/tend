@@ -1,0 +1,45 @@
+{
+  "profile": "desk",
+  "ok": true,
+  "facts": {
+    "visual.tsx mounts": 1,
+    "tool on open": "select",
+    "timing mouse drag": "inputs 23 · to paint p50 12.8 ms p95 20.2 ms max 21 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "intake before drag": {
+      "x": 40,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "intake after 80 px drag": {
+      "x": 127.5,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": "true"
+    },
+    "intake after ArrowRight": {
+      "x": 128.5,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": "true"
+    },
+    "intake after one undo": {
+      "x": 127.5,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": "true"
+    }
+  },
+  "failures": [],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-board-open.png",
+    "desk--02-dragged.png",
+    "desk--03-nudged.png",
+    "desk--04-undone.png"
+  ]
+}

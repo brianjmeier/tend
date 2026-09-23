@@ -46,7 +46,9 @@ unproven here — see the `after/drag-cost/` section.
   PR says "1 of 3 at load ≈ 3, by 1 ms; criterion 4 open", and BD-05 is
   not closed until `bun tooling/visual/board-proof.mjs --scenario
   drag-cost --prod` has been taken once on an idle machine and its
-  folder added here.
+  folder added here. A last `--prod` run of HEAD after the local CI
+  (`20-04-head-prod`, load 3.2 → 5.3) missed both bars, 22.8 and
+  38.9 ms, with no long task during the moves.
 
 ## How the sampler reads a drag
 
@@ -120,6 +122,7 @@ build it was of:
 | `18-55-pinch-fix-5` | same | 13.3 | 24.6 / 59.1 / 91.2 ms · 0 | 28.9 / 56 / 74.5 ms · 0 | fail |
 | `19-12-head-prod` | HEAD (4701eb58, the pinch fix), `--prod` | 6.5 → 8.0 | 14.3 / 21.2 / 21.9 ms · 0 | 23.2 / 49.1 / 66.3 ms · 0 | fail, by 4.5 ms |
 | `19-21-head-prod` | same | 2.8 → 4.7 | 12.6 / 20.6 / 25.1 ms · 0 | 14.7 / 26.9 / 31 ms · 0 | fail, by 4 ms |
+| `20-04-head-prod` | HEAD after the last simplify pass (30fe71c5, a refactor), `--prod`, taken after the local CI | 3.2 → 5.3 | 14.5 / 22.8 / 24 ms · 0 | 16.8 / 38.9 / 43.1 ms · 0 | fail, by 6.1 ms (384: by 5.9 ms) |
 
 So the final build met the 96-shape bar in one run of two at load ≈ 3,
 and the 384-shape bar in both; at load 7–13 on four cores (the five
@@ -176,3 +179,20 @@ Timing, for the record: desk mouse drag p50 13.4 ms, p95 16.5 ms (was
 A finger's drag reads about two frames on both iPad profiles, before
 and after; the finger's path is BD-44's to rework, and why its reading
 stays there is not settled here.
+
+### `after/smoke-head/` — HEAD (30fe71c5), `--prod`, load 3.6 → 3.8
+
+The smoke taken again on the branch's last build, after the pinch fix
+(4701eb58) and the last simplify pass. Every check passes on all three
+profiles. Eleven of the twelve step screenshots are byte-for-byte the
+same pixels as `before-base/smoke/`'s (git stores them as the same
+blobs). The twelfth, `ipad-land--04-pen-stroke.png`, differs in 27 of
+1 398 784 pixels, all inside x 34–39, y 124–155: the sidebar's chevron
+and ticket dots, off the board. A second ipad-land run of the same build
+reproduces those same 27 pixels, and the pen stroke and every shape are
+unchanged; `ipad-land--04-diff-crop-before.png` and `-after.png` are that
+region, six times enlarged, and they look alike. The board, which is all
+this change renders, is pixel-identical. Timing: desk mouse drag p50
+12.8 / p95 20.2 ms; ipad-land finger drag 32.2 / 41.3 ms, pen stroke
+20.8 / 43.2 ms; ipad-port finger drag 33.2 / 41.4 ms, pen stroke
+14.6 / 22.2 ms.
