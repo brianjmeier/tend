@@ -9,7 +9,7 @@ import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, jest, test } from "bun:test"
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, createEvent, fireEvent, render, within } from "@testing-library/react"
 
 import { TOOL_TITLE } from "../../../kit/src/board"
 import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/src/board-card"
@@ -1894,5 +1894,104 @@ describe("the phone's sheets (UX-20)", () => {
     tap(within(rows!).getByRole("menuitem", { name: "200%" }))
     expect(view.getByRole("button", { name: "Zoom to 100%" }).getAttribute("data-zoom")).toBe("200")
     expect(sheet()).toBeNull()
+  })
+})
+
+describe("the Pencil probe (BD-42)", () => {
+  const TABLET = { kind: "tablet", name: "iPad" } as const
+  const pen = { pointerId: 7, pointerType: "pen", button: 0, buttons: 1 }
+  const ink = (svg: Element) => {
+    fireEvent.pointerDown(svg, { ...pen, clientX: 300, clientY: 300, pressure: 0.3, tiltX: 20, tiltY: 5 })
+    fireEvent.pointerMove(svg, { ...pen, clientX: 330, clientY: 330, pressure: 0.6, tiltX: 25, tiltY: 5 })
+    fireEvent.pointerMove(svg, { ...pen, clientX: 370, clientY: 340, pressure: 0.9, tiltX: 30, tiltY: 5 })
+    fireEvent.pointerUp(svg, { ...pen, clientX: 370, clientY: 340, buttons: 0, pressure: 0 })
+  }
+  /** The probe's frames, played by hand. */
+  const framesByHand = () => {
+    let tick: ((t: number) => void) | null = null
+    const frames = (onFrame: (t: number) => void) => {
+      tick = onFrame
+      return () => {
+        tick = null
+      }
+    }
+    const play = (count: number, from = 0, step = 1000 / 120) => {
+      act(() => {
+        for (let index = 0; index < count; index += 1) tick?.(from + index * step)
+      })
+    }
+    return { frames, play }
+  }
+  const opened = (probe: "pen" | undefined, frames?: (onFrame: (t: number) => void) => () => void) => {
+    const it = world()
+    const view = render(<BoardCanvas viewer={TABLET} client={it.client} session={session({ plan: { ...board, selection: [] } })} companion="tablet" {...(probe === undefined ? {} : { probe })} {...(frames === undefined ? {} : { probeFrames: frames })} />)
+    /* Two boards may stand in one document: every query is the view's own. */
+    const own = within(view.container)
+    fireEvent.click(own.getByRole("button", { name: TOOL_TITLE.pencil }))
+    return { ...it, view, svg: own.getByRole("img", { name: "rollout" }) }
+  }
+  const probeLine = (view: ReturnType<typeof render>, key: string) => view.container.querySelector(`[data-probe="${key}"]`)?.textContent ?? null
+
+  test("without the parameter the board is unchanged: nothing over the sheet, the same markup, and a pen stroke sends the same one patch", () => {
+    const plain = opened(undefined)
+    const probed = opened("pen", framesByHand().frames)
+    expect(plain.view.container.querySelector("[data-pen-probe]")).toBeNull()
+    expect(probed.view.container.querySelector("[data-pen-probe]")).not.toBeNull()
+    expect(plain.svg.outerHTML).toBe(probed.svg.outerHTML)
+    ink(plain.svg)
+    ink(probed.svg)
+    expect(plain.patches.length).toBe(1)
+    const kinds = (patches: BoardPatchInput[]) => patches.map((patch) => patch.ops.map((op) => [op.op, (op as { shape?: { kind: string; points?: unknown } }).shape?.kind, (op as { shape?: { points?: unknown } }).shape?.points]))
+    expect(kinds(probed.patches)).toEqual(kinds(plain.patches))
+    /* The drawn path's id is minted fresh on each sheet; everything else is the same. */
+    const minted = (svg: Element) => svg.outerHTML.replace(/data-shape="s-[a-z0-9]+"/g, 'data-shape="s-minted"')
+    expect(minted(plain.svg)).toBe(minted(probed.svg))
+  })
+
+  test("with the probe on, the summary stands over the sheet, takes no input, and fills in from what the window received while the board gets every event", () => {
+    const hand = framesByHand()
+    const it = opened("pen", hand.frames)
+    const probe = it.view.container.querySelector("[data-pen-probe]")!
+    expect(probe.className).toContain("pointer-events-none")
+    expect(probeLine(it.view, "pointer-types")).toBe("none yet")
+    expect(probeLine(it.view, "hover")).toBe("not seen")
+    expect(probe.textContent).toContain("Handwriting")
+    expect(probe.textContent).toContain("A pinch on the chrome")
+    /* Handwriting: the pen's pressure and tilt, and the stroke reached the board. */
+    ink(it.svg)
+    expect(it.patches.length).toBe(1)
+    expect(probeLine(it.view, "pointer-types")).toBe("pen")
+    expect(probeLine(it.view, "pressure")).toBe("0.30 … 0.90")
+    expect(probeLine(it.view, "tilt")).toBe("x 20 … 30° · y 5 … 5°")
+    expect(probeLine(it.view, "moves-pen")).toContain("2 moves")
+    /* Whether this DOM's pointer events carry the coalescing methods is read, never guessed. */
+    const has = (method: string) => (typeof (createEvent.pointerMove(it.svg) as unknown as Record<string, unknown>)[method] === "function" ? "present" : "absent")
+    expect(probeLine(it.view, "coalesced")).toBe(has("getCoalescedEvents"))
+    expect(probeLine(it.view, "predicted")).toMatch(new RegExp(`^${has("getPredictedEvents")}`))
+    /* Hover: a pen move with no button, printed on the next frames. */
+    fireEvent.pointerMove(it.svg, { ...pen, buttons: 0, pressure: 0, clientX: 320, clientY: 320 })
+    fireEvent.pointerMove(it.svg, { ...pen, buttons: 0, pressure: 0, clientX: 325, clientY: 320 })
+    expect(probeLine(it.view, "hover")).toBe("not seen")
+    hand.play(15)
+    expect(probeLine(it.view, "hover")).toMatch(/^yes · .* 2 moves$/)
+    expect(probeLine(it.view, "frame-hz")).toBe("120 Hz")
+    /* A fingertip, then a palm; two taps and the dblclick the browser makes of them. */
+    const finger = { pointerId: 3, pointerType: "touch", button: 0, buttons: 1, clientX: 80, clientY: 28 }
+    fireEvent.pointerDown(it.svg, { ...finger, width: 8, height: 9 })
+    fireEvent.pointerUp(it.svg, { ...finger, buttons: 0, width: 8, height: 9 })
+    fireEvent.pointerDown(it.svg, { ...finger, width: 8, height: 9 })
+    fireEvent.pointerUp(it.svg, { ...finger, buttons: 0, width: 8, height: 9 })
+    fireEvent.dblClick(it.svg, { clientX: 80, clientY: 28 })
+    fireEvent.pointerDown(it.svg, { ...finger, pointerId: 4, clientX: 500, clientY: 500, width: 40, height: 52 })
+    fireEvent.pointerUp(it.svg, { ...finger, pointerId: 4, clientX: 500, clientY: 500, buttons: 0, width: 40, height: 52 })
+    expect(probeLine(it.view, "fingertip")).toBe("8 × 9 px")
+    expect(probeLine(it.view, "palm")).toBe("40 × 52 px · 3 contacts")
+    expect(probeLine(it.view, "dblclick")).toBe("yes · 1 dblclick · 3 touch taps")
+    expect(probeLine(it.view, "pinched")).toBe("no · scale 1.00")
+    expect(probeLine(it.view, "rubber-band")).toBe("no · 0 px")
+    /* Off the sheet, nothing is heard any more. */
+    it.view.unmount()
+    fireEvent.pointerDown(document.body, { ...pen, clientX: 1, clientY: 1 })
+    expect(document.querySelector("[data-pen-probe]")).toBeNull()
   })
 })

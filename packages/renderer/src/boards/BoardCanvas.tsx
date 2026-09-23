@@ -133,6 +133,8 @@ import { nextBoardName, selectorOf, startBoard } from "./board-commands"
 import { applyOpsLocally, boardPainter, type PendingPatch } from "./apply-ops"
 import { BoardViewerChips } from "./BoardHands"
 import { useBoardPresence, type PresenceTimers } from "./presence"
+import { probeFromSearch, type ProbeMode } from "./pen-probe"
+import { PenProbe, type ProbeFrames } from "./PenProbe"
 import { type BoardCompanion } from "../../../kit/src/screen"
 import { ownerSessionIdOf } from "../contexts/owned-context"
 import { fitLine, glanceOf, sessionStateWord, type Glance } from "./glance"
@@ -1371,6 +1373,8 @@ export function BoardCanvas({
   presenceTimers,
   onShapePainted,
   onRetainedShapeCaches,
+  probe,
+  probeFrames,
 }: {
   readonly client: TendClientPort
   /** Test seam: told each shape the sheet paints, by id, each time its
@@ -1378,6 +1382,12 @@ export function BoardCanvas({
   readonly onShapePainted?: (id: string) => void
   /** Test seam: resources retained for currently painted shape IDs. */
   readonly onRetainedShapeCaches?: (sizes: { readonly glances: number; readonly htmlHooks: number }) => void
+  /** The Pencil probe (BD-42): `"pen"` lays the probe's summary over the
+   *  sheet's corner. Absent, the page's own `?probe=pen` decides, and
+   *  without it the board is as it is. */
+  readonly probe?: ProbeMode
+  /** Test seam: the probe's animation frames, played by hand. */
+  readonly probeFrames?: ProbeFrames
   /** Delegate… from a box (h4/h5): the intake with the box's words. */
   readonly onDelegate?: (shape: BoardShape, boardId: string) => void
   /** Sessions open in a pane right now: their cards wear the accent ring. */
@@ -3180,6 +3190,10 @@ export function BoardCanvas({
         )}
         {refusal === undefined ? null : <Toast>{refusal}</Toast>}
       </div>
+      {/* The Pencil probe (BD-42), under `?probe=pen` alone: a card over the
+          sheet's corner that takes no input and prints what the window
+          received; the board beneath is as it is. */}
+      {(probe ?? probeFromSearch(window.location.search)) === "pen" ? <PenProbe {...(probeFrames === undefined ? {} : { frames: probeFrames })} /> : null}
       {/* The 'new window' zone along the app's edge while the boards island
           is carried there (h4 detach): the drag stays inside the app. */}
       {edge === null ? null : (

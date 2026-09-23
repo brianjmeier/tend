@@ -1,0 +1,43 @@
+{
+  "profile": "desk",
+  "ok": true,
+  "facts": {
+    "probe lines before the script": {
+      "pointer-types": "mouse",
+      "moves-none": "— (write with the Pencil)",
+      "frame-hz": "59.9 Hz",
+      "coalesced": "present",
+      "predicted": "present · 0 moves carried some, 0 at most",
+      "pressure": "—",
+      "tilt": "—",
+      "hover": "not seen",
+      "fingertip": "—",
+      "palm": "— · 0 contacts",
+      "dblclick": "no · 0 dblclicks · 0 touch taps",
+      "pinched": "no · scale 1.00",
+      "rubber-band": "no · 0 px",
+      "viewport": "0 px"
+    },
+    "probe pointer-types": "mouse",
+    "probe moves-mouse": "25.0 Hz · coalesced 25.0 Hz · 80 moves",
+    "probe frame-hz": "59.9 Hz",
+    "probe coalesced": "present",
+    "probe predicted": "present · 2 moves carried some, 1 at most",
+    "probe pressure": "—",
+    "probe tilt": "—",
+    "probe hover": "not seen",
+    "probe fingertip": "—",
+    "probe palm": "— · 0 contacts",
+    "probe dblclick": "yes · 1 dblclick · 0 touch taps",
+    "probe pinched": "no · scale 1.00",
+    "probe rubber-band": "no · 0 px",
+    "probe viewport": "0 px"
+  },
+  "failures": [],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-without-probe.png",
+    "desk--02-probe.png",
+    "desk--03-after-the-script.png"
+  ]
+}

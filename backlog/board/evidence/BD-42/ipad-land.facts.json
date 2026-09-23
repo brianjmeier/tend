@@ -1,0 +1,44 @@
+{
+  "profile": "ipad-land",
+  "ok": true,
+  "facts": {
+    "probe lines before the script": {
+      "pointer-types": "touch",
+      "moves-none": "— (write with the Pencil)",
+      "frame-hz": "59.9 Hz",
+      "coalesced": "no move yet",
+      "predicted": "no move yet",
+      "pressure": "—",
+      "tilt": "—",
+      "hover": "not seen",
+      "fingertip": "2 × 2 px",
+      "palm": "2 × 2 px · 2 contacts",
+      "dblclick": "no · 0 dblclicks · 2 touch taps",
+      "pinched": "no · scale 1.00",
+      "rubber-band": "no · 0 px",
+      "viewport": "0 px"
+    },
+    "probe pointer-types": "pen, touch",
+    "probe moves-pen": "34.6 Hz · coalesced 34.6 Hz · 79 moves",
+    "probe moves-touch": "34.6 Hz · coalesced 34.6 Hz · 8 moves",
+    "probe frame-hz": "59.9 Hz",
+    "probe coalesced": "present",
+    "probe predicted": "present · 15 moves carried some, 1 at most",
+    "probe pressure": "0.20 … 1.00",
+    "probe tilt": "x 30 … 30° · y 10 … 10°",
+    "probe hover": "yes · 56.4 Hz · coalesced 56.4 Hz · 40 moves",
+    "probe fingertip": "2 × 2 px",
+    "probe palm": "80 × 80 px · 9 contacts",
+    "probe dblclick": "yes · 2 dblclicks · 9 touch taps",
+    "probe pinched": "yes · scale 5.00",
+    "probe rubber-band": "no · 0 px",
+    "probe viewport": "746 px"
+  },
+  "failures": [],
+  "video": "ipad-land.webm",
+  "shots": [
+    "ipad-land--01-without-probe.png",
+    "ipad-land--02-probe.png",
+    "ipad-land--03-after-the-script.png"
+  ]
+}

@@ -112,3 +112,10 @@ scenario to one finding, and name what it measures in `about`.
   bare sheet above it, in Pencil, are three dots of ink, "rank" is not
   selected and no editor opens, and a pinch zooms in on the dots for the
   shot (iPads).
+- `pen-probe` — BD-42: without `?probe=pen` nothing stands over the sheet;
+  with it the probe's summary (pointermove Hz plain and coalesced, the
+  predicted and hover APIs, pressure and tilt, fingertip and palm contacts,
+  dblclick, the chrome's pinch and rubber-band) fills in from the
+  five-minute script played with the drivers and stays on screen for the
+  shot (desk and iPad landscape). The numbers are the emulation's; Brian's
+  device runs are BD-52.

@@ -18,6 +18,7 @@ import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPag
 import dragCost from "./board-scenarios/drag-cost"
 import letterKey from "./board-scenarios/letter-key"
 import opensInSelect from "./board-scenarios/opens-in-select"
+import penProbe from "./board-scenarios/pen-probe"
 import shiftResize from "./board-scenarios/shift-resize"
 import smoke from "./board-scenarios/smoke"
 
@@ -395,5 +396,6 @@ describe("a scenario file", () => {
     expect(scenarioOf("shift-resize", { default: shiftResize })).toMatchObject({ name: "shift-resize", profiles: ["desk"] })
     expect(scenarioOf("opens-in-select", { default: opensInSelect })).toMatchObject({ name: "opens-in-select", profiles: ["desk", "ipad-land", "ipad-port"] })
     expect(scenarioOf("drag-cost", { default: dragCost })).toMatchObject({ name: "drag-cost", profiles: ["desk"] })
+    expect(scenarioOf("pen-probe", { default: penProbe })).toMatchObject({ name: "pen-probe", profiles: ["desk", "ipad-land"] })
   })
 })
