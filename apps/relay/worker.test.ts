@@ -5,7 +5,7 @@
  * an installed runtime that fails startup fails the suite.
  */
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
-import { runRelaySuite, SUITE_AUTH_GRACE_MS } from "./relay-suite"
+import { runRelaySuite, WALL_CLOCK_SUITE_AUTH_GRACE_MS } from "./relay-suite"
 import { LocalWorkerRuntime, withLocalWorker } from "./worker-test-runtime"
 
 const PORT = 18787
@@ -13,7 +13,7 @@ const PUBLIC_URL = "https://relay.test"
 /* The deploy's stamp and a short grace, handed to workerd the way a deploy
    hands them (`--var`): the suite checks the hello against these literals. */
 const BUILD_STAMP = "worker-suite"
-const AUTH_GRACE_MS = SUITE_AUTH_GRACE_MS
+const AUTH_GRACE_MS = WALL_CLOCK_SUITE_AUTH_GRACE_MS
 /* The suite opens homes A then B in that order; a count maps back to them. */
 const WORKER_HOMES = ["abcdefghijklmnopqrstuvwxyz", "zyxwvutsrqponmlkjihgfedcba"] as const
 

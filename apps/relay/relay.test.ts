@@ -41,7 +41,6 @@ import {
   MACHINE_A,
   MACHINE_B,
   runRelaySuite,
-  SUITE_AUTH_GRACE_MS,
 } from "./relay-suite"
 
 /** What every core and relay under test is stamped as: a literal, so a
@@ -2811,6 +2810,10 @@ describe("machine relay durable fence", () => {
   })
 })
 
+/** The Bun relay's grace under the shared suite: it runs on the relay's
+ *  test clock, so its length costs no real time. */
+const BUN_SUITE_AUTH_GRACE_MS = 100
+
 runRelaySuite("bun", async () => {
   const machineFences = createMemoryMachineFenceRegistry()
   await machineFences.enroll({
@@ -2831,7 +2834,10 @@ runRelaySuite("bun", async () => {
     generation: 0,
     secretDigest: await sha256Hex("machine-c-secret-long-enough"),
   })
-  const relay = startBunRelay({
+  /* On a clock of its own, like every relay in this file: the suite's
+     authenticating clients never race the grace, and the one test that
+     watches a silent socket be closed advances the clock to it. */
+  const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
     publicUrl: "https://relay.test",
@@ -2839,20 +2845,23 @@ runRelaySuite("bun", async () => {
     homeFences: createMemoryHomeFenceStore(),
     machineFences,
     machineEnrollment: machineFences,
-    authGraceMs: SUITE_AUTH_GRACE_MS,
+    authGraceMs: BUN_SUITE_AUTH_GRACE_MS,
     build: "0.0.1-test+bun-suite",
   })
   running.push(relay)
+  const clock = clockOf(relay)
   return {
     url: relay.url,
     wsUrl: `ws://127.0.0.1:${relay.port}`,
     publicUrl: "https://relay.test",
     homes: async () => relay.connectedHomes(),
+    now: clock.now,
+    clock,
   }
 }, {
   departedHomeFence: true,
   machineRoutes: true,
   build: "0.0.1-test+bun-suite",
   doors: ["hosts", "pipe", "machine"],
-  authGraceMs: SUITE_AUTH_GRACE_MS,
+  authGraceMs: BUN_SUITE_AUTH_GRACE_MS,
 })

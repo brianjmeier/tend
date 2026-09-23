@@ -18,18 +18,29 @@ export type RelayUnderTest = {
    *  (a pairing code's expiry); the wall clock unless the relay under test
    *  runs on an injected one. */
   readonly now?: () => number
+  /** The relay's own clock, when it runs on an injected one: its
+   *  unauthenticated-socket grace then elapses only when the suite
+   *  advances it. Absent where no clock can be handed in (workerd). */
+  readonly clock?: {
+    advance(ms: number): Promise<void>
+    /** Each armed deadline as a delay from the clock's instant. */
+    pending(): number[]
+  }
 }
 /** The instant on the relay's own clock. */
 const nowOf = (relay: RelayUnderTest): number => (relay.now ?? Date.now)()
-/** The unauthenticated-socket grace every host under this suite is
- *  started with. Short, so the one test that watches a silent socket be
- *  closed waits a second rather than the production five; long enough
- *  that every other test's own authentication — sent on the client's
- *  "open", while the host's grace already runs from its accept — is never
- *  a race against it. At 100 ms a loaded machine lost that race: the
- *  client's auth landed after the grace and a plain connect was refused
- *  "auth first". */
-export const SUITE_AUTH_GRACE_MS = 1_000
+/** The unauthenticated-socket grace a host under this suite is started
+ *  with when its grace runs on the wall clock — the workerd hosts, which
+ *  take no injected clock. A host on an injected clock (the Bun relay)
+ *  never races its grace: it elapses only when the suite advances it.
+ *  On the wall clock it is short, so the one test that watches a silent
+ *  socket be closed waits a second rather than the production five, and
+ *  long enough that every other test's own authentication — sent on the
+ *  client's "open", while the host's grace already runs from its accept —
+ *  is never a race against it. At 100 ms a loaded machine lost that race:
+ *  the client's auth landed after the grace and a plain connect was
+ *  refused "auth first". */
+export const WALL_CLOCK_SUITE_AUTH_GRACE_MS = 1_000
 export const HOME_A = "abcdefghijklmnopqrstuvwxyz"
 export const HOME_B = "zyxwvutsrqponmlkjihgfedcba"
 export const INSTALLATION_A = "bcdefghijklmnopqrstuvwxyza"
@@ -192,6 +203,16 @@ export const runRelaySuite = (
           })
         })
         await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+        if (relay.clock !== undefined) {
+          /* On the relay's own clock: the grace is armed at accept, still
+             armed one millisecond before it, and the close comes at it. */
+          expect(relay.clock.pending()).toContain(facts.authGraceMs)
+          await relay.clock.advance(facts.authGraceMs - 1)
+          expect(relay.clock.pending()).toContain(1)
+          await relay.clock.advance(1)
+          expect(await closed).toEqual({ code: 4401, reason: "auth first" })
+          return
+        }
         expect(await closed).toEqual({ code: 4401, reason: "auth first" })
         /* At the grace, not at once: the relay waited for the auth. */
         expect(Date.now() - connecting).toBeGreaterThanOrEqual(facts.authGraceMs / 2)
