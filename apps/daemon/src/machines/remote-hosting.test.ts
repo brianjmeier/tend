@@ -33,7 +33,7 @@ import { basename, dirname, join } from "node:path"
 import { startContextHosting, type ContextHost } from "../contexts/context-hosting"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import { contextChangeLimits, createContextChangeLog } from "../contexts/context-change-log"
-import { DEFAULT_MAXIMUM_HOSTED_FILES, startRemoteHostingController, type HostedFilesystem } from "./remote-hosting"
+import { DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_FILES, startRemoteHostingController, type HostedDecoder, type HostedFilesystem } from "./remote-hosting"
 import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 
@@ -81,7 +81,7 @@ const interposedFilesystem = () => {
   return { hooks, filesystem }
 }
 
-const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<void>, maximumFiles?: number, maximumBytes?: number) => {
+const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<void>, maximumFiles?: number, maximumBytes?: number, decode?: HostedDecoder) => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-host-rpc-"))
   const stateDirectory = join(root, "state")
   const contextsRoot = join(stateDirectory, "hosted-contexts")
@@ -116,6 +116,7 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
     maximumFiles,
     maximumBytes,
     filesystem,
+    decode,
   })
   running.push({ root, host, writer })
   return { root, stateDirectory, contextsRoot, writer, host, controller, machineId, changes, hooks, filesystem }
@@ -261,16 +262,23 @@ describe("remote host.sync + host.activate", () => {
     ).rejects.toThrow("The hosted context transfer was refused.")
   }, 30_000)
 
-  test("sync refuses a transfer one byte past its inclusive aggregate byte bound, in either order, and writes nothing", async () => {
+  test("sync refuses a transfer one byte past its inclusive aggregate byte bound, 64 MiB by default, before decoding past it, in either order, and writes nothing", async () => {
+    expect(DEFAULT_MAXIMUM_HOSTED_BYTES).toBe(64 * 1024 * 1024)
     /* A three-byte bound: one three-byte file fills it exactly; a second
-       file's one byte is past it, whichever comes first. The controller
-       checks the remaining budget from the encoded length, before it
-       decodes; that ordering is not observable from outside and is not
-       asserted here — the refusal, the inclusive bound and the empty
-       contexts root are. */
-    const { controller, machineId, contextsRoot } = await openWorld(undefined, undefined, 3)
+       file is past it, whichever comes first. The decoder is Node's own,
+       counting what it produces, so the test reads how many bytes the
+       controller materialized: never more than the bound, even when the
+       overflowing file is a mebibyte of valid base64. */
+    let produced = 0
+    const countingDecoder: HostedDecoder = (encoded) => {
+      const bytes = Buffer.from(encoded, "base64")
+      produced += bytes.byteLength
+      return bytes
+    }
+    const { controller, machineId, contextsRoot } = await openWorld(undefined, undefined, 3, countingDecoder)
     const filling = { path: "tend.context.ts", contents: "AAAA" }
     const overflowing = { path: "one-too-many.bin", contents: "AA==" }
+    const huge = { path: "huge.bin", contents: Buffer.alloc(1024 * 1024).toString("base64") }
     const transfer = (files: readonly { path: string; contents: string }[], fingerprint: string) =>
       ({ machineId, contextId: "workers", fingerprint, transferDigest: digestEncodedContextTransferFiles(files), files })
 
@@ -278,6 +286,14 @@ describe("remote host.sync + host.activate", () => {
       .rejects.toThrow("The hosted context transfer was refused.")
     await expect(controller.sync(transfer([overflowing, filling], "fp-over-byte-bound-reversed")))
       .rejects.toThrow("The hosted context transfer was refused.")
+    produced = 0
+    await expect(controller.sync(transfer([filling, huge], "fp-over-byte-bound-huge")))
+      .rejects.toThrow("The hosted context transfer was refused.")
+    expect(produced).toBe(3)
+    produced = 0
+    await expect(controller.sync(transfer([huge], "fp-huge-alone")))
+      .rejects.toThrow("The hosted context transfer was refused.")
+    expect(produced).toBe(0)
     await expect(controller.sync(transfer([filling], "fp-at-byte-bound"))).resolves.toMatchObject({ fingerprint: "fp-at-byte-bound" })
     expect(await readdir(contextsRoot)).toEqual([])
   })

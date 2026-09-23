@@ -127,7 +127,9 @@ const transferDigestValue = /^[0-9a-f]{64}$/
  *  activation share it. A test injects a small bound to prove the edge
  *  without writing thousands of files. */
 export const DEFAULT_MAXIMUM_HOSTED_FILES = 4_096
-const DEFAULT_MAXIMUM_HOSTED_BYTES = 64 * 1024 * 1024
+/** How many decoded bytes one hosted transfer may carry, inclusive. A test
+ *  injects a smaller bound; it can never raise this one. */
+export const DEFAULT_MAXIMUM_HOSTED_BYTES = 64 * 1024 * 1024
 /* The manifest carries the owner's reading of the source: one path (≤ 512
    bytes), one digest and one length per transferred file, so its bound is
    the transfer's file bound, not a fixed page. */
@@ -312,9 +314,15 @@ const decodePath = (path: unknown): string[] => {
   return parts
 }
 
+/** Turns validated base64 text into its bytes. The controller only ever
+ *  hands it text whose decoded size already fits the remaining budget. */
+export type HostedDecoder = (encoded: string) => Uint8Array
+const bufferDecoder: HostedDecoder = (encoded) => Buffer.from(encoded, "base64")
+
 const decodeBase64 = (
   encoded: unknown,
   maximumSize: number,
+  decode: HostedDecoder,
 ): Uint8Array => {
   if (
     typeof encoded !== "string" ||
@@ -332,7 +340,7 @@ const decodeBase64 = (
       : 0
   const decodedSize = (encoded.length / 4) * 3 - padding
   if (decodedSize > maximumSize) throw refused()
-  const bytes = Buffer.from(encoded, "base64")
+  const bytes = decode(encoded)
   if (bytes.byteLength !== decodedSize) throw refused()
   return bytes
 }
@@ -459,6 +467,8 @@ export const startRemoteHostingController = (options: {
   maximumBytes?: number
   /** Interposition on the controller's own open, rename and listing calls. */
   filesystem?: Partial<HostedFilesystem>
+  /** The base64 decoder; Node's Buffer unless a test hands in a counting one. */
+  decode?: HostedDecoder
 }): RemoteHostingController => {
   const maximumFiles = options.maximumFiles ?? DEFAULT_MAXIMUM_HOSTED_FILES
   const maximumBytes = Math.min(options.maximumBytes ?? DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_BYTES)
@@ -881,6 +891,7 @@ export const startRemoteHostingController = (options: {
           const bytes = decodeBase64(
             file?.contents,
             maximumBytes - decodedBytes,
+            options.decode ?? bufferDecoder,
           )
           decodedBytes += bytes.byteLength
           const parts = decodePath(file?.path)
