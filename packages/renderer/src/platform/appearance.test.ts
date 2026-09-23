@@ -22,40 +22,34 @@ test("System follows media changes, explicit choices detach, and unmount dispose
     addEventListener: (_type: string, listener: () => void) => { listeners.add(listener) },
     removeEventListener: (_type: string, listener: () => void) => { listeners.delete(listener) },
   } as unknown as MediaQueryList
-  /* The window answers this test's own list, in the hook's own realm; the
-     screen's answer is put back after. */
-  const realMatchMedia = window.matchMedia
-  window.matchMedia = (() => query) as typeof window.matchMedia
+  /* The hook reads this test's own list, handed in; the window is not
+     touched. */
+  const systemQuery = () => query
   const change = (dark: boolean) => act(() => {
     matches = dark
     for (const listener of listeners) listener()
   })
-  try {
-    const view = renderHook(({ preference }: { preference: TendAppearancePreference }) => useResolvedAppearance(preference), {
-      initialProps: { preference: "system" },
-    })
-    expect(view.result.current).toBe("light")
-    expect(listeners.size).toBe(1)
-    change(true)
-    expect(view.result.current).toBe("dark")
-    view.rerender({ preference: "light" })
-    expect(view.result.current).toBe("light")
-    expect(listeners.size).toBe(0)
-    change(false)
-    expect(view.result.current).toBe("light")
-    view.rerender({ preference: "dark" })
-    expect(view.result.current).toBe("dark")
-    change(true)
-    expect(view.result.current).toBe("dark")
-    change(false)
-    expect(view.result.current).toBe("dark")
-    view.rerender({ preference: "system" })
-    expect(view.result.current).toBe("light")
-    expect(listeners.size).toBe(1)
-    view.unmount()
-    expect(listeners.size).toBe(0)
-  } finally {
-    cleanup()
-    window.matchMedia = realMatchMedia
-  }
+  const view = renderHook(({ preference }: { preference: TendAppearancePreference }) => useResolvedAppearance(preference, systemQuery), {
+    initialProps: { preference: "system" },
+  })
+  expect(view.result.current).toBe("light")
+  expect(listeners.size).toBe(1)
+  change(true)
+  expect(view.result.current).toBe("dark")
+  view.rerender({ preference: "light" })
+  expect(view.result.current).toBe("light")
+  expect(listeners.size).toBe(0)
+  change(false)
+  expect(view.result.current).toBe("light")
+  view.rerender({ preference: "dark" })
+  expect(view.result.current).toBe("dark")
+  change(true)
+  expect(view.result.current).toBe("dark")
+  change(false)
+  expect(view.result.current).toBe("dark")
+  view.rerender({ preference: "system" })
+  expect(view.result.current).toBe("light")
+  expect(listeners.size).toBe(1)
+  view.unmount()
+  expect(listeners.size).toBe(0)
 })

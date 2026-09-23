@@ -17,20 +17,26 @@ export const resolveAppearance = (
   systemDark: boolean,
 ): TendAppearance => preference === "system" ? (systemDark ? "dark" : "light") : preference
 
-const systemQuery = () => typeof window === "undefined"
+/** Where the OS's dark preference is read: the window's media query unless
+ *  a caller (a test) hands in its own list. */
+export type SystemAppearanceQuery = () => MediaQueryList | undefined
+const windowSystemQuery: SystemAppearanceQuery = () => typeof window === "undefined"
   ? undefined
   : window.matchMedia?.("(prefers-color-scheme: dark)")
-const systemDark = () => systemQuery()?.matches ?? false
 const serverDark = () => false
 
 /** Only System observes OS changes; changing preference or unmounting releases it. */
-export const useResolvedAppearance = (preference: TendAppearancePreference): TendAppearance => {
+export const useResolvedAppearance = (
+  preference: TendAppearancePreference,
+  systemQuery: SystemAppearanceQuery = windowSystemQuery,
+): TendAppearance => {
   const subscribe = useCallback((changed: () => void) => {
     if (preference !== "system") return () => {}
     const query = systemQuery()
     query?.addEventListener("change", changed)
     return () => query?.removeEventListener("change", changed)
-  }, [preference])
+  }, [preference, systemQuery])
+  const systemDark = useCallback(() => systemQuery()?.matches ?? false, [systemQuery])
   const dark = useSyncExternalStore(subscribe, systemDark, serverDark)
   return resolveAppearance(preference, dark)
 }
