@@ -1,0 +1,37 @@
+import { afterEach, beforeEach, expect, test } from "bun:test"
+import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+
+import { EMPTY_STATE, ranOn, type State } from "./memory"
+import { createDayStore } from "./store"
+
+let root = ""
+let path = ""
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "day-store-"))
+  path = join(root, "tend", "day", "day.json")
+})
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+const withBlock: State = {
+  ...EMPTY_STATE,
+  blocks: [{ id: "b1", title: "Close the loop", start: Date.parse("2026-09-23T17:00:00Z"), end: Date.parse("2026-09-23T18:30:00Z") }],
+}
+
+test("a Day that has never saved reads an empty day", async () => {
+  expect(await createDayStore(path).load()).toEqual(EMPTY_STATE)
+})
+
+test("what one Day saves, the Day after a restart reads", async () => {
+  await createDayStore(path).save(ranOn(withBlock, "wrap-up", "2026-09-23"))
+  expect(await createDayStore(path).load()).toEqual(ranOn(withBlock, "wrap-up", "2026-09-23"))
+})
+
+test("a store that will not read refuses with the file's name and the reason", async () => {
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(path, JSON.stringify({ blocks: [{ id: "b1", title: "x", start: "10:00", end: "11:00" }], log: [], ran: {} }))
+  await expect(createDayStore(path).load()).rejects.toThrow("day.json could not be read: A block in day.json is not one")
+})
