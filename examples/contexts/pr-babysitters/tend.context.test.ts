@@ -57,7 +57,7 @@ describe("the PR Babysitters context", () => {
 
     await observePullRequests(
       recording.tend,
-      { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+      { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [] },
       async () => [pullRequest],
     )
 
@@ -80,6 +80,8 @@ describe("the PR Babysitters context", () => {
         sessions: [
           { machine: "local", id: "babysitter-dead", displayName: "#42 · Ship canvas", alive: false },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [pullRequest],
     )
@@ -100,6 +102,8 @@ describe("the PR Babysitters context", () => {
         sessions: [
           { machine: "local", id: "babysitter-live", displayName: "#42 · Ship canvas", alive: true },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [pullRequest],
     )
@@ -124,7 +128,7 @@ describe("the PR Babysitters context", () => {
     await expect(
       babysitPullRequest(
         recording.tend,
-        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [] },
         42,
         async (number) => {
           read.push(number)
@@ -164,7 +168,7 @@ describe("the PR Babysitters context", () => {
     await expect(
       babysitPullRequest(
         recording.tend,
-        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [] },
         42,
         async () => ({ ...pullRequest, state: "MERGED" }),
       ),
@@ -178,7 +182,7 @@ describe("the PR Babysitters context", () => {
     await expect(
       babysitPullRequest(
         recording.tend,
-        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [] },
         0,
         async () => pullRequest,
       ),
@@ -199,6 +203,8 @@ describe("the PR Babysitters context", () => {
           sessions: [
             { machine: "local", id: "babysitter-live", displayName: "#42 · Short", alive: false },
           ],
+          requests: [],
+          asked: [],
         },
         42,
         async () => ({ ...pullRequest, title: "x".repeat(100) }),
@@ -215,7 +221,7 @@ describe("the PR Babysitters context", () => {
     const recording = recordingTend()
     await babysitPullRequest(
       recording.tend,
-      { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+      { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [] },
       42,
       async () => ({ ...pullRequest, title: "🧵".repeat(60) }),
     )
@@ -237,6 +243,8 @@ describe("the PR Babysitters context", () => {
           { machine: "local", id: "old", displayName: "#41 · Merged", alive: false },
           { machine: "local", id: "manual", displayName: "scratch", alive: true },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [],
       async (number) => ({ ...pullRequest, number, state: "CLOSED" }),
@@ -257,6 +265,8 @@ describe("the PR Babysitters context", () => {
         sessions: [
           { machine: "local", id: "existing", displayName: "#42 · Ship canvas", alive: true },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [],
       async () => pullRequest,

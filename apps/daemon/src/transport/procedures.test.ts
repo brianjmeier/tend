@@ -588,6 +588,89 @@ describe("the mail procedures", () => {
   })
 })
 
+describe("the request procedures", () => {
+  const agentIn = (sessionId: string, contextId = "workers") => ({
+    caller: { kind: "agent" as const, sessionId, contextId, token: "0123456789abcdef0123456789abcdef" },
+  })
+
+  test("agents are served open, settle, forget and list with nothing implied away", async () => {
+    const { writer, procedures } = await openWorld()
+    const served = (await procedures.tools!({}, agentIn("s-1"))) as { tools: Array<{ name: string; input: unknown }> }
+    const requestTools = served.tools.filter(({ name }) => name.startsWith("requests."))
+    expect(requestTools.map(({ name }) => name)).toEqual(["requests.open", "requests.settle", "requests.forget", "requests.list"])
+    for (const tool of requestTools) {
+      expect(tool.input).toEqual(TEND_TOOL_DEFINITIONS.find(({ name }) => name === tool.name)!.input)
+    }
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("the person opens, a session of the receiving context settles, and nobody else may", async () => {
+    const { writer, procedures } = await openWorld()
+    const planner = "sess-planner"
+    await writer.write((document) => ({
+      ...document,
+      contexts: [...document.contexts, {
+        ...bareContext("backlog"),
+        sessions: [{
+          id: planner, displayName: "Planner", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+          token: "tok-planner", launch: { executable: "sh" }, card: { context: null, agent: null },
+        }],
+      }],
+    }))
+    const worker = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
+
+    const { id } = (await procedures["requests.open"]!({ to: "workers", kind: "errand", input: { goal: "tidy" } })) as { id: string }
+    await expect(procedures["requests.settle"]!({ id, result: 1 }, agentIn(planner, "backlog")))
+      .rejects.toThrow(`Request "${id}" is addressed to workers.`)
+    await expect(procedures["requests.settle"]!({ id, result: 1 }))
+      .rejects.toThrow("A request is settled by the context it is addressed to, or by a session that context holds.")
+    await procedures["requests.settle"]!({ id, result: { tidied: true } }, agentIn(worker))
+
+    const listed = (await procedures["requests.list"]!({ id })) as { requests: unknown[] }
+    expect(listed.requests).toEqual([{
+      id,
+      from: { kind: "user" },
+      to: "workers",
+      kind: "errand",
+      input: { goal: "tidy" },
+      openedAt: expect.any(String),
+      outcome: { state: "settled", result: { tidied: true }, at: expect.any(String) },
+    }])
+    await procedures["requests.forget"]!({ id })
+    expect(((await procedures["requests.list"]!({})) as { requests: unknown[] }).requests).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a session's request is stamped as its session, and it reads only its own context's", async () => {
+    const { writer, procedures } = await openWorld()
+    await writer.write((document) => ({ ...document, contexts: [...document.contexts, bareContext("backlog")] }))
+    const worker = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
+    await procedures["requests.open"]!({ to: "backlog", kind: "note", input: "hello", id: "from-worker" }, agentIn(worker))
+    await procedures["requests.open"]!({ to: "backlog", kind: "note", input: "hi", id: "from-person" })
+    expect(writer.current().requests.map(({ id, from }) => [id, from])).toEqual([
+      ["from-worker", { kind: "agent", sessionId: worker }],
+      ["from-person", { kind: "user" }],
+    ])
+    const seen = (await procedures["requests.list"]!({}, agentIn(worker))) as { requests: Array<{ id: string }> }
+    expect(seen.requests.map(({ id }) => id)).toEqual(["from-worker"])
+    await expect(procedures["requests.list"]!({ contextId: "backlog" }, agentIn(worker)))
+      .rejects.toThrow("A session reads the requests of the context that holds it.")
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("an agent identity forwarded from another daemon reaches no request", async () => {
+    const { writer, procedures } = await openWorld()
+    const forwarded = { caller: { kind: "agent" as const, sessionId: "far", contextId: "workers", forwarded: true as const } }
+    for (const name of ["requests.open", "requests.list"]) {
+      await expect(procedures[name]!({ to: "workers", kind: "note", input: 1 }, forwarded)).rejects.toThrow()
+    }
+    await expect(procedures["requests.list"]!({}, forwarded)).rejects.toThrow("The Tend session credential cannot reach that procedure.")
+    await expect(procedures["requests.open"]!({ to: "workers", kind: "note", input: 1 }, forwarded)).rejects.toThrow("The Tend session credential cannot reach that procedure.")
+    expect(writer.current().requests).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
+})
+
 describe("the hosting procedures", () => {
   test("host.reload carries one strict contextId and expected fingerprint to the host", async () => {
     const { writer, procedures, reloads } = await openWorld()

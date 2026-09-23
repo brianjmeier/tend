@@ -88,6 +88,7 @@ describe("packaged remote-state migration mode", () => {
           archived: [],
           invocations: {},
           retainedInvocations: [],
+          requests: [],
         })
       } finally {
         await writer.close()

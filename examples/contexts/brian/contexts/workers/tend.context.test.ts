@@ -87,7 +87,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     result: undefined,
   }))
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
-    const ctx: ActionProps = { machine, id: "workers", title: "Workers", sessions: kit.props().map(session => ({ ...session, machine: sessionMachine })), caller }
+    const ctx: ActionProps = { machine, id: "workers", title: "Workers", sessions: kit.props().map(session => ({ ...session, machine: sessionMachine })), requests: [], asked: [], caller }
     const action = context.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
     return Promise.resolve(action.run(tend, input as never, ctx))
@@ -240,7 +240,7 @@ test("a builder the Backlog asked for through Workers' inbox is launched by the 
   inbox.open("delegate", { role: "frontline", goal: "Nowhere", refs: [], workspace: { mode: "isolated", repository: "nowhere", branch: "brian/the-2" } }, { id: "start-the-2-a", from: "backlog" })
   /* The launch itself is managed work the loop hands off; here it is never run, so no clone is made. */
   const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.kit.sessions } as unknown as Tend<WorkerRegion, WorkerCard>
-  const ctx = { machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })) }
+  const ctx = { machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), requests: [], asked: [] }
   await f.context.loop!.run(tend, ctx)
   const settled = inbox.status("start-the-1-a")!
   expect(settled.outcome.state).toBe("settled")
@@ -309,7 +309,7 @@ test("cleanUp of a Worker whose sub-worker stands in one of its nodes: both come
   sessions.archive = async (id: string) => {
     if ((held.get(id) ?? "workers") !== "workers") throw new Error(`Session "${id}" is held by context "${held.get(id)}".`)
     const lane = f.kit.get(id)
-    const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })) }
+    const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [] }
     await f.context.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
     archived.push(id)
   }

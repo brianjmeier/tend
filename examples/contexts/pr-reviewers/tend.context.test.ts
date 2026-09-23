@@ -79,7 +79,7 @@ describe("the PR Reviewers context", () => {
 
     await observeReviewRequests(
       recording.tend,
-      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [] },
       async () => [pullRequest],
     )
 
@@ -102,6 +102,8 @@ describe("the PR Reviewers context", () => {
         sessions: [
           { machine: "local", id: "reviewer-dead", displayName: "#42 · Ship canvas", alive: false },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [pullRequest],
     )
@@ -123,7 +125,7 @@ describe("the PR Reviewers context", () => {
     await expect(
       startReview(
         recording.tend,
-        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [] },
         42,
         workspace.workspaces,
         async (number) => {
@@ -162,7 +164,7 @@ describe("the PR Reviewers context", () => {
     await expect(
       startReview(
         recording.tend,
-        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [] },
         42,
         workspace.workspaces,
         async () => ({ ...pullRequest, state: "MERGED" }),
@@ -178,7 +180,7 @@ describe("the PR Reviewers context", () => {
     const current = { ...pullRequest, title: "Current review scope" }
     await startReview(
       recording.tend,
-      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [] },
       current.number,
       workspace.workspaces,
       async () => current,
@@ -199,7 +201,7 @@ describe("the PR Reviewers context", () => {
     await expect(
       startReview(
         recording.tend,
-        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [] },
         0,
         workspace.workspaces,
         async () => pullRequest,
@@ -223,6 +225,8 @@ describe("the PR Reviewers context", () => {
           sessions: [
             { machine: "local", id: "reviewer-live", displayName: "#42 · Short", alive: false },
           ],
+          requests: [],
+          asked: [],
         },
         42,
         workspace.workspaces,
@@ -240,7 +244,7 @@ describe("the PR Reviewers context", () => {
     const recording = recordingTend()
     await startReview(
       recording.tend,
-      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [] },
       42,
       recordingWorkspaces().workspaces,
       async () => ({ ...pullRequest, title: "🧵".repeat(60) }),
@@ -263,6 +267,8 @@ describe("the PR Reviewers context", () => {
           { machine: "local", id: "reviewing", displayName: "#41 · Reviewing", alive: true },
           { machine: "local", id: "manual", displayName: "scratch", alive: true },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [],
       async (number) => ({ ...pullRequest, number, state: "MERGED" }),
@@ -367,6 +373,8 @@ describe("the PR Reviewers context", () => {
         sessions: [
           { machine: "local", id: "reviewed", displayName: "#42 · Ship canvas", alive: true },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [],
       async () => pullRequest,

@@ -39,7 +39,8 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
  */
 
 /** §5's direct reach, in catalogue order: draw and archive itself, speak to any
- *  session, read its own inbox, and wait. */
+ *  session, read its own inbox, wait, and open, settle, forget and read
+ *  requests between contexts. */
 const AGENT_DIRECT_REACH = [
   "sessions.draw",
   "sessions.archive",
@@ -48,6 +49,10 @@ const AGENT_DIRECT_REACH = [
   "board.read",
   "sessions.messages",
   "sessions.await",
+  "requests.open",
+  "requests.settle",
+  "requests.forget",
+  "requests.list",
 ] as const
 
 type World = {
@@ -691,6 +696,10 @@ describe("an action over the wire — §7's complete integration", () => {
       "stations.source",
       "stations.history",
       "stations.load",
+      "requests.open",
+      "requests.settle",
+      "requests.forget",
+      "requests.list",
       "actions.workers.plan",
     ])
     expect(answer.tools.at(-1)).toEqual({

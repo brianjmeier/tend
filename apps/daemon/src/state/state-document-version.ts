@@ -30,7 +30,7 @@ import { isBuildIdentity, isRecord } from "../../../../packages/protocol/src/wir
 import { decodeStateDocument, type StateDocument } from "./state-document"
 
 /** The shape this build writes and reads without migration. */
-export const STATE_DOCUMENT_SCHEMA_VERSION = 3
+export const STATE_DOCUMENT_SCHEMA_VERSION = 4
 
 /** The envelope keys the file carries beside the document. */
 export const STATE_DOCUMENT_ENVELOPE_KEYS = Object.freeze(["schemaVersion", "buildId"] as const)
@@ -200,12 +200,23 @@ const migrateV2ToV3: StateDocumentMigration = {
   },
 }
 
+/** Version 3 → 4: requests between contexts arrive (SDK-08). A document
+ *  written before them has none standing, so the rung adds the empty list —
+ *  the strict decoder requires the key and never backfills it. A file that
+ *  somehow already carries the key is left for the decoder to judge. */
+const migrateV3ToV4: StateDocumentMigration = {
+  from: 3,
+  summary: "requests arrive: none standing",
+  apply: (raw) => (Object.hasOwn(raw, "requests") ? raw : { ...raw, requests: [] }),
+}
+
 /** The ladder, one rung per version, in order; `STATE_DOCUMENT_SCHEMA_VERSION`
  *  is its length. */
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze([
   migrateV0ToV1,
   migrateV1ToV2,
   migrateV2ToV3,
+  migrateV3ToV4,
 ])
 
 export type RestoredStateDocument = {

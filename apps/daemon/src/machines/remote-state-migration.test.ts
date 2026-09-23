@@ -104,6 +104,7 @@ const document = (): StateDocument => ({
     },
   },
   retainedInvocations: ["inv-1"],
+  requests: [],
 })
 
 const privateFile = async (path: string, contents: string): Promise<void> => {
@@ -999,6 +1000,7 @@ describe("remote durable-state migration", () => {
           archived: [],
           invocations: {},
           retainedInvocations: [],
+          requests: [],
         })
       } finally {
         await writer.close()

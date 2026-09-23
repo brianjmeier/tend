@@ -48,7 +48,7 @@ const loopWorld = async () => {
     writer,
     managedWork,
     handle: makeTendHandle({ contextId: "bounded", writer, managedWork }),
-    contextProps: () => ({ machine: "local", id: "bounded", title: "Bounded", sessions: [] }),
+    contextProps: () => ({ machine: "local", id: "bounded", title: "Bounded", sessions: [], requests: [], asked: [] }),
   }
 }
 

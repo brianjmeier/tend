@@ -37,6 +37,7 @@ import type { ContextDefaults, ContextRecord } from "../state/state-document"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { createSessionMail, type SessionMail } from "./session-mail"
+import { createContextRequests, type ContextRequests } from "../contexts/context-requests"
 import { createMailDelivery, type MailDelivery } from "./mail-delivery"
 import {
   createSessionBoards,
@@ -385,6 +386,9 @@ export type SessionHost = {
   /** Mail (§5): the one send and the two reads, for every caller alike —
    *  the wire scopes them by identity, never by a second implementation. */
   mail: SessionMail
+  /** Requests (§5): the three verbs and the read between contexts on this
+   *  daemon, for every caller alike — scoped by identity, like mail. */
+  requests: ContextRequests
   /** Mail delivery: the daemon's own speaking of committed mail into its
    *  recipient. Exposed only so a caller can await what is in flight. */
   mailDelivery: MailDelivery
@@ -499,6 +503,7 @@ export const createSessionHost = (options: {
     orphanCleanupMaxAttempts: options.orphanCleanupMaxAttempts,
   })
   const mail = createSessionMail({ scope, writer, timers })
+  const requests = createContextRequests({ scope, writer })
   /* Getting a committed message to its recipient is the daemon's work, not
      the sender's (mail-delivery.ts). The closures run only after
      createSessionHost has finished installing the lifecycle below. */
@@ -2597,6 +2602,7 @@ export const createSessionHost = (options: {
 
   return {
     mail,
+    requests,
     mailDelivery,
     boards,
     presence,
@@ -2612,6 +2618,12 @@ export const createSessionHost = (options: {
         mail.messages(input ?? {}, { kind: "context", contextId }),
       await: (input, awaitOptions) =>
         mail.await(input, { kind: "context", contextId }, awaitOptions),
+      /* A request is opened, settled and forgotten in the context's own
+         name, stamped here like its mail. */
+      openRequest: (input) => requests.open(input, { kind: "context", contextId }, lease),
+      settleRequest: (input) => requests.settle(input, { kind: "context", contextId }, lease),
+      forgetRequest: (input) => requests.forget(input, { kind: "context", contextId }, lease),
+      listRequests: (input) => requests.list(input ?? {}, { kind: "context", contextId }),
       spawn: (input) => spawnInto(contextId, input, lease),
       kill: (id) => killSession(id, contextId, lease),
       revive: (id) => reviveSession(id, contextId, lease),

@@ -63,7 +63,7 @@ test("contextSource copies the owner's source into a draft; replaceContext refus
 	} as unknown as Tend<unknown, unknown>;
 	let askNumber = 0;
 	const actions = replacementActions<unknown, unknown>({ record, asks, askIdFor: () => `ask:${++askNumber}`, environment });
-	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], caller: { kind: "agent", sessionId: "sess-1" } };
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], caller: { kind: "agent", sessionId: "sess-1" } };
 	const other: ActionProps = { ...worker, caller: { kind: "agent", sessionId: "sess-2" } };
 	const you: ActionProps = { ...worker, caller: { kind: "user" } };
 

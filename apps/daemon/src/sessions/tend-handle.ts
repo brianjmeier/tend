@@ -40,6 +40,11 @@ import type {
   ConversationRespondInput,
   ConversationSpawnDetails,
   ConversationTranscriptReader,
+  RequestForgetInput,
+  RequestListAnswer,
+  RequestListInput,
+  RequestOpenInput,
+  RequestSettleInput,
   StationHostInput,
   StationHostReceipt,
   StationLoadInput,
@@ -239,6 +244,11 @@ export type SessionVerbs = {
     input: SessionAwaitInput,
     options?: { signal?: AbortSignal },
   ): Promise<SessionAwaitAnswer>
+  /** The request verbs and read, in the context's voice (§5). */
+  openRequest(input: RequestOpenInput): Promise<{ id: string }>
+  settleRequest(input: RequestSettleInput): Promise<void>
+  forgetRequest(input: RequestForgetInput): Promise<void>
+  listRequests(input?: RequestListInput): Promise<RequestListAnswer>
   prompt(input: ConversationPromptInput): Promise<void>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
@@ -288,6 +298,10 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   send: () => notBuilt("send"),
   messages: () => notBuilt("messages"),
   await: () => notBuilt("await"),
+  openRequest: () => Promise.reject(new Error("The verb requests.open is not built yet.")),
+  settleRequest: () => Promise.reject(new Error("The verb requests.settle is not built yet.")),
+  forgetRequest: () => Promise.reject(new Error("The verb requests.forget is not built yet.")),
+  listRequests: () => Promise.reject(new Error("The read requests.list is not built yet.")),
   prompt: () => notBuilt("prompt"),
   draft: () => notBuilt("draft"),
   fork: () => notBuilt("fork"),
@@ -420,6 +434,24 @@ export const makeTendHandle = (options: {
     credentials,
     stations,
     contexts: stations,
+    requests: {
+      open: async (input) => {
+        assertLive()
+        return sessionVerbs.openRequest(input)
+      },
+      settle: async (input) => {
+        assertLive()
+        return sessionVerbs.settleRequest(input)
+      },
+      forget: async (input) => {
+        assertLive()
+        return sessionVerbs.forgetRequest(input)
+      },
+      list: async (input) => {
+        assertLive()
+        return sessionVerbs.listRequests(input)
+      },
+    },
     board: {
       patch: async (input) => {
         assertLive()

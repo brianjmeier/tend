@@ -49,6 +49,7 @@ export type TendReadName =
   | "board.read"
   | "stations.source"
   | "stations.history"
+  | "requests.list"
 
 /** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
@@ -173,6 +174,21 @@ const sessionIdInputSchema = {
   required: ["id"],
   properties: { id: nonEmptyStringToolSchema },
 } as const satisfies TendToolDefinition["input"]
+
+/** A request's id: the caller's own key, or the one the daemon mints. */
+export const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/
+/** A request's kind: a label the sender and receiver agree on, never read. */
+export const REQUEST_KIND_PATTERN = /^[a-z][a-z0-9-]{0,63}$/
+/** A refusal is one line of at most this many characters. */
+export const REQUEST_REFUSAL_MAX_LENGTH = 1000
+
+const requestIdToolSchema = {
+  type: "string",
+  minLength: 1,
+  maxLength: 128,
+  pattern: REQUEST_ID_PATTERN.source,
+  description: "Letters, digits, dot, dash and underscore, at most 128 characters.",
+} as const satisfies ToolJsonSchema
 
 type TranscriptRead = NonNullable<ConversationRead["read"]>
 const TRANSCRIPT_READS = ["recent", "older", "newer", "content"] as const satisfies readonly TranscriptRead[]
@@ -673,6 +689,78 @@ export const TEND_TOOL_DEFINITIONS = [
       },
     },
   },
+  {
+    name: "requests.open",
+    kind: "verb",
+    description:
+      "Open a durable request to a context on this daemon: `to` names the context, `kind` is a label the receiver agrees on, and `input` is JSON of at most 16 KiB the receiver decodes. The sender is stamped from your credential. Answers {id}; opening the same `id` again answers the request that already stands. The receiver settles it; read the outcome with requests.list.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["to", "kind", "input"],
+      properties: {
+        to: { ...contextIdToolSchema, description: "A context id on this daemon." },
+        kind: {
+          type: "string",
+          pattern: REQUEST_KIND_PATTERN.source,
+          description: "One lowercase word of letters, digits and dashes, at most 64 characters.",
+        },
+        input: {},
+        id: requestIdToolSchema,
+      },
+    },
+    agent: { omit: [] },
+  },
+  {
+    name: "requests.settle",
+    kind: "verb",
+    description:
+      "Answer a pending request addressed to the context that holds you, once: `result` (JSON of at most 16 KiB) or `refusal` (one line saying why not) — exactly one of the two.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: {
+        id: requestIdToolSchema,
+        /* Exactly one of result/refusal — a union the schema subset cannot
+           spell; the decoder below refuses the rest. */
+        result: {},
+        refusal: { type: "string", minLength: 1, maxLength: REQUEST_REFUSAL_MAX_LENGTH },
+      },
+    },
+    agent: { omit: [] },
+  },
+  {
+    name: "requests.forget",
+    kind: "verb",
+    description:
+      "Drop a request you opened once it is settled or refused. Forgetting an id that stands nowhere is fine.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: requestIdToolSchema },
+    },
+    /* A session that opens requests forgets its own answered ones, or its
+       bound would fill for good. */
+    agent: { omit: [] },
+  },
+  {
+    name: "requests.list",
+    kind: "read",
+    description:
+      "Read whole requests, input and outcome included, oldest first: those addressed to or opened by `contextId`, or the one named by `id`. A session reads the requests of the context that holds it and the ones it opened.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {
+        contextId: contextIdToolSchema,
+        id: requestIdToolSchema,
+      },
+    },
+    agent: { omit: [] },
+  },
 ] as const satisfies readonly TendToolDefinition[]
 
 type DefinedTendEntry = (typeof TEND_TOOL_DEFINITIONS)[number]
@@ -754,6 +842,16 @@ const expectContextHistoryInput = (decoded: Record<string, unknown>): void => {
   }
 }
 
+/* A settle is exactly one answer, and a refusal is one line. */
+const expectRequestSettleInput = (decoded: Record<string, unknown>): void => {
+  if (Object.hasOwn(decoded, "result") === Object.hasOwn(decoded, "refusal")) {
+    throw new Error("requests.settle takes exactly one of result or refusal.")
+  }
+  if (typeof decoded.refusal === "string" && (/[\r\n\u0085\u2028\u2029]/.test(decoded.refusal) || decoded.refusal.trim().length === 0)) {
+    throw new Error(`A refusal is one line of at most ${REQUEST_REFUSAL_MAX_LENGTH} characters.`)
+  }
+}
+
 const expectTranscriptReadInput = (decoded: Record<string, unknown>): void => {
   const mode = decoded.read === undefined ? "recent" : (decoded.read as TranscriptRead)
   const allowed = TRANSCRIPT_FIELDS_BY_READ[mode]
@@ -775,6 +873,7 @@ export const decodeTendToolInput = (
   if (name === "stations.load") expectContextLoadInput(decoded)
   if (name === "stations.history") expectContextHistoryInput(decoded)
   if (name === "sessions.transcript") expectTranscriptReadInput(decoded)
+  if (name === "requests.settle") expectRequestSettleInput(decoded)
   return decoded
 }
 

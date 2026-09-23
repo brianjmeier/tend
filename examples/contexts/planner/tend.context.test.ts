@@ -42,7 +42,7 @@ describe("the Planner context", () => {
 
     await refreshPlanner(
       recording.tend,
-      { machine: "local", id: "planner", title: "Planner", sessions: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] },
       async () => [ticket],
     )
 
@@ -85,6 +85,8 @@ describe("the Planner context", () => {
         sessions: [
           { machine: "local", id: "plan-live", displayName: "TEN-16 · Ship planner", alive: true },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [ticket],
     )
@@ -99,7 +101,7 @@ describe("the Planner context", () => {
 
     await refreshPlanner(
       recording.tend,
-      { machine: "local", id: "planner", title: "Planner", sessions: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] },
       async () => [],
     )
 
@@ -113,7 +115,7 @@ describe("the Planner context", () => {
 
     const result = await planTicket(
       recording.tend,
-      { machine: "local", id: "planner", title: "Planner", sessions: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] },
       "TEN-16",
       async () => [ticket],
     )
@@ -139,6 +141,8 @@ describe("the Planner context", () => {
       sessions: [
         { machine: "local", id: "plan-live", displayName: "TEN-16 · Ship planner", alive: true },
       ],
+      requests: [],
+      asked: [],
     }
 
     await expect(
@@ -155,7 +159,7 @@ describe("the Planner context", () => {
     const current = { ...ticket, title: "Current planning scope" }
     await planTicket(
       recording.tend,
-      { machine: "local", id: "planner", title: "Planner", sessions: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] },
       ticket.identifier,
       async () => [current],
       (found) => ({ executable: "/runtime/bun", args: ["/owned/plan.ts", found.identifier, found.title],
@@ -180,6 +184,8 @@ describe("the Planner context", () => {
           sessions: [
             { machine: "local", id: "plan-dead", displayName: "TEN-16 · Ship planner", alive: false },
           ],
+          requests: [],
+          asked: [],
         },
         "TEN-16",
         async () => [ticket],
@@ -191,7 +197,7 @@ describe("the Planner context", () => {
 
   test("concurrent Plan calls share one ticket session", async () => {
     const recording = recordingTend()
-    const props = { machine: "local", id: "planner", title: "Planner", sessions: [] }
+    const props = { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] }
 
     const [first, second] = await Promise.all([
       planTicket(recording.tend, props, "TEN-16", async () => [ticket]),
@@ -206,7 +212,7 @@ describe("the Planner context", () => {
     const spawned = recordingTend()
     await planTicket(
       spawned.tend,
-      { machine: "local", id: "planner", title: "Planner", sessions: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] },
       "TEN-16",
       async () => [{ ...ticket, title: "🧵".repeat(60) }],
     )
@@ -224,6 +230,8 @@ describe("the Planner context", () => {
         sessions: [
           { machine: "local", id: "plan-live", displayName: "TEN-16 · Short", alive: true },
         ],
+        requests: [],
+        asked: [],
       },
       "TEN-16",
       async () => [{ ...ticket, title: "x".repeat(100) }],

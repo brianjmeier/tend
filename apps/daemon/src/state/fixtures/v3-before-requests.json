@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 3,
+  "buildId": "0.0.1-alpha.15",
+  "revision": 41,
+  "contexts": [
+    {
+      "id": "backlog",
+      "title": "Backlog",
+      "updatedRevision": 40,
+      "draw": {
+        "rows": 3
+      },
+      "view": null,
+      "pendingVersion": null,
+      "conditions": [],
+      "sessions": [
+        {
+          "id": "sess-backlog-1",
+          "displayName": "sess-backlog-1",
+          "alive": true,
+          "machine": "local",
+          "terminal": "zellij",
+          "terminalSessionId": "z-sess-backlog-1",
+          "token": "tok-sess-backlog-1",
+          "launch": {
+            "executable": "pi"
+          },
+          "card": {
+            "context": null,
+            "agent": null
+          },
+          "createdAt": "2026-09-22T09:30:00.000Z",
+          "lastActiveAt": "2026-09-22T09:30:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "workers",
+      "title": "Workers",
+      "updatedRevision": 39,
+      "draw": null,
+      "view": null,
+      "pendingVersion": null,
+      "conditions": [],
+      "sessions": [
+        {
+          "id": "sess-worker-1",
+          "displayName": "sess-worker-1",
+          "alive": true,
+          "machine": "local",
+          "terminal": "zellij",
+          "terminalSessionId": "z-sess-worker-1",
+          "token": "tok-sess-worker-1",
+          "launch": {
+            "executable": "pi"
+          },
+          "card": {
+            "context": null,
+            "agent": null
+          },
+          "createdAt": "2026-09-22T09:30:00.000Z",
+          "lastActiveAt": "2026-09-22T09:30:00.000Z"
+        }
+      ]
+    }
+  ],
+  "archived": [],
+  "invocations": {},
+  "retainedInvocations": []
+}

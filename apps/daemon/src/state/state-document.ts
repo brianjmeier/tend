@@ -38,7 +38,13 @@ import {
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeConversationAsk, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
-import type { MessageAuthor, SessionMessage } from "../../../../packages/tend/src/index"
+import {
+  REQUEST_ID_PATTERN,
+  REQUEST_KIND_PATTERN,
+  type ContextRequestOutcome,
+  type MessageAuthor,
+  type SessionMessage,
+} from "../../../../packages/tend/src/index"
 import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
 import {
@@ -300,6 +306,22 @@ export type ArchivedSessionRecord = {
   session: SessionRecord
 }
 
+/** A durable request from one sender to one context on this daemon (§5):
+ *  the SDK's `ContextRequest` plus the revision of the commit that opened
+ *  it. The list is kept in that order, so each receiver reads one total
+ *  order — two concurrent opens stand in the order they committed. */
+export type RequestRecord = {
+  id: string
+  from: MessageAuthor
+  to: string
+  kind: string
+  /** Opaque JSON the receiver decodes; carried, never read. */
+  input: unknown
+  openedAt: string
+  openedRevision: number
+  outcome: ContextRequestOutcome
+}
+
 export type StateDocument = {
   revision: number
   contexts: ContextRecord[]
@@ -309,6 +331,9 @@ export type StateDocument = {
   invocations: Record<string, StoredInvocationAnswer>
   /** Answers held past the ordinary replay window until their owner acks. */
   retainedInvocations: string[]
+  /** Requests between contexts on this daemon, in commit order
+   *  (`contexts/context-requests.ts` is their one owner). */
+  requests: RequestRecord[]
   /** The one user's composer state (ledger 59): the models chosen last,
    *  newest first, at most five — read by every renderer's model menu. */
   composer?: ComposerRecord
@@ -326,6 +351,7 @@ export const emptyStateDocument = (): StateDocument => ({
   archived: [],
   invocations: emptyRecord(),
   retainedInvocations: [],
+  requests: [],
 })
 
 // ---------------------------------------------------------------------------
@@ -1147,6 +1173,66 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
   }
 }
 
+/* A refusal is one line; a line break is a record nobody wrote. */
+const LINE_BREAK = /[\r\n\u0085\u2028\u2029]/
+
+const decodeRequestOutcome = (value: unknown, where: string): ContextRequestOutcome => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  if (value.state === "pending") {
+    expectExactKeys(value, ["state"], where)
+    return { state: "pending" }
+  }
+  if (value.state === "settled") {
+    expectExactKeys(value, ["state", "result", "at"], where)
+    return { state: "settled", result: value.result, at: expectStamp(value.at, `${where}.at`) }
+  }
+  if (value.state === "refused") {
+    expectExactKeys(value, ["state", "refusal", "at"], where)
+    const refusal = expectString(value.refusal, `${where}.refusal`)
+    if (refusal.length === 0 || LINE_BREAK.test(refusal)) refuse(`${where}.refusal must be one line`)
+    return { state: "refused", refusal, at: expectStamp(value.at, `${where}.at`) }
+  }
+  refuse(`${where}.state must be "pending", "settled", or "refused"`)
+}
+
+const decodeRequest = (value: unknown, where: string, documentRevision: number): RequestRecord => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["id", "from", "to", "kind", "input", "openedAt", "openedRevision", "outcome"], where)
+  const id = expectString(value.id, `${where}.id`)
+  if (!REQUEST_ID_PATTERN.test(id)) refuse(`${where}.id is not a request id`)
+  const kind = expectString(value.kind, `${where}.kind`)
+  if (!REQUEST_KIND_PATTERN.test(kind)) refuse(`${where}.kind is not a request kind`)
+  const openedRevision = expectRevision(value.openedRevision, `${where}.openedRevision`)
+  if (openedRevision === 0) refuse(`${where}.openedRevision must be a positive integer`)
+  if (openedRevision > documentRevision) refuse(`${where}.openedRevision is newer than the document`)
+  return {
+    id,
+    from: decodeAuthor(value.from, `${where}.from`),
+    to: expectString(value.to, `${where}.to`),
+    kind,
+    input: value.input,
+    openedAt: expectStamp(value.openedAt, `${where}.openedAt`),
+    openedRevision,
+    outcome: decodeRequestOutcome(value.outcome, `${where}.outcome`),
+  }
+}
+
+const decodeRequests = (value: unknown, documentRevision: number): RequestRecord[] => {
+  if (!Array.isArray(value)) refuse("requests must be an array")
+  const requests = value.map((entry: unknown, index: number) =>
+    decodeRequest(entry, `requests[${index}]`, documentRevision),
+  )
+  const seen = new Set<string>()
+  for (const [index, request] of requests.entries()) {
+    if (seen.has(request.id)) refuse(`the request "${request.id}" is recorded twice`)
+    seen.add(request.id)
+    if (index > 0 && request.openedRevision <= requests[index - 1]!.openedRevision) {
+      refuse("requests are not in ascending openedRevision order")
+    }
+  }
+  return requests
+}
+
 const decodeInvocation = (
   value: unknown,
   where: string,
@@ -1177,7 +1263,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
      ladder's 2 → 3 rung drops it before this decoder, which refuses it. */
   expectKeys(
     record,
-    ["revision", "contexts", "archived", "invocations", "retainedInvocations"],
+    ["revision", "contexts", "archived", "invocations", "retainedInvocations", "requests"],
     ["composer"],
     "the state document",
   )
@@ -1244,6 +1330,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     archived,
     invocations,
     retainedInvocations,
+    requests: decodeRequests(record.requests, record.revision),
     ...(Object.hasOwn(record, "composer")
       ? { composer: decodeComposer(record.composer, "composer") }
       : {}),

@@ -30,6 +30,7 @@ const documentWith = (sessions: SessionRecord[]): StateDocument => ({
   archived: [],
   invocations: {},
   retainedInvocations: [],
+  requests: [],
   contexts: [
     {
       id: "workers",

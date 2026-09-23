@@ -64,7 +64,7 @@ const fakeTend = () => {
 
 const inNode = (contextId: string, session: string): ActionProps => ({
 	machine: "local", id: contextId, title: "Research", caller: { kind: "agent", sessionId: session },
-	sessions: [{ id: session, machine: "local", displayName: "worker:1 · thing", alive: true, conversation: { program: "shell-pi", status: "running", revision: 7, epoch: 1, pendingRequests: 0 } }],
+	sessions: [{ id: session, machine: "local", displayName: "worker:1 · thing", alive: true, conversation: { program: "shell-pi", status: "running", revision: 7, epoch: 1, pendingRequests: 0 } }], requests: [], asked: [],
 });
 
 test("a node tree passes the draft fence, declares the Worker's machine and agent id, and its kit is the tree's own", async () => {

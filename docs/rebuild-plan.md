@@ -81,6 +81,15 @@ exactly.
   revive path to hear it. Delivery is the daemon's, never the sender's, and
   the transcript presents it under **Messages** with its author rather than
   as ordinary human chat. It grants no other capability.
+- **Request** — a durable ask from one sender to one context on the same
+  daemon, answered once (§5). `tend.requests.open` commits it to the state
+  document with its sender stamped from the credential; the receiver finds it
+  in `ctx.requests` on its next ordinary run and answers with
+  `tend.requests.settle` — a result, or a one-line refusal; the sender reads
+  the outcome in `ctx.asked` and forgets it. Its `kind` is a label and its
+  `input` and `result` are opaque JSON: Tend carries them and never reads
+  them. A context addresses only contexts on its own daemon
+  (`docs/adr/2026-09-23-context-request-routing.md`).
 - **Lifecycle owner** — the context recorded on a session at spawn when
   its spawning context declares a `sessionLifecycle` section (§6). The
   one archive/kill/restore implementation dispatches that context's
@@ -256,6 +265,8 @@ amendment, 2026-09-03):
 - permanently delete every archived session in scope
 - rename a session
 - send a message to a session
+- open, settle and forget a request between contexts (amendment,
+  2026-09-23; SDK-08)
 
 Beside the verbs, the catalogue carries two reads — `sessions.messages`
 and `sessions.await` — which change nothing and are projected with the
@@ -426,6 +437,33 @@ export interface Tend<Region = unknown, Card = unknown> {
       | { kind: "timeout" }
     >
   }
+
+  requests: {
+    /** Verb: open a durable request to a context on this daemon. The sender
+     *  is stamped from the caller's credential; the same `id` reopened by the
+     *  same sender answers the request that stands. */
+    open(input: { to: string; kind: string; input: unknown; id?: string }): Promise<{ id: string }>
+    /** Verb: the receiver answers a pending request once — a result, or a
+     *  one-line refusal. */
+    settle(input: { id: string; result: unknown } | { id: string; refusal: string }): Promise<void>
+    /** Verb: the sender drops a request that is no longer pending. */
+    forget(input: { id: string }): Promise<void>
+    /** Read: whole requests, oldest first — a context's, or one by id. */
+    list(input?: { contextId?: string; id?: string }): Promise<{ requests: ContextRequest[] }>
+  }
+}
+
+export type ContextRequest = {
+  id: string
+  from: MessageAuthor    // stamped from the credential, never from input
+  to: string             // a context on this daemon
+  kind: string           // a label the receiver agrees on; Tend never reads it
+  input: unknown         // opaque JSON, at most 16 KiB
+  openedAt: string
+  outcome:
+    | { state: "pending" }
+    | { state: "settled"; result: unknown; at: string }
+    | { state: "refused"; refusal: string; at: string }
 }
 
 // Both terminal and conversation spawn accept an optional string subtitle.
@@ -486,6 +524,25 @@ export type ManagedWork<T> = {
   parks without polling or holding the writer, wakes on mail, lifecycle
   change, timeout (default 10 minutes, at most 2 hours per call —
   re-awaiting is ordinary), cancellation, or shutdown drain.
+- **Requests are durable, addressed asks** (amendment, 2026-09-23;
+  SDK-08). `requests.open` commits through the one writer and is durable at
+  that commit, so a request survives a daemon restart between open and
+  settle. The list is kept in commit order, one total order per receiver.
+  `to` names a context in this daemon's document or the open is refused — a
+  request never crosses the machine link (ADR 2026-09-23). Reads are props:
+  the receiver's `ctx.requests` holds what is still pending to it, oldest
+  first, and the sender's `ctx.asked` holds what it opened, in any state,
+  until it forgets it; there is no wake and no new section. Only the
+  receiver settles — its own code, or a session it holds — and only once;
+  only the sender forgets, and only an answered request. When a receiver
+  leaves the document, every request still pending to it is refused in its
+  name; a receiver that is only failing to load keeps its record, and its
+  requests stay pending. A request from a sender that has gone is dropped
+  once it is answered. Bounds refuse speakably: 256 pending per receiver,
+  256 unforgotten per sender, 16 KiB per input or result. Bodies never
+  ride the snapshot; they are fetched through `requests.list`, the same
+  rule as mail. Agents hold all four; an agent settles only what is addressed to the context
+  that holds its session.
 - **One implementation per verb, lifecycle hooks included.** The one
   `sessions.archive` / `sessions.kill` implementation resolves the
   session's recorded lifecycle owner (§6), stops terminal custody so the
@@ -535,7 +592,9 @@ export type ManagedWork<T> = {
 
 **The agent's direct reach.** An agent may draw its own card slot, archive
 itself, send mail to any session on its hosting daemon, read its own
-inbox, await its own mail or any session's lifecycle, and invoke its
+inbox, await its own mail or any session's lifecycle, open a request to
+any context on its daemon and settle one addressed to the context that
+holds it, and invoke its
 owning context's context-accessible actions plus every running context's
 explicitly all-access actions. Context-local tools follow a move;
 exported tools do not depend on ownership. An action declaring

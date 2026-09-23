@@ -51,6 +51,10 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     agentInfo: refuse,
     patchBoard: refuse,
     readBoard: refuse,
+    openRequest: refuse,
+    settleRequest: refuse,
+    forgetRequest: refuse,
+    listRequests: refuse,
   }
 }
 
@@ -667,6 +671,43 @@ describe("the mail reads on the handle", () => {
     await expect(
       tend.sessions.await({ session: { id: "s", until: "gone" } }),
     ).rejects.toThrow(/retired activation/)
+    await writer.close()
+  })
+})
+
+describe("the request verbs on the handle", () => {
+  test("carry their input whole to the context's seam, and refuse from a retired activation before reaching it", async () => {
+    const writer = await openSeededWriter()
+    const reached: Array<[string, unknown]> = []
+    let revoked = false
+    const tend = makeTendHandle({
+      contextId: "pr-babysitters",
+      writer,
+      revoked: () => revoked,
+      sessionVerbs: {
+        ...sessionVerbsRefusing(),
+        openRequest: async (input) => { reached.push(["open", input]); return { id: "r-1" } },
+        settleRequest: async (input) => { reached.push(["settle", input]) },
+        forgetRequest: async (input) => { reached.push(["forget", input]) },
+        listRequests: async (input) => { reached.push(["list", input]); return { requests: [] } },
+      },
+    })
+    expect(await tend.requests.open({ to: "workers", kind: "delegate", input: { goal: "g" } })).toEqual({ id: "r-1" })
+    await tend.requests.settle({ id: "r-0", result: { slot: "a" } })
+    await tend.requests.forget({ id: "r-0" })
+    expect(await tend.requests.list()).toEqual({ requests: [] })
+    expect(reached).toEqual([
+      ["open", { to: "workers", kind: "delegate", input: { goal: "g" } }],
+      ["settle", { id: "r-0", result: { slot: "a" } }],
+      ["forget", { id: "r-0" }],
+      ["list", undefined],
+    ])
+    revoked = true
+    await expect(tend.requests.open({ to: "workers", kind: "delegate", input: {} })).rejects.toThrow(/retired activation/)
+    await expect(tend.requests.settle({ id: "r-0", refusal: "No." })).rejects.toThrow(/retired activation/)
+    await expect(tend.requests.forget({ id: "r-0" })).rejects.toThrow(/retired activation/)
+    await expect(tend.requests.list()).rejects.toThrow(/retired activation/)
+    expect(reached).toHaveLength(4)
     await writer.close()
   })
 })

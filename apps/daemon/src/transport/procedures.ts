@@ -10,7 +10,7 @@
  * direct reach) joins the same table when agents hold the SDK.
  */
 
-import { callerOf } from "./caller"
+import { callerOf, type Caller } from "./caller"
 import type { Procedure, ProcedureCaller } from "./daemon-server"
 import { ProcedureInfrastructureFailure, objectProcedure } from "./daemon-server"
 import { ContextLoadPendingError } from "../contexts/context-load"
@@ -66,6 +66,16 @@ const localAgentToken = (
     speakably("The Tend session credential cannot reach that procedure.")
   }
   return caller.token
+}
+
+/** A request is a fact of the daemon that holds its sender: an agent's
+ *  identity forwarded from another daemon reaches only action routes. */
+const requestCallerOf = (execution: Parameters<Procedure>[1]): Caller => {
+  const caller = callerOf(execution)
+  if (caller.kind === "agent" && "forwarded" in caller) {
+    speakably("The Tend session credential cannot reach that procedure.")
+  }
+  return caller
 }
 
 const expectRecord = (
@@ -423,6 +433,17 @@ export const buildProcedures = (options: {
        the write, so the wire only stamps who is asking. */
     "board.patch": async (input, execution) =>
       options.sessions.boards.patch(input, callerOf(execution)),
+    /* Requests: the sender is stamped from the verified caller and every
+       rule (routing, the receiver's settle, the sender's forget) lives with
+       the write. */
+    "requests.open": async (input, execution) =>
+      options.sessions.requests.open(input, requestCallerOf(execution)),
+    "requests.settle": async (input, execution) => {
+      await options.sessions.requests.settle(input, requestCallerOf(execution))
+    },
+    "requests.forget": async (input, execution) => {
+      await options.sessions.requests.forget(input, requestCallerOf(execution))
+    },
   } satisfies Record<TendVerbName, Procedure>
 
   const reads = {
@@ -452,6 +473,8 @@ export const buildProcedures = (options: {
       if (!options.readContextHistory) throw new Error("Context history is unavailable on this daemon.")
       return options.readContextHistory(input)
     },
+    "requests.list": async (input, execution) =>
+      options.sessions.requests.list(input, requestCallerOf(execution)),
   } satisfies Record<TendReadName, Procedure>
 
   const calls: Record<TendToolName, Procedure> = { ...verbs, ...reads }

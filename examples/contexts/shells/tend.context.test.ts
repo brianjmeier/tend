@@ -25,7 +25,7 @@ describe("the Shells context", () => {
     const result = await context.actions?.["open-shell"]?.run(
       tend,
       undefined as never,
-      { machine: "local", id: "shells", title: "Shells", sessions: [], caller: { kind: "user" } },
+      { machine: "local", id: "shells", title: "Shells", sessions: [], requests: [], asked: [], caller: { kind: "user" } },
     )
 
     expect(spawned).toEqual([

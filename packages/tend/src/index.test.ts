@@ -135,6 +135,10 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "stations.source",
     "stations.history",
     "stations.load",
+    "requests.open",
+    "requests.settle",
+    "requests.forget",
+    "requests.list",
   ])
   expect(new Set(names).size).toBe(names.length)
   expect(names).not.toContain("manage")
@@ -148,14 +152,14 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is twenty writes and seven reads, each wearing its kind", () => {
+test("the catalogue is twenty-three writes and eight reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(20)
+  ).toHaveLength(23)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
   ).toEqual([
@@ -166,7 +170,49 @@ test("the catalogue is twenty writes and seven reads, each wearing its kind", ()
     "sessions.await",
     "stations.source",
     "stations.history",
+    "requests.list",
   ])
+})
+
+// @ts-expect-error Reading requests changes nothing; it is not a verb.
+const requestReadIsNotAVerb: TendVerbName = "requests.list"
+void requestReadIsNotAVerb
+const requestOpenIsAVerb: TendVerbName = "requests.open"
+void requestOpenIsAVerb
+
+test("a request's kind is a label, its input and result are opaque, and a settle is exactly one answer", () => {
+  const open = TEND_TOOL_DEFINITIONS.find(({ name }) => name === "requests.open")!
+  expect(open.input.required).toEqual(["to", "kind", "input"])
+  expect((open.input.properties as Record<string, unknown>).input).toEqual({})
+  const opened = { to: "workers", kind: "delegate", input: { anything: [1, "two"] } }
+  expect(decodeTendToolInput("requests.open", opened)).toEqual(opened)
+  expect(decodeTendToolInput("requests.open", { ...opened, id: "delegate-7" })).toEqual({ ...opened, id: "delegate-7" })
+  expect(() => decodeTendToolInput("requests.open", { ...opened, kind: "Delegate" })).toThrow(/kind/)
+  expect(() => decodeTendToolInput("requests.open", { ...opened, kind: "a".repeat(65) })).toThrow(/kind/)
+  expect(() => decodeTendToolInput("requests.open", { ...opened, to: "no such context!" })).toThrow(/to/)
+  expect(() => decodeTendToolInput("requests.open", { ...opened, id: "has space" })).toThrow(/id/)
+  expect(() => decodeTendToolInput("requests.open", { ...opened, from: { kind: "user" } })).toThrow(/from/)
+
+  expect(decodeTendToolInput("requests.settle", { id: "r", result: null })).toEqual({ id: "r", result: null })
+  expect(decodeTendToolInput("requests.settle", { id: "r", refusal: "No room." })).toEqual({ id: "r", refusal: "No room." })
+  expect(() => decodeTendToolInput("requests.settle", { id: "r" })).toThrow("requests.settle takes exactly one of result or refusal.")
+  expect(() => decodeTendToolInput("requests.settle", { id: "r", result: 1, refusal: "No." })).toThrow("exactly one")
+  expect(() => decodeTendToolInput("requests.settle", { id: "r", refusal: "one\ntwo" })).toThrow("A refusal is one line of at most 1000 characters.")
+  expect(() => decodeTendToolInput("requests.settle", { id: "r", refusal: "x".repeat(1001) })).toThrow(/refusal/)
+})
+
+test("agents hold every request verb and the read, with nothing implied away", () => {
+  const entries = TEND_TOOL_DEFINITIONS.filter(({ name }) => name.startsWith("requests."))
+  expect(entries.map((entry) => [entry.name, entry.kind, "agent" in entry ? entry.agent.omit : undefined])).toEqual([
+    ["requests.open", "verb", []],
+    ["requests.settle", "verb", []],
+    ["requests.forget", "verb", []],
+    ["requests.list", "read", []],
+  ])
+  /* Tend reads no kind: nothing in the catalogue names one. */
+  for (const entry of entries) {
+    expect(entry.description).not.toMatch(/\b(delegate|babysit|github|inbox)\b/i)
+  }
 })
 
 test("session subtitles are optional on spawn and nullable only as a rename instruction", () => {

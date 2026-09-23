@@ -49,6 +49,58 @@ export type SessionMessage = {
 
 export type MessageAddressee = { kind: "user" }
 
+/** Where a request stands. A request is answered once: settled with a
+ *  result, or refused with one line saying why. */
+export type ContextRequestOutcome =
+  | { state: "pending" }
+  | { state: "settled"; result: unknown; at: string }
+  | { state: "refused"; refusal: string; at: string }
+
+/** A durable request from one sender to one context on the same daemon
+ *  (§5). The daemon stamps `from` from the caller's credential and never
+ *  reads `kind` or `input`: the receiver decodes them. */
+export type ContextRequest = {
+  id: string
+  from: MessageAuthor
+  /** The context the request is addressed to. */
+  to: string
+  /** A label the sender and the receiver agree on; Tend never reads it. */
+  kind: string
+  /** Opaque JSON the receiver decodes. */
+  input: unknown
+  openedAt: string
+  outcome: ContextRequestOutcome
+}
+
+export type RequestOpenInput = {
+  /** A context on this daemon. */
+  to: string
+  /** `^[a-z][a-z0-9-]{0,63}$`: a label the receiver agrees on. */
+  kind: string
+  /** Opaque JSON, at most 16 KiB. */
+  input: unknown
+  /** The caller's own key. Opening the same id again, from the same sender
+   *  to the same context with the same kind, answers the request that
+   *  already stands. Absent, the daemon mints one. */
+  id?: string
+}
+
+/** Exactly one of the two: a result, or one line saying why not. */
+export type RequestSettleInput =
+  | { id: string; result: unknown; refusal?: never }
+  | { id: string; refusal: string; result?: never }
+
+export type RequestForgetInput = { id: string }
+
+export type RequestListInput = {
+  /** Requests addressed to this context or opened by it. */
+  contextId?: string
+  /** One request. */
+  id?: string
+}
+
+export type RequestListAnswer = { requests: ContextRequest[] }
+
 /** What a coordination-message wait answers when it stops parking (§5). */
 export type SessionAwaitAnswer =
   | { kind: "message"; revision: number }
@@ -387,6 +439,23 @@ export interface Tend<Region = unknown, Card = unknown> {
   /** @deprecated */
   contexts: Tend<Region, Card>["stations"]
 
+  requests: {
+    /** Verb: open a durable request to a context on this daemon. The sender
+     *  is stamped from the caller's credential. The request is durable once
+     *  the call returns; the receiver finds it in `ctx.requests` on its next
+     *  run, and the sender reads its outcome from `ctx.asked`. */
+    open(input: RequestOpenInput): Promise<{ id: string }>
+    /** Verb: answer a pending request addressed to this context, once —
+     *  with a result or with a refusal. */
+    settle(input: RequestSettleInput): Promise<void>
+    /** Verb: drop a request this sender opened once it is no longer
+     *  pending. Forgetting an id that stands nowhere is fine. */
+    forget(input: RequestForgetInput): Promise<void>
+    /** Read: whole requests, input and outcome included, oldest first —
+     *  those addressed to or opened by a context, or one by id. */
+    list(input?: RequestListInput): Promise<RequestListAnswer>
+  }
+
   board: {
     /** Verb: draw on a conversation's whiteboard — geometry only, ops in
      *  order; an unknown board id creates the board. Context code and the
@@ -674,6 +743,12 @@ export type StationProps = {
     /** The session that delegated it, when it is a child. */
     parentId?: string
   }>
+  /** Requests addressed to this context that are still pending, oldest
+   *  first. Settle each with `tend.requests.settle`. */
+  requests: ContextRequest[]
+  /** Requests this context opened, in any state, oldest first, until it
+   *  forgets them. */
+  asked: ContextRequest[]
 }
 
 export type ContextProps = StationProps

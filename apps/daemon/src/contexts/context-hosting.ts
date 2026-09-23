@@ -122,6 +122,7 @@ import type { StateWriter } from "../state/state-writer"
 import { writeOwnerFile } from "../state/owner-file"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { makeTendHandle } from "../sessions/tend-handle"
+import { pendingRequestsFor, requestsAskedBy } from "./context-requests"
 import {
   credentialDeclarationsOf,
   stationActionFacts,
@@ -715,9 +716,8 @@ export const startContextHosting = (options: {
     return { kind: "session", id: caller.sessionId, machine: session === undefined ? machineId : session.machine }
   }
   const contextProps = (config: StationConfig) => (): StationProps => {
-    const record = writer
-      .current()
-      .contexts.find((context) => context.id === config.id)
+    const document = writer.current()
+    const record = document.contexts.find((context) => context.id === config.id)
     return {
       id: config.id,
       title: config.title,
@@ -743,6 +743,10 @@ export const startContextHosting = (options: {
             }
           : {}),
       })),
+      /* Reads are props (§5): what waits for this context and what it
+         asked, read from the same committed document as its sessions. */
+      requests: pendingRequestsFor(document, config.id),
+      asked: requestsAskedBy(document, config.id),
     }
   }
 

@@ -50,7 +50,7 @@ describe("the Workers context", () => {
       machine: "local",
       id: "workers",
       title: "Workers",
-      sessions: [],
+      sessions: [], requests: [], asked: [],
     }, async () => [ticket], async () => "unassigned")
 
     expect(recording.spawned).toEqual([
@@ -83,6 +83,8 @@ describe("the Workers context", () => {
         { machine: "local", id: "worker-done", displayName: "TEN-14 · Done", alive: false },
         { machine: "local", id: "manual", displayName: "scratch", alive: true },
       ],
+      requests: [],
+      asked: [],
     }, async () => [ticket], async () => "done")
 
     expect(recording.spawned).toEqual([])
@@ -107,6 +109,8 @@ describe("the Workers context", () => {
           { machine: "local", id: "manual", displayName: "server · logs", alive: true },
           { machine: "local", id: "worker-done", displayName: "TEN-14 · Done", alive: false },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [ticket],
       async (identifier) => {
@@ -139,6 +143,8 @@ describe("the Workers context", () => {
           sessions: [
             { machine: "local", id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
           ],
+          requests: [],
+          asked: [],
         },
         async () => [],
         async () => "active",
@@ -155,6 +161,8 @@ describe("the Workers context", () => {
         sessions: [
           { machine: "local", id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [ticket],
       async () => "active",
@@ -175,6 +183,8 @@ describe("the Workers context", () => {
           sessions: [
             { machine: "local", id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
           ],
+          requests: [],
+          asked: [],
         },
         async () => [],
         async () => disposition,
@@ -188,7 +198,7 @@ describe("the Workers context", () => {
       const recording = recordingTend()
       await synchronizeWorkers(
         recording.tend,
-        { machine: "local", id: "workers", title: "Workers", sessions: [] },
+        { machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [] },
         async () => [{ ...ticket, title }],
       )
       const name = (recording.spawned[0] as { displayName: string }).displayName
@@ -207,6 +217,8 @@ describe("the Workers context", () => {
         sessions: [
           { machine: "local", id: "worker-live", displayName: "TEN-15 · Short", alive: true },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [{ ...ticket, title: "x".repeat(100) }],
     )
@@ -226,6 +238,8 @@ describe("the Workers context", () => {
           sessions: [
             { machine: "local", id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
           ],
+          requests: [],
+          asked: [],
         },
         async () => [],
         async () => {
@@ -247,6 +261,8 @@ describe("the Workers context", () => {
         sessions: [
           { machine: "local", id: "worker-dead", displayName: "TEN-15 · Ship workers", alive: false },
         ],
+        requests: [],
+        asked: [],
       },
       async () => [ticket],
     )
@@ -326,7 +342,7 @@ second line`)
     /* Done ticket, no assignments: the loop reads nothing and archives nothing. */
     await synchronizeWorkers(
       recording.tend,
-      { machine: "local", id: "workers", title: "Workers", sessions: [manual] },
+      { machine: "local", id: "workers", title: "Workers", sessions: [manual], requests: [], asked: [] },
       async () => [],
       async (identifier) => { readIdentifiers.push(identifier); return "done" },
     )
@@ -336,7 +352,7 @@ second line`)
        than renaming or reviving the person's. */
     await synchronizeWorkers(
       recording.tend,
-      { machine: "local", id: "workers", title: "Workers", sessions: [manual] },
+      { machine: "local", id: "workers", title: "Workers", sessions: [manual], requests: [], asked: [] },
       async () => [{ ...ticket, identifier: "TEN-9", title: "Investigate", url: "https://linear.app/tend/issue/TEN-9" }],
       async (identifier) => { readIdentifiers.push(identifier); return "done" },
     )

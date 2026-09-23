@@ -74,6 +74,18 @@ const populatedDocument = (): StateDocument => ({
     "inv-2": { outcome: "error", message: "The PR does not exist." },
   },
   retainedInvocations: ["inv-1", "inv-2"],
+  requests: [
+    {
+      id: "req-1",
+      from: { kind: "context", contextId: "workers" },
+      to: "pr-babysitters",
+      kind: "babysit",
+      input: { pr: 15 },
+      openedAt: "2026-09-23T10:00:00.000Z",
+      openedRevision: 40,
+      outcome: { state: "settled", result: { sessionId: "sess-a1" }, at: "2026-09-23T10:05:00.000Z" },
+    },
+  ],
 })
 
 describe("emptyStateDocument", () => {
@@ -84,6 +96,7 @@ describe("emptyStateDocument", () => {
       archived: [],
       invocations: {},
       retainedInvocations: [],
+      requests: [],
     })
   })
 
@@ -273,6 +286,7 @@ describe("decodeStateDocument", () => {
         archived: [],
         invocations: {},
         retainedInvocations: [],
+        requests: [],
       }),
     ).toThrow(/extra/)
   })
@@ -789,6 +803,7 @@ describe("decodeStateDocument", () => {
         archived: [],
         invocations: {},
         retainedInvocations: [],
+        requests: [],
       }),
     ).toThrow(/vibes-off/)
   })
@@ -827,13 +842,13 @@ describe("decodeStateDocument", () => {
 
   test("a non-integer revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: 1.5, contexts: [], archived: [], invocations: {}, retainedInvocations: [] }),
+      decodeStateDocument({ revision: 1.5, contexts: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
     ).toThrow(/revision/)
   })
 
   test("a negative revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: -1, contexts: [], archived: [], invocations: {}, retainedInvocations: [] }),
+      decodeStateDocument({ revision: -1, contexts: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
     ).toThrow(/revision/)
   })
 
@@ -845,6 +860,7 @@ describe("decodeStateDocument", () => {
         archived: [],
         invocations: { "inv-1": { outcome: "pending" } },
         retainedInvocations: [],
+        requests: [],
       }),
     ).toThrow(/outcome/)
   })
@@ -1083,10 +1099,13 @@ describe("a document written before attention was stored (CFG-04)", () => {
   test("the strict decoder refuses the unversioned file for the facts it lacks and the feed it still carries", async () => {
     const raw = (await legacy()) as { inbox: unknown; invocations: Record<string, unknown> }
     /* The first fact the decoder meets: the retired Inbox record; with that
-       gone, the refused action's record the feed listed (both rung 2 → 3). */
+       gone, the request list it predates (rung 3 → 4); with that given, the
+       refused action's record the feed listed (both of the feed's facts are
+       rung 2 → 3's). */
     expect(() => decodeStateDocument(raw)).toThrow(/carries an unknown key "inbox"/)
     const { inbox: _inbox, ...withoutFeed } = raw
-    expect(() => decodeStateDocument(withoutFeed)).toThrow(/invocations\["inv-git"\] carries an unknown key "failed"/)
+    expect(() => decodeStateDocument(withoutFeed)).toThrow(/is missing "requests"/)
+    expect(() => decodeStateDocument({ ...withoutFeed, requests: [] })).toThrow(/invocations\["inv-git"\] carries an unknown key "failed"/)
   })
 
   test("through the ladder it restores whole, without the feed, and writes back as itself", async () => {

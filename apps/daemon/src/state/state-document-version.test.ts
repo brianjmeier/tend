@@ -75,7 +75,7 @@ describe("version 0 → 1: the oldest supported document", () => {
     const restored = restore(unversioned(documentOf([])))
     expect(restored.schemaVersion).toBe(0)
     expect(restored.writtenBy).toBeUndefined()
-    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2])
+    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2, 3])
   })
 
   test("a record from before the clocks is stamped with its first sighting; a stamped one is left alone", () => {
@@ -162,7 +162,7 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
         ok: { outcome: "result", result: { sessionId: "s" } },
       }),
     )
-    expect(restored.migrations.map((step) => step.from)).toEqual([1, 2])
+    expect(restored.migrations.map((step) => step.from)).toEqual([1, 2, 3])
     expect(restored.document.invocations).toEqual({
       [stamped]: { outcome: "error", message: "no" },
       ok: { outcome: "result", result: { sessionId: "s" } },
@@ -192,7 +192,7 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
 
   test("the record and every context's rows are dropped; everything else restores exactly", () => {
     const restored = restore(withFeed())
-    expect(restored.migrations.map((step) => step.from)).toEqual([2])
+    expect(restored.migrations.map((step) => step.from)).toEqual([2, 3])
     expect(restored.document).not.toHaveProperty("inbox")
     expect(restored.document.contexts[0]).not.toHaveProperty("inboxItems")
     expect(restored.document).toEqual(documentOf([]))
@@ -258,10 +258,80 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
     expect((raw.contexts as Record<string, unknown>[]).some((context) => Object.hasOwn(context, "inboxItems"))).toBe(true)
     const restored = restore(raw)
     expect(restored.schemaVersion).toBe(0)
-    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2])
+    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2, 3])
     expect(restored.document).not.toHaveProperty("inbox")
     expect(restored.document.contexts.map((context) => context.id)).toEqual((raw.contexts as Array<{ id: string }>).map((context) => context.id))
     for (const context of restored.document.contexts) expect(context).not.toHaveProperty("inboxItems")
+  })
+})
+
+describe("version 3 → 4: requests arrive, none standing", () => {
+  test("a version-3 file (the fixture main wrote) gains an empty request list and nothing else", async () => {
+    const raw = JSON.parse(await readFile(join(import.meta.dir, "fixtures", "v3-before-requests.json"), "utf8")) as Record<string, unknown>
+    expect(raw.schemaVersion).toBe(3)
+    expect(raw).not.toHaveProperty("requests")
+    const restored = restore(raw)
+    expect(restored.schemaVersion).toBe(3)
+    expect(restored.migrations.map((step) => step.from)).toEqual([3])
+    expect(restored.document.requests).toEqual([])
+    const { schemaVersion: _version, buildId: _build, ...document } = raw
+    expect(restored.document).toEqual({ ...(document as unknown as StateDocument), requests: [] })
+  })
+
+  test("what the rung lifts writes as a current file that restores as itself", async () => {
+    const raw = JSON.parse(await readFile(join(import.meta.dir, "fixtures", "v3-before-requests.json"), "utf8")) as Record<string, unknown>
+    const once = restore(raw).document
+    const again = restore(JSON.parse(encodeStateDocumentFile(once, BUILD)))
+    expect(again.migrations).toEqual([])
+    expect(again.document).toEqual(once)
+  })
+
+  test("the strict decoder never backfills: a current file without the list is refused by name", () => {
+    const { requests: _requests, ...rest } = JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)) as Record<string, unknown>
+    expect(() => restore(rest)).toThrow(/"requests"/)
+  })
+
+  const request = {
+    id: "req-1",
+    from: { kind: "context", contextId: "backlog" },
+    to: "workers",
+    kind: "delegate",
+    input: { goal: "ship it", refs: [] },
+    openedAt: "2026-09-23T10:00:00.000Z",
+    openedRevision: 5,
+    outcome: { state: "pending" },
+  }
+  const withRequests = (requests: unknown[]): Record<string, unknown> => ({
+    ...JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)),
+    requests,
+  })
+
+  test("a current file's requests restore whole, input and outcome opaque", () => {
+    const settled = { ...request, id: "req-2", openedRevision: 6, outcome: { state: "settled", result: { slot: "a" }, at: "2026-09-23T10:01:00.000Z" } }
+    const refused = { ...request, id: "req-3", openedRevision: 7, from: { kind: "user" }, outcome: { state: "refused", refusal: "No room.", at: "2026-09-23T10:02:00.000Z" } }
+    expect(restore(withRequests([request, settled, refused])).document.requests).toEqual([request, settled, refused] as never)
+  })
+
+  test("a malformed request record is refused for what it is", () => {
+    const refuses = (record: unknown, pattern: RegExp) => expect(() => restore(withRequests([record]))).toThrow(pattern)
+    refuses({ ...request, extra: true }, /requests\[0\] carries an unknown key "extra"/)
+    refuses({ ...request, kind: "Delegate" }, /requests\[0\]\.kind/)
+    refuses({ ...request, id: "has space" }, /requests\[0\]\.id/)
+    refuses({ ...request, from: { kind: "robot" } }, /requests\[0\]\.from\.kind/)
+    refuses({ ...request, openedRevision: 0 }, /requests\[0\]\.openedRevision/)
+    refuses({ ...request, openedRevision: 8 }, /requests\[0\]\.openedRevision is newer than the document/)
+    refuses({ ...request, openedAt: "yesterday" }, /requests\[0\]\.openedAt must be a date/)
+    refuses({ ...request, outcome: { state: "pending", at: "2026-09-23T10:01:00.000Z" } }, /requests\[0\]\.outcome carries an unknown key "at"/)
+    refuses({ ...request, outcome: { state: "settled", at: "2026-09-23T10:01:00.000Z" } }, /requests\[0\]\.outcome is missing "result"/)
+    refuses({ ...request, outcome: { state: "refused", refusal: "a\nb", at: "2026-09-23T10:01:00.000Z" } }, /requests\[0\]\.outcome\.refusal must be one line/)
+    refuses({ ...request, outcome: { state: "later" } }, /requests\[0\]\.outcome\.state/)
+    const { input: _input, ...withoutInput } = request
+    refuses(withoutInput, /requests\[0\] is missing "input"/)
+  })
+
+  test("the list is one total order: a repeated id or a revision out of order is refused", () => {
+    expect(() => restore(withRequests([request, { ...request, openedRevision: 6 }]))).toThrow(/the request "req-1" is recorded twice/)
+    expect(() => restore(withRequests([{ ...request, openedRevision: 6 }, { ...request, id: "req-2", openedRevision: 5 }]))).toThrow(/requests are not in ascending openedRevision order/)
   })
 })
 
@@ -332,14 +402,15 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
     const restored = restoreStateDocument(raw, { now: NOW, buildId: "0.0.1-alpha.17" })
     expect(restored.schemaVersion).toBe(0)
     expect(restored.writtenBy).toBe("0.0.1-alpha.16")
-    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2])
+    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2, 3])
     expect(restored.document).not.toHaveProperty("writerBuild")
     expect(restored.document.revision).toBe(42)
     expect(restored.document.contexts[0]!.sessions[0]).toMatchObject({ id: "sess-1", createdAt: "2026-09-09T10:00:00.000Z" })
-    /* Its empty Inbox record goes with the 2 → 3 rung; the rest is whole. */
+    /* Its empty Inbox record goes with the 2 → 3 rung, the 3 → 4 rung adds
+       the empty request list, and the rest is whole. */
     expect(raw).toHaveProperty("inbox")
     const { writerBuild: _stamp, inbox: _inbox, ...document } = raw
-    expect(restored.document).toEqual(document as unknown as StateDocument)
+    expect(restored.document).toEqual({ ...(document as unknown as StateDocument), requests: [] })
   })
 
   test("the reviewer's reproduction: a document of this shape is never an unknown key", async () => {

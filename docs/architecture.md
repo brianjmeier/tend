@@ -66,7 +66,7 @@ adapter can vary; they are not themselves a measure of depth.
 ### The state document and its one writer
 
 - `apps/daemon/src/state/state-document.ts` — the document shape (`revision`, `contexts`,
-  `archived`, `invocations`, `retainedInvocations`) and its public
+  `archived`, `invocations`, `retainedInvocations`, `requests`) and its public
   projection `projectSnapshot`. Each context's `updatedRevision` is the
   owning writer revision of its last serialized public change;
   `sameVisibleContext` compares that projection canonically, ignoring the
@@ -83,11 +83,28 @@ adapter can vary; they are not themselves a measure of depth.
   `frameOf` derives the standing frame from active
   conditions in the pinned `FRAME_KINDS` order. `decodeStateDocument` is a
   hostile exact-key decoder for the *current* shape only: it never
-  backfills a fact an older build did not write.
+  backfills a fact an older build did not write. `requests` is the list of
+  durable requests between contexts on this daemon (SDK-08): each
+  `RequestRecord` is the SDK's `ContextRequest` — `from` stamped from the
+  caller, `to`, an opaque `kind`, `input` and outcome — plus the
+  `openedRevision` of the commit that opened it; the decoder requires the
+  list in strictly ascending `openedRevision` order with unique ids, so a
+  receiver reads one total order.
+- `apps/daemon/src/contexts/context-requests.ts` — the one owner of that
+  list, built by the session host beside mail on a child of its scope.
+  `open`, `settle` and `forget` are plain commits through the writer (each
+  checks the scope's admission and refuses with the shutdown sentence once
+  it closes); `list` reads the current document. `to` must name a context
+  in this daemon's document (ADR 2026-09-23). Its one subscription keeps the
+  list honest: a receiver whose record leaves the document has every request
+  still pending to it refused in its name, and an answered request whose
+  sender has gone is dropped. Hosting projects `ctx.requests` (pending to
+  the context) and `ctx.asked` (opened by it) from the same committed
+  document as `ctx.sessions`.
 - `apps/daemon/src/state/state-document-version.ts` — the file's version and
   the migration ladder (CS-05). The persisted file wears two envelope keys
   the in-memory document never carries: `schemaVersion`
-  (`STATE_DOCUMENT_SCHEMA_VERSION`, currently **3**) and `buildId`, the
+  (`STATE_DOCUMENT_SCHEMA_VERSION`, currently **4**) and `buildId`, the
   `TEND_BUILD_ID` of the build that wrote it. `restoreStateDocument` reads a
   parsed file by walking `STATE_DOCUMENT_MIGRATIONS` — one rung per version,
   applied to the raw JSON from the file's version up to the current one —
@@ -102,7 +119,8 @@ adapter can vary; they are not themselves a measure of depth.
   stored (PR-03); the 2 → 3 rung drops the retired Inbox feed — the
   document's `inbox` record, each context's `inboxItems`, and the refused
   actions' `failed` records it listed (a replayable answer keeps its outcome
-  and message; one kept under a minted key only for the feed goes whole). A new
+  and message; one kept under a minted key only for the feed goes whole); the
+  3 → 4 rung adds the empty `requests` list — no request stood before them. A new
   optional field needs no rung; a field the decoder must be
   able to require gets one, and the ladder is the only place a "written
   before X" rule may live. A file a newer build wrote — a `schemaVersion`
