@@ -1813,6 +1813,50 @@ describe("the Board", () => {
       expect(painted.get("preview-intake0")).toBe(50)
       fireEvent.pointerUp(svg, { clientX: 190, clientY: 78, pointerId: 1 })
     })
+
+    /** The 96-shape board on a camera at 1:1, its paints counted, and a
+     *  pinch: two fingers down, the second walked 200 px away over twenty
+     *  moves (three times their span), both lifted. */
+    const pinched = () => {
+      const it = world()
+      const painted = new Map<string, number>()
+      const view = render(
+        <BoardCanvas
+          client={it.client}
+          session={session({ plan: { name: "many", revision: 1, shapes: many(), selection: [] } })}
+          initialCamera={{ x: 0, y: 0, scale: 1 }}
+          onShapePainted={(id) => painted.set(id, (painted.get(id) ?? 0) + 1)}
+        />,
+      )
+      const svg = view.getByRole("img", { name: "many" })
+      const finger = (pointerId: number, at: { x: number; y: number }) => ({ clientX: at.x, clientY: at.y, pointerId, pointerType: "touch", buttons: 1 })
+      const pinch = () => {
+        fireEvent.pointerDown(svg, { ...finger(7, { x: 300, y: 300 }), button: 0 })
+        fireEvent.pointerDown(svg, { ...finger(8, { x: 400, y: 300 }), button: 0 })
+        painted.clear()
+        for (let step = 1; step <= 20; step += 1) fireEvent.pointerMove(svg, finger(8, { x: 400 + step * 10, y: 300 }))
+        fireEvent.pointerUp(svg, { ...finger(8, { x: 600, y: 300 }), buttons: 0 })
+        fireEvent.pointerUp(svg, { ...finger(7, { x: 300, y: 300 }), buttons: 0 })
+        expect(view.container.querySelector("[data-zoom]")?.getAttribute("data-zoom")).toBe("300")
+      }
+      return { svg, painted, pinch }
+    }
+
+    test("on a 96-shape board, a two-finger pinch of twenty moves zooms the board and paints no shape", () => {
+      const { painted, pinch } = pinched()
+      pinch()
+      expect(painted.size).toBe(0)
+    })
+
+    test("with one shape selected, a pinch paints that shape alone, once per move, for its ring", () => {
+      const { svg, painted, pinch } = pinched()
+      fireEvent.pointerDown(svg, { clientX: 80, clientY: 28, button: 0, pointerId: 1 })
+      fireEvent.pointerUp(svg, { clientX: 80, clientY: 28, pointerId: 1 })
+      expect(svg.querySelector('[data-shape="intake0"]')?.getAttribute("data-selected")).toBe("true")
+      pinch()
+      expect([...painted.keys()]).toEqual(["intake0"])
+      expect(painted.get("intake0")).toBe(20)
+    })
   })
 })
 

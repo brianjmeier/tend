@@ -1082,7 +1082,9 @@ const Shape = memo(({
   readonly preview?: boolean
   /** Under the eraser: dimmed until the up takes it. */
   readonly erasing?: boolean
-  /** The camera's zoom — for rings and pads that keep their screen size. */
+  /** The camera's zoom — for the selection ring's pad, which keeps its
+   *  screen size. Only a selected shape is handed it, so a zoom leaves
+   *  the rest of the board's elements alone. */
   readonly scale?: number
   /** The cursor the tool gives a shape. */
   readonly pointer?: string
@@ -2843,6 +2845,7 @@ export function BoardCanvas({
               if (previewed.has(held.id) && (held.kind !== "html" || moving === undefined)) return null
               const shape = moving === undefined ? held : { ...moving, id: held.id }
               const glance = glanceFor(shape)
+              const selected = moving === undefined && selection.has(shape.id)
               return (
                 <Shape
                   key={shape.id}
@@ -2850,9 +2853,11 @@ export function BoardCanvas({
                   {...(shape.kind === "html" ? { html: htmlHooksOf(shape) } : {})}
                   painted={painted}
                   editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
-                  selected={moving === undefined && selection.has(shape.id)}
-                  presence={agentSelection !== undefined}
-                  scale={camera.scale}
+                  selected={selected}
+                  /* The ring's pad and its owner are a selected shape's alone:
+                     handed only to it, a zoom (a pinch, ⌘-wheel) leaves every
+                     other shape's element untouched. */
+                  {...(selected ? { presence: agentSelection !== undefined, scale: camera.scale } : {})}
                   pointer={shapePointer}
                   {...(glance === undefined
                     ? {}
@@ -2869,7 +2874,7 @@ export function BoardCanvas({
               )
             })}
             {preview.filter((shape) => shape.kind !== "html").map((shape) => (
-              <Shape key={shape.id} shape={shape} painted={standing} selected={false} preview scale={camera.scale} {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
+              <Shape key={shape.id} shape={shape} painted={standing} selected={false} preview {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
             ))}
             {marquee === undefined ? null : (
               <rect

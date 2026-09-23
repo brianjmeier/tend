@@ -1,0 +1,60 @@
+{
+  "profile": "desk",
+  "ok": false,
+  "facts": {
+    "shapes painted": 384,
+    "timing 96-shape press": "inputs 1 · to paint p50 18.3 ms p95 18.3 ms max 18.3 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "timing 96-shape drag, 40 moves": "inputs 40 · to paint p50 17.3 ms p95 36.4 ms max 46.6 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "timing 96-shape release": "inputs 1 · to paint p50 108.8 ms p95 108.8 ms max 108.8 ms · long tasks 1 (104 ms, worst 104 ms)",
+    "96-shape press and release, ms to paint": {
+      "press": 18.3,
+      "release": 108.8,
+      "releaseLongTasks": 1
+    },
+    "intake before the 96-shape drag": {
+      "x": 40,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "intake after the 96-shape drag": {
+      "x": 258.75,
+      "y": 235,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "timing 384-shape press": "inputs 1 · to paint p50 39.1 ms p95 39.1 ms max 39.1 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "timing 384-shape drag, 40 moves": "inputs 40 · to paint p50 26.4 ms p95 51.6 ms max 86 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "timing 384-shape release": "inputs 1 · to paint p50 1074.2 ms p95 1074.2 ms max 1074.2 ms · long tasks 1 (1049 ms, worst 1049 ms)",
+    "384-shape press and release, ms to paint": {
+      "press": 39.1,
+      "release": 1074.2,
+      "releaseLongTasks": 1
+    },
+    "intake before the 384-shape drag": {
+      "x": 258.75,
+      "y": 235,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "intake after the 384-shape drag": {
+      "x": 477.5,
+      "y": 410,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    }
+  },
+  "failures": [
+    "event-to-paint p95 over the 96-shape drag's moves is 16.7 ms or less (it was 36.4 ms)",
+    "event-to-paint p95 over the 384-shape drag's moves is 33 ms or less (it was 51.6 ms)"
+  ],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-96-shape-after-drag.png",
+    "desk--02-384-shape-after-drag.png"
+  ]
+}

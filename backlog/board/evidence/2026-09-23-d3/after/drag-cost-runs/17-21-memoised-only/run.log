@@ -1,0 +1,28 @@
+harness http://127.0.0.1:40087/ (vite build + preview)
+drag-cost: a 40-step drag of one box among 96 shapes paints every frame within 16.7 ms with no long task, and within 33 ms among 384
+drag-cost on desk (1440×1000, mouse)
+  shapes painted: 96
+  ok   the sheet paints 96 shapes
+  ok   the board holds intake
+  timing 96-shape drag: inputs 43 · to paint p50 29.1 ms p95 39.1 ms max 74.6 ms · long tasks 1 (52 ms, worst 52 ms)
+  intake before the 96-shape drag: {"x":40,"y":60,"w":160,"h":56,"selected":null}
+  intake after the 96-shape drag: {"x":258.75,"y":235,"w":160,"h":56,"selected":null}
+  ok   intake moved 200 × 160 screen px (96-shape)
+  shot 96-shape-after-drag
+  FAIL no long task (50 ms or more) during the 96-shape drag (there were 1, worst 52 ms)
+  FAIL event-to-paint p95 at 96 shapes is 16.7 ms or less (it was 39.1 ms)
+  shapes painted: 384
+  ok   the sheet paints 384 shapes
+  ok   the board holds intake
+  timing 384-shape drag: inputs 43 · to paint p50 34 ms p95 50.7 ms max 282.6 ms · long tasks 1 (245 ms, worst 245 ms)
+  intake before the 384-shape drag: {"x":258.75,"y":235,"w":160,"h":56,"selected":null}
+  intake after the 384-shape drag: {"x":477.5,"y":410,"w":160,"h":56,"selected":null}
+  ok   intake moved 200 × 160 screen px (384-shape)
+  shot 384-shape-after-drag
+  FAIL event-to-paint p95 at 384 shapes is 33 ms or less (it was 50.7 ms)
+
+FAIL drag-cost on desk: /home/user/wt-board-d3/.cache/board-proof/drag-cost/desk.webm, 2 screenshots
+  - no long task (50 ms or more) during the 96-shape drag (there were 1, worst 52 ms)
+  - event-to-paint p95 at 96 shapes is 16.7 ms or less (it was 39.1 ms)
+  - event-to-paint p95 at 384 shapes is 33 ms or less (it was 50.7 ms)
+output: /home/user/wt-board-d3/.cache/board-proof/drag-cost

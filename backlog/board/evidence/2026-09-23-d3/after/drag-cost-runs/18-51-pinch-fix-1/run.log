@@ -1,0 +1,36 @@
+load before: 7.36 8.97 9.74 7/636 23403
+harness http://127.0.0.1:38437/ (given)
+drag-cost: a 40-step drag of one box among 96 shapes paints every frame within 16.7 ms with no long task, and within 33 ms among 384
+drag-cost on desk (1440×1000, mouse)
+  shapes painted: 96
+  ok   the sheet paints 96 shapes
+  ok   the board holds intake
+  timing 96-shape press: inputs 1 · to paint p50 20.8 ms p95 20.8 ms max 20.8 ms · long tasks 0 (0 ms, worst 0 ms)
+  timing 96-shape drag, 40 moves: inputs 40 · to paint p50 20 ms p95 46.2 ms max 59.5 ms · long tasks 0 (0 ms, worst 0 ms)
+  timing 96-shape release: inputs 1 · to paint p50 137.6 ms p95 137.6 ms max 137.6 ms · long tasks 1 (126 ms, worst 126 ms)
+  96-shape press and release, ms to paint: {"press":20.8,"release":137.6,"releaseLongTasks":1}
+  intake before the 96-shape drag: {"x":40,"y":60,"w":160,"h":56,"selected":null}
+  intake after the 96-shape drag: {"x":258.75,"y":235,"w":160,"h":56,"selected":null}
+  ok   intake moved 200 × 160 screen px (96-shape)
+  shot 96-shape-after-drag
+  ok   no long task (50 ms or more) during the 96-shape drag's moves (there were 0, worst 0 ms)
+  FAIL event-to-paint p95 over the 96-shape drag's moves is 16.7 ms or less (it was 46.2 ms)
+  shapes painted: 384
+  ok   the sheet paints 384 shapes
+  ok   the board holds intake
+  timing 384-shape press: inputs 1 · to paint p50 29.6 ms p95 29.6 ms max 29.6 ms · long tasks 0 (0 ms, worst 0 ms)
+  timing 384-shape drag, 40 moves: inputs 40 · to paint p50 23.8 ms p95 42.7 ms max 67.6 ms · long tasks 0 (0 ms, worst 0 ms)
+  timing 384-shape release: inputs 1 · to paint p50 609.3 ms p95 609.3 ms max 609.3 ms · long tasks 1 (596 ms, worst 596 ms)
+  384-shape press and release, ms to paint: {"press":29.6,"release":609.3,"releaseLongTasks":1}
+  intake before the 384-shape drag: {"x":258.75,"y":235,"w":160,"h":56,"selected":null}
+  intake after the 384-shape drag: {"x":477.5,"y":410,"w":160,"h":56,"selected":null}
+  ok   intake moved 200 × 160 screen px (384-shape)
+  shot 384-shape-after-drag
+  FAIL event-to-paint p95 over the 384-shape drag's moves is 33 ms or less (it was 42.7 ms)
+
+FAIL drag-cost on desk: /home/user/wt-board-d3/.cache/board-proof/drag-cost/desk.webm, 2 screenshots
+  - event-to-paint p95 over the 96-shape drag's moves is 16.7 ms or less (it was 46.2 ms)
+  - event-to-paint p95 over the 384-shape drag's moves is 33 ms or less (it was 42.7 ms)
+output: /home/user/wt-board-d3/.cache/board-proof/drag-cost
+exit 1
+load after: 11.51 9.81 9.98 6/606 26930

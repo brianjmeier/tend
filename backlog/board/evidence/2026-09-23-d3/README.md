@@ -16,8 +16,11 @@ wide (VP9) to keep the folder small.
 - `smoke` (BD-02, all three profiles): the visible board is unchanged.
 
 The machine was not idle: other agents' suites ran alongside every run
-(load average 2–5 on 4 cores, printed at the top of each `run.log`'s
-paragraph below). The numbers are an upper bound.
+(load average 2–5 on 4 cores for the runs in `before-*/` and `after/`,
+7–13 for the later ones in `after/drag-cost-runs/`; each run's load is
+in its paragraph or its `run.log`). The numbers are an upper bound, and
+the 96-shape frame criterion, whose margin at load 3 is 1 ms, is left
+unproven here — see the `after/drag-cost/` section.
 
 ## How the sampler reads a drag
 
@@ -60,33 +63,64 @@ finger drag 47.5 / 50 ms, pen stroke 33.5 / 37.9 ms.
 
 ## After
 
-### `after/drag-cost/` — this branch, `--prod`, load 2.0 → 3.1
+### `after/drag-cost/` — this branch at 9e53f190, `--prod`, load 2.0 → 3.1
 
 | Shapes | Moves p50 | Moves p95 | Moves max | Long tasks during the moves | Press | Release |
 |---|---|---|---|---|---|---|
 | 96 | 13.1 ms | 15.7 ms | 19.5 ms | 0 | 11.2 ms | 45.2 ms |
 | 384 | 13.9 ms | 20.1 ms | 24.3 ms | 0 | 18.6 ms | 275.3 ms (one long task, 265 ms) |
 
-Every check passes; the run exits 0. The two criteria: at 96 shapes no
-long task and a moves' p95 of 16.7 ms or less; at 384 a moves' p95 of
-33 ms or less.
+Every check passes in this run; it exits 0. The two criteria: at 96
+shapes no long task and a moves' p95 of 16.7 ms or less; at 384 a moves'
+p95 of 33 ms or less.
 
-Two more runs of the same build, for the spread under load (their logs
-are in the scratchpad, not here):
+**The 96-shape bar is not proven.** This is the one run of the final
+build that passed it, by 1 ms, and the criterion names an idle machine,
+which no run has had. Every other drag-cost run of this branch is in
+`after/drag-cost-runs/` (its `run.log`, and `desk.facts.json` where the
+run still had it), one folder per run, named by the time of day and the
+build it was of:
 
-| Run | Load | 96 moves p50 / p95 / max | 384 moves p50 / p95 / max |
-|---|---|---|---|
-| memoised shapes only, before the flushed move | 3.2 | 29.1 / 39.1 / 74.6 ms, one long task (52 ms) | 34.0 / 50.7 / 282.6 ms |
-| the same build as `after/`, a run earlier | 3.1 | 13.5 / 20.9 / 23 ms, no long task | 13.4 / 22.1 / 26.2 ms, no long task |
+| Run | Build | Load | 96 moves p50 / p95 / max · long tasks | 384 moves p50 / p95 / max · long tasks | 96-shape bar |
+|---|---|---|---|---|---|
+| `17-21-memoised-only` | memoised shapes (751ff69c), before the flushed move | 3.2 | 29.1 / 39.1 / 74.6 ms · 1 (52 ms) | 34.0 / 50.7 / 282.6 ms · 1 (245 ms) | fail |
+| `17-30-flushed-move-43-inputs` | the flushed move, with the scenario before the press and the release were split from the moves: its 43 inputs and its max hold them both | ≈ 3 | 15.2 / 29.1 / 80 ms · 0 | 18.7 / 27 / 374.2 ms · 1 (364 ms, the release) | fail |
+| `17-38-final-build` | the same build as `after/` | 3.1 | 13.5 / 20.9 / 23 ms · 0 | 13.4 / 22.1 / 26.2 ms · 0 | fail, by 4 ms |
+| `after/` itself, 17:46 | the same build | 2.0 → 3.1 | 13.1 / 15.7 / 19.5 ms · 0 | 13.9 / 20.1 / 24.3 ms · 0 | pass, by 1 ms |
+| `18-51-pinch-fix-1` | with the pinch fix (the commit after 1fed56cc), `--base` at this checkout's `vite build` + `vite preview` | 7.4 → 11.5 | 20 / 46.2 / 59.5 ms · 0 | 23.8 / 42.7 / 67.6 ms · 0 | fail |
+| `18-52-pinch-fix-2` | same | 11.5 | 17.3 / 36.4 / 46.6 ms · 0 | 26.4 / 51.6 / 86 ms · 0 | fail |
+| `18-53-pinch-fix-3` | same | 11.6 | 20 / 43.6 / 71.1 ms · 1 (62 ms) | 26.6 / 41.4 / 74 ms · 1 (57 ms) | fail |
+| `18-54-pinch-fix-4` | same | 11.5 → 13.3 | 18 / 82.2 / 112.6 ms · 2 (worst 109 ms) | 26.9 / 41.5 / 74.7 ms · 0 | fail |
+| `18-55-pinch-fix-5` | same | 13.3 | 24.6 / 59.1 / 91.2 ms · 0 | 28.9 / 56 / 74.5 ms · 0 | fail |
 
-The first row is the render cost alone: every shape but the moved one
-keeps its element, so a move costs a few milliseconds of script, but its
-answer is still painted a frame late. The second row is the build in
-`after/` under a heavier moment; its p95 at 96 shapes is over the bar by
-4 ms, from two moves that landed in a busy frame. A sample of every
-move's own reading over three drags on the same build (the scratchpad's
-`samples.mjs`): 40 moves each between 11.3 and 18.6 ms at 96 shapes, and
-between 3.8 and 21 ms at 384.
+So the final build met the 96-shape bar in one run of two at load ≈ 3,
+and the 384-shape bar in both; at load 7–13 on four cores (the five
+`pinch-fix` runs, taken while other agents' suites ran) nothing meets
+either bar, and the moves' p50 itself moves from 13 to 17–25 ms, which
+is the machine: a move's script is a few milliseconds (the first row is
+that alone, painted a frame late), and the rest of a reading is the
+frame it lands in. The pinch fix changes nothing a drag exercises — a
+drag never zooms, and the memoised shape is handed the camera's scale
+only when selected — so its runs are the same code as `after/` on a
+busier box. A sample of every move's own reading over three drags on
+the `after/` build (the scratchpad's `samples.mjs`): 40 moves each
+between 11.3 and 18.6 ms at 96 shapes, and between 3.8 and 21 ms at 384.
+
+What the frame numbers do prove: the moves' reading fell from two to
+three frames (`before-base/`: 45 ms p50 at 96 shapes, 213 ms at 384) to
+under one frame at load ≈ 3 (13 ms at both), and the 384-shape long
+tasks from 41 to none. What they do not prove is the last millisecond
+of the 96-shape bar, which needs the idle machine the criterion names.
+The proofs that hold regardless of load are the deterministic ones in
+`packages/renderer/src/boards/BoardCanvas.test.tsx` (fifty moves of a
+one-box drag paint the moved shape alone on a 96-shape board; twenty
+moves of a two-finger pinch paint no shape, or the selected one alone)
+and the board-layout, board-text and board-proof suites (the painted
+board derived once per revision, the painter's identity kept). The
+criterion should be re-taken once, `bun tooling/visual/board-proof.mjs
+--scenario drag-cost --prod` on an idle box, before the PR claims it;
+until then the PR says "1 of 2 at load 3, by 1 ms", not "every check
+passes".
 
 The release at 384 shapes is a 265 ms long task: the harness's stand-in
 daemon fits and routes the 384-shape board on the page's own thread, and
