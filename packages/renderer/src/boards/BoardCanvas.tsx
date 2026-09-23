@@ -40,7 +40,8 @@
  * The person's comments (D1–D3) ride the same snapshot: `board.comments`
  * holds every draft, sent and resolved comment, and the canvas draws a pin
  * for each at the point it was made — on the shape as it stands now, on
- * the element inside an HTML page — under every tool. The Comment tool (N)
+ * the element inside an HTML page, at the point it was pressed — under
+ * every tool. The Comment tool (N)
  * turns a press on a shape, or a tap on an element, into a composer beside
  * the pin; the panel beside the sheet lists the batch and sends it to one
  * session as one message. Every verb is `board.comments.*`, every answer
@@ -54,7 +55,7 @@
 
 import { HtmlShape, type HtmlElementTarget, type HtmlFrame, type HtmlPointerFacts, type HtmlWheelFacts } from "./HtmlShape"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
-import { boxOf, PIN_PX, pinAnchor, spreadPins, targetDetail, targetLabel, type Box as ShapeBox } from "./board-comment-layout"
+import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel, type Box as ShapeBox } from "./board-comment-layout"
 import type { BoardComment, BoardCommentTarget } from "../../../boards/src/board-comments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -1248,8 +1249,8 @@ const Shape = ({
 
 /** The phone's three tools (slice 5 draws its own strip). */
 /** The phone's strip (page 3 M5): select · hand · smart · rect · arrow ·
- *  pencil · text, the rest behind its ⋯ (kit PHONE_STRIP_MORE). */
-export const PHONE_TOOLS: readonly Tool[] = ["select", "hand", "smart", "rect", "arrow", "path", "text"]
+ *  pencil · comment, the rest behind its ⋯ (kit PHONE_STRIP_MORE). */
+export const PHONE_TOOLS: readonly Tool[] = ["select", "hand", "smart", "rect", "arrow", "path", "comment"]
 
 /** What the editor is over: a shape's text, a text being placed, or a tab. */
 type Editor =
@@ -1427,6 +1428,13 @@ export function BoardCanvas({
   const [sendWord, setSendWord] = useState<string>()
   const [recipientChoice, setRecipientChoice] = useState<string>()
   const [commentList, setCommentList] = useState(false)
+  /* The drafts the person unticked in the panel: held back from the next
+     send — the way to send fewer at once. A new draft always goes. */
+  const [heldBack, setHeldBack] = useState<ReadonlySet<string>>(() => new Set())
+  /* Where focus goes back to when the composer closes: the pin it opened
+     from, or the sheet — as the kit's menus return to their invoker. */
+  const composerOpener = useRef<string | undefined>(undefined)
+  const composerStood = useRef(false)
   /* The HTML pages' loaded documents, by shape: where an element stands
      now, for the pins; a tick when one scrolls or loads, so they move. */
   const htmlFrames = useRef(new Map<string, HtmlFrame>())
@@ -1437,7 +1445,20 @@ export function BoardCanvas({
     setCommentError(undefined)
     setSendWord(undefined)
     setCommentList(false)
+    setHeldBack(new Set())
   }, [commentBoardKey])
+  useEffect(() => {
+    const standing = composer !== undefined
+    if (composerStood.current && !standing) {
+      const active = document.activeElement
+      if (active === null || active === document.body) {
+        const pin = composerOpener.current === undefined ? null : sheet.current?.querySelector<HTMLElement>(`[data-comment-pin="${composerOpener.current}"]`) ?? null
+        ;(pin ?? svg.current)?.focus()
+      }
+      composerOpener.current = undefined
+    }
+    composerStood.current = standing
+  }, [composer])
   const stored = activeId === undefined ? undefined : (boards[activeId] ?? (activeId === wanted ? EMPTY_BOARD : undefined))
   /* Presence is a conversation's: a context board announces no hand yet. */
   const ownFace = useBoardPresence({
@@ -1744,7 +1765,10 @@ export function BoardCanvas({
       const only = selection.size === 1 ? shapes.find((shape) => selection.has(shape.id)) : undefined
       const box = only === undefined ? undefined : extentOf(world, new Set([only.id]))
       const painted = boxOf(only)
-      if (only !== undefined && box !== undefined) setComposer({ kind: "new", target: { shape: only.id, at: { x: box.x + box.w, y: box.y }, ...(painted === undefined ? {} : { box: painted }) } })
+      if (only !== undefined && box !== undefined) {
+        composerOpener.current = undefined
+        setComposer({ kind: "new", target: { shape: only.id, at: { x: box.x + box.w, y: box.y }, ...(painted === undefined ? {} : { box: painted }) } })
+      }
       select([])
     }
   }
@@ -1894,7 +1918,10 @@ export function BoardCanvas({
         return
       }
       const command = sheetCommandOf(event, editable)
-      if (command?.kind !== "fit" && command?.kind !== "actual" &&
+      /* A bare letter with one shape selected starts editing its words —
+         except N, the Comment tool's, which opens the composer on it (the
+         keyboard's way to a comment). */
+      if (command?.kind !== "fit" && command?.kind !== "actual" && !(command?.kind === "tool" && command.tool === "comment") &&
           !editable && !event.metaKey && !event.ctrlKey && !event.altKey &&
           event.key.length === 1 && event.key !== " " && selection.size === 1) {
         const only = shapes.find((shape) => selection.has(shape.id))
@@ -2206,6 +2233,7 @@ export function BoardCanvas({
         return
       }
       const painted = boxOf(under)
+      composerOpener.current = undefined
       setComposer({ kind: "new", target: { shape: under.id, at, ...(painted === undefined ? {} : { box: painted }) } })
       return
     }
@@ -2517,12 +2545,23 @@ export function BoardCanvas({
     const room = sheetRoom()
     return { width: Math.max(0, room.width - reserve), height: room.height }
   }
-  /* What the open composer is about, on the sheet: never laid over. */
+  /* What the open composer is about, on the sheet: never laid over. For
+     an element inside a page, the element's box (kept inside the page's),
+     so the composer stands beside the heading, not beside the whole page. */
   const composerAvoid = (target: BoardCommentTarget): { left: number; right: number; top: number; bottom: number } | undefined => {
     const box = extentOf({ ...world, shapes: paintedShapes, ends: (line) => arrowEnds(line, paintedById) }, new Set([target.shape]))
     if (box === undefined) return undefined
-    const corner = toScreen({ x: box.x, y: box.y })
-    const far = toScreen({ x: box.x + box.w, y: box.y + box.h })
+    const found = target.element === undefined ? undefined : htmlFrames.current.get(target.shape)?.locate(target.element.selector)
+    const about = found === undefined
+      ? box
+      : {
+          x: box.x + Math.min(Math.max(found.x, 0), box.w),
+          y: box.y + Math.min(Math.max(found.y, 0), box.h),
+          w: Math.min(Math.max(found.x + found.w, 0), box.w) - Math.min(Math.max(found.x, 0), box.w),
+          h: Math.min(Math.max(found.y + found.h, 0), box.h) - Math.min(Math.max(found.y, 0), box.h),
+        }
+    const corner = toScreen({ x: about.x, y: about.y })
+    const far = toScreen({ x: about.x + about.w, y: about.y + about.h })
     const dy = svgTop()
     return { left: corner.left, right: far.left, top: corner.top + dy, bottom: far.top + dy }
   }
@@ -2547,26 +2586,37 @@ export function BoardCanvas({
     const frame = htmlFrames.current.get(target.shape)
     const anchor = pinAnchor(target, now, frame === undefined ? undefined : frame.locate)
     const screen = toScreen(anchor.at)
-    return { left: screen.left, top: screen.top + svgTop(), removed: anchor.removed, now }
+    /* A pin whose anchor is on the sheet stands whole on it: one at the
+       very edge steps in by its own width rather than being cut. */
+    const edge = sheetRoom().width - reserve
+    const left = screen.left <= edge && screen.left > edge - PIN_PX ? edge - PIN_PX : screen.left
+    /* Over a shape smaller than two pins on screen, a pin is a dot. */
+    const box = boxOf(now)
+    const small = box !== undefined && (box.w * camera.scale < 2 * PIN_PX || box.h * camera.scale < 2 * PIN_PX)
+    return { left, top: screen.top + svgTop(), removed: anchor.removed, stale: anchor.stale, small, now }
   }
-  const pins: PinView[] = board === undefined ? [] : spreadPins(
-    numbered
+  const pins: PinView[] = board === undefined ? [] : spreadPins([
+    ...numbered
       .filter((entry) => showResolved || entry.comment.state !== "resolved" || (composer?.kind === "open" && composer.id === entry.comment.id))
-      .map(({ comment, number }) => {
+      .map(({ comment, number }): PinView => {
         const place = pinPlace(comment.target)
-        /* A pin whose anchor is on the sheet stands whole on it: one at
-           the very edge steps in by its own width rather than being cut. */
-        const edge = sheetRoom().width - reserve
-        const left = place.left <= edge && place.left > edge - PIN_PX ? edge - PIN_PX : place.left
-        return { id: comment.id, number, left, top: place.top, state: comment.state, replies: comment.replies?.length ?? 0, label: targetLabel(comment.target, place.now), removed: place.removed }
+        return { id: comment.id, number, left: place.left, top: place.top, state: comment.state, replies: comment.replies?.length ?? 0, label: targetLabel(comment.target, place.now), removed: place.removed, stale: place.stale, small: place.small }
       }),
-  )
+    /* The comment being written: its pin stands where it will land. */
+    ...(composer?.kind === "new"
+      ? [((): PinView => {
+          const place = pinPlace(composer.target)
+          return { id: "new", number: comments.length + 1, left: place.left, top: place.top, state: "draft", replies: 0, label: targetLabel(composer.target, place.now), removed: false, small: place.small, provisional: true }
+        })()]
+      : []),
+  ], touchUi ? PIN_STEP_TOUCH_PX : PIN_STEP_PX)
   const openComment = composer?.kind === "open" ? numbered.find((entry) => entry.comment.id === composer.id) : undefined
   const composerView = (() => {
     if (composer === undefined || board === undefined) return undefined
     if (composer.kind === "new") {
       const place = pinPlace(composer.target)
-      return { number: comments.length + 1, label: targetLabel(composer.target, place.now), detail: targetDetail(composer.target, place.now), anchor: { left: place.left, top: place.top }, avoid: composerAvoid(composer.target), key: `new:${composer.target.shape}:${composer.target.element?.selector ?? ""}` }
+      const pin = pins.find((held) => held.id === "new")
+      return { number: comments.length + 1, label: targetLabel(composer.target, place.now), detail: targetDetail(composer.target, place.now), anchor: { left: pin?.left ?? place.left, top: pin?.top ?? place.top }, avoid: composerAvoid(composer.target), key: `new:${composer.target.shape}:${composer.target.element?.selector ?? ""}` }
     }
     if (openComment === undefined) return undefined
     const pin = pins.find((held) => held.id === openComment.comment.id)
@@ -2603,11 +2653,25 @@ export function BoardCanvas({
     runComment(() => client.boardComments.reply({ ...commentAddress(), comment: id, body }).then(landed))
   const resolveComment = (id: string, resolved: boolean) =>
     runComment(() => client.boardComments.resolve({ ...commentAddress(), comment: id, resolved }))
-  const sendDrafts = () => {
+  /* The drafts this device shows ticked, by id: never one it has not
+     shown, never one the person held back. */
+  const going = drafts.filter((entry) => !heldBack.has(entry.comment.id)).map((entry) => entry.comment.id)
+  const sendDrafts = (ids: readonly string[]) => {
     const to = recipientTo
-    if (to === undefined) return
+    if (to === undefined || ids.length === 0) return
     setSendWord(undefined)
-    runComment(() => client.boardComments.send({ ...commentAddress(), to }).then((answer) => setSendWord(`Sent ${answer.sent.length} to ${sessionName(to)}`)))
+    runComment(() => client.boardComments.send({ ...commentAddress(), to, comments: [...ids] }).then((answer) => setSendWord(`Sent ${answer.sent.length} to ${sessionName(to)}`)))
+  }
+  const holdBack = (id: string, held: boolean) =>
+    setHeldBack((standing) => {
+      const next = new Set(standing)
+      if (held) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  const openPin = (id: string) => {
+    composerOpener.current = id
+    setComposer({ kind: "open", id })
   }
   const closeComments = () => {
     setComposer(undefined)
@@ -2619,6 +2683,7 @@ export function BoardCanvas({
     ...(composer?.kind === "new" && composer.target.shape === shape.id && composer.target.element !== undefined ? { picked: composer.target.element.selector } : {}),
     onPick: (element, at) => {
       if (!isResizable(shape)) return
+      composerOpener.current = undefined
       setComposer({ kind: "new", target: { shape: shape.id, element, at: { x: shape.x + at.x, y: shape.y + at.y }, box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h } } })
     },
     forward: forwardPointer,
@@ -2651,8 +2716,9 @@ export function BoardCanvas({
         <div className="relative flex min-h-0 flex-1" style={{ paddingRight: reserve }}>
           <svg
             ref={svg}
-            className={`block min-h-0 w-full flex-1 touch-none select-none ${CURSOR_OF[cursorKey] ?? "cursor-default"}`}
+            className={`block min-h-0 w-full flex-1 touch-none select-none outline-none ${CURSOR_OF[cursorKey] ?? "cursor-default"}`}
             role="img"
+            tabIndex={-1}
             aria-label={board?.name ?? activeId ?? "empty"}
             data-board={activeId}
             viewBox={cameraViewport}
@@ -2787,7 +2853,7 @@ export function BoardCanvas({
             composer beside the one open, the batch panel while the Comment
             tool is on — the phone's bar and sheets in its stead. ——— */}
         {board === undefined ? null : (
-          <CommentPins pins={pins} reserve={reserve} {...(composer?.kind === "open" ? { open: composer.id } : {})} onOpen={(id) => setComposer({ kind: "open", id })} />
+          <CommentPins pins={pins} reserve={reserve} touch={touchUi} {...(composer?.kind === "open" ? { open: composer.id } : {})} onOpen={openPin} />
         )}
         {composer === undefined || composerView === undefined ? null : (
           <CommentComposer
@@ -2823,19 +2889,21 @@ export function BoardCanvas({
             sending={commentBusy}
             {...(sendWord === undefined ? {} : { sent: sendWord })}
             {...(commentError === undefined || composer !== undefined ? {} : { error: commentError })}
+            excluded={heldBack}
+            onExclude={holdBack}
             onSend={sendDrafts}
-            onOpen={(id) => { setCommentList(false); setComposer({ kind: "open", id }) }}
+            onOpen={(id) => { setCommentList(false); openPin(id) }}
             onDelete={deleteComment}
             onClose={docked ? closeComments : () => setCommentList(false)}
           />
         ) : null}
         {bar && (composer === undefined || !phone) && !commentList ? (
           <CommentBar
-            drafts={drafts.length}
+            drafts={going.length}
             {...(recipientTo === undefined ? {} : { toName: sessionName(recipientTo) })}
             sending={commentBusy}
             bottom={barBottom}
-            onSend={sendDrafts}
+            onSend={() => sendDrafts(going)}
             onList={() => setCommentList(true)}
           />
         ) : null}

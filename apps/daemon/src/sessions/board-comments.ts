@@ -403,6 +403,13 @@ export const createBoardComments = (options: {
       if (aimed.element !== undefined && aimed.element.selector.trim().length === 0) {
         speakably("An element needs the selector that finds it.")
       }
+      const elementBox = aimed.element?.box
+      if (
+        elementBox !== undefined &&
+        !([elementBox.x, elementBox.y, elementBox.w, elementBox.h].every(Number.isFinite) && elementBox.w >= 0 && elementBox.h >= 0)
+      ) {
+        speakably("An element's box is the element as it was pressed: finite, with a width and height of at least zero.")
+      }
       const standing = board.comments ?? []
       if (standing.length >= BOARD_MAX_COMMENTS) {
         speakably(
@@ -420,7 +427,7 @@ export const createBoardComments = (options: {
           shape: shape.id,
           ...(aimed.element === undefined
             ? {}
-            : { element: { selector: aimed.element.selector, text: aimed.element.text } }),
+            : { element: { selector: aimed.element.selector, text: aimed.element.text, ...(elementBox === undefined ? {} : { box: { ...elementBox } }) } }),
           at: committedPoint(aimed.at, painted, box),
           ...(box === undefined ? {} : { box }),
         },

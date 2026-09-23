@@ -1,6 +1,7 @@
 /**
  * The comment chrome, drawn from props: pins in every state at their own
- * place; a composer that adds, rewrites, resolves, reopens and deletes
+ * place, named for what they are, a finger's hit zone, a dot over a small
+ * shape; a composer that adds, rewrites, resolves, reopens and deletes
  * through the verbs it is handed, beside its pin or as the phone's sheet;
  * a panel that lists the batch, sends it to one session, hides the
  * resolved until asked, and prints the daemon's refusal.
@@ -12,7 +13,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import type { BoardComment } from "../../../boards/src/board-comments"
-import { CommentBar, CommentComposer, CommentPanel, CommentPins, PANEL_RESERVE_PX, panelReserveOf, type PinView } from "./BoardComments"
+import { CommentBar, CommentComposer, CommentPanel, CommentPins, PANEL_RESERVE_PX, panelReserveOf, PIN_SMALL_PX, type PinView } from "./BoardComments"
 import { PIN_PX } from "./board-comment-layout"
 
 afterEach(cleanup)
@@ -41,7 +42,7 @@ const pins: PinView[] = [
 ]
 
 describe("the pins", () => {
-  test("every pin stands with its bottom-left corner on its anchor, says its state and its replies, and opens on a press", () => {
+  test("every pin stands with its bottom-left corner on its anchor, says in its name what it is — its state, its replies, a shape removed, an element changed — and opens on a press", () => {
     const opened: string[] = []
     const view = render(<CommentPins pins={pins} open="bc-2" onOpen={(id) => opened.push(id)} />)
     const first = view.getByRole("button", { name: "Comment 1 (draft): Good ideas need room." })
@@ -49,10 +50,14 @@ describe("the pins", () => {
     expect(first.style.top).toBe(`${100 - PIN_PX}px`)
     expect(first.getAttribute("data-state")).toBe("draft")
     expect(first.textContent).toBe("1")
-    const second = view.getByRole("button", { name: "Comment 2: Rename it" })
+    const second = view.getByRole("button", { name: "Comment 2 (sent · 1 reply): Rename it" })
     expect(second.getAttribute("aria-pressed")).toBe("true")
-    expect(second.querySelector("[data-replies]")?.textContent).toBe("1")
-    const third = view.getByRole("button", { name: "Comment 3 (resolved): note · removed" })
+    const badge = second.querySelector("[data-replies]") as HTMLElement
+    expect(badge.textContent).toBe("1")
+    /* The count is legible: the sheet's fact size, never smaller. */
+    expect(badge.className).toContain("text-fact")
+    expect(badge.className).not.toMatch(/text-\[\d+px\]/)
+    const third = view.getByRole("button", { name: "Comment 3 (resolved · shape removed): note · removed" })
     expect(third.getAttribute("title")).toContain("removed")
     expect(third.querySelector("svg")).not.toBeNull()
     fireEvent.click(first)
@@ -60,6 +65,36 @@ describe("the pins", () => {
     /* Pins are chrome over the sheet: the sheet never sees their press. */
     expect(view.container.querySelector("[data-comment-pins]")?.className).toContain("pointer-events-none")
     expect(first.className).toContain("pointer-events-auto")
+    /* A mouse's pin has no hit zone beyond itself. */
+    expect(first.className).not.toContain("before:size-11")
+    /* A stale one says so, by name and by title. */
+    view.rerender(<CommentPins pins={[{ ...pins[0]!, state: "sent", stale: true }]} onOpen={() => {}} />)
+    const stale = view.getByRole("button", { name: "Comment 1 (sent · element changed): Good ideas need room." })
+    expect(stale.getAttribute("title")).toContain("element has changed")
+    expect(stale.hasAttribute("data-stale")).toBe(true)
+  })
+
+  test("under a finger every pin takes a 44px hit zone; over a shape too small to share the room it draws as a dot; the comment being written stands as a pin that is not yet a button", () => {
+    const opened: string[] = []
+    const view = render(<CommentPins touch pins={[pins[0]!, { ...pins[1]!, small: true }, { id: "new", number: 4, left: 700, top: 400, state: "draft", replies: 0, label: "Rename it", removed: false, provisional: true }]} onOpen={(id) => opened.push(id)} />)
+    const first = view.getByRole("button", { name: "Comment 1 (draft): Good ideas need room." })
+    expect(first.className).toContain("before:size-11")
+    expect(first.style.width).toBe(`${PIN_PX}px`)
+    const dot = view.getByRole("button", { name: "Comment 2 (sent · 1 reply): Rename it" })
+    expect(dot.style.width).toBe(`${PIN_SMALL_PX}px`)
+    expect(dot.style.top).toBe(`${200 - PIN_SMALL_PX}px`)
+    expect(dot.hasAttribute("data-small")).toBe(true)
+    /* A dot has no number and no badge to swallow the shape with; its name says it all. */
+    expect(dot.textContent).toBe("")
+    expect(dot.querySelector("[data-replies]")).toBeNull()
+    expect(dot.className).toContain("before:size-11")
+    fireEvent.click(dot)
+    expect(opened).toEqual(["bc-2"])
+    const coming = view.getByRole("img", { name: "New comment (draft): Rename it" })
+    expect(coming.getAttribute("data-comment-pin")).toBe("new")
+    expect(coming.hasAttribute("data-provisional")).toBe(true)
+    expect(coming.style.left).toBe("700px")
+    expect(view.queryByRole("button", { name: /New comment/ })).toBeNull()
   })
 
   test("the panel takes a band of its own on a wide sheet, and the pins keep out of it; a narrow sheet keeps its drawing whole", () => {
@@ -183,13 +218,14 @@ describe("the panel", () => {
     { comment: resolved, number: 3, label: "Rename it" },
   ]
   const verbs = () => {
-    const it = { sent: 0, opened: [] as string[], deleted: [] as string[], closed: 0, shown: [] as boolean[], chosen: [] as string[] }
+    const it = { sent: [] as (readonly string[])[], opened: [] as string[], deleted: [] as string[], closed: 0, shown: [] as boolean[], chosen: [] as string[], held: [] as [string, boolean][] }
     return {
       it,
       props: {
         names, rows, showResolved: false,
         onShowResolved: (on: boolean) => it.shown.push(on),
-        onSend: () => { it.sent += 1 },
+        onSend: (ids: readonly string[]) => { it.sent.push(ids) },
+        onExclude: (id: string, held: boolean) => { it.held.push([id, held]) },
         onOpen: (id: string) => it.opened.push(id),
         onDelete: (id: string) => it.deleted.push(id),
         onClose: () => { it.closed += 1 },
@@ -197,9 +233,10 @@ describe("the panel", () => {
     }
   }
 
-  test("lists the drafts then the sent, hides the resolved until the switch, sends the batch to the one session, opens and removes rows", () => {
+  test("lists the drafts then the sent, hides the resolved until the switch, sends the drafts it shows ticked to the one session by id, opens and removes rows", () => {
     const { it, props } = verbs()
-    const view = render(<CommentPanel layout="side" {...props} recipient={{ to: "sess-plan", options: [{ id: "sess-plan", name: "Design agent" }] }} />)
+    const second: BoardComment = { ...draft, id: "bc-4", body: "And the kicker." }
+    const view = render(<CommentPanel layout="side" {...props} rows={[...rows, { comment: second, number: 4, label: "Good ideas need room." }]} recipient={{ to: "sess-plan", options: [{ id: "sess-plan", name: "Design agent" }] }} />)
     const panel = view.getByRole("complementary", { name: "Board comments" })
     expect(within(panel).getByRole("region", { name: "Drafts" }).textContent).toContain("Make this heading shorter.")
     expect(within(panel).getByRole("region", { name: "Sent" }).textContent).toContain("1 reply")
@@ -207,10 +244,22 @@ describe("the panel", () => {
     expect(panel.querySelector("[data-resolved-hidden]")?.textContent).toBe("1 resolved, hidden")
     expect(panel.textContent).toContain("To Design agent")
     expect(panel.textContent).toContain("All drafts go in one message.")
-    const send = view.getByRole("button", { name: "Send comments (1)" }) as HTMLButtonElement
+    /* Every draft is ticked to go; the send names exactly those ids. */
+    const send = view.getByRole("button", { name: "Send comments (2)" }) as HTMLButtonElement
     expect(send.disabled).toBe(false)
     fireEvent.click(send)
-    expect(it.sent).toBe(1)
+    expect(it.sent).toEqual([["bc-1", "bc-4"]])
+    /* Unticking one holds it back — fewer at once, when one message would be too big. */
+    fireEvent.click(within(panel).getByRole("checkbox", { name: "Send draft 4" }))
+    expect(it.held).toEqual([["bc-4", true]])
+    view.rerender(<CommentPanel layout="side" {...props} rows={[...rows, { comment: second, number: 4, label: "Good ideas need room." }]} excluded={new Set(["bc-4"])} recipient={{ to: "sess-plan", options: [{ id: "sess-plan", name: "Design agent" }] }} />)
+    expect(panel.textContent).toContain("1 of 2 drafts in one message.")
+    fireEvent.click(view.getByRole("button", { name: "Send comments (1)" }))
+    expect(it.sent).toEqual([["bc-1", "bc-4"], ["bc-1"]])
+    view.rerender(<CommentPanel layout="side" {...props} rows={[...rows, { comment: second, number: 4, label: "Good ideas need room." }]} excluded={new Set(["bc-1", "bc-4"])} recipient={{ to: "sess-plan", options: [{ id: "sess-plan", name: "Design agent" }] }} />)
+    expect((view.getByRole("button", { name: "Send comments (0)" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(panel.textContent).toContain("Every draft held back.")
+    view.rerender(<CommentPanel layout="side" {...props} recipient={{ to: "sess-plan", options: [{ id: "sess-plan", name: "Design agent" }] }} />)
     fireEvent.click(view.getByRole("button", { name: "Open comment 2: Rename it" }))
     expect(it.opened).toEqual(["bc-2"])
     fireEvent.click(view.getByRole("button", { name: "Remove draft 1" }))

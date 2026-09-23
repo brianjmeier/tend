@@ -980,7 +980,7 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     expect(ran).toBe(0)
   })
 
-  test("the desktop strip ends in the Comment tool with its key N; a badge on it counts the drafts, and the phone's ⋯ sheet offers it too", () => {
+  test("the desktop strip ends in the Comment tool with its key N; a badge on it counts the drafts, and the phone's strip holds it one tap away, with Text behind its ⋯", () => {
     const picked: string[] = []
     const view = render(<ToolStrip active="select" badges={{ comment: 2 }} onPick={(tool) => picked.push(tool)} />)
     const strip = view.getByRole("toolbar", { name: "Tools" })
@@ -1001,13 +1001,16 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     cleanup()
     const phone = render(<ToolStrip companion="phone" active="comment" badges={{ comment: 3 }} onPick={(tool) => picked.push(tool)} />)
     const phoneStrip = phone.getByRole("toolbar", { name: "Tools" })
-    expect(within(phoneStrip).queryByRole("button", { name: TOOL_TITLE.comment })).toBeNull()
-    fireEvent.click(within(phoneStrip).getByRole("button", { name: "More tools" }))
-    const row = phone.getByRole("menuitem", { name: /Comment/ })
-    /* The row says the tool is on and how many drafts wait. */
-    expect(row.textContent).toContain("on · 3 drafts")
-    fireEvent.click(row)
+    const cell = within(phoneStrip).getByRole("button", { name: TOOL_TITLE.comment })
+    expect(cell.getAttribute("aria-pressed")).toBe("true")
+    expect(cell.querySelector("[data-badge]")?.textContent).toBe("3")
+    fireEvent.click(cell)
     expect(picked).toEqual(["comment", "comment"])
+    expect(within(phoneStrip).queryByRole("button", { name: TOOL_TITLE.text })).toBeNull()
+    fireEvent.click(within(phoneStrip).getByRole("button", { name: "More tools" }))
+    expect(phone.queryByRole("menuitem", { name: /Comment/ })).toBeNull()
+    fireEvent.click(phone.getByRole("menuitem", { name: /Text/ }))
+    expect(picked).toEqual(["comment", "comment", "text"])
   })
 
   test("the phone's strip: seven tools and a ⋯ sheet with the rest; a long press on rect offers diamond / ellipse, on arrow the line", async () => {

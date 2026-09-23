@@ -178,11 +178,13 @@ export const TOOL_TITLE: Readonly<Record<ToolName, string>> = {
 }
 
 /** The phone's strip (page 3 M5): seven tools and a ⋯; the ⋯ sheet holds
- *  the rest (diamond · ellipse · line · eraser · comment · colour · undo ·
- *  redo). Eight 44px cells are all 390px holds, so Comment rides the sheet
- *  there; a pin on the board opens its thread from any tool. */
-export const PHONE_STRIP_TOOLS: readonly ToolName[] = ["select", "hand", "smart", "rect", "arrow", "pencil", "text"]
-export const PHONE_STRIP_MORE: readonly ToolName[] = ["diamond", "ellipse", "line", "eraser", "comment"]
+ *  the rest (diamond · ellipse · line · text · eraser · colour · undo ·
+ *  redo). Eight 44px cells are all 390px holds, and reviewing is the
+ *  phone's likeliest board job (D3): Comment stands in the strip, one tap
+ *  away, and Text rides the sheet (a shape's words are edited by a double
+ *  tap on it from any tool). */
+export const PHONE_STRIP_TOOLS: readonly ToolName[] = ["select", "hand", "smart", "rect", "arrow", "pencil", "comment"]
+export const PHONE_STRIP_MORE: readonly ToolName[] = ["diamond", "ellipse", "line", "text", "eraser"]
 /** Long-press on the phone's rect / arrow: the shapes behind them (h7). */
 const LONG_PRESS_ALT: Partial<Record<ToolName, readonly ToolName[]>> = { rect: ["diamond", "ellipse"], arrow: ["line"] }
 const LONG_PRESS_MS = 450
@@ -293,7 +295,7 @@ export function ToolStrip({
                 title={TOOL_TITLE[tool]}
                 aria-pressed={tool === active || standing}
                 className={cx(
-                  "flex cursor-pointer items-center justify-center rounded-card border-0",
+                  "relative flex cursor-pointer items-center justify-center rounded-card border-0",
                   cell,
                   tool === active || standing ? "bg-selected text-ink" : "bg-transparent text-muted",
                   FOCUS_RING,
@@ -320,6 +322,9 @@ export function ToolStrip({
                 }}
               >
                 <ToolGlyph name={standing ? active : tool} size={20} />
+                {badgeOf(tool) > 0 ? (
+                  <span data-badge="" aria-hidden="true" className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-center font-mono text-[9px] leading-4 text-accent-foreground">{badgeOf(tool)}</span>
+                ) : null}
               </button>
               {alt === tool && behind !== undefined ? (
                 <span role="group" aria-label={`${TOOL_TITLE[tool]} shapes`} className="absolute bottom-[calc(100%+8px)] left-1/2 flex -translate-x-1/2 gap-[2px] rounded-[12px] bg-surface p-1 shadow-pop">

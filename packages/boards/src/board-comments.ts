@@ -33,12 +33,18 @@ export type BoardCommentState = (typeof BOARD_COMMENT_STATES)[number]
  *  — the same three hands a board's selection names. */
 export type BoardCommentAuthor = BoardSelector
 
-/** One element inside an HTML shape, as the person picked it: a selector
- *  that finds it in the shape's document, and the words it showed. */
-export type BoardCommentElement = { selector: string; text: string }
-
 /** A shape's bounding box, in board coordinates. */
 export type BoardCommentBox = { x: number; y: number; w: number; h: number }
+
+/** One element inside an HTML shape, as the person picked it: a selector
+ *  that finds it in the shape's document, the words it showed, and — when
+ *  the picking hand measured it — the element's box at that moment, in the
+ *  document's own px from the shape's top-left corner (the frame the
+ *  pressed point, `at` minus the shape's `box`, is in). A renderer keeps the
+ *  pin at the same place inside the element as the page scrolls or the
+ *  element moves; without the box it keeps the pressed point, clamped to
+ *  the element. */
+export type BoardCommentElement = { selector: string; text: string; box?: BoardCommentBox }
 
 /** What a comment is about, and where on the board it was made. `at` is the
  *  board point the person pressed; `box` is the shape's bounds at that
@@ -131,9 +137,20 @@ export const decodeBoardCommentAuthor = (value: unknown, where: string, refuse: 
   return { session: expectId(value.session, `${where}.session`, refuse) }
 }
 
+const decodeBox = (value: unknown, where: string, refuse: Refuse): BoardCommentBox => {
+  if (!isRecord(value)) refuse(`${where} must be a box`)
+  expectKeys(value, ["x", "y", "w", "h"], [], where, refuse)
+  return {
+    x: expectFinite(value.x, `${where}.x`, refuse),
+    y: expectFinite(value.y, `${where}.y`, refuse),
+    w: expectFinite(value.w, `${where}.w`, refuse),
+    h: expectFinite(value.h, `${where}.h`, refuse),
+  }
+}
+
 export const decodeBoardCommentElement = (value: unknown, where: string, refuse: Refuse): BoardCommentElement => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, ["selector", "text"], [], where, refuse)
+  expectKeys(value, ["selector", "text"], ["box"], where, refuse)
   const selector = value.selector
   if (typeof selector !== "string" || selector.trim().length === 0) refuse(`${where}.selector must be a non-empty string`)
   if (selector.length > BOARD_COMMENT_MAX_SELECTOR_CHARS) {
@@ -144,24 +161,13 @@ export const decodeBoardCommentElement = (value: unknown, where: string, refuse:
   if (text.length > BOARD_COMMENT_MAX_QUOTE_CHARS) {
     refuse(`${where}.text must be at most ${BOARD_COMMENT_MAX_QUOTE_CHARS} characters`)
   }
-  return { selector, text }
+  return { selector, text, ...(Object.hasOwn(value, "box") ? { box: decodeBox(value.box, `${where}.box`, refuse) } : {}) }
 }
 
 export const decodeBoardCommentPoint = (value: unknown, where: string, refuse: Refuse): BoardPoint => {
   if (!isRecord(value)) refuse(`${where} must be a point`)
   expectKeys(value, ["x", "y"], [], where, refuse)
   return { x: expectFinite(value.x, `${where}.x`, refuse), y: expectFinite(value.y, `${where}.y`, refuse) }
-}
-
-const decodeBox = (value: unknown, where: string, refuse: Refuse): BoardCommentBox => {
-  if (!isRecord(value)) refuse(`${where} must be a box`)
-  expectKeys(value, ["x", "y", "w", "h"], [], where, refuse)
-  return {
-    x: expectFinite(value.x, `${where}.x`, refuse),
-    y: expectFinite(value.y, `${where}.y`, refuse),
-    w: expectFinite(value.w, `${where}.w`, refuse),
-    h: expectFinite(value.h, `${where}.h`, refuse),
-  }
 }
 
 const decodeTarget = (value: unknown, where: string, refuse: Refuse): BoardCommentTarget => {
@@ -254,7 +260,9 @@ export const cloneBoardComment = (comment: BoardComment): BoardComment => ({
   ...comment,
   target: {
     shape: comment.target.shape,
-    ...(comment.target.element === undefined ? {} : { element: { ...comment.target.element } }),
+    ...(comment.target.element === undefined
+      ? {}
+      : { element: { ...comment.target.element, ...(comment.target.element.box === undefined ? {} : { box: { ...comment.target.element.box } }) } }),
     at: { x: comment.target.at.x, y: comment.target.at.y },
     ...(comment.target.box === undefined ? {} : { box: { ...comment.target.box } }),
   },

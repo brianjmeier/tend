@@ -205,6 +205,13 @@ describe("the person's drafts", () => {
       'An element is picked inside an HTML shape; "note" is a rect.',
     )
     expect(await refusal(world.comments.draft({ ...review, target: onNote, body: "   " }, person))).toBe("A comment needs words.")
+    /* The element's box at the press rides the draft, whole; a box that
+       is no box is refused. */
+    const measured = { ...onTitle, element: { ...onTitle.element, box: { x: 24, y: 12, w: 300, h: 40 } } }
+    expect(await refusal(world.comments.draft({ ...review, target: { ...measured, element: { ...measured.element, box: { x: 0, y: 0, w: -1, h: 0 } } }, body: "?" }, person))).toContain("element's box")
+    const { comment: withBox } = await world.comments.draft({ ...review, target: measured, body: "Keep the pin here." }, person)
+    expect(world.board().comments?.find((comment) => comment.id === withBox)?.target.element).toEqual({ selector: "#title", text: "First", box: { x: 24, y: 12, w: 300, h: 40 } })
+    await world.comments.delete({ ...review, comment: withBox }, person)
     expect(await refusal(world.comments.draft({ session: "sess-plan", board: "missing", target: onNote, body: "?" }, person))).toBe(
       'The session "sess-plan" holds no board "missing".',
     )

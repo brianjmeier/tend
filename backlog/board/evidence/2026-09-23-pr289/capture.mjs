@@ -132,7 +132,9 @@ const agentReply = (page, comment, body) =>
   await pause(page, 400)
   await shot(page, "04-desktop-comment-tool")
 
-  /* A comment on an element: hover highlights, a click picks. */
+  /* A comment on an element: hover highlights, a click picks; the pin
+     stands at the point pressed (the headline's left third), the composer
+     beside the headline, never over it. */
   const headline = await center(frame.locator("#headline"))
   await page.mouse.move(headline.x - 60, headline.y)
   await pause(page, 500)
@@ -141,9 +143,12 @@ const agentReply = (page, comment, body) =>
   await page.getByRole("dialog", { name: "New comment" }).waitFor()
   await page.getByRole("textbox", { name: "Comment" }).fill("Make this heading shorter — five words at most.")
   await pause(page, 400)
+  const coming = await page.locator("[data-comment-pin='new']").boundingBox()
+  const composer = await page.getByRole("dialog", { name: "New comment" }).boundingBox()
+  console.log("  new pin at", Math.round(coming.x), Math.round(coming.y), "pressed at", Math.round(headline.x - 60), Math.round(headline.y), "composer at", Math.round(composer.x), Math.round(composer.y))
   await shot(page, "06-desktop-composer-element")
   await page.getByRole("button", { name: "Add", exact: true }).click()
-  await page.locator("[data-comment-pin]").first().waitFor()
+  await page.locator("[data-comment-pin]:not([data-provisional])").first().waitFor()
   await pause(page, 400)
 
   /* A comment on a plain shape. */
@@ -264,6 +269,28 @@ const agentReply = (page, comment, body) =>
   console.log("  iPad: pencil moved the page by", Math.round(after.x - before.x), Math.round(after.y - before.y))
   await shot(page, "17-ipad-pencil-moved")
 
+  /* D4 with two fingers: they scroll the page inside its box; the box
+     stays where it is and the camera holds. */
+  const step2 = await center(frame.locator("#step-2"))
+  const boxBefore = await pageBox()
+  const twoFingers = async (from, to, steps = 8) => {
+    const points = (t) => [{ x: from.x - 30, y: from.y + (to.y - from.y) * t }, { x: from.x + 30, y: from.y + (to.y - from.y) * t }]
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(0) })
+    for (let step = 1; step <= steps; step += 1) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(step / steps) })
+      await pause(page, 30)
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  }
+  await twoFingers(step2, { x: step2.x, y: step2.y - 160 })
+  await pause(page, 500)
+  const scrolledBy = await frame.locator("html").evaluate((root) => root.ownerDocument.scrollingElement.scrollTop)
+  const boxAfter = await pageBox()
+  console.log("  iPad: two fingers scrolled the page by", scrolledBy, "— the box moved by", Math.round(boxAfter.x - boxBefore.x), Math.round(boxAfter.y - boxBefore.y))
+  await shot(page, "17b-ipad-two-finger-scroll")
+  await twoFingers({ x: step2.x, y: step2.y - 160 }, step2)
+  await pause(page, 400)
+
   /* The Comment tool, in the tablet's strip. */
   await page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Comment" }).click()
   await pause(page, 400)
@@ -319,9 +346,8 @@ const agentReply = (page, comment, body) =>
   await page.getByRole("button", { name: "Fit the drawing" }).click()
   await pause(page, 500)
   await shot(page, "22-phone-board-pins")
-  await page.getByRole("button", { name: "More tools" }).click()
-  await pause(page, 300)
-  await page.getByRole("menuitem", { name: /Comment/ }).click()
+  /* D3 on the phone: the Comment tool is in the strip, one tap away. */
+  await page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Comment" }).tap()
   await pause(page, 500)
   await shot(page, "23-phone-comment-bar")
   /* A finger on the box, clear of the pin already on it. */
@@ -353,7 +379,7 @@ const agentReply = (page, comment, body) =>
 await browser.close()
 /* Stray videos (a context closed before its page was renamed) go. */
 for (const name of await readdir(out)) {
-  if (/^[0-9a-f]{32}\.webm$/i.test(name)) await unlink(join(out, name))
+  if (/^(page@)?[0-9a-f]{32}\.webm$/i.test(name)) await unlink(join(out, name))
 }
 let total = 0
 for (const name of (await readdir(out)).sort()) {

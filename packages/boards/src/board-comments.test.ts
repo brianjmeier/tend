@@ -20,7 +20,7 @@ const decode = (value: unknown) => decodeBoard(value, "board", refuse)
 const shape = { id: "page", kind: "html" as const, x: 0, y: 0, w: 640, h: 480, html: "<h1 id=\"title\">Hi</h1>" }
 const draft: BoardComment = {
   id: "bc-draft",
-  target: { shape: "page", element: { selector: "#title", text: "Hi" }, at: { x: 40, y: 20 }, box: { x: 0, y: 0, w: 640, h: 480 } },
+  target: { shape: "page", element: { selector: "#title", text: "Hi", box: { x: 24, y: 12, w: 300, h: 40 } }, at: { x: 40, y: 20 }, box: { x: 0, y: 0, w: 640, h: 480 } },
   author: "user",
   body: "Bigger, please.",
   state: "draft",
@@ -53,6 +53,11 @@ describe("board comments ride the board record", () => {
     expect(copy).toEqual(decoded)
     expect(copy.comments![1]!.replies).not.toBe(decoded.comments![1]!.replies)
     expect(copy.comments![0]!.target.at).not.toBe(decoded.comments![0]!.target.at)
+    /* The element's box at the press is its own copy too, and optional. */
+    expect(copy.comments![0]!.target.element!.box).not.toBe(decoded.comments![0]!.target.element!.box)
+    const bare = { ...draft, target: { ...draft.target, element: { selector: "#title", text: "Hi" } } }
+    expect(decode(board([bare])).comments![0]!.target.element).toEqual({ selector: "#title", text: "Hi" })
+    expect(() => decode(board([{ ...draft, target: { ...draft.target, element: { selector: "#title", text: "Hi", box: { x: 1, y: 2 } } } }]))).toThrow("box")
     /* A board without comments keeps the one spelling of none. */
     expect("comments" in cloneBoard(decode({ revision: 1, shapes: [shape] }))).toBe(false)
   })

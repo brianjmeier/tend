@@ -651,6 +651,12 @@ export const TEND_TOOL_DEFINITIONS = [
               properties: {
                 selector: { type: "string", minLength: 1, maxLength: BOARD_COMMENT_MAX_SELECTOR_CHARS },
                 text: { type: "string", maxLength: BOARD_COMMENT_MAX_QUOTE_CHARS },
+                box: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["x", "y", "w", "h"],
+                  properties: { x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" } },
+                },
               },
             },
             at: {

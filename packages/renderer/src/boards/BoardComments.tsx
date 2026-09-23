@@ -9,9 +9,14 @@
  * its pin (never over what it is about; a bottom sheet on the phone): a
  * new draft's words, a draft's rewrite, or a sent comment's thread with
  * the agent's replies under it, a field to answer in it, and Resolve /
- * Reopen / Delete. The panel
- * lists the batch — the drafts with Send to one session, then the sent
- * ones, the resolved ones when asked.
+ * Reopen / Delete. The panel lists the batch — the drafts, each ticked to
+ * go, with Send to one session (the ids it shows, so a draft finished on
+ * another device is never sent unseen, and a message too big is sent in
+ * parts) — then the sent ones, the resolved ones when asked. A pin says
+ * in its name what it is: draft, sent with its replies, resolved, on an
+ * element the page has since changed, on a shape removed; under a finger
+ * each pin takes a 44px hit zone, and over a shape too small to share the
+ * room it draws as a dot.
  *
  * Presentational: every verb is the canvas's (it holds the address and the
  * client), every place is computed by board-comment-layout.ts, and the
@@ -42,7 +47,30 @@ export type PinView = {
   replies: number
   label: string
   removed: boolean
+  /** The selector now finds another element than the one commented on. */
+  stale?: boolean
+  /** The comment being written: where it will land, not yet a comment. */
+  provisional?: boolean
+  /** The shape under it is smaller than two pins on screen: the pin draws
+   *  as a dot, so the shape can still be read and pressed. */
+  small?: boolean
 }
+
+/** A dot's diameter: a pin over a shape too small to share the room. */
+export const PIN_SMALL_PX = 12
+
+const pinName = (pin: PinView): string => {
+  const facts = [
+    pin.state === "draft" ? "draft" : pin.state,
+    ...(pin.replies > 0 ? [`${pin.replies} repl${pin.replies === 1 ? "y" : "ies"}`] : []),
+    ...(pin.stale === true ? ["element changed"] : []),
+    ...(pin.removed ? ["shape removed"] : []),
+  ]
+  return `${pin.provisional === true ? "New comment" : `Comment ${pin.number}`} (${facts.join(" · ")}): ${pin.label}`
+}
+
+const pinTitle = (pin: PinView): string =>
+  pin.removed ? `${pin.label} — the shape was removed` : pin.stale === true ? `${pin.label} — the page's element has changed since` : pin.label
 
 const PIN_LOOK: Readonly<Record<BoardCommentState, string>> = {
   draft: "border border-dashed border-accent bg-surface text-accent-text",
@@ -61,37 +89,58 @@ const PIN_LOOK: Readonly<Record<BoardCommentState, string>> = {
 export const PANEL_RESERVE_PX = 312
 export const panelReserveOf = (sheetWidth: number): number => (sheetWidth >= PANEL_RESERVE_PX * 2.5 ? PANEL_RESERVE_PX : 0)
 
-export function CommentPins({ pins, open, reserve = 0, onOpen }: {
+export function CommentPins({ pins, open, reserve = 0, touch = false, onOpen }: {
   readonly pins: readonly PinView[]
   /** The comment whose composer stands open — its pin is pressed. */
   readonly open?: string
   /** Room kept at the right (the panel's): pins never draw under it. */
   readonly reserve?: number
+  /** A finger's sheet: every pin takes a 44px hit zone around what it draws. */
+  readonly touch?: boolean
   readonly onOpen: (id: string) => void
 }) {
   if (pins.length === 0) return null
+  /* The hit zone: a 44px square behind a 24px pin, a 44px square behind a
+     12px dot — invisible, the pin's own. */
+  const zone = touch ? "before:absolute before:left-1/2 before:top-1/2 before:size-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']" : ""
   return (
     <div data-comment-pins="" className="pointer-events-none absolute inset-y-0 left-0 z-[3] overflow-hidden" style={{ right: reserve }}>
-      {pins.map((pin) => (
-        <button
-          key={pin.id}
-          type="button"
-          data-comment-pin={pin.id}
-          data-state={pin.state}
-          aria-label={`Comment ${pin.number}${pin.state === "draft" ? " (draft)" : pin.state === "resolved" ? " (resolved)" : ""}: ${pin.label}`}
-          aria-pressed={open === pin.id}
-          title={pin.removed ? `${pin.label} — the shape was removed` : pin.label}
-          className={`pointer-events-auto absolute flex cursor-pointer items-center justify-center rounded-full rounded-bl-[3px] p-0 font-mono text-fact shadow-card ${PIN_LOOK[pin.state]} ${open === pin.id ? "ring-2 ring-accent ring-offset-1 ring-offset-surface" : ""} ${FOCUS_RING}`}
-          style={{ left: pin.left, top: pin.top - PIN_PX, width: PIN_PX, height: PIN_PX }}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={() => onOpen(pin.id)}
-        >
-          {pin.state === "resolved" ? <Icon name="check" size={12} stroke={2.2} /> : pin.number}
-          {pin.replies > 0 ? (
-            <span data-replies={pin.replies} aria-hidden="true" className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-green px-0.5 font-mono text-[8px] leading-none text-accent-foreground ring-2 ring-surface">{pin.replies}</span>
-          ) : null}
-        </button>
-      ))}
+      {pins.map((pin) => {
+        const px = pin.small === true ? PIN_SMALL_PX : PIN_PX
+        const look = `${PIN_LOOK[pin.state]} ${open === pin.id ? "ring-2 ring-accent ring-offset-1 ring-offset-surface" : ""}`
+        const shape = pin.small === true ? "rounded-full" : "rounded-full rounded-bl-[3px]"
+        const place = { left: pin.left, top: pin.top - px, width: px, height: px }
+        if (pin.provisional === true) {
+          return (
+            <span key={pin.id} role="img" data-comment-pin={pin.id} data-state={pin.state} data-provisional="" aria-label={pinName(pin)} title={pin.label}
+              className={`absolute flex items-center justify-center p-0 font-mono text-fact shadow-card ${shape} ${look}`} style={place}>
+              {pin.small === true ? null : pin.number}
+            </span>
+          )
+        }
+        return (
+          <button
+            key={pin.id}
+            type="button"
+            data-comment-pin={pin.id}
+            data-state={pin.state}
+            {...(pin.stale === true ? { "data-stale": "" } : {})}
+            {...(pin.small === true ? { "data-small": "" } : {})}
+            aria-label={pinName(pin)}
+            aria-pressed={open === pin.id}
+            title={pinTitle(pin)}
+            className={`pointer-events-auto absolute flex cursor-pointer items-center justify-center p-0 font-mono text-fact shadow-card ${shape} ${look} ${zone} ${FOCUS_RING}`}
+            style={place}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => onOpen(pin.id)}
+          >
+            {pin.small === true ? null : pin.state === "resolved" ? <Icon name="check" size={12} stroke={2.2} /> : pin.number}
+            {pin.replies > 0 && pin.small !== true ? (
+              <span data-replies={pin.replies} aria-hidden="true" className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-green px-1 font-mono text-fact leading-none text-accent-foreground ring-2 ring-surface">{pin.replies}</span>
+            ) : null}
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -151,11 +200,21 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   useEffect(() => {
     if (editing) editor.current?.focus()
   }, [editing, comment?.id])
-  useLayoutEffect(() => {
+  /* The composer's own size places it: measured after every render, and
+     again whenever it grows under the hand (a thread landing, a font
+     arriving), so it is never placed by a size it no longer has. */
+  const measure = () => {
     const rect = root.current?.getBoundingClientRect()
     if (rect === undefined || rect.width === 0 || rect.height === 0) return
-    if (rect.width !== size.width || rect.height !== size.height) setSize({ width: rect.width, height: rect.height })
-  })
+    setSize((held) => (rect.width !== held.width || rect.height !== held.height ? { width: rect.width, height: rect.height } : held))
+  }
+  useLayoutEffect(measure)
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined" || root.current === null) return
+    const observer = new ResizeObserver(measure)
+    observer.observe(root.current)
+    return () => observer.disconnect()
+  }, [])
   /* A press outside the composer closes it — a pin is not outside, it
      opens its own — and so does Esc. */
   useDismiss(
@@ -286,6 +345,8 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
 
 /* ——— the batch panel ——— */
 
+const EMPTY_SET: ReadonlySet<string> = new Set()
+
 export type PanelRow = { readonly comment: BoardComment; readonly number: number; readonly label: string }
 
 /** Who the batch goes to: fixed (a session's own board goes to its
@@ -296,7 +357,7 @@ export type Recipient = {
   readonly onChoose?: (id: string) => void
 }
 
-export function CommentPanel({ layout, rows, showResolved, onShowResolved, recipient, names, sending = false, sent, error, onSend, onOpen, onDelete, onClose }: {
+export function CommentPanel({ layout, rows, showResolved, onShowResolved, recipient, names, sending = false, sent, error, excluded = EMPTY_SET, onExclude, onSend, onOpen, onDelete, onClose }: {
   /** The desktop's side panel, or the phone's bottom sheet. */
   readonly layout: "side" | "sheet"
   readonly rows: readonly PanelRow[]
@@ -308,12 +369,19 @@ export function CommentPanel({ layout, rows, showResolved, onShowResolved, recip
   /** The last send's word, once it landed. */
   readonly sent?: string
   readonly error?: string
-  readonly onSend: () => void
+  /** The drafts held back from the next send: every draft goes unless the
+   *  person unticks it — the way to send fewer when one message would be
+   *  too big, or to keep one back. */
+  readonly excluded?: ReadonlySet<string>
+  readonly onExclude?: (id: string, held: boolean) => void
+  /** Send the drafts named — the ones the panel shows ticked — as one message. */
+  readonly onSend: (ids: readonly string[]) => void
   readonly onOpen: (id: string) => void
   readonly onDelete: (id: string) => void
   readonly onClose: () => void
 }) {
   const drafts = rows.filter((row) => row.comment.state === "draft")
+  const going = drafts.filter((row) => !excluded.has(row.comment.id)).map((row) => row.comment.id)
   const open = rows.filter((row) => row.comment.state === "sent")
   const resolved = rows.filter((row) => row.comment.state === "resolved")
   const chosen = recipient.to ?? ""
@@ -323,6 +391,16 @@ export function CommentPanel({ layout, rows, showResolved, onShowResolved, recip
     : "fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] rounded-t-[16px] pb-[calc(8px+env(safe-area-inset-bottom))]"
   const Row = ({ row }: { readonly row: PanelRow }) => (
     <li className="group flex items-start gap-2 py-1">
+      {row.comment.state === "draft" ? (
+        <input
+          type="checkbox"
+          aria-label={`Send draft ${row.number}`}
+          className={`m-0 mt-1 size-4 shrink-0 cursor-pointer accent-accent ${FOCUS_RING}`}
+          checked={!excluded.has(row.comment.id)}
+          disabled={sending}
+          onChange={(event) => onExclude?.(row.comment.id, !event.target.checked)}
+        />
+      ) : null}
       <button
         type="button"
         data-panel-comment={row.comment.id}
@@ -412,9 +490,11 @@ export function CommentPanel({ layout, rows, showResolved, onShowResolved, recip
             </label>
           )}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-fact text-muted">{drafts.length === 0 ? "Nothing to send." : "All drafts go in one message."}</span>
-            <Press kind="primary" size="sm" icon="send" busy={sending} label={`Send comments (${drafts.length})`} disabled={sending || chosen === "" || drafts.length === 0} onClick={onSend}>
-              {sending ? "Sending…" : `Send${drafts.length > 0 ? ` ${drafts.length}` : ""}`}
+            <span className="text-fact text-muted">
+              {drafts.length === 0 ? "Nothing to send." : going.length === drafts.length ? "All drafts go in one message." : going.length === 0 ? "Every draft held back." : `${going.length} of ${drafts.length} drafts in one message.`}
+            </span>
+            <Press kind="primary" size="sm" icon="send" busy={sending} label={`Send comments (${going.length})`} disabled={sending || chosen === "" || going.length === 0} onClick={() => onSend(going)}>
+              {sending ? "Sending…" : `Send${going.length > 0 ? ` ${going.length}` : ""}`}
             </Press>
           </div>
           {error === undefined ? null : <p role="alert" className="m-0 text-meta text-red">{error}</p>}

@@ -108,8 +108,8 @@ describe("the Comment tool and the pins", () => {
     expect(pins[0]?.style.left).toBe("150px")
     expect(pins[0]?.style.top).toBe(`${250 - PIN_PX}px`)
     /* The page's element, once the document has loaded (the test DOM lays
-       every element at the page's corner): at its top-right corner, inside
-       the page's box. */
+       every element at the page's corner, with no size): the pressed point
+       kept inside the element, so at the page's corner here. */
     await waitFor(() => expect(pinsOf(view)[1]?.style.left).toBe("400px"))
     pins = pinsOf(view)
     expect(pins[1]?.style.top).toBe(`${0 - PIN_PX}px`)
@@ -142,6 +142,28 @@ describe("the Comment tool and the pins", () => {
     expect(stored()).toEqual(storedBefore)
   })
 
+  test("a pin on a shape smaller than two pins on screen is a dot; a positional selector that finds other words is a stale pin, at the pressed point, and says so", async () => {
+    const it = world()
+    const tiny: BoardComment = { ...draft, id: "bc-tiny", target: { shape: "dot", at: { x: 10, y: 10 }, box: { x: 0, y: 0, w: 30, h: 20 } } }
+    const stale: BoardComment = {
+      ...sent, id: "bc-stale",
+      target: { shape: "page", element: { selector: "html > body:nth-of-type(1) > p:nth-of-type(1)", text: "Gone words", box: { x: 0, y: 40, w: 600, h: 20 } }, at: { x: 700, y: 50 }, box: { x: 400, y: 0, w: 600, h: 400 } },
+    }
+    const board = drawing([tiny, stale])
+    board.shapes = [...board.shapes, { id: "dot", kind: "rect", x: 0, y: 0, w: 30, h: 20 } as never]
+    const { view } = open(it, board)
+    const dot = view.getByRole("button", { name: "Comment 1 (draft): dot" })
+    expect(dot.hasAttribute("data-small")).toBe(true)
+    expect(dot.style.width).toBe("12px")
+    /* The page's paragraph says "Body" now, not "Gone words": the pin is
+       stale, at the point pressed through the page's box. */
+    await waitFor(() => expect(view.getByRole("button", { name: "Comment 2 (sent · 1 reply · element changed): Gone words" })).toBeDefined())
+    const marked = view.getByRole("button", { name: /element changed/ })
+    expect(marked.getAttribute("title")).toContain("changed since")
+    expect(marked.style.left).toBe("700px")
+    expect(marked.style.top).toBe(`${50 - PIN_PX}px`)
+  })
+
   test("pins follow a shape that moved: the same relative place inside its box now", () => {
     const it = world()
     const moved = drawing([draft])
@@ -162,9 +184,16 @@ describe("writing a comment", () => {
     fireEvent.pointerUp(svg, { clientX: 110, clientY: 250, pointerId: 1 })
     const dialog = view.getByRole("dialog", { name: "New comment" })
     expect(dialog.textContent).toContain("Rename it")
-    /* Beside the pin, never over the shape's words: to the right of the
-       point, inside the room the panel leaves. */
-    expect(Number.parseFloat(dialog.style.left)).toBeGreaterThan(110 + PIN_PX)
+    /* Its pin stands where the comment will land — the pressed point, a
+       pin that is not yet a button — and the composer beside it, never
+       over the shape's words: to the right would cover the note (100–300
+       across, 200–300 down), so it stands below the note, its right edge
+       on the pin's, inside the room the panel leaves. */
+    const coming = view.getByRole("img", { name: "New comment (draft): Rename it" })
+    expect(coming.style.left).toBe("110px")
+    expect(coming.style.top).toBe(`${250 - PIN_PX}px`)
+    expect(Number.parseFloat(dialog.style.top)).toBeGreaterThanOrEqual(300 + 12)
+    expect(Number.parseFloat(dialog.style.left)).toBe(8)
     fireEvent.change(view.getByRole("textbox", { name: "Comment" }), { target: { value: "Rename it to Parse." } })
     fireEvent.click(view.getByRole("button", { name: "Add" }))
     expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", target: { shape: "note", at: { x: 110, y: 250 }, box: { x: 100, y: 200, w: 200, h: 100 } }, body: "Rename it to Parse." }])
@@ -194,7 +223,7 @@ describe("writing a comment", () => {
     expect(it.calls.patches).toEqual([])
   })
 
-  test("a shape selected, then the Comment tool: the composer opens on it — the keyboard's way in, from the strip (a bare N types into the shape)", () => {
+  test("a shape selected, then the Comment tool — from the strip, or a bare N, which never types into the shape: the composer opens on it, the keyboard's way in", () => {
     const it = world()
     const { view } = open(it, drawing([], ["note"]))
     fireEvent.click(view.getByRole("button", { name: "Comment" }))
@@ -202,6 +231,36 @@ describe("writing a comment", () => {
     /* The selection goes: the island would stand over the pin. */
     expect(it.calls.patches).toEqual([{ session: "sess-plan", board: "plan", ops: [{ op: "select", ids: [] }] }])
     expect(view.queryByRole("toolbar", { name: "Selection" })).toBeNull()
+
+    cleanup()
+    const again = open(world(), drawing([], ["note"]))
+    fireEvent.keyDown(window, { key: "n" })
+    expect(pressed(again.view, "Comment")).toBe("true")
+    expect(again.view.getByRole("dialog", { name: "New comment" }).textContent).toContain("Rename it")
+    /* No text editor opened on the shape with an "n" in it. */
+    expect(again.view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
+    expect((again.view.getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value).toBe("")
+  })
+
+  test("closing the composer hands focus back to where it opened from: the pin, or the sheet", async () => {
+    const it = world()
+    const { view, svg } = open(it)
+    const pin = pinsOf(view)[0]!
+    pin.focus()
+    fireEvent.click(pin)
+    const dialog = view.getByRole("dialog", { name: "Comment 1" })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    expect(document.activeElement).toBe(pinsOf(view)[0]!)
+    /* From a press on the sheet: back to the sheet. */
+    fireEvent.keyDown(window, { key: "n" })
+    fireEvent.pointerDown(svg, { clientX: 110, clientY: 250, button: 0, pointerId: 1 })
+    const fresh = view.getByRole("dialog", { name: "New comment" })
+    expect(fresh.contains(document.activeElement)).toBe(true)
+    fireEvent.click(within(fresh).getByRole("button", { name: "Close comment" }))
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    expect(document.activeElement).toBe(svg)
   })
 
   test("a draft's pin opens its words to rewrite or remove; the batch panel removes a draft too", async () => {
@@ -228,7 +287,8 @@ describe("sending the batch", () => {
     const panel = view.getByRole("complementary", { name: "Board comments" })
     expect(panel.textContent).toContain("To Planner")
     fireEvent.click(within(panel).getByRole("button", { name: "Send comments (1)" }))
-    expect(it.calls.sends).toEqual([{ session: "sess-plan", board: "plan", to: "sess-plan" }])
+    /* By id — the drafts this panel showed ticked, never one it has not shown. */
+    expect(it.calls.sends).toEqual([{ session: "sess-plan", board: "plan", to: "sess-plan", comments: ["bc-1"] }])
     await waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("Sent 1 to Planner"))
 
     cleanup()
@@ -255,7 +315,7 @@ describe("sending the batch", () => {
     fireEvent.change(view.getByLabelText("Comment recipient"), { target: { value: "s2" } })
     expect(send.disabled).toBe(false)
     fireEvent.click(send)
-    expect(it.calls.sends).toEqual([{ context: "planner", board: "plan", to: "s2" }])
+    expect(it.calls.sends).toEqual([{ context: "planner", board: "plan", to: "s2", comments: ["bc-1"] }])
   })
 })
 
@@ -388,7 +448,7 @@ describe("an HTML page on the board (D4)", () => {
        never answers with a new snapshot) left it; the point is sent with
        the page as painted, so the daemon keeps its place on the page as
        committed. */
-    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", target: { shape: "page", element: { selector: "#t", text: "Title" }, at: { x: 480, y: 62 }, box: { x: 450, y: 50, w: 600, h: 400 } }, body: "Shorter." }])
+    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", target: { shape: "page", element: { selector: "#t", text: "Title", box: { x: 0, y: 0, w: 0, h: 0 } }, at: { x: 480, y: 62 }, box: { x: 450, y: 50, w: 600, h: 400 } }, body: "Shorter." }])
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(doc.querySelector("[data-tend-picked]")).toBeNull())
     fireEvent.keyDown(window, { key: "Escape" })
@@ -401,11 +461,11 @@ describe("an HTML page on the board (D4)", () => {
 })
 
 describe("on the phone", () => {
-  test("the Comment tool rides the ⋯ sheet; the batch is a bar above the strip; the composer is a bottom sheet", () => {
+  test("the Comment tool stands in the strip, one tap away; the batch is a bar above the strip; the composer is a bottom sheet; pins take a finger's hit zone", () => {
     const it = world()
     const { view, svg } = open(it, drawing(), { companion: "phone", viewer: { kind: "phone", name: "iPhone" } })
-    fireEvent.click(view.getByRole("button", { name: "More tools" }))
-    fireEvent.click(view.getByRole("menuitem", { name: /Comment/ }))
+    expect(pinsOf(view)[0]?.className).toContain("before:size-11")
+    fireEvent.click(within(view.getByRole("toolbar", { name: "Tools" })).getByRole("button", { name: "Comment" }))
     const bar = view.container.querySelector("[data-comment-bar]") as HTMLElement
     expect(bar.textContent).toContain("1 draft · to Planner")
     expect(view.queryByRole("complementary", { name: "Board comments" })).toBeNull()
@@ -419,6 +479,6 @@ describe("on the phone", () => {
     const sheet = view.getByRole("complementary", { name: "Board comments" })
     expect(sheet.getAttribute("data-comment-panel")).toBe("sheet")
     fireEvent.click(within(sheet).getByRole("button", { name: "Send comments (1)" }))
-    expect(it.calls.sends).toEqual([{ session: "sess-plan", board: "plan", to: "sess-plan" }])
+    expect(it.calls.sends).toEqual([{ session: "sess-plan", board: "plan", to: "sess-plan", comments: ["bc-1"] }])
   })
 })
