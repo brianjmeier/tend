@@ -22,13 +22,11 @@ const RAIL_GUTTER_PX = 48
 const RAIL_RULE_LEFT_PX = 44
 const LABEL_RISE_PX = 6
 
-const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value))
-
 export const railHeightOf = (bounds: RailBounds, hourPx: number = RAIL_HOUR_PX): number => bounds.hours * hourPx
 
 /** An instant's distance from the rail's top, held to the rail's edges. */
 export const railOffsetOf = (at: number, bounds: RailBounds, hourPx: number = RAIL_HOUR_PX): number =>
-  clamp(((at - bounds.start) / HOUR_MS) * hourPx, 0, railHeightOf(bounds, hourPx))
+  Math.min(railHeightOf(bounds, hourPx), Math.max(0, ((at - bounds.start) / HOUR_MS) * hourPx))
 
 /** A span's top and height on the rail; what falls outside the rail is cut, and a span with nothing on the rail has no height. */
 export const railSpanOf = (span: RailSpan, bounds: RailBounds, hourPx: number = RAIL_HOUR_PX): { readonly top: number; readonly height: number } => {
@@ -82,15 +80,17 @@ export function HourRail({
         <div data-rail-lanes="" className="relative" style={{ height }}>
           {children}
         </div>
-        {isOnRail(now, bounds) ? (
-          <div data-now-line="" className="pointer-events-none absolute inset-x-0 z-10 border-t border-accent" style={{ top: railOffsetOf(now, bounds, hourPx) }}>
-            {nowLabel === undefined ? null : (
-              <span className="absolute -top-2 right-0 bg-surface pr-1 font-mono text-fact font-medium leading-none text-accent-text">{nowLabel}</span>
-            )}
-          </div>
-        ) : null}
+        {isOnRail(now, bounds) ? <NowLine top={railOffsetOf(now, bounds, hourPx)} label={nowLabel} /> : null}
       </div>
     </RailContext.Provider>
+  )
+}
+
+function NowLine({ top, label }: { readonly top: number; readonly label?: string }) {
+  return (
+    <div data-now-line="" className="pointer-events-none absolute inset-x-0 z-10 border-t border-accent" style={{ top }}>
+      {label === undefined ? null : <span className="absolute -top-2 right-0 bg-surface pr-1 font-mono text-fact font-medium leading-none text-accent-text">{label}</span>}
+    </div>
   )
 }
 
