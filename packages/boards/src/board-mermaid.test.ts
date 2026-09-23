@@ -7,12 +7,15 @@ import {
   BOARD_MAX_MERMAID_CHARS,
   BOARD_SHAPE_KINDS,
   boardArrowEnds,
+  boardArrowRoute,
   cloneBoardShape,
   decodeBoard,
   decodeBoardShape,
+  segmentEntersRect,
   type BoardShape,
 } from "./board-geometry"
 import { boardShapeBounds } from "./board-layout"
+import { routeBoard } from "./board-route"
 import {
   MERMAID_HEADER_KEYWORDS,
   cleanMermaidSvg,
@@ -147,6 +150,22 @@ describe("the diagram shape", () => {
     const board = decodeBoard({ revision: 1, shapes }, "board", refuse)
     expect(board.shapes[0]).toEqual(shapes[0]!)
   })
+})
+
+test("an automatic arrow routes around a diagram in its way, as around a box", () => {
+  const shapes = [
+    { id: "a", kind: "rect", x: 0, y: 200, w: 100, h: 40 },
+    { id: "b", kind: "rect", x: 1000, y: 200, w: 100, h: 40 },
+    { id: "d", kind: "mermaid", x: 300, y: 100, w: 400, h: 240, source: "pie\n" },
+    { id: "ab", kind: "arrow", from: "a", to: "b", route: "auto" },
+  ] as BoardShape[]
+  const routed = routeBoard({ revision: 1, shapes })
+  const arrow = routed.shapes[3] as Extract<BoardShape, { kind: "arrow" }>
+  expect(arrow.points?.length ?? 0).toBeGreaterThan(0)
+  const route = boardArrowRoute(arrow, new Map(routed.shapes.map((shape) => [shape.id, shape])))!
+  for (let index = 1; index < route.length; index += 1) {
+    expect(segmentEntersRect(route[index - 1]!, route[index]!, { x0: 300, y0: 100, x1: 700, y1: 340 })).toBe(false)
+  }
 })
 
 describe("mermaidHeader and mermaidLabel", () => {
