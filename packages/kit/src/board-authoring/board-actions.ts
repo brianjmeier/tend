@@ -206,7 +206,7 @@ export const boardActions = {
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof mermaidInput>, ctx: ActionProps) => {
 			const length = input.source.length;
 			if (length === 0 || length > BOARD_MAX_MERMAID_CHARS) {
-				throw new Error(`A Mermaid source holds 1–50,000 characters; this one holds ${length.toLocaleString("en-US")}.`);
+				throw new Error(`A Mermaid source holds 1–${BOARD_MAX_MERMAID_CHARS.toLocaleString("en-US")} characters; this one holds ${length.toLocaleString("en-US")}.`);
 			}
 			if (!identifier.test(input.namespace)) throw new Error("Mermaid: namespace must be a letter followed by up to 23 letters, digits or underscores.");
 			const { target, board } = await readDestination(tend, input, ctx);
