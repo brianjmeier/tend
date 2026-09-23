@@ -241,6 +241,15 @@ export const STATION_VIEW_MODULES: Readonly<
     "StationRefusal",
     "StationSettings",
     "StationView",
+    /* The day's grammar (Day A1): hours down a rail, a now-line in the
+       accent, a band that holds Rows on it; positioned by instants and the
+       rail's bounds, never a zone. */
+    "HourRail",
+    "TimeBand",
+    "RAIL_HOUR_PX",
+    "railHeightOf",
+    "railOffsetOf",
+    "railSpanOf",
     "SubagentCard",
     "SubagentDeck",
     "TOOLS",
