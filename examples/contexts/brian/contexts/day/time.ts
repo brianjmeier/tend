@@ -1,4 +1,4 @@
-// time.ts — Day's clock: the planning day an instant falls on, the instant a local time is on a planning day, a planning day's bounds (23, 24 or 25 hours), and the words the page prints an instant as. Every time rule reads the zone through `planningClockOf`, the one door, so the zone can move to a daemon-wide value without a rule changing. No Tend import; nothing here reaches node.
+// time.ts — Day's clock: the planning day an instant falls on, the instant a local time is on a planning day, a planning day's bounds (23, 24 or 25 hours), the words the page prints an instant as, and the timestamp the store writes one as. Every time rule reads the zone through `planningClockOf`, the one door, so the zone can move to a daemon-wide value without a rule changing. No Tend import; nothing here reaches node.
 
 /** Milliseconds since the epoch: the only shape a time has inside Day. */
 export type Instant = number
@@ -52,6 +52,9 @@ const wallKey = (wall: Wall): string => `${dayKey(wall)} ${pad(wall.hour)}:${pad
 const asUtc = (wall: Wall): Instant => Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second)
 
 export const isPlanningDay = (value: unknown): value is PlanningDay => typeof value === "string" && PLANNING_DAY.test(value)
+
+/** An instant as the store writes it: an ISO-8601 UTC timestamp. */
+export const writtenOf = (at: Instant): string => new Date(at).toISOString()
 
 const dayWallOf = (day: PlanningDay): Pick<Wall, "year" | "month" | "day"> => {
   const match = PLANNING_DAY.exec(day)

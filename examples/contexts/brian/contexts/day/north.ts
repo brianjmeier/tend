@@ -1,8 +1,8 @@
-// north.ts — the norths: one line per scope saying what the day is for, revisioned, its history kept as a fact; agreeing a line records who approved it, whom to steer and what goes out. Keyed by scope so a reader in that scope finds its own north and nothing else. Imports lib/caller (type), lib/decode and time (type). No Tend import; nothing here reaches node.
+// north.ts — the norths: one line per scope saying what the day is for, revisioned, its history kept as a fact; agreeing a line records who approved it, whom to steer and what goes out. Keyed by scope so a reader in that scope finds its own north and nothing else. Imports lib/caller (type), lib/decode and time. No Tend import; nothing here reaches node.
 
 import type { Caller } from "./lib/caller"
 import { boundedLine, isRecord, isString, isStringArray, isTimestamp } from "./lib/decode"
-import type { Instant } from "./time"
+import { writtenOf, type Instant } from "./time"
 
 export const SCOPE_KINDS = ["project", "repo", "station"] as const
 export type ScopeKind = (typeof SCOPE_KINDS)[number]
@@ -42,17 +42,15 @@ export const agreeNorth = (norths: readonly North[], change: NorthChange): Agree
   return { norths: next, approval: { scope: change.scope, revision, steer, approver: change.approver, intents, at: change.at } }
 }
 
-const written = (at: Instant): string => new Date(at).toISOString()
-
 export const encodeNorth = (north: North) => ({
   scope: { ...north.scope },
   line: north.line,
-  agreedAt: written(north.agreedAt),
+  agreedAt: writtenOf(north.agreedAt),
   revision: north.revision,
-  history: north.history.map((entry) => ({ line: entry.line, at: written(entry.at) })),
+  history: north.history.map((entry) => ({ line: entry.line, at: writtenOf(entry.at) })),
 })
 
-export const encodeApproval = (approval: NorthApproval) => ({ ...approval, steer: [...approval.steer], intents: approval.intents.map((intent) => ({ ...intent })), at: written(approval.at) })
+export const encodeApproval = (approval: NorthApproval) => ({ ...approval, steer: [...approval.steer], intents: approval.intents.map((intent) => ({ ...intent })), at: writtenOf(approval.at) })
 
 const isScope = (value: unknown): value is Scope =>
   isRecord(value) && SCOPE_KINDS.includes(value.kind as ScopeKind) && boundedLine(value.id, LINE_AT_MOST) && boundedLine(value.name, LINE_AT_MOST)

@@ -37,6 +37,7 @@ function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly c
 		controls.run(key, "agreeNorth", { scope: north.scope, line, steer: [] });
 	};
 	const isEditing = draft !== null;
+	const state = controls.state(key);
 	return (
 		<div data-north={northKeyOf(north)} className="border-b border-line px-[10px] py-[6px]">
 			<div className="flex min-h-7 items-center gap-[10px]">
@@ -66,10 +67,10 @@ function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly c
 				)}
 				{isEditing ? null : <span data-agreed="" className="shrink-0 font-mono text-fact text-muted">{north.agreedLabel}</span>}
 				<span className="ml-auto flex shrink-0 items-center">
-					<IconButton name="pencil" label="Edit the north" size={13} box={24} busy={controls.state(key).busy === true} onClick={() => setDraft(north.line)} />
+					<IconButton name="pencil" label="Edit the north" size={13} box={24} busy={state.busy === true} onClick={() => setDraft(north.line)} />
 				</span>
 			</div>
-			<Refusal text={controls.state(key).failure} />
+			<Refusal text={state.failure} />
 		</div>
 	);
 }

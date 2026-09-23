@@ -2,7 +2,7 @@
 
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import { decodeApproval, decodeNorth, encodeApproval, encodeNorth, type North, type NorthApproval } from "./north"
-import { isPlanningDay, type Instant, type PlanningDay } from "./time"
+import { isPlanningDay, writtenOf, type Instant, type PlanningDay } from "./time"
 
 export type Block = { id: string; title: string; start: Instant; end: Instant }
 export type LogLine = { at: Instant; what: string }
@@ -19,11 +19,9 @@ export const hasRunOn = (state: State, rule: string, day: PlanningDay): boolean 
 
 export const ranOn = (state: State, rule: string, day: PlanningDay): State => ({ ...state, ran: { ...state.ran, [rule]: day } })
 
-const written = (at: Instant): string => new Date(at).toISOString()
-
 export const encodeState = (state: State) => ({
-  blocks: state.blocks.map((block): Written<Block> => ({ ...block, start: written(block.start), end: written(block.end) })),
-  log: state.log.map((line): Written<LogLine> => ({ ...line, at: written(line.at) })),
+  blocks: state.blocks.map((block): Written<Block> => ({ ...block, start: writtenOf(block.start), end: writtenOf(block.end) })),
+  log: state.log.map((line): Written<LogLine> => ({ ...line, at: writtenOf(line.at) })),
   ran: { ...state.ran },
   norths: state.norths.map(encodeNorth),
   approvals: state.approvals.map(encodeApproval),
