@@ -87,18 +87,22 @@ test("a pending request survives reload and separate daemon processes, then reco
     } finally { await reader.cancel() }
   }
 
-  // Pending on the station's own draw: the board is where the person sees it.
-  const visible = async (question: string) => {
+  /* The request as the station's own draw carries it: the board is where the
+     person sees it. `undefined` is no answer yet, and a station that has not
+     drawn never reads as either state. */
+  const drawn = async (question: string) => {
     const draw = (await snapshot()).contexts.find((context) => context.id === "human-requests")?.draw as
       { requests?: Array<{ question: string; response?: string }> } | undefined
-    return draw?.requests?.some((record) => record.question === question && record.response === undefined) ?? false
+    const record = draw?.requests?.find((entry) => entry.question === question)
+    return { drawn: record !== undefined, response: record?.response }
   }
-  const expectVisible = async (question: string, expected: boolean) => {
+  const expectDrawn = async (question: string, response: string | undefined) => {
     for (let attempt = 0; attempt < 100; attempt++) {
-      if (await visible(question) === expected) return
+      const now = await drawn(question)
+      if (now.drawn && now.response === response) return
       await Bun.sleep(25)
     }
-    expect(await visible(question)).toBe(expected)
+    expect(await drawn(question)).toEqual({ drawn: true, response })
   }
   try {
     await mkdir(directory, { recursive: true })
@@ -115,7 +119,7 @@ test("a pending request survives reload and separate daemon processes, then reco
     const pending = { requestId: request.requestId, version: 1, status: "pending" }
     const accepted = { ...pending, status: "answered", response: "preview" }
     expect(await rpc("actions.human-requests.request-choice", request, token)).toEqual({ status: 200, body: pending })
-    await expectVisible(request.question, true)
+    await expectDrawn(request.question, undefined)
 
     await appendFile(source, "\n// Reload the isolated proof's authored source.\n")
     let fingerprint: string | undefined
@@ -125,11 +129,11 @@ test("a pending request survives reload and separate daemon processes, then reco
     }
     expect(fingerprint).toBeDefined()
     expect((await rpc("host.reload", { contextId: "human-requests", expectedFingerprint: fingerprint })).status).toBe(200)
-    await expectVisible(request.question, true)
+    await expectDrawn(request.question, undefined)
     expect(await rpc("actions.human-requests.result", { requestId: request.requestId }, token)).toEqual({ status: 200, body: pending })
     await stop()
     await start()
-    await expectVisible(request.question, true)
+    await expectDrawn(request.question, undefined)
     expect(await rpc("actions.human-requests.result", { requestId: request.requestId }, token)).toEqual({ status: 200, body: pending })
     // Opt-in wall-clock run proves an unanswered record beyond Pi/CLI's 60s
     // patience; no transport or provider invocation is held during the wait.
@@ -137,7 +141,7 @@ test("a pending request survives reload and separate daemon processes, then reco
     expect(await rpc("actions.human-requests.reply", { requestId: request.requestId, version: 1, response: "preview", invocationId: "reply" })).toEqual({ status: 200, body: accepted })
     await stop()
     await start()
-    await expectVisible(request.question, false)
+    await expectDrawn(request.question, "preview")
     expect(await rpc("actions.human-requests.result", { requestId: request.requestId, invocationId: "recover" }, token)).toEqual({ status: 200, body: accepted })
     expect(await rpc("actions.human-requests.reply", { requestId: request.requestId, version: 1, response: "preview", invocationId: "retry-reply" })).toEqual({ status: 200, body: accepted })
     expect((await rpc("actions.human-requests.reply", { requestId: request.requestId, version: 1, response: "stable" })).status).toBe(400)
