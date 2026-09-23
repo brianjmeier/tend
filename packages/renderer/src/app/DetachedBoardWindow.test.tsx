@@ -10,7 +10,9 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
+import { fitCamera } from "../boards/BoardCanvas"
 import { reloadBoardPreferences } from "../boards/board-preferences"
+import type { BoardShape } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendClientState } from "../../../protocol/src/client"
 import { DetachedBoardWindow } from "./DetachedBoardWindow"
 import { installDetachedWindowPort, type BoardRef, type DetachedWindowPort } from "../boards/own-window"
@@ -31,7 +33,7 @@ const aSession = (id: string, displayName: string): TendBoardSession => ({
   mail: { revision: 0, count: 0 },
   card: { context: null, agent: null },
 })
-const drawing = {
+const drawing: { id: string; name: string; revision: number; shapes: readonly BoardShape[] } = {
   id: "b1",
   name: "print layout",
   revision: 3,
@@ -40,9 +42,12 @@ const drawing = {
     { id: "s2", kind: "rect", x: 300, y: 10, w: 200, h: 100, text: "rank by project", link: { session: "ses_2" } },
   ],
 }
-const worker = (): TendBoardSession => ({
+/* A file card an agent drew (DK-04): it names a file on the Worker's
+   machine, and the only place Tend can show a file is a desk. */
+const fileCard: BoardShape = { id: "s3", kind: "file", x: 10, y: 200, w: 200, h: 40, source: { machine: "brian@local", root: "tend", path: "apps/focus.ts" } }
+const worker = (board: typeof drawing = drawing): TendBoardSession => ({
   ...aSession("ses_1", "tend:abc · the chat prints"),
-  conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, boards: { b1: drawing as never } },
+  conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, boards: { b1: board as never } },
 })
 const other = (): TendBoardSession => ({
   ...aSession("ses_2", "rank worker"),
@@ -168,6 +173,30 @@ describe("the detached window", () => {
     const view = render(<DetachedBoardWindow client={createFakeTendClient(ready([worker(), other()]))} windowId="w1" />)
     fireEvent.click(view.container.querySelector('[data-glance="s2"]')!)
     expect(shell.opened).toEqual(["ses_2"])
+  })
+
+  test("a file card pressed here brings the Worker's desk forward in the MAIN window — and stops there (Brian, 2026-09-11)", async () => {
+    const shell = aPort()
+    installDetachedWindowPort(shell.port)
+    remembered([{ sessionId: "ses_1", boardId: "b1" }])
+    const drawn = { ...drawing, shapes: [...drawing.shapes, fileCard] }
+    const view = render(<DetachedBoardWindow client={createFakeTendClient(ready([worker(drawn), other()]))} windowId="w1" />)
+    /* The canvas loads on its own beat. */
+    await waitFor(() => expect(view.container.querySelector('[data-shape="s3"]')).not.toBeNull())
+    /* The open is read at a still release through the sheet's own pointer
+       path, the way the canvas's own tests press a card. The fitted camera
+       maps a board point to the screen; happy-dom has no pointer capture. */
+    const sheet = view.container.querySelector("svg")!
+    sheet.setPointerCapture = () => {}
+    const camera = fitCamera(drawn.shapes, { width: 800, height: 600 })
+    const at = { x: 100 * camera.scale + camera.x, y: 220 * camera.scale + camera.y }
+    const card = view.container.querySelector('[data-shape="s3"]')!
+    fireEvent.pointerDown(card, { clientX: at.x, clientY: at.y, button: 0, pointerId: 1 })
+    fireEvent.pointerUp(card, { clientX: at.x, clientY: at.y, pointerId: 1 })
+    /* The OWNING Worker's session — not the card's file, which this window
+       has no desk to show; the press lands the person on the desk that
+       holds it, one press short of the file, and that is the whole claim. */
+    expect(shell.opened).toEqual(["ses_1"])
   })
 
   test("told it holds nothing, it closes; a session that left the board takes the window with it", async () => {
