@@ -9,6 +9,7 @@ import {
   readFile,
   readdir,
   readlink,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -269,37 +270,49 @@ const writeCandidateSources = async (roots: RollbackRoot): Promise<void> => {
   ])
 }
 
+/** The rejected candidate's files the restore's cleanup has unlinked, in
+ *  its order, at each topology a restore stopped mid-cleanup leaves. */
+const cleanupResidues = {
+  "cleanup-runtime": ["runtime"],
+  "cleanup-manifest": ["runtime", "daemon.mjs"],
+  "cleanup-empty": ["runtime", "daemon.mjs", "manifest"],
+} as const
+type CleanupResidue = keyof typeof cleanupResidues
+
 /**
  * Stands one crash-visible topology of the restore protocol by hand.
  * "fresh" is exactly what the production activation scripts leave (their
  * case compares the two whole): the candidate promoted over hard links to
- * its uploaded artifacts, the predecessor retained. "clean" is what a
- * finished restore leaves. "cleanup-runtime" is a restore stopped just after
- * it unlinked the rejected candidate's runtime.
+ * its uploaded artifacts, the predecessor retained. Every later topology is
+ * derived from it by the restore's own steps: its two renames (parked, then
+ * restored), then its unlinks of the rejected candidate in its order — so a
+ * residue carries exactly the inodes, modes and links the restore leaves
+ * there. "clean" is the finished restore, and the fresh restore's case
+ * compares it whole with what the real restore leaves.
  */
 const stand = async (
   roots: RollbackRoot,
-  topology: "fresh" | "clean" | "cleanup-runtime",
+  topology: "fresh" | "clean" | CleanupResidue,
 ): Promise<void> => {
-  if (topology === "fresh") {
-    const sources = candidateSources(roots)
-    await Promise.all([
-      writeGeneration(roots.previous, oldGeneration),
-      writeCandidateSources(roots),
-      mkdir(roots.active, { mode: 0o700 }),
-    ])
-    await Promise.all([
-      link(sources.runtime, join(roots.active, "runtime")),
-      link(sources.bundle, join(roots.active, "daemon.mjs")),
-      writeFile(join(roots.active, "manifest"), manifestOf(newGeneration), { mode: 0o600 }),
-    ])
+  const sources = candidateSources(roots)
+  await Promise.all([
+    writeGeneration(roots.previous, oldGeneration),
+    writeCandidateSources(roots),
+    mkdir(roots.active, { mode: 0o700 }),
+  ])
+  await Promise.all([
+    link(sources.runtime, join(roots.active, "runtime")),
+    link(sources.bundle, join(roots.active, "daemon.mjs")),
+    writeFile(join(roots.active, "manifest"), manifestOf(newGeneration), { mode: 0o600 }),
+  ])
+  if (topology === "fresh") return
+  await rename(roots.active, roots.rejected)
+  await rename(roots.previous, roots.active)
+  if (topology === "clean") {
+    await rm(roots.rejected, { recursive: true })
     return
   }
-  await writeGeneration(roots.active, oldGeneration)
-  if (topology === "cleanup-runtime") {
-    await writeGeneration(roots.rejected, newGeneration)
-    await rm(join(roots.rejected, "runtime"))
-  }
+  for (const name of cleanupResidues[topology]) await rm(join(roots.rejected, name))
 }
 
 const restoreArguments = (input: RollbackRoot): readonly string[] => [
@@ -426,9 +439,11 @@ test.skipIf(process.platform !== "linux")(
        parked, restored, then the rejected candidate unlinked one file at a
        time — and proves each before it moves on: `classify` must answer
        parked, then restored, and `rejected_cleanup_is_safe` holds after
-       every unlink. A restore resumed from any of them is this run's
-       suffix. */
+       every unlink. A restore resumed from parked or restored is this
+       run's suffix; one resumed from each cleanup residue is its own case
+       below, since there `classify` itself must answer `cleaning`. */
     const roots = await rollbackRoot("fresh")
+    const clean = await rollbackRoot("stood-clean")
     try {
       await stand(roots, "fresh")
       expect(outcome(run(
@@ -439,8 +454,15 @@ test.skipIf(process.platform !== "linux")(
       await expectGeneration(roots.active, oldGeneration)
       expect(await missing(roots.previous)).toBe(true)
       expect(await missing(roots.rejected)).toBe(true)
+
+      /* What the real restore leaves is what `stand` derives by its steps. */
+      await stand(clean, "clean")
+      expect(await snapshot(clean.root)).toEqual(await snapshot(roots.root))
     } finally {
-      await rm(roots.root, { recursive: true, force: true })
+      await Promise.all([
+        rm(roots.root, { recursive: true, force: true }),
+        rm(clean.root, { recursive: true, force: true }),
+      ])
     }
   },
 )
@@ -464,15 +486,21 @@ test.skipIf(process.platform !== "linux")(
   },
 )
 
-test.skipIf(process.platform !== "linux")(
-  "a restore stopped mid-cleanup resumes from the rejected candidate's residue to one clean predecessor",
-  async () => {
-    const roots = await rollbackRoot("cleanup")
+/* A restore resumed from each residue its cleanup can stop at: `classify`
+   must answer `cleaning` for every one — the rejected candidate without its
+   runtime, without its bundle too, and empty — and the restore finishes
+   from there. */
+test.skipIf(process.platform !== "linux").each(
+  Object.keys(cleanupResidues) as CleanupResidue[],
+)(
+  "a restore stopped mid-cleanup at %s resumes from the rejected candidate's residue to one clean predecessor",
+  async (residue) => {
+    const roots = await rollbackRoot(residue)
     try {
-      await stand(roots, "cleanup-runtime")
+      await stand(roots, residue)
       expect(outcome(run(
         RESTORE_PREVIOUS_ACTIVE_GENERATION,
-        "tend-test-restore-cleanup",
+        `tend-test-restore-${residue}`,
         restoreArguments(roots),
       ))).toEqual({ exitCode: 0, stdout: "restored-v1\n", stderr: "" })
       await expectGeneration(roots.active, oldGeneration)
