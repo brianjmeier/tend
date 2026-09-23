@@ -17,7 +17,7 @@
  *   - a message containing "sleep"   → the turn never settles (abort tests).
  */
 
-import { appendFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, writeFileSync } from "node:fs"
 import { basename, dirname, extname, join } from "node:path"
 
 type Json = Record<string, unknown>
@@ -30,6 +30,8 @@ const readFlag = (name: string): string | undefined => {
 const initialSessionFile = readFlag("--session")
 const oldPi = argv.includes("--old")
 const compactDelayMs = Number(readFlag("--compact-delay-ms") ?? "0")
+/* A compaction that finishes when the test says so: once this file exists. */
+const compactRelease = readFlag("--compact-release")
 if (initialSessionFile === undefined) {
   process.stderr.write("fake-pi: --session <path> is required\n")
   process.exit(64)
@@ -483,7 +485,13 @@ const handle = (command: Json): void => {
         appendCompaction()
         respond(command, { success: true })
       }
-      if (Number.isFinite(compactDelayMs) && compactDelayMs > 0) {
+      if (compactRelease !== undefined) {
+        const released = setInterval(() => {
+          if (!existsSync(compactRelease)) return
+          clearInterval(released)
+          finish()
+        }, 5)
+      } else if (Number.isFinite(compactDelayMs) && compactDelayMs > 0) {
         setTimeout(finish, compactDelayMs)
       } else {
         finish()

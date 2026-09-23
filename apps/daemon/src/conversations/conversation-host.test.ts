@@ -2,7 +2,7 @@ import { unlinkSessionInDocument } from "../sessions/session-boards"
 import { createSessionHost } from "../sessions/session-host"
 import { makeTendHandle } from "../sessions/tend-handle"
 import { afterEach, describe, expect, test } from "bun:test"
-import { chmod } from "node:fs/promises"
+import { chmod, writeFile } from "node:fs/promises"
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -51,7 +51,8 @@ test("widget refusal diagnostics are fixed, bounded and throttled per conversati
   expect(lines.join(" ")).not.toContain("widget-secret")
 })
 
-const slowCompactProgram: AgentProgramSpawn = {
+/** A pi whose compaction finishes only once the test writes `release`. */
+const slowCompactProgram = (release: string): AgentProgramSpawn => ({
   id: "fake-pi-slow-compact",
   command: ({ sessionFile }) => ({
     executable: "bun",
@@ -61,11 +62,11 @@ const slowCompactProgram: AgentProgramSpawn = {
       "rpc",
       "--session",
       sessionFile,
-      "--compact-delay-ms",
-      "200",
+      "--compact-release",
+      release,
     ],
   }),
-}
+})
 
 const longCompactProgram: AgentProgramSpawn = {
   id: "fake-pi-long-compact",
@@ -1076,9 +1077,10 @@ describe("the conversation host", () => {
 
   test("compaction is visible until pi finishes it", async () => {
     const { host, writer } = await world()
+    const release = join(fixtureDirectory("tend-compact-release-"), "release")
     const { id } = await host.spawnInto("workers", {
       displayName: "Long context",
-      program: slowCompactProgram,
+      program: slowCompactProgram(release),
       prompt: "hello",
     })
     await until(
@@ -1088,23 +1090,34 @@ describe("the conversation host", () => {
     const lines: Parameters<Parameters<typeof host.subscribe>[1]>[0][] = []
     const unsubscribe = host.subscribe(id, (line) => lines.push(line))
 
+    /* Pi holds the compaction until the test has looked; the window is
+       the test's, not a timer's. */
     const compact = host.configure(id, { compact: true })
-    await until(
-      () => (host.transcript(id)?.status === "compacting" ? true : undefined),
-      "the compacting state",
-    )
-    const during = recordOf(writer, id)
-    if (during?.run?.kind !== "conversation") throw new Error("unreachable")
-    expect(during.run.summary.status).toBe("compacting")
-    expect(
-      lines.some(
-        (line) =>
-          line.type === "snapshot" && line.state.status === "compacting",
-      ),
-    ).toBe(true)
-    await expect(host.prompt(id, { message: "too soon" })).rejects.toThrow(
-      /Wait for compaction/,
-    )
+    /* Observed here too, so a failed assertion below cannot leave it unheard. */
+    void compact.catch(() => undefined)
+    try {
+      await until(
+        () => (host.transcript(id)?.status === "compacting" ? true : undefined),
+        "the compacting state",
+      )
+      /* The durable record follows the live state; while pi holds the
+         compaction it must come to say so too. */
+      await until(() => {
+        const during = recordOf(writer, id)
+        return during?.run?.kind === "conversation" && during.run.summary.status === "compacting" ? true : undefined
+      }, "the durable compacting state")
+      expect(
+        lines.some(
+          (line) =>
+            line.type === "snapshot" && line.state.status === "compacting",
+        ),
+      ).toBe(true)
+      await expect(host.prompt(id, { message: "too soon" })).rejects.toThrow(
+        /Wait for compaction/,
+      )
+    } finally {
+      await writeFile(release, "")
+    }
 
     await compact
     expect(host.transcript(id)?.status).toBe("idle")
