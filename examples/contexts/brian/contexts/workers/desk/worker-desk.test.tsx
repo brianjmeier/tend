@@ -269,6 +269,13 @@ const type = (editor: EditorView, text: string) => {
   const at = editor.state.doc.length
   editor.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, userEvent: "input.type" })
 }
+/** The same edit, pasted: a paste does not arm CodeMirror's
+ *  activate-on-typing ask, so a test about what completion asks later
+ *  starts from nothing asked. */
+const paste = (editor: EditorView, text: string) => {
+  const at = editor.state.doc.length
+  editor.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, userEvent: "input.paste" })
+}
 const select = (editor: EditorView, from: number, to: number) => editor.dispatch({ selection: { anchor: from, head: to } })
 const selection = (editor: EditorView) => [editor.state.selection.main.from, editor.state.selection.main.to]
 const sent = (view: ReturnType<typeof render>) => [...view.container.querySelectorAll("[data-sent]")].map((node) => node.textContent)
@@ -993,7 +1000,7 @@ describe("the editor over the actions", () => {
     const editor = await openFocus(view)
     type(editor, "sc")
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
-    startCompletion(editor)
+    /* The hand pauses: the editor asks by itself. */
     await waitFor(() => expect(daemon.completions).toHaveLength(1))
     const asked = daemon.completions[0]!.input
     expect(String(asked.editorId).startsWith(`pair:${pi.id}:`)).toBe(true)
@@ -1032,8 +1039,12 @@ const FOCUS_SAVED = "const scope = 1\n// 😀 wide\nsc"
 
 /** Controlled answers for the action boundary. `newest` is the request
  *  the editor is waiting on now — the newest not yet answered and not the
- *  one handed in as already known (the editor's own activate-on-typing
- *  may have asked it; either way its answer is what the editor shows).
+ *  one handed in as already known. After typing, that is the editor's
+ *  own ask once the hand pauses (CodeMirror's 100 ms debounce), so a test
+ *  that types never calls `startCompletion` too: an explicit start landing
+ *  on a typing's ask that already went out makes CodeMirror discard that
+ *  answer and ask again — a request the test would never answer.
+ *  `startCompletion` is kept for a caret that has not typed.
  *  An action refusal shows first as 'LSP unavailable' and is named in the
  *  failure, so a stale-refused request fails here for that reason. */
 function completionsOf(daemon: ReturnType<typeof fakeDaemon>, view: ReturnType<typeof render>) {
@@ -1061,7 +1072,6 @@ async function editCompleteSaveAndReopen(daemon: ReturnType<typeof fakeDaemon>, 
   const first = await openFocus(view)
   type(first, "sc")
   await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
-  startCompletion(first)
   const before = await completion.newest()
   expect(before.input.text).toBe(FOCUS_SAVED)
   completion.answer(before, scopeItems(before.input.version as number, 2))
@@ -1112,11 +1122,9 @@ describe("completion across reopened buffers", () => {
     const editor = await openFocus(view)
     type(editor, "sc")
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
-    startCompletion(editor)
     const stale = await completion.newest()
     type(editor, "o")
     await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
-    startCompletion(editor)
     const fresh = await completion.newest(stale)
     expect(fresh.input.text).toBe("const scope = 1\n// 😀 wide\nsco")
     completion.answer(stale, scopeItems(stale.input.version as number, 2, "stale"))
@@ -1194,11 +1202,9 @@ describe("completion across reopened buffers", () => {
     /* And a late reply after typing still lands nowhere. */
     type(again, "sc")
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
-    startCompletion(again)
     const stale = await completion.newest(mismatched)
     type(again, "o")
     await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
-    startCompletion(again)
     const fresh = await completion.newest(stale)
     completion.answer(stale, scopeItems(stale.input.version as number, 2, "stale"))
     completion.answer(fresh, scopeItems(fresh.input.version as number, 3))
@@ -1214,7 +1220,10 @@ describe("the draw's LSP under a live buffer", () => {
     const daemon = fakeDaemon()
     const { view, rerender } = mountDesk({ daemon, drafts: refusingStore() })
     const editor = await openFocus(view)
-    type(editor, "// only here\n")
+    /* Pasted, not typed: typing would arm the editor's own ask 100 ms on,
+       while the LSP is still on — an ask this test would then count as
+       one made while off, whenever the waits below outlast the pause. */
+    paste(editor, "// only here\n")
     await waitFor(() => expect(editorStatus(view)).toContain("Draft not stored: Quota exceeded. It lives only in this editor."))
     select(editor, 6, 21)
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
