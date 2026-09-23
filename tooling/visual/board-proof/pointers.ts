@@ -1,11 +1,13 @@
 /** What the page saw of a pointer, and where it was: a witness that records
  *  every pointer event the window receives (its type, what kind of pointer,
- *  the pressure, the tilt, the contact's size), so a scenario can state as
- *  a fact that a pen with pressure and tilt reached the board rather than
- *  a mouse that happened to draw; and a marker the video can show, since
- *  Playwright's recording draws no cursor and a CDP touch or pen leaves no
- *  trace of its own. Both run in the page through `page.addInitScript`, so
- *  they name only what a browser has and nothing from this module. */
+ *  the pressure, the tilt, the contact's size) and every dblclick the
+ *  browser makes of two of them, so a scenario can state as a fact that a
+ *  pen with pressure and tilt reached the board rather than a mouse that
+ *  happened to draw, and that a double-tap did fire the dblclick it says
+ *  nothing answered; and a marker the video can show, since Playwright's
+ *  recording draws no cursor and a CDP touch or pen leaves no trace of its
+ *  own. Both run in the page through `page.addInitScript`, so they name
+ *  only what a browser has and nothing from this module. */
 
 export type PointerEventSeen = {
   readonly type: string
@@ -18,7 +20,10 @@ export type PointerEventSeen = {
 }
 
 export type PointerSummary = {
+  /** The pointer events seen; a dblclick is counted apart. */
   readonly events: number
+  /** The dblclicks the browser fired from the presses seen. */
+  readonly doubleClicks: number
   /** Every kind seen, sorted: ["pen"], ["touch"], ["mouse", "touch"]… */
   readonly pointerTypes: readonly string[]
   /** Over the events with a button down (pressure above 0): the lightest and the firmest. */
@@ -35,7 +40,9 @@ declare global {
   }
 }
 
-/** Records every pointerdown, pointermove and pointerup the window receives. */
+/** Records every pointerdown, pointermove, pointerup and dblclick the
+ *  window receives. A dblclick is a MouseEvent, so it carries no pointer
+ *  type of its own: it is kept by its type alone. */
 export const installPointerWitnessInPage = (): (() => void) => {
   const seen: PointerEventSeen[] = []
   window.__boardProofPointers = seen
@@ -43,7 +50,7 @@ export const installPointerWitnessInPage = (): (() => void) => {
     const pointer = event as PointerEvent
     seen.push({
       type: pointer.type,
-      pointerType: String(pointer.pointerType ?? ""),
+      pointerType: pointer.type === "dblclick" ? "" : String(pointer.pointerType ?? ""),
       pressure: Number(pointer.pressure ?? 0),
       tiltX: Number(pointer.tiltX ?? 0),
       tiltY: Number(pointer.tiltY ?? 0),
@@ -51,7 +58,7 @@ export const installPointerWitnessInPage = (): (() => void) => {
       height: Number(pointer.height ?? 0),
     })
   }
-  const types = ["pointerdown", "pointermove", "pointerup"]
+  const types = ["pointerdown", "pointermove", "pointerup", "dblclick"]
   for (const type of types) window.addEventListener(type, onPointer, { capture: true, passive: true })
   return () => {
     for (const type of types) window.removeEventListener(type, onPointer, { capture: true })
@@ -64,10 +71,12 @@ export const takePointersFromPage = (): readonly PointerEventSeen[] => window.__
 
 const hundredths = (n: number): number => Math.round(n * 100) / 100
 
-export const summarizePointers = (events: readonly PointerEventSeen[]): PointerSummary => {
+export const summarizePointers = (seen: readonly PointerEventSeen[]): PointerSummary => {
+  const events = seen.filter((event) => event.type !== "dblclick")
   const pressed = events.filter((event) => event.pressure > 0).map((event) => event.pressure)
   return {
     events: events.length,
+    doubleClicks: seen.length - events.length,
     pointerTypes: [...new Set(events.map((event) => event.pointerType))].sort(),
     pressure: pressed.length === 0 ? null : { min: hundredths(Math.min(...pressed)), max: hundredths(Math.max(...pressed)) },
     tilts: [...new Set(events.map((event) => `${event.tiltX}/${event.tiltY}`))].sort(),

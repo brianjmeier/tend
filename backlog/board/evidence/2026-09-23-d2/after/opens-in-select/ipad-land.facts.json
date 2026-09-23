@@ -9,6 +9,7 @@
     ],
     "pointers finger drag": {
       "events": 22,
+      "doubleClicks": 0,
       "pointerTypes": [
         "touch"
       ],
@@ -39,25 +40,32 @@
     ],
     "pointers pen taps": {
       "events": 6,
+      "doubleClicks": 1,
       "pointerTypes": [
         "pen"
       ],
       "pressure": {
-        "min": 0.6,
-        "max": 0.6
+        "min": 1,
+        "max": 1
       },
       "tilts": [
         "30/10"
       ],
       "widestContact": 1
     },
-    "shapes added by two pen taps on rank and one beside it": [
-      "s-vzk3wt",
-      "s-tssk6i",
-      "s-xx62lh"
+    "shapes added by two pen taps on rank and one above it": [
+      "s-pfzvfr",
+      "s-z3onwh",
+      "s-163xiz"
+    ],
+    "the dots' stroke widths (board units)": [
+      2.5,
+      2.5,
+      2.5
     ],
     "selected after the pen taps": [],
-    "editor after the pen's double-tap": null
+    "editor after the pen's double-tap": null,
+    "camera scale after the pinch": 2.55
   },
   "failures": [],
   "video": "ipad-land.webm",
@@ -65,6 +73,7 @@
     "ipad-land--01-open-in-select.png",
     "ipad-land--02-finger-tap-picks.png",
     "ipad-land--03-finger-drag-moves.png",
-    "ipad-land--04-pen-dots-stay-ink.png"
+    "ipad-land--04-pen-dots-stay-ink.png",
+    "ipad-land--05-pen-dots-zoomed.png"
   ]
 }

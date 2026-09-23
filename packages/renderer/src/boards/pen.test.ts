@@ -26,6 +26,7 @@ import {
   simplifyPath,
   snapAngle,
   squareBox,
+  stillPressedShape,
   TOOL_KEYS,
   TOOLS,
   type PenWorld,
@@ -118,7 +119,7 @@ describe("the pen", () => {
     expect(squareBox({ x: 100, y: 100 }, { x: 40, y: 90 })).toEqual({ x: 40, y: 40, w: 60, h: 60 })
   })
 
-  test("a still press on a shape picks it in the drawing tools, with a mouse or a finger; the pen in an ink tool leaves a dot (BD-04)", () => {
+  test("a still press on a shape picks it in every drawing tool, with a mouse or a finger; the pen in an ink tool leaves a dot (BD-04)", () => {
     /* "a" spans 0..100 × 0..40, clear of the arrow "ab" that leaves its
        centre; a still press is one that never travels past the click slop. */
     const on = { x: 20, y: 10 }
@@ -129,13 +130,27 @@ describe("the pen", () => {
       held = penMove(held, w, lifted)
       return penUp(tool, held, w, lifted, id)
     }
-    for (const tool of ["smart", "path", "rect", "ellipse", "diamond", "arrow", "line"] as const) {
+    for (const tool of ["smart", "path", "rect", "ellipse", "diamond", "arrow", "line", "text"] as const) {
       expect(still(tool)).toEqual({ kind: "select", ids: ["a"] })
       expect(still(tool, "mouse")).toEqual({ kind: "select", ids: ["a"] })
       expect(still(tool, "touch")).toEqual({ kind: "select", ids: ["a"] })
-      /* Already the one selected: nothing to say. */
-      expect(still(tool, "mouse", world(["a"]))).toEqual({ kind: "none" })
+      /* A drawing tool holds no selection of its own, so its pick is always
+         said — even of the shape already selected — and the canvas lands in
+         Select, where the pick's handles work. Under Select that press has
+         nothing to say. */
+      expect(still(tool, "mouse", world(["a"]))).toEqual({ kind: "select", ids: ["a"] })
     }
+    expect(still("select", "mouse", world(["a"]))).toEqual({ kind: "none" })
+    /* The still press the canvas reads for a file card's open (DK-04) is
+       the same reading: a finger's tap with its wobble is still; a pen's
+       in an ink tool is not a press on anything; a drag is not still. */
+    const wobble = penMove(penDown("smart", world(), { at: on, shift: false, pointerType: "touch" }), world(), { x: 21, y: 10 })
+    expect(stillPressedShape(wobble, world(), lifted)?.id).toBe("a")
+    expect(stillPressedShape(penDown("path", world(), { at: on, shift: false, pointerType: "pen" }), world(), on)).toBeUndefined()
+    expect(stillPressedShape(penMove(wobble, world(), { x: 60, y: 10 }), world(), { x: 60, y: 10 })).toBeUndefined()
+    expect(stillPressedShape(penDown("select", world(), { at: on, shift: false }), world(), lifted)?.id).toBe("a")
+    expect(stillPressedShape(penDown("select", world(), { at: on, shift: true }), world(), on)).toBeUndefined()
+    expect(stillPressedShape(penDown("rect", world(), { at: on, shift: false }), world(), on)).toBeUndefined()
     /* The pen in an ink tool always inks: a still press on a shape is a dot, picked nothing. */
     for (const tool of ["smart", "path"] as const) {
       expect(still(tool, "pen")).toEqual({ kind: "patch", ops: [{ op: "add", shape: { id: "s-new001", kind: "path", points: [on, lifted] } }] })
@@ -163,8 +178,13 @@ describe("the pen", () => {
     expect(gesture("comment", w, [{ x: 30, y: 40 }, { x: 90, y: 40 }])).toEqual({ kind: "none" })
   })
 
-  test("the text tool places with a click and adds nothing until the editor commits", () => {
-    expect(gesture("text", world(), [{ x: 30, y: 40 }])).toEqual({ kind: "edit", at: { x: 30, y: 40 } })
+  test("the text tool places with a click on the bare sheet and adds nothing until the editor commits; on a shape it picks", () => {
+    expect(gesture("text", world(), [{ x: 500, y: 500 }])).toEqual({ kind: "edit", at: { x: 500, y: 500 } })
+    /* A drag from a shape onto the sheet places where it ends. */
+    expect(gesture("text", world(), [{ x: 30, y: 20 }, { x: 500, y: 500 }])).toEqual({ kind: "edit", at: { x: 500, y: 500 } })
+    expect(gesture("text", world(), [{ x: 30, y: 20 }])).toEqual({ kind: "select", ids: ["a"] })
+    expect(gesture("text", world(), [{ x: 10, y: 100 }])).toEqual({ kind: "select", ids: ["t"] })
+    expect(previewOf(penDown("text", world(), { at: { x: 30, y: 20 }, shift: false }), world())).toEqual([])
   })
 
   test("an arrow snaps to the shape under either end, keeps free points otherwise, and needs a drag", () => {
@@ -758,6 +778,35 @@ describe("the pen", () => {
     expect(previewOf(late, w)[0]).toMatchObject({ w: 268, h: 268 * (103 / 228) })
     late = penMove(late, w, { x: 368, y: 190 }, false)
     expect(previewOf(late, w)[0]).toMatchObject({ w: 268, h: 113 })
+  })
+
+  test("shift while shrinking keeps the ratio too: the axis that changed more drives, whether it grew or shrank (BD-07)", () => {
+    const wide: BoardShape = { id: "wide", kind: "rect", x: 100, y: 200, w: 228, h: 103 }
+    const w: PenWorld = { shapes: [wide], selection: new Set(["wide"]), ends: () => undefined }
+    const shiftDrag = (corner: "nw" | "ne" | "sw" | "se", from: { x: number; y: number }, to: { x: number; y: number }) => {
+      const held = penMove(penDown("select", w, { at: from, shift: true, handle: { id: "wide", corner } }), w, to, true)
+      const up = penUp("select", held, w, to)
+      return (up.kind === "patch" && up.ops[0]?.op === "set" ? up.ops[0].fields : {}) as { x: number; y: number; w: number; h: number }
+    }
+    /* The SE handle dragged straight left to x = 214: the width halves and
+       the height follows, anchored at the NW corner. */
+    expect(shiftDrag("se", { x: 328, y: 303 }, { x: 214, y: 303 })).toEqual({ x: 100, y: 200, w: 114, h: 51.5 })
+    /* The NE handle dragged straight down to y = 250: the height is 53 (the
+       SW corner, at y = 303, is the anchor) and the width follows. */
+    const shorter = shiftDrag("ne", { x: 328, y: 200 }, { x: 328, y: 250 })
+    expect(shorter.h).toBe(53)
+    expect(shorter.w).toBeCloseTo(53 * (228 / 103), 6)
+    expect(shorter.x).toBe(100)
+    expect(shorter.y + shorter.h).toBe(303)
+    /* A diagonal drag inward to 60 % × 90 %: the width's change is the larger, so the box is 60 %. */
+    const inward = shiftDrag("se", { x: 328, y: 303 }, { x: 100 + 228 * 0.6, y: 200 + 103 * 0.9 })
+    expect(inward.w).toBeCloseTo(228 * 0.6, 6)
+    expect(inward.h).toBeCloseTo(103 * 0.6, 6)
+    expect(inward.w / inward.h).toBeCloseTo(228 / 103, 6)
+    /* Shrunk on one side and grown more on the other: the growth drives. */
+    const mixed = shiftDrag("se", { x: 328, y: 303 }, { x: 100 + 228 * 0.9, y: 200 + 103 * 1.5 })
+    expect(mixed.h).toBeCloseTo(103 * 1.5, 6)
+    expect(mixed.w).toBeCloseTo(228 * 1.5, 6)
   })
 
   test("shift on a group's corner keeps the selection bounds' ratio (BD-07)", () => {

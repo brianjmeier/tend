@@ -1,15 +1,15 @@
 /**
  * The sheet's keys (h4): Esc clears the selection — never leaves the pane
  * — ⌘A all, Delete, ⌘D duplicate, ⌘Z / ⌘⇧Z, space+drag hand, the bare tool
- * letters (V H S R D O A L P T E) and C for the colour well. A bare letter
- * fires only while focus is outside an editable field (h3 key scope); the
- * ⌘ chords the sheet owns fire whenever the sheet is on stage; N is the
- * Comment tool. Pure: an
- * event's facts in, a command out — the canvas runs it.
+ * keys (the letters V H S R D O A L P T E and Excalidraw's digits 1–9,
+ * pen.ts's TOOL_KEYS) and C for the colour well. A bare key fires only
+ * while focus is outside an editable field (h3 key scope); the ⌘ chords
+ * the sheet owns fire whenever the sheet is on stage; N is the Comment
+ * tool. Pure: an event's facts in, a command out — the canvas runs it.
  */
 
 import type { ToolName } from "../../../kit/src/icons"
-import type { Tool } from "../boards/pen"
+import { TOOL_KEYS, TOOLS, type Tool } from "../boards/pen"
 
 export type SheetCommand =
   | { readonly kind: "escape" }
@@ -35,21 +35,11 @@ export type SheetKeyEvent = {
   readonly shiftKey?: boolean
 }
 
-/** The strip's letters (gen_board.py tools), by the pen's tool names. */
-export const TOOL_LETTER: Readonly<Record<Tool, string>> = {
-  select: "V",
-  hand: "H",
-  smart: "S",
-  rect: "R",
-  diamond: "D",
-  ellipse: "O",
-  arrow: "A",
-  line: "L",
-  path: "P",
-  text: "T",
-  eraser: "E",
-  comment: "N",
-}
+/** The strip's letters (gen_board.py tools), by the pen's tool names: each
+ *  tool's first key, as the strip prints it. */
+export const TOOL_LETTER: Readonly<Record<Tool, string>> = Object.fromEntries(
+  TOOLS.map((tool) => [tool, TOOL_KEYS[tool][0]!.toUpperCase()]),
+) as Record<Tool, string>
 
 /** The kit's glyph name for a pen tool (the pen says path, the strip pencil). */
 export const TOOL_GLYPH: Readonly<Record<Tool, ToolName>> = {
@@ -101,6 +91,6 @@ export const sheetCommandOf = (event: SheetKeyEvent, editable: boolean): SheetCo
     return null
   }
   if (letter === "c") return { kind: "colour" }
-  const tool = (Object.keys(TOOL_LETTER) as Tool[]).find((candidate) => TOOL_LETTER[candidate].toLowerCase() === letter)
+  const tool = TOOLS.find((candidate) => TOOL_KEYS[candidate].includes(letter))
   return tool === undefined ? null : { kind: "tool", tool }
 }

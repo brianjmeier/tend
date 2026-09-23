@@ -13,8 +13,15 @@ the checks that failed, and the names of the video and shots beside it.
   together by the group's SE corner, +60,+60.
 - `opens-in-select` (BD-04, desk and both iPads): the tool on open; a click
   or a finger tap on "intake"; a still click and a double-click on "rank"
-  in Pencil (desk); a finger drag of "rank" and three pen taps in Pencil
-  (iPads).
+  in Pencil (desk); a finger drag of "rank", three pen taps in Pencil and
+  a pinch onto the dots (iPads).
+
+Every folder holds the run's whole console output as `run.log` beside its
+`facts.json`, so the "on main it exits non-zero … with the change it exits
+0; both outputs are pasted here" criterion of BD-03 and BD-07 can be met
+from here: the tickets live on the backlog branch, so the paste into each
+ticket happens when the ticket edits land, from `before-base/<scenario>/
+run.log` (or `before-main/`) and `after/<scenario>/run.log`.
 
 ## after/ — this branch, vite dev server (every check passes)
 
@@ -28,20 +35,37 @@ the checks that failed, and the names of the video and shots beside it.
   half-way through each shift-drag, with shift held.
 - `opens-in-select/`: `tool on open: select`, the strip's Select
   `aria-pressed="true"` on every profile. Desk: a click picks intake and
-  its handles appear; in Pencil a still click picks rank and adds nothing,
-  and a double-click opens rank's editor holding `rank\nby project`. iPads:
-  a finger tap picks intake; a finger drag moves rank 94 board units (80
-  screen px) and adds nothing; in Pencil two pen taps on rank (the second
-  carrying `clickCount 2`, so Chromium fires the dblclick) and one beside
-  it add three paths, rank stays unselected and no editor opens. The taps
-  are dots of the pen's width (pressure 0.6 → 1.5 board units), so they
-  are small in the shots: one on rank's label, one to its right.
+  its handles appear; in Pencil a still click picks rank, adds nothing and
+  lands in Select (`tool after the still click in Pencil: select`, rank's
+  handles drawn — `desk--03`), so the handles it shows are ones that work;
+  back in Pencil a double-click opens rank's editor holding `rank\nby
+  project`. iPads: a finger tap picks intake; a finger drag moves rank 94
+  board units (80 screen px) and adds nothing; in Pencil two pen taps on
+  rank and one on the bare sheet just above it (the scenario checks the
+  point is inside no shape's box) add three paths, rank stays unselected
+  and no editor opens. The second tap carries `clickCount 2` and the page
+  witnessed the dblclick Chromium made of it (`pointers pen taps:
+  … "doubleClicks": 1`), so "opened no editor" is a dblclick that was
+  fired and ignored, not one that never came. The taps are dots of the
+  pen's width (pressure 1 → 2.5 board units): `--04` shows them at the
+  fitted zoom, and `--05`, after a pinch to 255 %, shows both plainly —
+  one on rank's label, one above the box.
+
+  One caveat on `--03-finger-drag-moves`: the drag moves rank but does
+  not select it, so the "1 selected" island from the earlier tap on intake
+  still stands and rank wears no handles. That is the move branch of the
+  pen, untouched by BD-03/04/07 (every compared board selects what you
+  drag); it is a follow-up ticket, not a change here, and the shot should
+  be read as proof of the move alone.
 
 ## before-base/ — the PR's base branch (`claude/board-dm-foundations`, 756c93b8)
 
 The same script with `--base` against a vite dev server of a worktree at
 the base branch, which has BD-01 and BD-02 and none of this PR. Each run
-exits 1; `run.log` is the whole run.
+exits 1; `run.log` is the whole run. These runs predate the review's
+additions to `opens-in-select` (the tool after the pick, the dblclick
+witness, the bare-sheet check, the zoomed shot), which the "before" cannot
+reach anyway: it fails at the tool on open.
 
 - `letter-key/`: `after R: editor value: "r"`, the tool stays Select,
   `rank's label after Enter: "r"`, and the drag adds nothing (the tool was

@@ -19,7 +19,7 @@ import { createFakeTendClient, type TendBoardStation, type TendBoardSession } fr
 import { TOOL_GLYPH, TOOL_LETTER } from "../sheet/sheet-keys"
 import { applyOpsLocally } from "./apply-ops"
 import { arrowEnds, BoardCanvas, fitCamera, sessionStateWord, wheelCamera } from "./BoardCanvas"
-import type { Tool } from "./pen"
+import { TOOL_KEYS, type Tool } from "./pen"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -168,15 +168,19 @@ describe("the Board", () => {
     expect(view.container.querySelector('[data-shape="w"] [data-card="state"]')).not.toBeNull()
   })
 
-  test("with a box selected, every tool letter switches the tool and C opens the colours; no key opens the editor over its text (BD-03)", () => {
-    /* Each key sheetCommandOf maps, with one labelled box selected; a key
-       that maps to nothing ("x", a digit) is nothing. */
+  test("with a box selected, every tool key — the letters and the digits — switches the tool and C opens the colours; no key opens the editor over its text (BD-03)", () => {
+    /* Each key sheetCommandOf maps, with one labelled box selected: every
+       tool's keys (its letter and, for the drawing tools, Excalidraw's
+       digit — pen.ts's TOOL_KEYS, the strip's letters among them); a key
+       that maps to nothing ("x", "0") is nothing. */
+    expect((Object.keys(TOOL_LETTER) as Tool[]).map((tool) => TOOL_KEYS[tool][0]?.toUpperCase())).toEqual(Object.values(TOOL_LETTER))
     const cases: readonly { key: string; pressed?: string; colours?: true }[] = [
-      ...(Object.keys(TOOL_LETTER) as Tool[]).map((tool) => ({ key: TOOL_LETTER[tool].toLowerCase(), pressed: TOOL_TITLE[TOOL_GLYPH[tool]] })),
+      ...(Object.keys(TOOL_KEYS) as Tool[]).flatMap((tool) => TOOL_KEYS[tool].map((key) => ({ key, pressed: TOOL_TITLE[TOOL_GLYPH[tool]] }))),
       { key: "c", colours: true },
       { key: "x" },
-      { key: "2" },
+      { key: "0" },
     ]
+    expect(cases.filter(({ key }) => /^[1-9]$/.test(key))).toHaveLength(9)
     for (const { key, pressed, colours } of cases) {
       const it = world()
       const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["intake"] } })} />)
@@ -1028,32 +1032,65 @@ describe("the Board", () => {
     expect(it.patches).toHaveLength(2)
   })
 
-  test("a double-click on a box opens its editor in Smart draw and Pencil too; two pen taps in an ink tool open nothing (BD-04)", async () => {
+  test("a still press on a box in Smart draw or Pencil picks it and lands in Select, with working handles; a double-click opens its editor; two pen taps in an ink tool open nothing, a palm beside the pen changing nothing (BD-04)", async () => {
     for (const toolName of ["Smart draw", "Pencil"]) {
       const it = world()
       const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: [] } })} />)
+      const toolOn = () => view.container.querySelector("[data-sheet]")?.getAttribute("data-tool")
       fireEvent.click(view.getByRole("button", { name: toolName }))
       const svg = view.getByRole("img", { name: "rollout" })
       /* The fitted camera puts intake's centre at (313, 59) on screen. A
-         mouse's two still presses there, then the dblclick the browser
-         fires at the svg (the capture retargets it). */
+         mouse's still press there picks intake — and, since a drawing tool
+         holds no selection, lands in Select, where the pick's handles work
+         rather than decorate. */
+      press(svg, { x: 313, y: 59 })
+      expect(it.patches[0]?.ops).toEqual([{ op: "select", ids: ["intake"] }])
+      expect(toolOn()).toBe("select")
+      expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("true")
+      const handle = view.container.querySelector('[data-handle="se"]')
+      expect(handle).not.toBeNull()
+      /* A drag of intake's SE handle, by 60 × 20 screen px, resizes intake
+         by that much in board units instead of drawing over it. */
+      const camera = fitCamera(board.shapes, { width: 800, height: 600 })
+      const se = { x: 100 * camera.scale + camera.x, y: 40 * camera.scale + camera.y }
+      fireEvent.pointerDown(handle!, { clientX: se.x, clientY: se.y, button: 0, pointerId: 2 })
+      fireEvent.pointerMove(svg, { clientX: se.x + 60, clientY: se.y + 20, pointerId: 2 })
+      fireEvent.pointerUp(svg, { clientX: se.x + 60, clientY: se.y + 20, pointerId: 2 })
+      const resized = it.patches[1]?.ops[0] as { op: string; id: string; fields: { w: number; h: number } }
+      expect([resized.op, resized.id, Math.round(resized.fields.w), Math.round(resized.fields.h)]).toEqual([
+        "set",
+        "intake",
+        Math.round(100 + 60 / camera.scale),
+        Math.round(40 + 20 / camera.scale),
+      ])
+      expect(it.patches.flatMap((patch) => patch.ops).filter((op) => op.op === "add")).toEqual([])
+
+      /* Back in the ink tool, a second still press and the dblclick the
+         browser fires at the svg (the capture retargets it) open the editor. */
+      fireEvent.click(view.getByRole("button", { name: toolName }))
       press(svg, { x: 313, y: 59 })
       press(svg, { x: 313, y: 59 })
       fireEvent.dblClick(svg, { clientX: 313, clientY: 59 })
       const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
       expect(editor.value).toBe("intake")
       fireEvent.keyDown(editor, { key: "Escape" })
-      /* The still presses picked intake; nothing was drawn. */
       expect(it.patches.flatMap((patch) => patch.ops).filter((op) => op.op === "add")).toEqual([])
-      expect(it.patches[0]?.ops).toEqual([{ op: "select", ids: ["intake"] }])
-      /* The pen's two taps on intake: two dots of ink, no pick, and the dblclick they make is ignored. */
+
+      /* The pen's two taps on intake, in the ink tool: two dots of ink, no
+         pick, and the dblclick they make is ignored — even with a palm
+         resting beside the pen through the second tap, which the sheet
+         drops without counting it as a press. */
+      fireEvent.click(view.getByRole("button", { name: toolName }))
       const before = it.patches.length
       for (let tap = 0; tap < 2; tap += 1) {
         fireEvent.pointerDown(svg, { clientX: 300, clientY: 55, button: 0, buttons: 1, pointerId: 7, pointerType: "pen", pressure: 0.5 })
+        if (tap === 1) fireEvent.pointerDown(svg, { clientX: 360, clientY: 120, button: 0, buttons: 1, pointerId: 9, pointerType: "touch", width: 40, height: 40 })
         fireEvent.pointerUp(svg, { clientX: 300, clientY: 55, pointerId: 7, pointerType: "pen", buttons: 0, pressure: 0 })
+        if (tap === 1) fireEvent.pointerUp(svg, { clientX: 360, clientY: 120, pointerId: 9, pointerType: "touch", buttons: 0 })
       }
       fireEvent.dblClick(svg, { clientX: 300, clientY: 55 })
       expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
+      expect(toolOn()).toBe(toolName === "Pencil" ? "path" : "smart")
       const penOps = it.patches.slice(before).flatMap((patch) => patch.ops)
       expect(penOps.map((op) => op.op)).toEqual(["add", "add"])
       const dot = (penOps[0] as { shape: { kind: string; points: { x: number; y: number }[] } }).shape
@@ -1588,6 +1625,16 @@ describe("the Board", () => {
       press(view.container.querySelector('[data-shape="fc"]')!, onScreen({ x: 150, y: 20 }), true)
       expect(it.patches[1]?.ops).toEqual([{ op: "select", ids: ["fc"] }])
       expect(opened).toHaveLength(2)
+      /* A finger's tap in Smart draw reports a move or two under the click
+         slop: still a still press, so it opens the card as a mouse's does
+         (one reading of "still", the pen's). */
+      fireEvent.click(view.getByRole("button", { name: "Smart draw" }))
+      const tapAt = onScreen({ x: 150, y: 20 })
+      fireEvent.pointerDown(sheet, { clientX: tapAt.x, clientY: tapAt.y, button: 0, buttons: 1, pointerId: 3, pointerType: "touch" })
+      fireEvent.pointerMove(sheet, { clientX: tapAt.x + 1, clientY: tapAt.y + 1, pointerId: 3, pointerType: "touch", buttons: 1 })
+      fireEvent.pointerUp(sheet, { clientX: tapAt.x + 1, clientY: tapAt.y + 1, pointerId: 3, pointerType: "touch", buttons: 0 })
+      expect(opened).toHaveLength(3)
+      expect(it.patches.flatMap((patch) => patch.ops).filter((op) => op.op === "add")).toEqual([])
 
       /* Without a host to open into, a card is an ordinary shape. */
       const inert = render(<BoardCanvas client={it.client} session={session({ other: drawn })} />)

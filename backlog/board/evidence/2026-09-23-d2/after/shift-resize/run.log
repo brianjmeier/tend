@@ -1,0 +1,37 @@
+harness http://127.0.0.1:5173/ (vite dev)
+shift-resize: shift while dragging a corner handle keeps the box's ratio, anchored at the opposite corner, on a single box and on a group
+shift-resize on desk (1440×1000, mouse)
+  ok   the board holds intake
+  ok   intake wears a SE handle
+  intake se drag (+80,+50): 148×53 (ratio 2.81) → 228×103 (ratio 2.22)
+  ok   the board holds intake
+  ok   the selection wears a ne handle
+  shot intake-shift-resize-mid
+  intake shift-resize ne (+40,−10), screen px: 228×103 (ratio 2.22) → 268×120 (ratio 2.22)
+  intake shift-resize ne (+40,−10), board units: 247.5×110.7 (ratio 2.236) → 291.3×130.3 (ratio 2.236)
+  ok   intake keeps its ratio (2.24) within 0.01
+  ok   intake grew
+  ok   intake's SW corner, the anchor, has not moved
+  shot intake-shift-resize-after
+  ok   the board holds rank
+  ok   the board holds rank
+  ok   the selection wears a ne handle
+  shot rank-shift-resize-mid
+  rank shift-resize ne (+40,−10), screen px: 148×53 (ratio 2.81) → 188×67 (ratio 2.82)
+  rank shift-resize ne (+40,−10), board units: 160.0×56.0 (ratio 2.857) → 203.8×71.3 (ratio 2.857)
+  ok   rank keeps its ratio (2.86) within 0.01
+  ok   rank grew
+  ok   rank's SW corner, the anchor, has not moved
+  shot rank-shift-resize-after
+  selected for the group resize: ["intake","rank"]
+  ok   intake and rank are selected together
+  ok   the selection wears a se handle
+  shot group-shift-resize-mid
+  group shift-resize se (+60,+60), board units: 463.8×130.3 (ratio 3.560) → 697.4×195.9 (ratio 3.560)
+  ok   the group's bounds keep their ratio (3.56) within 0.01
+  ok   the group grew
+  ok   the group's NW corner, the anchor, has not moved
+  shot group-shift-resize-after
+
+PASS shift-resize on desk: /home/user/wt-board-d2/.cache/board-proof/shift-resize/desk.webm, 6 screenshots
+output: /home/user/wt-board-d2/.cache/board-proof/shift-resize

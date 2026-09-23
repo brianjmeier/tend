@@ -74,7 +74,9 @@ export default example
   changed all count. Long tasks (≥ 50 ms) come from the
   PerformanceObserver. `pointers.take` says what the page received: the
   pointer types, the pressure's range, the tilts, the widest contact — so a
-  pen step can state it was a pen with pressure that drew, not a mouse.
+  pen step can state it was a pen with pressure that drew, not a mouse —
+  and `doubleClicks`, the dblclicks the browser made of those presses, so
+  a double-tap that "opened nothing" is shown to have fired one.
 - **The video** shows the hand: a marker follows every pointer the page
   receives (a blue dot for a mouse, a wide orange disc for each finger, a
   purple dot that grows with pressure for a pen). Step screenshots hide it.
@@ -98,7 +100,10 @@ scenario to one finding, and name what it measures in `about`.
   SE handle, then shift-dragged by its NE handle, keeps its ratio and its SW
   corner; so does "rank", and a two-box group by its SE corner (desk).
 - `opens-in-select` — BD-04: the board opens in Select with V pressed; a
-  click picks a box and shows its handles, and a double-click in Pencil
-  opens its editor (desk); a finger tap picks and a finger drag moves
-  (iPads); two pen taps on "rank" and one beside it, in Pencil, are three
-  dots of ink, "rank" is not selected and no editor opens (iPads).
+  click picks a box and shows its handles, a still click in Pencil picks
+  and lands in Select, and a double-click in Pencil opens its editor
+  (desk); a finger tap picks and a finger drag moves (iPads); two pen taps
+  on "rank" (the second witnessed as the browser's dblclick) and one on the
+  bare sheet above it, in Pencil, are three dots of ink, "rank" is not
+  selected and no editor opens, and a pinch zooms in on the dots for the
+  shot (iPads).

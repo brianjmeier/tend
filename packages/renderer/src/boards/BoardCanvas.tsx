@@ -161,7 +161,7 @@ import {
   penMove,
   penUp,
   previewOf,
-  traveled,
+  stillPressedShape,
   waypointArrowOf,
   type Corner,
   type Ends,
@@ -2153,8 +2153,6 @@ export function BoardCanvas({
   }
   const touchDown = (event: React.PointerEvent<SVGSVGElement>): boolean => {
     if (event.pointerType !== "touch") return false
-    /* The palm beside a pen that is down: nothing. */
-    if (penDownId.current !== null) return true
     touches.current.set(event.pointerId, toSheet(event))
     if (touches.current.size < 2) {
       /* The Comment tool reads every pointer the same way: a finger's
@@ -2209,6 +2207,9 @@ export function BoardCanvas({
   }
   const onPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
     if (editor !== undefined) return
+    /* The palm beside a pen that is down: nothing — not even the last
+       press, so the dblclick the pen's two taps make stays the pen's. */
+    if (event.pointerType === "touch" && penDownId.current !== null) return
     lastPressType.current = event.pointerType
     if (event.pointerType === "pen") {
       penSeen.current = true
@@ -2337,14 +2338,10 @@ export function BoardCanvas({
        press — the browser fires the click at the sheet, never at the card —
        and because a press that travels is the card being moved (select) or
        drawn over (smart, pencil), not opened. A shift press is a pick, as
-       on any shape; the drawing tools' presses stay their own. */
-    const stillOn =
-      standing.kind === "move" && !standing.additive && !traveled(standing.from, at)
-        ? standing.pressed
-        : standing.kind === "stroke" && !standing.pen && standing.points.length === 1 && !traveled(standing.points[0]!, at)
-          ? hitShape(world.shapes, at, world.ends)?.id
-          : undefined
-    const pressed = stillOn === undefined ? undefined : shapes.find((shape) => shape.id === stillOn)
+       on any shape; the drawing tools' presses stay their own. "Still" is
+       the pen's own reading, so a finger's tap opens the card here exactly
+       when the pen would have picked it. */
+    const pressed = stillPressedShape(standing, world, at)
     if (pressed?.kind === "file" && onOpenCard !== undefined) {
       onOpenCard({
         ...pressed.source,
@@ -2368,6 +2365,10 @@ export function BoardCanvas({
       }
       case "select":
         select(effect.ids)
+        /* A drawing tool holds no selection: a still press that picked in
+           one lands in Select, where the pick's handles and moves work
+           (BD-04) — as a drawn box or line does. */
+        if (DRAWING_TOOLS.has(held)) setTool("select")
         return
       case "edit":
         setEditor({ kind: "place", id: newShapeId(), at: effect.at, value: "" })

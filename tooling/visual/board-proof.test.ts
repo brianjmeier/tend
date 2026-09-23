@@ -305,21 +305,26 @@ describe("the finger", () => {
 describe("the pointer witness in the page", () => {
   const WindowEvent = (window as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent
 
-  test("records each pointer event's kind, pressure, tilt and contact, and a take starts afresh", () => {
+  test("records each pointer event's kind, pressure, tilt and contact, and the dblclicks the browser makes, and a take starts afresh", () => {
+    const WindowMouseEvent = (window as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent
     const uninstall = installPointerWitnessInPage()
     try {
       window.dispatchEvent(new WindowEvent("pointerdown", { pointerType: "pen", pressure: 0.2, tiltX: 30, tiltY: 10 }))
       window.dispatchEvent(new WindowEvent("pointermove", { pointerType: "pen", pressure: 0.9, tiltX: 30, tiltY: 10 }))
       window.dispatchEvent(new WindowEvent("pointerup", { pointerType: "pen", pressure: 0, tiltX: 30, tiltY: 10 }))
       window.dispatchEvent(new WindowEvent("pointerdown", { pointerType: "touch", pressure: 0.5, width: 44, height: 44 }))
+      /* The dblclick a browser makes of two taps: a MouseEvent, no pointer
+         type of its own, counted apart from the pointer events. */
+      window.dispatchEvent(new WindowMouseEvent("dblclick", { detail: 2 }))
       const seen = takePointersFromPage()
       expect(seen.map((event) => [event.type, event.pointerType, event.pressure])).toEqual([
         ["pointerdown", "pen", 0.2],
         ["pointermove", "pen", 0.9],
         ["pointerup", "pen", 0],
         ["pointerdown", "touch", 0.5],
+        ["dblclick", "", 0],
       ])
-      expect(summarizePointers(seen)).toEqual({ events: 4, pointerTypes: ["pen", "touch"], pressure: { min: 0.2, max: 0.9 }, tilts: ["0/0", "30/10"], widestContact: 44 })
+      expect(summarizePointers(seen)).toEqual({ events: 4, doubleClicks: 1, pointerTypes: ["pen", "touch"], pressure: { min: 0.2, max: 0.9 }, tilts: ["0/0", "30/10"], widestContact: 44 })
       expect(takePointersFromPage()).toEqual([])
     } finally {
       uninstall()
@@ -329,7 +334,7 @@ describe("the pointer witness in the page", () => {
   })
 
   test("no event is an empty summary with no pressure", () => {
-    expect(summarizePointers([])).toEqual({ events: 0, pointerTypes: [], pressure: null, tilts: [], widestContact: 0 })
+    expect(summarizePointers([])).toEqual({ events: 0, doubleClicks: 0, pointerTypes: [], pressure: null, tilts: [], widestContact: 0 })
   })
 })
 
