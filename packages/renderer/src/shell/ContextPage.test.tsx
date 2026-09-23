@@ -36,7 +36,7 @@ const context = (extra: Partial<TendBoardStation>): TendBoardStation => ({
 
 const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveResting: () => {}, openPage: () => {}, closeTab: () => {} }
 
-const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, stage?: RegionStage) =>
+const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, onFix?: () => void) =>
   render(
     <ContextPage
       context={context(extra)}
@@ -45,7 +45,7 @@ const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, stage?: R
       verbs={verbs}
       onRefuse={() => {}}
       {...(onRetry === undefined ? {} : { onRetry })}
-      {...(stage === undefined ? {} : { stage })}
+      {...(onFix === undefined ? {} : { onFix })}
       renderBody={() => <p>the body</p>}
     />,
   )
@@ -99,24 +99,11 @@ describe("the context page's frame in the header state slot", () => {
     expect(retries).toBe(1)
   })
 
-  test("a station that cannot run lends the agent beside Retry when the page's stage carries its settings", () => {
+  test("a station that cannot run lends the agent beside Retry — whatever it declares, settings or none", () => {
     const fixes: number[] = []
-    const stage: RegionStage = {
-      key: null,
-      open: () => {},
-      close: () => {},
-      settings: {
-        schema: {},
-        values: {},
-        file: "/Users/sample/.config/tend/contexts/prs/settings.json",
-        machines: [],
-        configure: async () => {},
-        fix: async () => {
-          fixes.push(1)
-        },
-      },
-    }
-    const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {}, stage)
+    const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {}, () => {
+      fixes.push(1)
+    })
 
     const press = view.getByRole("button", { name: "Fix with an agent" })
     /* The same press Settings › Stations carries: the sparkles glyph beside the word. */
@@ -126,6 +113,13 @@ describe("the context page's frame in the header state slot", () => {
     expect(fixes).toEqual([1])
     /* The sentence stays the daemon's own detail, never doubled. */
     expect(sentenceOf()).toBe("The build did not finish.")
+  })
+
+  test("a failing frame with no station behind it lends no agent", () => {
+    const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {})
+
+    expect(view.queryByRole("button", { name: "Fix with an agent" })).toBeNull()
+    expect(view.getByRole("button", { name: "Retry" })).toBeDefined()
   })
 
   test("a frame with no retry lent offers no verb", () => {

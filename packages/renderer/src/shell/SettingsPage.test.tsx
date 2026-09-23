@@ -1004,6 +1004,23 @@ describe("Configure (S3)", () => {
     await waitFor(() => expect(calls.repaired).toEqual(["alpha"]))
     await waitFor(() => expect(opened).toEqual(["w-fix-alpha"]))
   })
+
+  test("a directory that never evaluated offers Fix for its syntax failure, even without settings", async () => {
+    const sentence = 'The station could not be built: Expected "}" but found ")"'
+    const opened: string[] = []
+    const { view, calls } = mount("stations", {
+      contexts: [context("dir:beta", "beta", { frame: { kind: "reload-failing", detail: sentence } })],
+      stations: [{ name: "beta", origin: "written", contextId: "dir:beta", title: "beta" }],
+      repairStation: async () => ({ sessionId: "w-fix-beta" }),
+      onOpenSession: (sessionId) => opened.push(sessionId),
+    })
+    await waitFor(() => expect(view.container.querySelector("[data-context-row='dir:beta'] [role=alert]")).not.toBeNull())
+    const row = view.container.querySelector("[data-context-row='dir:beta']") as HTMLElement
+    expect(within(row).getByRole("alert").textContent).toContain(sentence)
+    fireEvent.click(within(row).getByRole("button", { name: "Fix with an agent" }))
+    await waitFor(() => expect(calls.repaired).toEqual(["beta"]))
+    await waitFor(() => expect(opened).toEqual(["w-fix-beta"]))
+  })
 })
 
 test("Settings › Credentials lists every host's declared credentials, on the pane and a section deep on the phone", async () => {

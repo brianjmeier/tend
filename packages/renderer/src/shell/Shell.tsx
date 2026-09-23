@@ -1018,9 +1018,26 @@ export function Shell({
   /** The station behind a page, and the two hands its stage lends: save the
    *  file, or hand the refusal to an agent. Absent when the station declares
    *  nothing to configure. */
+  /** Hand a station to an agent (ST-19): the repair conversation opens on
+   *  the station's own page — the session may not be on the board yet when
+   *  the daemon answers, so the tab is named from the context in hand rather
+   *  than resolved from the roster. Every station has one, running or not,
+   *  configurable or not; a context that is no station has none. */
+  const stationFixFor = (contextId: string): (() => Promise<void>) | undefined => {
+    const station = stationOf(stations, contextId)
+    if (station === undefined) return undefined
+    return () =>
+      client
+        .repairStation(station.name)
+        .then(({ sessionId }) => {
+          openTab(sessionDeskTab(contextId, sessionId), "replace")
+        })
+        .catch(refuse)
+  }
   const stageSettingsFor = (contextId: string): NonNullable<RegionStage["settings"]> | undefined => {
     const station = stationOf(stations, contextId)
-    if (station === undefined || station.settings === undefined) return undefined
+    const fix = stationFixFor(contextId)
+    if (station === undefined || station.settings === undefined || fix === undefined) return undefined
     return {
       schema: station.settings.schema,
       values: station.settings.values,
@@ -1028,16 +1045,7 @@ export function Shell({
       machines: machineNames,
       ...(station.needsSetup === undefined ? {} : { needsSetup: station.needsSetup }),
       configure: (values) => client.configureStation(station.name, values).then(() => refreshStations()),
-      /* The repair conversation opens on the station's own page: the session
-         may not be on the board yet when the daemon answers, so the tab is
-         named from the context in hand rather than resolved from the roster. */
-      fix: () =>
-        client
-          .repairStation(station.name)
-          .then(({ sessionId }) => {
-            openTab(sessionDeskTab(contextId, sessionId), "replace")
-          })
-          .catch(refuse),
+      fix,
     }
   }
   const stageFor = (contextId: string): RegionStage => {
@@ -1583,6 +1591,7 @@ export function Shell({
         const context = contextsById.get(tabRef.contextId)
         if (context === undefined) return <Banner tone="lost">This context left the board</Banner>
         const stage = stageFor(context.id)
+        const fix = stationFixFor(context.id)
         return (
           <ContextPage
             context={context}
@@ -1593,6 +1602,7 @@ export function Shell({
             onRetry={() => sidebarHandlers.onRetryFrame(context.id)}
             stage={stage}
             names={requestNames}
+            {...(fix === undefined ? {} : { onFix: () => void fix() })}
             renderBody={(host) => renderPage(context.id, host, stage)}
             {...barOf(nav)}
           />

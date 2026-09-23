@@ -112,6 +112,7 @@ export function ContextPage({
   stage,
   now = Date.now,
   names = UNNAMED,
+  onFix,
 }: {
   readonly context: TendBoardStation
   readonly pin: TendBoardMachinePin | undefined
@@ -126,9 +127,10 @@ export function ContextPage({
   readonly onRefuse: (error: unknown) => void
   /** The frame slot's verb (Reload while a version waits, Retry otherwise). */
   readonly onRetry?: () => void
-  /** This station's own settings, as the page's stage carries them: a
-   *  failing frame lends the person the agent beside its Retry. */
-  readonly stage?: RegionStage
+  /** Hand this station to an agent (ST-19): a failing frame lends the
+   *  person the agent beside its Retry. The shell lends it for every
+   *  station — one that never evaluated, or declares no settings, included. */
+  readonly onFix?: () => void
   /** The body, handed the header's action slot for the view's + and verbs. */
   readonly renderBody: (host: HTMLElement | null) => ReactNode
   /** The clock a request row's age is read from. */
@@ -293,7 +295,6 @@ export function ContextPage({
      really runs: Reload while a version waits, Retry otherwise; nothing
      while the frame is in motion. Daemon loss is the shell's to say, once. */
   const frame = context.frame
-  const fix = stage === undefined || stage.settings === undefined ? undefined : stage.settings.fix
   const frameState: HeaderStateProps | undefined =
     frame === null
       ? undefined
@@ -307,7 +308,7 @@ export function ContextPage({
           actions: frameBusy(frame.kind)
             ? []
             : [
-                ...(fix !== undefined && frame.kind === "reload-failing" ? [{ label: "Fix with an agent", icon: "sparkles" as const, onPress: () => { void fix() } }] : []),
+                ...(onFix !== undefined && frame.kind === "reload-failing" ? [{ label: "Fix with an agent", icon: "sparkles" as const, onPress: onFix }] : []),
                 ...(onRetry === undefined ? [] : [{ label: context.pendingVersion === null ? "Retry" : "Reload", onPress: onRetry }]),
               ],
         }

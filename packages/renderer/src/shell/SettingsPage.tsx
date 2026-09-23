@@ -751,10 +751,18 @@ export function SettingsPage({
                           {...(station === undefined ? {} : { onFix: () => fixStation(station.name) })}
                         />
                       )}
-                      {standing.failure === undefined ? null : (
+                      {/* A station that cannot run is one press from an
+                          agent (ST-19) — one that never evaluated included,
+                          whose row is its only door. */}
+                      {standing.failure === undefined ? null : station === undefined ? (
                         <Banner tone="lost">
                           {standing.word}: {standing.failure}
                         </Banner>
+                      ) : (
+                        <StationRefusal
+                          sentence={`${standing.word}: ${standing.failure}`}
+                          {...(stationNeedsSetup === undefined ? { onFix: () => fixStation(station.name) } : {})}
+                        />
                       )}
                       {sheet && station !== undefined && stationSettings !== undefined ? (
                         <div className={cx(phone ? "px-4 py-2" : "px-[10px] py-2")}>
