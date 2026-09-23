@@ -15,6 +15,7 @@ import { scenarioOf } from "./board-proof/scenario"
 import { installPointerMarkerInPage, installPointerWitnessInPage, summarizePointers, takePointersFromPage } from "./board-proof/pointers"
 import { fingerOf, type TouchEventType, type TouchPoint } from "./board-proof/proof"
 import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPage, type FrameSource } from "./board-proof/timing"
+import dragCost from "./board-scenarios/drag-cost"
 import letterKey from "./board-scenarios/letter-key"
 import opensInSelect from "./board-scenarios/opens-in-select"
 import shiftResize from "./board-scenarios/shift-resize"
@@ -393,5 +394,6 @@ describe("a scenario file", () => {
     expect(scenarioOf("letter-key", { default: letterKey })).toMatchObject({ name: "letter-key", profiles: ["desk"] })
     expect(scenarioOf("shift-resize", { default: shiftResize })).toMatchObject({ name: "shift-resize", profiles: ["desk"] })
     expect(scenarioOf("opens-in-select", { default: opensInSelect })).toMatchObject({ name: "opens-in-select", profiles: ["desk", "ipad-land", "ipad-port"] })
+    expect(scenarioOf("drag-cost", { default: dragCost })).toMatchObject({ name: "drag-cost", profiles: ["desk"] })
   })
 })

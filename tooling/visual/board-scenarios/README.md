@@ -99,6 +99,11 @@ scenario to one finding, and name what it measures in `about`.
 - `shift-resize` — BD-07's audit finding: "intake" grown to 228×103 by its
   SE handle, then shift-dragged by its NE handle, keeps its ratio and its SW
   corner; so does "rank", and a two-box group by its SE corner (desk).
+- `drag-cost` — BD-05's audit finding: the whiteboard's dozen shapes are
+  doubled with ⌘A ⌘D until 96 are painted and "intake" is dragged 40 steps;
+  the frame timing must show no long task and an event-to-paint p95 of
+  16.7 ms or less, then 33 ms or less among 384. Desk only; run it with
+  `--prod` on an idle machine, since the numbers are the proof.
 - `opens-in-select` — BD-04: the board opens in Select with V pressed; a
   click picks a box and shows its handles, a still click in Pencil picks
   and keeps Pencil, and a double-click in Pencil opens its editor
