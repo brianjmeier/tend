@@ -73,6 +73,16 @@ describe("describeBoards", () => {
     ).toBe('fc file 40,60 220×44 "apps/dashboard/focus.ts"')
   })
 
+  test("a Mermaid diagram's line names its type and title, never its source (BD-53)", () => {
+    const diagram = { id: "flow", kind: "mermaid" as const, x: 0, y: 40, w: 640, h: 400 }
+    expect(shapeLine({ ...diagram, source: "sequenceDiagram\n  title Patch flow\n  Agent->>Daemon: board.patch\n" })).toBe(
+      'flow mermaid 0,40 640×400 "Mermaid sequenceDiagram — Patch flow"',
+    )
+    expect(shapeLine({ ...diagram, source: "notADiagram\n  Agent->>Daemon: x\n", link: { session: "s-1" } })).toBe(
+      'flow mermaid 0,40 640×400 "Mermaid diagram" link s-1',
+    )
+  })
+
   test("the header is the daemon's; nothing seen lists the whole board, one line per shape", () => {
     expect(BOARD_DELTA_HEADER).toBe(TEND_BOARD_DELTA_HEADER)
     const delta = describeBoards(

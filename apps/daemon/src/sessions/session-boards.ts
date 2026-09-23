@@ -110,9 +110,11 @@ const assertBoxLinks = (
   shape: Pick<BoardShape, "id" | "kind">,
   where: string,
 ): void => {
-  if (isBoxKind(shape.kind)) return
+  /* A diagram is a box whose words Mermaid draws (BD-53): the spec's wire
+     gives it a link, and the canvas marks it under the box. */
+  if (isBoxKind(shape.kind) || shape.kind === "mermaid") return
   speakably(
-    `${where}: only a box — rect, ellipse or diamond — stands for a session; "${shape.id}" is a ${shape.kind}.`,
+    `${where}: only a box — rect, ellipse, diamond or Mermaid diagram — stands for a session; "${shape.id}" is a ${shape.kind}.`,
   )
 }
 

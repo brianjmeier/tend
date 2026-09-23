@@ -1,0 +1,344 @@
+[
+  {
+    "row": 1,
+    "keyword": "flowchart",
+    "id": "flowchart-v2",
+    "fixture": "01-flowchart-v2.mmd",
+    "board": "diagram",
+    "title": "Node",
+    "from": "docs/syntax/flowchart.md, example 1"
+  },
+  {
+    "row": 1,
+    "keyword": "flowchart-elk",
+    "id": "flowchart-elk",
+    "fixture": "02-flowchart-elk.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/flowchart.md, example 5, its header renamed to flowchart-elk (the page has no flowchart-elk example)"
+  },
+  {
+    "row": 2,
+    "keyword": "swimlane-beta",
+    "id": "swimlane",
+    "fixture": "03-swimlane.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/swimlanes.md, example 1"
+  },
+  {
+    "row": 3,
+    "keyword": "sequenceDiagram",
+    "id": "sequence",
+    "fixture": "04-sequence.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/sequenceDiagram.md, example 1"
+  },
+  {
+    "row": 4,
+    "keyword": "classDiagram",
+    "id": "classDiagram",
+    "fixture": "05-classDiagram.mmd",
+    "board": "diagram",
+    "title": "Animal example",
+    "from": "docs/syntax/classDiagram.md, example 1"
+  },
+  {
+    "row": 5,
+    "keyword": "stateDiagram-v2",
+    "id": "stateDiagram",
+    "fixture": "06-stateDiagram.mmd",
+    "board": "diagram",
+    "title": "Simple sample",
+    "from": "docs/syntax/stateDiagram.md, example 1"
+  },
+  {
+    "row": 6,
+    "keyword": "erDiagram",
+    "id": "er",
+    "fixture": "07-er.mmd",
+    "board": "diagram",
+    "title": "Order example",
+    "from": "docs/syntax/entityRelationshipDiagram.md, example 1"
+  },
+  {
+    "row": 7,
+    "keyword": "journey",
+    "id": "journey",
+    "fixture": "08-journey.mmd",
+    "board": "diagram",
+    "title": "My working day",
+    "from": "docs/syntax/userJourney.md, example 1"
+  },
+  {
+    "row": 8,
+    "keyword": "gantt",
+    "id": "gantt",
+    "fixture": "09-gantt.mmd",
+    "board": "diagram",
+    "title": "A Gantt Diagram",
+    "from": "docs/syntax/gantt.md, example 1"
+  },
+  {
+    "row": 9,
+    "keyword": "pie",
+    "id": "pie",
+    "fixture": "10-pie.mmd",
+    "board": "diagram",
+    "title": "Pets adopted by volunteers",
+    "from": "docs/syntax/pie.md, example 1"
+  },
+  {
+    "row": 10,
+    "keyword": "quadrantChart",
+    "id": "quadrantChart",
+    "fixture": "11-quadrantChart.mmd",
+    "board": "diagram",
+    "title": "Reach and engagement of campaigns",
+    "from": "docs/syntax/quadrantChart.md, example 1"
+  },
+  {
+    "row": 11,
+    "keyword": "requirementDiagram",
+    "id": "requirement",
+    "fixture": "12-requirement.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/requirementDiagram.md, example 1"
+  },
+  {
+    "row": 12,
+    "keyword": "usecase-beta",
+    "id": "usecase",
+    "fixture": "13-usecase.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/usecase.md, example 1"
+  },
+  {
+    "row": 13,
+    "keyword": "gitGraph",
+    "id": "gitGraph",
+    "fixture": "14-gitGraph.mmd",
+    "board": "diagram",
+    "title": "Example Git diagram",
+    "from": "docs/syntax/gitgraph.md, example 1"
+  },
+  {
+    "row": 14,
+    "keyword": "C4Context",
+    "id": "c4",
+    "fixture": "15-c4.mmd",
+    "board": "diagram",
+    "title": "System Context diagram for Internet Banking System",
+    "from": "docs/syntax/c4.md, example 1"
+  },
+  {
+    "row": 15,
+    "keyword": "mindmap",
+    "id": "mindmap",
+    "fixture": "16-mindmap.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/mindmap.md, example 1"
+  },
+  {
+    "row": 16,
+    "keyword": "timeline",
+    "id": "timeline",
+    "fixture": "17-timeline.mmd",
+    "board": "diagram",
+    "title": "History of Social Media Platform",
+    "from": "docs/syntax/timeline.md, example 1"
+  },
+  {
+    "row": 17,
+    "keyword": "zenuml",
+    "id": "zenuml",
+    "fixture": "18-zenuml.mmd",
+    "board": "refused",
+    "title": "Demo",
+    "from": "docs/syntax/zenuml.md, example 1"
+  },
+  {
+    "row": 18,
+    "keyword": "sankey",
+    "id": "sankey",
+    "fixture": "19-sankey.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/sankey.md, example 1"
+  },
+  {
+    "row": 19,
+    "keyword": "xychart",
+    "id": "xychart",
+    "fixture": "20-xychart.mmd",
+    "board": "diagram",
+    "title": "Sales Revenue",
+    "from": "docs/syntax/xyChart.md, example 1"
+  },
+  {
+    "row": 20,
+    "keyword": "block",
+    "id": "block",
+    "fixture": "21-block.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/block.md, example 1"
+  },
+  {
+    "row": 21,
+    "keyword": "packet",
+    "id": "packet",
+    "fixture": "22-packet.mmd",
+    "board": "diagram",
+    "title": "TCP Packet",
+    "from": "docs/syntax/packet.md, example 1"
+  },
+  {
+    "row": 22,
+    "keyword": "kanban",
+    "id": "kanban",
+    "fixture": "23-kanban.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/kanban.md, example 1"
+  },
+  {
+    "row": 23,
+    "keyword": "architecture-beta",
+    "id": "architecture",
+    "fixture": "24-architecture.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/architecture.md, example 1"
+  },
+  {
+    "row": 24,
+    "keyword": "radar-beta",
+    "id": "radar",
+    "fixture": "25-radar.mmd",
+    "board": "diagram",
+    "title": "Grades",
+    "from": "docs/syntax/radar.md, example 1"
+  },
+  {
+    "row": 25,
+    "keyword": "eventmodeling",
+    "id": "eventmodeling",
+    "fixture": "26-eventmodeling.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/eventmodeling.md, example 1"
+  },
+  {
+    "row": 26,
+    "keyword": "treemap-beta",
+    "id": "treemap",
+    "fixture": "27-treemap.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/treemap.md, example 1"
+  },
+  {
+    "row": 27,
+    "keyword": "venn-beta",
+    "id": "venn",
+    "fixture": "28-venn.mmd",
+    "board": "diagram",
+    "title": "What makes a good feature",
+    "from": "docs/syntax/venn.md, example 1"
+  },
+  {
+    "row": 28,
+    "keyword": "ishikawa-beta",
+    "id": "ishikawa",
+    "fixture": "29-ishikawa.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/ishikawa.md, example 1"
+  },
+  {
+    "row": 29,
+    "keyword": "wardley-beta",
+    "id": "wardley",
+    "fixture": "30-wardley.mmd",
+    "board": "diagram",
+    "title": "Tea Shop Value Chain",
+    "from": "docs/syntax/wardley.md, example 1"
+  },
+  {
+    "row": 30,
+    "keyword": "cynefin-beta",
+    "id": "cynefin",
+    "fixture": "31-cynefin.mmd",
+    "board": "diagram",
+    "title": "Incident Response",
+    "from": "docs/syntax/cynefin.md, example 1"
+  },
+  {
+    "row": 31,
+    "keyword": "treeView-beta",
+    "id": "treeView",
+    "fixture": "32-treeView.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/treeView.md, example 1"
+  },
+  {
+    "row": 32,
+    "keyword": "agentflow-beta",
+    "id": "agentflow",
+    "fixture": "33-agentflow.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "docs/syntax/agentflow.md, example 1"
+  },
+  {
+    "row": 33,
+    "keyword": "railroad-ebnf-beta",
+    "id": "railroadEbnf",
+    "fixture": "34-railroadEbnf.mmd",
+    "board": "diagram",
+    "title": "Digit Definition",
+    "from": "docs/syntax/railroad.md, example 1"
+  },
+  {
+    "row": 33,
+    "keyword": "railroad-abnf-beta",
+    "id": "railroadAbnf",
+    "fixture": "35-railroadAbnf.mmd",
+    "board": "diagram",
+    "title": "Email Address",
+    "from": "docs/syntax/railroad.md, example 10"
+  },
+  {
+    "row": 33,
+    "keyword": "railroad-peg-beta",
+    "id": "railroadPeg",
+    "fixture": "36-railroadPeg.mmd",
+    "board": "diagram",
+    "title": "Calculator Grammar",
+    "from": "docs/syntax/railroad.md, example 12"
+  },
+  {
+    "row": 33,
+    "keyword": "railroad-beta",
+    "id": "railroad",
+    "fixture": "37-railroad.mmd",
+    "board": "diagram",
+    "title": "Expression Grammar",
+    "from": "docs/syntax/railroad.md, example 14"
+  },
+  {
+    "row": 34,
+    "keyword": "info",
+    "id": "info",
+    "fixture": "38-info.mmd",
+    "board": "diagram",
+    "title": null,
+    "from": "no docs page: the registered diagram's one statement"
+  }
+]

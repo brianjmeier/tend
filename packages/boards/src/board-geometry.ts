@@ -6,7 +6,7 @@ import { cloneBoardComment, decodeBoardComments, type BoardComment } from "./boa
  * decoder every reader of it shares.
  *
  * A board is shapes at positions — rect, ellipse, text, arrow, freehand
- * path, file card — and nothing else. Tend renders the geometry and
+ * path, file card, Mermaid diagram — and nothing else. Tend renders the geometry and
  * never reads what it means: a rectangle is a rectangle, whatever the text
  * inside it says. The one crossing into the rest of Tend is `link`: a shape
  * may name a session, and a renderer may paint that session's live facts
@@ -14,7 +14,9 @@ import { cloneBoardComment, decodeBoardComments, type BoardComment } from "./boa
  * reference by id. A file card is the same kind of crossing: it names
  * where a file range came from and the bytes the daemon retains for it, by
  * reference — the board stores the provenance and reads none of it, and
- * the bytes never ride on a board.
+ * the bytes never ride on a board. A Mermaid diagram is a content format
+ * in the same way: the board keeps its source as bounded text, exactly as
+ * given, and never parses it — only a screen's renderer draws it.
  *
  * This module is pure and shared three ways — the state document's boot
  * decoder, the daemon-to-daemon channel client, and the renderer's stream
@@ -180,12 +182,28 @@ export type BoardShape =
        *  meaningful beside a range, so it is refused without one. */
       revision?: string
     })
+  | (ShapeBase & {
+      /** A Mermaid diagram (BD-53): its source, kept byte for byte, drawn
+       *  by Mermaid on the person's screen inside this box. The board never
+       *  reads the source; the agent's image shows a labelled placeholder.
+       *  No colour — Mermaid draws its own. */
+      kind: "mermaid"
+      color?: never
+      x: number
+      y: number
+      w: number
+      h: number
+      source: string
+    })
 
 export type BoardShapeKind = BoardShape["kind"]
 
 /** How long any one name on a file card may be — a machine, a root, a
  *  path, a revision, a reference. A name, never the bytes. */
 export const BOARD_MAX_CARD_CHARS = 512
+
+/** How long a diagram's source may be: Mermaid's own `maxTextSize`. */
+export const BOARD_MAX_MERMAID_CHARS = 50_000
 
 /** A freehand path's stroke when it names none, and the widest a pen
  *  can press — the renderer's unit, the same on every screen. */
@@ -377,7 +395,7 @@ export const segmentsCross = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: Bo
 
 export type BoardLineShape = Extract<BoardShape, { kind: "arrow" | "line" }>
 export type BoardArrowEnds = { from: BoardPoint; to: BoardPoint }
-type Place = { center: BoardPoint; box?: { x: number; y: number; w: number; h: number }; kind?: "rect" | "ellipse" | "diamond" | "file" | "html" }
+type Place = { center: BoardPoint; box?: { x: number; y: number; w: number; h: number }; kind?: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" }
 
 const centroid = (points: readonly BoardPoint[]): BoardPoint => {
   if (points.length === 0) return { x: 0, y: 0 }
@@ -392,6 +410,7 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
     case "diamond":
     case "html":
     case "file":
+    case "mermaid":
       return {
         center: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
         box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h },
@@ -475,6 +494,7 @@ export const BOARD_SHAPE_KINDS = Object.freeze([
   "path",
   "file",
   "html",
+  "mermaid",
 ] as const)
 
 /** The kinds that are a box: the same four numbers, drawn differently. */
@@ -834,6 +854,29 @@ export const decodeBoardShape = (
         y: expectFinite(value.y, `${where}.y`, refuse), w, h,
         html: expectText(value.html, `${where}.html`, BOARD_MAX_HTML_CHARS, refuse) }
     }
+    case "mermaid": {
+      /* The source is opaque, bounded text: kept exactly, never trimmed or
+         normalised, never parsed. A diagram is drawn inside its box, so the
+         box must have room — unlike a rect, a zero size is refused. */
+      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["link"], where, refuse)
+      const size = (field: "w" | "h"): number => {
+        const n = expectFinite(value[field], `${where}.${field}`, refuse)
+        if (n <= 0) refuse(`${where}.${field} must be above 0`)
+        return n
+      }
+      const source = expectText(value.source, `${where}.source`, BOARD_MAX_MERMAID_CHARS, refuse)
+      if (source.length === 0) refuse(`${where}.source must not be empty`)
+      return {
+        id: expectId(value.id, `${where}.id`, refuse),
+        ...(Object.hasOwn(value, "link") ? { link: decodeLink(value.link, `${where}.link`, refuse) } : {}),
+        kind: "mermaid",
+        x: expectFinite(value.x, `${where}.x`, refuse),
+        y: expectFinite(value.y, `${where}.y`, refuse),
+        w: size("w"),
+        h: size("h"),
+        source,
+      }
+    }
     case "file": {
       /* No `text` and no `link`: a card carries no bytes and is nobody's
          session box. `revision` is refused without a `range` — it says
@@ -983,6 +1026,8 @@ export const cloneBoardShape = (shape: BoardShape): BoardShape => {
         source: { ...shape.source },
         ...(shape.range === undefined ? {} : { range: { from: shape.range.from, to: shape.range.to } }),
       }
+    case "mermaid":
+      return { ...shape, ...link }
   }
 }
 

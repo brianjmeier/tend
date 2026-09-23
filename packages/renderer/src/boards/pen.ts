@@ -575,6 +575,7 @@ export const duplicateOps = (
       case "text":
       case "html":
       case "file":
+      case "mermaid":
         made = { ...bare, id: copy, x: bare.x + DUPLICATE_OFFSET.x, y: bare.y + DUPLICATE_OFFSET.y }
         break
       case "path":
@@ -693,6 +694,13 @@ export const scaleOps = (world: PenWorld, ids: ReadonlySet<string>, from: Box, t
       case "file": {
         const origin = map({ x: shape.x, y: shape.y })
         return [{ op: "set", id: shape.id, fields: { x: origin.x, y: origin.y, w: shape.w * sx, h: shape.h * sy } }]
+      }
+      case "mermaid": {
+        /* A diagram's box has room inside it or the decoder refuses it:
+           never flipped, never under one board unit. */
+        const a = map({ x: shape.x, y: shape.y })
+        const b = map({ x: shape.x + shape.w, y: shape.y + shape.h })
+        return [{ op: "set", id: shape.id, fields: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.max(1, Math.abs(b.x - a.x)), h: Math.max(1, Math.abs(b.y - a.y)) } }]
       }
       case "text": {
         const origin = map({ x: shape.x, y: shape.y })

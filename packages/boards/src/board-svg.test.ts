@@ -243,6 +243,69 @@ describe("boardToSvg", () => {
   })
 })
 
+/* BD-53: the agent's image shows a Mermaid diagram as a labelled
+   placeholder — its own box, the diagram type, the title when it has one,
+   and where to read the source. Never the drawing: the daemon has none,
+   and nothing a screen drew ever comes back to it. */
+describe("a Mermaid diagram in the image", () => {
+  const texts = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)
+  const sequence = "---\ntitle: The patch flow\n---\nsequenceDiagram\n  Agent->>Daemon: board.patch\n  Daemon-->>Agent: revision\n"
+  const diagrams = [
+    { id: "seq", kind: "mermaid" as const, x: 0, y: 0, w: 640, h: 400, source: sequence },
+    { id: "pie", kind: "mermaid" as const, x: 700, y: 0, w: 320, h: 200, source: "pie title Pets & <friends>\n  \"Dogs\" : 386\n" },
+    { id: "odd", kind: "mermaid" as const, x: 0, y: 460, w: 300, h: 120, source: "notADiagram\n  whatever\n" },
+  ]
+
+  test("three diagrams draw as their own boxes, each naming its type, its title and board.read", () => {
+    const image = boardToSvg(board(diagrams))
+    expect(image.svg).toMatch(/<rect x="0" y="0" width="640" height="400" rx="2" stroke="#000"[^>]*stroke-dasharray="6 4"\/>/)
+    expect(image.svg).toMatch(/<rect x="700" y="0" width="320" height="200"[^>]*stroke-dasharray/)
+    expect(image.svg).toMatch(/<rect x="0" y="460" width="300" height="120"[^>]*stroke-dasharray/)
+    expect(texts(image.svg)).toEqual([
+      "Mermaid sequenceDiagram", "The patch flow", "read its source with board.read",
+      "Mermaid pie", "Pets &amp; &lt;friends&gt;", "read its source with board.read",
+      "Mermaid diagram", "read its source with board.read",
+    ])
+    /* The source itself never reaches the image. */
+    expect(image.svg).not.toContain("board.patch</text>")
+    expect(image.svg).not.toContain("Agent")
+    expect(image.svg).not.toContain("386")
+    expect(image.width).toBe(1020 + 48)
+    expect(image.height).toBe(580 + 48)
+  })
+
+  test("the image is the same whether the source draws, is broken, or no screen has drawn it", () => {
+    const broken = `${sequence}  this line is not Mermaid ->>>\n`
+    const valid = boardToSvg(board([diagrams[0]!]))
+    expect(boardToSvg(board([{ ...diagrams[0]!, source: broken }]))).toEqual(valid)
+    /* A board holds no drawing and no render state: the same record is the same image. */
+    expect(boardToSvg(board([{ ...diagrams[0]! }]))).toEqual(valid)
+  })
+
+  test("its lines are cut to the box, and a short box keeps the type first", () => {
+    const long = { id: "long", kind: "mermaid" as const, x: 0, y: 0, w: 120, h: 30, source: "---\ntitle: A title far too long for this box\n---\nstateDiagram-v2\n  [*] --> A\n" }
+    const lines = texts(boardToSvg(board([long])).svg)
+    expect(lines).toHaveLength(2)
+    expect(lines[0]!.endsWith("…")).toBe(true)
+    expect(lines[0]!.startsWith("Mermaid st")).toBe(true)
+    expect(lines[1]!.startsWith("A title")).toBe(true)
+    for (const line of lines) expect([...line].length * BOARD_LABEL_CHAR_PX).toBeLessThanOrEqual(120)
+    const tiny = texts(boardToSvg(board([{ ...long, h: 10 }])).svg)
+    expect(tiny).toEqual([lines[0]!])
+  })
+
+  test("an arrow lands on its edge, a link prints beneath it, and a selection inks it in the accent", () => {
+    const image = boardToSvg(board([
+      { id: "a", kind: "rect", x: 900, y: 180, w: 100, h: 40 },
+      { ...diagrams[0]!, link: { session: "sess-w" } },
+      { id: "a-seq", kind: "arrow", from: "a", to: "seq" },
+    ], ["seq"]))
+    expect(image.svg).toContain("<line x1=\"900\" y1=\"200\" x2=\"640\" y2=\"200\"")
+    expect(image.svg).toContain("⇢ sess-w")
+    expect(image.svg).toMatch(/<rect x="0" y="0" width="640" height="400" rx="2" stroke="#3b82f6"/)
+  })
+})
+
 /* BD-27: the image prints each edge label where the canvas does. Both ask
    `boardArrowLabel`; the canvas with its painted route's midpoint and a
    fresh array of the shapes it holds, the image with the board's own. The

@@ -1409,11 +1409,10 @@ type Composer =
   | { readonly kind: "new"; readonly target: BoardCommentTarget; readonly board: string }
   | { readonly kind: "open"; readonly id: string; readonly board: string }
 
-/** Shapes whose words are not the person's to type over: a path has none,
- *  a file card's are the file's own name and lines, an HTML page's are
- *  its document. */
-const hasOwnWords = (shape: BoardShape): shape is Exclude<BoardShape, { kind: "path" | "file" | "html" }> =>
-  shape.kind !== "path" && shape.kind !== "file" && shape.kind !== "html"
+/** Paths, cards, HTML pages and Mermaid diagrams have separate content
+ *  surfaces; the plain text editor serves the remaining shapes. */
+const hasOwnWords = (shape: BoardShape): shape is Exclude<BoardShape, { kind: "path" | "file" | "html" | "mermaid" }> =>
+  shape.kind !== "path" && shape.kind !== "file" && shape.kind !== "html" && shape.kind !== "mermaid"
 
 /** The first word of a name, the way a hand signs: "pi", "rank". */
 const shortName = (name: string): string => name.split(/[\s—·]+/)[0] ?? name
@@ -2117,9 +2116,10 @@ export function BoardCanvas({
         }
       })
   }
-  /* A shape the hand adds wears the palette's colour — ink is absence. */
+  /* A shape the hand adds wears the palette's colour — ink is absence. A
+     Mermaid diagram draws its own colours and takes none. */
   const coloured = (ops: readonly BoardOp[]): BoardOp[] =>
-    ops.map((op) => (op.op === "add" && color !== "ink" ? { ...op, shape: { ...op.shape, color } } : op))
+    ops.map((op) => (op.op === "add" && color !== "ink" && op.shape.kind !== "mermaid" ? { ...op, shape: { ...op.shape, color } } : op))
   const select = (ids: string[]) => patch([{ op: "select", ids }])
   /* Picking a drawing tool lets the selection go — the island would sit
      over the sheet the hand is about to draw on. Select and hand keep it;

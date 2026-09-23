@@ -41,6 +41,7 @@ export const boardDrawingBounds = (shapes: readonly BoardShape[]): BoardExtent |
       case "diamond":
       case "html":
       case "file":
+      case "mermaid":
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
         break

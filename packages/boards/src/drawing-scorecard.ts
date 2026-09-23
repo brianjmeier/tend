@@ -70,7 +70,7 @@ export type DrawingScore = {
   covers: number
 }
 
-type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "file" }>
+type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "file" | "mermaid" }>
 
 /** How the scorer takes an arrow's geometry. The default is what the canvas
  *  paints: ends clipped to the shapes they bind, and an arrow with waypoints
@@ -104,7 +104,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10
 export const scorecardLayout = (board: BoardRecord): BoardRecord => routeBoard(layoutBoardText(board))
 
 const isBox = (shape: BoardShape): shape is BoxShape =>
-  shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file"
+  shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file" || shape.kind === "mermaid"
 
 const orient = (p: BoardPoint, q: BoardPoint, r: BoardPoint) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
 const EPSILON = 1e-6
@@ -356,9 +356,10 @@ export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINT
   const labelPx = Object.fromEntries((Object.keys(DRAWING_SHEETS) as DrawingSheetName[]).map((sheet) =>
     [sheet, round1(BOARD_TEXT_SIZE_PX.s * boardFitCamera(board.shapes, DRAWING_SHEETS[sheet]).scale)])) as Record<DrawingSheetName, number>
 
-  // File cards count as box area; their face is metadata, not a label.
+  // File cards and diagrams count as box area; a card's face is metadata and
+  // a diagram's drawing is Mermaid's, neither a label.
   const lineHeight = BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s)
-  const ink = boxes.reduce((sum, box) => box.kind === "file" || !box.text ? sum
+  const ink = boxes.reduce((sum, box) => box.kind === "file" || box.kind === "mermaid" || !box.text ? sum
     : sum + boxTextLines(box).reduce((width, line) => width + boardTextColumns(line) * TEXT_FILL_GLYPH_PX, 0) * lineHeight, 0)
   const area = boxes.reduce((sum, box) => sum + Math.abs(box.w * box.h), 0)
 

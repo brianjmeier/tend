@@ -773,6 +773,24 @@ describe("the pen", () => {
     ])
   })
 
+  /* BD-53: a diagram's box is copied whole, source and all, and a group
+     scale never flips it or takes it under one board unit — the decoder
+     refuses a diagram with no room inside it. */
+  test("a Mermaid diagram duplicates with its source and scales as a box that keeps some room", () => {
+    const diagram: BoardShape = { id: "m", kind: "mermaid", x: 0, y: 0, w: 200, h: 100, source: "pie\n  \"A\" : 1\n", link: { session: "sess-w1" } }
+    let n = 0
+    expect(duplicateOps([diagram], new Set(["m"]), () => `m${(n += 1)}`).ops).toEqual([
+      { op: "add", shape: { id: "m1", kind: "mermaid", x: 10, y: 10, w: 200, h: 100, source: "pie\n  \"A\" : 1\n" } },
+    ])
+    const at: PenWorld = { shapes: [diagram], selection: new Set(["m"]), ends: () => undefined }
+    expect(scaleOps(at, at.selection, { x: 0, y: 0, w: 200, h: 100 }, { x: 10, y: 20, w: 400, h: 50 })).toEqual([
+      { op: "set", id: "m", fields: { x: 10, y: 20, w: 400, h: 50 } },
+    ])
+    expect(scaleOps(at, at.selection, { x: 0, y: 0, w: 200, h: 100 }, { x: 10, y: 20, w: 0, h: -50 })).toEqual([
+      { op: "set", id: "m", fields: { x: 10, y: -30, w: 1, h: 50 } },
+    ])
+  })
+
   test("a corner handle resizes to one set of the normalized box", () => {
     const w = world(["a"])
     let held = penDown("select", w, { at: { x: 100, y: 40 }, shift: false, handle: { id: "a", corner: "se" as const } })

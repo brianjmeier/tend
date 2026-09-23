@@ -14,12 +14,14 @@ import { readPng } from "../test-support/png"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
 import { mkdtemp as createTemporaryDirectory } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
   BOARD_MAX_BYTES,
+  BOARD_MAX_MERMAID_CHARS,
   BOARD_MAX_SHAPES,
   BOARDS_MAX_PER_CONTEXT,
   BOARDS_MAX_PER_SESSION,
@@ -362,7 +364,7 @@ describe("board.patch", () => {
         },
       ]),
     ).rejects.toThrow(
-      /ops\[0\] \(add\): only a box — rect, ellipse or diamond — stands for a session; "t" is a text\./,
+      /ops\[0\] \(add\): only a box — rect, ellipse, diamond or Mermaid diagram — stands for a session; "t" is a text\./,
     )
     await expect(
       start([
@@ -380,7 +382,7 @@ describe("board.patch", () => {
       { op: "add", shape: { id: "p", kind: "path", points: [{ x: 0, y: 0 }, { x: 3, y: 3 }] } },
     ])
     await expect(attempt([{ op: "link", id: "ab", session: "sess-worker" }])).rejects.toThrow(
-      /ops\[0\] \(link\): only a box — rect, ellipse or diamond — stands for a session; "ab" is a arrow\./,
+      /ops\[0\] \(link\): only a box — rect, ellipse, diamond or Mermaid diagram — stands for a session; "ab" is a arrow\./,
     )
     await expect(attempt([{ op: "link", id: "p", session: "sess-worker" }])).rejects.toThrow(
       /"p" is a path\./,
@@ -634,7 +636,7 @@ describe("board.patch", () => {
     /* Ledger 171 (#12): a spawn stands its session on a box, never on the
        arrow that points at one. */
     expect(() => validateSpawnLink(document, { ...link, shape: "note" }, user)).toThrow(
-      /only a box — rect, ellipse or diamond — stands for a session; "note" is a text\./,
+      /only a box — rect, ellipse, diamond or Mermaid diagram — stands for a session; "note" is a text\./,
     )
     /* A session not linked on the board has no reach; the linked one does. */
     expect(() => validateSpawnLink(document, link, { kind: "agent", sessionId: "sess-nobody" })).toThrow(/neither/)
@@ -1069,7 +1071,7 @@ describe("file cards", () => {
       /unknown key "retained"/,
     )
     await expect(attempt([{ op: "link", id: "ev", session: "sess-worker" }])).rejects.toThrow(
-      /only a box — rect, ellipse or diamond — stands for a session; "ev" is a file\./,
+      /only a box — rect, ellipse, diamond or Mermaid diagram — stands for a session; "ev" is a file\./,
     )
     expect(boardsOf("sess-plan")?.plan?.shapes).toEqual([card("ev")])
     await writer.close()
@@ -1142,6 +1144,146 @@ describe("file cards", () => {
       "a-ev",
     ])
     expect(kept !== undefined && "shapes" in kept ? kept.shapes[1] : undefined).toEqual(card("ev", 400))
+    await writer.close()
+  })
+})
+
+/* BD-53: a Mermaid diagram is one shape whose source the board keeps as
+   bounded text, byte for byte, and never reads. Every fixture of the type
+   table goes in through add, set and replace and comes back from
+   board.read exactly as sent — through the document on disk as well. */
+describe("Mermaid diagrams", () => {
+  type TypeRow = { id: string; fixture: string }
+  const fixtures = join(import.meta.dir, "../../../../packages/boards/src/board-mermaid-fixtures")
+  const rows: TypeRow[] = JSON.parse(readFileSync(join(fixtures, "types.json"), "utf8"))
+  const sources = rows.map((row) => ({ id: row.id.replace(/[^A-Za-z0-9]/g, "_"), source: readFileSync(join(fixtures, row.fixture), "utf8") }))
+  const diagram = (id: string, source: string, x = 0) => ({ id, kind: "mermaid" as const, x, y: 0, w: 640, h: 400, source })
+  /* The variants a source may arrive in, none of them trimmed or normalised. */
+  const crlf = (source: string) => source.replace(/\r?\n/g, "\r\n")
+  const decorated = (source: string) =>
+    `---\r\ntitle: kept\t\r\n---\r\n%%{init: {"theme": "dark"}}%%\n%% a comment  \n\t${source.replace(/\n/g, "  \n")}\t \n\n`
+
+  const shapesOf = async (boards: SessionBoards) => {
+    const answer = await boards.read({ board: "plan" }, own)
+    const page = "boards" in answer ? answer.boards.plan : undefined
+    if (page === undefined || !("shapes" in page)) throw new Error("expected full geometry")
+    return page.shapes
+  }
+  const sourcesOf = (shapes: readonly BoardShape[]) =>
+    shapes.flatMap((shape) => (shape.kind === "mermaid" ? [[shape.id, shape.source] as const] : []))
+
+  test("every type's source comes back from board.read byte for byte after add, set and replace, and after a reopen", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-mermaid-"))
+    const open = () => openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    let writer = await open()
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      contexts: [{ id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [conversation("sess-plan")] }],
+    }))
+    let boards = createSessionBoards({ writer })
+    expect(sources).toHaveLength(38)
+    await boards.patch({
+      session: "sess-plan", board: "plan", create: true,
+      ops: sources.map(({ id, source }, index) => ({ op: "add", shape: diagram(id, source, index * 700) })),
+    }, own)
+    expect(sourcesOf(await shapesOf(boards))).toEqual(sources.map(({ id, source }) => [id, source]))
+
+    await boards.patch({ board: "plan", ops: sources.map(({ id, source }) => ({ op: "set", id, fields: { source: crlf(source) } })) }, own)
+    const afterSet = await shapesOf(boards)
+    expect(sourcesOf(afterSet)).toEqual(sources.map(({ id, source }) => [id, crlf(source)]))
+    /* A source set moves nothing else. */
+    expect(afterSet.map((shape) => (shape.kind === "mermaid" ? [shape.x, shape.y, shape.w, shape.h] : []))).toEqual(
+      sources.map((_, index) => [index * 700, 0, 640, 400]),
+    )
+
+    await boards.patch({ board: "plan", ops: sources.map(({ id, source }, index) => ({ op: "replace", shape: diagram(id, decorated(source), index * 700) })) }, own)
+    const replaced = sourcesOf(await shapesOf(boards))
+    expect(replaced).toEqual(sources.map(({ id, source }) => [id, decorated(source)]))
+
+    await writer.close()
+    writer = await open()
+    boards = createSessionBoards({ writer })
+    expect(sourcesOf(await shapesOf(boards))).toEqual(replaced)
+    await writer.close()
+  })
+
+  test("a colour, an empty or oversized source, a non-positive size or an unknown key refuses the whole patch by name", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const attempt = (ops: unknown[]) =>
+      boards.patch({ session: "sess-plan", board: "plan", create: boardsOf("sess-plan")?.plan === undefined, ops }, user)
+    const refusals: [Record<string, unknown>, RegExp][] = [
+      [{ color: "accent" }, /shape carries an unknown key "color"\./],
+      [{ source: "" }, /shape\.source must not be empty\./],
+      [{ source: "x".repeat(BOARD_MAX_MERMAID_CHARS + 1) }, /shape\.source must be at most 50000 characters\./],
+      [{ w: 0 }, /shape\.w must be above 0\./],
+      [{ h: -1 }, /shape\.h must be above 0\./],
+      [{ text: "a label" }, /shape carries an unknown key "text"\./],
+      [{ rendition: "<svg/>" }, /shape carries an unknown key "rendition"\./],
+    ]
+    for (const [extra, refusal] of refusals) {
+      await expect(attempt([{ op: "add", shape: rect("a") }, { op: "add", shape: { ...diagram("d", "pie"), ...extra } }])).rejects.toThrow(refusal)
+    }
+    expect(boardsOf("sess-plan")).toBeUndefined()
+    await attempt([{ op: "add", shape: diagram("d", "pie\n") }])
+    await expect(attempt([{ op: "set", id: "d", fields: { color: "brick" } }])).rejects.toThrow(/unknown key "color"/)
+    await expect(attempt([{ op: "set", id: "d", fields: { source: "" } }])).rejects.toThrow(/source must not be empty/)
+    await expect(attempt([{ op: "set", id: "d", fields: { w: 0 } }])).rejects.toThrow(/w must be above 0/)
+    expect(boardsOf("sess-plan")?.plan?.shapes).toEqual([diagram("d", "pie\n")])
+    await writer.close()
+  })
+
+  test("a diagram may stand for a session, and an arrow binds to it as to a box", async () => {
+    const { writer, boards, boardsOf } = await world()
+    await boards.patch({
+      session: "sess-plan", board: "plan", create: true,
+      ops: [
+        { op: "add", shape: diagram("d", "sequenceDiagram\n  A->>B: hi\n") },
+        { op: "add", shape: rect("r", 900) },
+        { op: "add", shape: { id: "r-d", kind: "arrow", from: "r", to: "d" } },
+        { op: "link", id: "d", session: "sess-worker" },
+      ],
+    }, user)
+    const shapes = boardsOf("sess-plan")?.plan?.shapes ?? []
+    expect(shapes[0]).toEqual({ ...diagram("d", "sequenceDiagram\n  A->>B: hi\n"), link: { session: "sess-worker" } })
+    expect(shapes[2]).toMatchObject({ from: "r", to: "d", route: "auto" })
+    await writer.close()
+  })
+
+  test("the image draws each diagram as its labelled placeholder, whatever the source", async () => {
+    const { writer, boards } = await world()
+    const pick = (id: string) => sources.find((entry) => entry.id === id)!.source
+    await boards.patch({
+      session: "sess-plan", board: "plan", create: true,
+      ops: [
+        { op: "add", shape: diagram("seq", pick("sequence")) },
+        { op: "add", shape: diagram("pie", pick("pie"), 700) },
+        { op: "add", shape: diagram("broken", "gantt\n  title Broken plan\n  this is not ::: gantt\n", 1400) },
+      ],
+    }, user)
+    const image = await boards.read({ board: "plan", as: "image" }, own)
+    if (!("data" in image)) throw new Error("expected the image answer")
+    expect(image.mimeType).toBe("image/png")
+    const stored = await shapesOf(boards)
+    const drawn = boardToSvg({ revision: 3, shapes: stored }).svg
+    expect(drawn).toContain(">Mermaid sequenceDiagram</text>")
+    expect(drawn).toContain(">Mermaid pie</text>")
+    expect(drawn).toContain(">Pets adopted by volunteers</text>")
+    expect(drawn).toContain(">Mermaid gantt</text>")
+    expect(drawn).toContain(">Broken plan</text>")
+    expect(drawn.match(/>read its source with board\.read<\/text>/g)).toHaveLength(3)
+    expect(image.data).toBe((await boardToImage({ revision: 1, shapes: stored })).data)
+    await writer.close()
+  })
+
+  test("diagrams count toward the board's byte bound: the sixth full-size one refuses in words", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const full = (id: string, x: number) => diagram(id, `pie\n${"x".repeat(BOARD_MAX_MERMAID_CHARS - 4)}`, x)
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [0, 1, 2, 3, 4].map((index) => ({ op: "add", shape: full(`d${index}`, index * 700) })) }, user)
+    expect(boardsOf("sess-plan")?.plan?.shapes).toHaveLength(5)
+    await expect(boards.patch({ board: "plan", ops: [{ op: "add", shape: full("d5", 3500) }] }, own)).rejects.toThrow(
+      new RegExp(`The board "plan" would be \\d+ bytes; a board is at most ${BOARD_MAX_BYTES} bytes\\.`),
+    )
+    expect(boardsOf("sess-plan")?.plan?.shapes).toHaveLength(5)
     await writer.close()
   })
 })

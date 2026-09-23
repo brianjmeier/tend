@@ -306,6 +306,23 @@ test("board comments: a session is served list, reply and resolve with nothing i
   expect(() => decodeTendToolInput("board.comments.send", { board: "b" })).toThrow(/to/)
 })
 
+/* BD-53: a Mermaid diagram is one more shape to the patch and the read.
+   No verb, no field and no answer carries a drawing back: the catalogue
+   names above are the whole list, and neither board entry takes one. */
+test("the board catalogue names the mermaid kind and carries no rendition", () => {
+  const entry = (name: string) => TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === name)!
+  const patch = entry("board.patch").description
+  expect(patch).toContain("mermaid {id, kind, x, y, w, h, source}")
+  expect(patch).toContain("set {id, fields: {source}}")
+  expect(patch).toMatch(/mermaid[^.]*refuses? `?color/)
+  expect(patch).toContain("labelled placeholder")
+  expect(entry("board.read").description).toContain("source")
+  expect(TEND_TOOL_DEFINITIONS.map(({ name }) => name).filter((name) => name.toLowerCase().includes("mermaid"))).toEqual([])
+  for (const name of ["board.patch", "board.read"]) {
+    expect(JSON.stringify(entry(name).input)).not.toMatch(/rendition|render"/)
+  }
+})
+
 test("coordination messages are served to agents with nothing implied away", () => {
   const messageEntries = TEND_TOOL_DEFINITIONS.filter(({ name }) =>
     ["sessions.send", "sessions.messages", "sessions.await"].includes(name),
@@ -819,4 +836,3 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
     ])
   })
 })
-

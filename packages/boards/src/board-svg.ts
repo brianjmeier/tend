@@ -11,6 +11,7 @@
 
 import { boardArrowLabel } from "./board-layout"
 import { boardLineDrawing } from "./board-line-ends"
+import { mermaidLabel } from "./board-mermaid"
 import {
   BOARD_PATH_WIDTH_DEFAULT,
   renderedArrowRoute,
@@ -70,7 +71,8 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
     case "ellipse":
     case "diamond":
     case "html":
-    case "file": {
+    case "file":
+    case "mermaid": {
       const box = boxOf(shape)
       return { x: box.x + box.w / 2, y: box.y + box.h / 2 }
     }
@@ -96,7 +98,7 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
 const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point): Point => {
   if (
     shape === undefined ||
-    !(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file" || shape.kind === "html")
+    !(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file" || shape.kind === "html" || shape.kind === "mermaid")
   ) {
     return center
   }
@@ -111,6 +113,7 @@ const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point)
     case "rect":
     case "html":
     case "file":
+    case "mermaid":
       t = Math.min(hw / Math.abs(dx || Number.EPSILON), hh / Math.abs(dy || Number.EPSILON))
       break
     case "ellipse":
@@ -175,6 +178,34 @@ const fileCardLines = (shape: Extract<BoardShape, { kind: "file" }>, box: Box): 
   if (box.h < TEXT_LINE * 2.5) return [head]
   const where = [shape.source.machine, directory === "" ? shape.source.root : `${shape.source.root}/${directory}`].join(" · ")
   return [head, fitFromHead(where, columns)]
+}
+
+/** `text` cut from its tail to `columns` characters, an ellipsis last —
+ *  a diagram's type and title are read from their start. */
+const fitFromTail = (text: string, columns: number): string => {
+  const characters = [...text]
+  return characters.length <= columns ? text : `${characters.slice(0, Math.max(1, columns - 1)).join("")}…`
+}
+
+/**
+ * What a diagram's placeholder prints (BD-53): "Mermaid" and the diagram's
+ * type, its title when the source has one, and where the source is read.
+ * Each line is cut to the box's width, and a box too short for all three
+ * keeps them from the top. It is the same whether any screen has drawn the
+ * source or not, and whether it draws or is broken: the daemon never sees
+ * the drawing.
+ */
+const diagramLines = (shape: Extract<BoardShape, { kind: "mermaid" }>, box: Box): readonly { text: string; fill: string; bold?: boolean }[] => {
+  const label = mermaidLabel(shape.source)
+  const columns = Math.max(1, Math.floor((box.w - TEXT_LINE) / TEXT_CHAR))
+  const rows = Math.max(1, Math.floor(box.h / TEXT_LINE))
+  return [
+    { text: label.text, fill: "#000", bold: true },
+    ...(label.title === undefined ? [] : [{ text: label.title, fill: "#000" }]),
+    { text: "read its source with board.read", fill: "#555" },
+  ]
+    .slice(0, rows)
+    .map((line) => ({ ...line, text: fitFromTail(line.text, columns) }))
 }
 
 const textBlock = (
@@ -294,6 +325,26 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
             textBlock(box.x + TEXT_LINE / 2, box.y + TEXT_LINE * (1 + index), [line], "start", { fill: index === 0 ? inkOf(shape) : "#555" }),
           ),
         )
+        break
+      }
+      case "mermaid": {
+        /* A placeholder, never the drawing: the dashed box says "drawn on
+           the person's screen", and its words say what and where to read. */
+        const box = boxOf(shape)
+        take(box.x, box.y)
+        take(box.x + box.w, box.y + box.h)
+        bodies.push(`<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="2" ${stroke(shape)} stroke-dasharray="6 4"/>`)
+        const lines = diagramLines(shape, box)
+        const top = box.y + box.h / 2 - ((lines.length - 1) * TEXT_LINE) / 2
+        lines.forEach((line, index) => {
+          bodies.push(textBlock(box.x + box.w / 2, top + index * TEXT_LINE, [line.text], "middle", { fill: line.fill, ...(line.bold === true ? { bold: true } : {}) }))
+        })
+        if (shape.link !== undefined) {
+          bodies.push(
+            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="#555">${escape(`⇢ ${shape.link.session}`)}</text>`,
+          )
+          take(box.x, box.y + box.h + TEXT_LINE * 1.5)
+        }
         break
       }
       case "path": {
