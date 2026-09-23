@@ -291,6 +291,57 @@ describe("the transport driver against the fake agent", () => {
     expect(owner.activeChildren).toBe(0)
   })
 
+  test("a description that arrives after the program declined the probe, in the same chunk, does not make the refusal its own", async () => {
+    const owner = runtime.scope("services")
+    /* One write, so both lines are read in one chunk before the awaiting
+       probe resumes: what counts is what the program had said when it said
+       no, not what it has said by the time anyone looks. */
+    await expect(spawnTransport({ executable: process.execPath, args: ["-e", announcing(
+      "  process.stdout.write(JSON.stringify({ no: frame.id, why: 'This agent has no who.' }) + '\\n' +",
+      "    JSON.stringify({ me: { label: 'late agent', settings: [], commands: [], chips: [] }, id: frame.id }) + '\\n')",
+    )] }, { scope: owner, transport: fakeAgentTransport() }))
+      .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: This agent has no who\.\)\.$/)
+    expect(owner.activeChildren).toBe(0)
+  })
+
+  /** A program that describes itself to `who` and acknowledges it, and
+   *  answers `log` as `onLog` says. */
+  const describedThenLog = (...onLog: string[]) => [
+    "const out = (frame) => process.stdout.write(JSON.stringify(frame) + '\\n')",
+    "require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {",
+    "  const frame = JSON.parse(line)",
+    "  if (frame.do === 'who') { out({ me: { label: 'older agent', settings: [], commands: [], chips: [] }, id: frame.id }); out({ ok: frame.id }); return }",
+    "  if (frame.do !== 'log') return",
+    ...onLog,
+    "})",
+  ].join("\n")
+  const describeThenHistory: ChildTransport = { ...fakeAgentTransport(), probe: [{ kind: "describe" }, { kind: "history" }] }
+
+  test("a later probe declined after an earlier one described the program is still a transport mismatch: the capability it proves is what is missing", async () => {
+    const owner = runtime.scope("services")
+    await expect(spawnTransport({ executable: process.execPath, args: ["-e", describedThenLog(
+      "  out({ no: frame.id, why: 'unknown command: log' })",
+    )] }, { scope: owner, transport: describeThenHistory }))
+      .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("history" refused: unknown command: log\)\.$/)
+    expect(owner.activeChildren).toBe(0)
+  })
+
+  test("a later probe the daemon refuses itself after the program described itself keeps the transport framing: the program never said no", async () => {
+    const owner = runtime.scope("services")
+    const base = fakeAgentTransport()
+    const reports: string[] = []
+    await expect(spawnTransport({ executable: process.execPath, args: ["-e", describedThenLog()] }, { scope: owner, report: message => { reports.push(message) }, transport: {
+      ...describeThenHistory,
+      encode: (request, context) => {
+        if (request.kind === "probe" && request.probe.kind === "history") throw new Error("no history here")
+        return base.encode(request, context)
+      },
+    } }))
+      .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("history" refused: The agent program's transport could not encode "history": no history here\)\.$/)
+    expect(reports).toEqual(['[tend] The agent program\'s transport could not encode "history": no history here'])
+    expect(owner.activeChildren).toBe(0)
+  })
+
   test("a program that describes itself but never acknowledges the probe is still refused as one that does not speak the transport, on injected time", async () => {
     const clock = manualTimers()
     const owner = runtime.scope("services")

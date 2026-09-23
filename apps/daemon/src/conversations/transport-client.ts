@@ -48,10 +48,15 @@ export const MALFORMED_EVENT_REPORTS = 20
  *  request — nothing was written (an undeclared mode, an exited or stopping
  *  child, an encode that threw, a cancel before the first byte), or the
  *  program itself answered no. A refusal without it (a deadline, a cancel
- *  or an exit after the frames went out) cannot say what the program took. */
+ *  or an exit after the frames went out) cannot say what the program took.
+ *  `understood` marks only the program's own no, spoken after it described
+ *  itself in answer to this request (a `described` carrying this request's
+ *  command id, or volunteered, read after the request was written and
+ *  before its no): it heard the request in the transport's terms and
+ *  declined it for a reason of its own. The daemon never mints it. */
 export type CommandOutcome =
   | { readonly kind: "accepted" }
-  | { readonly kind: "refused"; readonly message: string; readonly untaken?: true }
+  | { readonly kind: "refused"; readonly message: string; readonly untaken?: true; readonly understood?: true }
 
 /** A refusal the program provably never took. */
 const untaken = (message: string): CommandOutcome => ({ kind: "refused", message, untaken: true })
@@ -123,7 +128,10 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
   const drainBoundMs = options.drainBoundMs ?? DRAIN_BOUND_MS
   const memoBound = options.memoBoundBytes ?? MEMO_BOUND_BYTES
   const modes = new Set((transport.modes ?? []).map(mode => mode.id))
-  const waiters = new Map<string, { kind: string; resolve(outcome: CommandOutcome): void }>()
+  /** Each request awaiting its answer; `described` is whether the program
+   *  has described itself since the request was written, as the frames were
+   *  read — never as a later reader finds it. */
+  const waiters = new Map<string, { kind: string; described: boolean; resolve(outcome: CommandOutcome): void }>()
   const fanout = createFanout<DecodedFrame>(options.replayBudget)
   let commandCounter = 0
   let exitSettled = false
@@ -135,10 +143,6 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
   let memo: unknown = transport.memo0
   /** Frames decoded since the memo was last weighed; the first frame weighs. */
   let framesSinceWeigh = MEMO_WEIGH_EVERY_FRAMES
-  /** The program has described itself — answered or volunteered a
-   *  `described` — so it speaks the transport, and a probe it then declines
-   *  is declined for a reason of its own. */
-  let described = false
 
   const settleWaiters = (message: string) => {
     for (const waiter of waiters.values()) waiter.resolve({ kind: "refused", message })
@@ -231,7 +235,7 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
       answer.resolve(outcome)
       void requestScope.close().catch((error: unknown) => report(`[tend] the owner of request "${commandId}" did not close cleanly:`, error))
     }
-    waiters.set(commandId, { kind, resolve: settle })
+    waiters.set(commandId, { kind, described: false, resolve: settle })
     const timeoutMs = sendOptions?.timeoutMs ?? options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
     requestScope.runFork(Effect.withClock(clock)(Effect.zipRight(Effect.sleep(timeoutMs), Effect.sync(() => {
       settle({ kind: "refused", message: `The agent program did not acknowledge "${kind}" within ${seconds(timeoutMs)} seconds.` })
@@ -290,11 +294,14 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
         (exit.stderrTail === "" ? "" : ` It said: ${exit.stderrTail.slice(-300)}`))
     }
     /* Told apart by what the program said, never by which program it is: one
-       that described itself and then answered no understood the probe and
-       declined it (a session it could not load), so the refusal is its own
-       sentence alone. One that answered no without ever describing itself,
-       or never answered at all, does not speak the transport. */
-    if (outcome.kind === "refused") throw new ProgramRefusal(described && outcome.untaken === true
+       that described itself in answer to this probe and then answered no
+       understood the probe and declined it (a session it could not load), so
+       the refusal is its own sentence alone. One that answered no without
+       describing itself to this probe — before it ever did, or to a later
+       probe after an earlier one described it — never answered at all, or
+       was refused by the daemon (an encode that threw, a stopping scope),
+       does not speak the transport as far as this probe can tell. */
+    if (outcome.kind === "refused") throw new ProgramRefusal(outcome.understood === true
       ? outcome.message
       : `This agent program does not speak the transport Tend requires ("${probe.kind}" refused: ${outcome.message}).`)
   }
@@ -337,7 +344,12 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
            diagnosis, never a dead conversation at the renderer's exact decoder. */
         const event = checkedEvent(spoken)
         if (event !== undefined) {
-          if (event.kind === "described") described = true
+          /* Recorded as the frame is read, so a request's answer carries
+             what the program had said before it — however many frames the
+             chunk held when the awaiting caller resumes. */
+          if (event.kind === "described") {
+            for (const [id, waiter] of waiters) if (event.commandId === undefined || event.commandId === id) waiter.described = true
+          }
           if (event.kind === "accepted" || event.kind === "refused") {
             const waiter = waiters.get(event.commandId)
             if (waiter === undefined) {
@@ -346,7 +358,9 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
               events.push(event)
             } else {
               waiters.delete(event.commandId)
-              waiter.resolve(event.kind === "accepted" ? { kind: "accepted" } : untaken(event.message))
+              waiter.resolve(event.kind === "accepted" ? { kind: "accepted" }
+                : waiter.described ? { kind: "refused", message: event.message, untaken: true, understood: true }
+                : untaken(event.message))
             }
           } else if (event.kind === "exited") {
             /* The daemon mints the exit from what it observed; the adapter may

@@ -456,11 +456,14 @@ export interface ChildTransport {
   readonly modes?: readonly { readonly id: string; readonly label: string; readonly queued?: true }[]
   /** Sent once at spawn to prove the child speaks this transport; at least
    *  one, because an empty list proves nothing. A failed or unanswered probe
-   *  is a speakable refusal. A program that described itself (a `described`
-   *  event, answered or volunteered) and then refuses a probe understood it
-   *  and declined, so it is refused in its own sentence alone; one that
-   *  refuses without ever describing itself is refused as not speaking the
-   *  transport. Each entry rides `{kind:"probe"}` through `encode`, so it
+   *  is a speakable refusal. A program that described itself in answer to a
+   *  probe (a `described` carrying that probe's command id, or volunteered,
+   *  after the probe was written and before its no) and then refuses that
+   *  same probe understood it and declined, so it is refused in its own
+   *  sentence alone. Every other refused probe — one declined before any
+   *  such description, a later probe declined after an earlier one
+   *  described the program, one the daemon refused itself, one never
+   *  acknowledged — is refused as not speaking the transport. Each entry rides `{kind:"probe"}` through `encode`, so it
    *  gets a command id and the same correlation as any other request. */
   readonly probe: readonly [ProbeRequest, ...ProbeRequest[]]
   /** The memo a fresh child's first `decode` is given. */

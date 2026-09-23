@@ -1815,6 +1815,15 @@ describe("the conversation host", () => {
     expect(host.transcript(id)).toBeDefined()
     await host.kill(id)
   })
+
+  test("a pi from before get_entries describes itself and then refuses the history probe: it does not speak the transport, and never stands", async () => {
+    const { host, writer } = await world()
+    /* Being described by the first probe is no evidence the second one was
+       understood: the capability it proves is exactly what this pi lacks. */
+    await expect(host.spawnInto("workers", { displayName: "Old", program: piProgram("fake-pi-old", "--old") }))
+      .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("history" refused: unknown command: get_entries\)\.$/)
+    expect(writer.current().contexts.flatMap(context => context.sessions)).toEqual([])
+  })
 })
 
 describe("the second program through the same host", () => {
@@ -6978,7 +6987,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
   test("a build that refuses initialize never stands, and a session the program cannot load refuses the revive and keeps the session for a retry", async () => {
     const { host, writer, directory } = await world()
     await expect(host.spawnInto("workers", { displayName: "Old", program: programIn(directory, ["--old"]) }))
-      .rejects.toThrow(/does not speak the transport/)
+      .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: .*initialize\)\.$/)
     const program = programIn(directory)
     const { id } = await host.spawnInto("workers", { displayName: "Lost", program, prompt: "hello" })
     await settledOnRecord(host, writer, id, "You said: hello")
