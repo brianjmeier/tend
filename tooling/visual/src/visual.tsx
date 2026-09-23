@@ -241,6 +241,10 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
   /* The desk of a fix the fixer held (state=prs-lanes; land or hold). */
   setWorkspaceTree({ ...s2Tile(["d:prs/5172"]), history: { entries: ["prs", "d:prs/5172"], at: 1 } })
   setWorkspaceActiveContext("d:prs/5172")
+} else if (layoutParam === "g4desk5212") {
+  /* The desk of a PR whose self-review landed and marked it ready (state=prs-ready; WC-05). */
+  setWorkspaceTree({ ...s2Tile(["d:prs/5212"]), history: { entries: ["prs", "d:prs/5212"], at: 1 } })
+  setWorkspaceActiveContext("d:prs/5212")
 } else if (layoutParam === "g4desk3473") {
   /* A market PR's desk (state=prs-desk-3473; ruling 22). */
   setWorkspaceTree({ ...s2Tile(["d:prs/3473"]), history: { entries: ["prs", "d:prs/3473"], at: 1 } })

@@ -2588,6 +2588,25 @@ const prsLanesDraw: PrsDrawLike = {
   readAge: 2 * 60_000,
   restingUntil: null,
 }
+/* state=prs-ready (WC-05): the same page with a PR of Brian's whose
+   self-review landed and marked it ready — the row exactly as the prs
+   view-model reads it (`ticks.test.ts` "a landed self-review reads Ready on
+   the row…"): Landed, `Ready · <verdict> · <why>`, the kept review on its desk. */
+const PRS_READY_HEAD = "5212a1b2c3d4e5f6"
+const prsReadyDraw: PrsDrawLike = {
+  ...prsLanesDraw,
+  rows: [
+    ...prsLanesDraw.rows,
+    prRow({
+      number: 5212, title: "feat(workers): the self-review lands before the PR leaves draft", plate: "landed",
+      headline: "Ready · Approved · clean and small", headlineTone: "ok",
+      landing: { by: "self-review", stamp: PRS_READY_HEAD, land: true, why: "clean and small", verdict: "APPROVE" },
+      next: "Review · waiting for approval", then: [], gates: prGates(["ok", "warn", "ok", "none"]),
+      reviewOnDesk: { kind: "reviewed", head: PRS_READY_HEAD, summary: "Small and covered; nothing to change.", verdict: "APPROVE", findings: [], land: true, why: "clean and small" },
+      waitingHours: 0.5,
+    }),
+  ],
+}
 const prsLanesContexts: readonly TendBoardStation[] = s2Contexts.map((held) =>
   held.id === "prs"
     ? { ...held, sessions: [s2Session("fix-5185", "fix lane · #5185", "running", since(22)), s2Session("fix-5172", "fix lane · #5172", "idle", since(3 * 60))], draw: prsLanesDraw }
@@ -3351,6 +3370,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-wrap-up-default": ready(dayContextsOf(dayWrapUpDefault), "light", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
   "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
+  "prs-ready": ready(prsLanesContexts.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "light", s2Pins),
+  "prs-ready-dark": ready(prsLanesContexts.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "dark", s2Pins),
   "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
 }
 
@@ -3617,6 +3638,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "prs-desk-dark": { fetchViewBundle: fetchFixtureView },
   "prs-desk-3473": { fetchViewBundle: fetchFixtureView },
   "prs-lanes": { fetchViewBundle: fetchFixtureView },
+  "prs-ready": { fetchViewBundle: fetchFixtureView },
+  "prs-ready-dark": { fetchViewBundle: fetchFixtureView },
   "prs-lanes-dark": { fetchViewBundle: fetchFixtureView },
   shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   archived: { sessions: archivedSessionVerbs },

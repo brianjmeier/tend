@@ -1,0 +1,43 @@
+$ bun test examples/contexts/brian/contexts/prs/ticks.test.ts -t "Ready|self-review"
+bun test v1.4.2 (744846f84)
+
+ 10 pass
+ 72 filtered out
+ 0 fail
+ 54 expect() calls
+Ran 10 tests across 1 file. [223.00ms]
+
+$ bun test examples/contexts/brian/contexts/prs/tend.view.test.tsx -t "self-review that landed"
+bun test v1.4.2 (744846f84)
+
+ 1 pass
+ 36 filtered out
+ 0 fail
+ 5 expect() calls
+Ran 1 test across 1 file. [475.00ms]
+
+# The row the prs view-model computes for a PR of mine whose self-review landed (rowsOf over the testing world):
+{
+ "number": 5212,
+ "plate": "landed",
+ "headline": "Ready \u00b7 Approved \u00b7 clean and small",
+ "headlineTone": "ok",
+ "press": null,
+ "landing": {
+  "by": "self-review",
+  "land": true,
+  "why": "clean and small",
+  "verdict": "APPROVE",
+  "stamp": "5212deadbeef0000000000000000000000000000"
+ },
+ "next": "Review \u00b7 waiting for approval",
+ "reviewOnDesk": {
+  "kind": "reviewed",
+  "head": "5212deadbeef0000000000000000000000000000",
+  "summary": "Small and covered; nothing to change.",
+  "verdict": "APPROVE",
+  "findings": [],
+  "land": true,
+  "why": "clean and small"
+ }
+}
