@@ -41,6 +41,10 @@ const spanned = (id: string, title: string, from: string, to: string, label: str
 const draw: DayDrawLike = {
   day: { label: "Mon 21 Sep", now: NOW, nowLabel: "10:12", rail: RAIL, hours: HOURS },
   zone: "America/Argentina/Buenos_Aires",
+  norths: [
+    { scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedLabel: "agreed 09:05", revision: 2 },
+    { scope: { kind: "repo", id: "ai-sharing", name: "ai-sharing" }, line: "Mirror Day once Brian says.", agreedLabel: "agreed Sun 20 Sep", revision: 1 },
+  ],
   sources: ["Linear · THE"],
   afk: "off",
   blocks: [
@@ -112,6 +116,60 @@ describe("the header", () => {
   test("the shell reads the crumb as the subtitle and Refresh in the ⋯", () => {
     expect(present).toBe(presentDay)
     expect(present({ draw, sessions: [] }).subtitle).toBe("Mon 21 Sep · 10:12 · Linear · THE · 5 workers · 1 needs you")
+  })
+})
+
+describe("the norths under the title", () => {
+  test("each scope's north stands on its own line above the lanes: the scope in the eyebrow, the line, when it was agreed, and ✎", () => {
+    const { view } = mount(draw)
+    const norths = qa(view, "[data-north]")
+    expect(norths.map((north) => north.getAttribute("data-north"))).toEqual(["project:p-tend", "repo:ai-sharing"])
+    expect(norths[0]!.querySelector("[data-eyebrow]")?.textContent).toBe("North · Tend")
+    expect(norths[0]!.querySelector("[data-north-line]")?.textContent).toBe("One working station flow, end to end.")
+    expect(norths[0]!.querySelector("[data-agreed]")?.textContent).toBe("agreed 09:05")
+    expect(norths[1]!.querySelector("[data-agreed]")?.textContent).toBe("agreed Sun 20 Sep")
+    const pencil = norths[0]!.querySelector('button[aria-label="Edit the north"]') as HTMLElement
+    expect(pencil.textContent).toBe("")
+    expect(norths[0]!.querySelectorAll("button")).toHaveLength(1)
+    expect(norths[1]!.compareDocumentPosition(q(view, '[data-lane-head="you"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test("a click on the line dispatches nothing", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(q(view, "[data-north-line]"))
+    expect(dispatched).toEqual([])
+    expect(view.container.querySelector("[data-north] input")).toBeNull()
+  })
+
+  test("✎ turns the line into its own field in place; ↵ agrees the new line for that scope with no one steered", () => {
+    const { view, dispatched } = mount(draw)
+    const north = q(view, '[data-north="project:p-tend"]')
+    fireEvent.click(north.querySelector('button[aria-label="Edit the north"]') as HTMLElement)
+    const field = north.querySelector('input[aria-label="The north for Tend"]') as HTMLInputElement
+    expect(field.value).toBe("One working station flow, end to end.")
+    expect(view.queryAllByRole("menu")).toHaveLength(0)
+    expect(view.queryAllByRole("dialog")).toHaveLength(0)
+    fireEvent.input(field, { target: { value: "  The morning, end to end. " } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(dispatched).toEqual([{ action: "agreeNorth", input: { scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "The morning, end to end.", steer: [] } }])
+    expect(north.querySelector("input")).toBeNull()
+  })
+
+  test("esc puts the line back and agrees nothing; ↵ on the line unchanged agrees nothing", () => {
+    const { view, dispatched } = mount(draw)
+    const north = q(view, '[data-north="project:p-tend"]')
+    fireEvent.click(north.querySelector('button[aria-label="Edit the north"]') as HTMLElement)
+    fireEvent.input(north.querySelector("input") as HTMLInputElement, { target: { value: "Something else" } })
+    fireEvent.keyDown(north.querySelector("input") as HTMLInputElement, { key: "Escape" })
+    expect(north.querySelector("[data-north-line]")?.textContent).toBe("One working station flow, end to end.")
+    fireEvent.click(north.querySelector('button[aria-label="Edit the north"]') as HTMLElement)
+    fireEvent.keyDown(north.querySelector("input") as HTMLInputElement, { key: "Enter" })
+    expect(dispatched).toEqual([])
+  })
+
+  test("a day with no north agreed draws no north line", () => {
+    const { view } = mount({ ...draw, norths: [] })
+    expect(qa(view, "[data-north]")).toHaveLength(0)
   })
 })
 

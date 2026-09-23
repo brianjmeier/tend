@@ -43,6 +43,23 @@ describe("the day as the daemon draws it", () => {
     expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW)).toMatchObject({ workers: [], sources: [], afk: "off", blocks: [] })
   })
 
+  test("each north stands in the order it was first agreed, wearing when it was agreed in Day's zone: the time today, the date before", () => {
+    const tend = { kind: "project" as const, id: "p-tend", name: "Tend" }
+    const repo = { kind: "repo" as const, id: "ai-sharing", name: "ai-sharing" }
+    const norths = [
+      { scope: repo, line: "Mirror Day once Brian says.", agreedAt: utc("2026-09-20T21:30:00Z"), revision: 1, history: [{ line: "Mirror Day once Brian says.", at: utc("2026-09-20T21:30:00Z") }] },
+      { scope: tend, line: "One working station flow, end to end.", agreedAt: utc("2026-09-21T12:05:00Z"), revision: 2, history: [{ line: "The first flow.", at: utc("2026-09-18T12:00:00Z") }, { line: "One working station flow, end to end.", at: utc("2026-09-21T12:05:00Z") }] },
+    ]
+    expect(dayDrawOf({ ...state, norths }, clock, HOURS, NOW).norths).toEqual([
+      { scope: tend, line: "One working station flow, end to end.", agreedLabel: "agreed 09:05", revision: 2 },
+      { scope: repo, line: "Mirror Day once Brian says.", agreedLabel: "agreed Sun 20 Sep", revision: 1 },
+    ])
+  })
+
+  test("a day with no north agreed draws none", () => {
+    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW).norths).toEqual([])
+  })
+
   test("working hours the clocks skip on a shift day are refused with the reason, never moved", () => {
     const madrid = planningClockOf({ zone: "Europe/Madrid" })
     expect(() => dayDrawOf(EMPTY_STATE, madrid, { from: "02:30", to: "05:30" }, utc("2026-03-29T08:00:00Z"))).toThrow("02:30 does not happen on 2026-03-29 in Europe/Madrid: the clocks go forward 60 minutes.")

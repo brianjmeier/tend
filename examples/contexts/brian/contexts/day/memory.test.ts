@@ -9,6 +9,8 @@ const STATE: State = {
   blocks: [{ id: "b1", title: "Close the loop", start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z") }],
   log: [{ at: utc("2026-09-23T12:05:00Z"), what: "north agreed" }],
   ran: { "wrap-up": "2026-09-22" },
+  norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: utc("2026-09-23T12:05:00Z"), revision: 1, history: [{ line: "One working station flow, end to end.", at: utc("2026-09-23T12:05:00Z") }] }],
+  approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: utc("2026-09-23T12:05:00Z") }],
 }
 
 describe("nothing in the store is a wall-clock string", () => {
@@ -18,6 +20,8 @@ describe("nothing in the store is a wall-clock string", () => {
       blocks: [{ id: "b1", title: "Close the loop", start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z" }],
       log: [{ at: "2026-09-23T12:05:00.000Z", what: "north agreed" }],
       ran: { "wrap-up": "2026-09-22" },
+      norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: "2026-09-23T12:05:00.000Z", revision: 1, history: [{ line: "One working station flow, end to end.", at: "2026-09-23T12:05:00.000Z" }] }],
+      approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: "2026-09-23T12:05:00.000Z" }],
     })
     expect(decodeState(JSON.parse(JSON.stringify(written)))).toEqual(STATE)
   })
@@ -44,6 +48,15 @@ describe("nothing in the store is a wall-clock string", () => {
 
   test("a store that has never been written reads as an empty day", () => {
     expect(decodeState(encodeState(EMPTY_STATE))).toEqual(EMPTY_STATE)
+  })
+
+  test("a store written before norths existed reads as a day with none", () => {
+    expect(decodeState({ blocks: [], log: [], ran: {} })).toEqual(EMPTY_STATE)
+  })
+
+  test("two norths over one scope are refused: a scope has one north", () => {
+    const file = encodeState(STATE)
+    expect(() => decodeState({ ...file, norths: [...file.norths, file.norths[0]] })).toThrow("day.json holds two norths for project p-tend; a scope has one.")
   })
 })
 

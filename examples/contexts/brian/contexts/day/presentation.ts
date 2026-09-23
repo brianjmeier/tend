@@ -3,6 +3,7 @@
 import type { ContextMenuAction, ContextPresenter, IconName, LifeState, RailBounds } from "tend/kit"
 
 import { countWord } from "./lib/text"
+import type { Scope } from "./north"
 import type { LaneRow } from "./ordering"
 import { laneCountsOf } from "./page"
 
@@ -42,6 +43,9 @@ export type DrawnChild = { readonly id: string; readonly title: string; readonly
 /** A row in the workers' lane: what the comparator reads (`LaneRow`) with what the page prints; its workers are its children. */
 export type DrawnWorker = DrawnRow & Omit<LaneRow, "children"> & { readonly children: DrawnWorker[] }
 
+/** A north under the title: its scope, its line, `agreed 09:05` in Day's zone, and the revision an edit builds on. */
+export type DrawnNorth = { readonly scope: Scope; readonly line: string; readonly agreedLabel: string; readonly revision: number }
+
 export type DayDrawLike = {
   readonly day: {
     /** `Mon 21 Sep`, in Day's zone. */
@@ -53,6 +57,8 @@ export type DayDrawLike = {
     readonly hours: readonly string[]
   }
   readonly zone: string
+  /** One per scope, in the order each was first agreed. */
+  readonly norths: readonly DrawnNorth[]
   /** The sources' names: `Google Calendar · Linear · THE`. */
   readonly sources: readonly string[]
   readonly afk: "off" | "on"
@@ -64,7 +70,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 /** Whether a context's draw is Day's. */
 export const dayDrawOf = (draw: unknown): DayDrawLike | null => {
-  if (!isRecord(draw) || !isRecord(draw.day) || !Array.isArray(draw.blocks) || !Array.isArray(draw.workers)) return null
+  if (!isRecord(draw) || !isRecord(draw.day) || !Array.isArray(draw.norths) || !Array.isArray(draw.blocks) || !Array.isArray(draw.workers)) return null
   return draw as DayDrawLike
 }
 

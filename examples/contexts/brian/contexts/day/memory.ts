@@ -1,13 +1,14 @@
-// memory.ts — what Day keeps: the blocks Brian cut, the day's log, and the planning day each once-a-day rule last ran for. Every time in it is an instant; a planning day is a key, never a time. Imports lib/decode and time. No Tend import; nothing here reaches node.
+// memory.ts — what Day keeps: the blocks Brian cut, the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one. Every time in it is an instant; a planning day is a key, never a time. Imports lib/decode, north and time. No Tend import; nothing here reaches node.
 
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
+import { decodeApproval, decodeNorth, encodeApproval, encodeNorth, type North, type NorthApproval } from "./north"
 import { isPlanningDay, type Instant, type PlanningDay } from "./time"
 
 export type Block = { id: string; title: string; start: Instant; end: Instant }
 export type LogLine = { at: Instant; what: string }
-export type State = { blocks: Block[]; log: LogLine[]; ran: Record<string, PlanningDay> }
+export type State = { blocks: Block[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[] }
 
-export const EMPTY_STATE: State = { blocks: [], log: [], ran: {} }
+export const EMPTY_STATE: State = { blocks: [], log: [], ran: {}, norths: [], approvals: [] }
 export const STATE = { name: "day.json" }
 
 type Written<T> = { [K in keyof T]: T[K] extends Instant ? string : T[K] }
@@ -20,10 +21,12 @@ export const ranOn = (state: State, rule: string, day: PlanningDay): State => ({
 
 const written = (at: Instant): string => new Date(at).toISOString()
 
-export const encodeState = (state: State): { blocks: Written<Block>[]; log: Written<LogLine>[]; ran: Record<string, PlanningDay> } => ({
-  blocks: state.blocks.map((block) => ({ ...block, start: written(block.start), end: written(block.end) })),
-  log: state.log.map((line) => ({ ...line, at: written(line.at) })),
+export const encodeState = (state: State) => ({
+  blocks: state.blocks.map((block): Written<Block> => ({ ...block, start: written(block.start), end: written(block.end) })),
+  log: state.log.map((line): Written<LogLine> => ({ ...line, at: written(line.at) })),
   ran: { ...state.ran },
+  norths: state.norths.map(encodeNorth),
+  approvals: state.approvals.map(encodeApproval),
 })
 
 const isBlock = (value: unknown): value is Written<Block> =>
@@ -46,7 +49,22 @@ const ranOf = (value: unknown): Record<string, PlanningDay> => {
   return { ...value } as Record<string, PlanningDay>
 }
 
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+
+const oneNorthPerScope = (norths: North[]): North[] => {
+  const keys = norths.map((north) => `${north.scope.kind} ${north.scope.id}`)
+  const repeated = keys.find((key, index) => keys.indexOf(key) !== index)
+  if (repeated !== undefined) throw new Error(`${STATE.name} holds two norths for ${repeated}; a scope has one.`)
+  return norths
+}
+
 export const decodeState = (value: unknown): State => {
   if (!isRecord(value) || !Array.isArray(value.blocks) || !Array.isArray(value.log)) throw new Error(`${STATE.name} is not Day's store.`)
-  return { blocks: value.blocks.map(blockOf), log: value.log.map(logLineOf), ran: ranOf(value.ran) }
+  return {
+    blocks: value.blocks.map(blockOf),
+    log: value.log.map(logLineOf),
+    ran: ranOf(value.ran),
+    norths: oneNorthPerScope(listOf(value.norths).map(decodeNorth)),
+    approvals: listOf(value.approvals).map(decodeApproval),
+  }
 }

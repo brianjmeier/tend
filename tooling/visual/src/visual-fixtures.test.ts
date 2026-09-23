@@ -294,7 +294,7 @@ describe("the Day scenes", () => {
     const context = state.snapshot?.contexts.find((entry) => entry.id === "day")
     expect(context?.view?.href).toBe("/fixture-views/brian-day.js")
     expect(getVisualClientOptions(name)?.fetchViewBundle).toBeDefined()
-    return context!.draw as { day: { nowLabel: string; label: string; hours: string[] }; blocks: { id: string }[]; workers: { id: string; standing: string; needsYou: boolean; children: { needsYou: boolean }[] }[] }
+    return context!.draw as { day: { nowLabel: string; label: string; hours: string[] }; norths: { scope: { name: string }; line: string; agreedLabel: string }[]; blocks: { id: string }[]; workers: { id: string; standing: string; needsYou: boolean; children: { needsYou: boolean }[] }[] }
   }
 
   test("day is the morning at 10:12 in Buenos Aires: two blocks of Brian's, two blocks of workers and two beside the plan on a 09:00 – 17:00 rail", () => {
@@ -320,10 +320,18 @@ describe("the Day scenes", () => {
     expect(dayOf("day-back").day.nowLabel).toBe("13:34")
   })
 
-  test("day-empty is the first run: no block, no worker", () => {
+  test("day-empty is the first run: no north, no block, no worker", () => {
     const draw = dayOf("day-empty")
+    expect(draw.norths).toEqual([])
     expect(draw.blocks).toEqual([])
     expect(draw.workers).toEqual([])
+  })
+
+  test("the Tend north stands over the morning; day-norths stands two scopes' norths side by side, light and dark", () => {
+    expect(dayOf("day").norths.map((north) => [north.scope.name, north.line, north.agreedLabel])).toEqual([["Tend", "One working station flow, end to end.", "agreed 09:05"]])
+    expect(dayOf("day-norths").norths.map((north) => north.scope.name)).toEqual(["Tend", "ai-sharing"])
+    expect(dayOf("day-norths-dark").norths).toHaveLength(2)
+    expect(getVisualState("day-norths-dark").settings?.appearance).toBe("dark")
   })
 })
 

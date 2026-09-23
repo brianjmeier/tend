@@ -33,7 +33,7 @@ import type {
   DeskReveal,
 } from "../../../examples/contexts/brian/lib/desk-types"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/contexts/brian/contexts/backlog/presentation"
-import type { DayDrawLike, DrawnBlock as DayBlock, DrawnChild as DayChild, DrawnWorker as DayWorker } from "../../../examples/contexts/brian/contexts/day/presentation"
+import type { DayDrawLike, DrawnBlock as DayBlock, DrawnChild as DayChild, DrawnNorth as DayNorth, DrawnWorker as DayWorker } from "../../../examples/contexts/brian/contexts/day/presentation"
 import type { PassedEntry, WorkflowNode, WorkflowRecord } from "../../../examples/contexts/brian/contexts/workers/workflows/workflow-record"
 import type { PrsDrawLike } from "../../../examples/contexts/brian/contexts/prs/presentation"
 import type { Row as PrRow } from "../../../examples/contexts/brian/contexts/prs/view"
@@ -2078,7 +2078,7 @@ const backlogContexts: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-crowded · day-noon · day-back · day-empty); layout=d1day
+/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-empty); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
    examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
    draw is the one the context will publish once the projection lands: the
@@ -2086,7 +2086,8 @@ const backlogContexts: readonly TendBoardStation[] = [
    Brian's blocks with their tickets inside, the workers' blocks with their
    workers inside, the two beside the plan, every word the design drew. The
    scenes are the same day at 10:12, 11:40 (eleven workers), 12:00 and
-   13:34, and the first-run empty day. */
+   13:34, and the first-run empty day; the Tend north stands over each but
+   the empty day, and day-norths stands two scopes' norths side by side. */
 const DAY_ZONE = "America/Argentina/Buenos_Aires"
 /** A wall time on that Monday, as an instant: Buenos Aires is three hours behind UTC. */
 const dayAt = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
@@ -2112,9 +2113,12 @@ const besideThePlan: DayWorker[] = [
   dayWorker("review-3268", "Review #3268", { standing: "outside", word: "outside", age: "22m", createdAt: dayAt("09:50"), press: { action: "adopt", label: "Adopt", icon: "plus" }, menu: FOOT_MENU }),
   dayWorker("decoder", "Speed up the board decoder", { standing: "back-burner", word: "back-burner", age: "3d", createdAt: dayAt("09:00") - 3 * 86_400_000, press: { action: "bringBack", label: "Bring back", icon: "arrow_ur" }, menu: FOOT_MENU }),
 ]
-const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly DayWorker[]): DayDrawLike => ({
+const TEND_NORTH: DayNorth = { scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedLabel: "agreed 09:05", revision: 1 }
+const SHARING_NORTH: DayNorth = { scope: { kind: "repo", id: "ai-sharing", name: "ai-sharing" }, line: "Mirror Day into the setup once it holds a whole morning.", agreedLabel: "agreed Sun 20 Sep", revision: 3 }
+const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly DayWorker[], norths: readonly DayNorth[] = [TEND_NORTH]): DayDrawLike => ({
   day: { label: "Mon 21 Sep", now: dayAt(time), nowLabel: time, rail: DAY_RAIL, hours: DAY_HOURS },
   zone: DAY_ZONE,
+  norths,
   sources: ["Google Calendar", "Linear · THE"],
   afk: "off",
   blocks,
@@ -2159,7 +2163,8 @@ const dayBack = dayScene("13:34", [
   dayWorkerBlock("intake", "Backlog intake", "11:00", "13:00", { headline: "Building · 1 worker · 1 needs you", headlineTone: "warn", children: [asksYou("THE-4398", "Untangle the intake flow", "24m")] }),
   ...besideThePlan,
 ])
-const dayEmpty = dayScene("10:12", [], [])
+const dayEmpty = dayScene("10:12", [], [], [])
+const dayNorths: DayDrawLike = { ...dayMorning, norths: [TEND_NORTH, SHARING_NORTH] }
 const dayContextsOf = (draw: DayDrawLike): readonly TendBoardStation[] => [
   { ...context("day", "Day", []), draw, ...fixtureView("brian-day") },
   ...s2Contexts,
@@ -2660,9 +2665,11 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Brian's Backlog page (`layout=b1backlog`) and the desk of THE-4335 (`layout=b2ticket`). */
   backlog: ready(backlogContexts, "light", s2Pins),
   "backlog-dark": ready(backlogContexts, "dark", s2Pins),
-  /* Brian's Day page (`layout=d1day`): the morning, the crowded lane, noon, the afternoon, the first run. */
+  /* Brian's Day page (`layout=d1day`): the morning, two norths side by side, the crowded lane, noon, the afternoon, the first run. */
   day: ready(dayContextsOf(dayMorning), "light", s2Pins),
   "day-dark": ready(dayContextsOf(dayMorning), "dark", s2Pins),
+  "day-norths": ready(dayContextsOf(dayNorths), "light", s2Pins),
+  "day-norths-dark": ready(dayContextsOf(dayNorths), "dark", s2Pins),
   "day-crowded": ready(dayContextsOf(dayCrowded), "light", s2Pins),
   "day-noon": ready(dayContextsOf(dayNoon), "light", s2Pins),
   "day-back": ready(dayContextsOf(dayBack), "light", s2Pins),
@@ -2963,7 +2970,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view; a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-crowded", "day-noon", "day-back", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
 }
 
 /* The harness's client, wired once it exists, for the fixtures that

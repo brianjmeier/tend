@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { EMPTY_STATE, ranOn, type State } from "./memory"
+import { agreeNorth, northOf } from "./north"
 import { createDayStore } from "./store"
 
 let root = ""
@@ -28,6 +29,12 @@ test("a Day that has never saved reads an empty day", async () => {
 test("what one Day saves, the Day after a restart reads", async () => {
   await createDayStore(path).save(ranOn(withBlock, "wrap-up", "2026-09-23"))
   expect(await createDayStore(path).load()).toEqual(ranOn(withBlock, "wrap-up", "2026-09-23"))
+})
+
+test("a north agreed before a restart is the north read after it, by its scope", async () => {
+  const agreed = agreeNorth([], { scope: { kind: "repo", id: "tend", name: "tend" }, line: "Ship A2.", steer: [], approver: { kind: "user" }, at: Date.parse("2026-09-23T12:05:00Z") })
+  await createDayStore(path).save({ ...EMPTY_STATE, norths: agreed.norths })
+  expect(northOf((await createDayStore(path).load()).norths, { kind: "repo", id: "tend" })).toMatchObject({ line: "Ship A2.", revision: 1, agreedAt: Date.parse("2026-09-23T12:05:00Z") })
 })
 
 test("a store that will not read refuses with the file's name and the reason", async () => {

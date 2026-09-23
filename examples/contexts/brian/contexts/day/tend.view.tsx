@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type MenuEntry, Press, type RegionProps, RegionActions, Row, type RowProps, Segmented, TimeBand, useControls } from "tend/kit";
+import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type MenuEntry, Press, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, TimeBand, useControls } from "tend/kit";
 
 import { workersLaneOf } from "./page";
-import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnMenuItem, type DrawnPress, type DrawnWorker } from "./presentation";
+import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnMenuItem, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
 
-/* The PAGE: two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
@@ -20,6 +20,56 @@ function LaneHead({ lane, word, counts, verbs }: { readonly lane: string; readon
 			<span data-count="" className="font-mono text-fact text-muted">{count}</span>
 			{facts.length === 0 ? null : <span data-facts="" className="truncate font-mono text-fact text-faint">{facts.join(" · ")}</span>}
 			{verbs === undefined ? null : <span className="ml-auto flex items-center">{verbs}</span>}
+		</div>
+	);
+}
+
+const northKeyOf = (north: DrawnNorth): string => `${north.scope.kind}:${north.scope.id}`;
+
+/** A scope's north: the scope in the eyebrow, the line, when it was agreed, and ✎ — the one act, which turns the line into its own field in place. ↵ agrees, esc or leaving puts the line back. */
+function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly controls: Controls }) {
+	const [draft, setDraft] = useState<string | null>(null);
+	const key = controlKey("agreeNorth", northKeyOf(north));
+	const agree = (text: string) => {
+		const line = text.trim();
+		setDraft(null);
+		if (line === north.line) return;
+		controls.run(key, "agreeNorth", { scope: north.scope, line, steer: [] });
+	};
+	const isEditing = draft !== null;
+	return (
+		<div data-north={northKeyOf(north)} className="border-b border-line px-[10px] py-[6px]">
+			<div className="flex min-h-7 items-center gap-[10px]">
+				<span data-eyebrow="" className="shrink-0 text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">{`North · ${north.scope.name}`}</span>
+				{isEditing ? (
+					<input
+						aria-label={`The north for ${north.scope.name}`}
+						autoFocus
+						className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-row-title font-medium text-ink outline-none"
+						value={draft}
+						onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
+						onKeyDownCapture={(event) => {
+							if (event.key === "Enter") {
+								event.preventDefault();
+								agree(draft);
+							}
+							if (event.key === "Escape") {
+								event.preventDefault();
+								event.stopPropagation();
+								setDraft(null);
+							}
+						}}
+						onBlur={() => setDraft(null)}
+					/>
+				) : (
+					<span data-north-line="" className="min-w-0 truncate text-row-title font-medium text-ink" title={north.line}>{north.line}</span>
+				)}
+				{isEditing ? null : <span data-agreed="" className="shrink-0 font-mono text-fact text-muted">{north.agreedLabel}</span>}
+				<span className="ml-auto flex shrink-0 items-center">
+					<IconButton name="pencil" label="Edit the north" size={13} box={24} busy={controls.state(key).busy === true} onClick={() => setDraft(north.line)} />
+				</span>
+			</div>
+			<Refusal text={controls.state(key).failure} />
 		</div>
 	);
 }
@@ -101,6 +151,11 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 				<IconButton name="refresh" label="Refresh" size={14} disabled={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
 			</RegionActions>
 			<div data-day-page="" className="px-2 pb-2 pt-[2px]">
+				{draw.norths.length === 0 ? null : (
+					<div data-norths="" className="mb-2">
+						{draw.norths.map((north) => <NorthLine key={northKeyOf(north)} north={north} controls={controls} />)}
+					</div>
+				)}
 				<div className="grid gap-x-3" style={{ gridTemplateColumns: "48px minmax(0, 1fr)" }}>
 					<span />
 					<div className={LANES}>

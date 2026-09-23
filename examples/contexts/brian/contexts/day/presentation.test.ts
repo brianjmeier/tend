@@ -29,6 +29,7 @@ const decoder = worker("decoder", { title: "Speed up the board decoder", standin
 const draw: DayDrawLike = {
   day: { label: "Mon 21 Sep", now: NOW, nowLabel: "10:12", rail: RAIL, hours: ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"] },
   zone: "America/Argentina/Buenos_Aires",
+  norths: [],
   sources: [],
   afk: "off",
   blocks: [],
@@ -85,8 +86,9 @@ describe("the header's crumb line", () => {
 })
 
 describe("what the shell reads", () => {
-  test("the draw is Day's when it carries the day and both lanes; anything else is not", () => {
+  test("the draw is Day's when it carries the day, the norths and both lanes; anything else is not", () => {
     expect(dayDrawOf(draw)).toBe(draw)
+    expect(dayDrawOf({ ...draw, norths: undefined })).toBeNull()
     expect(dayDrawOf(null)).toBeNull()
     expect(dayDrawOf({ rows: [] })).toBeNull()
   })
