@@ -415,6 +415,19 @@ record, survives daemon restart, and never changes on move, so archive,
 kill, and restore can still reach the code that owns the session's external
 resources.
 
+**Provider credentials are the host's, read through the handle** (CFG-05).
+A station declares the names it needs — `credentials: ["LINEAR_API_KEY",
+{ name: "GOOGLE_REFRESH_TOKEN", writable: true }]` — and reads them with
+`tend.credentials.read(name)`; the one station that declares a name writable
+may `tend.credentials.write` it back. Both are handle-only, like
+`stations.host`: no catalogue entry, no wire verb, no agent tool, so a value
+has no road into a transcript. `apps/daemon/src/contexts/station-credentials.ts`
+holds the store: one 0600 file per name under `<state>/credentials/` behind
+a `CredentialBackend` seam a keychain can fill later. Each daemon keeps the
+credentials of the stations it hosts and none crosses the machine link; the
+user-only `credentials.list` (declared names, entered or not, per host) and
+`credentials.enter` are what Settings › Credentials draws from.
+
 `tend.manage` (backed by `apps/daemon/src/contexts/managed-work.ts`) is public lifecycle
 machinery — not a verb, not a catalogue entry, not a wire procedure: work
 registered synchronously against the

@@ -33,7 +33,7 @@ refusal in the daemon's words naming the provider and where to enter it.
 
 ## Acceptance criteria
 
-- [ ] `tend.credentials.read(name)` (or the chosen name) on the `Tend` handle
+- [x] `tend.credentials.read(name)` (or the chosen name) on the `Tend` handle
   (`packages/tend/src/handle.ts`), typed, refusing with `The credential
   "<name>" is not entered; enter it in Settings › Credentials.` when absent.
 - [ ] Settings › Credentials: one row per credential a hosted station
@@ -41,18 +41,25 @@ refusal in the daemon's words naming the provider and where to enter it.
   chosen shape), entered through the secret-ask envelope
   (`secretAskOf`, `ASK_KINDS` "secret"), shown as entered/not entered, never
   shown.
-- [ ] The daemon's store: `$XDG_STATE_HOME/tend/credentials/` 0600, or the
+- [x] The daemon's store: `$XDG_STATE_HOME/tend/credentials/` 0600, or the
   macOS keychain when the shell offers it — decide and record why.
-- [ ] Every host: a station hosted on a remote machine reads the same
+- [x] Every host: a station hosted on a remote machine reads the same
   credential — either the Mac's daemon forwards it over the machine link at
   activation (never persisted remotely) or each host holds its own and
   Settings says which hosts lack it. Decide and record why; the
-  forwarding option needs the ownership ledger's host.
-- [ ] Redaction: the credential's value never appears in `daemon.log`, a
+  forwarding option needs the ownership ledger's host. (Daemon half: each
+  host's `credentials.list` answers its machine and entered/not entered;
+  the Settings rows that say which host lacks one are CFG-05b.)
+- [x] A declaration may say `writable: true` (read-only is the default), and
+  `tend.credentials.write(name, value)` stores a new value only for the one
+  station that declares it writable — a rotated refresh token.
+- [x] Redaction: the credential's value never appears in `daemon.log`, a
   board, the ledger, a transfer snapshot or a session transcript; a test
   greps for it.
 - [ ] ST-16's key, prs's `PRS_*`, and the Workers station's gcloud sign-in
-  are migrated or their tickets say why not.
+  are migrated or their tickets say why not. Day is the first customer;
+  migrating ST-16's key, `PRS_*` and the Workers gcloud sign-in onto the seam
+  is follow-up work, not CFG-05a.
 
 ## Comments
 
@@ -61,3 +68,39 @@ refusal in the daemon's words naming the provider and where to enter it.
   at more providers coming up in other open PRs) and then reuse that. Lib
   client is weird because it would not work on remote devices." It would
   not: a lib client reads the hosting daemon's environment.
+- 2026-09-23 — Brian's rulings, recorded here (from the Day plan's C1 and
+  its readiness review):
+  1. **Storage** is one 0600 file per credential under
+     `$XDG_STATE_HOME/tend/credentials/` (the hosting daemon's state
+     directory, in a 0700 directory) now, behind a `CredentialBackend` seam
+     (`read`, `write`) a macOS keychain backend can fill later. No keychain
+     code now.
+  2. **Per host, never across the link.** Each host holds its own
+     credentials; nothing forwards a value over the machine link. Day's
+     Google token is minted on dev-brian by a consent flow that runs there
+     and stays there.
+  3. **A write, declared per credential.** `credentials: ["NAME",
+     { name: "TOKEN", writable: true }]`; read-only is the default, and only
+     the station the credential names — the one that declares it writable —
+     may write it back. A rotating refresh token is the motivating case.
+- 2026-09-23 — CFG-05a delivered the daemon and SDK half:
+  `defineStation({ credentials })` (string shorthand or `{ name, writable }`,
+  names in the station-id grammar, each once); `tend.credentials.read` and
+  `tend.credentials.write` on the handle, handle-only (no wire verb, no agent
+  tool, so no transcript can carry a value); the store
+  (`apps/daemon/src/contexts/station-credentials.ts`); and two user-only
+  procedures for the Settings rows: `credentials.list` →
+  `{ machine, credentials: [{ name, entered, stations: [{ id, writable }] }] }`
+  and `credentials.enter { name, value }` → `{}`. Refusals, in the daemon's
+  words: absent → `The credential "<name>" is not entered; enter it in
+  Settings › Credentials.`; undeclared read → `… is not one "<station>"
+  declares; add it to credentials in defineStation.`; a write by another
+  station → `… is written back only by "<writer>".`; a write nobody may make →
+  `… is read-only; …`; two stations declaring the same name writable → the
+  write refuses naming both. A session-owned context's handle holds no
+  credentials. The redaction proof
+  (`apps/daemon/src/test-support/credential-redaction.test.ts`) runs a real
+  daemon, enters, reads, fails, rotates and reloads, then greps daemon.log,
+  the state document and its kept generations, the pins, the change log,
+  every wire answer, the board stream and a transfer snapshot for the value.
+  Settings › Credentials (the rows, the secret-ask entry) is CFG-05b.

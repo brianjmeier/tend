@@ -1,0 +1,59 @@
+/** Private process runner for the credential redaction proof: a real daemon
+ * whose log is bound to its state directory the way the sidecar binds it. */
+import { join } from "node:path"
+import { createContextChangeLog } from "../contexts/context-change-log"
+import { startContextHosting } from "../contexts/context-hosting"
+import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { createSessionHost } from "../sessions/session-host"
+import { openStateWriter } from "../state/state-writer"
+import { startDaemonServer } from "../transport/daemon-server"
+import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
+
+const root = process.argv[2]
+if (!root) throw new Error("An isolated proof root is required.")
+const stateDirectory = join(root, "state")
+daemonLog.bind(createDaemonLog({ path: daemonLogPathFor(stateDirectory) }))
+const runtime = createDaemonRuntime()
+try {
+  const socketPath = join(root, "tend.sock")
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+  const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
+  const host = startContextHosting({ runtime, contextsRoot: join(root, "contexts"), stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
+  sessions.wireHosting(host)
+  const server = await startDaemonServer({
+    scope: runtime.scope("services"), socketPath, writer,
+    procedures: buildProcedures({
+      sessions,
+      drawContext: (id, draw) => host.drawContext(id, draw),
+      actionTools: (audience) => host.actionTools(audience),
+      releaseMachinePin: async () => {},
+      reloadContext: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),
+      credentials: {
+        machine: "local",
+        list: () => host.credentials(),
+        enter: (input) => host.enterCredential(input),
+      },
+    }),
+    views: host.views,
+    resolveAgent: (token) => sessions.resolveAgent(token),
+    resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
+    resolveProcedure: makeActionProcedureResolver(host.invokeAction),
+  })
+  runtime.own(() => server.stop(), "services")
+  await host.tick()
+  host.startPolling()
+  daemonLog.info(`Credential proof daemon serving on ${socketPath}`)
+
+  process.on("SIGTERM", () => {
+    void runtime.dispose().then(() => process.exit(0), (error) => {
+      daemonLog.error("Credential proof daemon drain failed", error)
+      process.exit(1)
+    })
+  })
+  console.log(JSON.stringify({ ready: true, pid: process.pid }))
+} catch (error) {
+  await runtime.dispose()
+  throw error
+}
