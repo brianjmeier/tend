@@ -1,10 +1,37 @@
-(fail) insertion avoids existing boxes and earlier blocks (TD) [4.53ms]
-(fail) insertion avoids existing boxes and earlier blocks (LR) [0.85ms]
-(fail) each box is sized to its own label, at least 96×44, and the daemon's re-fit changes nothing [1.60ms]
-(fail) the SIGTERM example puts both claims on rank 0 and the question on rank 1 [2.67ms]
-(fail) a join sits below all of its parents (fixture 09, and a join a shortcut reaches early) [0.98ms]
-(fail) a disconnected component is laid out as its own block beside the first [0.32ms]
-(fail) fixture 05 draws at most one crossing [20.63ms]
-(fail) fixture 09's root sits centred over its fan, and the join centred under it [1.23ms]
+# This branch's helper tests on the base's mermaid-flowchart.ts (fcc0a8b3)
+
+(fail) insertion avoids existing boxes and earlier blocks (TD)
+(fail) insertion avoids existing boxes and earlier blocks (LR)
+(fail) each box is sized to its own label, at least 96×44, and the daemon's re-fit changes nothing
+(fail) the SIGTERM example puts both claims on rank 0 and the question on rank 1
+(fail) a join sits below all of its parents (fixture 09, and a join a shortcut reaches early)
+(fail) a disconnected component is laid out as its own block beside the first
+(fail) fixture 05 draws at most one crossing
+(fail) fixture 09's root sits centred over its fan, and the join centred under it
+(fail) a parent with one child sits on its axis, though a loop back passes beside them (fixtures 05 and 13)
  25 pass
- 8 fail
+ 9 fail
+
+# This branch's router test on the base's board-route.ts (crossing cost 40)
+
+(fail) routeArrow > a route goes 60 px further round rather than cross an arrow
+ 13 pass
+ 1 fail
+
+# The review fixes' tests on this branch's first head (35daa081: a dummy pulled twice as hard as a node)
+
+(fail) a parent with one child sits on its axis, though a loop back passes beside them (fixtures 05 and 13)
+(fail) a loop back does not pull a parent off its only child
+
+# The same layout, a dummy pulling only against dummies, but the router's crossing cost still 40
+
+(fail) fixture 05 draws at most one crossing
+
+# layered-layout.test.ts with the dummy slots switched off (no slot added for an edge that skips ranks)
+
+(fail) a long edge is ordered like any other: its dummy slots count its crossings
+
+# Passing on the base as well, by design: guards, not proofs
+
+"no edge is routed through a box": the router steers round boxes by itself.
+"laying out the same source twice gives identical shapes": the base's grid placer was deterministic too.

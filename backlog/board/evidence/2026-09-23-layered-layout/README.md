@@ -1,29 +1,74 @@
 # Layered layout: BD-24, BD-25 and BD-26, before and after
 
-Branch `claude/board-layered-layout`, stacked on `claude/board-place-and-reader`. The before is that branch at `fcc0a8b3`, with its committed fixtures and baseline.
+Branch `claude/board-layered-layout`, stacked on `claude/board-place-and-reader`. The base is that branch at `fcc0a8b3`.
 
-Every board was drawn by the scorecard's generator (`tooling/board-scorecard-corpus.ts`). The generator is the audit's `gen.ts`, pointed at `tend/kit`. It drives the real `boardFlowchart` and `boardFlowchartRevise` actions and the daemon's `applyBoardPatch`. Every agent image was rendered by the daemon's `boardToImage`, and both halves of each pair were scored by this branch's scorer. The screenshots are the visual harness (`visual.html?state=whiteboard`) after **Fit the drawing**, on desk (1440×1000) and iPad landscape (1366×1024 at 2x).
+Every board was drawn by the scorecard's generator (`tooling/board-scorecard-corpus.ts`). The generator is the audit's `gen.ts`, pointed at `tend/kit`. It drives the real `boardFlowchart` and `boardFlowchartRevise` actions and the daemon's `applyBoardPatch`. Every agent image was rendered by the daemon's `boardToImage`, and every table row was scored by this branch's scorer. The screenshots are the visual harness (`visual.html?state=whiteboard`) after **Fit the drawing**, on desk (1440×1000) and iPad landscape (1366×1024 at 2x).
+
+There are two befores, and they differ. The base's committed fixtures are the audit's drawings, made with the helpers at 615df5b3. The base's own `tend/kit` helpers already draw 9 of the 11 helper fixtures differently: other box widths and x positions. **This branch's layout is measured against the generator run on the base's helpers.** The committed fixtures are shown too, because the base's baseline holds them.
 
 | File | What it shows |
 | --- | --- |
-| `corpus-montage-before-after.png` | All 14 fixtures, before and after, each captioned with its scores. |
-| `NN-*.agent-image.before.png`, `NN-*.agent-image.after.png` | The agent's image of fixtures 01, 04 and 05 (BD-24), 10 and 13 (BD-25), and 05 and 09 (BD-26). |
-| `NN-*.before.desk.png`, `NN-*.after.desk.png`, `NN-*.before.ipad-land.png`, `NN-*.after.ipad-land.png` | The same fixtures in the harness after Fit, on desk and on iPad. |
-| `scorecard.txt` | The four tables: before, the generator on the base's helpers, and after, followed by every cell that moved. |
-| `helper-tests-on-base.txt` | This branch's helper tests run against the base's `mermaid-flowchart.ts`. The 8 layout tests fail there. |
-| `tests-run.txt` | The scorecard, the generator and the helper suites on this branch: 226 pass, 18 todo, 0 fail. |
+| `corpus-montage-before-after.png` | All 14 fixtures, before (the base's committed fixtures) and after, each captioned with its scores. |
+| `NN-*.agent-image.before.png`, `NN-*.agent-image.after.png` | The agent's image of fixtures 01, 04 and 05 (BD-24), 10 and 13 (BD-25), 05 and 09 (BD-26), and 12 (a known regression, below). |
+| `NN-*.before.desk.png`, `NN-*.after.desk.png`, `NN-*.before.ipad-land.png`, `NN-*.after.ipad-land.png` | The same fixtures in the harness after Fit, on desk and on iPad; fixture 12 on desk only. |
+| `scorecard.txt` | Five tables: the committed fixtures, the generator on the base's helpers, the same scored with this branch's router, and after. Then every cell that moved, measured from each before. |
+| `helper-tests-on-base.txt` | Which of this branch's tests fail on the base, on this branch's first head, and with the dummy slots switched off. |
+| `tests-run.txt` | The scorecard, the generator, the router and the helper suites on this branch. |
 
 ## What each ticket shows
 
-- **BD-24.** Before, "logs: stays up" was the last box of the SIGTERM example, and its arrow climbed back up into the question. "iPad Safari" sat at the bottom of 05, and "agent tool call" at the far right of 04. After, every source starts on rank 0 and the misrank count is 0 on every fixture. That target is now an assertion.
-- **BD-25.** Before, every box was as wide as the diagram's widest label (fixture 10: 373 px for every box). After, each box fits its own label: in 10, only the long label's box is wide. Text fill is 15 % or more on every helper fixture (17–23 % on the boards the helper draws alone), against 3–7 % before, and that target is now an assertion. No helper box's label overflows it in any fixture, and every helper fixture's extent is smaller.
-- **BD-26.** Before, fixture 05 had 3 crossings and 2 shared runs, and 09 had 6 shared runs and "plan the release" packed hard left. After, 05 has 0 crossings and 0 shared runs. 09's root sits centred over its fan, and the join centred under it, each within 1 px. No arrow runs through a box on any fixture.
+### BD-24
+
+- **Criterion not met as written: the generator does not reproduce the frozen fixtures.** Run on the base's helpers, it matches the committed fixtures only on 02, 07, 08, 11 and 14. The other nine differ in box widths and x positions (listed in `scorecard.txt`), and six of them score differently. For example, 03 has 0 crossings, not 1, and 06 has 0 crossings and 0 overlaps, not 2 and 1. The cause is that the audit froze its fixtures from the helpers at 615df5b3, and `tend/kit`'s helpers had changed since. The generator does reproduce itself: `tooling/board-scorecard.test.ts` holds every committed fixture to what it draws today.
+- Before, "logs: stays up" was the last box of the SIGTERM example, and its arrow climbed back up into the question. "iPad Safari" sat at the bottom of 05, and "agent tool call" at the far right of 04. After, every source starts on rank 0, and the misrank count is 0 on every fixture. That target is now an assertion.
+
+### BD-25
+
+- In fixture 10, only the long label's box is wide.
+- In every helper fixture, text fills 15 % or more of the helper's own boxes. That target is now an assertion. The table's whole-board fill runs 12–23 %, against 5–10 % from the base's helpers; 11's 12 % includes the user's own boxes.
+- No helper box's label overflows it in any fixture.
+- **"Every extent shrinks" is met by area, not by both sides.** The scorecard test now asserts it against the audit's extents. Every helper fixture covers less area and is no taller. 01 and 11 are wider, and the test names them. In 01, BD-24 puts the two SIGTERM claims side by side. In 11, the first diagram steps past the user's zig-zag (BD-31).
+- Measured against the base's own helpers, 10's area grows (160×570 to 275×344). The base wrapped the long label in a 160 px box, and BD-25 sizes a box to its label on one line.
+
+### BD-26
+
+- Fixture 05 has 0 crossings and 0 shared runs.
+- In 09, the root sits centred over its fan and the join centred under it, each within 1 px.
+- No arrow runs through a box on any fixture.
+- **A parent with one child now sits on that child's axis, even when a loop back runs past them.** This is new since the first review. An edge that skips ranks passes a dummy slot in each rank it crosses. Before, a dummy pulled twice as hard as a node, so a loop back pushed the spine off its line. 13's main chain staircased right from "green?" down, and 05's "agent programs" hung 62 px left of "zellij". Now a dummy's pull counts only against other dummies, and the edge passing by takes the slack. In every fixture, each edge from a parent with one child to a child with one parent is vertical (or horizontal in LR), to the pixel. The exceptions are the loops back and fixture 12's revision (below).
+- **The dummy slots have a test that fails without them.** In "a long edge is ordered like any other" (`layered-layout.test.ts`), the long edge's slot is what orders its end on the right side. "No edge is routed through a box" and "laying out the same source twice gives identical shapes" also pass on the base, because the router already steers round boxes and the grid placer was already deterministic. They stay as guards, and their comments say so.
+
+## The router's crossing cost (`packages/boards/src/board-route.ts`)
+
+With the spine straight, 05's loop back ("agent programs" to "tend daemon") could go two ways. Round the left costs 609 in the router's units. Through the middle of the drawing, crossing three arrows at 40 each, costs 605. The router took the middle, so 05 went from 0 crossings to 3.
+
+A crossing now costs 80, dearer than two bends. The route goes round, and 05 has 0 crossings.
+
+This change is in `packages/boards`, so it moves every auto arrow the router re-routes, including arrows a person drew. Proof:
+- `board-route.test.ts` has a new test, "a route goes 60 px further round rather than cross an arrow". It fails at 40.
+- Every `packages/boards`, renderer board and `session-boards` test passes.
+- On the base's own drawings, the new cost alone takes 05 from 3 crossings to 1 and 12 from 1 to 0 (the third table in `scorecard.txt`).
+
+It is the smallest change that keeps BD-26's crossing criterion with the spine straight. The router's costs are otherwise BD-28's, and **it is an open question for Brian**.
 
 ## Gate
 
-No fixture scores worse than the base on crossings, shared runs, through, leaders, label overlaps, misranks, covers, label px or text fill. **57 cells improve.** For example: crossings 05 3 → 0, 03 1 → 0, 06 2 → 0, 12 1 → 0; shared runs 05 2 → 0, 06 1 → 0, 09 6 → 0; leaders 06 4 → 2, 12 2 → 0, 13 3 → 0; phone px 01 10.3 → 12, 13 4.5 → 7.4.
+Measured from the generator on the base's helpers: crossings, shared runs, through, leaders, label overlaps, misranks, covers, label px and text fill are no worse on any fixture, and 55 cells improve. **Two things are worse:**
 
-**One column is worse: diagonal share, on 10 helper fixtures.** The layered layout centres a parent over its children and a join under its parents, so the arrows fan out. The router draws a clear straight line as it is, so a centred fan comes out as diagonals. Before, the grid packed boxes into one column, which gave vertical shafts, or into each other's way, which forced elbows. BD-29, the `elbow` route in the decisions, is the ticket that makes helper arrows orthogonal. Its todo in the scorecard names it for each of these fixtures.
+- **Diagonal share, on 8 helper fixtures** (01, 03, 04, 05, 06, 09, 12 and 14). This PR's parents now sit on their only child's axis, so none of the regression comes from off-axis parents. What is left are fans, joins and loops. A layered layout centres a parent over several children and a join under several parents, and the router draws a clear line straight, so a fan comes out as diagonals. 01 is diagonal now because its two claims sit side by side over one question, which BD-24 asks for. It was 0 on the base only because the misrank stacked them in one column. BD-29's `elbow` route makes helper arrows orthogonal. Its todo in the scorecard names each of these fixtures, 01 included.
+- **10's area**, as above.
+
+Leaders on 12 and 13 are back on BD-27's todo list, though both still beat the base (12: 2 → 1, 13: 3 → 2). Their loops back now run beside a straight spine, and the label placer moves a label only along its shaft's midpoint line.
+
+## Known problems this PR leaves, and who owns them
+
+- **06: the option labels tell the wrong story (BD-27).** The four labels are stacked in one column at the diamond's exit, in an order that does not match their arrows. The scorecard counts this as better (leaders 3 → 2, overlaps 0), but a reader can take the wrong option. The placer moves a label only along y at its shaft's midpoint, and counts the whole bounding box of each long diagonal as an obstacle. That is BD-27's cause and fix, in `board-layout.ts`.
+- **13: the loops' "no" labels sit away from their decisions (BD-27).** 12 has the same problem. A label that leaves a diamond belongs near its source, which BD-27's outcome names.
+- **Loops back land on a box where another arrow leaves it (BD-28).** In 13, green? to run agent enters "run agent" where run agent to "needs input?" leaves. In 04, the return edge enters "agent tool call" where the edge to "tend CLI" leaves. In 05, "context code" and "GitHub" share one shaft. Every arrow uses a side's midpoint; BD-28 spreads ports along a side.
+- **09: the outer children's elbows frame the drawing (BD-29, BD-28).** The three inner children get diagonals, and the two outer ones get elbows that run down the outer channels. The fan uses two idioms. BD-29's elbow route draws the whole fan one way.
+- **12: the revision regresses (BD-38).** Longest-path ranks put "Publish" a rank below "Ask a human" in a fresh layout. The revision lens keeps "Publish" where it was drawn, so the new "Ask a human" lands below it, and its arrow points up. "Notify subscribers" lands 24 px off Publish's centre and is routed round "Ask a human". BD-38 places a new node on its parent's centre line in the free slot of its rank. See `12-revised-flowchart.*`.
+- **A label is drawn on its own shaft with no knockout (BD-27).** The line strikes through the word, and diagonals make this more frequent. BD-27's outcome keeps a label on its shaft "with its knockout".
+- **The `px desk` column is optimistic for wide drawings (BD-23's scorecard).** It assumes a 1440×1000 sheet. In the desk harness, the board pane is about 720 px wide beside the chat, so 04 fits at 51 % and its labels render at about 6 px, not 12 px. On the phone, Fit ignores the tab strip and the toolbar, so 13 is clipped at both ends. That is renderer code and Fable's (D-04). Both problems exist on the base too.
 
 ## Decisions taken
 
@@ -31,4 +76,6 @@ No fixture scores worse than the base on crossings, shared runs, through, leader
 - **Room inside a box.** A box is as wide as its label on one line, up to the board's 320 px text wrap width. On top of that, a diamond gets 1.5× the text width and an ellipse 1.2×, because their middle row is narrower than the box.
 - **One height per rank.** This applies in both directions. In LR, the boxes of a column share a height and are centred in the column.
 - **Gaps.** Components are 96 px apart (twice the neighbour gap). A self-loop reaches 24 px out of its box.
+- **A dummy's pull counts only where no node's does.** This is the limit of a vanishing dummy weight, solved exactly: a node wins every tie with an edge passing by.
+- **The router's crossing cost is 80** (open question above).
 - **Scorer change.** The scorecard's misrank count now reads a diagram's direction only from edges between boxes that share a row or a column, when there are any. Otherwise a wide centred fan read as sideways. The change leaves every base score the same.
