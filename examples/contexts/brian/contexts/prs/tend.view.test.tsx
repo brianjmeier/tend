@@ -478,8 +478,12 @@ describe("the Pull requests page", () => {
 		expect(within(ready()).getByRole("switch", { name: "Mark ready for review" }).getAttribute("aria-checked")).toBe("true");
 		expect(within(ready()).queryByRole("switch", { busy: true })).toBeNull();
 		answer();
-		await waitFor(() => expect(within(ready()).getByRole("switch", { name: "Convert to draft" }).getAttribute("aria-checked")).toBe("false"));
-		expect(within(ready()).getByRole("alert").textContent).toContain("GitHub said the PR is already queued");
+		/* Two updates answer the refusal: the flip is withdrawn first, then the
+		   verb's failure is recorded; the row settles when both have landed. */
+		await waitFor(() => {
+			expect(within(ready()).getByRole("switch", { name: "Convert to draft" }).getAttribute("aria-checked")).toBe("false");
+			expect(within(ready()).getByRole("alert").textContent).toContain("GitHub said the PR is already queued");
+		});
 	});
 });
 
