@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type MenuEntry, Press, RAIL_HOUR_PX, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, TimeBand, useControls } from "tend/kit";
 
-import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, NO_SPAN, onTheRail, type Span } from "./cutting";
+import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, NO_SPAN, onTheRail, type Span, underThePointer } from "./cutting";
 import { workersLaneOf } from "./page";
 import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnMenuItem, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
 import { planningClockOf } from "./time";
@@ -17,7 +17,6 @@ type Drag = { readonly from: number; readonly empty: Span; readonly y: number; r
 
 const NO_DRAG: Drag = { from: 0, empty: NO_SPAN, y: 0, isDragging: false };
 const DRAG_SLOP_PX = 4;
-const HOUR_MS = 60 * 60 * 1000;
 const OUTSIDE_EMPTY_TIME = "[data-block], [data-draft], button, input";
 
 /** The eyebrow, its count in mono, the facts apart. */
@@ -166,20 +165,19 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 	const more = (id: string, menu: readonly DrawnMenuItem[]): RowProps["onMore"] => (event) => setPressed({ id, menu, at: { x: event.clientX, y: event.clientY } });
 	const menuOf = (held: Pressed): MenuEntry[] => held.menu.map((item) => ({ label: item.label, danger: item.danger === true, onSelect: () => controls.run(controlKey(item.action, held.id), item.action, { id: held.id }) }));
 	const refresh = controls.state("refresh");
+	const cutting = controls.state("cut");
 	const [draft, setDraft] = useState<Span>(NO_SPAN);
 	const [drag, setDrag] = useState<Drag>(NO_DRAG);
 	const lane = useRef<HTMLDivElement>(null);
 	const rail = draw === null ? NO_SPAN : draw.day.rail;
-	const instantAt = (clientY: number, round: boolean): number => {
-		const offset = clientY - (lane.current?.getBoundingClientRect().top ?? 0);
-		return round ? onTheRail(offset, rail, RAIL_HOUR_PX) : rail.start + (offset / RAIL_HOUR_PX) * HOUR_MS;
-	};
+	const offsetOf = (clientY: number): number => clientY - (lane.current?.getBoundingClientRect().top ?? 0);
+	const instantAt = (clientY: number, round: boolean): number => (round ? onTheRail(offsetOf(clientY), rail, RAIL_HOUR_PX) : underThePointer(offsetOf(clientY), rail, RAIL_HOUR_PX));
 
 	useEffect(() => {
 		if (!hasLength(drag.empty)) return;
 		const move = (event: PointerEvent) => {
 			if (!drag.isDragging && Math.abs(event.clientY - drag.y) < DRAG_SLOP_PX) return;
-			setDrag({ ...drag, isDragging: true });
+			if (!drag.isDragging) setDrag({ ...drag, isDragging: true });
 			setDraft(cutByDrag(drag.from, instantAt(event.clientY, true), drag.empty));
 		};
 		const up = () => setDrag(NO_DRAG);
@@ -241,11 +239,11 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 				<div className="grid gap-x-3" style={{ gridTemplateColumns: "48px minmax(0, 1fr)" }}>
 					<span />
 					<div className={LANES}>
-						<LaneHead lane="you" word="You" counts={lanes.you} verbs={<IconButton name="plus" label="Cut a block" size={14} box={24} busy={controls.state("cut").busy === true} disabled={!hasLength(plus)} reason="No empty time left in the day" onClick={() => setDraft(plus)} />} />
+						<LaneHead lane="you" word="You" counts={lanes.you} verbs={<IconButton name="plus" label="Cut a block" size={14} box={24} busy={cutting.busy === true} disabled={!hasLength(plus)} reason="No empty time left in the day" onClick={() => setDraft(plus)} />} />
 						<LaneHead lane="workers" word="Workers" counts={lanes.workers} />
 					</div>
 				</div>
-				<Refusal text={controls.state("cut").failure} />
+				<Refusal text={cutting.failure} />
 				<HourRail bounds={draw.day.rail} hours={draw.day.hours} now={draw.day.now} nowLabel={draw.day.nowLabel}>
 					<div className={cx(LANES, "h-full")}>
 						<div ref={lane} data-lane="you" className="relative select-none" onPointerDown={pressEmptyTime}>

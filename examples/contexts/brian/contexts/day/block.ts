@@ -32,15 +32,12 @@ export const readName = (typed: string): string => {
 /** What a name is without Linear to ask: a ticket's id is a ticket, anything else a line of text. */
 export const nameOf = (name: string): BlockName => (TICKET_ID.test(name) ? { kind: "ticket", id: name.toUpperCase(), title: "" } : { kind: "text", line: name })
 
-export type Cut = { id: string; name: BlockName; start: Instant; end: Instant }
-
-export const cutBlock = (state: State, cut: Cut, clock: PlanningClock, at: Instant): State => {
-  if (!(cut.end > cut.start)) throw new Error("A block ends after it starts.")
-  const block: Block = { ...cut, reason: "" }
+export const cutBlock = (state: State, block: Block, clock: PlanningClock, at: Instant): State => {
+  if (!(block.end > block.start)) throw new Error("A block ends after it starts.")
   return {
     ...state,
     blocks: [...state.blocks, block],
-    log: [...state.log, { at, what: `block cut · ${titleOf(block.name)} · ${clock.timeOf(cut.start)} – ${clock.timeOf(cut.end)}` }],
+    log: [...state.log, { at, what: `block cut · ${titleOf(block.name)} · ${clock.timeOf(block.start)} – ${clock.timeOf(block.end)}` }],
   }
 }
 

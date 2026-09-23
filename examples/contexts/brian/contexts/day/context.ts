@@ -92,11 +92,11 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         run: async (tend, input: InferActionInput<typeof cutInput>) => {
           const name = await names(readName(input.name))
           const state = await store.load()
-          const cut = { id: newId(), name, start: input.start, end: input.end }
-          const next = await store.save(cutBlock(state, cut, clock, now()))
-          await calendar.blockCut(next.blocks.at(-1)!)
+          const block: Block = { id: newId(), name, start: input.start, end: input.end, reason: "" }
+          await store.save(cutBlock(state, block, clock, now()))
+          await calendar.blockCut(block)
           await drawn(tend)
-          return { id: cut.id }
+          return { id: block.id }
         },
       },
     },

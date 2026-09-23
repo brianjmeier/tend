@@ -15,8 +15,11 @@ const within = (at: number, rail: Span): number => Math.min(rail.end, Math.max(r
 
 const toQuarter = (at: number, rail: Span, round: (quarters: number) => number): number => within(rail.start + round((at - rail.start) / QUARTER) * QUARTER, rail)
 
+/** The instant a distance down the lane stands on, exactly. */
+export const underThePointer = (offsetPx: number, rail: Span, hourPx: number): number => rail.start + (offsetPx / hourPx) * HOUR
+
 /** The instant a distance down the lane stands on, to the nearest quarter hour, held to the rail. */
-export const onTheRail = (offsetPx: number, rail: Span, hourPx: number): number => toQuarter(rail.start + (offsetPx / hourPx) * HOUR, rail, Math.round)
+export const onTheRail = (offsetPx: number, rail: Span, hourPx: number): number => toQuarter(underThePointer(offsetPx, rail, hourPx), rail, Math.round)
 
 const isOn = (at: number) => (block: Span): boolean => block.start <= at && at < block.end
 

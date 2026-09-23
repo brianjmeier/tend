@@ -40,13 +40,13 @@ describe("the one thing a cut asks for: a name", () => {
 
 describe("a cut", () => {
   test("adds the block where it was dropped and writes the day's log", () => {
-    const cut = cutBlock(EMPTY_STATE, { id: "b-1", name: nameOf("Close the loop"), start: at("13:00"), end: at("15:00") }, clock, at("10:12"))
+    const cut = cutBlock(EMPTY_STATE, { id: "b-1", name: nameOf("Close the loop"), start: at("13:00"), end: at("15:00"), reason: "" }, clock, at("10:12"))
     expect(cut.blocks).toEqual([{ id: "b-1", name: { kind: "text", line: "Close the loop" }, start: at("13:00"), end: at("15:00"), reason: "" }])
     expect(cut.log).toEqual([{ at: at("10:12"), what: "block cut · Close the loop · 13:00 – 15:00" }])
   })
 
   test("a block ends after it starts, or it is refused and nothing is cut", () => {
-    expect(() => cutBlock(EMPTY_STATE, { id: "b-1", name: nameOf("Close the loop"), start: at("15:00"), end: at("15:00") }, clock, at("10:12"))).toThrow("A block ends after it starts.")
+    expect(() => cutBlock(EMPTY_STATE, { id: "b-1", name: nameOf("Close the loop"), start: at("15:00"), end: at("15:00"), reason: "" }, clock, at("10:12"))).toThrow("A block ends after it starts.")
   })
 })
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, NO_SPAN, onTheRail } from "./cutting"
+import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, NO_SPAN, onTheRail, underThePointer } from "./cutting"
 
 const utc = (iso: string): number => Date.parse(iso)
 /** Monday 21 September 2026 in Buenos Aires, three hours behind UTC. */
@@ -15,6 +15,10 @@ describe("where a pointer stands on the rail", () => {
     expect(onTheRail(64 * 2.5, RAIL, HOUR_PX)).toBe(at("11:30"))
     expect(onTheRail(64 * 2 + 20, RAIL, HOUR_PX)).toBe(at("11:15"))
     expect(onTheRail(64 * 2 + 5, RAIL, HOUR_PX)).toBe(at("11:00"))
+  })
+
+  test("the exact instant under the pointer is not rounded, so a press just before a block stays on the empty time before it", () => {
+    expect(underThePointer(64 * 2 + 20, RAIL, HOUR_PX)).toBe(at("11:18") + 45 * 1000)
   })
 
   test("nothing above the rail's top or below its foot", () => {
