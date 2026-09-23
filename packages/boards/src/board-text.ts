@@ -81,24 +81,41 @@ export const wrapBoardText = (text: string, maxWidth: number): string[] => {
   return wrapped
 }
 
+/* Wrapped once per shape object (BD-05). A board revision hands the canvas
+   and the image the very same shape objects for every shape it did not
+   touch, so their lines are wrapped once per revision rather than once per
+   paint; a shape a revision replaced is a new object and is wrapped on its
+   own. Shapes are never written to, so what was wrapped stays true. */
+const wrappedOnce = <Shape extends object>(wrap: (shape: Shape) => readonly string[]): ((shape: Shape) => readonly string[]) => {
+  const held = new WeakMap<Shape, readonly string[]>()
+  return (shape) => {
+    const standing = held.get(shape)
+    if (standing !== undefined) return standing
+    const lines = wrap(shape)
+    held.set(shape, lines)
+    return lines
+  }
+}
+
 /** The words inside a box, wrapped to its usable width — the exact call
  *  the canvas and the image both make. */
-export const boxTextLines = (shape: BoardBoxShape): string[] => {
+export const boxTextLines: (shape: BoardBoxShape) => readonly string[] = wrappedOnce((shape) => {
   if (shape.text === undefined || shape.text === "") return []
   const linked = shape.link !== undefined
   const inset = linked ? BOARD_LINK_TITLE.insetX : BOARD_BOX_TEXT_INSET_PX
   const px = linked ? BOARD_LINK_TITLE.px : BOARD_TEXT_SIZE_PX.s
   return wrapBoardText(shape.text, Math.max(0, Math.abs(shape.w) - inset * 2) * BOARD_TEXT_SIZE_PX.s / px)
-}
+})
 
 /** A free text shape's prose, wrapped at TEXT_SHAPE_MAX_WIDTH_PX scaled to
  *  the shape's size; explicit line breaks are kept. */
-export const textShapeLines = (shape: BoardTextShape): string[] =>
+export const textShapeLines: (shape: BoardTextShape) => readonly string[] = wrappedOnce((shape) =>
   wrapBoardText(
     shape.text,
     ((shape.wrapWidth ?? TEXT_SHAPE_MAX_WIDTH_PX) * BOARD_TEXT_SIZE_PX.s) /
       BOARD_TEXT_SIZE_PX[shape.size ?? "s"],
-  )
+  ),
+)
 
 /** The box GROWN so its text fits — never shrunk, so a box someone sized by
  *  hand keeps that size until the words outgrow it.

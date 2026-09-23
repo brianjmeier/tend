@@ -76,7 +76,33 @@ export const layoutBoardText = (board: BoardRecord): BoardRecord => {
 
 /** A relation label stays near its shaft, but never over a node's text.
  * Both SVG and canvas use this placement and include it in their bounds. */
-export const boardArrowLabel = (arrow: Extract<BoardShape, { kind: "arrow" | "line" }>, midpoint: { x: number; y: number }, shapes: readonly BoardShape[]) => {
+export const boardArrowLabel = (arrow: Extract<BoardShape, { kind: "arrow" | "line" }>, midpoint: { x: number; y: number }, shapes: readonly BoardShape[]): BoardArrowLabel => {
+  /* Placed once per board revision (BD-05): the revision's shapes array
+     and the arrow object stand for the revision, and the midpoint says
+     the route did not move. Asked again for the same three, the canvas is
+     handed the placement it already holds rather than a walk over every
+     shape and every other arrow's route. */
+  let placed = placedLabels.get(shapes)
+  if (placed === undefined) placedLabels.set(shapes, (placed = new WeakMap()))
+  const standing = placed.get(arrow)
+  if (standing !== undefined && standing.midpoint.x === midpoint.x && standing.midpoint.y === midpoint.y) return standing.label
+  const label = placeArrowLabel(arrow, midpoint, shapes)
+  placed.set(arrow, { midpoint: { x: midpoint.x, y: midpoint.y }, label })
+  return label
+}
+
+export type BoardArrowLabel = {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+  readonly lines: readonly string[]
+  readonly leader: { readonly from: { x: number; y: number }; readonly to: { x: number; y: number } } | undefined
+}
+
+const placedLabels = new WeakMap<readonly BoardShape[], WeakMap<BoardShape, { readonly midpoint: { x: number; y: number }; readonly label: BoardArrowLabel }>>()
+
+const placeArrowLabel = (arrow: Extract<BoardShape, { kind: "arrow" | "line" }>, midpoint: { x: number; y: number }, shapes: readonly BoardShape[]): BoardArrowLabel => {
   const lines = wrapBoardText(arrow.text ?? "", TEXT_SHAPE_MAX_WIDTH_PX)
   const width = Math.max(0, ...lines.map((line) => boardTextColumns(line))) * BOARD_LABEL_CHAR_PX
   const height = lines.length * BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s)

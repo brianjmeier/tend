@@ -90,7 +90,7 @@ describe("textShapeLines", () => {
   test("a free text wraps at the shared width, and a larger size fits fewer characters", () => {
     const small = textShapeLines({ id: "t", kind: "text", x: 0, y: 0, text: words })
     const large = textShapeLines({ id: "t", kind: "text", x: 0, y: 0, text: words, size: "l" })
-    const widest = (lines: string[]) => Math.max(...lines.map((line) => line.length))
+    const widest = (lines: readonly string[]) => Math.max(...lines.map((line) => line.length))
     expect(widest(small)).toBeLessThanOrEqual(TEXT_SHAPE_MAX_WIDTH_PX / BOARD_LABEL_CHAR_PX)
     expect(widest(large)).toBeLessThanOrEqual(
       TEXT_SHAPE_MAX_WIDTH_PX / ((BOARD_LABEL_CHAR_PX * BOARD_TEXT_SIZE_PX.l) / BOARD_TEXT_SIZE_PX.s),
@@ -113,5 +113,29 @@ describe("BOARD_TEXT_LINE_OF", () => {
     expect(BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s)).toBe(14)
     expect(BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.m)).toBe(19)
     expect(BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.l)).toBe(28)
+  })
+})
+
+/* A board revision hands the canvas and the image the same shape objects
+   for every shape it did not touch, so their lines are wrapped once per
+   revision, not once per paint (BD-05): the same shape answers the same
+   lines, and only a shape the revision replaced is wrapped afresh. */
+describe("wrapping once per revision", () => {
+  test("a box's lines are wrapped once: the same shape object answers the identical lines", () => {
+    const shape: BoardBoxShape = { id: "b", kind: "rect", x: 0, y: 0, w: 160, h: 60, text: "rank\nby project" }
+    const first = boxTextLines(shape)
+    for (let paint = 0; paint < 50; paint += 1) expect(boxTextLines(shape)).toBe(first)
+    expect(first).toEqual(["rank", "by project"])
+    /* A revision that replaced the shape wraps the new object on its own. */
+    const replaced = { ...shape, w: 40 }
+    expect(boxTextLines(replaced)).not.toBe(first)
+    expect(boxTextLines(replaced)).toBe(boxTextLines(replaced))
+  })
+
+  test("a text shape's lines are wrapped once too", () => {
+    const shape = { id: "t", kind: "text" as const, x: 0, y: 0, text: "model: sol, thinking high" }
+    const first = textShapeLines(shape)
+    expect(textShapeLines(shape)).toBe(first)
+    expect(textShapeLines({ ...shape, size: "l" })).not.toBe(first)
   })
 })

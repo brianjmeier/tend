@@ -51,3 +51,23 @@ test("a long arrow label clears the boxes at both ends of a narrow gap", () => {
   expect(label.y + label.height / 2).toBeLessThanOrEqual(739)
   expect(label.x).toBe(877.5)
 })
+
+/* An arrow's label is placed against every other shape on the board, so it
+   is placed once per board revision (BD-05): the same arrow at the same
+   midpoint among the same shapes answers the identical placement, and a
+   new revision — a new shapes array — or a moved midpoint places it afresh. */
+test("an arrow's label is placed once per board revision", () => {
+  const shapes: readonly BoardShape[] = [
+    { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40 },
+    { id: "b", kind: "rect", x: 300, y: 0, w: 100, h: 40 },
+    { id: "a1", kind: "arrow", from: "a", to: "b", text: "then" },
+    { id: "a2", kind: "arrow", from: { x: 0, y: 100 }, to: { x: 400, y: 100 }, text: "also" },
+  ]
+  const arrow = shapes[2] as Extract<BoardShape, { kind: "arrow" }>
+  const first = boardArrowLabel(arrow, { x: 200, y: 20 }, shapes)
+  for (let paint = 0; paint < 50; paint += 1) expect(boardArrowLabel(arrow, { x: 200, y: 20 }, shapes)).toBe(first)
+  expect(first.lines).toEqual(["then"])
+  expect(boardArrowLabel(arrow, { x: 200, y: 40 }, shapes)).not.toBe(first)
+  expect(boardArrowLabel(arrow, { x: 200, y: 20 }, [...shapes])).not.toBe(first)
+  expect(boardArrowLabel(arrow, { x: 200, y: 20 }, [...shapes])).toEqual(first)
+})
