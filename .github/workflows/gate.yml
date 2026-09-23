@@ -6,7 +6,11 @@ name: Gate
 # shards in tests.yml, and additionally on main, on every tag, nightly, and
 # by hand. The whole pipeline targets under five minutes with a seven-minute
 # ceiling; that timing is not yet verified. The runner is macOS because the
-# packaged-daemon suite writes its fixtures under /private/tmp.
+# packaged-daemon suite writes its fixtures under /private/tmp. Every
+# *.gate.ts also runs on Linux (gate-linux): the remote daemon runs there,
+# and those files prove OS-level behaviour (a real daemon's SIGTERM bound,
+# Bun keeping a quiet Unix-socket stream past its idle default) that must
+# hold on the platform the remote daemon actually uses.
 on:
   pull_request:
   push:
@@ -30,3 +34,16 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - run: bun run test:gate
+  gate-linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      # Bun runs a *.gate.ts only when it is named as a ./path.
+      - run: bun test $(git ls-files '*.gate.ts' | sed 's|^|./|')
