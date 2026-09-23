@@ -1,0 +1,43 @@
+# before (origin/main e35a31b0)
+skills: name: tend-board | name: tend-pairing
+delta: board "Board 1" anchor s-fjp462 {"x":172,"y":110,"w":180,"h":70}
+$ tend tools | grep -o '"actions\.[a-z0-9-]*\.board[A-Za-z]*"' | sort -u
+"actions.board-live.boardFlowchart"
+"actions.board-live.boardFlowchartRevise"
+"actions.board-live.boardFlowchartSource"
+"actions.board-live.boardPlace"
+(exit 0)
+$ tend call actions.board-live.boardPlace --input '{"board":"Board 1","id":"next","kind":"rect","text":"Next","anchor":"s-fjp462","relation":"rightOf","gap":40,"alignment":"start","w":180,"h":70}'
+tend: The session "sess-0ffb5afa-27f3" holds no board "Board 1".
+(exit 1)
+$ tend call board.patch --input '{"board":"Board 1","ops":[{"op":"add","shape":{"id":"next","kind":"rect","x":392,"y":110,"w":180,"h":70,"text":"Next"}}]}'
+{}
+(exit 0)
+$ tend call actions.board-live.boardFlowchart --input '{"board":"Board 1","source":"flowchart TD\n  A[Request] --> B{Valid?}\n  B -->|yes| C[Publish]\n  B -->|no| D[Revise]\n  D --> A","namespace":"review","anchor":"s-fjp462","relation":"below","gap":60}'
+tend: Relative placement requires exactly one anchor "s-fjp462".
+(exit 1)
+$ tend call actions.board-live.boardFlowchart --input '{"board":"Board 1","source":"flowchart TD\n  A[Request] --> B{Valid?}\n  B -->|yes| C[Publish]\n  B -->|no| D[Revise]\n  D --> A","namespace":"review","x":172,"y":240}'
+{"basedOnRevision":1,"origin":{"x":172,"y":240},"result":{}}
+(exit 0)
+$ tend call board.read --input '{}' | head -c 600
+{"boards":{"b-9gf0vw":{"name":"Board 1","revision":3,"shapes":[{"id":"s-fjp462","kind":"rect","x":172,"y":110,"w":180,"h":70}]},"Board 1":{"revision":2,"shapes":[{"id":"next","kind":"rect","x":392,"y":110,"w":180,"h":70,"text":"Next"},{"id":"review:0:node:A","kind":"rect","x":172,"y":240,"w":160,"h":90,"text":"Request"},{"id":"review:0:node:B","kind":"diamond","x":172,"y":400,"w":160,"h":90,"text":"Valid?"},{"id":"review:0:node:C","kind":"rect","x":172,"y":560,"w":160,"h":90,"text":"Publish"},{"id":"review:0:node:D","kind":"rect","x":402,"y":560,"w":160,"h":90,"text":"Revise"},{"id":"review:0:
+(exit 0)
+
+# after (claude/board-authoring-in-tend 9e9a97bc)
+skills: name: tend-board | name: tend-pairing
+delta: board "b-zid8ws" anchor s-4jbhda {"x":172,"y":110,"w":180,"h":70}
+$ tend tools | grep -o '"actions\.[a-z0-9-]*\.board[A-Za-z]*"' | sort -u
+"actions.board-live.boardFlowchart"
+"actions.board-live.boardFlowchartRevise"
+"actions.board-live.boardFlowchartSource"
+"actions.board-live.boardPlace"
+(exit 0)
+$ tend call actions.board-live.boardPlace --input '{"board":"b-zid8ws","id":"next","kind":"rect","text":"Next","anchor":"s-4jbhda","relation":"rightOf","gap":40,"alignment":"start","w":180,"h":70}'
+{"basedOnRevision":3,"result":{}}
+(exit 0)
+$ tend call actions.board-live.boardFlowchart --input '{"board":"b-zid8ws","source":"flowchart TD\n  A[Request] --> B{Valid?}\n  B -->|yes| C[Publish]\n  B -->|no| D[Revise]\n  D --> A","namespace":"review","anchor":"s-4jbhda","relation":"below","gap":60}'
+{"basedOnRevision":4,"origin":{"x":172,"y":240},"result":{}}
+(exit 0)
+$ tend call board.read --input '{}' | head -c 600
+{"boards":{"b-zid8ws":{"name":"Board 1","revision":5,"shapes":[{"id":"s-4jbhda","kind":"rect","x":172,"y":110,"w":180,"h":70},{"id":"next","kind":"rect","x":392,"y":110,"w":180,"h":70,"text":"Next"},{"id":"review:0:node:A","kind":"rect","x":172,"y":240,"w":160,"h":90,"text":"Request"},{"id":"review:0:node:B","kind":"diamond","x":172,"y":400,"w":160,"h":90,"text":"Valid?"},{"id":"review:0:node:C","kind":"rect","x":172,"y":560,"w":160,"h":90,"text":"Publish"},{"id":"review:0:node:D","kind":"rect","x":402,"y":560,"w":160,"h":90,"text":"Revise"},{"id":"review:0:edge:0","kind":"arrow","from":"revie
+(exit 0)

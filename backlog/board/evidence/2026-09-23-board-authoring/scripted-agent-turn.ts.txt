@@ -1,0 +1,68 @@
+
+/* ————— SCRIPTED AGENT (visual proof, scratch): no model. One fixed plan,
+   the same on main and on the branch, run as shell commands through the
+   `tend` CLI with the environment Tend launched this program with:
+     1. read the board reference and the anchor from the delta Tend appended
+        (the board is what the delta prints before the name/revision);
+     2. `tend tools`, find the station's boardPlace and boardFlowchart;
+     3. boardPlace "Next" right of the anchor; if refused, fall back to a raw
+        board.patch with computed x/y (what the WB-02 agent did);
+     4. boardFlowchart the review loop below the anchor; if refused, fall back
+        to an absolute origin under the anchor. ————— */
+const shell = (command: string): { ok: boolean; text: string } => {
+  const r = Bun.spawnSync(["sh", "-c", command], { stdout: "pipe", stderr: "pipe", env: process.env })
+  const text = (new TextDecoder().decode(r.stdout) + new TextDecoder().decode(r.stderr)).trim()
+  return { ok: r.exitCode === 0, text: `${text}\n(exit ${r.exitCode})` }
+}
+const q = (value: unknown): string => `'${JSON.stringify(value).replace(/'/g, "'\\''")}'`
+const runScripted = async (message: string): Promise<void> => {
+  streaming = true
+  emit({ type: "agent_start" })
+  emit({ type: "turn_start" })
+  emit({ type: "message_start", message: { role: "assistant" } })
+  const blocks: Json[] = []
+  const log = (line: string) => appendFileSync(`${sessionFile}.bridge.log`, `${line}\n`)
+  let n = 0
+  const run = async (command: string): Promise<{ ok: boolean; text: string }> => {
+    const id = `call_scripted_${++n}`
+    blocks.push({ type: "toolCall", id, name: "bash", arguments: { command } })
+    emit({ type: "tool_execution_start", toolCallId: id, toolName: "bash", args: { command } })
+    await Bun.sleep(600)
+    const out = shell(command)
+    log(`$ ${command}\n${out.text}`)
+    const result = { content: [{ type: "text", text: out.text }] }
+    emit({ type: "tool_execution_end", toolCallId: id, toolName: "bash", result, isError: !out.ok })
+    appendMessage({ role: "toolResult", toolCallId: id, toolName: "bash", content: result.content, isError: !out.ok })
+    return out
+  }
+  const say = (text: string) => {
+    emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: blocks.length, delta: text } })
+    blocks.push({ type: "text", text })
+  }
+  const head = /^board (.+?)(?: "(?:[^"\\]|\\.)*")? @(\d+)/m.exec(message)
+  const anchorLine = /^(\S+) (rect|ellipse|diamond) (-?\d+),(-?\d+) (\d+)×(\d+)/m.exec(message)
+  if (head === null || anchorLine === null) {
+    say("I see no board and no box in the delta.")
+  } else {
+    const board = head[1]!
+    const [, anchor, , ax, ay, aw, ah] = anchorLine
+    const box = { x: Number(ax), y: Number(ay), w: Number(aw), h: Number(ah) }
+    log(`delta: board ${JSON.stringify(board)} anchor ${anchor} ${JSON.stringify(box)}`)
+    const tools = await run("tend tools | grep -o '\"actions\\.[a-z0-9-]*\\.board[A-Za-z]*\"' | sort -u")
+    const names = [...tools.text.matchAll(/"(actions\.[^"]+)"/g)].map((m) => m[1]!)
+    const place = names.find((name) => name.endsWith(".boardPlace"))
+    const flow = names.find((name) => name.endsWith(".boardFlowchart"))
+    const placed = place === undefined ? { ok: false, text: "" } : await run(`tend call ${place} --input ${q({ board, id: "next", kind: "rect", text: "Next", anchor, relation: "rightOf", gap: 40, alignment: "start", w: box.w, h: box.h })}`)
+    if (!placed.ok) {
+      await run(`tend call board.patch --input ${q({ board, ops: [{ op: "add", shape: { id: "next", kind: "rect", x: box.x + box.w + 40, y: box.y, w: box.w, h: box.h, text: "Next" } }] })}`)
+    }
+    const source = "flowchart TD\n  A[Request] --> B{Valid?}\n  B -->|yes| C[Publish]\n  B -->|no| D[Revise]\n  D --> A"
+    const drawn = flow === undefined ? { ok: false, text: "" } : await run(`tend call ${flow} --input ${q({ board, source, namespace: "review", anchor, relation: "below", gap: 60 })}`)
+    if (!drawn.ok && flow !== undefined) {
+      await run(`tend call ${flow} --input ${q({ board, source, namespace: "review", x: box.x, y: box.y + box.h + 60 })}`)
+    }
+    await run("tend call board.read --input '{}' | head -c 600")
+    say(`Placed "Next" beside ${anchor} and drew the review flow below it on board ${board}.`)
+  }
+  settle({ role: "assistant", content: blocks, stopReason: "stop", model: "scripted" })
+}
