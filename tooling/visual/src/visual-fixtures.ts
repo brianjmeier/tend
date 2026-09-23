@@ -2667,6 +2667,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-noon": ready(dayContextsOf(dayNoon), "light", s2Pins),
   "day-back": ready(dayContextsOf(dayBack), "light", s2Pins),
   "day-empty": ready(dayContextsOf(dayEmpty), "light", s2Pins),
+  "day-crowded-dark": ready(dayContextsOf(dayCrowded), "dark", s2Pins),
+  "day-back-dark": ready(dayContextsOf(dayBack), "dark", s2Pins),
+  "day-empty-dark": ready(dayContextsOf(dayEmpty), "dark", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
   "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
   "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
@@ -2960,7 +2963,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view; a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-crowded", "day-noon", "day-back", "day-empty"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
+  ...Object.fromEntries(["day", "day-dark", "day-crowded", "day-noon", "day-back", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
 }
 
 /* The harness's client, wired once it exists, for the fixtures that
