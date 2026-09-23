@@ -16,12 +16,20 @@ import {
 
 import { alive, spawnDetachedGroup } from "./test-support/detached-group"
 
-/* Seconds of grace, none of them real: the fake-group cases run on the
-   TestClock and advance it past the whole budget themselves. */
+/* The real groups' grace: seconds, of which a group that leaves on its
+   signal uses almost none. */
 const budget = { termGraceMs: 2_000, killGraceMs: 3_000 }
+/* The fake-group cases run on the TestClock and advance it past the whole
+   budget themselves. None of it is real, but the TestClock yields to the
+   real event loop around every sleep it wakes, so a case costs one real
+   turn per 50 ms poll in its budget: a hundred polls in the seconds above
+   cost half a second alone and passed five on a loaded machine. They carry
+   a budget of a few polls — the windows' order and outcome is what they
+   assert, not their length. */
+const clockBudget = { termGraceMs: 200, killGraceMs: 300 }
 const onTestClock = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(Effect.gen(function* () {
   const fiber = yield* Effect.fork(effect)
-  yield* TestClock.adjust(Duration.millis(budget.termGraceMs + budget.killGraceMs))
+  yield* TestClock.adjust(Duration.millis(clockBudget.termGraceMs + clockBudget.killGraceMs))
   return yield* Fiber.join(fiber)
 }).pipe(Effect.provide(TestContext.TestContext)))
 
@@ -49,26 +57,26 @@ afterEach(() => {
 describe("retireProcessGroup", () => {
   test("a group that leaves on SIGTERM is gone without a SIGKILL", async () => {
     const group = fakeGroup("SIGTERM")
-    expect(await onTestClock(retireProcessGroup(42, group.signals, budget))).toBe("gone")
+    expect(await onTestClock(retireProcessGroup(42, group.signals, clockBudget))).toBe("gone")
     expect(group.sent()).toEqual(["SIGTERM"])
   })
 
   test("a group that ignores SIGTERM is SIGKILLed after the grace window", async () => {
     const group = fakeGroup("SIGKILL")
-    expect(await onTestClock(retireProcessGroup(42, group.signals, budget))).toBe("gone")
+    expect(await onTestClock(retireProcessGroup(42, group.signals, clockBudget))).toBe("gone")
     expect(group.sent()).toEqual(["SIGTERM", "SIGKILL"])
   })
 
   test("a group still present after both windows survived", async () => {
     const group = fakeGroup("never")
-    expect(await onTestClock(retireProcessGroup(42, group.signals, budget))).toBe("survived")
+    expect(await onTestClock(retireProcessGroup(42, group.signals, clockBudget))).toBe("survived")
     expect(group.sent()).toEqual(["SIGTERM", "SIGKILL"])
   })
 
   test("a closing owner interrupts the wait instead of sitting out the budget", async () => {
     const group = fakeGroup("never")
     const outcome = await Effect.runPromise(Effect.gen(function* () {
-      const fiber = yield* Effect.fork(retireProcessGroup(42, group.signals, budget))
+      const fiber = yield* Effect.fork(retireProcessGroup(42, group.signals, clockBudget))
       yield* TestClock.adjust(Duration.millis(50))
       return yield* Fiber.interrupt(fiber)
     }).pipe(Effect.provide(TestContext.TestContext)))
@@ -131,7 +139,7 @@ describe("the process group ledger", () => {
     await writeFile(join(root, "sess-rebooted.process-group"), JSON.stringify({ pgid: 88, boot: bootIdentity() - 10_000 }))
     await writeFile(join(root, "sess-garbage.process-group"), "not json")
     await writeFile(join(root, "unrelated.txt"), "keep")
-    const result = await onTestClock(reapProcessGroups(root, new Set(["sess-held"]), { signals: group.signals, budget }))
+    const result = await onTestClock(reapProcessGroups(root, new Set(["sess-held"]), { signals: group.signals, budget: clockBudget }))
     expect(result).toEqual({ reaped: [], survived: [] })
     expect(group.sent()).toEqual([])
     expect((await readdir(root)).sort()).toEqual(["sess-held.process-group", "unrelated.txt"])
@@ -142,7 +150,7 @@ describe("the process group ledger", () => {
     const group = fakeGroup("never")
     await processGroupLedger(root, "sess-stuck").record(99)
     const reports: string[] = []
-    const result = await onTestClock(reapProcessGroups(root, new Set(), { signals: group.signals, budget, report: message => reports.push(message) }))
+    const result = await onTestClock(reapProcessGroups(root, new Set(), { signals: group.signals, budget: clockBudget, report: message => reports.push(message) }))
     expect(result).toEqual({ reaped: [], survived: [99] })
     expect(reports).toHaveLength(1)
     expect(reports[0]).toContain("99")
