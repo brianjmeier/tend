@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ActionProps, StationLoadInput, StationLoadReceipt, Tend } from "tend";
+import type { ActionProps, StationChange, StationLoadInput, StationLoadReceipt, Tend } from "tend";
 
 import type { Ask } from "../lib/asks";
 import { asksRecord } from "../lib/asks-record";
@@ -119,4 +119,25 @@ test("contextSource copies the owner's source into a draft; replaceContext refus
 	await record.stage({ askId: "ask:legacy", sessionId: "sess-1", contextId: "workers", destinationName: "workers", directory, expectedSourceDigest: ownerDigest, sourceDigest: draft.sourceDigest, manifest: draft.manifest } as never);
 	await expect(actions.landReplacement.run(tend, { askId: "ask:legacy" } as never, worker)).rejects.toThrow("staged before commit messages were required; stage it again with replaceContext");
 	expect(loads).toHaveLength(1);
+});
+
+test("contextSource answers what last changed the context beside the digest, so a drafting Worker sees it; a context the daemon has no record for answers none", async () => {
+	const state = temp();
+	const environment = { XDG_STATE_HOME: state };
+	const owner = { "tend.context.ts": entry("one") };
+	const latestChange: StationChange = { at: "2026-09-19T01:35:00.000Z", requestId: "publication-878ed16f", contextId: "workers", from: "a".repeat(64), to: "b".repeat(64),
+		files: { added: [], changed: ["README.md"], removed: [], omitted: 0 }, author: { kind: "session", id: "sess-af640e37-9c18", machine: "brian@dev" },
+		subject: "Document the change record for in-place context replacement", body: "Why: a Worker drafting should see what last changed." };
+	const tendWith = (recorded: StationChange | undefined) => ({
+		stations: {
+			source: async (input: { contextId: string; files?: boolean }) => ({ contextId: input.contextId, destinationName: "workers", sourceDigest: DAEMON_DIGEST_OF_OWNER,
+				manifest: { version: 1, files: bytesOf(owner).map((file) => ({ path: file.path, byteLength: file.bytes.byteLength, sha256: "0".repeat(64) })) },
+				...(input.files ? { files: encoded(owner) } : {}), ...(recorded === undefined ? {} : { latestChange: recorded }) }),
+		},
+	}) as unknown as Tend<unknown, unknown>;
+	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json") }), asks: asksRecord({ path: join(state, "asks.json") }), environment });
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], caller: { kind: "agent", sessionId: "sess-1" } };
+
+	expect(await actions.contextSource.run(tendWith(latestChange), { contextId: "workers" } as never, worker)).toMatchObject({ sourceDigest: DAEMON_DIGEST_OF_OWNER, latestChange });
+	expect(await actions.contextSource.run(tendWith(undefined), { contextId: "workers" } as never, worker)).not.toHaveProperty("latestChange");
 });

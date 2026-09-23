@@ -144,7 +144,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 	const askIdFor = options.askIdFor ?? (() => `ask:${crypto.randomUUID()}`);
 	const contextSource: ActionSection<Region, Card> = {
 		description:
-			"Copy a running context's source into a draft of your own (a fresh copy — call it once, before editing) and learn the digest a replacement must name. Answers the draft's absolute path, the file count and the digest. Edit the draft with your ordinary tools, then replaceContext. See the worker-tend-changes skill.",
+			"Copy a running context's source into a draft of your own (a fresh copy — call it once, before editing) and learn the digest a replacement must name. Answers the draft's absolute path, the file count, the digest and, when the context has a history, latestChange — the last change that landed on it: its subject, body, author and files. Edit the draft with your ordinary tools, then replaceContext. See the worker-tend-changes skill.",
 		access: "context",
 		input: contextSourceInput,
 		run: async (tend: Tend<Region, Card>, input: ContextSourceInput, ctx: ActionProps) => {
@@ -153,7 +153,9 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			const read = await tend.stations.source({ contextId, files: true });
 			const directory = draftDirectory(sessionId, contextId, options.environment);
 			await writeDraft(directory, read.files ?? []);
-			return { contextId: read.contextId, destinationName: read.destinationName, sourceDigest: read.sourceDigest, directory, files: read.manifest.files.length };
+			/* What last changed the context rides beside the digest (WC-08): a drafting Worker reads the change it builds on. */
+			const latest = read.latestChange === undefined ? {} : { latestChange: read.latestChange };
+			return { contextId: read.contextId, destinationName: read.destinationName, sourceDigest: read.sourceDigest, directory, files: read.manifest.files.length, ...latest };
 		},
 	};
 	const replaceContext: ActionSection<Region, Card> = {

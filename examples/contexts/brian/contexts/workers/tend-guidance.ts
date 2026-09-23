@@ -21,8 +21,10 @@ it.
 ## The three actions
 
 1. **\`contextSource { contextId }\`** — copies the running context's source
-   into a draft of your own and answers its absolute path, the file count
-   and the digest a replacement must name. It is a fresh copy every time:
+   into a draft of your own and answers its absolute path, the file count,
+   the digest a replacement must name and \`latestChange\` — the last change
+   that landed on the context (its subject, body, author and files), so you
+   know what you build on. It is a fresh copy every time:
    call it once, before you edit. Context ids are the lower-case names in
    the sidebar: \`workers\`, \`prs\`, \`backlog\`, \`shells\`, \`retrospective\`.
 2. Edit the draft with your ordinary tools. It is a self-contained tree:
