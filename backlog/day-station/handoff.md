@@ -60,6 +60,31 @@ for you. Everything a double does is journalled, and **Catch up** is where you r
 
 Nothing is blocked on Brian. The remaining work is design reconciliation (below) and build.
 
+## Settled since the handoff was written (2026-09-23)
+
+- **Doubles, not managers; `doubled`, not `away`.** The rail keeps the label **AFK**; its meaning is
+  *every worker is doubled*. The licence sentences say `doubled` so they survive per-agent doubling.
+- **Escalation.** A double that cannot answer raises the corner strip, waits **1 minute**, then
+  `local`/`shared` may take a sensible default while `product`/`architecture` wait for Brian. That rule
+  lives in the double's prompt, not in code — reach is a judgement to be tuned, never an `if`. Phone
+  push is out of scope, so the escalation only reaches him at the machine. A held question makes no
+  further noise and appears at **Back**.
+- **Catch up leads with what waits.** A `Waiting for you` group above `Answered for you`, each row
+  carrying the reason the double already wrote; `Held` (beyond a guess, worker moved on) and `Declined`
+  (two readings, worker standing still) are different words. Lead press **Answer**.
+- **`Esc` does nothing** on the AFK prompt; refusing takes a click on **Not now**.
+- **Block ends are attention, not enforcement.** The worker brief says *wrap up what you hold and say
+  where you are — a recap, not a stop*. Agents may keep working past a block.
+- **No dead-man's switch.** Brian: aim for a stable relay. The accepted risk is that a link drop inside
+  an open window leaves doubles answering unreachable; relay stability is therefore a dependency of Day.
+- **The record lives in Log**, which opens into it: the day's own events and every call a double made,
+  one sequence, filters (`all · answered · held · declined · nothing needed`), and the days behind today.
+  `Find it in the record` on a Catch up row opens Log at that line. Every line is the daemon's journal, so
+  the record is complete by construction and Catch up is a view of its pending slice.
+- **`resources` carries real worker ids from the first build**, even while the set is every worker.
+- **Ship the meeting case.** One switch first; per-agent doubling and the incident call-to-action
+  ("Focus on this" doubles everything else) are additive later — see the spirit section on the design page.
+
 ## Fix the design before you build from it
 
 An audit found sixteen places where the page still says an older ruling. Five are executable
