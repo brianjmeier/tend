@@ -27,6 +27,10 @@ import { ConfigurableChatFixture } from "./configurable-chat-fixture"
 
 installScreenMark()
 
+/* The harness mounts once (BD-01): every evaluation of this entry counts
+   itself here, and the proof script reads 1 back. */
+document.documentElement.dataset.visualMounts = String(Number(document.documentElement.dataset.visualMounts ?? "0") + 1)
+
 const params = new URLSearchParams(window.location.search)
 const stateName = params.get("state") ?? "populated"
 const rootElement = document.querySelector("#root")

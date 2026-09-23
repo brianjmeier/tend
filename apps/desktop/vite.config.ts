@@ -25,7 +25,6 @@ export default defineConfig({
   resolve: {
     alias: {
       "tend/kit": new URL("../../packages/kit/src/index.ts", import.meta.url).pathname,
-      "/tooling/visual": new URL("../../tooling/visual", import.meta.url).pathname,
       /* The template harness renders the shipped views, and those import
          their shared components the way a user's contexts do — the alias
          resolves to the `ui` directory beside the contexts root. */
