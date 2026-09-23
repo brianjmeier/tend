@@ -94,7 +94,19 @@ const exactKeys = (value: Record<string, unknown>, required: readonly string[], 
   const keys = Object.keys(value)
   return required.every(key => Object.hasOwn(value, key)) && keys.every(key => required.includes(key) || optional.includes(key)) && keys.length >= required.length
 }
-const peerKeyFor = (peer: Pick<Peer, "ownerId" | "machineId" | "credential">): string => bytesHash(JSON.stringify([peer.ownerId, peer.machineId, peer.credential]))
+/* A peer key is a pure hash of three short strings, looked up for every peer
+   on every durable transition; remembering recent answers keeps a full
+   256-peer authority from rehashing the same identities per lookup. */
+const peerKeys = new Map<string, string>()
+const peerKeyFor = (peer: Pick<Peer, "ownerId" | "machineId" | "credential">): string => {
+  const identity = JSON.stringify([peer.ownerId, peer.machineId, peer.credential])
+  const known = peerKeys.get(identity)
+  if (known !== undefined) return known
+  if (peerKeys.size >= 4 * maximumPeers) peerKeys.clear()
+  const key = bytesHash(identity)
+  peerKeys.set(identity, key)
+  return key
+}
 const encodePeer = (authorityOwnerId: string, peer: Peer): string => JSON.stringify({
   version: 1,
   authorityOwnerId,
@@ -167,6 +179,17 @@ const decodeLegacy = (value: Record<string, unknown>): RecordV2 => {
   }
   return { version: 2, ownerId, credential, nextOrdinal: 1, issued, received, peers: [...peerMap.values()] }
 }
+/* Every peer entry and provision `decode` has produced. They are never
+   mutated, and a record rebuilt around unchanged ones re-decodes to those
+   same values, so they are taken as they stand: only a new or changed entry
+   pays for field-by-field validation. Cross-entry checks still run whole. */
+const decodedPeers = new WeakSet<object>(), decodedProvisions = new WeakSet<object>()
+const decodeProvisionOnce = (value: unknown): PublicationProvision => {
+  if (typeof value === "object" && value !== null && decodedProvisions.has(value)) return value as PublicationProvision
+  const provision = decodePublicationProvision(value)
+  decodedProvisions.add(provision)
+  return provision
+}
 const decode = (value: unknown, recoveringPeerKey?: string): RecordV2 => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return refused("the authority record is not an object")
   const raw = value as Record<string, unknown>
@@ -175,11 +198,12 @@ const decode = (value: unknown, recoveringPeerKey?: string): RecordV2 => {
   if (Object.keys(raw).length !== allowed.length || allowed.some(key => !Object.hasOwn(raw, key)) || raw.version !== 2 ||
       !Number.isSafeInteger(raw.nextOrdinal) || (raw.nextOrdinal as number) < 1 || !Array.isArray(raw.issued) || !Array.isArray(raw.received) || !Array.isArray(raw.peers) ||
       raw.issued.length > maximumGrants || raw.received.length > maximumGrants || raw.peers.length > maximumPeers) return refused("the authority record has an unexpected shape")
-  const ownerId = publicationDigest(raw.ownerId), credential = publicationDigest(raw.credential), issued = raw.issued.map(decodePublicationProvision), received = raw.received.map(decodePublicationProvision)
+  const ownerId = publicationDigest(raw.ownerId), credential = publicationDigest(raw.credential), issued = raw.issued.map(decodeProvisionOnce), received = raw.received.map(decodeProvisionOnce)
   if (issued.some(item => item.grant.ownerId !== ownerId || item.credential !== credential) || new Set(issued.map(item => item.grant.grantId)).size !== issued.length ||
       new Set(received.map(item => `${item.grant.contextId}:${item.grant.generation}`)).size !== received.length ||
       issued.some(item => item.issuanceOrdinal !== undefined && item.issuanceOrdinal >= (raw.nextOrdinal as number))) return refused("the authority record's grants are inconsistent")
-  const peers = raw.peers.map(item => {
+  const peers = raw.peers.map((item): Peer => {
+    if (decodedPeers.has(item)) return item as Peer
     if (!item || typeof item !== "object" || Array.isArray(item)) return refused("a peer entry is not an object")
     const peer = item as Record<string, unknown>, keys = ["machineId", "ownerId", "credential", "retirementFloor", "retained", "revision", ...(Object.hasOwn(peer, "lastProof") ? ["lastProof"] : [])]
     if (Object.keys(peer).length !== keys.length || keys.some(key => !Object.hasOwn(peer, key)) || typeof peer.machineId !== "string" || !peer.machineId ||
@@ -200,8 +224,10 @@ const decode = (value: unknown, recoveringPeerKey?: string): RecordV2 => {
       return { requestDigest: publicationDigest(proof.requestDigest), proofDigest: publicationDigest(proof.proofDigest), retainedGrantIds }
     })()
     if (new Set(retained.map(item => item.grantId)).size !== retained.length) return refused("a peer entry retains a grant twice")
-    return { machineId: peer.machineId, ownerId: ownerIdentifier(peer.ownerId), credential: publicationDigest(peer.credential), retirementFloor: peer.retirementFloor as number,
+    const decoded: Peer = { machineId: peer.machineId, ownerId: ownerIdentifier(peer.ownerId), credential: publicationDigest(peer.credential), retirementFloor: peer.retirementFloor as number,
       retained, revision: peer.revision as number, ...(lastProof ? { lastProof } : {}) }
+    decodedPeers.add(decoded)
+    return decoded
   })
   if (new Set(peers.map(peer => `${peer.ownerId}:${peer.machineId}:${peer.credential}`)).size !== peers.length) return refused("two peer entries share one identity")
   let transaction: Transaction | undefined
@@ -226,18 +252,34 @@ const decode = (value: unknown, recoveringPeerKey?: string): RecordV2 => {
 }
 
 type PeerImage = { readonly key: string; readonly text: string; readonly hash: string; readonly peer: Peer }
-const peerImages = (record: RecordV2): readonly PeerImage[] => record.peers.map(peer => {
-  const key = peerKeyFor(peer), text = encodePeer(record.ownerId, peer)
-  if (Buffer.byteLength(text) > maximumPeerBytes) return refused("a peer image exceeds its size bound")
-  return { key, text, hash: bytesHash(text), peer }
-})
+/* Records are immutable values, so a record's images and grant text are
+   computed once per record rather than once per comparison. */
+const recordImages = new WeakMap<RecordV2, readonly PeerImage[]>(), recordTexts = new WeakMap<RecordV2, string>(), recordHashes = new WeakMap<RecordV2, string>()
+const imagesOfPeers = new WeakMap<Peer, { readonly authorityOwnerId: string; readonly image: PeerImage }>()
+const peerImages = (record: RecordV2): readonly PeerImage[] => {
+  const known = recordImages.get(record)
+  if (known !== undefined) return known
+  const images = record.peers.map(peer => {
+    const standing = imagesOfPeers.get(peer)
+    if (standing !== undefined && standing.authorityOwnerId === record.ownerId) return standing.image
+    const key = peerKeyFor(peer), text = encodePeer(record.ownerId, peer)
+    if (Buffer.byteLength(text) > maximumPeerBytes) return refused("a peer image exceeds its size bound")
+    const image = { key, text, hash: bytesHash(text), peer }
+    imagesOfPeers.set(peer, { authorityOwnerId: record.ownerId, image })
+    return image
+  })
+  recordImages.set(record, images)
+  return images
+}
 const assertRecordRole = (record: RecordV2, machineId: string): RecordV2 => {
   if (machineId === "local" ? record.received.length !== 0 || record.peers.some(peer => peer.ownerId !== record.ownerId || peer.credential !== record.credential) :
       record.issued.length !== 0 || record.received.some(item => item.grant.peerMachineId !== machineId) || record.peers.some(peer => peer.machineId !== machineId)) return refused("the authority record does not fit this machine's role")
   return record
 }
-const encodeGrantV3 = (record: RecordV2, images = peerImages(record)): string => {
-  const index = new Map(images.map((image, position) => [image.key, position]))
+const encodeGrantV3 = (record: RecordV2): string => {
+  const known = recordTexts.get(record)
+  if (known !== undefined) return known
+  const images = peerImages(record), index = new Map(images.map((image, position) => [image.key, position]))
   const tuple = (provision: PublicationProvision): readonly unknown[] => {
     const key = peerKeyFor({ ownerId: provision.grant.ownerId, machineId: provision.grant.peerMachineId, credential: provision.credential })
     const peerIndex = index.get(key)
@@ -248,7 +290,15 @@ const encodeGrantV3 = (record: RecordV2, images = peerImages(record)): string =>
   const text = JSON.stringify({ version: 3, ownerId: record.ownerId, credential: record.credential, nextOrdinal: record.nextOrdinal,
     peers: images.map(image => [image.key, image.hash]), issued: record.issued.map(tuple), received: record.received.map(tuple) })
   if (Buffer.byteLength(text) > maximumBytes) throw new Error("Publication authority capacity exhausted.")
+  recordTexts.set(record, text)
   return text
+}
+const grantHashOf = (record: RecordV2): string => {
+  const known = recordHashes.get(record)
+  if (known !== undefined) return known
+  const hash = bytesHash(encodeGrantV3(record))
+  recordHashes.set(record, hash)
+  return hash
 }
 const decodeGrantV3 = (raw: unknown, peers: readonly Peer[], roleMachineId: string, recoveringPeerKey?: string): RecordV2 => {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return refused("the v3 authority record is not an object")
@@ -328,7 +378,7 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
     { readonly operation: "register-owner"; readonly peer: Peer; readonly registration: PublicationOwnerRegistration }
   const persist = async (next: RecordV2, reserveRecovery = false, transition?: DurableTransition) => {
     const normalized = decode(next)
-    const images = peerImages(normalized), text = encodeGrantV3(normalized, images)
+    const images = peerImages(normalized), text = encodeGrantV3(normalized)
     if (Buffer.byteLength(text) > maximumBytes) throw new Error("Publication authority capacity exhausted.")
     if (reserveRecovery) assertRecoveryCapacity(normalized)
     try {
@@ -349,18 +399,20 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
         const afterImage = images.find(image => image.key === peerKeyFor(transition.peer)) ?? refused("the transition's peer has no image")
         const beforePeer = record?.peers?.find(peer => peerKeyFor(peer) === afterImage.key)
         const beforePeerHash = beforePeer ? bytesHash(encodePeer(normalized.ownerId, beforePeer)) : null
-        const beforeGrantHash = record ? bytesHash(encodeGrantV3(record)) : bytesHash(text)
+        const beforeGrantHash = record ? grantHashOf(record) : grantHashOf(normalized)
         const transitionPayload = "provision" in transition ? { provision: transition.provision } : "request" in transition ? { request: transition.request } : { registration: transition.registration }
         const pending = JSON.stringify({ version: 1, kind: "applying", authorityOwnerId: normalized.ownerId, operation: transition.operation,
-          beforeGrantHash, afterGrantHash: bytesHash(text), peerKey: afterImage.key, machineId: transition.peer.machineId,
+          beforeGrantHash, afterGrantHash: grantHashOf(normalized), peerKey: afterImage.key, machineId: transition.peer.machineId,
           ...transitionPayload,
           nextPeer: JSON.parse(afterImage.text), beforePeer: beforePeer ? JSON.parse(encodePeer(normalized.ownerId, beforePeer)) : null, beforePeerHash, afterPeerHash: afterImage.hash })
         if (Buffer.byteLength(pending) > maximumPendingBytes) return refused("the pending intent exceeds its size bound")
         await durableWrite(pendingPath, pending, 0o600)
       }
+      const standing = new Map(record === undefined ? [] : peerImages(record).map(image => [image.key, image]))
       for (const image of images) {
-        const existing = record?.peers?.find(peer => peerKeyFor(peer) === image.key)
-        if (!existing || encodePeer(normalized.ownerId, existing) !== image.text) {
+        const existing = standing.get(image.key)
+        const existingText = existing === undefined ? undefined : record!.ownerId === normalized.ownerId ? existing.text : encodePeer(normalized.ownerId, existing.peer)
+        if (existingText !== image.text) {
           await durableWrite(join(peerDirectory, `${image.key}.json`), image.text, 0o600)
         }
       }
@@ -370,7 +422,7 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
         const beforePeer = record?.peers?.find(peer => peerKeyFor(peer) === afterImage.key)
         const transitionPayload = "provision" in transition ? { provision: transition.provision } : "request" in transition ? { request: transition.request } : { registration: transition.registration }
         const expectedPending = JSON.stringify({ version: 1, kind: "applying", authorityOwnerId: normalized.ownerId, operation: transition.operation,
-          beforeGrantHash: record ? bytesHash(encodeGrantV3(record)) : bytesHash(text), afterGrantHash: bytesHash(text), peerKey: afterImage.key,
+          beforeGrantHash: record ? grantHashOf(record) : grantHashOf(normalized), afterGrantHash: grantHashOf(normalized), peerKey: afterImage.key,
           machineId: transition.peer.machineId, ...transitionPayload, nextPeer: JSON.parse(afterImage.text),
           beforePeer: beforePeer ? JSON.parse(encodePeer(normalized.ownerId, beforePeer)) : null,
           beforePeerHash: beforePeer ? bytesHash(encodePeer(normalized.ownerId, beforePeer)) : null, afterPeerHash: afterImage.hash })
@@ -390,7 +442,7 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
   }
   const serialize = <T>(run: () => Promise<T>): Promise<T> => { try { assertOpen() } catch (error) { return Promise.reject(error) }; if (active) return Promise.reject(new Error("Publication authority is busy; retry.")); const result = (async () => { await guard(); assertOpen(); return run() })(); active = result; void result.then(() => { active = undefined }, () => { active = undefined }); return result }
   const migrateLegacy = async (legacyText: string, next: RecordV2) => {
-    const images = peerImages(next), afterText = encodeGrantV3(next, images)
+    const images = peerImages(next), afterText = encodeGrantV3(next)
     const pending = JSON.stringify({ version: 1, kind: "applying", authorityOwnerId: next.ownerId, operation: "migrate",
       beforeGrantHash: bytesHash(legacyText), afterGrantHash: bytesHash(afterText) })
     if (Buffer.byteLength(pending) > maximumPendingBytes) return refused("the migration intent exceeds its size bound")
@@ -505,7 +557,7 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
           if (!exactKeys(pendingRaw, ["version", "kind", "authorityOwnerId", "operation", "beforeGrantHash", "afterGrantHash"]) || pendingRaw.version !== 1 ||
               pendingRaw.authorityOwnerId !== record.ownerId || typeof pendingRaw.beforeGrantHash !== "string" || typeof pendingRaw.afterGrantHash !== "string") return refused("the migration intent has an unexpected shape")
           if (raw.version === 1) {
-            if (bytesHash(rawText) !== pendingRaw.beforeGrantHash || bytesHash(encodeGrantV3(record)) !== pendingRaw.afterGrantHash) return refused("the migration intent's hashes differ from the files")
+            if (bytesHash(rawText) !== pendingRaw.beforeGrantHash || grantHashOf(record) !== pendingRaw.afterGrantHash) return refused("the migration intent's hashes differ from the files")
             if (rootTempEvidence) { await cleanupProvedTemporary(rootTempEvidence.path, path, options.stateDirectory, rootTempEvidence.temporaryHash, rootTempEvidence.standingHash); rootTempEvidence = undefined }
             await migrateLegacy(rawText, record); legacy = false
           } else {
