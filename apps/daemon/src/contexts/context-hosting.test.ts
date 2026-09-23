@@ -387,6 +387,9 @@ const boardRect = (id: string) => ({ id, kind: "rect" as const, x: 0, y: 0, w: 1
 const sessionsOf = (writer: StateWriter, contextId: string) =>
   contextsOf(writer).find((context) => context.id === contextId)?.sessions ?? []
 
+const boardsOf = (writer: StateWriter, contextId: string) =>
+  contextsOf(writer).find((context) => context.id === contextId)?.boards
+
 const repairSession = (id: string): SessionRecord => ({
   id,
   displayName: "Fix fresh-typo",
@@ -5248,13 +5251,13 @@ describe("the walking skeleton", () => {
       { context: "workers", board: "plan", ops: [{ op: "add", shape: boardRect("parser") }] },
       { kind: "user" },
     )
-    const drawn = contextsOf(writer).find((context) => context.id === "workers")?.boards
+    const drawn = boardsOf(writer, "workers")
     expect(drawn?.plan?.shapes).toEqual([boardRect("parser")])
     const revision = writer.current().revision
 
     await host.tick()
 
-    expect(contextsOf(writer).find((context) => context.id === "workers")?.boards).toEqual(drawn)
+    expect(boardsOf(writer, "workers")).toEqual(drawn)
     /* Nothing changed, so the pass publishes nothing. */
     expect(writer.current().revision).toBe(revision)
   })
@@ -5267,7 +5270,7 @@ describe("the walking skeleton", () => {
       { context: "workers", board: "plan", ops: [{ op: "add", shape: boardRect("parser") }] },
       { kind: "user" },
     )
-    const drawn = contextsOf(world.writer).find((context) => context.id === "workers")?.boards
+    const drawn = boardsOf(world.writer, "workers")
     expect(drawn?.plan?.shapes).toEqual([boardRect("parser")])
     await closeWorld(world.host, world.writer)
 
@@ -5277,7 +5280,7 @@ describe("the walking skeleton", () => {
     })
     await restarted.host.tick()
 
-    expect(contextsOf(restarted.writer).find((context) => context.id === "workers")?.boards).toEqual(drawn)
+    expect(boardsOf(restarted.writer, "workers")).toEqual(drawn)
   })
 
   test("the board hears what each definition declares, and a released pin hands the context back", async () => {
