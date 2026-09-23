@@ -106,12 +106,25 @@ const world = async (options?: { seedViewers?: boolean }) => {
     }
     return undefined
   }
+  /** Resolves once a committed document shows no hands on `id` — now, or
+   *  at the commit that takes them off. The presence's own background
+   *  writes (a sweep fired by its timer, the birth cleanup) have no caller
+   *  to await; the writer's commit is the event. */
+  const handsGone = (id: string) => new Promise<void>((resolve) => {
+    if (viewersOf(id) === undefined) { resolve(); return }
+    const unsubscribe = writer.subscribe(() => {
+      if (viewersOf(id) !== undefined) return
+      unsubscribe()
+      resolve()
+    })
+  })
   return {
     directory,
     writer,
     presence,
     pending,
     viewersOf,
+    handsGone,
     advance: (ms: number) => {
       clock += ms
     },
@@ -202,13 +215,13 @@ describe("a hand leaves", () => {
     expect(w.pending.length).toBe(1)
     w.advance(31_000)
     w.pending.shift()!()
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await w.handsGone("sess-plan")
     expect(w.viewersOf("sess-plan")).toBeUndefined()
   })
 
   test("a restored document's hands, never heard from, leave at birth", async () => {
     const w = await world({ seedViewers: true })
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await w.handsGone("sess-plan")
     expect(w.viewersOf("sess-plan")).toBeUndefined()
   })
 

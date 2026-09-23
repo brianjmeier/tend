@@ -291,7 +291,8 @@ test("remote manifest startup failures happen before server publication", async 
     "malformed file",
   ] as const
 
-  for (const scenario of scenarios) {
+  /* Three independent daemons, each in its own root: started together. */
+  await Promise.all(scenarios.map(async (scenario) => {
     const root = await mkdtemp(join(tmpdir(), "tend-remote-generation-refusal-"))
     const stateDirectory = join(root, "state")
     const contextsDirectory = join(root, "contexts")
@@ -344,7 +345,7 @@ test("remote manifest startup failures happen before server publication", async 
       await child.exited
       await rm(root, { recursive: true, force: true })
     }
-  }
+  }))
 })
 
 test("failed startup drains every constructed owner before removing lock and socket", async () => {
