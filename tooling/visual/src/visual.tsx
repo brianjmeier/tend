@@ -357,9 +357,16 @@ if (ui === "dock-tip") {
    it stands (UX-09-4: Retry, Reload, Use default view) — focused first, the
    way a keyboard press lands, so the recovery's focus handoff is the real
    one; `bun run shot … --wait=<ms>` then leaves time for the answer. */
-if (ui === "context-menu" || ui === "intake" || ui === "new-context" || ui === "cut" || ui === "north" || ui.startsWith("press:")) {
+const PRESSED_BY_UI: Readonly<Record<string, string | RegExp>> = {
+  "context-menu": "Context menu",
+  cut: "Cut a block",
+  north: "Add a north",
+  "new-context": /^New station…$/,
+  intake: /^(New worker|Open shell|Send a Toolwright|New plan)$/,
+}
+if (ui in PRESSED_BY_UI || ui.startsWith("press:")) {
   const verb = ui.startsWith("press:") ? ui.slice("press:".length) : null
-  const label = verb !== null ? verb : ui === "context-menu" ? "Context menu" : ui === "cut" ? "Cut a block" : ui === "north" ? "Add a north" : ui === "new-context" ? /^New station…$/ : /^(New worker|Open shell|Send a Toolwright|New plan)$/
+  const label = verb ?? PRESSED_BY_UI[ui]
   const press = (attempt: number) => {
     const buttons = [...document.querySelectorAll<HTMLButtonElement>("button")]
     const button = buttons.find((each) =>

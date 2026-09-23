@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type MenuEntry, Press, RAIL_HOUR_PX, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, TimeBand, useControls } from "tend/kit";
 
 import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, NO_SPAN, onTheRail, type Span, underThePointer } from "./cutting";
 import { workersLaneOf } from "./page";
-import { SCOPE_KINDS, type ScopeKind } from "./north";
+import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
 import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnMenuItem, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
 import { planningClockOf } from "./time";
 
@@ -19,6 +19,20 @@ type Drag = { readonly from: number; readonly empty: Span; readonly y: number; r
 const NO_DRAG: Drag = { from: 0, empty: NO_SPAN, y: 0, isDragging: false };
 const DRAG_SLOP_PX = 4;
 const OUTSIDE_EMPTY_TIME = "[data-block], [data-draft], button, input";
+const FIELD = "min-w-0 border-0 bg-transparent p-0 font-sans text-row-title text-ink outline-none placeholder:text-faint";
+
+/** A field's keys: ↵ commits, esc leaves — esc stops there so nothing above it closes too. */
+const keysOf = (enter: () => void, escape: () => void) => (event: ReactKeyboardEvent) => {
+	if (event.key === "Enter") {
+		event.preventDefault();
+		enter();
+	}
+	if (event.key === "Escape") {
+		event.preventDefault();
+		event.stopPropagation();
+		escape();
+	}
+};
 
 /** The eyebrow, its count in mono, the facts apart. */
 function LaneHead({ lane, word, counts, verbs }: { readonly lane: string; readonly word: string; readonly counts: readonly string[]; readonly verbs?: ReactNode }) {
@@ -44,20 +58,12 @@ function Draft({ span, label, onCut, onCancel }: { readonly span: Span; readonly
 					aria-label="Name the block"
 					autoFocus
 					placeholder="A ticket, a project or a line of text"
-					className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-row-title font-medium text-ink outline-none placeholder:text-faint"
+					className={cx(FIELD, "flex-1 font-medium")}
 					value={name}
 					onInput={(event) => setName((event.target as HTMLInputElement).value)}
-					onKeyDownCapture={(event) => {
-						if (event.key === "Enter") {
-							event.preventDefault();
-							if (name.trim() !== "") onCut(name.trim());
-						}
-						if (event.key === "Escape") {
-							event.preventDefault();
-							event.stopPropagation();
-							onCancel();
-						}
-					}}
+					onKeyDownCapture={keysOf(() => {
+						if (name.trim() !== "") onCut(name.trim());
+					}, onCancel)}
 					onBlur={onCancel}
 				/>
 			</div>
@@ -87,20 +93,10 @@ function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly c
 					<input
 						aria-label={`The north for ${north.scope.name}`}
 						autoFocus
-						className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-row-title font-medium text-ink outline-none"
+						className={cx(FIELD, "flex-1 font-medium")}
 						value={draft}
 						onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
-						onKeyDownCapture={(event) => {
-							if (event.key === "Enter") {
-								event.preventDefault();
-								agree(draft);
-							}
-							if (event.key === "Escape") {
-								event.preventDefault();
-								event.stopPropagation();
-								setDraft(null);
-							}
-						}}
+						onKeyDownCapture={keysOf(() => agree(draft), () => setDraft(null))}
 						onBlur={() => setDraft(null)}
 					/>
 				) : (
@@ -117,16 +113,16 @@ function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly c
 }
 
 type Adding = { readonly kind: ScopeKind; readonly name: string; readonly id: string; readonly line: string };
+type Written = { readonly scope: Scope; readonly line: string };
 
 const EMPTY_NORTH: Adding = { kind: "project", name: "", id: "", line: "" };
 const KIND_OPTIONS = SCOPE_KINDS.map((kind) => ({ value: kind, label: kind }));
-const FIELD = "min-w-0 border-0 bg-transparent p-0 font-sans text-row-title text-ink outline-none placeholder:text-faint";
 
 /** The first north for a scope, drawn as an empty north line in place: the scope's kind, its name and id, then the line. ↵ agrees it when all three are written; esc or leaving the line abandons it. */
-function NorthDraft({ onAgree, onAbandon }: { readonly onAgree: (adding: Adding) => void; readonly onAbandon: () => void }) {
+function NorthDraft({ onAgree, onAbandon }: { readonly onAgree: (written: Written) => void; readonly onAbandon: () => void }) {
 	const [adding, setAdding] = useState<Adding>(EMPTY_NORTH);
-	const written: Adding = { kind: adding.kind, name: adding.name.trim(), id: adding.id.trim(), line: adding.line.trim() };
-	const isWritten = written.name !== "" && written.id !== "" && written.line !== "";
+	const written: Written = { scope: { kind: adding.kind, id: adding.id.trim(), name: adding.name.trim() }, line: adding.line.trim() };
+	const isWritten = written.scope.name !== "" && written.scope.id !== "" && written.line !== "";
 	const field = (key: "name" | "id" | "line") => ({
 		value: adding[key],
 		onInput: (event: { readonly target: EventTarget }) => setAdding({ ...adding, [key]: (event.target as HTMLInputElement).value }),
@@ -135,17 +131,9 @@ function NorthDraft({ onAgree, onAbandon }: { readonly onAgree: (adding: Adding)
 		<div
 			data-north-draft=""
 			className="border-b border-line px-[10px] py-[6px]"
-			onKeyDownCapture={(event) => {
-				if (event.key === "Enter") {
-					event.preventDefault();
-					if (isWritten) onAgree(written);
-				}
-				if (event.key === "Escape") {
-					event.preventDefault();
-					event.stopPropagation();
-					onAbandon();
-				}
-			}}
+			onKeyDownCapture={keysOf(() => {
+				if (isWritten) onAgree(written);
+			}, onAbandon)}
 			onBlur={(event) => {
 				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onAbandon();
 			}}
@@ -168,9 +156,9 @@ function AddNorth({ controls }: { readonly controls: Controls }) {
 	const [isAdding, setIsAdding] = useState(false);
 	const key = controlKey("agreeNorth", "new");
 	const state = controls.state(key);
-	const agree = (adding: Adding) => {
+	const agree = (written: Written) => {
 		setIsAdding(false);
-		controls.run(key, "agreeNorth", { scope: { kind: adding.kind, id: adding.id, name: adding.name }, line: adding.line, steer: [] });
+		controls.run(key, "agreeNorth", { ...written, steer: [] });
 	};
 	return (
 		<>
