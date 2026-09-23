@@ -206,10 +206,18 @@ const countMisranks = (boxes: readonly BoxShape[], arrows: readonly BoardLineSha
     const inGroup = new Set(group)
     // Each forward edge votes for the direction it mostly advances in; the
     // most votes win, then the most advance. A misranked root's long climb
-    // back is one vote, however far it climbs.
+    // back is one vote, however far it climbs. An edge between boxes that
+    // share a row votes across, one between boxes that share a column votes
+    // down, and only those vote when there are any: a wide fan's outer
+    // edges run further sideways than down, and still read down.
+    const shareBand = (from: string, to: string) => {
+      const a = byId.get(from)!, b = byId.get(to)!
+      return (a.x0 < b.x1 && b.x0 < a.x1) || (a.y0 < b.y1 && b.y0 < a.y1)
+    }
+    const within = forward.filter((edge) => inGroup.has(edge.from))
+    const banded = within.filter((edge) => shareBand(edge.from, edge.to))
     const votes = new Map<string, { count: number; advance: number }>()
-    for (const edge of forward) {
-      if (!inGroup.has(edge.from)) continue
+    for (const edge of banded.length > 0 ? banded : within) {
       const a = centre(edge.from), b = centre(edge.to)
       const dx = b.x - a.x, dy = b.y - a.y
       if (dx === 0 && dy === 0) continue

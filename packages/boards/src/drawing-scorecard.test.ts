@@ -147,6 +147,21 @@ describe("the scorer counts each defect once", () => {
     expect(scoreDrawing(board(lr)).misranks).toBe(1)
   })
 
+  test("a fan wider than it is deep still reads down, so its root is on the first rank", () => {
+    /* Fixture 09's shape: one root over five children and a join, the
+       outer edges running further sideways than down. Only the edges
+       between boxes that share a column say which way the drawing reads. */
+    const children = [0, 1, 2, 3, 4].map((n) => rect(`c${n}`, n * 150, 100))
+    const fan = [
+      rect("root", 300, 0), ...children, rect("join", 300, 200),
+      ...children.map((child) => arrow(`r${child.id}`, "root", child.id)),
+      ...children.map((child) => arrow(`${child.id}j`, child.id, "join")),
+    ]
+    expect(scoreDrawing(board(fan)).misranks).toBe(0)
+    /* The same fan with a second root below the join is still caught. */
+    expect(scoreDrawing(board([...fan, rect("late", 300, 300), arrow("lj", "late", "c2")])).misranks).toBe(1)
+  })
+
   test("a cycle's entry is its root; the loop back is not a second root", () => {
     /* Receive → Valid? → Revise → Receive: no node lacks an incoming edge,
        and the first in stack order roots the cycle. */
