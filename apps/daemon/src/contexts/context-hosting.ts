@@ -3542,11 +3542,8 @@ export const startContextHosting = (options: {
       )
     }
     if (isSettingsFailure) {
-      lines.push(
-        schema === undefined
-          ? `Its settings file is ${settingsFileOf(personDirectory)}.`
-          : `Its settings file is ${settingsFileOf(personDirectory)}. It declares: ${JSON.stringify(schema, null, 2)}`,
-      )
+      const declares = schema === undefined ? "" : ` It declares: ${JSON.stringify(schema, null, 2)}`
+      lines.push(`Its settings file is ${settingsFileOf(personDirectory)}.${declares}`)
     } else if (failure !== undefined && state.discoveryFailed === undefined) {
       /* Only a build or evaluation read the entry. A discovery failure (an
          unreadable directory, both entry names at once) never did: its
