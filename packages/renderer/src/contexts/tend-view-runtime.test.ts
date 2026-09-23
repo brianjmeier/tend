@@ -85,33 +85,52 @@ describe("the complete view runtime surface", () => {
     }
   })
 
+  /* The value exports the editor's types give a package — TypeScript's
+     own reading of its declarations. One program over one synthetic file
+     that imports nothing but the two packages: a program rooted at this
+     test file would type the whole renderer behind it (seconds per call,
+     and the first thing to time out under parallel load), for two names
+     it never needs. Read once per package for the file's life. */
+  const EDITOR_VALUES_ROOT = join(import.meta.dir, "__editor-values.ts")
+  const editorValuePrograms = new Map<string, string[]>()
   const editorValueExports = (specifier: "react" | "react-dom"): string[] => {
-    const file = new URL(import.meta.url).pathname
-    const program = ts.createProgram([file], {
+    const held = editorValuePrograms.get(specifier)
+    if (held !== undefined) return held
+    const source = `import * as react from "react"\nimport * as reactDom from "react-dom"\nexport { react, reactDom }\n`
+    const options: ts.CompilerOptions = {
       target: ts.ScriptTarget.ES2022,
       module: ts.ModuleKind.ESNext,
       moduleResolution: ts.ModuleResolutionKind.Bundler,
-      jsx: ts.JsxEmit.ReactJSX,
+      types: [],
       skipLibCheck: true,
-    })
-    const source = program.getSourceFile(file)
-    const declaration = source?.statements.find(
-      (statement): statement is ts.ImportDeclaration =>
-        ts.isImportDeclaration(statement) &&
-        ts.isStringLiteral(statement.moduleSpecifier) &&
-        statement.moduleSpecifier.text === specifier,
-    )
-    const symbol =
-      declaration === undefined
-        ? undefined
-        : program.getTypeChecker().getSymbolAtLocation(declaration.moduleSpecifier)
-    if (symbol === undefined) throw new Error(`could not read ${specifier} types`)
-    return program
-      .getTypeChecker()
-      .getExportsOfModule(symbol)
-      .filter((candidate) => (candidate.flags & ts.SymbolFlags.Value) !== 0)
-      .map((candidate) => candidate.name)
-      .sort()
+    }
+    const host = ts.createCompilerHost(options)
+    const fileExists = host.fileExists.bind(host)
+    const readFile = host.readFile.bind(host)
+    const getSourceFile = host.getSourceFile.bind(host)
+    host.fileExists = (file) => file === EDITOR_VALUES_ROOT || fileExists(file)
+    host.readFile = (file) => (file === EDITOR_VALUES_ROOT ? source : readFile(file))
+    host.getSourceFile = (file, language, onError, shouldCreate) =>
+      file === EDITOR_VALUES_ROOT ? ts.createSourceFile(file, source, language, true) : getSourceFile(file, language, onError, shouldCreate)
+    const program = ts.createProgram([EDITOR_VALUES_ROOT], options, host)
+    const root = program.getSourceFile(EDITOR_VALUES_ROOT)
+    const checker = program.getTypeChecker()
+    for (const statement of root?.statements ?? []) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue
+      const symbol = checker.getSymbolAtLocation(statement.moduleSpecifier)
+      if (symbol === undefined) throw new Error(`could not read ${statement.moduleSpecifier.text} types`)
+      editorValuePrograms.set(
+        statement.moduleSpecifier.text,
+        checker
+          .getExportsOfModule(symbol)
+          .filter((candidate) => (candidate.flags & ts.SymbolFlags.Value) !== 0)
+          .map((candidate) => candidate.name)
+          .sort(),
+      )
+    }
+    const read = editorValuePrograms.get(specifier)
+    if (read === undefined) throw new Error(`could not read ${specifier} types`)
+    return read
   }
 
   test.each(["react", "react-dom"] as const)(
