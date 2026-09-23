@@ -102,14 +102,16 @@ const renderBoard = (client: ReturnType<typeof createFakeTendClient>) => {
 }
 
 /** The board on a clock the test steps (kit clock.ts): a region's reload
- *  backoff — 250, 500, 1000 ms, then settled — runs on it, so a test that
- *  waits the retries out advances the clock rather than the wall. */
+ *  backoff — 250 ms, doubling, capped at 5 s; the third failure settles —
+ *  runs on it, so a test that waits the retries out advances the clock
+ *  rather than the wall. */
 const renderBoardOnClock = (client: ReturnType<typeof createFakeTendClient>) => {
   gatherBoard(client)
   const { view, clock, advanceSettled } = renderOnClock(<TendApp client={client} />)
-  /* Past every backoff there is: the longest is 5 s. */
+  /* Past every backoff there is, for a test whose claim is not the delay:
+     the longest is 5 s. The bounded-retries test steps the exact delays. */
   const passBackoff = () => advanceSettled(5_000)
-  return { view, clock, passBackoff }
+  return { view, clock, advanceSettled, passBackoff }
 }
 
 /** A whole verbs port from the overrides a test cares about. */
@@ -2066,7 +2068,7 @@ describe("explicit reload", () => {
         return { fingerprint: `bounded-${mode}-b`, revision: 2 }
       },
     })
-    const { view, passBackoff } = renderBoardOnClock(client)
+    const { view, clock, advanceSettled } = renderBoardOnClock(client)
     await waitFor(() => expect(view.getByText("old bounded view")).toBeDefined())
 
     reloadAll(view)
@@ -2084,11 +2086,17 @@ describe("explicit reload", () => {
         .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(true)
-    /* Three attempts, each after its backoff; the third failure settles. */
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
+    /* Three attempts. The first two failures back off the product's own
+       delays, 250 then 500 ms, and not a millisecond sooner; the third
+       failure settles and arms nothing more. */
+    for (const [attempt, delayMs] of [[1, 250], [2, 500]] as const) {
       await waitFor(() => expect(replacementFetches).toBe(attempt))
-      await passBackoff()
+      await waitFor(() => expect(clock.pending()).toEqual([delayMs]))
+      await advanceSettled(delayMs - 1)
+      expect(replacementFetches).toBe(attempt)
+      await advanceSettled(1)
     }
+    await waitFor(() => expect(replacementFetches).toBe(3))
     await waitFor(() =>
       expect(
         regionOf(view, newContext.id)
@@ -2096,6 +2104,7 @@ describe("explicit reload", () => {
           .hasAttribute("inert"),
       ).toBe(false),
     )
+    expect(clock.pending()).toEqual([])
     expect(replacementFetches).toBe(3)
     expect(viewFailureOf()).toEqual(failure)
     expect(reloadStanding(view)).toBe(false)
