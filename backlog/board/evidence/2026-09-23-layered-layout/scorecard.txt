@@ -1,42 +1,44 @@
 # Scorecard before and after (BD-24, BD-25, BD-26)
 
+Every table scores each board as stored: what the daemon's `applyBoardPatch` wrote, which is what the canvas paints and the agent's image shows. Columns added by the review fixes: strays (an edge label another arrow runs within 20 px of its own), climbs (a forward edge that points against the flow) and clashes (an arrowhead that lands where another arrow leaves the box). Shared runs now count two slanted segments on one line too.
+
 ## Before: origin/claude/board-place-and-reader (fcc0a8b3), its committed fixtures
 
-case                           nodes  edges  cross  shared  through  diag%  leaders  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  covers
-01-guidance-sigterm-flowchart  6      5      0      0       0        0      0        0         238x890   12       12       10.3      6.4    1         0
-02-guidance-sigterm-patch      4      3      0      0       0        67     0        0         420x380   12       12       8.9       17.3   0         0
-03-flowchart-decision-loop     4      4      1      0       0        14     1        0         420x410   12       12       8.9       4.9    0         0
-04-architecture-lr             12     13     1      0       0        29     0        0         2378x250  6.9      4.8      1.6       5.8    1         0
-05-architecture-td             10     12     3      2       0        9      0        0         665x890   12       12       5.5       6.7    1         0
-06-comparison-options          5      4      2      1       0        10     4        1         438x570   12       12       8.5       5.8    0         0
-07-comparison-two-columns      8      1      0      0       0        0      0        0         480x260   12       12       7.8       14.1   0         0
-08-file-card-notes             4      3      0      0       0        20     0        0         440x324   12       12       6         5.3    0         0
-09-fanout-join-td              7      10     0      6       0        7      0        0         1200x410  12       9.4      3.1       6.4    0         0
-10-one-long-label              4      3      0      0       0        0      0        0         373x570   12       12       10        3.4    0         0
-11-beside-user-drawing         9      7      0      0       0        29     2        0         1001x540  12       11.3     3.7       5.5    0         0
-12-revised-flowchart           6      7      1      0       0        12     2        0         746x570   12       12       5         5.8    0         0
-13-worker-lifecycle            14     16     0      3       0        9      3        0         420x2010  5.4      7.6      4.5       5.8    0         0
-14-two-diagrams                6      4      0      0       0        25     1        0         1130x250  12       10       3.3       5.5    0         0
+case                           nodes  edges  cross  shared  through  diag%  leaders  strays  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  climbs  clashes  covers
+01-guidance-sigterm-flowchart  6      5      0      0       0        0      0        0       0         238x890   12       12       10.3      6.4    1         1       0        0
+02-guidance-sigterm-patch      4      3      0      0       0        67     0        0       0         420x380   12       12       8.9       17.3   0         0       0        0
+03-flowchart-decision-loop     4      4      1      0       0        14     1        0       0         420x410   12       12       8.9       4.9    0         0       0        0
+04-architecture-lr             12     13     1      0       0        29     0        0       0         2378x250  6.9      4.8      1.6       5.8    1         1       2        0
+05-architecture-td             10     12     3      2       0        9      0        0       0         665x890   12       12       5.5       6.7    1         1       2        0
+06-comparison-options          5      4      2      1       0        10     4        4       1         438x570   12       12       8.5       5.8    0         0       0        0
+07-comparison-two-columns      8      1      0      0       0        0      0        0       0         480x260   12       12       7.8       14.1   0         0       0        0
+08-file-card-notes             4      3      0      0       0        20     0        0       0         440x324   12       12       6         5.3    0         0       0        0
+09-fanout-join-td              7      10     0      6       0        7      0        0       0         1200x410  12       9.4      3.1       6.4    0         0       3        0
+10-one-long-label              4      3      0      0       0        0      0        0       0         373x570   12       12       10        3.4    0         0       0        0
+11-beside-user-drawing         9      7      0      0       0        29     2        1       0         1001x540  12       11.3     3.7       5.5    0         0       0        0
+12-revised-flowchart           6      7      2      0       0        12     1        1       0         746x570   12       12       5         5.8    0         0       1        0
+13-worker-lifecycle            14     16     0      3       0        9      3        3       0         420x2010  5.4      7.6      4.5       5.8    0         0       0        0
+14-two-diagrams                6      4      0      0       0        25     1        1       0         1130x250  12       10       3.3       5.5    0         0       0        0
 
 ## The generator on the base's helpers (tend/kit and the router at fcc0a8b3), before any layout change
 
 This is the real before for this branch's layout. The committed fixtures are the audit's drawings, made with the helpers at 615df5b3; `tend/kit`'s helpers at fcc0a8b3 already draw 9 of the 11 helper fixtures differently (box widths and x, see below), so the generator does not reproduce the frozen fixtures' scores.
 
-case                           nodes  edges  cross  shared  through  diag%  leaders  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  covers
-01-guidance-sigterm-flowchart  6      5      0      0       0        0      0        0         160x890   12       12       10.3      9.5    1         0
-02-guidance-sigterm-patch      4      3      0      0       0        67     0        0         420x380   12       12       8.9       17.3   0         0
-03-flowchart-decision-loop     4      4      0      0       0        14     1        0         390x410   12       12       9.5       5.4    0         0
-04-architecture-lr             12     13     1      0       0        29     0        0         2000x250  8.2      5.7      1.9       7.3    1         0
-05-architecture-td             10     12     3      2       0        9      0        0         620x890   12       12       5.8       7.3    1         0
-06-comparison-options          5      4      0      1       0        10     3        0         390x570   12       12       9.5       6.7    0         0
-07-comparison-two-columns      8      1      0      0       0        0      0        0         480x260   12       12       7.8       14.1   0         0
-08-file-card-notes             4      3      0      0       0        20     0        0         440x324   12       12       6         5.3    0         0
-09-fanout-join-td              7      10     0      6       0        7      0        0         1080x410  12       10.5     3.4       7.3    0         0
-10-one-long-label              4      3      0      0       0        0      0        0         160x570   12       12       12        7.9    0         0
-11-beside-user-drawing         9      7      0      0       0        29     2        0         1001x540  12       11.3     3.7       5.5    0         0
-12-revised-flowchart           6      7      1      0       0        6      2        0         620x570   12       12       6         6.6    0         0
-13-worker-lifecycle            14     16     0      3       0        9      3        0         390x2010  5.4      7.6      4.5       6.4    0         0
-14-two-diagrams                6      4      0      0       0        25     1        0         1130x250  12       10       3.3       5.5    0         0
+case                           nodes  edges  cross  shared  through  diag%  leaders  strays  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  climbs  clashes  covers
+01-guidance-sigterm-flowchart  6      5      0      0       0        0      0        0       0         160x890   12       12       10.3      9.5    1         1       0        0
+02-guidance-sigterm-patch      4      3      0      0       0        67     0        0       0         420x380   12       12       8.9       17.3   0         0       0        0
+03-flowchart-decision-loop     4      4      0      0       0        14     1        0       0         390x410   12       12       9.5       5.4    0         0       0        0
+04-architecture-lr             12     13     1      0       0        29     0        0       0         2000x250  8.2      5.7      1.9       7.3    1         1       2        0
+05-architecture-td             10     12     3      2       0        9      0        0       0         620x890   12       12       5.8       7.3    1         1       2        0
+06-comparison-options          5      4      0      1       0        10     3        2       0         390x570   12       12       9.5       6.7    0         0       0        0
+07-comparison-two-columns      8      1      0      0       0        0      0        0       0         480x260   12       12       7.8       14.1   0         0       0        0
+08-file-card-notes             4      3      0      0       0        20     0        0       0         440x324   12       12       6         5.3    0         0       0        0
+09-fanout-join-td              7      10     0      6       0        7      0        0       0         1080x410  12       10.5     3.4       7.3    0         0       1        0
+10-one-long-label              4      3      0      0       0        0      0        0       0         160x570   12       12       12        7.9    0         0       0        0
+11-beside-user-drawing         9      7      0      0       0        29     2        1       0         1001x540  12       11.3     3.7       5.5    0         0       0        0
+12-revised-flowchart           6      7      1      0       0        6      1        1       0         620x570   12       12       6         6.6    0         0       1        0
+13-worker-lifecycle            14     16     0      3       0        9      3        3       0         390x2010  5.4      7.6      4.5       6.4    0         0       0        0
+14-two-diagrams                6      4      0      0       0        25     1        1       0         1130x250  12       10       3.3       5.5    0         0       0        0
 
 Frozen fixture vs generator on the base's helpers, fields that differ:
 
@@ -55,77 +57,91 @@ Frozen fixture vs generator on the base's helpers, fields that differ:
 13-worker-lifecycle.json ellipse.w rect.w diamond.w rect.x
 14-two-diagrams.json same
 
-## The generator on the base's helpers, scored with this branch's router (crossing cost 80)
+## The generator on the base's helpers with this branch's router (crossing cost 80)
 
-What the router change alone does to the base's drawings.
+What the router change alone does to the base's drawings: the base's `mermaid-flowchart.ts` and this branch's `board-route.ts`, drawn by the generator.
 
-case                           nodes  edges  cross  shared  through  diag%  leaders  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  covers
-01-guidance-sigterm-flowchart  6      5      0      0       0        0      0        0         160x890   12       12       10.3      9.5    1         0
-02-guidance-sigterm-patch      4      3      0      0       0        67     0        0         420x380   12       12       8.9       17.3   0         0
-03-flowchart-decision-loop     4      4      0      0       0        14     1        0         390x410   12       12       9.5       5.4    0         0
-04-architecture-lr             12     13     1      0       0        29     0        0         2000x250  8.2      5.7      1.9       7.3    1         0
-05-architecture-td             10     12     1      2       0        9      0        0         620x890   12       12       5.8       7.3    1         0
-06-comparison-options          5      4      0      1       0        10     3        0         390x570   12       12       9.5       6.7    0         0
-07-comparison-two-columns      8      1      0      0       0        0      0        0         480x260   12       12       7.8       14.1   0         0
-08-file-card-notes             4      3      0      0       0        20     0        0         440x324   12       12       6         5.3    0         0
-09-fanout-join-td              7      10     0      6       0        7      0        0         1080x410  12       10.5     3.4       7.3    0         0
-10-one-long-label              4      3      0      0       0        0      0        0         160x570   12       12       12        7.9    0         0
-11-beside-user-drawing         9      7      0      0       0        29     2        0         1001x540  12       11.3     3.7       5.5    0         0
-12-revised-flowchart           6      7      0      0       0        6      2        0         620x570   12       12       6         6.6    0         0
-13-worker-lifecycle            14     16     0      3       0        9      3        0         390x2010  5.4      7.6      4.5       6.4    0         0
-14-two-diagrams                6      4      0      0       0        25     1        0         1130x250  12       10       3.3       5.5    0         0
+case                           nodes  edges  cross  shared  through  diag%  leaders  strays  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  climbs  clashes  covers
+01-guidance-sigterm-flowchart  6      5      0      0       0        0      0        0       0         160x890   12       12       10.3      9.5    1         1       0        0
+02-guidance-sigterm-patch      4      3      0      0       0        67     0        0       0         420x380   12       12       8.9       17.3   0         0       0        0
+03-flowchart-decision-loop     4      4      0      0       0        14     1        0       0         390x410   12       12       9.5       5.4    0         0       0        0
+04-architecture-lr             12     13     1      0       0        29     0        0       0         2000x250  8.2      5.7      1.9       7.3    1         1       2        0
+05-architecture-td             10     12     1      2       0        9      0        0       0         620x890   12       12       5.8       7.3    1         1       2        0
+06-comparison-options          5      4      0      1       0        10     3        2       0         390x570   12       12       9.5       6.7    0         0       0        0
+07-comparison-two-columns      8      1      0      0       0        0      0        0       0         480x260   12       12       7.8       14.1   0         0       0        0
+08-file-card-notes             4      3      0      0       0        20     0        0       0         440x324   12       12       6         5.3    0         0       0        0
+09-fanout-join-td              7      10     0      6       0        7      0        0       0         1080x410  12       10.5     3.4       7.3    0         0       1        0
+10-one-long-label              4      3      0      0       0        0      0        0       0         160x570   12       12       12        7.9    0         0       0        0
+11-beside-user-drawing         9      7      0      0       0        29     2        1       0         1001x540  12       11.3     3.7       5.5    0         0       0        0
+12-revised-flowchart           6      7      1      0       0        6      1        1       0         620x570   12       12       6         6.6    0         0       1        0
+13-worker-lifecycle            14     16     0      3       0        9      3        3       0         390x2010  5.4      7.6      4.5       6.4    0         0       0        0
+14-two-diagrams                6      4      0      0       0        25     1        1       0         1130x250  12       10       3.3       5.5    0         0       0        0
 
 ## After: this branch
 
-case                           nodes  edges  cross  shared  through  diag%  leaders  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  covers
-01-guidance-sigterm-flowchart  6      5      0      0       0        40     0        0         283x444   12       12       12        23.2   0         0
-02-guidance-sigterm-patch      4      3      0      0       0        67     0        0         420x380   12       12       8.9       17.3   0         0
-03-flowchart-decision-loop     4      4      0      0       0        29     0        0         240x244   12       12       12        17.2   0         0
-04-architecture-lr             12     13     1      0       0        50     0        0         1257x136  12       9        3         22.7   0         0
-05-architecture-td             10     12     0      0       0        56     0        0         504x444   12       12       7.2       23     0         0
-06-comparison-options          5      4      0      0       0        100    2        0         361x320   12       12       10.3      18.4   0         0
-07-comparison-two-columns      8      1      0      0       0        0      0        0         480x260   12       12       7.8       14.1   0         0
-08-file-card-notes             4      3      0      0       0        20     0        0         440x324   12       12       6         5.3    0         0
-09-fanout-join-td              7      10     0      0       0        18     0        0         705x244   12       12       5.3       22.7   0         0
-10-one-long-label              4      3      0      0       0        0      0        0         275x344   12       12       12        18.4   0         0
-11-beside-user-drawing         9      7      0      0       0        22     0        0         933x434   12       12       4         12.1   0         0
-12-revised-flowchart           6      7      0      0       0        19     1        0         287x444   12       12       12        20.1   0         0
-13-worker-lifecycle            14     16     0      0       0        8      2        0         266x1244  8.9      12       7.4       19.6   0         0
-14-two-diagrams                6      4      0      0       0        50     0        0         760x144   12       12       4.9       18.7   0         0
+case                           nodes  edges  cross  shared  through  diag%  leaders  strays  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  climbs  clashes  covers
+01-guidance-sigterm-flowchart  6      5      0      0       0        40     0        0       0         283x444   12       12       12        23.2   0         0       0        0
+02-guidance-sigterm-patch      4      3      0      0       0        67     0        0       0         420x380   12       12       8.9       17.3   0         0       0        0
+03-flowchart-decision-loop     4      4      0      0       0        29     0        0       0         240x244   12       12       12        17.2   0         0       0        0
+04-architecture-lr             12     13     1      0       0        50     0        0       0         1257x136  12       9        3         22.7   0         0       1        0
+05-architecture-td             10     12     0      1       0        56     0        0       0         504x444   12       12       7.2       23     0         0       2        0
+06-comparison-options          5      4      0      0       0        100    2        2       0         361x320   12       12       10.3      18.4   0         0       0        0
+07-comparison-two-columns      8      1      0      0       0        0      0        0       0         480x260   12       12       7.8       14.1   0         0       0        0
+08-file-card-notes             4      3      0      0       0        20     0        0       0         440x324   12       12       6         5.3    0         0       0        0
+09-fanout-join-td              7      10     0      0       0        18     0        0       0         705x244   12       12       5.3       22.7   0         0       2        0
+10-one-long-label              4      3      0      0       0        0      0        0       0         275x344   12       12       12        18.4   0         0       0        0
+11-beside-user-drawing         9      7      0      0       0        22     0        0       0         933x434   12       12       4         12.1   0         0       0        0
+12-revised-flowchart           6      7      1      0       0        19     1        1       0         287x444   12       12       12        20.1   0         1       0        0
+13-worker-lifecycle            14     16     0      1       0        8      2        2       0         266x1244  8.9      12       7.4       19.6   0         0       0        0
+14-two-diagrams                6      4      0      0       0        50     0        0       0         760x144   12       12       4.9       18.7   0         0       0        0
+
+## 12 and 13 after the next patch
+
+The daemon routes each auto arrow once per patch, so these two stored drawings are not the router's fixed point. The next patch that moves anything re-routes them as below (the harness screenshots show this version, because the harness adds the shapes in one patch that routes them again).
+
+case                  nodes  edges  cross  shared  through  diag%  leaders  strays  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  climbs  clashes  covers
+12-revised-flowchart  6      7      0      0       0        19     1        0       0         287x444   12       12       12        20.1   0         1       0        0
+13-worker-lifecycle   14     16     0      0       0        8      2        2       0         266x1244  8.9      12       7.4       19.6   0         0       1        0
 
 ## Every cell that moved, generator on the base's helpers -> after (the layout's own effect; lower is better except px and fill; extent by area)
 
-WORSE (9):
+WORSE (11):
  01-guidance-sigterm-flowchart diagonalPct 0→40
  03-flowchart-decision-loop diagonalPct 14→29
  04-architecture-lr diagonalPct 29→50
  05-architecture-td diagonalPct 9→56
  06-comparison-options diagonalPct 10→100
  09-fanout-join-td diagonalPct 7→18
+ 09-fanout-join-td clashes 1→2
  10-one-long-label extent 160x570→275x344
  12-revised-flowchart diagonalPct 6→19
+ 12-revised-flowchart climbs 0→1
  14-two-diagrams diagonalPct 25→50
-BETTER (55):
+BETTER (61):
+ 01-guidance-sigterm-flowchart misranks 1→0
+ 01-guidance-sigterm-flowchart climbs 1→0
  01-guidance-sigterm-flowchart extent 160x890→283x444
  01-guidance-sigterm-flowchart px.phone 10.3→12
  01-guidance-sigterm-flowchart fill 9.5→23.2
- 01-guidance-sigterm-flowchart misranks 1→0
  03-flowchart-decision-loop leaders 1→0
  03-flowchart-decision-loop extent 390x410→240x244
  03-flowchart-decision-loop px.phone 9.5→12
  03-flowchart-decision-loop fill 5.4→17.2
+ 04-architecture-lr misranks 1→0
+ 04-architecture-lr climbs 1→0
+ 04-architecture-lr clashes 2→1
  04-architecture-lr extent 2000x250→1257x136
  04-architecture-lr px.desk 8.2→12
  04-architecture-lr px.ipadPortrait 5.7→9
  04-architecture-lr px.phone 1.9→3
  04-architecture-lr fill 7.3→22.7
- 04-architecture-lr misranks 1→0
  05-architecture-td crossings 3→0
- 05-architecture-td shared 2→0
+ 05-architecture-td shared 2→1
+ 05-architecture-td misranks 1→0
+ 05-architecture-td climbs 1→0
  05-architecture-td extent 620x890→504x444
  05-architecture-td px.phone 5.8→7.2
  05-architecture-td fill 7.3→23
- 05-architecture-td misranks 1→0
  06-comparison-options shared 1→0
  06-comparison-options leaders 3→2
  06-comparison-options extent 390x570→361x320
@@ -139,24 +155,26 @@ BETTER (55):
  10-one-long-label fill 7.9→18.4
  11-beside-user-drawing diagonalPct 29→22
  11-beside-user-drawing leaders 2→0
+ 11-beside-user-drawing strays 1→0
  11-beside-user-drawing extent 1001x540→933x434
  11-beside-user-drawing px.ipadPortrait 11.3→12
  11-beside-user-drawing px.phone 3.7→4
  11-beside-user-drawing fill 5.5→12.1
- 12-revised-flowchart crossings 1→0
- 12-revised-flowchart leaders 2→1
+ 12-revised-flowchart clashes 1→0
  12-revised-flowchart extent 620x570→287x444
  12-revised-flowchart px.phone 6→12
  12-revised-flowchart fill 6.6→20.1
- 13-worker-lifecycle shared 3→0
+ 13-worker-lifecycle shared 3→1
  13-worker-lifecycle diagonalPct 9→8
  13-worker-lifecycle leaders 3→2
+ 13-worker-lifecycle strays 3→2
  13-worker-lifecycle extent 390x2010→266x1244
  13-worker-lifecycle px.desk 5.4→8.9
  13-worker-lifecycle px.ipadPortrait 7.6→12
  13-worker-lifecycle px.phone 4.5→7.4
  13-worker-lifecycle fill 6.4→19.6
  14-two-diagrams leaders 1→0
+ 14-two-diagrams strays 1→0
  14-two-diagrams extent 1130x250→760x144
  14-two-diagrams px.ipadPortrait 10→12
  14-two-diagrams px.phone 3.3→4.9
@@ -164,7 +182,7 @@ BETTER (55):
 
 ## Every cell that moved, committed fixtures -> after (what a reader of the base's baseline sees move)
 
-WORSE (8):
+WORSE (9):
  01-guidance-sigterm-flowchart diagonalPct 0→40
  03-flowchart-decision-loop diagonalPct 14→29
  04-architecture-lr diagonalPct 29→50
@@ -172,37 +190,44 @@ WORSE (8):
  06-comparison-options diagonalPct 10→100
  09-fanout-join-td diagonalPct 7→18
  12-revised-flowchart diagonalPct 12→19
+ 12-revised-flowchart climbs 0→1
  14-two-diagrams diagonalPct 25→50
-BETTER (60):
+BETTER (69):
+ 01-guidance-sigterm-flowchart misranks 1→0
+ 01-guidance-sigterm-flowchart climbs 1→0
  01-guidance-sigterm-flowchart extent 238x890→283x444
  01-guidance-sigterm-flowchart px.phone 10.3→12
  01-guidance-sigterm-flowchart fill 6.4→23.2
- 01-guidance-sigterm-flowchart misranks 1→0
  03-flowchart-decision-loop crossings 1→0
  03-flowchart-decision-loop leaders 1→0
  03-flowchart-decision-loop extent 420x410→240x244
  03-flowchart-decision-loop px.phone 8.9→12
  03-flowchart-decision-loop fill 4.9→17.2
+ 04-architecture-lr misranks 1→0
+ 04-architecture-lr climbs 1→0
+ 04-architecture-lr clashes 2→1
  04-architecture-lr extent 2378x250→1257x136
  04-architecture-lr px.desk 6.9→12
  04-architecture-lr px.ipadPortrait 4.8→9
  04-architecture-lr px.phone 1.6→3
  04-architecture-lr fill 5.8→22.7
- 04-architecture-lr misranks 1→0
  05-architecture-td crossings 3→0
- 05-architecture-td shared 2→0
+ 05-architecture-td shared 2→1
+ 05-architecture-td misranks 1→0
+ 05-architecture-td climbs 1→0
  05-architecture-td extent 665x890→504x444
  05-architecture-td px.phone 5.5→7.2
  05-architecture-td fill 6.7→23
- 05-architecture-td misranks 1→0
  06-comparison-options crossings 2→0
  06-comparison-options shared 1→0
  06-comparison-options leaders 4→2
+ 06-comparison-options strays 4→2
  06-comparison-options labelOverlaps 1→0
  06-comparison-options extent 438x570→361x320
  06-comparison-options px.phone 8.5→10.3
  06-comparison-options fill 5.8→18.4
  09-fanout-join-td shared 6→0
+ 09-fanout-join-td clashes 3→2
  09-fanout-join-td extent 1200x410→705x244
  09-fanout-join-td px.ipadPortrait 9.4→12
  09-fanout-join-td px.phone 3.1→5.3
@@ -212,24 +237,27 @@ BETTER (60):
  10-one-long-label fill 3.4→18.4
  11-beside-user-drawing diagonalPct 29→22
  11-beside-user-drawing leaders 2→0
+ 11-beside-user-drawing strays 1→0
  11-beside-user-drawing extent 1001x540→933x434
  11-beside-user-drawing px.ipadPortrait 11.3→12
  11-beside-user-drawing px.phone 3.7→4
  11-beside-user-drawing fill 5.5→12.1
- 12-revised-flowchart crossings 1→0
- 12-revised-flowchart leaders 2→1
+ 12-revised-flowchart crossings 2→1
+ 12-revised-flowchart clashes 1→0
  12-revised-flowchart extent 746x570→287x444
  12-revised-flowchart px.phone 5→12
  12-revised-flowchart fill 5.8→20.1
- 13-worker-lifecycle shared 3→0
+ 13-worker-lifecycle shared 3→1
  13-worker-lifecycle diagonalPct 9→8
  13-worker-lifecycle leaders 3→2
+ 13-worker-lifecycle strays 3→2
  13-worker-lifecycle extent 420x2010→266x1244
  13-worker-lifecycle px.desk 5.4→8.9
  13-worker-lifecycle px.ipadPortrait 7.6→12
  13-worker-lifecycle px.phone 4.5→7.4
  13-worker-lifecycle fill 5.8→19.6
  14-two-diagrams leaders 1→0
+ 14-two-diagrams strays 1→0
  14-two-diagrams extent 1130x250→760x144
  14-two-diagrams px.ipadPortrait 10→12
  14-two-diagrams px.phone 3.3→4.9

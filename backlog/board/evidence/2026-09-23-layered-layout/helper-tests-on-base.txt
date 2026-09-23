@@ -1,4 +1,4 @@
-# This branch's helper tests on the base's mermaid-flowchart.ts (fcc0a8b3)
+# This branch's helper tests (mermaid-flowchart.test.ts at 6468bdbe) with the base's mermaid-flowchart.ts (fcc0a8b3) swapped in, and nothing else: this branch's router (crossing cost 80)
 
 (fail) insertion avoids existing boxes and earlier blocks (TD)
 (fail) insertion avoids existing boxes and earlier blocks (LR)
@@ -6,11 +6,25 @@
 (fail) the SIGTERM example puts both claims on rank 0 and the question on rank 1
 (fail) a join sits below all of its parents (fixture 09, and a join a shortcut reaches early)
 (fail) a disconnected component is laid out as its own block beside the first
-(fail) fixture 05 draws at most one crossing
+(fail) fixture 05 draws no crossing
 (fail) fixture 09's root sits centred over its fan, and the join centred under it
 (fail) a parent with one child sits on its axis, though a loop back passes beside them (fixtures 05 and 13)
  25 pass
  9 fail
+
+The grid placer with cost 80 draws 05 with 1 crossing. Before the review fixes this test asked for at most 1, and passed here: it proved the router, not the layout. It now asks for 0.
+
+# The same with the base's board-route.ts swapped in as well (crossing cost 40)
+
+The same 9 fail and 25 pass (05 draws 3 crossings).
+
+# This branch's layout with the base's board-route.ts (crossing cost 40)
+
+(fail) fixture 05 draws no crossing
+ 33 pass
+ 1 fail
+
+The layout alone draws 05 with 3 crossings: "agent programs" -> "tend daemon" goes through the middle. BD-26's crossing criterion needs both changes.
 
 # This branch's router test on the base's board-route.ts (crossing cost 40)
 
@@ -22,10 +36,6 @@
 
 (fail) a parent with one child sits on its axis, though a loop back passes beside them (fixtures 05 and 13)
 (fail) a loop back does not pull a parent off its only child
-
-# The same layout, a dummy pulling only against dummies, but the router's crossing cost still 40
-
-(fail) fixture 05 draws at most one crossing
 
 # layered-layout.test.ts with the dummy slots switched off (no slot added for an edge that skips ranks)
 

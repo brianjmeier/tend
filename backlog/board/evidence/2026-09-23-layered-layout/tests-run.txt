@@ -1,6 +1,16 @@
+# bun test, at the review fixes' head, over:
+#   packages/boards/src/drawing-scorecard.test.ts
+#   tooling/board-scorecard.test.ts
+#   packages/boards/src/board-route.test.ts
+#   packages/kit/src/board-authoring/mermaid-flowchart.test.ts
+#   packages/kit/src/board-authoring/layered-layout.test.ts
+#   packages/kit/src/board-authoring/flowchart-revision.test.ts
+#   packages/kit/src/board-authoring/board-actions.test.ts
+#   packages/kit/src/board-authoring/relative-placement.test.ts
+
 bun test v1.4.2 (744846f84)
- 245 pass
- 18 todo
+ 283 pass
+ 27 todo
  0 fail
- 1322 expect() calls
-Ran 263 tests across 8 files. [1097.00ms]
+ 1398 expect() calls
+Ran 310 tests across 8 files.
