@@ -2091,7 +2091,8 @@ const backlogContexts: readonly TendBoardStation[] = [
    just been handed — no press, nothing behind ⋯ yet — with an hour of
    empty time at noon to drag across), and the first-run empty day; the
    Tend north stands over each but
-   the empty day, and day-norths stands two scopes' norths side by side. */
+   the empty day, and day-norths stands two scopes' norths side by side.
+   `ui=north` over any of them opens the empty north line + adds (A2). */
 const DAY_ZONE = "America/Argentina/Buenos_Aires"
 /** A wall time on that Monday, as an instant: Buenos Aires is three hours behind UTC. */
 const dayAt = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)

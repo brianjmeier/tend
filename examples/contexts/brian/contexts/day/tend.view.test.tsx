@@ -172,6 +172,93 @@ describe("the norths under the title", () => {
     const { view } = mount({ ...draw, norths: [] })
     expect(qa(view, "[data-north]")).toHaveLength(0)
   })
+
+  test("a north row leads with its eyebrow: no glyph before it", () => {
+    const { view } = mount(draw)
+    const row = q(view, '[data-north="project:p-tend"]').firstElementChild as HTMLElement
+    expect(row.firstElementChild?.hasAttribute("data-eyebrow")).toBe(true)
+    expect(row.querySelectorAll("svg")).toHaveLength(1)
+  })
+})
+
+describe("+ adds the first north for a scope", () => {
+  const addOf = (view: ReturnType<typeof render>): HTMLElement => view.container.querySelector('button[aria-label="Add a north"]') as HTMLElement
+  const fieldOf = (view: ReturnType<typeof render>, label: string): HTMLInputElement => q(view, `[data-north-draft] input[aria-label="${label}"]`) as HTMLInputElement
+  const open = (drawn: DayDrawLike) => {
+    const mounted = mount(drawn)
+    fireEvent.click(addOf(mounted.view))
+    return mounted
+  }
+  const fill = (view: ReturnType<typeof render>, values: { name: string; id: string; line: string }) => {
+    fireEvent.input(fieldOf(view, "The scope's name"), { target: { value: values.name } })
+    fireEvent.input(fieldOf(view, "The scope's id"), { target: { value: values.id } })
+    fireEvent.input(fieldOf(view, "The north"), { target: { value: values.line } })
+  }
+
+  test("+ stands beside the norths as a bare glyph, and on a day with none", () => {
+    for (const drawn of [draw, { ...draw, norths: [] }]) {
+      const { view } = mount(drawn)
+      const add = addOf(view)
+      expect(add).not.toBeNull()
+      expect(add.textContent).toBe("")
+      expect(add.closest("[data-norths]")).not.toBeNull()
+      expect(add.compareDocumentPosition(q(view, '[data-lane-head="you"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      cleanup()
+    }
+  })
+
+  test("+ opens an empty north line in place: the scope's kind, its name and id, and the line — no dialog, no menu", () => {
+    const { view } = open(draw)
+    const draft = q(view, "[data-north-draft]")
+    expect(draft.closest("[data-norths]")).not.toBeNull()
+    expect(draft.querySelector("[data-eyebrow]")?.textContent).toBe("North")
+    expect([...draft.querySelectorAll('[role="radio"]')].map((radio) => radio.textContent)).toEqual(["project", "repo", "station"])
+    expect(draft.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("project")
+    expect(fieldOf(view, "The scope's name").value).toBe("")
+    expect(fieldOf(view, "The scope's id").value).toBe("")
+    expect(fieldOf(view, "The north").value).toBe("")
+    expect(view.queryAllByRole("dialog")).toHaveLength(0)
+    expect(view.queryAllByRole("menu")).toHaveLength(0)
+    expect(addOf(view)).toBeNull()
+  })
+
+  test("↵ agrees the line for the scope picked, with no one steered, and closes the line", () => {
+    const { view, dispatched } = open({ ...draw, norths: [] })
+    fireEvent.click([...q(view, "[data-north-draft]").querySelectorAll('[role="radio"]')].find((radio) => radio.textContent === "station") as HTMLElement)
+    fill(view, { name: " Day ", id: " day ", line: "  A morning that holds. " })
+    fireEvent.keyDown(fieldOf(view, "The north"), { key: "Enter" })
+    expect(dispatched).toEqual([{ action: "agreeNorth", input: { scope: { kind: "station", id: "day", name: "Day" }, line: "A morning that holds.", steer: [] } }])
+    expect(view.container.querySelector("[data-north-draft]")).toBeNull()
+  })
+
+  test("↵ with the name, the id or the line empty agrees nothing and keeps the line open", () => {
+    const { view, dispatched } = open(draw)
+    for (const values of [{ name: "", id: "tend-web", line: "Ship it." }, { name: "Tend web", id: " ", line: "Ship it." }, { name: "Tend web", id: "tend-web", line: "" }]) {
+      fill(view, values)
+      fireEvent.keyDown(fieldOf(view, "The north"), { key: "Enter" })
+    }
+    expect(dispatched).toEqual([])
+    expect(view.container.querySelector("[data-north-draft]")).not.toBeNull()
+  })
+
+  test("esc abandons it", () => {
+    const { view, dispatched } = open(draw)
+    fill(view, { name: "Tend web", id: "tend-web", line: "Ship it." })
+    fireEvent.keyDown(fieldOf(view, "The north"), { key: "Escape" })
+    expect(view.container.querySelector("[data-north-draft]")).toBeNull()
+    expect(addOf(view)).not.toBeNull()
+    expect(dispatched).toEqual([])
+  })
+
+  test("moving between its fields keeps it; leaving it abandons it", () => {
+    const { view, dispatched } = open(draw)
+    fill(view, { name: "Tend web", id: "tend-web", line: "Ship it." })
+    fireEvent.blur(fieldOf(view, "The scope's name"), { relatedTarget: fieldOf(view, "The north") })
+    expect(view.container.querySelector("[data-north-draft]")).not.toBeNull()
+    fireEvent.blur(fieldOf(view, "The north"), { relatedTarget: document.body })
+    expect(view.container.querySelector("[data-north-draft]")).toBeNull()
+    expect(dispatched).toEqual([])
+  })
 })
 
 describe("the rail and the lanes", () => {

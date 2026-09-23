@@ -351,14 +351,15 @@ if (ui === "dock-tip") {
    `ui=intake` presses the page's + (S2NewWorker); `ui=new-context` presses
    the empty Home's New station… (CB-01) so Settings › Stations' offer
    shows; `ui=cut` presses the Day page's + (A3) so the draft's name field
-   stands open. Each presses the drawn control once the shell has painted. */
+   stands open; `ui=north` presses the + at the foot of the norths (A2) so
+   the empty north line stands open. Each presses the drawn control once the shell has painted. */
 /* `ui=press:<verb>` presses the header state slot's verb by its label once
    it stands (UX-09-4: Retry, Reload, Use default view) — focused first, the
    way a keyboard press lands, so the recovery's focus handoff is the real
    one; `bun run shot … --wait=<ms>` then leaves time for the answer. */
-if (ui === "context-menu" || ui === "intake" || ui === "new-context" || ui === "cut" || ui.startsWith("press:")) {
+if (ui === "context-menu" || ui === "intake" || ui === "new-context" || ui === "cut" || ui === "north" || ui.startsWith("press:")) {
   const verb = ui.startsWith("press:") ? ui.slice("press:".length) : null
-  const label = verb !== null ? verb : ui === "context-menu" ? "Context menu" : ui === "cut" ? "Cut a block" : ui === "new-context" ? /^New station…$/ : /^(New worker|Open shell|Send a Toolwright|New plan)$/
+  const label = verb !== null ? verb : ui === "context-menu" ? "Context menu" : ui === "cut" ? "Cut a block" : ui === "north" ? "Add a north" : ui === "new-context" ? /^New station…$/ : /^(New worker|Open shell|Send a Toolwright|New plan)$/
   const press = (attempt: number) => {
     const buttons = [...document.querySelectorAll<HTMLButtonElement>("button")]
     const button = buttons.find((each) =>

@@ -78,6 +78,9 @@ As Brian, I want one north line per scope under the title that I can edit in pla
 - [ ] `✎` is the whole affordance (one act, no menu); editing bumps the revision and appends to history. History is a fact, never a verdict; the Retrospective does not score it.
 - [ ] Approving a change records one tuple: revision, the serialized `steer: SessionId[]` Brian named, approver, outgoing intents. Empty steer is the ordinary case. (Delivery of the steer mail is B7.)
 - [ ] Store instants; render in the client device's zone.
+- [ ] **Ruled 2026-09-23:** the page writes the first north for a scope now, before B8. A `+` beside the norths (a bare glyph, like ⋯) opens an empty north line in place: pick the scope (project, repo or station; its id and name), type the line, and ↵ agrees it through the same `agreeNorth` action — revision 1, empty steer. Esc or leaving the line abandons it. No modal. Undrawn; Brian judges it in the screenshot.
+- [ ] **Ruled 2026-09-23:** a north row leads with its `North · <scope>` eyebrow — no compass glyph, no kit icon.
+- [ ] **Ruled 2026-09-23:** the Log line stays `north agreed · <scope> · <line>`.
 - Must not break: the north is never a paragraph pasted into a prompt.
 
 **A3. Cut a block by hand**

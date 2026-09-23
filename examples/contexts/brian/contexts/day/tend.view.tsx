@@ -3,10 +3,11 @@ import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type 
 
 import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, NO_SPAN, onTheRail, type Span, underThePointer } from "./cutting";
 import { workersLaneOf } from "./page";
+import { SCOPE_KINDS, type ScopeKind } from "./north";
 import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnMenuItem, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name before ↵ hands it to the daemon. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name before ↵ hands it to the daemon. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
@@ -112,6 +113,76 @@ function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly c
 			</div>
 			<Refusal text={state.failure} />
 		</div>
+	);
+}
+
+type Adding = { readonly kind: ScopeKind; readonly name: string; readonly id: string; readonly line: string };
+
+const EMPTY_NORTH: Adding = { kind: "project", name: "", id: "", line: "" };
+const KIND_OPTIONS = SCOPE_KINDS.map((kind) => ({ value: kind, label: kind }));
+const FIELD = "min-w-0 border-0 bg-transparent p-0 font-sans text-row-title text-ink outline-none placeholder:text-faint";
+
+/** The first north for a scope, drawn as an empty north line in place: the scope's kind, its name and id, then the line. ↵ agrees it when all three are written; esc or leaving the line abandons it. */
+function NorthDraft({ onAgree, onAbandon }: { readonly onAgree: (adding: Adding) => void; readonly onAbandon: () => void }) {
+	const [adding, setAdding] = useState<Adding>(EMPTY_NORTH);
+	const written: Adding = { kind: adding.kind, name: adding.name.trim(), id: adding.id.trim(), line: adding.line.trim() };
+	const isWritten = written.name !== "" && written.id !== "" && written.line !== "";
+	const field = (key: "name" | "id" | "line") => ({
+		value: adding[key],
+		onInput: (event: { readonly target: EventTarget }) => setAdding({ ...adding, [key]: (event.target as HTMLInputElement).value }),
+	});
+	return (
+		<div
+			data-north-draft=""
+			className="border-b border-line px-[10px] py-[6px]"
+			onKeyDownCapture={(event) => {
+				if (event.key === "Enter") {
+					event.preventDefault();
+					if (isWritten) onAgree(written);
+				}
+				if (event.key === "Escape") {
+					event.preventDefault();
+					event.stopPropagation();
+					onAbandon();
+				}
+			}}
+			onBlur={(event) => {
+				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onAbandon();
+			}}
+		>
+			<div className="flex min-h-7 flex-wrap items-center gap-[10px]">
+				<span data-eyebrow="" className="shrink-0 text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">North</span>
+				<Segmented label="The scope's kind" value={adding.kind} options={KIND_OPTIONS} onChange={(kind) => setAdding({ ...adding, kind })} />
+				<input aria-label="The scope's name" autoFocus placeholder="Its name" className={cx(FIELD, "w-40 font-medium")} {...field("name")} />
+				<input aria-label="The scope's id" placeholder="its id" className={cx(FIELD, "w-40 font-mono text-fact")} {...field("id")} />
+			</div>
+			<div className="flex min-h-7 items-center">
+				<input aria-label="The north" placeholder="What the day is for, in one line" className={cx(FIELD, "flex-1 font-medium")} {...field("line")} />
+			</div>
+		</div>
+	);
+}
+
+/** The foot of the norths: + while nothing is being added, the empty north line while it is, and what the daemon refused. */
+function AddNorth({ controls }: { readonly controls: Controls }) {
+	const [isAdding, setIsAdding] = useState(false);
+	const key = controlKey("agreeNorth", "new");
+	const state = controls.state(key);
+	const agree = (adding: Adding) => {
+		setIsAdding(false);
+		controls.run(key, "agreeNorth", { scope: { kind: adding.kind, id: adding.id, name: adding.name }, line: adding.line, steer: [] });
+	};
+	return (
+		<>
+			{isAdding ? (
+				<NorthDraft onAgree={agree} onAbandon={() => setIsAdding(false)} />
+			) : (
+				<div className="flex h-7 items-center px-1">
+					<IconButton name="plus" label="Add a north" size={13} box={24} busy={state.busy === true} onClick={() => setIsAdding(true)} />
+				</div>
+			)}
+			<Refusal text={state.failure} />
+		</>
 	);
 }
 
@@ -231,11 +302,10 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 				<IconButton name="refresh" label="Refresh" size={14} disabled={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
 			</RegionActions>
 			<div data-day-page="" className="px-2 pb-2 pt-[2px]">
-				{draw.norths.length === 0 ? null : (
-					<div data-norths="" className="mb-2">
-						{draw.norths.map((north) => <NorthLine key={northKeyOf(north)} north={north} controls={controls} />)}
-					</div>
-				)}
+				<div data-norths="" className="mb-2">
+					{draw.norths.map((north) => <NorthLine key={northKeyOf(north)} north={north} controls={controls} />)}
+					<AddNorth controls={controls} />
+				</div>
 				<div className="grid gap-x-3" style={{ gridTemplateColumns: "48px minmax(0, 1fr)" }}>
 					<span />
 					<div className={LANES}>
