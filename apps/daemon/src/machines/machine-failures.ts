@@ -1,4 +1,4 @@
-import { Data } from "effect"
+import * as Data from "effect/Data"
 
 import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
 import { machineUnreachableMessage } from "../runtime/product-copy"

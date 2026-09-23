@@ -532,3 +532,29 @@ describe("the person's drafts, from a session's shell", () => {
     expect(drafting.status).toBe(EXIT_REFUSED)
   })
 })
+
+/* Every agent tool call is one cold `tend` process, so what its module graph
+   loads is paid per call. The `effect` barrel alone costs ~150 ms of that
+   (it evaluates every module Effect ships, fast-check included); the CLI's
+   graph reaches Effect only through named subpaths. */
+test("the tend command's module graph never loads the effect barrel", async () => {
+  const importers: string[] = [], reached = new Set<string>()
+  const built = await Bun.build({
+    entrypoints: [join(import.meta.dir, "cli-entry.ts")],
+    target: "bun",
+    packages: "external",
+    plugins: [{
+      name: "effect-barrel-importers",
+      setup(build) {
+        build.onResolve({ filter: /.*/ }, (args) => {
+          reached.add(args.importer)
+          if (args.path === "effect") importers.push(args.importer)
+          return undefined
+        })
+      },
+    }],
+  })
+  expect(built.success).toBe(true)
+  expect(reached.size).toBeGreaterThan(1)
+  expect(importers).toEqual([])
+})

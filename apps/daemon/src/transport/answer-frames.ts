@@ -13,7 +13,7 @@
 import { decodeBase64, type RelayControl } from "../../../../packages/protocol/src/frames"
 
 import type { Timers } from "../runtime/timers"
-import { Effect } from "effect"
+import * as Effect from "effect/Effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { requestBodyBound } from "../../../../packages/protocol/src/request-limits"
 

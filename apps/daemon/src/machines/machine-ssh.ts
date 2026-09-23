@@ -5,7 +5,13 @@
  * canonical `user@hostname`. No SSH configuration parser is duplicated here.
  */
 
-import { Cause, Effect, ExecutionStrategy, Exit, Fiber, Runtime, Scope } from "effect"
+import * as Cause from "effect/Cause"
+import * as Effect from "effect/Effect"
+import * as ExecutionStrategy from "effect/ExecutionStrategy"
+import * as Exit from "effect/Exit"
+import * as Fiber from "effect/Fiber"
+import * as Runtime from "effect/Runtime"
+import * as Scope from "effect/Scope"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { stopByLadder, TERM_THEN_KILL } from "../runtime/disposable-subprocess"
 import { lstat, mkdir, unlink } from "node:fs/promises"

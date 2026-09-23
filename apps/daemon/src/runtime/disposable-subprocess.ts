@@ -1,5 +1,6 @@
 import type { DaemonRuntime } from "./daemon-runtime"
-import { Data, Effect } from "effect"
+import * as Data from "effect/Data"
+import * as Effect from "effect/Effect"
 
 /** A wedged subprocess is a spoken failure with its budget named — never a
  *  fiber parked forever, and never a silently abandoned child. */

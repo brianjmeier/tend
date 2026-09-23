@@ -19,7 +19,8 @@
  * open, and every later `serialize` would park forever.
  */
 
-import { Effect, Queue } from "effect"
+import * as Effect from "effect/Effect"
+import * as Queue from "effect/Queue"
 import type { DaemonScope } from "./daemon-runtime"
 import { reporterOf, type Report } from "./report"
 

@@ -15,7 +15,8 @@
 
 import { parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import { Effect, Queue } from "effect"
+import * as Effect from "effect/Effect"
+import * as Queue from "effect/Queue"
 
 import { createFrameAnswerer, type FrameOut } from "../transport/answer-frames"
 import { realTimers, type Timers } from "../runtime/timers"
