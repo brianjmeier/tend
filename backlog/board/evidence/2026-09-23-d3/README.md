@@ -17,10 +17,36 @@ wide (VP9) to keep the folder small.
 
 The machine was not idle: other agents' suites ran alongside every run
 (load average 2–5 on 4 cores for the runs in `before-*/` and `after/`,
-7–13 for the later ones in `after/drag-cost-runs/`; each run's load is
+6–13 for the later ones in `after/drag-cost-runs/`; each run's load is
 in its paragraph or its `run.log`). The numbers are an upper bound, and
 the 96-shape frame criterion, whose margin at load 3 is 1 ms, is left
 unproven here — see the `after/drag-cost/` section.
+
+## Where BD-05 stands
+
+- **Proven, whatever the load:** a one-box drag re-renders the moved
+  shape alone (fifty moves on a 96-shape board paint one shape), a pinch
+  paints no shape or the selected one alone, the painted board is derived
+  once per (stored, pending), and lines are wrapped and labels placed
+  once per revision — `packages/renderer/src/boards/BoardCanvas.test.tsx`
+  and the board-layout, board-text and board-proof suites. The three
+  BoardCanvas render-count tests are the change's own witness: with
+  `memo(` stripped from `Shape` (`BoardCanvas.tsx` line 1043, nothing
+  else touched) all three fail — 96 shapes painted where 0 or 1 were
+  expected — and with it all three pass.
+- **Proven at load ≈ 3, three times:** the 384-shape bar (moves' p95
+  33 ms or less): 20.1, 22.1 and 26.9 ms, no long task in any.
+- **Open:** the 96-shape bar (no long task and a moves' p95 of 16.7 ms
+  or less, on an idle machine). Three `--prod` runs at load ≈ 3 — two of
+  the build at 9e53f190, one of HEAD's (`19-21-head-prod`, load
+  2.8 → 4.7) — met it once, by 1 ms, and missed it twice, by 4 ms; none
+  had a long task, and their p50s are 12.6–13.5 ms. HEAD's other `--prod`
+  run (`19-12-head-prod`, load 6.5 → 8.0) misses by 4.5 ms at the same
+  p50, 14.3 ms: the load takes the tail. No run has had an idle box. The
+  PR says "1 of 3 at load ≈ 3, by 1 ms; criterion 4 open", and BD-05 is
+  not closed until `bun tooling/visual/board-proof.mjs --scenario
+  drag-cost --prod` has been taken once on an idle machine and its
+  folder added here.
 
 ## How the sampler reads a drag
 
@@ -92,6 +118,8 @@ build it was of:
 | `18-53-pinch-fix-3` | same | 11.6 | 20 / 43.6 / 71.1 ms · 1 (62 ms) | 26.6 / 41.4 / 74 ms · 1 (57 ms) | fail |
 | `18-54-pinch-fix-4` | same | 11.5 → 13.3 | 18 / 82.2 / 112.6 ms · 2 (worst 109 ms) | 26.9 / 41.5 / 74.7 ms · 0 | fail |
 | `18-55-pinch-fix-5` | same | 13.3 | 24.6 / 59.1 / 91.2 ms · 0 | 28.9 / 56 / 74.5 ms · 0 | fail |
+| `19-12-head-prod` | HEAD (4701eb58, the pinch fix), `--prod` | 6.5 → 8.0 | 14.3 / 21.2 / 21.9 ms · 0 | 23.2 / 49.1 / 66.3 ms · 0 | fail, by 4.5 ms |
+| `19-21-head-prod` | same | 2.8 → 4.7 | 12.6 / 20.6 / 25.1 ms · 0 | 14.7 / 26.9 / 31 ms · 0 | fail, by 4 ms |
 
 So the final build met the 96-shape bar in one run of two at load ≈ 3,
 and the 384-shape bar in both; at load 7–13 on four cores (the five
@@ -102,9 +130,18 @@ that alone, painted a frame late), and the rest of a reading is the
 frame it lands in. The pinch fix changes nothing a drag exercises — a
 drag never zooms, and the memoised shape is handed the camera's scale
 only when selected — so its runs are the same code as `after/` on a
-busier box. A sample of every move's own reading over three drags on
-the `after/` build (the scratchpad's `samples.mjs`): 40 moves each
-between 11.3 and 18.6 ms at 96 shapes, and between 3.8 and 21 ms at 384.
+busier box. The last two rows are the `--prod` runs of HEAD's own build
+(the five `pinch-fix` runs were `--base` at a preview of the same
+checkout). At load 2.8 → 4.7 (`19-21-head-prod`, the quietest the box
+got in a ten-minute wait) it reads what `17-38-final-build` read at
+load 3.1 — 12.6 / 20.6 ms against 13.5 / 20.9 — 4 ms over the bar with
+no long task, and meets the 384-shape bar at 26.9 ms. At load 6.5 → 8.0
+(`19-12-head-prod`) the 96-shape p50 is still 14.3 ms and the p95 21.2,
+while the 384-shape p95 of 49.1 ms is the same build that read 20.1,
+22.1 and 26.9 ms at load ≈ 3. A sample of every move's own reading over
+three drags on the `after/` build (the scratchpad's `samples.mjs`): 40
+moves each between 11.3 and 18.6 ms at 96 shapes, and between 3.8 and
+21 ms at 384.
 
 What the frame numbers do prove: the moves' reading fell from two to
 three frames (`before-base/`: 45 ms p50 at 96 shapes, 213 ms at 384) to
