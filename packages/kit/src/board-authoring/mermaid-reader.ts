@@ -88,34 +88,35 @@ const SHAPES = [
 ] as const
 const SHAPE_SPELLING = "A[box], A(round), A([stadium]), A((circle)), A[(cylinder)], A{decision} or A{{hexagon}}"
 
-/** A label as written, after its opening: a quoted one holds any characters
- *  but a quote; an unquoted one plain text with balanced parentheses. */
+/** A cursor over one statement. */
 class Reader {
   at = 0
-  constructor(readonly text: string, readonly statement: string) {}
-  get rest(): string { return this.text.slice(this.at) }
-  skipSpace(): void { while (this.at < this.text.length && /\s/.test(this.text[this.at]!)) this.at++ }
-  done(): boolean { this.skipSpace(); return this.at >= this.text.length }
+  constructor(readonly statement: string) {}
+  get rest(): string { return this.statement.slice(this.at) }
+  skipSpace(): void { while (this.at < this.statement.length && /\s/.test(this.statement[this.at]!)) this.at++ }
+  done(): boolean { this.skipSpace(); return this.at >= this.statement.length }
 
-  /** Text up to `close`; `what` names the construct in a refusal. */
+  /** A label as written, up to `close`: a quoted one holds any characters
+   *  but a quote; an unquoted one plain text with balanced parentheses.
+   *  `what` names the construct in a refusal. */
   label(close: string, what: string): string {
     this.skipSpace()
-    if (this.text[this.at] === '"') {
-      const end = this.text.indexOf('"', this.at + 1)
+    if (this.statement[this.at] === '"') {
+      const end = this.statement.indexOf('"', this.at + 1)
       if (end < 0) refuse(`the quoted label in "${this.statement}" has no closing quote; write ${what.replace("…", '"label"')}.`)
-      const text = this.text.slice(this.at + 1, end)
+      const text = this.statement.slice(this.at + 1, end)
       this.at = end + 1
       this.skipSpace()
-      if (!this.text.startsWith(close, this.at)) refuse(`expected ${close} after the quoted label in "${this.statement}"; write ${what.replace("…", '"label"')}.`)
+      if (!this.statement.startsWith(close, this.at)) refuse(`expected ${close} after the quoted label in "${this.statement}"; write ${what.replace("…", '"label"')}.`)
       this.at += close.length
       return checked(text, this.statement)
     }
     let depth = 0
     const start = this.at
-    for (; this.at < this.text.length; this.at++) {
-      const char = this.text[this.at]!
-      if (depth === 0 && this.text.startsWith(close, this.at)) {
-        const text = this.text.slice(start, this.at).trim()
+    for (; this.at < this.statement.length; this.at++) {
+      const char = this.statement[this.at]!
+      if (depth === 0 && this.statement.startsWith(close, this.at)) {
+        const text = this.statement.slice(start, this.at).trim()
         this.at += close.length
         return checked(text, this.statement)
       }
@@ -159,8 +160,8 @@ const PLAIN_LINKS = [
 /** The link at the reader, or a refusal naming what was written instead. */
 function readLink(reader: Reader, after: string): Link {
   reader.skipSpace()
-  const { text, at, statement } = reader
-  const refused = /^(<-+>?|<=+>?|<-\.+->?|[ox]-+[ox]?|-+[ox]\b|=+[ox]\b|-\.+-[ox]\b|~~~)/.exec(text.slice(at))
+  const { at, statement } = reader
+  const refused = /^(<-+>?|<=+>?|<-\.+->?|[ox]-+[ox]?|-+[ox]\b|=+[ox]\b|-\.+-[ox]\b|~~~)/.exec(statement.slice(at))
   if (refused !== null) {
     const spelling = refused[1] === "~~~" ? `leave the invisible link out` : `write ${after} --> B for an arrow or ${after} --- B for a line`
     refuse(`the link "${refused[1]}" in "${statement}" is not drawn; ${spelling}.`)
@@ -168,7 +169,7 @@ function readLink(reader: Reader, after: string): Link {
   let link: Link | undefined
   for (const { pattern, style } of TEXT_LINKS) {
     pattern.lastIndex = at
-    const match = pattern.exec(text)
+    const match = pattern.exec(statement)
     if (match === null || match[1] === "") continue
     reader.at = pattern.lastIndex
     const raw = match[1]!
@@ -180,18 +181,18 @@ function readLink(reader: Reader, after: string): Link {
   if (link === undefined) {
     for (const { pattern, line, style } of PLAIN_LINKS) {
       pattern.lastIndex = at
-      if (pattern.exec(text) === null) continue
+      if (pattern.exec(statement) === null) continue
       reader.at = pattern.lastIndex
       link = { line, ...(style === undefined ? {} : { style }) }
       break
     }
   }
   if (link === undefined) {
-    const found = text.slice(at).split(/\s/)[0]!
+    const found = statement.slice(at).split(/\s/)[0]!
     return refuse(`expected a link after ${after} in "${statement}", found "${found}"; write ${after} --> B, ${after} --- B, or ${after} -->|text| B.`)
   }
   reader.skipSpace()
-  if (text[reader.at] === "|") {
+  if (statement[reader.at] === "|") {
     if (link.text !== undefined) refuse(`the link in "${statement}" has two texts; write ${after} -->|text| B.`)
     reader.at++
     link.text = reader.label("|", `${after} -->|…| B`)
@@ -203,8 +204,7 @@ type Parsed = {
   nodes: Map<string, Node>
   /** Every ID in the order the source first names it, declared or bare —
    *  the order Mermaid gives its nodes, and so the order they are ranked in. */
-  order: string[]
-  referenced: string[]
+  order: Set<string>
   edges: Edge[]
   pairs: Set<string>
 }
@@ -213,7 +213,7 @@ type Parsed = {
 function readNode(reader: Reader, parsed: Parsed, budget: Budget, unsaid: Unsaid): string {
   reader.skipSpace()
   NODE_ID.lastIndex = reader.at
-  const match = NODE_ID.exec(reader.text)
+  const match = NODE_ID.exec(reader.statement)
   if (match === null) {
     const found = reader.rest.split(/\s/)[0]!
     return refuse(`expected a node ID in "${reader.statement}", found "${found}"; IDs are letters, digits, underscores and single hyphens, like A or step-1.`)
@@ -228,7 +228,7 @@ function readNode(reader: Reader, parsed: Parsed, budget: Budget, unsaid: Unsaid
   if (/^(?:>|@\{|\[[/\\])/.test(reader.rest)) {
     refuse(`the node shape in "${reader.statement}" is not drawn; write ${SHAPE_SPELLING}.`)
   }
-  const shape = SHAPES.find(candidate => reader.text.startsWith(candidate.open, reader.at))
+  const shape = SHAPES.find(candidate => reader.statement.startsWith(candidate.open, reader.at))
   if (shape !== undefined) {
     reader.at += shape.open.length
     const text = reader.label(shape.close, `${id}${shape.open}…${shape.close}`)
@@ -237,17 +237,11 @@ function readNode(reader: Reader, parsed: Parsed, budget: Budget, unsaid: Unsaid
     if (previous !== undefined && (previous.text !== node.text || previous.kind !== node.kind)) {
       refuse(`conflicting declaration for ${id} in "${reader.statement}"; give ${id} one label and shape.`)
     }
-    if (previous === undefined) {
-      if (!parsed.referenced.includes(id)) {
-        if (++budget.nodes > 80) refuse("at most 80 nodes are supported.")
-        parsed.order.push(id)
-      }
-      parsed.nodes.set(id, node)
-    }
-  } else if (!parsed.nodes.has(id) && !parsed.referenced.includes(id)) {
+    if (previous === undefined) parsed.nodes.set(id, node)
+  }
+  if (!parsed.order.has(id)) {
     if (++budget.nodes > 80) refuse("at most 80 nodes are supported.")
-    parsed.referenced.push(id)
-    parsed.order.push(id)
+    parsed.order.add(id)
   }
   const className = /^:::([A-Za-z0-9_-]+)/.exec(reader.rest)
   if (className !== null) {
@@ -260,7 +254,7 @@ function readNode(reader: Reader, parsed: Parsed, budget: Budget, unsaid: Unsaid
 /** Nodes joined by `&`. */
 function readGroup(reader: Reader, parsed: Parsed, budget: Budget, unsaid: Unsaid): string[] {
   const group = [readNode(reader, parsed, budget, unsaid)]
-  for (reader.skipSpace(); reader.text[reader.at] === "&"; reader.skipSpace()) {
+  for (reader.skipSpace(); reader.statement[reader.at] === "&"; reader.skipSpace()) {
     reader.at++
     group.push(readNode(reader, parsed, budget, unsaid))
   }
@@ -269,17 +263,18 @@ function readGroup(reader: Reader, parsed: Parsed, budget: Budget, unsaid: Unsai
 
 type Budget = { nodes: number; edges: number }
 
-const spellEdge = (edge: Edge): string => `${edge.from} ${edge.line ? "---" : "-->"} ${edge.to}`
+/** An edge as the source spells it, ends and link; also its key, so a line and an arrow between the same nodes are two edges. */
+export const spellEdge = (edge: Edge): string => `${edge.from} ${edge.line ? "---" : "-->"} ${edge.to}`
 
 /** One diagram's statements; the budget spans the whole source, so the totals are its totals. */
 function parseSection(section: Section, budget: Budget, unsaid: Unsaid): Graph {
-  const parsed: Parsed = { nodes: new Map(), order: [], referenced: [], edges: [], pairs: new Set() }
+  const parsed: Parsed = { nodes: new Map(), order: new Set(), edges: [], pairs: new Set() }
   for (const statement of section.statements) {
     if (IGNORED_LINE.test(statement)) {
       unsaid.push(`not drawn: ${statement}`)
       continue
     }
-    const reader = new Reader(statement, statement)
+    const reader = new Reader(statement)
     let group = readGroup(reader, parsed, budget, unsaid)
     while (!reader.done()) {
       const link = readLink(reader, group[group.length - 1]!)
@@ -299,9 +294,9 @@ function parseSection(section: Section, budget: Budget, unsaid: Unsaid): Graph {
       group = next
     }
   }
-  if (parsed.order.length === 0) refuse("declare at least one labeled node.")
+  if (parsed.order.size === 0) refuse("declare at least one labeled node.")
   /* A node named only by its ID is labelled with its ID. */
-  const nodes = parsed.order.map((id): Node => parsed.nodes.get(id) ?? { id, text: id, kind: "rect" })
+  const nodes = [...parsed.order].map((id): Node => parsed.nodes.get(id) ?? { id, text: id, kind: "rect" })
   return { direction: section.direction, nodes, edges: parsed.edges }
 }
 

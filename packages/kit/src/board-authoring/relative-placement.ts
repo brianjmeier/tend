@@ -83,12 +83,13 @@ export function placeBeside(board: BoardReadBoard, input: RelativePlacementInput
   const asked = beside[input.relation]
   if (![asked.x, asked.y, asked.x + w, asked.y + h].every(Number.isFinite)) throw new Error("Resulting placement must be finite.")
   const occupied = occupiedBy(board.shapes)
-  const longerSide = (rect: Rect): number => {
-    const all = [...occupied, rect]
-    const x0 = Math.min(...all.map(other => other.x)), x1 = Math.max(...all.map(other => other.x + other.w))
-    const y0 = Math.min(...all.map(other => other.y)), y1 = Math.max(...all.map(other => other.y + other.h))
-    return Math.max(x1 - x0, y1 - y0)
-  }
+  /* The drawing's extent before the new rectangle, taken once; each
+     candidate only widens it. */
+  const x0 = Math.min(...occupied.map(other => other.x)), x1 = Math.max(...occupied.map(other => other.x + other.w))
+  const y0 = Math.min(...occupied.map(other => other.y)), y1 = Math.max(...occupied.map(other => other.y + other.h))
+  const longerSide = (rect: Rect): number => Math.max(
+    Math.max(x1, rect.x + rect.w) - Math.min(x0, rect.x),
+    Math.max(y1, rect.y + rect.h) - Math.min(y0, rect.y))
   let best: { rect: Rect; side: PlacementSide; distance: number; longer: number } | undefined
   for (const side of [input.relation, ...SIDES.filter(other => other !== input.relation)]) {
     const [out, along] = side === "rightOf" || side === "leftOf" ? ["x", "y"] as const : ["y", "x"] as const

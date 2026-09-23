@@ -5,7 +5,7 @@ import {
   reserverOver, selfLoopPoints,
 } from "./mermaid-flowchart"
 import type { Box, Destination, Point, Shape } from "./mermaid-flowchart"
-import { nodeIdentifier, readFlowchart, spellLabel, type Direction, type Edge, type Graph } from "./mermaid-reader"
+import { nodeIdentifier, readFlowchart, spellEdge, spellLabel, type Direction, type Graph } from "./mermaid-reader"
 import { occupiedBy, type Obstacle } from "./occupied-space"
 
 /* The drawing is the only truth. Mermaid is a lens on it: `flowchartSource`
@@ -32,9 +32,6 @@ export type RevisionInput = {
 export type RevisionSummary = { added: number; removed: number; changed: number; kept: number }
 
 const refuse = (detail: string): never => { throw new Error(`Flowchart: ${detail}`) }
-/** An edge's key: its ends and whether it is a line, as the source spells it. */
-const pairOf = (from: string, to: string, line = false): string => `${from}${line ? "---" : "-->"}${to}`
-const keyOf = (edge: Edge): string => pairOf(edge.from, edge.to, edge.line === true)
 const median = (values: number[]): number => {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.floor(sorted.length / 2)]!
@@ -70,8 +67,8 @@ function drawingOf(board: FullBoard, namespace: string): Drawing {
     const from = local(arrow.from)
     const to = local(arrow.to)
     if (from === null || to === null) refuse(`${arrow.id} does not join two nodes of its diagram; change it with board.patch.`)
-    const pair = pairOf(from!, to!, arrow.kind === "line")
-    if (diagramAt(index).arrows.has(pair)) refuse(`${arrow.id} repeats the edge ${pair.replace(/(---|-->)/, " $1 ")}; remove one with board.patch.`)
+    const pair = spellEdge({ from: from!, to: to!, ...(arrow.kind === "line" ? { line: true as const } : {}) })
+    if (diagramAt(index).arrows.has(pair)) refuse(`${arrow.id} repeats the edge ${pair}; remove one with board.patch.`)
     diagramAt(index).arrows.set(pair, arrow)
   }
   if (drawing.size === 0) refuse(`nothing is drawn under ${namespace}; insert a flowchart first.`)
@@ -193,7 +190,7 @@ function diffDiagram(graph: Graph, old: Drawn, ops: Ops, summary: RevisionSummar
   const nodeId = (id: string) => `${prefix}:node:${id}`
   const fresh = layoutBoxes(graph, { x: 0, y: 0 }, nodeId, place.reserve)
   const shift = shiftOf(fresh, old, place.below)
-  const wanted = new Set(graph.edges.map(keyOf))
+  const wanted = new Set(graph.edges.map(spellEdge))
   const remove = (id: string) => { ops.removals.push({ op: "remove", id }); summary.removed++ }
   for (const [pair, arrow] of old.arrows) if (!wanted.has(pair)) remove(arrow.id)
   for (const [id, box] of old.nodes) if (!fresh.has(id)) remove(box.id)
@@ -215,7 +212,7 @@ function diffDiagram(graph: Graph, old: Drawn, ops: Ops, summary: RevisionSummar
   }
   let next = Math.max(-1, ...[...old.arrows.values()].map(arrow => Number(arrow.id.split(":edge:")[1])))
   for (const edge of graph.edges) {
-    const standing = old.arrows.get(keyOf(edge))
+    const standing = old.arrows.get(spellEdge(edge))
     if (standing === undefined) {
       const isSelfLoop = edge.from === edge.to
       const id = place.reserve(`${prefix}:edge:${++next}`)
