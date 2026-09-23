@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import type { ActionProps, BoardOp, BoardPatchInput, Tend } from "tend";
+import type { BoardOp, BoardPatchInput } from "../../../tend/src/handle";
+import type { ActionProps, Tend } from "../../../tend/src/index";
 
 import { boardActions } from "./board-actions";
 

@@ -1,11 +1,21 @@
-import type { ActionProps, BoardReadBoard, InferActionInput, Tend } from "tend";
-import { relativePlacement, type RelativePlacementInput } from "./board-authoring/relative-placement";
-import { mermaidFlowchart } from "./board-authoring/mermaid-flowchart";
-import { flowchartSource, reviseFlowchart } from "./board-authoring/flowchart-revision";
+/**
+ * The board-authoring actions (ST-08): placement beside a shape, a flowchart
+ * drawn as native shapes, and a flowchart read back and revised as source.
+ * Tend's own, shipped in `tend/kit` for every station whose agents hold a
+ * board: spread `boardActions` into a station's `actions`. They are ordinary
+ * actions over `tend.board` — pure over the board's shapes, no model decides
+ * a placement, and what they draw is ordinary shapes Tend never interprets.
+ */
+import type { BoardReadBoard } from "../../../tend/src/handle";
+import type { InferActionInput } from "../../../tend/src/action-schema";
+import type { ActionProps, Tend } from "../../../tend/src/index";
+import { relativePlacement, type RelativePlacementInput } from "./relative-placement";
+import { mermaidFlowchart } from "./mermaid-flowchart";
+import { flowchartSource, reviseFlowchart } from "./flowchart-revision";
 
 const destination = {
-	board: { type: "string", description: "Session board ID." },
-	session: { type: "string", optional: true, description: "Users must select a session of this context. Agents omit this to use their own session." },
+	board: { type: "string", description: "The board's id (b-… in the board delta), never its name." },
+	session: { type: "string", optional: true, description: "Agents omit this: they draw on their own conversation's board. The person names a session of this station." },
 } as const;
 
 const placementInput = {
@@ -43,13 +53,16 @@ const revisionInput = {
 	source: { type: "string", description: "The whole flowchart source as it should now read, in the same subset boardFlowchart takes. Only the differences are patched." },
 } as const;
 
-/** Context actions hold broader authority than agents: constrain the destination before reading or writing. */
-async function readDestination(tend: Pick<Tend, "board">, input: { session?: string; board: string }, ctx: ActionProps) {
+/** Where a board action may draw (ST-08): an agent on its own conversation's
+ *  board, the person on a session of this station they name. Station actions
+ *  hold broader authority than an agent does, so the destination is fixed
+ *  before anything is read or written. */
+export async function readDestination(tend: Pick<Tend, "board">, input: { session?: string; board: string }, ctx: ActionProps) {
 	const session = ctx.caller.kind === "agent" ? ctx.caller.sessionId : input.session;
 	if (!session || (ctx.caller.kind === "agent" && input.session !== undefined && input.session !== session)) {
-		throw new Error("Select your own session board; users must name a session of this context.");
+		throw new Error("Draw on your own session's board; the person names a session of this station.");
 	}
-	if (!ctx.sessions.some((entry) => entry.id === session)) throw new Error("The session does not belong to this context.");
+	if (!ctx.sessions.some((entry) => entry.id === session)) throw new Error("The session does not belong to this station.");
 	if (!input.board.trim()) throw new Error("A board ID is required.");
 	const target = { session, board: input.board };
 	const answer = await tend.board.read(target);

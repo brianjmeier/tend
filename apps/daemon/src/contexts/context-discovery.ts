@@ -53,6 +53,7 @@ import {
   CARRIED_UI_DIRECTORY,
   DAEMON_SDK_SPECIFIERS,
   SHARED_UI_ALIAS,
+  STATION_CONTROLLER_KIT_SPECIFIER,
 } from "../../../../packages/protocol/src/context-view-surface"
 import {
   resolveSharedUiModule,
@@ -66,7 +67,10 @@ import { digestEncodedContextTransferFiles } from "./context-transfer"
 export const CONTEXT_ENTRY_FILENAME = "tend.context.ts"
 export const CONTEXT_VIEW_FILENAME = "tend.view.tsx"
 export const STATION_ENTRY_FILENAMES = ["tend.station.ts", CONTEXT_ENTRY_FILENAME] as const
-const CONTEXT_ENTRY_EXTERNAL_SPECIFIERS = new Set(DAEMON_SDK_SPECIFIERS)
+const CONTEXT_ENTRY_EXTERNAL_SPECIFIERS = new Set([
+  ...DAEMON_SDK_SPECIFIERS,
+  STATION_CONTROLLER_KIT_SPECIFIER,
+])
 const CONTEXT_VIEW_EXTERNAL_SPECIFIERS = new Set(
   Object.keys(STATION_VIEW_MODULES),
 )

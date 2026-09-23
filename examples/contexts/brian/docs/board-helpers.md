@@ -1,7 +1,7 @@
 # Board helpers
 
-Four context actions, shared by every context in this profile whose agents hold a
-session board: Workers and PRs. Agents omit `session` and can only use their own
+Tend's four board actions (from `tend/kit`), published by every station in this
+profile whose agents hold a session board: Workers and PRs. Agents omit `session` and can only use their own
 session's boards. Users supply a session currently owned by that context. Neither
 action edits another context's board.
 
@@ -109,17 +109,14 @@ the source already says what the drawing says, `unchanged: true` with no patch
 issued. The same limits and refusals as insertion apply, and a revision is one
 patch that refuses entirely if any diagram in the source is invalid.
 
-## One copy, several contexts
+## Tend's, from the kit
 
-The actions live in `lib/board-actions.ts` and the pure helpers in
-`lib/board-authoring/`, reached through each context's existing `lib` link, so
-there is one copy rather than one per context. A context publishes them by
-spreading `boardActions` into its own `actions`. The action contract is identical
-everywhere: every action refuses a session that is not the caller's own and not owned by the context they are published in.
-
-The pure helpers were copied from Tend's examples on 2026-09-08 and are kept byte-for-byte
-the same as `examples/board-authoring/`. They are owned source; runtime code does not
-import the Tend checkout, and normal context source transfer includes them on the devbox.
+The actions and the pure helpers are Tend's, in `tend/kit` (ST-08); nothing of
+them lives in this profile any more. Workers and PRs publish them by spreading
+`boardActions`, imported from `tend/kit`, into their own `actions`. The action
+contract is identical everywhere: every action refuses a session that is not
+the caller's own and not owned by the station it is published in. See Tend's
+[board authoring](../../../../docs/board-authoring.md).
 
 ## The drawing skill
 

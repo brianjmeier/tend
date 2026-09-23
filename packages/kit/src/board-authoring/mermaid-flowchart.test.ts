@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
-import type { BoardOp, BoardReadBoard } from "tend"
-import { decodeBoardShape } from "../../packages/boards/src/board-geometry"
-import { applyBoardPatch } from "../../apps/daemon/src/sessions/session-boards"
+import type { BoardOp, BoardReadBoard } from "../../../tend/src/handle"
+import { decodeBoardShape } from "../../../boards/src/board-geometry"
+import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
 import { mermaidFlowchart } from "./mermaid-flowchart"
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]

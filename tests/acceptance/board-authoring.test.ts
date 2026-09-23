@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { cp, mkdir, writeFile } from "node:fs/promises"
+import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { closeWorlds, expectOk, openWorld, rpc, installTerminal, TEST_TIMEOUT_MS } from "./world"
 
@@ -8,17 +8,14 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 } else {
   afterEach(closeWorlds)
 
-  test("copied board helpers work through authored actions and preserve editable geometry", async () => {
+  test("the kit's board helpers work through authored actions and preserve editable geometry", async () => {
     const world = await openWorld()
     const directory = join(world.contextsRoot, "drawing")
     await mkdir(directory)
     const { import: terminalImport, terminal } = await installTerminal(world, directory)
-    await Promise.all(["relative-placement.ts", "mermaid-flowchart.ts"].map((helper) =>
-      cp(join(import.meta.dir, "../../examples/board-authoring", helper), join(directory, helper))))
     await writeFile(join(directory, "tend.context.ts"), `
 import { defineContext, local } from 'tend'
-${terminalImport}import { relativePlacement } from './relative-placement'
-import { mermaidFlowchart } from './mermaid-flowchart'
+${terminalImport}import { boardActions, relativePlacement, mermaidFlowchart } from 'tend/kit'
 const terminal = ${terminal}
 const boardId = 'design'
 async function read(tend, context) {
@@ -27,6 +24,7 @@ async function read(tend, context) {
   return answer.boards[boardId]
 }
 export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({terminal}), actions: {
+  ...boardActions,
   place: {
     description: 'Place one box beside an existing box.',
     input: { anchor: 'string', relation: 'string', newId: 'string', gap: 'number', alignment: 'string' },
@@ -53,6 +51,13 @@ export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({
 } })
 `)
     await world.host.tick()
+    /* The station spreads Tend's board actions from tend/kit: the catalogue
+       lists them under its own id, as any action it declares. */
+    const tools = await expectOk(world, "tools", {})
+    const names = (tools.tools as Array<{ name: string }>).map((tool) => tool.name)
+    for (const action of ["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"]) {
+      expect(names).toContain(`actions.drawing.${action}`)
+    }
     const target = { context: "drawing", board: "design" }
     await expectOk(world, "board.patch", { ...target, create: true, ops: [
       { op: "add", shape: { id: "plan", kind: "rect", x: 100, y: 50, w: 200, h: 100, text: "Plan" } },

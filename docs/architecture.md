@@ -624,7 +624,10 @@ naming the import chain and the remedy; pure local modules and `@ui/` shared
 components pass untouched.
 
 `packages/kit/src/` holds the public components and droppable source users
-copy. `apps/daemon/src/contexts/install-context-types-plan.ts` names the
+copy. Its `board-authoring/` half (ST-08) is pure — Tend's board actions and
+flowchart and placement helpers, no React — and is the one part of `tend/kit`
+the daemon also serves to a station's own code (`context-build.ts`; the
+specifier is `STATION_CONTROLLER_KIT_SPECIFIER`). `apps/daemon/src/contexts/install-context-types-plan.ts` names the
 served SDK and kit entries; `install-context-types.ts` emits their editor
 contracts from the repository's actual sources. Build-time source embedding for
 shipped program adapters uses `read-source.macro.ts`. Shared tokens and semantic

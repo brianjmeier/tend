@@ -66,6 +66,17 @@ export const DAEMON_SDK_SPECIFIERS: readonly string[] = Object.freeze([
   "tend/testing",
 ])
 
+/**
+ * The one module both halves of a station import (ST-08): `tend/kit`. A view
+ * gets the whole kit; a controller — the station's own code, bundled by the
+ * daemon — gets its pure half, board authoring (`boardActions` and the
+ * helpers under it, `packages/kit/src/board-authoring/`), which carries no
+ * React and no daemon state. Discovery externalizes it for the entry build
+ * beside the daemon SDK, and the daemon synthesizes it off that half's own
+ * namespace; a view piece named from a controller fails the build naming it.
+ */
+export const STATION_CONTROLLER_KIT_SPECIFIER = "tend/kit"
+
 export const STATION_VIEW_MODULES: Readonly<
   Record<string, readonly string[]>
 > = Object.freeze({
@@ -322,5 +333,14 @@ export const STATION_VIEW_MODULES: Readonly<
        the device that answered opens the address the next ask carries. */
     "SecretField",
     "askFollowThrough",
+    /* Board authoring (ST-08): Tend's placement and flowchart actions and
+       the pure helpers under them — the half a station's controller is
+       served too (STATION_CONTROLLER_KIT_SPECIFIER). */
+    "boardActions",
+    "readDestination",
+    "relativePlacement",
+    "mermaidFlowchart",
+    "flowchartSource",
+    "reviseFlowchart",
   ]),
 })

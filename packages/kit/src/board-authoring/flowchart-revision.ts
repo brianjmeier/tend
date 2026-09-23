@@ -1,4 +1,4 @@
-import type { BoardOp, BoardPatchInput, BoardReadBoard } from "tend"
+import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import {
   boxBounds, vacantExtent, BLOCK_GAP, checkDestination, identifier, isPlainLabel, layoutBoxes, parseFlowchart,
   reserverOver, selfLoopPoints,

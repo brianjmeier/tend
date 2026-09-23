@@ -1,4 +1,4 @@
-import type { BoardOp, BoardReadBoard } from "tend"
+import type { BoardOp, BoardReadBoard } from "../../../tend/src/handle"
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 type Box = Extract<Shape, { kind: "rect" | "ellipse" | "diamond" }>

@@ -9,7 +9,7 @@ import { defineStation, type ActionProps, type StationProps, type InferActionInp
 
 import { callerOf } from "./lib/caller";
 import { quietly } from "./lib/errors";
-import { boardActions } from "./lib/board-actions";
+import { boardActions } from "tend/kit";
 import { createProfileWorkers } from "./lib/profile-workers";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";

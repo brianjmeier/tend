@@ -1,9 +1,41 @@
-# Board authoring helpers
+# Board authoring
 
-Copy any of the TypeScript helpers beside your context or import it into authored CLI
-code. They have only type imports from public `tend`; neither calls the daemon,
-reads files, runs Mermaid, or changes a board. Expose them through an authored
-action with the scope and inputs you choose. They introduce no SDK verbs.
+Board authoring is Tend's, and it ships in `tend/kit` (ST-08; Brian,
+2026-09-23: the kit, not the SDK). A station's own code imports it as well as
+its view — the daemon serves the kit's board-authoring half to a station's
+controller — so nothing is copied beside a station any more. The source is
+`packages/kit/src/board-authoring/`.
+
+## The actions
+
+`boardActions` holds four ordinary station actions over `tend.board`. Spread
+them into a station's `actions` and its agents see them in their catalogue as
+`actions.<station>.boardPlace` and so on:
+
+```ts
+import { defineStation } from 'tend'
+import { boardActions } from 'tend/kit'
+
+export default defineStation({ /* id, title, machine… */ actions: { ...boardActions } })
+```
+
+- `boardPlace` — one box below or right of an existing box, with a gap.
+- `boardFlowchart` — flowchart source drawn as native boxes and arrows, at an
+  origin or against an anchor.
+- `boardFlowchartSource` / `boardFlowchartRevise` — a flowchart read back as
+  source, and the whole source as it should now read patched as the difference.
+
+Each draws where `readDestination` allows: an agent on its own conversation's
+board, the person on a session of the station that they name. They draw on a
+board that exists (`board` is its id); a new board is started with
+`board.patch` and `create: true`. They add no SDK verb and Tend interprets
+nothing they draw: the result is ordinary shapes.
+
+## The helpers
+
+The pure helpers under the actions are exported too, for a station that wants
+its own action shape. None of them calls the daemon, reads files, runs
+Mermaid, or changes a board.
 
 ## Relative placement
 
@@ -25,7 +57,7 @@ box below with gap `30` and center alignment yields `(140, 180)`. A verification
 box to the right with gap `40` and start alignment begins at `(340, 50)`.
 
 ```ts
-import { relativePlacement } from './relative-placement'
+import { relativePlacement } from 'tend/kit'
 
 const answer = await tend.board.read({ context: ctx.id, board: 'design' })
 if (!('boards' in answer)) throw new Error('Expected geometry')
@@ -87,7 +119,7 @@ additional diagram families and advanced Mermaid formatting. Nothing executes
 authored diagram content.
 
 ```ts
-import { mermaidFlowchart } from './mermaid-flowchart'
+import { mermaidFlowchart } from 'tend/kit'
 
 const plan = mermaidFlowchart(source, {
   destination: { context: ctx.id, board: 'design' }, // or { session, board }
@@ -100,7 +132,8 @@ await tend.board.patch(plan.patch)
 
 The destination is explicit and requires exactly one context or session owner.
 Pass the full current destination board read. For a deliberately new board,
-pass `{ revision: 0, shapes: [] }`; the helper does not discover board existence.
+pass `{ revision: 0, shapes: [] }` and send the patch with `create: true`; the
+helper does not discover board existence.
 
 Several diagrams in one source are laid out independently and placed as
 separate blocks: the first at `origin`, and each next one after the block
@@ -138,8 +171,8 @@ notes, links, selections and other content are not targeted by the helper.
 
 ## Changing a drawing through its source
 
-`flowchart-revision.ts` is the lens: nothing is stored beside the board, and
-the drawing stays the only truth.
+`flowchartSource` and `reviseFlowchart` are the lens: nothing is stored beside
+the board, and the drawing stays the only truth.
 
 `flowchartSource(fullBoard, namespace)` spells the shapes inserted under a
 namespace back as source — nodes first, then edges, one header per diagram,
@@ -174,7 +207,7 @@ avoidance reserves the same paired indices: a block that stays put keeps its
 space, and a diagram the source drops frees its own.
 
 ```ts
-import { flowchartSource, reviseFlowchart } from './flowchart-revision'
+import { flowchartSource, reviseFlowchart } from 'tend/kit'
 
 const { source, unsaid } = flowchartSource(board, 'request42')
 const revised = reviseFlowchart(source.replace('Publish', 'Ship it'), {
@@ -218,7 +251,7 @@ concurrent edits.
 Run the focused tests from the repository root:
 
 ```sh
-bun test examples/board-authoring
+bun test packages/kit/src/board-authoring
 ```
 
 Tests exercise pure helpers, the existing native-shape decoder, and the existing

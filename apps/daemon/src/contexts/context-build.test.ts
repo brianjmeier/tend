@@ -202,6 +202,45 @@ describe("buildContextBundle", () => {
     expect(config.machine.terminal.id).toBe("zellij")
   })
 
+  /* ST-08: board authoring is Tend's, in the kit — and a station's own code
+     spreads the actions, so its controller imports them from tend/kit too. */
+  test("a station's code imports the board-authoring actions from tend/kit; the daemon serves the kit's own", async () => {
+    const options = await writeContext(`
+      import { defineContext, local, type Terminal } from "tend"
+      import { boardActions, relativePlacement } from "tend/kit"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      const placed = relativePlacement(
+        { revision: 1, shapes: [{ id: "plan", kind: "rect", x: 0, y: 0, w: 100, h: 40 }] },
+        { anchor: "plan", relation: "rightOf", gap: 20, alignment: "start", size: { w: 80, h: 40 } },
+      )
+      export default defineContext({
+        id: "sample",
+        title: String(placed.x),
+        machine: local({ terminal }),
+        actions: { ...boardActions },
+      })
+    `)
+    const config = (await buildContextBundle({ ...options, runtime })).config
+    expect(config.title).toBe("120")
+    expect(Object.keys(config.actions ?? {})).toEqual(["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"])
+    const { boardActions } = await import("../../../../packages/kit/src/board-authoring")
+    expect(config.actions?.boardPlace?.run).toBe(boardActions.boardPlace.run)
+  })
+
+  test("a station's code importing a view piece from tend/kit fails the build, naming it", async () => {
+    const options = await writeContext(`
+      import { Chip } from "tend/kit"
+      export default Chip
+    `)
+    await expect(buildContextBundle({ ...options, runtime })).rejects.toThrow(/could not be built.*Chip/)
+  })
+
   const SETTINGS_CONTEXT = `
       import { defineContext, local, type Terminal } from "tend"
       import values from "tend/settings"

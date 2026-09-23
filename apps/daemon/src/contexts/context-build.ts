@@ -30,6 +30,8 @@ import { messageOf } from "../../../../packages/protocol/src/errors"
 import * as tendSdk from "../../../../packages/tend/src/index"
 import * as tendTerminals from "../../../../packages/tend/src/terminals"
 import * as tendAgents from "../../../../packages/tend/src/agents"
+import * as kitBoardAuthoring from "../../../../packages/kit/src/board-authoring"
+import { STATION_CONTROLLER_KIT_SPECIFIER } from "../../../../packages/protocol/src/context-view-surface"
 import { realTimers, type Timers } from "../runtime/timers"
 import { withDeadline } from "../runtime/deadline"
 import { invokeContextDiscoveryWorker } from "./context-discovery-worker-dispatch"
@@ -42,6 +44,11 @@ const TEND_TERMINALS_SYMBOL_KEY = "tend.terminals"
 Reflect.set(globalThis, Symbol.for(TEND_TERMINALS_SYMBOL_KEY), tendTerminals)
 const TEND_AGENTS_SYMBOL_KEY = "tend.agents"
 Reflect.set(globalThis, Symbol.for(TEND_AGENTS_SYMBOL_KEY), tendAgents)
+/* The kit's controller half (ST-08): board authoring, the same functions a
+   view gets from the whole kit. A view piece is not here, so naming one
+   from a controller fails the build with Bun's sentence naming it. */
+const TEND_KIT_SYMBOL_KEY = "tend.kit.controller"
+Reflect.set(globalThis, Symbol.for(TEND_KIT_SYMBOL_KEY), kitBoardAuthoring)
 
 /**
  * A module of re-exports read off the daemon's own namespace — the names a
@@ -66,6 +73,10 @@ const builtinModules = new Map([
     runtimeModuleSource(TEND_TERMINALS_SYMBOL_KEY, tendTerminals),
   ],
   ["tend/agents", runtimeModuleSource(TEND_AGENTS_SYMBOL_KEY, tendAgents)],
+  [
+    STATION_CONTROLLER_KIT_SPECIFIER,
+    runtimeModuleSource(TEND_KIT_SYMBOL_KEY, kitBoardAuthoring),
+  ],
   /* Claimed so discovery's externalization and this build agree on the
      SDK's doors — and refused at load, so a context that imports its own
      test kit hears why at activation instead of shipping it. */

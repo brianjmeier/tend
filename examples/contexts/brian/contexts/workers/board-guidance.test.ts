@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { TEND_BOARD_SKILL } from "../../../../../packages/tend/src/agent-guidance";
-import { mermaidFlowchart } from "../../lib/board-authoring/mermaid-flowchart";
+import { mermaidFlowchart } from "tend/kit";
 import { boardGuidance } from "./board-guidance";
 
 const flowcharts = (skill: string): string[] =>

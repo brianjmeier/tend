@@ -49,7 +49,7 @@ import { messageInput, recipientOf, reportingEntryOf, type MessageInput } from "
 import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
-import { boardActions } from "./lib/board-actions";
+import { boardActions } from "tend/kit";
 import type { StewardRule } from "./folders/folder-access";
 import { createFolderStore } from "./folders/worker-folders-store";
 import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";

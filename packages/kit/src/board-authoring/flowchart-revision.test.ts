@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import type { BoardReadBoard } from "tend"
-import { applyBoardPatch } from "../../apps/daemon/src/sessions/session-boards"
+import type { BoardReadBoard } from "../../../tend/src/handle"
+import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
 import { flowchartSource, reviseFlowchart } from "./flowchart-revision"
 import { mermaidFlowchart } from "./mermaid-flowchart"
 

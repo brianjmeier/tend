@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { BoardReadBoard } from "tend"
+import type { BoardReadBoard } from "../../../tend/src/handle"
 import { relativePlacement } from "./relative-placement"
 
 const board = (): BoardReadBoard => ({ revision: 7, shapes: [
