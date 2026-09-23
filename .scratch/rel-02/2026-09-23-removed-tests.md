@@ -513,6 +513,29 @@ active pair unchanged. The GC script is captured from one deploy per file
   case authenticates against it on the wall clock, as a client does in
   production against 5 s; the Bun relay, which takes a clock, has no such
   race.
+  Why it stays at 1 s, and cannot be an injected clock or a plain wait
+  on the event: the workerd hosts (`worker.test.ts`, `worker-fenced.test.ts`)
+  are a separate `wrangler dev` process the suite reaches only over HTTP
+  and WebSocket, configured by `--var` at start. Inside it the grace is
+  `Date.now() + authGraceMs` on workerd's own wall clock, kept as a
+  Durable Object alarm (`ctx.storage.setAlarm`), and the socket's close
+  is what that alarm does when it fires. The case itself already waits on
+  the event (`await closed`); the 1 s is not the case's wait but the
+  host's. The value is set by every *other* workerd case, not by this
+  one: each sends its auth on the client's "open", while the host's
+  grace has run since its accept, and those two instants are joined only
+  by a real socket into a real process — nothing to await before "open"
+  exists. At 100 ms a loaded machine delivered "open" after the grace
+  and a plain connect was refused "auth first". Reaching workerd's clock
+  would need a test door into the deployed worker (a way to expire a
+  deadline early), which is a debug door in a public relay and is not
+  added. Running the grace case alone against a second workerd with a
+  100 ms grace would cost a second `wrangler dev` start (seconds) to
+  save 0.9 s. So 1 s stands: the smallest grace the other cases are
+  proven not to race under load, paid once, in the one case that watches
+  it elapse. The Bun host proves the grace exactly (armed at accept,
+  still armed one millisecond before it, closed at it) on its injected
+  clock at 100 ms.
 - **Injected product bounds are reduce-only.** remote-hosting's
   `maximumFiles` and `maximumBytes` and context-hosting's
   `ownedContextsPerOwner` refuse, at construction, a value above the
