@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs"
+import { inProcessDiscoveryWorker } from "../../apps/daemon/src/test-support/in-process-discovery-worker"
 import { cp, chmod, mkdir, realpath, writeFile } from "node:fs/promises"
 import { createDaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { openStateWriter } from "../../apps/daemon/src/state/state-writer"
@@ -217,12 +218,12 @@ test.each(["prepared", "initial-copy"] as const)(
       }
       const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
       let loads!: ReturnType<typeof createContextLoadService>
-      const hosting = startContextHosting({
+      const hosting = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker,
         runtime, writer, contextsRoot, stateDirectory, pollIntervalMs: 0,
         loadContext: (contextId, input, lease) => loads.load({ kind: "context", contextId }, input, lease),
       })
       runtime.own(() => hosting.stop())
-      loads = createContextLoadService({ runtime, stateDirectory, contextsRoot, hosting })
+      loads = createContextLoadService({ discoveryWorker: inProcessDiscoveryWorker, runtime, stateDirectory, contextsRoot, hosting })
       await reconcileDaemonBeforeServing({
         sourcePublications: loads, hosting, remoteHosting: undefined,
         sessions: { pollOnce: async () => {}, startPolling() {} },

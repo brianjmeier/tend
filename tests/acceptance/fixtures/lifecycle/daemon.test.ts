@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { inProcessDiscoveryWorker } from "../../../../apps/daemon/src/test-support/in-process-discovery-worker"
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -75,7 +76,7 @@ export default lifecycleContext({
     const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
     const conversations = createConversationHost({ scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)
-    const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)
+    const host = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker, runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)
     const server = await startDaemonServer({ scope: runtime.scope("services"), socketPath, writer, views: host.views, conversations,
       procedures: buildProcedures({ sessions, machineFiles: files, drawContext: host.drawContext, actionTools: host.actionTools, releaseMachinePin: async () => {}, reloadContext: host.reload }),
       resolveAgent: sessions.resolveAgent, resolveStartingAgent: sessions.resolveStartingAgent,

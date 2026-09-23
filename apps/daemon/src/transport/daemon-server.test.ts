@@ -1,4 +1,5 @@
 import { objectProcedure } from "./daemon-server"
+import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
@@ -1904,7 +1905,7 @@ describe("when the answer cannot be stored", () => {
 
     const openWorld = async (writer: StateWriter): Promise<RealWorld> => {
       const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
-      const host = startContextHosting({ runtime,
+      const host = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker, runtime,
         contextsRoot,
         stateDirectory,
         writer,

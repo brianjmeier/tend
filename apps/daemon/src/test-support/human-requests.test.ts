@@ -1,6 +1,7 @@
 /** HR-01.1: authored request meanings over the real admitted action path.
  * No provider, UI, long-wait continuation or cross-generation store proof. */
 import { afterEach, describe, expect, test } from "bun:test"
+import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
 import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -52,7 +53,7 @@ async function openProof() {
   const socketPath = join(root, "tend.sock")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
   const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
-  const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, sessions, pollIntervalMs: 0 })
+  const host = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker, runtime, contextsRoot, stateDirectory, writer, sessions, pollIntervalMs: 0 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
     scope: runtime.scope("services"), socketPath, writer,

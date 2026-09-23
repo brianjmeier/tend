@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
+import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -42,7 +43,7 @@ const hostedWorld = async () => {
   const authority = await openSourcePublicationAuthority({ runtime: devboxRuntime, stateDirectory: devbox, machineId: peer })
   const writer = await openStateWriter({ scope: devboxRuntime.scope("writer"), stateDirectory })
   const sessions = createSessionHost({ scope: devboxRuntime.scope("services"), writer, socketPath: join(stateDirectory, "tend.sock"), machineId: peer })
-  const hosting = startContextHosting({ runtime: devboxRuntime, contextsRoot, stateDirectory, writer, sessions, machineId: peer, pollIntervalMs: 0 })
+  const hosting = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker, runtime: devboxRuntime, contextsRoot, stateDirectory, writer, sessions, machineId: peer, pollIntervalMs: 0 })
   sessions.wireHosting(hosting)
   cleanups.push(() => hosting.stop(), () => writer.close())
   const controller = startRemoteHostingController({ runtime: devboxRuntime, stateDirectory, contextsRoot, machineId: peer, hosting, writer, acceptPublication: authority.accept })

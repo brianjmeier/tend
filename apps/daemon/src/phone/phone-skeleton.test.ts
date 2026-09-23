@@ -1,4 +1,5 @@
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
@@ -119,7 +120,7 @@ const openWorld = async (): Promise<World> => {
   await writeFile(join(stateDirectory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
   const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
-  const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions })
+  const host = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker, runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions })
   sessions.wireHosting(host)
   const gateway = await createPhoneGateway({
     scope: runtime.scope("services"),
