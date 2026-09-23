@@ -26,13 +26,8 @@ const machineId = "brian@dev.internal"
 const empty: SnapshotSource = { current: () => ({ revision: 0, contexts: [] }), subscribe: () => () => {} }
 
 let runtime: DaemonRuntime
-/* The daemon log's lines, kept for the cases that read them rather than
-   printed under every drop the harness makes on purpose. */
-let reports: string[] = []
-const report: Report = (message) => { reports.push(message) }
 beforeEach(() => {
   runtime = createDaemonRuntime()
-  reports = []
 })
 afterEach(async () => {
   await runtime.dispose()
@@ -78,6 +73,10 @@ const harness = (transport: MockChannelTransport, options: {
   readonly requestTimeoutMs?: number
   readonly idleReadTimeoutMs?: number
 } = {}) => {
+  /* The daemon log's lines, kept per harness for the cases that read them
+     rather than printed under every drop the harness makes on purpose. */
+  const reports: string[] = []
+  const report: Report = (message) => { reports.push(message) }
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
   snapshots.registerContext("workers", "Workers")
@@ -139,6 +138,7 @@ const harness = (transport: MockChannelTransport, options: {
     states,
     frames,
     waits,
+    reports,
     get deployments() { return deployments },
     get client() { return client },
     frame: () => merger.current().contexts[0]?.frame ?? null,
@@ -278,7 +278,7 @@ test("a stream that opens without its hello is refused, logged once per streak, 
     transport.restore()
     await until(() => h.states.filter((state) => state.kind === "reconnect-failed" && state.reason === "refused").length >= 2, "two refusals")
     expect(h.frame()?.detail).toContain("the daemon refused the connection")
-    expect(reports.filter((line) => line.includes("refused the protocol on /v1/board/stream"))).toHaveLength(1)
+    expect(h.reports.filter((line) => line.includes("refused the protocol on /v1/board/stream"))).toHaveLength(1)
     transport.dropHello(false)
     await until(() => h.frame() === null, "the frame to clear")
   } finally {

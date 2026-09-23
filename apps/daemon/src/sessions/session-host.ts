@@ -511,7 +511,7 @@ export const createSessionHost = (options: {
     orphanCleanupMaxAttempts: options.orphanCleanupMaxAttempts,
     report,
   })
-  const mail = createSessionMail({ scope, writer, timers })
+  const mail = createSessionMail({ scope, writer, timers, report })
   const requests = createContextRequests({ scope, writer })
   /* Getting a committed message to its recipient is the daemon's work, not
      the sender's (mail-delivery.ts). The closures run only after

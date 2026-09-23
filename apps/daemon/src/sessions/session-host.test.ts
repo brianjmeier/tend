@@ -3,7 +3,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
-import { beforeEach, describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -24,23 +24,27 @@ import type { Launch, RetirableTerminalSpawn, SessionRef, Terminal } from "../..
 
 const ADAPTER_TIMEOUT = "The terminal adapter did not answer within 5 seconds."
 
-/* What the hosts under test report — each one is created with this
-   reporter — kept per test instead of written to the daemon log. */
-let reported: (readonly [message: string, detail: unknown])[] = []
-beforeEach(() => { reported = [] })
-const recordReport: Report = (message, detail) => { reported.push([message, detail]) }
-/** The one way this suite builds a session host: the recorded reporter,
+type ReportLine = readonly [message: string, detail: unknown]
+/** A reporter of the case's own: what the owners it is handed to say, as
+ *  `[message, detail]` pairs, in order. Made per host (or per world), so no
+ *  line outlives its case or lands in another's. */
+const recorder = () => {
+  const lines: ReportLine[] = []
+  const report: Report = (message, detail) => { lines.push([message, detail]) }
+  return { lines, report }
+}
+/** What `reports` records from now on. */
+const fromHere = (reports: { readonly lines: readonly ReportLine[] }) => {
+  const start = reports.lines.length
+  return { get lines() { return reports.lines.slice(start) } }
+}
+/** The one way this suite builds a session host: a reporter of its own,
  *  the runtime's services scope and the test socket unless a case says
  *  otherwise; everything else is the case's own. */
 const sessionHost = (
-  options: Omit<Parameters<typeof createSessionHost>[0], "report" | "scope" | "socketPath">
+  options: Omit<Parameters<typeof createSessionHost>[0], "scope" | "socketPath">
     & Partial<Pick<Parameters<typeof createSessionHost>[0], "scope" | "socketPath">>,
-) => createSessionHost({ report: recordReport, scope: runtime.scope("services"), socketPath: "/tmp/test-tend.sock", ...options })
-/** The reports made from now on, as `[message, detail]` pairs. */
-const reportsFromHere = () => {
-  const start = reported.length
-  return { get lines() { return reported.slice(start) } }
-}
+) => createSessionHost({ report: recorder().report, scope: runtime.scope("services"), socketPath: "/tmp/test-tend.sock", ...options })
 
 const bareContext = (id: string): ContextRecord => ({
   id,
@@ -109,7 +113,10 @@ const openWorld = async (
   } = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  /* One reporter for the world's writer and host, so a case reads every
+     line either owner speaks. */
+  const reports = recorder()
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, report: reports.report })
   await writer.write((document) => ({
     ...document,
     contexts: [bareContext("workers"), bareContext("planner")],
@@ -117,11 +124,12 @@ const openWorld = async (
   const fake = fakeTerminal()
   const host = sessionHost({
     writer,
+    report: reports.report,
     ...options,
   })
   host.registerAdapter("workers", fake.terminal)
   host.registerAdapter("planner", fake.terminal)
-  return { writer, host, fake }
+  return { writer, host, fake, reports }
 }
 
 /** The hosting port, with the parts a test does not speak about answering
@@ -1721,7 +1729,7 @@ describe("archive, restore, rename — amendment 01", () => {
      a second failure is recorded, because there is no one left to ask. */
   test("a failed archive cleanup is retried once and then recorded", async () => {
     const world = async () => {
-      const { writer, host } = await openWorld()
+      const { writer, host, reports } = await openWorld()
       const { id } = await host.verbsFor("workers").spawn({
         displayName: "Forget me",
         launch: { executable: "sh" },
@@ -1751,7 +1759,7 @@ describe("archive, restore, rename — amendment 01", () => {
             : entry,
         ),
       }))
-      return { writer, host, id }
+      return { writer, host, id, reports }
     }
 
     const once = await world()
@@ -1762,7 +1770,7 @@ describe("archive, restore, rename — amendment 01", () => {
         if (attempts === 1) throw new Error("the transcript is busy")
       },
     } as never)
-    const quiet = reportsFromHere()
+    const quiet = fromHere(once.reports)
     await once.host.userVerbs().delete(once.id)
     expect(attempts).toBe(2)
     expect(quiet.lines).toEqual([])
@@ -1776,7 +1784,7 @@ describe("archive, restore, rename — amendment 01", () => {
         throw new Error("the transcript is busy")
       },
     } as never)
-    const errors = reportsFromHere()
+    const errors = fromHere(twice.reports)
     await twice.host.userVerbs().delete(twice.id)
     expect(tries).toBe(2)
     expect(errors.lines).toHaveLength(1)
@@ -2343,7 +2351,7 @@ describe("the arc-C review pins — CAS width", () => {
   })
 
   test("a failing adapter call under a dead lease still logs the adapter's complaint (F3)", async () => {
-    const { writer, host, fake } = await openWorld()
+    const { writer, host, fake, reports } = await openWorld()
     let revoked = false
     const tend = makeTendHandle({
       contextId: "workers",
@@ -2361,7 +2369,7 @@ describe("the arc-C review pins — CAS width", () => {
           Promise.reject(new Error("zellij 0.39 is too old for this layout")),
         )
       }
-    const complaints = reportsFromHere()
+    const complaints = fromHere(reports)
     await expect(
       tend.sessions.spawn({ displayName: "X", launch: { executable: "sh" } }),
     ).rejects.toThrow(/retired activation/)
@@ -2384,8 +2392,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     const scheduled = new Map<unknown, () => void>()
     let finishSpawn!: (id: string) => void
-    const errors = reportsFromHere()
+    const errors = recorder()
     const host = sessionHost({
+      report: errors.report,
       writer,
       timers: {
         setTimeout: (callback) => {
@@ -2571,8 +2580,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         contexts: [bareContext("workers")],
       }))
       const killed: string[] = []
-      const errors = reportsFromHere()
+      const errors = recorder()
       const host = sessionHost({
+        report: errors.report,
         writer,
       })
       host.registerAdapter("workers", {
@@ -2624,7 +2634,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         unknown,
         { callback: () => void; delayMs: number }
       >()
-      const errors = reportsFromHere()
+      const errors = recorder()
       const releaseCleanup = Promise.withResolvers<void>()
       let spawnCount = 0
       let cleanupStarted!: () => void
@@ -2632,6 +2642,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         cleanupStarted = resolve
       })
       const host = sessionHost({
+        report: errors.report,
         writer,
         timers: {
           setTimeout: (callback, delayMs) => {
@@ -2778,7 +2789,6 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         secondKills,
       ),
     )
-    const errors = reportsFromHere()
     try {
       await expect(
         host.verbsFor("first").spawn({
@@ -2818,8 +2828,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     let kills = 0
     let stopCanResolve = false
-    const errors = reportsFromHere()
+    const errors = recorder()
     const host = sessionHost({
+      report: errors.report,
       writer,
       orphanCleanupMaxAttempts: 4,
     })
@@ -2876,8 +2887,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     let spawnCalls = 0
     let refuseCommit = true
-    const errors = reportsFromHere()
+    const errors = recorder()
     const host = sessionHost({
+      report: errors.report,
       writer,
       orphanCleanupCapacity: 1,
     })
@@ -2934,8 +2946,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let kills = 0
     let hang = false
     let release!: () => void
-    const errors = reportsFromHere()
+    const errors = recorder()
     const host = sessionHost({
+      report: errors.report,
       writer,
     })
     host.registerAdapter("workers", {
@@ -2998,8 +3011,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCalls = 0
     let lateCleanupAttempts = 0
     let admissionProbe = false
-    const errors = reportsFromHere()
+    const errors = recorder()
     const host = sessionHost({
+      report: errors.report,
       writer,
       timers: {
         setTimeout: (callback, delayMs) => {
@@ -3333,8 +3347,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let finishRevive!: (id: string) => void
     let spawnCalls = 0
     let lateCleanupAttempts = 0
-    const errors = reportsFromHere()
+    const errors = recorder()
     const host = sessionHost({
+      report: errors.report,
       writer,
       timers: {
         setTimeout: (callback, delayMs) => {
@@ -3428,8 +3443,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     >()
     let spawnCalls = 0
     let retireCalls = 0
-    const errors = reportsFromHere()
+    const errors = recorder()
     const host = sessionHost({
+      report: errors.report,
       writer,
       timers: {
         setTimeout: (callback, delayMs) => {
@@ -3512,8 +3528,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const scheduled = new Map<unknown, { callback: () => void; delayMs: number }>()
     let kills = 0
     let hang = false
-    const errors = reportsFromHere()
+    const errors = recorder()
     const host = sessionHost({
+      report: errors.report,
       writer,
       timers: {
         setTimeout: (callback, delayMs) => {

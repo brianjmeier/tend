@@ -43,7 +43,7 @@ import {
   type ContextRecord,
   type StateDocument,
 } from "./state-document"
-import { report } from "../runtime/report"
+import { reporterOf, type Report } from "../runtime/report"
 import {
   openStateDocumentFile,
   saveStateDocumentFile,
@@ -157,7 +157,11 @@ export const openStateWriter = async (options: {
   /** Where refusals, quarantines and migrations are spoken; the daemon's
    *  own sink unless a test listens. */
   log?: StateDocumentLog
+  /** Where a failure with no caller left to reject into (a broken
+   *  subscriber) is spoken; the daemon log unless the owner hands in its own. */
+  report?: Report
 }): Promise<StateWriter> => {
+  const report = reporterOf(options.report)
   const buildId = options.buildId ?? TEND_BUILD_ID
   const now = options.now ?? Date.now
   const log = options.log ?? daemonLog

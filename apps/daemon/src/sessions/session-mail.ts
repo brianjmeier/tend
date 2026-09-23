@@ -37,7 +37,7 @@ import type {
   SessionMessagesAnswer,
 } from "../../../../packages/tend/src/index"
 import { decodeTendToolInput } from "../../../../packages/tend/src/index"
-import { report } from "../runtime/report"
+import { reporterOf, type Report } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
 /** A body is at most 16 KiB; a mailbox retains at most 1,000 messages and
@@ -207,8 +207,12 @@ export const createSessionMail = (options: {
   timers?: Timers
   /** The clock a message's `createdAt` is stamped from. */
   now?: () => Date
+  /** Where a waiter's cleanup failure is spoken; the daemon log unless the
+   *  owner (the session host) hands in its own. */
+  report?: Report
 }): SessionMail => {
   const { writer } = options
+  const report = reporterOf(options.report)
   const timers = options.timers ?? realTimers
   const now = options.now ?? (() => new Date())
 
