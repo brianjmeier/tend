@@ -123,9 +123,8 @@ export const boardActions = {
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof flowchartInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
 			const draft = { destination: target, board, namespace: input.namespace };
-			const layOut = (origin: { x: number; y: number }) => mermaidFlowchart(input.source, { ...draft, origin });
 			const origin = originOf(input, board, () => mermaidFlowchart(input.source, { ...draft, board: { revision: board.revision, shapes: [] }, origin: { x: 0, y: 0 } }).extent);
-			const plan = layOut(origin);
+			const plan = mermaidFlowchart(input.source, { ...draft, origin });
 			const result = await tend.board.patch(plan.patch);
 			return { basedOnRevision: plan.basedOnRevision, origin: plan.origin, result };
 		},

@@ -490,8 +490,8 @@ export const selectorOf = (caller: BoardCaller): BoardSelector =>
 
 /** How the holder's live boards are named back to a caller that missed:
  *  the id it must pass, then the name it may have passed instead. */
-const boardsListed = (boards: BoardsRecord): string =>
-  Object.entries(boards)
+const boardsListed = (boards: Iterable<[string, BoardRecord]>): string =>
+  [...boards]
     .map(([id, board]) =>
       board.name === undefined || board.name === "" ? id : `${id} (${JSON.stringify(board.name)})`,
     )
@@ -514,7 +514,7 @@ const assertBoardAddressed = (
     )
   }
   if (create || exists) return
-  const live = boardsListed(boards)
+  const live = boardsListed(Object.entries(boards))
   speakably(
     live === ""
       ? `${holder} holds no board "${boardId}" and no boards yet; send "create": true to start one.`
@@ -968,7 +968,7 @@ export const createSessionBoards = (options: {
     if (boardId !== undefined) {
       const board = held[boardId]
       if (board === undefined) {
-        const live = boardsListed(Object.fromEntries(Object.entries(held).filter(([id]) => visible(id))))
+        const live = boardsListed(Object.entries(held).filter(([id]) => visible(id)))
         speakably(
           live === ""
             ? `${holderName} holds no board "${boardId}".`
