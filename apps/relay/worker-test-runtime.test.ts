@@ -55,6 +55,14 @@ const runtime = new LocalWorkerRuntime({
   },
   now: () => time,
   async sleep(ms) { time += ms },
+  /* The fixture's clock: a bound falls due on the next turn of the event
+     loop, moving time by its length. The fixture's streams are in memory,
+     so one that closes has settled before any bound can fire; one left
+     open is answered by the bound, without a real second of waiting. */
+  timers: {
+    setTimeout(callback, ms) { return setImmediate(() => { time += ms; callback() }) },
+    clearTimeout(handle) { clearImmediate(handle) },
+  },
 })
 
 await withLocalWorker("fixture worker", runtime, () => {

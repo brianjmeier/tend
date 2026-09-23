@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { RelayUnderTest } from "./relay-suite"
+import { realTimers, type Timers } from "../../packages/protocol/src/timers"
 
 type LocalWorkerRuntimeOptions = {
   readonly port: number
@@ -26,6 +27,8 @@ type WorkerPlatform = {
   fetch(url: string, options?: RequestInit): Promise<Response>
   now(): number
   sleep(ms: number): Promise<void>
+  /** The clock the stderr drain's bounds run on. */
+  readonly timers: Timers
 }
 
 const platform: WorkerPlatform = {
@@ -39,26 +42,27 @@ const platform: WorkerPlatform = {
   fetch: (url, options) => fetch(url, options),
   now: () => Date.now(),
   sleep: async (ms) => { await Bun.sleep(ms) },
+  timers: realTimers,
 }
 
 const missingBinary = "error: Could not find an existing 'wrangler' binary to run. Stopping because --no-install was passed."
 
-const bounded = async <T>(promise: Promise<T>, timeoutMs: number): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined
+const bounded = async <T>(promise: Promise<T>, timeoutMs: number, timers: Timers): Promise<T> => {
+  let timer: unknown
   try {
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("wrangler stderr did not close within its deadline")), timeoutMs)
+        timer = timers.setTimeout(() => reject(new Error("wrangler stderr did not close within its deadline")), timeoutMs)
       }),
     ])
   } finally {
-    clearTimeout(timer)
+    timers.clearTimeout(timer)
   }
 }
 
 /** Drain continuously, but retain only a bounded diagnostic tail. */
-const drainStderr = (stream: ReadableStream<Uint8Array>) => {
+const drainStderr = (stream: ReadableStream<Uint8Array>, timers: Timers) => {
   const reader = stream.getReader()
   let cancelled = false
   const result = (async () => {
@@ -84,10 +88,10 @@ const drainStderr = (stream: ReadableStream<Uint8Array>) => {
   return {
     async finish(timeoutMs: number): Promise<string> {
       try {
-        return await bounded(result, Math.max(0, timeoutMs))
+        return await bounded(result, Math.max(0, timeoutMs), timers)
       } catch (error) {
         cancelled = true
-        cancellation ??= bounded(reader.cancel(), 1_000)
+        cancellation ??= bounded(reader.cancel(), 1_000, timers)
         try {
           await cancellation
         } catch (cleanupError) {
@@ -148,7 +152,7 @@ export class LocalWorkerRuntime {
         "error",
       ]
       this.child = this.io.spawn(args)
-      this.diagnostics = drainStderr(this.child.stderr)
+      this.diagnostics = drainStderr(this.child.stderr, this.io.timers)
     } catch (error) {
       throw new Error(`wrangler could not start: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
     }
