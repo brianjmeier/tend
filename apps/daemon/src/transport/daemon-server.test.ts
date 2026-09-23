@@ -14,7 +14,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
-  bunListen,
+  STREAM_KEEPALIVE_MS,
   startDaemonServer,
   type DaemonServer,
   type Procedure,
@@ -509,13 +509,8 @@ describe("/v1/board/stream", () => {
       },
     }
     const clock = testClock()
-    let idleTimeout: number | undefined
     const { socketPath } = await startTestDaemon({}, snapshots, {}, undefined, {
       timers: clock.timers,
-      listen: (options) => {
-        idleTimeout = options.idleTimeout
-        return bunListen(options)
-      },
     })
     const connection = createConnection(socketPath)
     connection.setEncoding("utf8")
@@ -543,16 +538,17 @@ describe("/v1/board/stream", () => {
       )
       await waitFor('"revision":1')
 
-      /* What keeps a quiet line up is the daemon's: the listener asks Bun
-         for no idle timeout at all (`idleTimeout` is what the real server
-         above was started with), and a quiet stream says "still here" on
-         its own envelope — two keepalive periods pass on the clock, the
-         bare newlines arrive, and the next snapshot still lands. That Bun
-         honours `idleTimeout: 0` past its own 10 s default is Bun's, and
+      /* What keeps a quiet line up is the daemon's: a quiet stream says
+         "still here" on its own envelope, on the production period, which
+         sits below the away link's 100 s edge. The one armed deadline is
+         that period; two of them pass on the clock, the bare newlines
+         arrive, and the next snapshot still lands. That Bun keeps a quiet
+         Unix-socket stream past its own 10 s idle default is Bun's, and
          only real seconds can show it: `daemon-server.gate.ts` waits them,
          under `bun run test:gate`, not on every `bun test`. */
-      expect(idleTimeout).toBe(0)
-      await clock.advance(2 * 60_000)
+      expect(STREAM_KEEPALIVE_MS).toBeLessThan(100_000)
+      expect(clock.pending()).toEqual([STREAM_KEEPALIVE_MS])
+      await clock.advance(2 * STREAM_KEEPALIVE_MS)
       await waitFor("\n\n")
       expect(connection.destroyed).toBe(false)
       current = { revision: 2, contexts: [] }

@@ -277,6 +277,11 @@ export type DaemonListen = (options: Bun.Serve.UnixServeOptions<undefined> & {
 export const bunListen: DaemonListen = options =>
   Bun.serve(options as unknown as Bun.Serve.Options<undefined>)
 
+/** How often a quiet stream says "still here" unless the caller shortens
+ *  it. It must stay below the away link's edge, which closes a stream after
+ *  100 s of silence. */
+export const STREAM_KEEPALIVE_MS = 60_000
+
 export const startDaemonServer = async (options: {
   scope: DaemonScope
   /** Shared with catalogued reads, so stream cursors resolve on the same index. */
@@ -346,7 +351,7 @@ export const startDaemonServer = async (options: {
     | undefined
   /** How often a quiet stream on the arm says it is still there, so a
    *  proxy's idle limit never cuts it (the away link's edge closes after
-   *  100 s of silence). Default a minute; tests shorten it. */
+   *  100 s of silence). Default `STREAM_KEEPALIVE_MS`; tests shorten it. */
   keepaliveMs?: number
   /** The clock the stream keepalive runs on: the wall clock in production,
    *  a test's own when it drives a heartbeat by hand. The publication
@@ -526,7 +531,7 @@ export const startDaemonServer = async (options: {
     if (error?.code !== "ENOENT") throw error
   })
 
-  const keepaliveMs = options.keepaliveMs ?? 60_000
+  const keepaliveMs = options.keepaliveMs ?? STREAM_KEEPALIVE_MS
   const timers = options.timers ?? realTimers
   /** A stream that says "still here" whenever it has been quiet for `ms`:
    *  the line rides the stream's own envelope, so sequence discipline holds.
