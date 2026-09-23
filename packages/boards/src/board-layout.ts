@@ -1,6 +1,6 @@
 /** Collision-free placement of free text, shared by committed and optimistic
  * board patches. Widen an implicit wrap before moving the author's anchor. */
-import { boardArrowRoute, type BoardLineShape, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
+import { boardArrowRoute, routeLength, segmentEntersRect, segmentsCross, type BoardLineShape, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, textShapeLines, wrapBoardText } from "./board-text"
 
 export type BoardBounds = { x0: number; y0: number; x1: number; y1: number }
@@ -170,12 +170,6 @@ const segmentDistance = (p: BoardPoint, a: BoardPoint, b: BoardPoint): number =>
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
 }
 
-const segmentsCross = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint): boolean => {
-  const side = (p: BoardPoint, q: BoardPoint, r: BoardPoint) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
-  const d1 = side(a, b, c), d2 = side(a, b, d), d3 = side(c, d, a), d4 = side(c, d, b)
-  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
-}
-
 const insideBounds = (p: BoardPoint, r: BoardBounds): boolean => p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1
 
 /** The distance from a segment to a rectangle: 0 when it touches or enters it. */
@@ -187,23 +181,6 @@ const segmentToBounds = (a: BoardPoint, b: BoardPoint, r: BoardBounds): number =
   }
   const clamp = (p: BoardPoint) => Math.hypot(p.x - Math.max(r.x0, Math.min(r.x1, p.x)), p.y - Math.max(r.y0, Math.min(r.y1, p.y)))
   return Math.min(clamp(a), clamp(b), ...corners.map((corner) => segmentDistance(corner, a, b)))
-}
-
-/** Whether a segment passes through a box's interior (a leader must not). */
-const segmentEntersBounds = (a: BoardPoint, b: BoardPoint, r: BoardBounds): boolean => {
-  let near = 0, far = 1
-  for (const [delta, from, low, high] of [[b.x - a.x, a.x, r.x0, r.x1], [b.y - a.y, a.y, r.y0, r.y1]] as const) {
-    if (Math.abs(delta) < 1e-9) { if (from <= low || from >= high) return false; continue }
-    const t0 = (low - from) / delta, t1 = (high - from) / delta
-    near = Math.max(near, Math.min(t0, t1)); far = Math.min(far, Math.max(t0, t1))
-  }
-  return far - near > 1e-9
-}
-
-const routeLength = (route: readonly BoardPoint[]): number => {
-  let total = 0
-  for (let index = 1; index < route.length; index += 1) total += Math.hypot(route[index]!.x - route[index - 1]!.x, route[index]!.y - route[index - 1]!.y)
-  return total
 }
 
 /** The point `distance` along a polyline, and the direction it runs there. */
@@ -260,7 +237,7 @@ const labelMeets = (label: BoardBounds, obstacle: LabelObstacle): boolean => {
 /** Whether a leader passes through a box: the rectangle's interior, or a
  *  rounder outline's, sampled along the leader. */
 const leaderEnters = (a: BoardPoint, b: BoardPoint, obstacle: LabelObstacle): boolean => {
-  if (!segmentEntersBounds(a, b, obstacle.bounds)) return false
+  if (!segmentEntersRect(a, b, obstacle.bounds)) return false
   if (obstacle.outline === "rect") return true
   const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2))
   for (let step = 0; step <= steps; step += 1) {
@@ -270,11 +247,15 @@ const leaderEnters = (a: BoardPoint, b: BoardPoint, obstacle: LabelObstacle): bo
   return false
 }
 
+/** One segment of an arrow's painted route, with its bounding box. */
+type Shaft = BoardBounds & { id: string; a: BoardPoint; b: BoardPoint }
+
 /** What a label on the board must keep clear of. */
 type LabelScene = {
   boxes: readonly LabelObstacle[]
-  /** Every arrow's painted route, by id. */
-  routes: ReadonlyMap<string, readonly BoardPoint[]>
+  /** Every arrow's painted segments, each with its arrow's id and its
+   *  bounding box, built once per board rather than once per candidate. */
+  shafts: readonly Shaft[]
   /** The labels placed so far, by their arrow's id. */
   placed: Map<string, BoardBounds>
 }
@@ -301,8 +282,7 @@ const labelsMeet = (a: BoardBounds, b: BoardBounds): boolean =>
 const placeLabel = ({ arrow, route, leavesDiamond }: Placing, scene: LabelScene, onShaftOnly = false, ignoring?: ReadonlySet<string>): Placed | undefined => {
   const { lines, width, height } = labelSize(arrow)
   const boundsAt = (c: BoardPoint): BoardBounds => boundsOfLabel({ x: c.x, y: c.y, width, height })
-  const others = [...scene.routes].flatMap(([id, other]) => (id === arrow.id ? [] : segmentsOf(other)))
-    .map(([a, b]) => ({ a, b, x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) }))
+  const others = scene.shafts.filter((shaft) => shaft.id !== arrow.id)
   /** How far a segment's bounding box lies from a rect: a floor on how far
    *  the segment itself does, so a far segment is passed over unmeasured. */
   const boxGap = (s: BoardBounds, r: BoardBounds) => Math.hypot(Math.max(0, s.x0 - r.x1, r.x0 - s.x1), Math.max(0, s.y0 - r.y1, r.y0 - s.y1))
@@ -312,7 +292,8 @@ const placeLabel = ({ arrow, route, leavesDiamond }: Placing, scene: LabelScene,
 
   // A label never covers its own arrow's tail or head — unless it is
   // longer than the arrow, when it sits over the whole of it.
-  const ends = routeLength(route) > Math.max(width, height) ? [route[0], route.at(-1)].filter((end): end is BoardPoint => end !== undefined) : []
+  const length = routeLength(route)
+  const ends = length > Math.max(width, height) ? [route[0], route.at(-1)].filter((end): end is BoardPoint => end !== undefined) : []
   const clear = (c: BoardPoint, strict: boolean): boolean => {
     const bounds = boundsAt(c)
     if (ends.some((end) => insideBounds(end, bounds))) return false
@@ -325,7 +306,6 @@ const placeLabel = ({ arrow, route, leavesDiamond }: Placing, scene: LabelScene,
     return !others.some((s) => boxGap(s, at) <= reach && segmentDistance(c, s.a, s.b) <= reach)
   }
 
-  const length = routeLength(route)
   const distances: number[] = LABEL_ALONG.map((t) => t * length)
   const swept: number[] = []
   for (let d = 0; d <= length; d += LABEL_STEP_PX) swept.push(d)
@@ -399,7 +379,9 @@ const placeLabels = (shapes: readonly BoardShape[]): { labels: Map<string, Place
     const route = boardArrowRoute(shape, byId)
     if (route !== undefined) routes.set(shape.id, route)
   }
-  const scene: LabelScene = { boxes, routes, placed: new Map() }
+  const shafts = [...routes].flatMap(([id, route]) => segmentsOf(route).map(([a, b]): Shaft =>
+    ({ id, a, b, x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) })))
+  const scene: LabelScene = { boxes, shafts, placed: new Map() }
   const labels = new Map<string, Placed>()
   const placing = new Map<string, Placing>()
   const waiting: string[] = []

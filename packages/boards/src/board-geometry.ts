@@ -282,6 +282,15 @@ export const arrowHeadPoints = (route: readonly BoardPoint[]): BoardPoint[] => {
   return []
 }
 
+/** A polyline's length. */
+export const routeLength = (route: readonly BoardPoint[]): number => {
+  let total = 0
+  for (let index = 1; index < route.length; index += 1) {
+    total += Math.hypot(route[index]!.x - route[index - 1]!.x, route[index]!.y - route[index - 1]!.y)
+  }
+  return total
+}
+
 /** The point half-way ALONG a polyline — where an arrow's label sits. By
  *  length, not by index: a straight arrow is two points and its label
  *  belongs between them, not on its head; a routed one puts the label on
@@ -289,11 +298,7 @@ export const arrowHeadPoints = (route: readonly BoardPoint[]): BoardPoint[] => {
 export const routeMidpoint = (route: readonly BoardPoint[]): BoardPoint => {
   if (route.length === 0) return { x: 0, y: 0 }
   if (route.length === 1) return { x: route[0]!.x, y: route[0]!.y }
-  let total = 0
-  for (let index = 1; index < route.length; index += 1) {
-    total += Math.hypot(route[index]!.x - route[index - 1]!.x, route[index]!.y - route[index - 1]!.y)
-  }
-  let remaining = total / 2
+  let remaining = routeLength(route) / 2
   for (let index = 1; index < route.length; index += 1) {
     const before = route[index - 1]!
     const after = route[index]!
@@ -306,6 +311,43 @@ export const routeMidpoint = (route: readonly BoardPoint[]): BoardPoint => {
   }
   const last = route[route.length - 1]!
   return { x: last.x, y: last.y }
+}
+
+/* ————— segments against segments and boxes ————— */
+
+const SEGMENT_EPS = 1e-6
+
+/** Does the open segment pass through the rect's interior? Liang–Barsky, so
+ *  a segment that merely grazes an edge is not a crossing. */
+export const segmentEntersRect = (a: BoardPoint, b: BoardPoint, rect: { x0: number; y0: number; x1: number; y1: number }): boolean => {
+  let near = 0
+  let far = 1
+  const slab = (delta: number, from: number, low: number, high: number): boolean => {
+    if (Math.abs(delta) < SEGMENT_EPS) return from > low + SEGMENT_EPS && from < high - SEGMENT_EPS
+    const t0 = (low - from) / delta
+    const t1 = (high - from) / delta
+    near = Math.max(near, Math.min(t0, t1))
+    far = Math.min(far, Math.max(t0, t1))
+    return true
+  }
+  if (!slab(b.x - a.x, a.x, rect.x0, rect.x1)) return false
+  if (!slab(b.y - a.y, a.y, rect.y0, rect.y1)) return false
+  return far - near > SEGMENT_EPS
+}
+
+/** Do two segments cross properly: each one's ends strictly either side of
+ *  the other? Touching or collinear is not a crossing. */
+export const segmentsCross = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint): boolean => {
+  const side = (p: BoardPoint, q: BoardPoint, r: BoardPoint): number =>
+    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+  const d1 = side(a, b, c)
+  const d2 = side(a, b, d)
+  const d3 = side(c, d, a)
+  const d4 = side(c, d, b)
+  return (
+    ((d1 > SEGMENT_EPS && d2 < -SEGMENT_EPS) || (d1 < -SEGMENT_EPS && d2 > SEGMENT_EPS)) &&
+    ((d3 > SEGMENT_EPS && d4 < -SEGMENT_EPS) || (d3 < -SEGMENT_EPS && d4 > SEGMENT_EPS))
+  )
 }
 
 /* ————— where an arrow's ends are painted ————— */
@@ -399,7 +441,6 @@ export const boardArrowRoute = (shape: BoardLineShape, byId: ReadonlyMap<string,
   const ends = boardArrowEnds(shape, byId)
   return ends === undefined ? undefined : renderedArrowRoute(shape, ends.from, ends.to)
 }
-
 
 export const BOARD_SHAPE_KINDS = Object.freeze([
   "rect",

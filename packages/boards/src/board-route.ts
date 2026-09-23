@@ -21,6 +21,8 @@ import {
   BOARD_MAX_PATH_POINTS,
   isLineKind,
   renderedArrowRoute,
+  segmentEntersRect,
+  segmentsCross,
   type BoardAnchor,
   type BoardLineShape,
   type BoardPoint,
@@ -80,39 +82,6 @@ const inside = (point: BoardPoint, rect: Rect): boolean =>
   point.x < rect.x1 - EPS &&
   point.y > rect.y0 + EPS &&
   point.y < rect.y1 - EPS
-
-/** Does the open segment pass through the rect's interior? Liang–Barsky, so
- *  a segment that merely grazes an edge is not a crossing. */
-const segmentEntersRect = (a: BoardPoint, b: BoardPoint, rect: Rect): boolean => {
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  let near = 0
-  let far = 1
-  const slab = (delta: number, from: number, low: number, high: number): boolean => {
-    if (Math.abs(delta) < EPS) return from > low + EPS && from < high - EPS
-    const t0 = (low - from) / delta
-    const t1 = (high - from) / delta
-    near = Math.max(near, Math.min(t0, t1))
-    far = Math.min(far, Math.max(t0, t1))
-    return true
-  }
-  if (!slab(dx, a.x, rect.x0, rect.x1)) return false
-  if (!slab(dy, a.y, rect.y0, rect.y1)) return false
-  return far - near > EPS
-}
-
-const segmentsCross = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint): boolean => {
-  const side = (p: BoardPoint, q: BoardPoint, r: BoardPoint): number =>
-    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
-  const d1 = side(a, b, c)
-  const d2 = side(a, b, d)
-  const d3 = side(c, d, a)
-  const d4 = side(c, d, b)
-  return (
-    ((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS)) &&
-    ((d3 > EPS && d4 < -EPS) || (d3 < -EPS && d4 > EPS))
-  )
-}
 
 const uniqueSorted = (values: readonly number[]): number[] => {
   const sorted = [...values].sort((a, b) => a - b)
@@ -288,7 +257,7 @@ type SearchInput = {
   rails: readonly Segment[]
   startPort?: Port
   endPort?: Port
-  stats?: BoardRouteStats
+  stats?: BoardRouteStats | undefined
 }
 
 /** What routing a board did: searches run, and grid states expanded. */
@@ -1085,7 +1054,7 @@ export const routeBoard = (board: BoardRecord, stats?: BoardRouteStats): BoardRe
   const working: Working[] = []
   for (const item of toRoute) {
     const drawn = working.flatMap((other) => segmentsOf(other.found.full))
-    const found = search(item.setting, { crossings: [...fixed, ...drawn], rails: [...fixed, ...working.flatMap(railsOf)], ...(stats === undefined ? {} : { stats }) })
+    const found = search(item.setting, { crossings: [...fixed, ...drawn], rails: [...fixed, ...working.flatMap(railsOf)], stats })
     if (found === undefined) { result.set(item.index, undefined); continue }
     working.push({ ...item, found })
   }
@@ -1099,7 +1068,7 @@ export const routeBoard = (board: BoardRecord, stats?: BoardRouteStats): BoardRe
     const found = search(item.setting, {
       crossings: [...fixed, ...others.flatMap((other) => segmentsOf(other.found.full))], rails: [...fixed, ...others.flatMap(railsOf)],
       startPort: ports.start ?? item.found.start, endPort: ports.end ?? item.found.end,
-      ...(stats === undefined ? {} : { stats }),
+      stats,
     })
     if (found !== undefined) item.found = found
   }
