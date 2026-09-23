@@ -207,7 +207,12 @@ export const CORPUS_BUILDS: Record<string, Build> = {
   q -->|human| h[Brian]`, "who", { anchor: "u2", relation: "below", gap: 60, alignment: "start" })
     return agent.board()
   },
-  /* 12. Fixture 03 revised through boardFlowchartRevise. */
+  /* 12. Fixture 03 revised through boardFlowchartRevise. What it draws is
+     a known defect, not a target: the revision keeps Publish where 03 drew
+     it, and a fresh layout's longest-path ranks put the new "Ask a human"
+     a rank below Publish, so "Ask a human" → Publish climbs against the
+     flow. The scorecard's `climbs` todo pins it to BD-38, which centres a
+     new node on its parent in the free slot of its rank. */
   "12-revised-flowchart": async () => {
     const agent = agentBoard()
     await agent.flowchart(DECISION_LOOP, "review")

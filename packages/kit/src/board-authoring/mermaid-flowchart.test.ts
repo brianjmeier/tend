@@ -552,8 +552,13 @@ const FANOUT_JOIN = `flowchart TD
   d --> ship
   e --> ship`
 
-test("fixture 05 draws at most one crossing", () => {
-  expect(drawnAndScored(ARCHITECTURE_TD).crossings).toBeLessThanOrEqual(1)
+test("fixture 05 draws no crossing", () => {
+  /* BD-26 asks for at most 1. That bound cannot tell the layout from the
+     router: the base's grid placer with this branch's crossing cost (80)
+     already draws 1, and this layout with the base's cost (40) draws 3,
+     sending "agent programs" → "tend daemon" through the middle. Both
+     together draw 0, so 0 is what this layout's share is held to. */
+  expect(drawnAndScored(ARCHITECTURE_TD).crossings).toBe(0)
 })
 
 test("fixture 09's root sits centred over its fan, and the join centred under it", () => {
