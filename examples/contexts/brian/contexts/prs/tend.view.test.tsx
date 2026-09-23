@@ -14,7 +14,7 @@
  * what Tend remembers.
  */
 
-import { openMenu, setScreenWidth } from "./lib/test-dom";
+import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
 import { afterEach, describe, expect, jest, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";

@@ -11,8 +11,8 @@
  * a machine or a language server.
  */
 
-import "../lib/test-dom"
-import { setScreenWidth } from "../lib/test-dom"
+import "../../../testing/test-dom"
+import { setScreenWidth } from "../../../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { useEffect, useState, type ReactNode, type ComponentType } from "react"

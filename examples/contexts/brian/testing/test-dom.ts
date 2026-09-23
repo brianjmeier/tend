@@ -1,9 +1,11 @@
 /**
  * The DOM a view test draws in — a copy of the renderer's
- * `test-support/test-dom.ts` (§9 deal: copy it, own it). The lib is reached
- * through each context's `lib` link, and a `../../..` import from a linked
- * path does not resolve under the examples type-check, so the tests here
- * stand their own happy-dom up rather than reach out of the setup.
+ * `test-support/test-dom.ts` (§9 deal: copy it, own it). It lives beside the
+ * setup's tests rather than in `lib/`: nothing a context bundles needs it,
+ * and the process-wide DOM it stands up is a test's to own. A `../../..`
+ * import from a context's linked `lib` path does not resolve under the
+ * examples type-check, so the tests here stand their own happy-dom up rather
+ * than reach out of the setup.
  *
  * A 1440 desktop unless a test says otherwise: `setScreenWidth(390)` is the
  * phone, `setScreenWidth(820)` the tablet — and a height with it (`setScreenWidth(834, 1194)`) turns it portrait — a fresh function per call so the

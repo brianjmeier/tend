@@ -150,7 +150,7 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
   `lib/pairing-desk.test.tsx` (the shipped desk tests carried, plus the
   per-session facts), `contexts/workers/tend.view.test.tsx`,
   `contexts/workers/tend.context.test.ts` (the five actions through
-  `tend/testing`), over a copy-owned `lib/test-dom.ts`. Harness state
+  `tend/testing`), over a copy-owned `testing/test-dom.ts`. Harness state
   `desk-workers` (+dark) with `layout=x1workers`, the view built as
   `fixture-views/brian-workers.js`; shot at 1440 light/dark and 390.
 
@@ -202,7 +202,7 @@ a follow-up; until it lands, the question and the report carry the line.*
    `profile-visibility.ts` (the scope keeps the draw's extra facts),
    `context.ts`, `tend.view.tsx`, `board-guidance.ts`, `README.md`; then
    `contexts/pairing/backend.ts`, `context.ts`, `tend.view.tsx`, `README.md`.
-   The tests (`lib/*.test.*`, `contexts/workers/*.test.*`, `lib/test-dom.ts`)
+   The tests (`lib/*.test.*`, `contexts/workers/*.test.*`, `testing/test-dom.ts`)
    run in the Tend repository and need not be ported.
 4. Reload Workers. Personal Workers pair immediately; Work Workers pair once
    the devbox runs a Tend with slice A and `typescript-language-server` is on

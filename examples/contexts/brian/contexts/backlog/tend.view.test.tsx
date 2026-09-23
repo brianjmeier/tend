@@ -10,7 +10,7 @@
  * conversation or the composer whose verb is Spec or Start.
  */
 
-import { openMenu, setScreenWidth } from "./lib/test-dom";
+import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
