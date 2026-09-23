@@ -24,7 +24,7 @@ import { mailboxOf } from "./lib/lanes/mailbox"
 import { createManagedCommandRunner } from "./lib/managed-command"
 import { FILE_TICKET, ITEMS_FILE, publishItems, RESOLVE_NAME } from "./lib/published-items"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
-import { requests, type Inbox } from "./lib/requests"
+import { requests, withRequests, type Inbox } from "./lib/requests"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -67,6 +67,8 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   const filters = seams.filters ?? filtersFile(join(dirname(settings.statePath), FILTERS_FILE))
   const workersRoster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
   const builders = buildersOf({
+    /* Workers' requests (lib/requests over tend.requests), read off the pass
+       `withRequests` binds around the loop and every action. */
     inbox: seams.inbox ?? requests(workersId),
     me: contextId,
     entries: seams.entries ?? (() => workersRoster.entries()),
@@ -140,12 +142,12 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   })
 
   type Act = (standing: Store) => Promise<unknown>
-  const acting = async (tend: Tend<BacklogDraw, WorkerCard>, ctx: ActionProps, act: Act) => {
+  const acting = (tend: Tend<BacklogDraw, WorkerCard>, ctx: ActionProps, act: Act) => withRequests({ tend, ctx }, async () => {
     const standing = await storeOf(tend as BacklogTend, ctx)
     const result = await act(standing)
     await tend.draw(drawOf(standing))
     return result
-  }
+  })
   /** Brian's press over the store. */
   const press = <I>(run: (standing: Store, input: I) => Promise<unknown>) =>
     (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(standing, input))
@@ -170,7 +172,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     machine: profile.execution.machine(),
     loop: {
       every: "30s",
-      run: async (tend, ctx) => {
+      run: (tend, ctx) => withRequests({ tend, ctx }, async () => {
         const standing = await storeOf(tend as BacklogTend, ctx)
         await refreshFacets()
         await standing.tick()
@@ -178,7 +180,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         await settleResolves(standing)
         await settleFiles(standing)
         await tend.draw(drawOf(standing))
-      },
+      }),
     },
     sessionLifecycle: {
       remove: (tend, event, ctx) => delegation.remove(tend as BacklogTend, event, ctx),

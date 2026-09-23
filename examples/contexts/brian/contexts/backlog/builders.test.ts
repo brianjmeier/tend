@@ -6,48 +6,53 @@
  * and the request is forgotten with it.
  */
 
-import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { describe, expect, test } from "bun:test"
+
+import { requestTestKit } from "tend/testing"
 
 import { buildersOf } from "./builders"
 import { launchRequested } from "./lib/delegate-requests"
-import { requests } from "./lib/requests"
+import { requests, withRequests, type RequestSource } from "./lib/requests"
 import type { RosterEntry, WorkerLaunch } from "./lib/worker-roster"
 import { EXAMPLE_REPOSITORIES } from "../../example-settings"
 
-const garbage: string[] = []
-afterEach(() => {
-  for (const path of garbage.splice(0)) rmSync(path, { recursive: true, force: true })
-})
-const root = (): string => {
-  const path = mkdtempSync(join(tmpdir(), "tend-builders-"))
-  garbage.push(path)
-  return path
-}
-
 const NOW = Date.parse("2026-09-15T10:00:00Z")
 
-/** A Backlog's builders over Workers' inbox and a Workers roster the test writes as Workers would. */
+/** A Backlog's builders over Tend's requests to Workers (tend/testing's kit
+ *  stands for the daemon) and a Workers roster the test writes as Workers
+ *  would. Each call is one pass of the context that makes it: its props as
+ *  of now, its writes committed when it ends. */
 const standing = () => {
-  const state = root()
+  const kit = requestTestKit({ contexts: ["backlog", "workers"] })
+  const pass = (contextId: string): RequestSource => ({
+    tend: { requests: kit.handle(contextId) },
+    ctx: { id: contextId, ...kit.props(contextId) },
+    root: "/nonexistent/tend-requests",
+  })
   let entries: RosterEntry[] = []
-  const inbox = requests("workers", { root: state })
+  const inbox = requests("workers")
   let ticks = 0
   const builders = buildersOf({ inbox, me: "backlog", entries: async () => entries, repository: "monorepo", catalog: EXAMPLE_REPOSITORIES, now: () => NOW + ticks++ })
+  const asBacklog = <T>(run: () => T | Promise<T>): Promise<T> => withRequests(pass("backlog"), async () => run())
+  const asWorkers = <T>(run: () => T | Promise<T>): Promise<T> => withRequests(pass("workers"), async () => run())
   let slots = 0
   return {
-    ...builders,
-    inbox,
-    /** Workers' tick: every pending request becomes a roster entry, launched later. */
-    workersAccept: async () => launchRequested(inbox, async (request) => {
+    builders: { delegate: (input: Parameters<typeof builders.builders.delegate>[0]) => asBacklog(() => builders.builders.delegate(input)) },
+    roster: () => asBacklog(() => builders.roster()),
+    take: (session: Parameters<typeof builders.take>[0]) => asBacklog(() => builders.take(session)),
+    refsOf: builders.refsOf,
+    /** Workers' view of what is asked of it, this moment. */
+    inbox: () => requests("workers", pass("workers")),
+    /** Backlog's view of what it asked, this moment. */
+    asked: () => requests("workers", pass("backlog")),
+    /** Workers' pass: every pending request becomes a roster entry, launched later. */
+    workersAccept: () => asWorkers(() => launchRequested(inbox, async (request) => {
       slots += 1
       const slot = `slot-${slots}`
       entries = [...entries, { slot, role: "frontline", origin: { kind: "context", contextId: request.from, goal: request.input.goal }, supervisor: null, root: slot, goal: request.input.goal, launch: { workspace: request.input.workspace as WorkerLaunch["workspace"], refs: request.input.refs } }]
       return { slot }
-    }),
-    workersRefuse: async (refusal: string) => launchRequested(inbox, async () => { throw new Error(refusal) }),
+    })),
+    workersRefuse: (refusal: string) => asWorkers(() => launchRequested(inbox, async () => { throw new Error(refusal) })),
     workersLaunched: (slot: string, sessionId: string) => { entries = entries.map((entry) => (entry.slot === slot ? { ...entry, sessionId } : entry)) },
     workersFailed: (slot: string, message: string) => { entries = entries.map((entry) => (entry.slot === slot ? { ...entry, launchFailure: { at: "2026-09-15T10:01:00Z", message } } : entry)) },
     workersDone: (slot: string, pr: number) => { entries = entries.map((entry) => (entry.slot === slot ? { ...entry, done: { at: "2026-09-15T11:00:00Z", summary: "PR open", pr } } : entry)) },
@@ -64,7 +69,7 @@ describe("a builder asked of Workers", () => {
     const session = await delegate(tend)
     expect(session).toMatchObject({ handle: session.id, running: true })
     expect(session.id.startsWith("start-the-1-")).toBe(true)
-    expect(tend.inbox.pending("delegate")).toMatchObject([{ id: session.id, from: "backlog", to: "workers", input: { role: "frontline", goal: expect.stringContaining("Build ticket THE-1"), refs: [{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { context: "backlog", desk: "THE-1" } }], workspace: { mode: "isolated", repository: "monorepo", branch: "main" } } }])
+    expect(tend.inbox().pending("delegate")).toMatchObject([{ id: session.id, from: "backlog", to: "workers", input: { role: "frontline", goal: expect.stringContaining("Build ticket THE-1"), refs: [{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { context: "backlog", desk: "THE-1" } }], workspace: { mode: "isolated", repository: "monorepo", branch: "main" } } }])
     expect(await tend.roster()).toMatchObject([{ id: session.id, handle: session.id, running: true }])
 
     await tend.workersAccept()
@@ -72,7 +77,7 @@ describe("a builder asked of Workers", () => {
     tend.workersLaunched("slot-1", "sess-builder")
     expect(await tend.roster()).toMatchObject([{ id: "sess-builder", handle: session.id, running: true }])
     expect(tend.refsOf("sess-builder")).toEqual([{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1" }])
-    expect(tend.take({ ...session, id: "sess-builder" })).toBeNull()
+    expect(await tend.take({ ...session, id: "sess-builder" })).toBeNull()
   })
 
   test("once Workers says the builder is done it rests and wears its pull request; once Workers dismisses it, it is gone and the request forgotten", async () => {
@@ -86,7 +91,7 @@ describe("a builder asked of Workers", () => {
     expect(tend.refsOf("sess-builder")).toEqual([{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1" }, { kind: "pr", id: "#212" }])
     tend.workersDismissed("slot-1")
     expect(await tend.roster()).toEqual([])
-    expect(tend.inbox.status(session.id)).toBeNull()
+    expect(tend.asked().status(session.id)).toBeNull()
     expect(tend.refsOf("sess-builder")).toEqual([])
   })
 
@@ -95,10 +100,10 @@ describe("a builder asked of Workers", () => {
     const session = await delegate(tend)
     await tend.workersRefuse("The workflow repository is not managed: nowhere.")
     expect(await tend.roster()).toMatchObject([{ id: session.id, running: false }])
-    expect(tend.take(session)).toEqual({ kind: "failed", reason: "Workers refused the builder: The workflow repository is not managed: nowhere." })
-    expect(tend.take(session)).toBeNull()
+    expect(await tend.take(session)).toEqual({ kind: "failed", reason: "Workers refused the builder: The workflow repository is not managed: nowhere." })
+    expect(await tend.take(session)).toBeNull()
     expect(await tend.roster()).toEqual([])
-    expect(tend.inbox.status(session.id)).toBeNull()
+    expect(tend.asked().status(session.id)).toBeNull()
   })
 
   test("a launch that failed on Workers' side is the same: one failed report, then forgotten — the failed entry stays Workers' to dismiss", async () => {
@@ -107,7 +112,7 @@ describe("a builder asked of Workers", () => {
     await tend.workersAccept()
     tend.workersFailed("slot-1", "git clone exited 128")
     expect(await tend.roster()).toMatchObject([{ id: session.id, running: false }])
-    expect(tend.take(session)).toEqual({ kind: "failed", reason: "The builder's launch failed: git clone exited 128" })
+    expect(await tend.take(session)).toEqual({ kind: "failed", reason: "The builder's launch failed: git clone exited 128" })
     expect(await tend.roster()).toEqual([])
   })
 
@@ -116,6 +121,6 @@ describe("a builder asked of Workers", () => {
     const first = await delegate(tend)
     const second = await tend.builders.delegate({ ticket: "THE-1", goal: "Build ticket THE-1: again.", refs: [] })
     expect(first.id).not.toBe(second.id)
-    expect(tend.inbox.pending("delegate")).toHaveLength(2)
+    expect(tend.inbox().pending("delegate")).toHaveLength(2)
   })
 })

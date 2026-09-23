@@ -7,7 +7,7 @@ import { zellij } from "tend/terminals";
 
 import { readDraft } from "../replacement/context-replacement";
 import { agentInShell } from "../lib/shell-agent";
-import { requests } from "../lib/requests";
+import { requestTestKit } from "tend/testing";
 import { NODE_STEER_REFUSAL, nodeMachineSource, nodeTreeFiles, type NodeFile } from "./workflow-node";
 import { nodeContextId, workflowRecords, type WorkflowRecord } from "./workflow-record";
 
@@ -34,7 +34,6 @@ const nodeFile = (id: string, over: Partial<NodeFile>, root: string): NodeFile =
 		build: { contextId: nodeContextId(owner, "build"), title: "Build", prompt: "Standing brief for build.", actions: ["runTests"] },
 	},
 	edges: [],
-	inbox: join(root, "requests", "workers"),
 	record: join(root, "workflows", `${owner}.json`),
 	handoffs: join(root, "workflows", owner, "handoffs"),
 	owned: true,
@@ -50,7 +49,10 @@ const writeTree = (directory: string, node: NodeFile, actions?: string): void =>
 
 const fakeTend = () => {
 	const calls: { verb: string; input: unknown }[] = [];
+	/* The daemon's requests: the node opens its lines to Workers through the verb. */
+	const kit = requestTestKit({ contexts: ["workers"] });
 	const tend = {
+		requests: kit.handle(nodeContextId(owner, "research")),
 		sessions: {
 			configure: async (input: unknown) => { calls.push({ verb: "configure", input }); },
 			move: async (id: string, contextId: string) => { calls.push({ verb: "move", input: { id, contextId } }); },
@@ -59,7 +61,9 @@ const fakeTend = () => {
 			prompt: async (input: unknown) => { calls.push({ verb: "prompt", input }); },
 		},
 	} as unknown as Tend<unknown, unknown>;
-	return { tend, calls };
+	/** The lines waiting for Workers, as its next pass reads them. */
+	const lines = (kind: string) => kit.props("workers").requests.filter((request) => request.kind === kind);
+	return { tend, calls, lines };
 };
 
 const inNode = (contextId: string, session: string): ActionProps => ({
@@ -113,7 +117,7 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 	expect(Object.keys(config.actions ?? {}).sort()).toEqual(["hand", "leave", "next", "report"]);
 	expect(config.loop).toBeUndefined();
 
-	const { tend, calls } = fakeTend();
+	const { tend, calls, lines } = fakeTend();
 	const ctx = inNode(research.contextId, owner);
 	const you: ActionProps = { ...ctx, caller: { kind: "user" } };
 	await expect(config.actions!.next!.run(tend, { node: "build" } as never, you)).rejects.toThrow("Only the session standing in this node");
@@ -135,12 +139,12 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 		{ verb: "configure", input: { id: owner, thinkingLevel: "medium" } },
 		{ verb: "move", input: { id: owner, contextId: nodeContextId(owner, "build") } },
 	]);
-	const inbox = requests("workers", { root: join(root, "requests") });
-	const traversed = inbox.pending<Record<string, unknown>>("traversed");
+	const traversed = lines("traversed");
 	expect(traversed).toHaveLength(1);
-	expect(traversed[0]!.from).toBe(research.contextId);
+	expect(traversed[0]!.from).toEqual({ kind: "context", contextId: research.contextId });
 	expect(traversed[0]!.input).toMatchObject({ owner, from: "research", to: "build", session: owner, restore: { model: "anthropic/claude-opus-5", thinkingLevel: "medium" }, revision: 7 });
-	expect(readdirSync(join(root, "requests", "workers")).every((name) => name.endsWith(".json"))).toBe(true);
+	/* The daemon holds the line; nothing is written under the state root. */
+	expect(existsSync(join(root, "requests"))).toBe(false);
 	calls.splice(0);
 
 	const leftHome = await config.actions!.leave!.run(tend, { outcome: "  found the seam  " } as never, ctx);
@@ -150,7 +154,7 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 		{ verb: "configure", input: { id: owner, thinkingLevel: "medium" } },
 		{ verb: "move", input: { id: owner, contextId: "workers" } },
 	]);
-	const gone = inbox.pending<Record<string, unknown>>("left");
+	const gone = lines("left");
 	expect(gone).toHaveLength(1);
 	expect(gone[0]!.input).toMatchObject({ owner, node: "research", session: owner, outcome: "found the seam", revision: 7 });
 	calls.splice(0);
@@ -216,7 +220,7 @@ test("next on an edge that declares a handoff: refused without one or with an un
 	writeTree(directory, research);
 	await workflowRecords({ root: join(root, "workflows") }).write(plannedRecord(root, research, { research: [owner] }));
 	const config = await loadTree(directory);
-	const { tend, calls } = fakeTend();
+	const { tend, calls, lines } = fakeTend();
 	const ctx = inNode(research.contextId, owner);
 	const store = storedIn(root);
 
@@ -234,8 +238,7 @@ test("next on an edge that declares a handoff: refused without one or with an un
 	expect(answer.prompt).toBe('Standing brief for build.\n\n<handoff name="findings" from="research">\nThe seams, one line each.\ntwo seams: the parser and the writer\n</handoff>');
 	expect(readFileSync(join(store.handoffs, answer.handoff, "body.txt"), "utf8")).toBe("two seams: the parser and the writer");
 	expect(store.read(answer.handoff)).toMatchObject({ id: answer.handoff, edge: { from: "research", to: "build" }, name: "findings", kind: "text", inject: "prompt", producedBy: owner, target: owner, body: "two seams: the parser and the writer", deliveredTo: { session: owner, how: "prompt" } });
-	const inbox = requests("workers", { root: join(root, "requests") });
-	expect(inbox.pending<Record<string, unknown>>("traversed")[0]!.input).toMatchObject({ from: "research", to: "build", handoff: answer.handoff });
+	expect(lines("traversed")[0]!.input).toMatchObject({ from: "research", to: "build", handoff: answer.handoff });
 
 	/* A move the daemon refuses: nothing stored stands. */
 	tend.sessions.move = async () => { throw new Error("no such context"); };
@@ -284,10 +287,9 @@ test("hand names its delivery every time — none or an unknown one is refused w
 	const records = workflowRecords({ root: join(root, "workflows") });
 	await records.write(plannedRecord(root, research, { research: [owner], review: [REVIEWER, "sess-rev-2"] }));
 	const config = await loadTree(directory);
-	const { tend, calls } = fakeTend();
+	const { tend, calls, lines } = fakeTend();
 	const ctx = inNode(research.contextId, owner);
 	const store = storedIn(root);
-	const inbox = requests("workers", { root: join(root, "requests") });
 
 	expect((config.actions!.hand!.input as Record<string, { enum?: string[]; description: string }>).delivery).toMatchObject({ enum: ["queue", "steer"] });
 	expect((config.actions!.hand!.input as Record<string, { description: string }>).delivery!.description).toContain("no default");
@@ -304,7 +306,7 @@ test("hand names its delivery every time — none or an unknown one is refused w
 	const body = '[handoff notes · research → review]\n<handoff name="notes" from="research">\nSide notes.\nwatch the parser\n</handoff>';
 	expect(calls).toEqual([{ verb: "send", input: { id: REVIEWER, body } }, { verb: "send", input: { id: "sess-rev-2", body } }]);
 	expect(store.read(handed.handed)).toMatchObject({ edge: { from: "research", to: "review" }, name: "notes", inject: "mail", deliveredTo: { session: REVIEWER, how: "mail" } });
-	expect(inbox.pending<Record<string, unknown>>("handed")[0]!.input).toMatchObject({ owner, from: "research", to: "review", session: owner, handoff: handed.handed, recipients: [REVIEWER, "sess-rev-2"], delivery: "queue" });
+	expect(lines("handed")[0]!.input).toMatchObject({ owner, from: "research", to: "review", session: owner, handoff: handed.handed, recipients: [REVIEWER, "sess-rev-2"], delivery: "queue" });
 	calls.splice(0);
 
 	/* Steer: a sibling's occupant is another context's session and the daemon prompts only its own, so the kit refuses it before anything is stored or sent, naming queue; the input's description says so where the agent reads. */
@@ -312,14 +314,14 @@ test("hand names its delivery every time — none or an unknown one is refused w
 	await expect(config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "stop: the parser moved" }, delivery: "steer" } as never, ctx)).rejects.toThrow(NODE_STEER_REFUSAL);
 	expect(calls).toEqual([]);
 	expect(store.ids()).toEqual([handed.handed]);
-	expect(inbox.pending("handed")).toHaveLength(1);
+	expect(lines("handed")).toHaveLength(1);
 
 	/* A send the daemon refuses leaves the handoff stored but never marked delivered, and no handed line. */
 	const refusing = { sessions: { send: async () => { throw new Error("The session does not exist."); } } } as unknown as Tend<unknown, unknown>;
 	await expect(config.actions!.hand!.run(refusing, { to: "review", handoff: { name: "notes", text: "x" }, delivery: "queue" } as never, ctx)).rejects.toThrow("The session does not exist.");
 	const undelivered = store.ids().find((id) => id !== handed.handed)!;
 	expect(store.read(undelivered).deliveredTo).toBeUndefined();
-	expect(inbox.pending("handed")).toHaveLength(1);
+	expect(lines("handed")).toHaveLength(1);
 
 	await records.update(owner, (held) => ({ ...held, nodes: held.nodes.map((node) => (node.id === "review" ? { ...node, occupants: [] } : node)) }));
 	await expect(config.actions!.hand!.run(tend, { to: "review", handoff: { name: "notes", text: "x" }, delivery: "queue" } as never, ctx)).rejects.toThrow("hand needs a standing session in review — enter one or delegate into it first, or redefine the edge as spawn.");
@@ -333,7 +335,7 @@ test("hand names its delivery every time — none or an unknown one is refused w
 	const gone = (await config.actions!.leave!.run(tend, { outcome: "done", handoff: { name: "findings", text: "stored for a later spawn" } } as never, ctx)) as { handoff: string };
 	expect(store.read(gone.handoff)).toMatchObject({ edge: { from: "research", to: "build" }, name: "findings", body: "stored for a later spawn", producedBy: owner });
 	expect(store.read(gone.handoff)).not.toHaveProperty("target");
-	expect(inbox.pending<Record<string, unknown>>("left")[0]!.input).toMatchObject({ node: "research", outcome: "done", handoff: gone.handoff });
+	expect(lines("left")[0]!.input).toMatchObject({ node: "research", outcome: "done", handoff: gone.handoff });
 });
 
 test("files: one file wants exactly one absolute path that exists, at most 32 and 1 MiB; the copy lands under files/, and the ninth on an edge drops the oldest", async () => {

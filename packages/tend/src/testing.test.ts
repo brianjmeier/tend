@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { conversationTestKit } from "./testing"
+import { conversationTestKit, requestTestKit } from "./testing"
 
 describe("the conversation test kit", () => {
   test("a spawn is recorded whole and the props answer the glance", async () => {
@@ -149,5 +149,39 @@ describe("the conversation test kit", () => {
     expect(kit.props()).toEqual([])
     expect(kit.conversations).toHaveLength(1)
     expect(() => kit.get(id)).toThrow(/not on the board/)
+  })
+})
+
+describe("the request test kit", () => {
+  test("the receiver's props hold what waits for it, the sender's what it asked, stamped as the sender", async () => {
+    const kit = requestTestKit({ contexts: ["backlog", "workers"], now: () => "2026-09-23T10:00:00.000Z" })
+    const { id } = await kit.handle("backlog").open({ to: "workers", kind: "delegate", input: { goal: "g" }, id: "d-1" })
+    expect(id).toBe("d-1")
+    expect(kit.props("workers").requests).toEqual([{
+      id: "d-1", from: { kind: "context", contextId: "backlog" }, to: "workers", kind: "delegate", input: { goal: "g" },
+      openedAt: "2026-09-23T10:00:00.000Z", outcome: { state: "pending" },
+    }])
+    expect(kit.props("backlog").asked.map((request) => request.id)).toEqual(["d-1"])
+    await expect(kit.handle("backlog").open({ to: "nowhere", kind: "delegate", input: {} })).rejects.toThrow("No context nowhere on this daemon")
+  })
+
+  test("the daemon's rules: the key answers what stands, only the receiver settles once, only the sender forgets an answer", async () => {
+    const kit = requestTestKit()
+    const backlog = kit.handle("backlog")
+    const workers = kit.handle("workers")
+    await backlog.open({ to: "workers", kind: "delegate", input: 1, id: "d-1" })
+    expect(await backlog.open({ to: "workers", kind: "delegate", input: 2, id: "d-1" })).toEqual({ id: "d-1" })
+    await expect(backlog.open({ to: "workers", kind: "babysit", input: 2, id: "d-1" })).rejects.toThrow(/is a delegate request to workers/)
+    await expect(workers.open({ to: "workers", kind: "delegate", input: 2, id: "d-1" })).rejects.toThrow(/another sender/)
+    await expect(backlog.settle({ id: "d-1", result: 1 })).rejects.toThrow(/addressed to workers/)
+    await expect(backlog.forget({ id: "d-1" })).rejects.toThrow(/still pending/)
+    await workers.settle({ id: "d-1", result: { slot: "a" } })
+    await expect(workers.settle({ id: "d-1", refusal: "late" })).rejects.toThrow(/already settled/)
+    expect(kit.props("workers").requests).toEqual([])
+    expect(kit.props("backlog").asked[0]!.outcome).toMatchObject({ state: "settled", result: { slot: "a" } })
+    await expect(workers.forget({ id: "d-1" })).rejects.toThrow(/another sender/)
+    await backlog.forget({ id: "d-1" })
+    await backlog.forget({ id: "d-1" })
+    expect(kit.standing).toEqual([])
   })
 })

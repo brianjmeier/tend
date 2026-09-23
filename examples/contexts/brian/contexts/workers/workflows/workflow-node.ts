@@ -43,8 +43,6 @@ export type NodeFile = {
 	readonly siblings: Readonly<Record<string, NodeSibling>>;
 	/** Every edge of the workflow, so `next`, `leave` and `hand` know what an edge declares. */
 	readonly edges: readonly NodeEdge[];
-	/** Workers' request inbox directory, where `traversed`, `left` and `handed` lines land. */
-	readonly inbox: string;
 	/** The owner's workflow record, read for what `leave` restores and who stands where. */
 	readonly record: string;
 	/** `workflows/<owner>/handoffs`: where the kit stores an artefact before it moves (R3.1). */
@@ -55,7 +53,7 @@ export type NodeFile = {
 
 export const KIT_VERBS: readonly string[] = ["next", "leave", "report", "hand"];
 
-/** The inbox line the kit writes when a session moves to a sibling. */
+/** The request the kit opens to Workers when a session moves to a sibling. */
 export type TraversedLine = {
 	readonly owner: string;
 	readonly from: string;
@@ -68,7 +66,7 @@ export type TraversedLine = {
 	readonly handoff?: string;
 };
 
-/** The inbox line the kit writes when a session goes home. */
+/** The request the kit opens to Workers when a session goes home. */
 export type LeftLine = {
 	readonly owner: string;
 	readonly node: string;
@@ -80,7 +78,7 @@ export type LeftLine = {
 	readonly handoff?: string;
 };
 
-/** The inbox line the kit writes when `hand` mailed an artefact to a sibling's occupants. */
+/** The request the kit opens to Workers when `hand` mailed an artefact to a sibling's occupants. */
 export type HandedLine = {
 	readonly owner: string;
 	readonly from: string;
@@ -110,7 +108,7 @@ export type EdgeHandoff = { name: string; inject: "prompt" | "mail" | "workspace
 export type NodeEdge = { from: string; to: string; via: "move" | "spawn" | "send"; handoff?: EdgeHandoff };
 export type NodeFile = {
 	id: string; contextId: string; title: string; prompt: string; model?: string; thinkingLevel?: string;
-	owner: string; home: string; siblings: Record<string, NodeSibling>; edges: NodeEdge[]; inbox: string; record: string; handoffs: string; owned: boolean;
+	owner: string; home: string; siblings: Record<string, NodeSibling>; edges: NodeEdge[]; record: string; handoffs: string; owned: boolean;
 };
 type Wear = { model?: string; thinkingLevel?: string };
 type Handle = Tend<unknown, unknown>;
@@ -191,14 +189,10 @@ const occupantsOf = (node: NodeFile, sibling: string): string[] => {
 	return there !== undefined && Array.isArray(there.occupants) ? there.occupants.filter((id): id is string => typeof id === "string") : [];
 };
 
-/** One line in Workers' inbox (lib/requests' file shape), written whole then renamed into place. */
-const mail = (node: NodeFile, kind: "traversed" | "left" | "handed", input: unknown): string => {
-	mkdirSync(node.inbox, { recursive: true });
-	const id = node.contextId + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
-	const line = { id, kind, from: node.contextId, to: node.home, input, openedAt: new Date().toISOString(), outcome: { state: "pending" } };
-	const temporary = join(node.inbox, id + ".json.tmp-" + randomUUID());
-	writeFileSync(temporary, JSON.stringify(line, null, 2) + "\\n");
-	renameSync(temporary, join(node.inbox, id + ".json"));
+/** One line to Workers: a request the daemon holds for it (tend.requests), durable when this returns. The lines Workers already answered are forgotten first, so a node never holds more than it has said since. */
+const mail = async (tend: Handle, ctx: ActionProps, node: NodeFile, kind: "traversed" | "left" | "handed", input: unknown): Promise<string> => {
+	for (const said of ctx.asked) if (said.outcome.state !== "pending") await tend.requests.forget({ id: said.id });
+	const { id } = await tend.requests.open({ to: node.home, kind, input });
 	return id;
 };
 
@@ -342,7 +336,7 @@ export const defineNode = (node: NodeFile, machine: MachineDeclaration, actions:
 				if (stored !== null) rmSync(join(node.handoffs, stored.id), { recursive: true, force: true });
 				throw error;
 			}
-			mail(node, "traversed", { owner: node.owner, from: node.id, to: input.node, session, at, restore, ...(revision === undefined ? {} : { revision }), ...(stored === null ? {} : { handoff: stored.id }) });
+			await mail(tend, ctx, node, "traversed", { owner: node.owner, from: node.id, to: input.node, session, at, restore, ...(revision === undefined ? {} : { revision }), ...(stored === null ? {} : { handoff: stored.id }) });
 			const prompt = stored === null || stored.inject === "mail" ? target.prompt : target.prompt + "\\n\\n" + sectionOf(node, stored);
 			return { node: input.node, title: target.title, prompt, model: target.model ?? restore.model ?? null, thinkingLevel: target.thinkingLevel ?? restore.thinkingLevel ?? null, catalogue: catalogueOf(target), ...(stored === null ? {} : { handoff: stored.id }) };
 		},
@@ -365,7 +359,7 @@ export const defineNode = (node: NodeFile, machine: MachineDeclaration, actions:
 			await wear(tend, session, restore);
 			await tend.sessions.move(session, node.home);
 			const outcome = input.outcome?.trim();
-			mail(node, "left", { owner: node.owner, node: node.id, session, at, ...(outcome === undefined || outcome === "" ? {} : { outcome: outcome.slice(0, 200) }), ...(revision === undefined ? {} : { revision }), ...(stored === null ? {} : { handoff: stored.id }) });
+			await mail(tend, ctx, node, "left", { owner: node.owner, node: node.id, session, at, ...(outcome === undefined || outcome === "" ? {} : { outcome: outcome.slice(0, 200) }), ...(revision === undefined ? {} : { revision }), ...(stored === null ? {} : { handoff: stored.id }) });
 			return { home: node.home, restored: { model: restore.model ?? null, thinkingLevel: restore.thinkingLevel ?? null }, ...(stored === null ? {} : { handoff: stored.id }) };
 		},
 	};
@@ -398,7 +392,7 @@ export const defineNode = (node: NodeFile, machine: MachineDeclaration, actions:
 			const body = "[handoff " + stored.name + " · " + node.id + " → " + input.to + "]\\n" + sectionOf(node, stored);
 			for (const recipient of recipients) await tend.sessions.send({ id: recipient, body });
 			deliver(node, stored.id, { session: recipients[0]!, at, how: "mail" });
-			mail(node, "handed", { owner: node.owner, from: node.id, to: input.to, session, handoff: stored.id, recipients, delivery, at });
+			await mail(tend, ctx, node, "handed", { owner: node.owner, from: node.id, to: input.to, session, handoff: stored.id, recipients, delivery, at });
 			return { handed: stored.id, to: input.to, recipients, delivery };
 		},
 	};

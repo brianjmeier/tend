@@ -17,7 +17,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, Tend } from "tend"
-import { conversationTestKit } from "tend/testing"
+import { conversationTestKit, requestTestKit } from "tend/testing"
 
 import { createWorkersContext, FOREIGN_WORKSPACE, type WorkerRegion } from "./context"
 import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
@@ -232,17 +232,19 @@ nativeTest("a Worker says it is done: only its own session may say so, the roste
   expect(f.draws.at(-1)!.workers.find((worker) => worker.slot === "iso")?.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
 })
 
-test("a builder the Backlog asked for through Workers' inbox is launched by the loop as this context's own — a frontline Worker of the Backlog's, wearing the ticket ref — and the request is answered with its slot", async () => {
+test("a builder the Backlog asked for through Workers' requests is launched by the loop as this context's own — a frontline Worker of the Backlog's, wearing the ticket ref — and the request is answered with its slot", async () => {
   const f = await fixture()
-  const inbox = requests("workers")
+  /* The daemon's requests: the Backlog opens two, Workers' loop answers them. */
+  const requests = requestTestKit({ contexts: ["backlog", "workers"] })
   const ref = { kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { context: "backlog", desk: "THE-1" } }
-  inbox.open("delegate", { role: "frontline", goal: "Build ticket THE-1: the thing.\nThe plan is the last spec comment.", refs: [ref], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" } }, { id: "start-the-1-a", from: "backlog" })
-  inbox.open("delegate", { role: "frontline", goal: "Nowhere", refs: [], workspace: { mode: "isolated", repository: "nowhere", branch: "brian/the-2" } }, { id: "start-the-2-a", from: "backlog" })
+  await requests.handle("backlog").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Build ticket THE-1: the thing.\nThe plan is the last spec comment.", refs: [ref], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" } }, id: "start-the-1-a" })
+  await requests.handle("backlog").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Nowhere", refs: [], workspace: { mode: "isolated", repository: "nowhere", branch: "brian/the-2" } }, id: "start-the-2-a" })
   /* The launch itself is managed work the loop hands off; here it is never run, so no clone is made. */
-  const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.kit.sessions } as unknown as Tend<WorkerRegion, WorkerCard>
-  const ctx = { machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), requests: [], asked: [] }
-  await f.context.loop!.run(tend, ctx)
-  const settled = inbox.status("start-the-1-a")!
+  const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.kit.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
+  const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers") })
+  await f.context.loop!.run(tend, ctx())
+  const asked = (id: string) => requests.props("backlog").asked.find((request) => request.id === id)!
+  const settled = asked("start-the-1-a")
   expect(settled.outcome.state).toBe("settled")
   const { slot } = (settled.outcome as { result: { slot: string } }).result
   expect(typeof slot).toBe("string")
@@ -253,9 +255,9 @@ test("a builder the Backlog asked for through Workers' inbox is launched by the 
     launch: { workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" }, refs: [ref] },
   })
   /* A launch this profile cannot accept is refused with the reason, and the loop goes on. */
-  expect(inbox.status("start-the-2-a")!.outcome).toMatchObject({ state: "refused", refusal: "The repository is not managed here: nowhere." })
+  expect(asked("start-the-2-a").outcome).toMatchObject({ state: "refused", refusal: "The repository is not managed here: nowhere." })
   /* The next loop launches nothing twice. */
-  await f.context.loop!.run(tend, ctx)
+  await f.context.loop!.run(tend, ctx())
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "context")).toHaveLength(1)
 })
 

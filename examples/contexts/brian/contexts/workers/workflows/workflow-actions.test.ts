@@ -10,7 +10,7 @@ import { asksRecord } from "../lib/asks-record";
 import { readDraft } from "../replacement/context-replacement";
 import { agentInShell } from "../lib/shell-agent";
 import { admissionPolicyOf } from "../lib/profile-workers";
-import { requests } from "../lib/requests";
+import { requestTestKit } from "tend/testing";
 import { createWorkerDelegation } from "../lib/worker-delegation";
 import type { RosterEntry } from "../lib/worker-roster";
 import { workflowActions } from "./workflow-actions";
@@ -30,7 +30,7 @@ const box = (id: string, text: string | undefined, over: Partial<BoardShape> = {
 const arrow = (id: string, from: string, to: string): BoardShape => ({ id, kind: "arrow", from, to, text: "then" });
 
 /** The daemon's verbs as this slice reaches them: a board that applies what is patched, a transcript, and counted activations and loads. */
-const fakeTend = (shapes: BoardShape[]) => {
+const fakeTend = (shapes: BoardShape[], requests: unknown) => {
 	const calls: { verb: string; input: unknown }[] = [];
 	const patches: BoardOp[][] = [];
 	const loads: StationLoadInput[] = [];
@@ -44,6 +44,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 	};
 	const receipt: StationLoadReceipt = { requestId: "", contextId: "review", sourceDigest: "x".repeat(64), destinationName: "review", activation: { machine: "local", fingerprint: "fp-9", revision: 3 }, viewStatus: "built" };
 	const tend = {
+		requests,
 		board: {
 			read: async (input: { session: string; board: string }) => ({ boards: { [input.board]: { revision: patches.length, shapes: [...shapes] } }, owner: { session: input.session } }),
 			patch: async (input: { ops: BoardOp[] }) => { patches.push(input.ops); for (const op of input.ops) apply(op); return {}; },
@@ -75,18 +76,22 @@ const subWorker = (over: Partial<RosterEntry> = {}): RosterEntry => ({ slot: "sl
 
 const fixture = (shapes: BoardShape[], entries: RosterEntry[] = [subWorker()]) => {
 	const state = temp();
-	const environment = { XDG_STATE_HOME: state };
 	const records = workflowRecords({ root: join(state, "workflows"), now: () => "2026-09-17T10:00:00.000Z" });
 	const asks = asksRecord({ path: join(state, "asks.json") });
-	const faked = fakeTend(shapes);
+	/* The daemon's requests: the nodes open lines to Workers, Workers settles them. */
+	const kit = requestTestKit({ contexts: ["workers", nodeContextId(OWNER, "research")] });
+	const faked = fakeTend(shapes, kit.handle("workers"));
 	let askNumber = 0;
 	/** Another instance over the same state: what a restarted Workers reads. */
 	const restarted = () => workflowActions<unknown, unknown>({
-		home: "workers", machine: local({ terminal: zellij(), agent: agentInShell("nix develop --command") }), resolveModel: (route) => route, roster: rosterOf(entries), asks, records, askIdFor: () => `ask:${++askNumber}`, environment,
+		home: "workers", machine: local({ terminal: zellij(), agent: agentInShell("nix develop --command") }), resolveModel: (route) => route, roster: rosterOf(entries), asks, records, askIdFor: () => `ask:${++askNumber}`,
 	});
 	const actions = restarted();
-	const inbox = requests("workers", { root: join(state, "tend", "requests") });
-	return { ...faked, records, asks, actions, restarted, inbox, state };
+	/** A line a node opened to Workers, through the daemon's verb. */
+	const line = (kind: string, input: unknown, id: string) => kit.handle(nodeContextId(OWNER, "research")).open({ to: "workers", kind, input, id });
+	/** Workers' props as its next pass reads them. */
+	const ctx = () => kit.props("workers");
+	return { ...faked, records, asks, actions, restarted, line, ctx, kit, state };
 };
 
 const twoStages = (): BoardShape[] => [box("b1", "Research"), box("b2", "Build", { x: 200 }), box("b3", undefined), arrow("a1", "b1", "b2"), { id: "t1", kind: "text", x: 0, y: 0, text: "Plan" }];
@@ -125,7 +130,8 @@ test("define writes one tree per box that passes the draft fence, titles from th
 		expect(draft.sourceDigest).toBe(node.digest);
 		expect(draft.manifest.files.map((file) => file.path)).toEqual(["lib/node-machine.ts", "lib/workflow-node.ts", "node.json", "tend.context.ts", "tend.view.tsx"]);
 		const nodeFile = JSON.parse(readFileSync(join(node.directory, "node.json"), "utf8"));
-		expect(nodeFile).toMatchObject({ id: node.id, contextId: node.contextId, title: node.title, owner: OWNER, home: "workers", owned: true, inbox: join(f.state, "tend", "requests", "workers"), record: f.records.path(OWNER), handoffs: f.records.handoffs(OWNER) });
+		expect(nodeFile).not.toHaveProperty("inbox");
+		expect(nodeFile).toMatchObject({ id: node.id, contextId: node.contextId, title: node.title, owner: OWNER, home: "workers", owned: true, record: f.records.path(OWNER), handoffs: f.records.handoffs(OWNER) });
 		expect(Object.keys(nodeFile.siblings)).toEqual(["research", "build"]);
 		expect(nodeFile.edges).toEqual([{ from: "research", to: "build", via: "move" }]);
 	}
@@ -267,10 +273,11 @@ test("the inbox's traversed and left lines: passed closes and opens with the res
 	await f.actions.enter.run(f.tend, { node: "research" } as never, home(OWNER));
 	f.patches.splice(0);
 
-	const line = (kind: string, input: unknown, id: string) => f.inbox.open(kind, input, { id, from: nodeContextId(OWNER, "research") });
-	line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:05:00.000Z", restore: { model: "anthropic/claude-opus-5", thinkingLevel: "medium" }, revision: 8 }, "line-1");
-	expect(await f.actions.settleInbox(f.tend, f.inbox)).toBe(1);
-	expect(f.inbox.opened("traversed")).toEqual([]);
+	const line = f.line;
+	await line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:05:00.000Z", restore: { model: "anthropic/claude-opus-5", thinkingLevel: "medium" }, revision: 8 }, "line-1");
+	expect(await f.actions.settleInbox(f.tend, f.ctx())).toBe(1);
+	expect(f.ctx().requests).toEqual([]);
+	expect(f.kit.props(nodeContextId(OWNER, "research")).asked.map((request) => request.outcome.state)).toEqual(["settled"]);
 	let record = (await f.records.read(OWNER))!;
 	expect(record.nodes[0]!.occupants).toEqual([]);
 	expect(record.nodes[0]!.passed[0]).toMatchObject({ leftAt: "2026-09-17T10:05:00.000Z", messageRevisionAt: { entered: 5, left: 8 } });
@@ -288,24 +295,24 @@ test("the inbox's traversed and left lines: passed closes and opens with the res
 	f.patches.splice(0);
 
 	/* build → review: nobody drew it, so Workers does — once. */
-	line("traversed", { owner: OWNER, from: "build", to: "review", session: OWNER, at: "2026-09-17T10:06:00.000Z", restore: { model: "anthropic/claude-opus-5", thinkingLevel: "medium" } }, "line-2");
-	await f.actions.settleInbox(f.tend, f.inbox);
+	await line("traversed", { owner: OWNER, from: "build", to: "review", session: OWNER, at: "2026-09-17T10:06:00.000Z", restore: { model: "anthropic/claude-opus-5", thinkingLevel: "medium" } }, "line-2");
+	await f.actions.settleInbox(f.tend, f.ctx());
 	record = (await f.records.read(OWNER))!;
 	const drawn = arrowShapeId(record, "build", "review");
 	expect(record.edges[1]).toEqual({ from: "build", to: "review", shape: drawn, drawn: "workers", text: "went", taken: [{ session: OWNER, at: "2026-09-17T10:06:00.000Z" }] });
 	expect(f.patches[0]).toContainEqual({ op: "add", shape: { id: drawn, kind: "arrow", from: "b2", to: "b5", route: "auto", text: "went", color: "amber" } });
-	line("traversed", { owner: OWNER, from: "review", to: "build", session: OWNER, at: "t", restore: {} }, "line-3");
-	line("traversed", { owner: OWNER, from: "build", to: "review", session: OWNER, at: "t2", restore: {} }, "line-4");
-	await f.actions.settleInbox(f.tend, f.inbox);
+	await line("traversed", { owner: OWNER, from: "review", to: "build", session: OWNER, at: "t", restore: {} }, "line-3");
+	await line("traversed", { owner: OWNER, from: "build", to: "review", session: OWNER, at: "t2", restore: {} }, "line-4");
+	await f.actions.settleInbox(f.tend, f.ctx());
 	record = (await f.records.read(OWNER))!;
 	expect(record.edges.filter((edge) => edge.from === "build" && edge.to === "review")).toHaveLength(1);
 	expect(record.edges.find((edge) => edge.from === "build" && edge.to === "review")!.taken).toHaveLength(2);
 	expect(f.shapes.filter((shape) => shape.kind === "arrow")).toHaveLength(3);
 	f.patches.splice(0);
 
-	line("left", { owner: OWNER, node: "review", session: OWNER, outcome: "failed: tests red", at: "2026-09-17T10:09:00.000Z", revision: 11 }, "line-5");
-	line("left", { owner: "nobody", node: "review", session: OWNER, at: "t" }, "line-6");
-	expect(await f.actions.settleInbox(f.tend, f.inbox)).toBe(2);
+	await line("left", { owner: OWNER, node: "review", session: OWNER, outcome: "failed: tests red", at: "2026-09-17T10:09:00.000Z", revision: 11 }, "line-5");
+	await line("left", { owner: "nobody", node: "review", session: OWNER, at: "t" }, "line-6");
+	expect(await f.actions.settleInbox(f.tend, f.ctx())).toBe(2);
 	record = (await f.records.read(OWNER))!;
 	expect(record.nodes[2]!.occupants).toEqual([]);
 	expect(record.nodes[2]!.passed.at(-1)).toMatchObject({ leftAt: "2026-09-17T10:09:00.000Z", outcome: "failed: tests red", messageRevisionAt: { left: 11 } });
@@ -702,7 +709,7 @@ test("the ledger from the inbox: a traversed line's handoff is linked as the kit
 	await f.actions.enter.run(f.tend, { node: "review", session: SUB } as never, home(OWNER, SUB));
 	const store = handoffStore(f.records.handoffs(OWNER));
 	const artefact = { name: "findings", kind: "text" as const, description: "The seams, one line each." };
-	const line = (kind: string, input: unknown, id: string) => f.inbox.open(kind, input, { id, from: nodeContextId(OWNER, "research") });
+	const line = f.line;
 
 	/* The kit stored it before moving; the line only links it. */
 	const findings = { id: "hd-1", edge: { from: "research", to: "build" }, artefact, inject: "prompt" as const, producedBy: OWNER, at: "2026-09-17T10:04:00.000Z", given: { name: "findings", text: "two seams" }, target: OWNER, deliveredTo: { session: OWNER, at: "2026-09-17T10:04:00.000Z", how: "prompt" as const } };
@@ -716,16 +723,16 @@ test("the ledger from the inbox: a traversed line's handoff is linked as the kit
 	expect(() => store.read("hd-1")).toThrow();
 	expect(store.read("hd-nobody")).toBeNull();
 	const carried = store.write(findings);
-	line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:05:00.000Z", restore: {}, handoff: carried.id }, "line-1");
-	expect(await f.actions.settleInbox(f.tend, f.inbox)).toBe(1);
+	await line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:05:00.000Z", restore: {}, handoff: carried.id }, "line-1");
+	expect(await f.actions.settleInbox(f.tend, f.ctx())).toBe(1);
 	let record = (await f.records.read(OWNER))!;
 	expect(record.handoffs).toEqual([{ id: "hd-1", edge: { from: "research", to: "build" }, name: "findings", kind: "text", producedBy: OWNER, at: "2026-09-17T10:04:00.000Z", body: "two seams", deliveredTo: { session: OWNER, at: "2026-09-17T10:04:00.000Z", how: "prompt" } }]);
 	expect(record.edges[0]!.unhanded).toBeUndefined();
 
 	/* hand from build to review's two occupants, one of whom had already left: late. */
 	const handed = store.write({ id: "hd-2", edge: { from: "build", to: "review" }, artefact: { name: "diff", kind: "text", description: "The patch." }, inject: "mail", producedBy: OWNER, at: "2026-09-17T10:06:00.000Z", given: { name: "diff", text: "--- a" }, deliveredTo: { session: SUB, at: "2026-09-17T10:06:00.000Z", how: "mail" } });
-	line("handed", { owner: OWNER, from: "build", to: "review", session: OWNER, handoff: handed.id, recipients: [SUB, "sess-gone"], at: "2026-09-17T10:06:00.000Z" }, "line-2");
-	await f.actions.settleInbox(f.tend, f.inbox);
+	await line("handed", { owner: OWNER, from: "build", to: "review", session: OWNER, handoff: handed.id, recipients: [SUB, "sess-gone"], at: "2026-09-17T10:06:00.000Z" }, "line-2");
+	await f.actions.settleInbox(f.tend, f.ctx());
 	record = (await f.records.read(OWNER))!;
 	expect(record.handoffs!.slice(1)).toEqual([
 		{ id: "hd-2", edge: { from: "build", to: "review" }, name: "diff", kind: "text", producedBy: OWNER, at: "2026-09-17T10:06:00.000Z", body: "--- a", deliveredTo: { session: SUB, at: "2026-09-17T10:06:00.000Z", how: "mail" } },
@@ -733,8 +740,8 @@ test("the ledger from the inbox: a traversed line's handoff is linked as the kit
 	]);
 	/* A steered hand: the ledger says steer for the occupant, late for one who had left; a line with no delivery — an older kit's — read as mail above. */
 	const steered = store.write({ id: "hd-2s", edge: { from: "build", to: "review" }, artefact: { name: "diff", kind: "text", description: "The patch." }, inject: "mail", producedBy: OWNER, at: "2026-09-17T10:06:30.000Z", given: { name: "diff", text: "--- b" }, deliveredTo: { session: SUB, at: "2026-09-17T10:06:30.000Z", how: "steer" } });
-	line("handed", { owner: OWNER, from: "build", to: "review", session: OWNER, handoff: steered.id, recipients: [SUB, "sess-gone"], delivery: "steer", at: "2026-09-17T10:06:30.000Z" }, "line-2s");
-	await f.actions.settleInbox(f.tend, f.inbox);
+	await line("handed", { owner: OWNER, from: "build", to: "review", session: OWNER, handoff: steered.id, recipients: [SUB, "sess-gone"], delivery: "steer", at: "2026-09-17T10:06:30.000Z" }, "line-2s");
+	await f.actions.settleInbox(f.tend, f.ctx());
 	record = (await f.records.read(OWNER))!;
 	expect(record.handoffs!.slice(3).map((handoff) => handoff.deliveredTo)).toEqual([
 		{ session: SUB, at: "2026-09-17T10:06:30.000Z", how: "steer" },
@@ -742,32 +749,32 @@ test("the ledger from the inbox: a traversed line's handoff is linked as the kit
 	]);
 
 	/* The reviewer left before the mail was sent: late. The owner leaves build having handed over: nothing unhanded; the reviewer leaves review, whose edges declare nothing. */
-	line("left", { owner: OWNER, node: "review", session: SUB, at: "2026-09-17T10:05:30.000Z", outcome: "done" }, "line-3");
-	await f.actions.settleInbox(f.tend, f.inbox);
+	await line("left", { owner: OWNER, node: "review", session: SUB, at: "2026-09-17T10:05:30.000Z", outcome: "done" }, "line-3");
+	await f.actions.settleInbox(f.tend, f.ctx());
 	record = (await f.records.read(OWNER))!;
 	expect(record.handoffs![1]!.deliveredTo).toEqual({ session: SUB, at: "2026-09-17T10:06:00.000Z", how: "late" });
-	line("left", { owner: OWNER, node: "build", session: OWNER, at: "2026-09-17T10:07:00.000Z" }, "line-4");
-	await f.actions.settleInbox(f.tend, f.inbox);
+	await line("left", { owner: OWNER, node: "build", session: OWNER, at: "2026-09-17T10:07:00.000Z" }, "line-4");
+	await f.actions.settleInbox(f.tend, f.ctx());
 	record = (await f.records.read(OWNER))!;
 	expect(record.edges[1]!.unhanded).toBeUndefined();
 
 	/* A second stay in research (from 10:08) leaves by next without the declared findings: the edge says so. */
 	await f.actions.enter.run(f.tend, { node: "research" } as never, home(OWNER, SUB));
 	await f.records.update(OWNER, (held) => ({ ...held, nodes: held.nodes.map((node) => (node.id === "research" ? { ...node, passed: node.passed.map((entry) => (entry.leftAt === undefined ? { ...entry, enteredAt: "2026-09-17T10:08:00.000Z" } : entry)) } : node)) }));
-	line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:09:00.000Z", restore: {} }, "line-5");
-	await f.actions.settleInbox(f.tend, f.inbox);
+	await line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:09:00.000Z", restore: {} }, "line-5");
+	await f.actions.settleInbox(f.tend, f.ctx());
 	record = (await f.records.read(OWNER))!;
 	expect(record.edges[0]!.unhanded).toEqual([{ session: OWNER, at: "2026-09-17T10:09:00.000Z" }]);
 	expect(record.edges[0]!.taken).toHaveLength(2);
 
 	/* A delivery the kit wrote on disk after the ledger linked the entry is synced on the next sweep. */
 	const owed = store.write({ id: "hd-3", edge: { from: "research", to: "build" }, artefact, inject: "mail", producedBy: OWNER, at: "2026-09-17T10:10:00.000Z", given: { name: "findings", text: "by mail" }, target: OWNER });
-	line("traversed", { owner: OWNER, from: "build", to: "research", session: OWNER, at: "2026-09-17T10:10:00.000Z", restore: {} }, "line-6");
-	line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:11:00.000Z", restore: {}, handoff: owed.id }, "line-7");
-	await f.actions.settleInbox(f.tend, f.inbox);
+	await line("traversed", { owner: OWNER, from: "build", to: "research", session: OWNER, at: "2026-09-17T10:10:00.000Z", restore: {} }, "line-6");
+	await line("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:11:00.000Z", restore: {}, handoff: owed.id }, "line-7");
+	await f.actions.settleInbox(f.tend, f.ctx());
 	expect((await f.records.read(OWNER))!.handoffs!.at(-1)).toMatchObject({ id: "hd-3" });
 	expect((await f.records.read(OWNER))!.handoffs!.at(-1)!.deliveredTo).toBeUndefined();
 	store.deliver("hd-3", { session: OWNER, at: "2026-09-17T10:11:05.000Z", how: "mail" });
-	expect(await f.actions.settleInbox(f.tend, f.inbox)).toBe(0);
+	expect(await f.actions.settleInbox(f.tend, f.ctx())).toBe(0);
 	expect((await f.records.read(OWNER))!.handoffs!.at(-1)!.deliveredTo).toEqual({ session: OWNER, at: "2026-09-17T10:11:05.000Z", how: "mail" });
 });

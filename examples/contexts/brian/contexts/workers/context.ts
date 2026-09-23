@@ -21,7 +21,7 @@ import { babysittingOf } from "./lib/babysit";
 import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
 import { isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
 import { launchRequested } from "./lib/delegate-requests";
-import { requests } from "./lib/requests";
+import { requests, withRequests } from "./lib/requests";
 import { callerOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { boundedProse } from "./lib/durable-file";
@@ -111,7 +111,8 @@ export const createWorkersContext = (
 	const prsSettings = prsSettingsOf(process.env, profile.identity.login, profile.repositories.catalog);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.contextId("prs") }, profile.repositories.catalog);
 	const login = profile.identity.login;
-	/* This context's inbox (lib/requests): what other contexts ask of it. */
+	/* This context's requests (lib/requests over tend.requests): what other
+	   contexts ask of it, read off the pass `withRequests` binds. */
 	const inbox = requests(id);
 	/* The folders, beside the roster in this context's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
@@ -310,7 +311,7 @@ export const createWorkersContext = (
 		machine: guidedMachine(profile),
 		loop: {
 			every: "30s",
-			run: async (tend, ctx) => {
+			run: (tend, ctx) => withRequests({ tend, ctx }, async () => {
 				await babysitting.advance({
 					sessions: ctx.sessions,
 					compact: (id) => tend.sessions.configure({ id, compact: true }),
@@ -322,7 +323,7 @@ export const createWorkersContext = (
 				const projection = await workerController.reconcile(tend, ctx);
 				/* The kit's traversal lines and the Workers that landed in a
 				   node this tick: neither fails the loop. */
-				await quietly(workflows.settleInbox(tend, inbox));
+				await quietly(workflows.settleInbox(tend, ctx));
 				await landWorkflows(tend, ctx);
 				/* The sweep never fails the loop either: a record that will not
 				   read is swept on the tick it reads again. */
@@ -332,7 +333,7 @@ export const createWorkersContext = (
 				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
 				await wearMonitors(tend, ctx, projection, standingMonitors);
 				return publish(tend, ctx, projection);
-			},
+			}),
 		},
 		/**
 		 * A session arriving here — moved in, or returning to its own roster —
@@ -403,7 +404,8 @@ export const createWorkersContext = (
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) => {
 					if (login === undefined) throw new Error(LOGIN_NOT_CONFIGURED);
 					const babysitter = babysitterOf(callerOf(ctx.caller), input.sessionId);
-					const accepted = await babysitting.request(tend, ctx, input.pr, babysitter);
+					/* The handoff is a request to PRs: committed before the action answers. */
+					const accepted = await withRequests({ tend, ctx }, () => babysitting.request(tend, ctx, input.pr, babysitter));
 					/* The session wears the PR it opened from here on (the ruling:
 					   the owning context sets a ref after spawn, through its
 					   handle); a daemon that knows no refs keeps the handoff. */

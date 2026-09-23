@@ -1,11 +1,11 @@
 // workflow-inbox.ts — what the kit reports to Workers: `traversed`, `left`
-// and `handed` lines in Workers' request inbox, each recorded in the owner's
-// record and its ledger, drawn, then forgotten; and the deliveries the kit
-// marked on disk since the ledger last looked.
-import type { Tend } from "tend";
+// and `handed` requests the node contexts open to Workers (tend.requests),
+// read off Workers' own `ctx.requests`, each recorded in the owner's record
+// and its ledger, drawn, then settled; and the deliveries the kit marked on
+// disk since the ledger last looked.
+import type { ContextRequest, StationProps, Tend } from "tend";
 
 import { HOW_OF_DELIVERY, isDelivery } from "../messaging/message-delivery";
-import type { Inbox, Request } from "../lib/requests";
 import { ledgerEntry, type Delivered } from "./workflow-handoff";
 import type { WorkflowIo } from "./workflow-io";
 import { closeStay, withEdge, withHandoff } from "./workflow-ledger";
@@ -15,17 +15,19 @@ import { entered, left, nodeOf, withNode, type Handoff, type WorkflowRecord } fr
 /** What a handed line's delivery reads as on the ledger; a line from a kit that knew no choice, or one carrying a word this kit does not, mailed. */
 const howOfHanded = (delivery: HandedLine["delivery"]): Delivered["how"] => (isDelivery(delivery) ? HOW_OF_DELIVERY[delivery] : "mail");
 
-type Line = { kind: typeof TRAVERSED; request: Request<TraversedLine> } | { kind: typeof LEFT; request: Request<LeftLine> } | { kind: typeof HANDED; request: Request<HandedLine> };
+/** A request whose input the kit wrote as `Input`. */
+type Said<Input> = Omit<ContextRequest, "input"> & { input: Input };
+type Line = { kind: typeof TRAVERSED; request: Said<TraversedLine> } | { kind: typeof LEFT; request: Said<LeftLine> } | { kind: typeof HANDED; request: Said<HandedLine> };
 
-const byOpened = (a: Line, b: Line): number => a.request.openedAt.localeCompare(b.request.openedAt) || a.request.id.localeCompare(b.request.id);
+const lineOf = (request: ContextRequest): Line | null => {
+	if (request.kind === TRAVERSED) return { kind: TRAVERSED, request: request as Said<TraversedLine> };
+	if (request.kind === LEFT) return { kind: LEFT, request: request as Said<LeftLine> };
+	if (request.kind === HANDED) return { kind: HANDED, request: request as Said<HandedLine> };
+	return null;
+};
 
-/** The kit's lines in the inbox, oldest first. */
-const linesOf = (inbox: Inbox): Line[] =>
-	[
-		...inbox.pending<TraversedLine>(TRAVERSED).map((request): Line => ({ kind: TRAVERSED, request })),
-		...inbox.pending<LeftLine>(LEFT).map((request): Line => ({ kind: LEFT, request })),
-		...inbox.pending<HandedLine>(HANDED).map((request): Line => ({ kind: HANDED, request })),
-	].sort(byOpened);
+/** The kit's lines waiting for Workers, in the order the daemon took them. */
+const linesOf = (waiting: readonly ContextRequest[]): Line[] => waiting.flatMap((request) => lineOf(request) ?? []);
 
 export const workflowInbox = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 	const { records, storeOf, draw } = io;
@@ -86,17 +88,16 @@ export const workflowInbox = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		};
 	};
 
-	/** The kit's lines in Workers' inbox, oldest first: each traversal, exit and handing recorded in the record and its ledger, drawn, then forgotten. */
-	const settleInbox = async (tend: Tend<Region, Card>, inbox: Inbox): Promise<number> => {
-		const lines = linesOf(inbox);
+	/** The kit's lines waiting for Workers, oldest first: each traversal, exit and handing recorded in the record and its ledger, drawn, then settled — the node forgets its answered lines when it next speaks. */
+	const settleInbox = async (tend: Tend<Region, Card>, ctx: Pick<StationProps, "requests">): Promise<number> => {
+		const lines = linesOf(ctx.requests);
 		for (const line of lines) {
 			const record = await records.read(line.request.input.owner);
 			if (record !== null) {
 				const settled = settleLine(record, line);
 				if (settled !== null) await draw(tend, await records.write(settled));
 			}
-			inbox.settle(line.request.id, { result: {} });
-			inbox.forget(line.request.id);
+			await tend.requests.settle({ id: line.request.id, result: {} });
 		}
 		for (const record of await records.all()) {
 			const synced = syncDeliveries(record);

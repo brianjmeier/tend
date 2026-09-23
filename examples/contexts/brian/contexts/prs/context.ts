@@ -14,6 +14,7 @@ import { createProfileWorkers } from "./lib/profile-workers";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { babysittingOf, registerBabysitter } from "./lib/babysit";
+import { withRequests } from "./lib/requests";
 import { settingsOf } from "./lib/prs-settings";
 import { activationOf } from "./lib/lane-session";
 import { tendIoOf, type Activation, type PrsTend } from "./io";
@@ -92,7 +93,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 		machine: profile.execution.machine(),
 		loop: {
 			every: "30s",
-			run: async (tend, ctx) => {
+			run: (tend, ctx) => withRequests({ tend, ctx }, async () => {
 				const standing = await storeOf(tend as PrsTend, ctx);
 				await babysitting.advance({
 					sessions: ctx.sessions,
@@ -109,7 +110,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				await tend.draw(drawOf(standing));
 				/* Retire takes a worker's clone with its record; this is the backstop for the clones a Stop, a kill, or an older retire kept — there is no fold here for a person to reach them. */
 				await quietly(delegation.discardRetired(tend as PrsTend, ctx));
-			},
+			}),
 		},
 		sessionLifecycle: {
 			remove: (tend, event, ctx) => delegation.remove(tend, event, ctx),
@@ -221,7 +222,8 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => {
 					const caller = callerOf(ctx.caller);
 					if (caller.kind !== "agent") throw new Error("Babysit requires the calling Worker session.");
-					return babysitting.request(tend as PrsTend, ctx, input.pr, caller.sessionId);
+					/* The handoff is a request this context answers: committed before the action answers. */
+					return withRequests({ tend, ctx }, () => babysitting.request(tend as PrsTend, ctx, input.pr, caller.sessionId));
 				},
 			},
 			...boardActions,

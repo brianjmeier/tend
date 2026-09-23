@@ -136,15 +136,16 @@ still different questions asked at different moments.
 - **Lease** — a cross-repository claim on a PR, honoured by every developer's
   reviewer, so two people never review the same PR at once. Held in
   `example-org/ai-sharing`, TTL 30 minutes, renewed on the cadence tick.
-- **Request** (`lib/requests.ts`) — how one context asks another for work,
-  never by calling it: context A's code opens a durable request in B's inbox
-  (`requests(to).open(kind, input, {id, from})`), B's own tick reads
-  `pending(kind)` and `settle`s it with a result or a refusal, A's tick reads
-  `status(id)` back and `forget`s it. One directory per receiving context under
-  `$XDG_STATE_HOME/tend/requests/<context>`, one JSON per request, idempotent by
-  id, alive across restarts. Internal plumbing only — no action ever hands a
-  request to an agent; `babysit`, Backlog's Start and PRs' merged → done are
-  built on it.
+- **Request** — how one context asks another for work, never by calling it:
+  Tend's own durable request (`tend.requests.*`, SDK-08). The sender opens it
+  (`tend.requests.open({ to, kind, input, id })`), the receiver finds it in
+  `ctx.requests` on its next pass and settles it with a result or a refusal,
+  the sender reads the outcome in `ctx.asked` and forgets it. The daemon holds
+  it (restart-safe, idempotent by id, the sender stamped from its credential)
+  and Tend shows each station's waiting count. `lib/requests.ts` is the
+  adapter that kept the old `requests(to).open/pending/settle/status/forget`
+  API while the protocols move to the verb; `babysit`, Backlog's Start and
+  the workflow node lines stand on it.
 - **Ask** (`lib/asks*.ts`, `docs/asks.md`) — a question with an answer slot:
   who asked (a session), whom (`you` · a ticket · a Slack thread; a session
   recipient is L7's), about what (a ref, `{kind, id, url?}`), and what came

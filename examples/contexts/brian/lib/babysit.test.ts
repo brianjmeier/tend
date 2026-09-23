@@ -1,37 +1,43 @@
 /**
  * A Worker that opened PR #42 hands its session to the PRs context. What is
- * proven, in the world's terms: the request stands in PRs' inbox; Workers'
- * tick compacts and moves the session once it is idle; PRs' tick binds the
- * watch on the session that arrived and settles the request; a PRs-born
- * worker is compacted and watched in place; a busy session waits and a dead
- * one is revived; a watch that fails is tried again next tick; a PR keeps
- * one babysitter and a session keeps one PR; a repeated ask answers what
- * stands; all of it across a restart.
+ * proven, in the world's terms: the request stands for PRs; Workers' pass
+ * compacts and moves the session once it is idle; PRs' pass binds the watch
+ * on the session that arrived and settles the request; a PRs-born worker is
+ * compacted and watched in place; a busy session waits and a dead one is
+ * revived; a watch that fails is tried again next pass; a PR keeps one
+ * babysitter and a session keeps one PR; a repeated ask answers what stands;
+ * all of it across a restart. The requests are Tend's (tend/testing's
+ * request kit stands for the daemon), reached through the setup's adapter.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, test } from "bun:test";
+
+import { requestTestKit } from "tend/testing";
 
 import { createPrBabysitting, type Advance, type Babysitter, type Handoff } from "./babysit";
-import { requests } from "./requests";
-
-const garbage: string[] = [];
-afterEach(() => {
-	for (const path of garbage.splice(0)) rmSync(path, { recursive: true, force: true });
-});
+import { requests, type RequestSource } from "./requests";
 
 type Session = { id: string; alive: boolean; conversation?: { status: string } };
 const idle = (id: string): Session => ({ id, alive: true, conversation: { status: "idle" } });
 const busy = (id: string): Session => ({ id, alive: true, conversation: { status: "streaming" } });
 const dead = (id: string): Session => ({ id, alive: false });
 
-/** The two contexts over one state root, each tick recorded as the verbs it spoke. */
+/** The two contexts over one daemon's requests, each pass recorded as the verbs it spoke. */
 const world = () => {
-	const root = mkdtempSync(join(tmpdir(), "tend-babysit-"));
-	garbage.push(root);
-	const inbox = () => requests("prs", { root });
+	const kit = requestTestKit({ contexts: ["workers", "prs"] });
+	const pass = (contextId: string): RequestSource => ({
+		tend: { requests: kit.handle(contextId) },
+		ctx: { id: contextId, ...kit.props(contextId) },
+		root: "/nonexistent/tend-requests",
+	});
+	/** PRs' requests as `contextId` sees them this pass. */
+	const inbox = (contextId: "workers" | "prs" = "workers") => requests("prs", pass(contextId));
+	/** One pass of `contextId`: the protocol over its props, its writes committed at the end. */
+	const during = async <T>(contextId: string, run: (babysitting: ReturnType<typeof createPrBabysitting>) => Promise<T>): Promise<T> => {
+		const held = requests("prs", pass(contextId));
+		try { return await run(createPrBabysitting(held)); }
+		finally { await held.flush(); }
+	};
 	const spoken: string[] = [];
 	const watched: Handoff[] = [];
 	let watchFails = false;
@@ -49,24 +55,23 @@ const world = () => {
 			watched.push(item);
 		},
 	});
-	const workers = () => createPrBabysitting(inbox());
-	const prs = () => createPrBabysitting(inbox());
 	const babysitter = (sessionId: string): Babysitter => ({ sessionId, slot: "w1", checkout: "/clones/w1", checkoutOwner: "workers" });
 	return {
 		inbox,
+		during,
 		spoken,
 		watched,
 		failWatch: (fails: boolean) => { watchFails = fails; },
 		refuseCompact: (refusal: string | null) => { compactRefusal = refusal; },
 		ask: (source: "workers" | "prs", pr: number, sessionId: string, prepare = async () => babysitter(sessionId)) =>
-			(source === "workers" ? workers() : prs()).request({ pr, sessionId, source, prepare }),
-		workersTick: (sessions: Session[]) => workers().advance({ ...verbs("workers"), sessions, contextId: "workers", destination: "prs" }),
-		prsTick: (sessions: Session[]) => prs().advance({ ...verbs("prs"), sessions, contextId: "prs", destination: "prs" }),
+			during(source, (babysitting) => babysitting.request({ pr, sessionId, source, prepare })),
+		workersTick: (sessions: Session[]) => during("workers", (babysitting) => babysitting.advance({ ...verbs("workers"), sessions, contextId: "workers", destination: "prs" })),
+		prsTick: (sessions: Session[]) => during("prs", (babysitting) => babysitting.advance({ ...verbs("prs"), sessions, contextId: "prs", destination: "prs" })),
 	};
 };
 
 describe("a Worker hands its session to PRs", () => {
-	test("the ask is accepted and stands in PRs' inbox as a babysit request from Workers", async () => {
+	test("the ask is accepted and stands for PRs as a babysit request from Workers", async () => {
 		const w = world();
 		const answer = await w.ask("workers", 42, "s-fix");
 		expect(answer).toEqual({ pr: 42, sessionId: "s-fix", status: "accepted", message: "Handoff saved. End your turn so Tend can compact this session and start watching; do not launch another worker or polling loop." });
@@ -100,7 +105,7 @@ describe("a Worker hands its session to PRs", () => {
 		await w.ask("prs", 7, "s-own");
 		await w.prsTick([idle("s-own")]);
 		expect(w.spoken).toEqual(["prs compacts s-own", "prs watches #7 from s-own"]);
-		expect(w.inbox().pending("babysit")).toEqual([]);
+		expect(w.inbox("prs").pending("babysit")).toEqual([]);
 	});
 
 	test("a busy session waits for its turn to end; a dead one is revived first", async () => {
@@ -119,7 +124,7 @@ describe("a Worker hands its session to PRs", () => {
 		await w.ask("prs", 7, "s-own");
 		w.failWatch(true);
 		expect(await w.prsTick([idle("s-own")])).toEqual([{ pr: 7, error: "the roster would not take it" }]);
-		expect(w.inbox().pending("babysit")).toHaveLength(1);
+		expect(w.inbox("prs").pending("babysit")).toHaveLength(1);
 		w.failWatch(false);
 		expect(await w.prsTick([idle("s-own")])).toEqual([]);
 		expect(w.watched.map((item) => item.pr)).toEqual([7]);
@@ -160,16 +165,15 @@ describe("a Worker hands its session to PRs", () => {
 		expect(w.inbox().pending("babysit")).toEqual([]);
 	});
 
-	test("a request opened by one process is worked by the next: the handoff survives a restart", async () => {
+	test("a request opened by one pass is worked by the next, from what the daemon holds: the handoff survives a restart", async () => {
 		const w = world();
 		await w.ask("workers", 42, "s-fix");
-		const later = createPrBabysitting(requests("prs", { root: garbage[0]! }));
 		const spoken: string[] = [];
-		await later.advance({
+		await w.during("workers", (later) => later.advance({
 			contextId: "workers", destination: "prs", sessions: [idle("s-fix")],
 			compact: async (id) => { spoken.push(`compacts ${id}`); }, move: async (id) => { spoken.push(`moves ${id}`); },
 			revive: async () => {}, watch: async () => {},
-		});
+		}));
 		expect(spoken).toEqual(["compacts s-fix", "moves s-fix"]);
 	});
 });
