@@ -248,7 +248,7 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 					<div className={cx(LANES, "h-full")}>
 						<div ref={lane} data-lane="you" className="relative select-none" onPointerDown={pressEmptyTime}>
 							{draw.blocks.map((block) => (
-								<TimeBand key={block.id} span={block.span} data-block={block.id}>
+								<TimeBand key={block.id} span={block.span} data-block={block.id} className="min-h-fit">
 									<Block block={block} controls={controls} more={more} />
 								</TimeBand>
 							))}

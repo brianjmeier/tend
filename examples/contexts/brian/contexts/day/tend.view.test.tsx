@@ -208,6 +208,12 @@ describe("the rail and the lanes", () => {
     expect(bands[1]!.textContent).toContain("flexible")
   })
 
+  test("a block shorter than its two lines is never clipped: the band grows to fit its rows", () => {
+    const { view } = mount(draw)
+    const band = q(view, '[data-block="b-day"]')
+    expect(band.className.split(" ")).toContain("min-h-fit")
+  })
+
   test("the workers' lane stacks in the comparator's order, nothing positioned, each row wearing its own span", () => {
     const { view } = mount(draw)
     const rows = [...laneOf(view, "workers").querySelectorAll<HTMLElement>("[data-worker]")]
