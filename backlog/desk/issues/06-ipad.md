@@ -272,7 +272,9 @@ presses the board's door after the cue, which is what puts the file on the rail)
 
 **A rail stub dragged up takes the region slot** works (the stub's drag-out reads the column's
 axis), but a *drag* is not proved by a screenshot and happy-dom lays nothing out, so it is proved
-in `regions.test.tsx` with measured heights rather than in evidence.
+in `regions.test.tsx` with measured heights rather than in evidence — *"a rail stub dragged UP takes
+the region slot, at the average share of the column, and a sideways pull leaves it on the rail"*
+(added 2026-09-23; the 2026-09-22 proof found this sentence claimed a test that did not exist).
 
 **The row should measure its own axis** — per the review pass above, a desk that is not the whole
 screen (iPad Split View, Stage Manager, a detached window) reads the screen's turn rather than its

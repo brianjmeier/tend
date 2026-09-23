@@ -202,6 +202,43 @@ describe("the row", () => {
     expect(seen.at(-1)).toEqual({ sizes: { chat: 1, file: 1 }, tucked: ["board"] })
   })
 
+  test("a stub dragged off the rail is the same restore, and it lands the moment the finger has clearly moved — not on the release", () => {
+    const seen: RegionLayout[] = []
+    const start: RegionLayout = { sizes: { chat: 3, file: 1 }, tucked: ["board"] }
+    const view = render(<RegionRow regions={three} layout={start} onLayout={(next) => seen.push(next)} />)
+    boxIs(1200, 800)
+    const stub = view.container.querySelector("[data-region-stub='board']") as HTMLElement
+    /* The rail stands at the row's right edge, so the pull is leftward:
+       across, the axis the row runs. Inside the slop it is still a press. */
+    fireEvent.pointerDown(stub, { button: 0, pointerId: 7, clientX: 1180, clientY: 300 })
+    fireEvent.pointerMove(window, { pointerId: 7, clientX: 1176, clientY: 300 })
+    expect(seen).toEqual([])
+    /* Another finger moving is not this gesture. */
+    fireEvent.pointerMove(window, { pointerId: 8, clientX: 900, clientY: 300 })
+    expect(seen).toEqual([])
+    /* Past the slop the region is back in the row — before any release. */
+    fireEvent.pointerMove(window, { pointerId: 7, clientX: 1150, clientY: 300 })
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toEqual(restoreRegion(start, "board", ["chat", "file", "board"]))
+    expect(seen[0]?.tucked).toEqual([])
+    /* Once out, the rest of the gesture is nothing: no second restore on
+       the release. */
+    fireEvent.pointerMove(window, { pointerId: 7, clientX: 1000, clientY: 300 })
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: 1000, clientY: 300 })
+    expect(seen).toHaveLength(1)
+  })
+
+  test("a stub pulled along the OTHER axis stays on the rail: beside a row, up and down is not out", () => {
+    const seen: RegionLayout[] = []
+    const view = render(<RegionRow regions={three} layout={{ sizes: {}, tucked: ["board"] }} onLayout={(next) => seen.push(next)} />)
+    boxIs(1200, 800)
+    const stub = view.container.querySelector("[data-region-stub='board']") as HTMLElement
+    fireEvent.pointerDown(stub, { button: 0, pointerId: 9, clientX: 1180, clientY: 300 })
+    fireEvent.pointerMove(window, { pointerId: 9, clientX: 1180, clientY: 600 })
+    fireEvent.pointerUp(window, { pointerId: 9, clientX: 1180, clientY: 600 })
+    expect(seen).toEqual([])
+  })
+
   test("a region carries a stub dot, so a tucked conversation can say it has activity", () => {
     const view = render(
       <RegionRow regions={[{ ...three[0]!, dot: "unread" }, three[1]!]} layout={{ sizes: {}, tucked: ["chat"] }} onLayout={() => {}} />,
@@ -287,6 +324,33 @@ describe("the column", () => {
     fireEvent.pointerUp(window, { pointerId: 5, clientX: 900, clientY: 400 })
     expect(seen.at(-1)?.tucked).toEqual([])
     expect(seen.at(-1)?.sizes).toEqual({ file: 1, chat: 1 })
+  })
+
+  /* DK-06: "a rail stub dragged up takes the region slot". The rail is at
+     the foot of the column, so the pull is UP — read down the column's
+     axis, the same one the divider drags along. */
+  test("a rail stub dragged UP takes the region slot, at the average share of the column, and a sideways pull leaves it on the rail", () => {
+    const seen: RegionLayout[] = []
+    const start: RegionLayout = { sizes: { file: 3, chat: 1 }, tucked: ["board"] }
+    const view = render(<RegionRow regions={[...tall, { ...region("board", "Board"), minBlock: 200 }]} layout={start} onLayout={(next) => seen.push(next)} />)
+    boxIs(500, 800)
+    heights(view, 380)
+    expect(axisOf(view)).toBe("down")
+    const stub = view.container.querySelector("[data-region-stub='board']") as HTMLElement
+    /* Sideways is the row's other axis: nothing. */
+    fireEvent.pointerDown(stub, { button: 0, pointerId: 6, clientX: 250, clientY: 780 })
+    fireEvent.pointerMove(window, { pointerId: 6, clientX: 400, clientY: 780 })
+    fireEvent.pointerUp(window, { pointerId: 6, clientX: 400, clientY: 780 })
+    expect(seen).toEqual([])
+    /* Up, past the slop: the board is off the rail and in the column, in a
+       slot of its own — the average of the shares standing, so it arrives
+       visible rather than at a floor. */
+    fireEvent.pointerDown(stub, { button: 0, pointerId: 6, clientX: 250, clientY: 780 })
+    fireEvent.pointerMove(window, { pointerId: 6, clientX: 250, clientY: 740 })
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toEqual({ sizes: { file: 3, chat: 1, board: 2 }, tucked: [] })
+    fireEvent.pointerUp(window, { pointerId: 6, clientX: 250, clientY: 740 })
+    expect(seen).toHaveLength(1)
   })
 
   test("touch draws the divider 12px with a 44px hit zone, and the rail 44px — either way the row runs", () => {
