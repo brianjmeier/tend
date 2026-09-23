@@ -6,6 +6,7 @@ import { mkdir, rename, writeFile } from "node:fs/promises"
 import type { Browser, BrowserContext, CDPSession, Locator, Page } from "playwright"
 import type { Profile } from "./args"
 import { videoSize } from "./args"
+import { installPointerMarkerInPage, installPointerWitnessInPage, summarizePointers, takePointersFromPage, type PointerSummary } from "./pointers"
 import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPage, type TimingSummary } from "./timing"
 
 export type Point = { readonly x: number; readonly y: number }
@@ -28,12 +29,21 @@ export type Mouse = {
   readonly wheel: (deltaX: number, deltaY: number) => Promise<void>
 }
 
-/** A finger, through CDP `Input.dispatchTouchEvent`. */
+/** One finger's contact: which finger (`id`, 1 unless several are down) and how wide it presses. */
+export type TouchOptions = { readonly id?: number; readonly radius?: number }
+
+/** A finger, through CDP `Input.dispatchTouchEvent`. `down`, `move` and `up`
+ *  are the primitives, so a scenario can read the board mid-drag or land a
+ *  pen while a finger holds; `tap`, `drag`, `pinch` and `rest` are made of
+ *  them. Every finger that is down is sent with each event, as a screen does. */
 export type Finger = {
+  readonly down: (at: Point, options?: TouchOptions) => Promise<void>
+  readonly move: (to: Point, options?: TouchOptions) => Promise<void>
+  readonly up: (options?: TouchOptions) => Promise<void>
   readonly tap: (at: Point) => Promise<void>
   readonly drag: (from: Point, to: Point, options?: { readonly steps?: number; readonly holdMs?: number }) => Promise<void>
   readonly pinch: (centre: Point, fromDistance: number, toDistance: number, options?: { readonly steps?: number; readonly shift?: Point }) => Promise<void>
-  /** A wide contact: a resting palm. */
+  /** A wide contact: a resting palm, down for `ms`. */
   readonly rest: (at: Point, radius: number, ms: number) => Promise<void>
 }
 
@@ -60,6 +70,8 @@ export type BoardReader = {
   /** A shape's on-screen box, or null when the board does not hold it. */
   readonly shapeBox: (id: string) => Promise<Box | null>
   readonly geometry: (id: string) => Promise<Geometry | null>
+  /** A path's stroke width as drawn (its pressure), or null when the shape carries none or is not there. */
+  readonly strokeWidth: (id: string) => Promise<number | null>
   readonly shapeIds: () => Promise<readonly string[]>
   readonly selectedIds: () => Promise<readonly string[]>
   readonly currentTool: () => Promise<string | null>
@@ -85,6 +97,8 @@ export type Proof = {
   readonly check: (condition: boolean, message: string) => void
   /** The frame timing since the last take, printed as a fact. */
   readonly timing: { readonly reset: () => Promise<void>; readonly take: (label: string) => Promise<TimingSummary> }
+  /** The pointer events the page received since the last take (their kind, pressure, tilt, contact), printed as a fact. */
+  readonly pointers: { readonly reset: () => Promise<void>; readonly take: (label: string) => Promise<PointerSummary> }
   /** Console messages the page printed so far, errors first. */
   readonly consoleErrors: () => readonly string[]
 }
@@ -96,6 +110,9 @@ export type Scenario = {
   readonly run: (proof: Proof) => Promise<void>
 }
 
+/** What a run left, as facts.json holds it: `video` and `shots` are file
+ *  names beside it, so the folder still describes itself once it is copied
+ *  into a ticket's evidence. */
 export type RunOutcome = {
   readonly profile: Profile["name"]
   readonly ok: boolean
@@ -131,39 +148,64 @@ const mouseOf = (page: Page): Mouse => ({
   wheel: (deltaX, deltaY) => page.mouse.wheel(deltaX, deltaY),
 })
 
+type TouchPoint = Point & { readonly id: number; readonly radiusX?: number; readonly radiusY?: number }
+
 const fingerOf = (page: Page, cdp: CDPSession): Finger => {
-  const touch = async (type: "touchStart" | "touchMove" | "touchEnd", touchPoints: ReadonlyArray<Point & { readonly id: number; readonly radiusX?: number; readonly radiusY?: number }>): Promise<void> => {
-    await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: [...touchPoints] })
+  /* The fingers on the screen now, by id: CDP wants every one of them with
+     each event, the way a touch screen reports its whole contact set. */
+  const held = new Map<number, TouchPoint>()
+  const send = async (type: "touchStart" | "touchMove" | "touchEnd"): Promise<void> => {
+    await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: [...held.values()] })
   }
-  return {
+  const finger: Finger = {
+    down: async (at, { id = 1, radius } = {}) => {
+      held.set(id, { x: at.x, y: at.y, id, ...(radius === undefined ? {} : { radiusX: radius, radiusY: radius }) })
+      await send("touchStart")
+    },
+    move: async (to, { id = 1 } = {}) => {
+      const contact = held.get(id)
+      if (contact === undefined) throw new ProofFailed(`finger ${id} moved while not down`)
+      held.set(id, { ...contact, x: to.x, y: to.y })
+      await send("touchMove")
+    },
+    up: async ({ id = 1 } = {}) => {
+      if (!held.delete(id)) throw new ProofFailed(`finger ${id} lifted while not down`)
+      await send("touchEnd")
+    },
     tap: async (at) => {
-      await touch("touchStart", [{ ...at, id: 1 }])
+      await finger.down(at)
       await page.waitForTimeout(40)
-      await touch("touchEnd", [])
+      await finger.up()
     },
     drag: async (from, to, { steps = 16, holdMs = 0 } = {}) => {
-      await touch("touchStart", [{ ...from, id: 1 }])
+      await finger.down(from)
       if (holdMs > 0) await page.waitForTimeout(holdMs)
-      for (let step = 1; step <= steps; step += 1) await touch("touchMove", [{ ...between(from, to, step / steps), id: 1 }])
-      await touch("touchEnd", [])
+      for (let step = 1; step <= steps; step += 1) await finger.move(between(from, to, step / steps))
+      await finger.up()
     },
     pinch: async (at, fromDistance, toDistance, { steps = 16, shift = { x: 0, y: 0 } } = {}) => {
-      const pair = (distance: number, t: number) => [
-        { x: at.x - distance / 2 + shift.x * t, y: at.y + shift.y * t, id: 1 },
-        { x: at.x + distance / 2 + shift.x * t, y: at.y + shift.y * t, id: 2 },
+      const pair = (distance: number, t: number): readonly [Point, Point] => [
+        { x: at.x - distance / 2 + shift.x * t, y: at.y + shift.y * t },
+        { x: at.x + distance / 2 + shift.x * t, y: at.y + shift.y * t },
       ]
-      await touch("touchStart", [pair(fromDistance, 0)[0]!])
-      await touch("touchStart", pair(fromDistance, 0))
-      for (let step = 1; step <= steps; step += 1) await touch("touchMove", pair(fromDistance + (toDistance - fromDistance) * (step / steps), step / steps))
-      await touch("touchEnd", [pair(toDistance, 1)[1]!])
-      await touch("touchEnd", [])
+      await finger.down(pair(fromDistance, 0)[0], { id: 1 })
+      await finger.down(pair(fromDistance, 0)[1], { id: 2 })
+      for (let step = 1; step <= steps; step += 1) {
+        const [first, second] = pair(fromDistance + (toDistance - fromDistance) * (step / steps), step / steps)
+        held.set(1, { ...held.get(1)!, ...first })
+        held.set(2, { ...held.get(2)!, ...second })
+        await send("touchMove")
+      }
+      await finger.up({ id: 1 })
+      await finger.up({ id: 2 })
     },
     rest: async (at, radius, ms) => {
-      await touch("touchStart", [{ ...at, id: 1, radiusX: radius, radiusY: radius }])
+      await finger.down(at, { radius })
       await page.waitForTimeout(ms)
-      await touch("touchEnd", [])
+      await finger.up()
     },
   }
+  return finger
 }
 
 const penOf = (page: Page, cdp: CDPSession): Pen => {
@@ -256,6 +298,14 @@ const boardOf = (page: Page, profile: Profile): BoardReader => {
         const bbox = target.getBBox()
         return { x: bbox.x, y: bbox.y, w: bbox.width, h: bbox.height, selected: group.getAttribute("data-selected") }
       }, id),
+    strokeWidth: (id) =>
+      page.evaluate((shapeId) => {
+        const group = document.querySelector(`[data-shape="${shapeId}"]`)
+        const primitive = group?.querySelector(":scope > path, :scope > polyline") as SVGElement | null | undefined
+        if (primitive === null || primitive === undefined) return null
+        const width = Number.parseFloat(primitive.style.strokeWidth)
+        return Number.isFinite(width) ? width : null
+      }, id),
     shapeIds: () => page.locator("svg[data-board] [data-shape]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-shape") ?? "")),
     selectedIds: () => page.locator("svg[data-board] [data-shape][data-selected]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-shape") ?? "")),
     currentTool: () => page.locator("[data-sheet]").first().getAttribute("data-tool"),
@@ -292,6 +342,8 @@ export const runScenario = async (
     if (message.type() === "error" || message.type() === "warning") consoleErrors.push(message.text())
   })
   await page.addInitScript(installTimingInPage)
+  await page.addInitScript(installPointerWitnessInPage)
+  await page.addInitScript(installPointerMarkerInPage)
   const cdp = await context.newCDPSession(page)
   const facts: Record<string, unknown> = {}
   const failures: string[] = []
@@ -308,9 +360,20 @@ export const runScenario = async (
     settle: (ms = 250) => page.waitForTimeout(ms),
     shot: async (label) => {
       shotCount += 1
-      const path = `${outDir}/${profile.name}--${String(shotCount).padStart(2, "0")}-${label}.png`
-      await page.screenshot({ path, animations: "disabled" })
-      shots.push(path)
+      const name = `${profile.name}--${String(shotCount).padStart(2, "0")}-${label}.png`
+      const path = `${outDir}/${name}`
+      /* The pointer marker is for the video; a step's screenshot shows the board alone. */
+      await page.evaluate(() => {
+        document.documentElement.dataset.boardProofMarker = "hidden"
+      })
+      try {
+        await page.screenshot({ path, animations: "disabled" })
+      } finally {
+        await page.evaluate(() => {
+          delete document.documentElement.dataset.boardProofMarker
+        })
+      }
+      shots.push(name)
       log(`  shot ${label}`)
       return path
     },
@@ -336,6 +399,16 @@ export const runScenario = async (
         return summary
       },
     },
+    pointers: {
+      reset: async () => {
+        await page.evaluate(takePointersFromPage)
+      },
+      take: async (label) => {
+        const summary = summarizePointers(await page.evaluate(takePointersFromPage))
+        proof.fact(`pointers ${label}`, summary)
+        return summary
+      },
+    },
     consoleErrors: () => consoleErrors,
   }
   log(`${scenario.name} on ${profile.name} (${profile.viewport.width}×${profile.viewport.height}${profile.hasTouch ? ", touch and pen" : ", mouse"})`)
@@ -355,13 +428,13 @@ export const runScenario = async (
   }
   const video = page.video()
   await context.close()
-  let videoPath: string | null = null
+  let videoName: string | null = null
   if (video !== null) {
     const recorded = await video.path()
-    videoPath = `${outDir}/${profile.name}.webm`
-    await rename(recorded, videoPath)
+    videoName = `${profile.name}.webm`
+    await rename(recorded, `${outDir}/${videoName}`)
   }
-  const outcome: RunOutcome = { profile: profile.name, ok: failures.length === 0, facts, failures, video: videoPath, shots }
+  const outcome: RunOutcome = { profile: profile.name, ok: failures.length === 0, facts, failures, video: videoName, shots }
   await writeFile(`${outDir}/${profile.name}.facts.json`, `${JSON.stringify(outcome, null, 2)}\n`)
   return outcome
 }

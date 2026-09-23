@@ -2,13 +2,16 @@
  * The proof script's plain parts, held without a browser: its arguments,
  * the three profiles, the recording's size, where Chromium is looked for,
  * the timing summary a scenario prints, the sampler that gathers it in the
- * page, and the shape a scenario file must have. The drivers themselves
- * are proven by `--scenario smoke`, which is not part of `bun test`.
+ * page (held to count the work an input causes, in its handler and in the
+ * task React defers to), the pointer witness and marker, and the shape a
+ * scenario file must have. The drivers themselves are proven by
+ * `--scenario smoke`, which is not part of `bun test`.
  */
 import { describe, expect, test } from "bun:test"
 
 import { findChromium, parseArgs, PROFILES, videoSize } from "./board-proof/args"
 import { scenarioOf } from "./board-proof/scenario"
+import { installPointerMarkerInPage, installPointerWitnessInPage, summarizePointers, takePointersFromPage } from "./board-proof/pointers"
 import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPage } from "./board-proof/timing"
 import smoke from "./board-scenarios/smoke"
 
@@ -88,17 +91,140 @@ describe("the timing summary", () => {
 })
 
 describe("the sampler in the page", () => {
-  test("each input is answered by the animation frame after it, and a take starts afresh", async () => {
-    installTimingInPage()
-    /* The event comes from the window it is dispatched on (test-dom.ts). */
-    const WindowEvent = (window as unknown as { Event: typeof Event }).Event
+  /* The event comes from the window it is dispatched on (test-dom.ts). */
+  const WindowEvent = (window as unknown as { Event: typeof Event }).Event
+  const busyFor = (ms: number): void => {
+    const until = performance.now() + ms
+    while (performance.now() < until) {
+      /* the frame's work */
+    }
+  }
+  /** The samples the frame after `send` leaves, once it has been answered. */
+  const sampled = async (send: () => void) => {
+    send()
+    const until = Date.now() + 2000
+    while (Date.now() < until) {
+      const taken = takeTimingFromPage()
+      if (taken.samples.length > 0) return taken.samples
+      await new Promise<void>((resolve) => setTimeout(resolve, 5))
+    }
+    throw new Error("no sample within 2 s")
+  }
+
+  test("each input is answered by the frame after it, and a take starts afresh", async () => {
+    const uninstall = installTimingInPage()
+    try {
+      const samples = await sampled(() => {
+        window.dispatchEvent(new WindowEvent("pointermove"))
+        window.dispatchEvent(new WindowEvent("keydown"))
+      })
+      expect(samples.map((sample) => sample.type)).toEqual(["pointermove", "keydown"])
+      expect(takeTimingFromPage().samples).toEqual([])
+    } finally {
+      uninstall()
+    }
+  })
+
+  test("the work an input's handler does counts: 30 ms spent in the handler reads as at least 30 ms to paint", async () => {
+    const uninstall = installTimingInPage()
+    const handler = () => busyFor(30)
+    window.addEventListener("pointermove", handler)
+    try {
+      const [sample] = await sampled(() => window.dispatchEvent(new WindowEvent("pointermove")))
+      expect(sample?.toPaint).toBeGreaterThanOrEqual(30)
+    } finally {
+      window.removeEventListener("pointermove", handler)
+      uninstall()
+    }
+  })
+
+  test("the work an input defers through a message task (React's scheduler) counts too", async () => {
+    const uninstall = installTimingInPage()
+    const channel = new MessageChannel()
+    channel.port1.onmessage = () => busyFor(30)
+    const handler = () => channel.port2.postMessage(null)
+    window.addEventListener("pointermove", handler)
+    try {
+      const [sample] = await sampled(() => window.dispatchEvent(new WindowEvent("pointermove")))
+      expect(sample?.toPaint).toBeGreaterThanOrEqual(30)
+    } finally {
+      window.removeEventListener("pointermove", handler)
+      channel.port1.close()
+      channel.port2.close()
+      uninstall()
+    }
+  })
+
+  test("once uninstalled, an input leaves no sample and the window carries no record", async () => {
+    installTimingInPage()()
     window.dispatchEvent(new WindowEvent("pointermove"))
-    window.dispatchEvent(new WindowEvent("keydown"))
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-    const first = takeTimingFromPage()
-    expect(first.samples.map((sample) => sample.type)).toEqual(["pointermove", "keydown"])
-    for (const sample of first.samples) expect(sample.toPaint).toBeGreaterThanOrEqual(0)
-    expect(takeTimingFromPage().samples).toEqual([])
+    await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 5)))
+    expect(window.__boardProofTiming).toBeUndefined()
+    expect(takeTimingFromPage()).toEqual({ samples: [], longTasks: [] })
+  })
+})
+
+describe("the pointer witness in the page", () => {
+  const WindowEvent = (window as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent
+
+  test("records each pointer event's kind, pressure, tilt and contact, and a take starts afresh", () => {
+    const uninstall = installPointerWitnessInPage()
+    try {
+      window.dispatchEvent(new WindowEvent("pointerdown", { pointerType: "pen", pressure: 0.2, tiltX: 30, tiltY: 10 }))
+      window.dispatchEvent(new WindowEvent("pointermove", { pointerType: "pen", pressure: 0.9, tiltX: 30, tiltY: 10 }))
+      window.dispatchEvent(new WindowEvent("pointerup", { pointerType: "pen", pressure: 0, tiltX: 30, tiltY: 10 }))
+      window.dispatchEvent(new WindowEvent("pointerdown", { pointerType: "touch", pressure: 0.5, width: 44, height: 44 }))
+      const seen = takePointersFromPage()
+      expect(seen.map((event) => [event.type, event.pointerType, event.pressure])).toEqual([
+        ["pointerdown", "pen", 0.2],
+        ["pointermove", "pen", 0.9],
+        ["pointerup", "pen", 0],
+        ["pointerdown", "touch", 0.5],
+      ])
+      expect(summarizePointers(seen)).toEqual({ events: 4, pointerTypes: ["pen", "touch"], pressure: { min: 0.2, max: 0.9 }, tilts: ["0/0", "30/10"], widestContact: 44 })
+      expect(takePointersFromPage()).toEqual([])
+    } finally {
+      uninstall()
+    }
+    window.dispatchEvent(new WindowEvent("pointerdown", { pointerType: "mouse" }))
+    expect(takePointersFromPage()).toEqual([])
+  })
+
+  test("no event is an empty summary with no pressure", () => {
+    expect(summarizePointers([])).toEqual({ events: 0, pointerTypes: [], pressure: null, tilts: [], widestContact: 0 })
+  })
+})
+
+describe("the pointer marker in the page", () => {
+  const WindowEvent = (window as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent
+  const marks = () => Array.from(document.querySelectorAll("[data-board-proof-mark]")) as HTMLElement[]
+
+  /* The hiding flag is watched by a MutationObserver, which runs after the flip. */
+  const observed = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+  test("a dot follows each pointer, hides for a screenshot and comes back, and a lifted finger's disc goes", async () => {
+    const uninstall = installPointerMarkerInPage()
+    try {
+      window.dispatchEvent(new WindowEvent("pointerdown", { pointerId: 7, pointerType: "touch", clientX: 100, clientY: 200, width: 40, height: 40, buttons: 1 }))
+      window.dispatchEvent(new WindowEvent("pointermove", { pointerId: 1, pointerType: "mouse", clientX: 10, clientY: 20, buttons: 0 }))
+      expect(marks().map((mark) => [mark.style.left, mark.style.top, mark.style.width, mark.style.opacity])).toEqual([
+        ["100px", "200px", "40px", "1"],
+        ["10px", "20px", "12px", "0.55"],
+      ])
+      document.documentElement.dataset.boardProofMarker = "hidden"
+      await observed()
+      expect(marks().map((mark) => mark.style.opacity)).toEqual(["0", "0"])
+      window.dispatchEvent(new WindowEvent("pointermove", { pointerId: 1, pointerType: "mouse", clientX: 11, clientY: 21, buttons: 0 }))
+      expect(marks().map((mark) => mark.style.opacity)).toEqual(["0", "0"])
+      delete document.documentElement.dataset.boardProofMarker
+      await observed()
+      expect(marks().map((mark) => mark.style.opacity)).toEqual(["1", "0.55"])
+      window.dispatchEvent(new WindowEvent("pointerup", { pointerId: 7, pointerType: "touch", clientX: 100, clientY: 200 }))
+      expect(marks().map((mark) => [mark.style.left, mark.style.opacity])).toEqual([["11px", "0.55"]])
+    } finally {
+      uninstall()
+    }
+    expect(marks()).toEqual([])
   })
 })
 

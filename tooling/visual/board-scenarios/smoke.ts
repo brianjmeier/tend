@@ -42,18 +42,21 @@ const withMouseAndKeys = async (proof: Proof): Promise<void> => {
   await settle(300)
   const nudged = await board.geometry("intake")
   fact("intake after ArrowRight", nudged)
-  check(nudged !== null && near(nudged.x, dragged.x + 1, 0.01), "ArrowRight moved intake to the dragged x + 1 (once, from the dragged place)")
+  const nudgeStood = nudged !== null && near(nudged.x, dragged.x + 1, 0.01)
+  check(nudgeStood, "ArrowRight moved intake to the dragged x + 1 (once, from the dragged place)")
   await shot("nudged")
   await keys.press("ControlOrMeta+z")
   await settle(300)
   const undone = await board.geometry("intake")
   fact("intake after one undo", undone)
-  check(undone !== null && near(undone.x, dragged.x, 0.01), "one ⌘Z took back only the nudge; the drag stands")
+  /* Only a nudge that stood can be taken back: without it, an unmoved box
+     would read as "the drag stands" and prove nothing. */
+  check(nudgeStood && undone !== null && near(undone.x, nudged.x - 1, 0.01) && near(undone.x, dragged.x, 0.01), "one ⌘Z took back only the nudge (the nudged x − 1); the drag stands")
   await shot("undone")
 }
 
 const withFingerAndPen = async (proof: Proof): Promise<void> => {
-  const { board, finger, pen, fact, check, shot, settle, timing } = proof
+  const { board, finger, pen, fact, check, shot, settle, timing, pointers } = proof
   await board.tool("Select")
   const box = await board.shapeBox("intake")
   const before = await board.geometry("intake")
@@ -68,9 +71,12 @@ const withFingerAndPen = async (proof: Proof): Promise<void> => {
   check(picked.includes("intake"), "a finger tap picked intake")
   await shot("finger-picked")
   await timing.reset()
+  await pointers.reset()
   await finger.drag(at, { x: at.x + 80, y: at.y }, { steps: 20 })
   await settle(400)
   await timing.take("finger drag")
+  const fingerSeen = await pointers.take("finger drag")
+  check(fingerSeen.events > 0 && fingerSeen.pointerTypes.join() === "touch", "the page received the drag as touch pointer events, nothing else")
   const dragged = await board.geometry("intake")
   fact("intake before the finger drag", before)
   fact("intake after an 80 px finger drag", dragged)
@@ -88,13 +94,24 @@ const withFingerAndPen = async (proof: Proof): Promise<void> => {
     x: start.x + (index / 79) * width,
     y: Math.min(svg.y + svg.height - 40, start.y + Math.sin(index / 6) * 18),
   }))
+  const idsBefore = new Set(await board.shapeIds())
   await timing.reset()
+  await pointers.reset()
   await pen.stroke(points, { tiltX: 30, tiltY: 10, forceAt: (t) => 0.2 + 0.7 * Math.sin(t * Math.PI) })
   await settle(400)
   await timing.take("pen stroke")
-  const shapesAfter = (await board.shapeIds()).length
+  const penSeen = await pointers.take("pen stroke")
+  check(penSeen.events > 0 && penSeen.pointerTypes.join() === "pen", "the page received the stroke as pen pointer events, nothing else")
+  check(penSeen.pressure !== null && penSeen.pressure.min <= 0.3 && penSeen.pressure.max >= 0.8, "the pressure the page saw ran from light (≤ 0.3) to firm (≥ 0.8)")
+  check(penSeen.tilts.join() === "30/10", "the page saw the pen's tilt, 30/10")
+  const ids = await board.shapeIds()
+  const shapesAfter = ids.length
   fact("shapes before and after the pen stroke", [shapesBefore, shapesAfter])
   check(shapesAfter === shapesBefore + 1, "the pen stroke left one path on the board")
+  const added = ids.find((id) => !idsBefore.has(id))
+  const strokeWidth = added === undefined ? null : await board.strokeWidth(added)
+  fact("the new path's stroke width (its mean pressure × 2 × the default 1.25)", strokeWidth)
+  check(strokeWidth !== null && strokeWidth > 1.25 && strokeWidth < 3, "the path is drawn at the pen's pressure: wider than a mouse's 1.25 (mean pressure ≈ 0.65 → ≈ 1.6)")
   await shot("pen-stroke")
 }
 

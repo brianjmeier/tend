@@ -43,14 +43,29 @@ export default example
 ```
 
 - **Steps** are what `run` does with the drivers. `mouse` is Playwright's mouse
-  (`click`, `drag`, `move`, `down`, `up`, `wheel`). `finger` is a CDP touch
-  (`tap`, `drag` with an optional hold, `pinch`, `rest` for a palm). `pen` is a
-  CDP mouse with `pointerType: "pen"`, force and tilt (`hover`, `down`, `move`,
-  `up`, `stroke` with `forceAt(t)`). `keys` is Playwright's keyboard
+  (`click`, `drag`, `move`, `down`, `up`, `wheel`). `finger` is a CDP touch:
+  `down(at, { id, radius })`, `move(to, { id })` and `up({ id })` are the
+  primitives (every finger that is down goes with each event, so a second `id`
+  is a second finger, and a pen can land while one holds), and `tap`, `drag`
+  with an optional hold, `pinch` and `rest` for a palm are made of them. `pen`
+  is a CDP mouse with `pointerType: "pen"`, force and tilt (`hover`, `down`,
+  `move`, `up`, `stroke` with `forceAt(t)`). `keys` is Playwright's keyboard
   (`press("ControlOrMeta+z")`). `board` reads the canvas back: `camera()`,
-  `toScreen(point)`, `shapeIds()`, `selectedIds()`, `currentTool()`, `mounts()`.
-- **Printed facts** are every `fact(name, value)` and every `timing.take(label)`,
-  on the console as the run goes and in `<profile>.facts.json`.
+  `toScreen(point)`, `shapeBox(id)`, `geometry(id)`, `strokeWidth(id)`,
+  `shapeIds()`, `selectedIds()`, `currentTool()`, `mounts()`.
+- **Printed facts** are every `fact(name, value)`, every `timing.take(label)`
+  and every `pointers.take(label)`, on the console as the run goes and in
+  `<profile>.facts.json`, whose `video` and `shots` are file names beside it.
+- **Timing** is measured in the page: for each input, from the event's
+  timestamp to a task queued from the animation frame after it — so the
+  handler's work, the frame's layout and paint, and the render React defers
+  to its scheduler all count. Long tasks (≥ 50 ms) come from the
+  PerformanceObserver. `pointers.take` says what the page received: the
+  pointer types, the pressure's range, the tilts, the widest contact — so a
+  pen step can state it was a pen with pressure that drew, not a mouse.
+- **The video** shows the hand: a marker follows every pointer the page
+  receives (a blue dot for a mouse, a wide orange disc for each finger, a
+  purple dot that grows with pressure for a pen). Step screenshots hide it.
 - **Exit code**: 0 when every `check` on every profile held and the page threw
   no error; 1 otherwise (a failed check, a thrown step, a page error); 2 when
   the arguments, the scenario file or the browser do not stand.

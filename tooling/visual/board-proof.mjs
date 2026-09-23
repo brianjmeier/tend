@@ -79,7 +79,7 @@ try {
 
 console.log("")
 for (const outcome of outcomes) {
-  console.log(`${outcome.ok ? "PASS" : "FAIL"} ${scenario.name} on ${outcome.profile}: ${outcome.video ?? "no video"}, ${outcome.shots.length} screenshots`)
+  console.log(`${outcome.ok ? "PASS" : "FAIL"} ${scenario.name} on ${outcome.profile}: ${outcome.video === null ? "no video" : `${outDir}/${outcome.video}`}, ${outcome.shots.length} screenshots`)
   for (const failure of outcome.failures) console.log(`  - ${failure}`)
 }
 console.log(`output: ${outDir}`)

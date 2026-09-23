@@ -9,6 +9,8 @@ native/tend-shell/binaries/tend-linux-*.artifact.json
 native/tend-shell/binaries/tend-context-sources/
 .*.bun-build
 *.log
+# A ticket's evidence carries the run logs it cites.
+!backlog/board/evidence/**/*.log
 .DS_Store
 .playwright-cli/
 .playwright-mcp/
