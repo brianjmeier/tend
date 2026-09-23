@@ -127,7 +127,7 @@ const transferDigestValue = /^[0-9a-f]{64}$/
  *  activation share it. A test injects a small bound to prove the edge
  *  without writing thousands of files. */
 export const DEFAULT_MAXIMUM_HOSTED_FILES = 4_096
-const maximumBytes = 64 * 1024 * 1024
+const DEFAULT_MAXIMUM_HOSTED_BYTES = 64 * 1024 * 1024
 /* The manifest carries the owner's reading of the source: one path (≤ 512
    bytes), one digest and one length per transferred file, so its bound is
    the transfer's file bound, not a fixed page. */
@@ -169,14 +169,26 @@ const ensurePrivateDirectory = async (
   await validatePrivateDirectory(path, uid)
 }
 
+/** The filesystem calls the controller's custody rests on — every open,
+ *  rename and listing of a generation or manifest. A test interposes on
+ *  them through `startRemoteHostingController({ filesystem })` to fail or
+ *  race one exact step; absent, they are Node's own. */
+export type HostedFilesystem = {
+  readonly open: typeof open
+  readonly rename: typeof rename
+  readonly readdir: typeof readdir
+}
+const nodeFilesystem: HostedFilesystem = { open, rename, readdir }
+
 const readPrivateFile = async (
+  files: HostedFilesystem,
   path: string,
   uid: number,
   maximumSize: number,
 ): Promise<Uint8Array> => {
   let handle: Awaited<ReturnType<typeof open>> | undefined
   try {
-    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
+    handle = await files.open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
     const before = await handle.stat()
     if (
       !before.isFile() ||
@@ -233,8 +245,8 @@ const readPrivateFile = async (
   }
 }
 
-const syncDirectory = async (path: string): Promise<void> => {
-  const handle = await open(path, "r")
+const syncDirectory = async (files: HostedFilesystem, path: string): Promise<void> => {
+  const handle = await files.open(path, "r")
   try {
     await handle.sync()
   } finally {
@@ -243,15 +255,16 @@ const syncDirectory = async (path: string): Promise<void> => {
 }
 
 const persistManifest = async (
+  files: HostedFilesystem,
   directory: string,
   manifest: HostManifest,
-  syncManifestDirectory: (directory: string) => Promise<void> = syncDirectory,
+  syncManifestDirectory: (directory: string) => Promise<void> = (path) => syncDirectory(files, path),
 ): Promise<void> => {
   const incoming = join(
     directory,
     MANIFEST + ".incoming-" + crypto.randomUUID(),
   )
-  const handle = await open(incoming, "wx", 0o600)
+  const handle = await files.open(incoming, "wx", 0o600)
   try {
     await handle.writeFile(JSON.stringify(manifest))
     await handle.sync()
@@ -262,7 +275,7 @@ const persistManifest = async (
   }
   await handle.close()
   try {
-    await rename(incoming, join(directory, MANIFEST))
+    await files.rename(incoming, join(directory, MANIFEST))
     await syncManifestDirectory(directory)
   } catch (error) {
     await rm(incoming, { force: true }).catch(() => undefined)
@@ -402,6 +415,7 @@ const withoutActivationReceipt = (manifest: HostManifest): HostManifest => ({
 })
 
 const readManifest = async (
+  files: HostedFilesystem,
   directory: string,
   uid: number,
 ): Promise<HostManifest | undefined> => {
@@ -417,7 +431,7 @@ const readManifest = async (
     }
     const manifestPath = join(directory, MANIFEST)
     return decodeManifest(
-      JSON.parse(new TextDecoder().decode(await readPrivateFile(manifestPath, uid, maximumManifestBytes))),
+      JSON.parse(new TextDecoder().decode(await readPrivateFile(files, manifestPath, uid, maximumManifestBytes))),
     )
   } catch (error) {
     if (codeOf(error) === "ENOENT") return undefined
@@ -440,10 +454,17 @@ export const startRemoteHostingController = (options: {
   /** The inclusive file bound a transfer may carry; the production default
    *  unless a test hands in a smaller one. */
   maximumFiles?: number
+  /** The inclusive decoded-byte bound a transfer may carry; 64 MiB unless a
+   *  test hands in a smaller one. */
+  maximumBytes?: number
+  /** Interposition on the controller's own open, rename and listing calls. */
+  filesystem?: Partial<HostedFilesystem>
 }): RemoteHostingController => {
   const maximumFiles = options.maximumFiles ?? DEFAULT_MAXIMUM_HOSTED_FILES
+  const maximumBytes = Math.min(options.maximumBytes ?? DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_BYTES)
+  const filesystem: HostedFilesystem = { ...nodeFilesystem, ...options.filesystem }
   const writeManifestAtomically = (directory: string, manifest: HostManifest) =>
-    persistManifest(directory, manifest, options.syncManifestDirectory)
+    persistManifest(filesystem, directory, manifest, options.syncManifestDirectory)
   const uid = options.uid ?? process.getuid?.() ?? 0
   const stagingRoot = join(options.stateDirectory, "hosted-staging")
   // Registered before recovery or any filesystem call: the worker is the
@@ -495,7 +516,7 @@ export const startRemoteHostingController = (options: {
     let totalBytes = 0
 
     const visit = async (current: string, prefix: string): Promise<void> => {
-      const entries = await readdir(current, { withFileTypes: true })
+      const entries = await filesystem.readdir(current, { withFileTypes: true })
       entries.sort((left, right) =>
         left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
       )
@@ -528,7 +549,7 @@ export const startRemoteHostingController = (options: {
               manifest: decodeManifest(
                 JSON.parse(
                   new TextDecoder().decode(
-                    await readPrivateFile(target, uid, maximumManifestBytes),
+                    await readPrivateFile(filesystem, target, uid, maximumManifestBytes),
                   ),
                 ),
               ),
@@ -542,6 +563,7 @@ export const startRemoteHostingController = (options: {
         }
         decodePath(logicalPath)
         const bytes = await readPrivateFile(
+          filesystem,
           target,
           uid,
           maximumBytes - totalBytes,
@@ -579,18 +601,18 @@ export const startRemoteHostingController = (options: {
     }
 
     if (selected !== durable) {
-      await rename(selected.path, join(directory, MANIFEST))
-      await syncDirectory(directory)
+      await filesystem.rename(selected.path, join(directory, MANIFEST))
+      await syncDirectory(filesystem, directory)
     }
     const temporaryManifests = (
-      await readdir(directory, { withFileTypes: true })
+      await filesystem.readdir(directory, { withFileTypes: true })
     ).filter(
       (entry) => entry.isFile() && manifestIncoming.test(entry.name),
     )
     for (const temporary of temporaryManifests) {
       await rm(join(directory, temporary.name), { force: true })
     }
-    if (temporaryManifests.length > 0) await syncDirectory(directory)
+    if (temporaryManifests.length > 0) await syncDirectory(filesystem, directory)
     return manifest
   }
 
@@ -609,7 +631,7 @@ export const startRemoteHostingController = (options: {
     parent: string,
   ): Promise<void> => {
     await rm(directory, { recursive: true })
-    await syncDirectory(parent)
+    await syncDirectory(filesystem, parent)
   }
 
   const moveGeneration = async (
@@ -618,10 +640,10 @@ export const startRemoteHostingController = (options: {
     to: string,
     toParent: string,
   ): Promise<void> => {
-    await rename(from, to)
+    await filesystem.rename(from, to)
     const outcomes = await Promise.allSettled([
-      syncDirectory(fromParent),
-      ...(fromParent === toParent ? [] : [syncDirectory(toParent)]),
+      syncDirectory(filesystem, fromParent),
+      ...(fromParent === toParent ? [] : [syncDirectory(filesystem, toParent)]),
     ])
     for (const outcome of outcomes) {
       if (outcome.status === "rejected") throw outcome.reason
@@ -630,7 +652,7 @@ export const startRemoteHostingController = (options: {
 
   const recover = async (): Promise<void> => {
     await validateRoots()
-    const stagingEntries = await readdir(stagingRoot, {
+    const stagingEntries = await filesystem.readdir(stagingRoot, {
       withFileTypes: true,
     })
     const previous = new Map<
@@ -673,7 +695,7 @@ export const startRemoteHostingController = (options: {
       }
     }
 
-    const activeEntries = await readdir(options.contextsRoot, {
+    const activeEntries = await filesystem.readdir(options.contextsRoot, {
       withFileTypes: true,
     })
     const active = new Map<
@@ -889,7 +911,7 @@ export const startRemoteHostingController = (options: {
       }
       await validateRoots()
       const { staged, active } = locations(input.contextId)
-      const activeManifest = await readManifest(active, uid)
+      const activeManifest = await readManifest(filesystem, active, uid)
       const activeFingerprint =
         activeManifest?.machineId === input.machineId &&
         activeManifest.contextId === input.contextId &&
@@ -914,7 +936,7 @@ export const startRemoteHostingController = (options: {
           ? options.hosting.declaredFacts(input.contextId) === undefined
           : options.hosting.declaredFacts(input.contextId)?.machine ===
             input.machineId)
-      const stagedManifest = await readManifest(staged, uid)
+      const stagedManifest = await readManifest(filesystem, staged, uid)
       const discardStaged = async (): Promise<void> => {
         if (stagedManifest === undefined) {
           if ((await lstat(staged).catch(() => undefined)) !== undefined) {
@@ -963,7 +985,7 @@ export const startRemoteHostingController = (options: {
             await ensurePrivateDirectory(parent, uid)
           }
           const target = join(parent, file.parts.at(-1)!)
-          const handle = await open(target, "wx", 0o600)
+          const handle = await filesystem.open(target, "wx", 0o600)
           try {
             await handle.writeFile(file.bytes)
             await handle.sync()
@@ -989,7 +1011,7 @@ export const startRemoteHostingController = (options: {
       } catch (error) {
         await rm(incoming, { recursive: true, force: true })
         if (codeOf(error) === "EEXIST") {
-          const raced = await readManifest(staged, uid)
+          const raced = await readManifest(filesystem, staged, uid)
           if (
             raced?.machineId === input.machineId &&
             raced.contextId === input.contextId &&
@@ -1030,7 +1052,7 @@ export const startRemoteHostingController = (options: {
       decodeIdentity(input, options.machineId)
       await validateRoots()
       const { staged, active } = locations(input.contextId)
-      const activeManifest = await readManifest(active, uid)
+      const activeManifest = await readManifest(filesystem, active, uid)
       if (
         activeManifest?.machineId === input.machineId &&
         activeManifest.contextId === input.contextId &&
@@ -1045,7 +1067,7 @@ export const startRemoteHostingController = (options: {
         await acceptPublication(input)
         return publicationProof(input, activeManifest)
       }
-      let stagedManifest = await readManifest(staged, uid)
+      let stagedManifest = await readManifest(filesystem, staged, uid)
       if (
         stagedManifest?.machineId !== input.machineId ||
         stagedManifest.contextId !== input.contextId ||
@@ -1281,15 +1303,15 @@ export const startRemoteHostingController = (options: {
         if (!manifest || manifest.removed === true) return
         references.set(`${manifest.contextId}:${manifest.fingerprint}`, { contextId: manifest.contextId, generation: manifest.fingerprint })
       }
-      for (const name of await readdir(options.contextsRoot)) {
+      for (const name of await filesystem.readdir(options.contextsRoot)) {
         if (!STATION_ID.test(name)) throw refused()
-        const manifest = await readManifest(join(options.contextsRoot, name), uid)
+        const manifest = await readManifest(filesystem, join(options.contextsRoot, name), uid)
         if (!manifest) throw refused()
         retain(manifest)
       }
-      for (const name of await readdir(stagingRoot)) {
+      for (const name of await filesystem.readdir(stagingRoot)) {
         if (!stagedDirectory.test(name) && !transactionDirectory.test(name)) throw refused()
-        const manifest = await readManifest(join(stagingRoot, name), uid)
+        const manifest = await readManifest(filesystem, join(stagingRoot, name), uid)
         if (!manifest) throw refused()
         // A plain staged source exists before host.activate durably accepts its
         // provision, so it is not yet a remote authority reference. Transaction
@@ -1306,7 +1328,7 @@ export const startRemoteHostingController = (options: {
     serialized(async () => {
       if (!STATION_ID.test(contextId)) throw refused()
       const active = locations(contextId).active
-      const manifest = await readManifest(active, uid)
+      const manifest = await readManifest(filesystem, active, uid)
       const shipped = manifest?.removed === true ? undefined : manifest?.source
       if (shipped === undefined || options.files !== true) return shipped
       const files = await Promise.all(shipped.manifest.files.map(async file => {
@@ -1322,7 +1344,7 @@ export const startRemoteHostingController = (options: {
   const publishedGeneration = (contextId: string): Promise<string | undefined> =>
     serialized(async () => {
       if (!STATION_ID.test(contextId)) return undefined
-      const manifest = await readManifest(locations(contextId).active, uid)
+      const manifest = await readManifest(filesystem, locations(contextId).active, uid)
       if (manifest === undefined || manifest.removed === true || manifest.activatedRevision === undefined) return undefined
       const isDeclaredHere = manifest.machineId === options.machineId && manifest.contextId === contextId &&
         options.hosting.declaredFacts(contextId)?.machine === options.machineId

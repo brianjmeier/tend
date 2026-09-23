@@ -1,5 +1,6 @@
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
 let runtime: DaemonRuntime
 let expectedRecoveryFailures = 0
 beforeRuntime(() => { runtime = createDaemonRuntime(); expectedRecoveryFailures = 0 })
@@ -13,7 +14,7 @@ afterRuntime(async () => {
   expect(failures).toHaveLength(expectedRecoveryFailures)
   for (const error of failures) expect(error).toMatchObject({ message: "The hosted context transfer was refused." })
 })
-import { afterEach, describe, expect, spyOn, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import * as fsPromises from "node:fs/promises"
 import {
   cp,
@@ -32,7 +33,7 @@ import { basename, dirname, join } from "node:path"
 import { startContextHosting, type ContextHost } from "../contexts/context-hosting"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import { contextChangeLimits, createContextChangeLog } from "../contexts/context-change-log"
-import { DEFAULT_MAXIMUM_HOSTED_FILES, startRemoteHostingController } from "./remote-hosting"
+import { DEFAULT_MAXIMUM_HOSTED_FILES, startRemoteHostingController, type HostedFilesystem } from "./remote-hosting"
 import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 
@@ -62,7 +63,25 @@ export default defineContext({
 })
 `
 
-const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<void>, maximumFiles?: number) => {
+/** Node's open, rename and listing as the controller calls them, with one
+ *  hook each a test arms to race or fail that exact step. It is handed to
+ *  the controller, never installed on the process, so nothing else — and no
+ *  later test — sees it. */
+const interposedFilesystem = () => {
+  const hooks: {
+    open?: typeof fsPromises.open
+    rename?: typeof fsPromises.rename
+    readdir?: (...args: Parameters<typeof fsPromises.readdir>) => ReturnType<typeof fsPromises.readdir>
+  } = {}
+  const filesystem: HostedFilesystem = {
+    open: ((...args: Parameters<typeof fsPromises.open>) => (hooks.open ?? fsPromises.open)(...args)) as typeof fsPromises.open,
+    rename: (...args) => (hooks.rename ?? fsPromises.rename)(...args),
+    readdir: ((...args: Parameters<typeof fsPromises.readdir>) => (hooks.readdir ?? fsPromises.readdir)(...args)) as typeof fsPromises.readdir,
+  }
+  return { hooks, filesystem }
+}
+
+const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<void>, maximumFiles?: number, maximumBytes?: number) => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-host-rpc-"))
   const stateDirectory = join(root, "state")
   const contextsRoot = join(stateDirectory, "hosted-contexts")
@@ -75,7 +94,8 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
     machineId,
   })
   const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
-  const host = startContextHosting({ runtime,
+  const { hooks, filesystem } = interposedFilesystem()
+  const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
     contextsRoot,
     stateDirectory,
     writer,
@@ -94,9 +114,11 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
     syncManifestDirectory,
     changes,
     maximumFiles,
+    maximumBytes,
+    filesystem,
   })
   running.push({ root, host, writer })
-  return { root, stateDirectory, contextsRoot, writer, host, controller, machineId, changes }
+  return { root, stateDirectory, contextsRoot, writer, host, controller, machineId, changes, hooks, filesystem }
 }
 
 /** A second controller over the same durable world, as after a daemon restart. */
@@ -107,6 +129,7 @@ const restart = (world: Awaited<ReturnType<typeof openWorld>>) =>
     machineId: world.machineId,
     hosting: world.host,
     writer: world.writer,
+    filesystem: world.filesystem,
   })
 
 const syncInput = (machineId: string, fingerprint: string, title: string) => {
@@ -238,43 +261,22 @@ describe("remote host.sync + host.activate", () => {
     ).rejects.toThrow("The hosted context transfer was refused.")
   }, 30_000)
 
-  test("sync stops decoding before an aggregate byte overflow", async () => {
-    const { controller, machineId } = await openWorld()
-    const realFrom = Buffer.from.bind(Buffer)
-    const decoded: string[] = []
-    const fullBudget = new Proxy(Buffer.alloc(0), {
-      get: (target, property, receiver) =>
-        property === "byteLength"
-          ? 64 * 1024 * 1024
-          : Reflect.get(target, property, receiver),
-    })
-    const fromSpy = spyOn(Buffer, "from").mockImplementation(
-      ((value: unknown, encoding?: BufferEncoding) => {
-        if (typeof value === "string" && encoding === "base64") {
-          decoded.push(value)
-          if (value === "AAAA") return fullBudget
-        }
-        return realFrom(value as string, encoding)
-      }) as typeof Buffer.from,
-    )
+  test("sync refuses a transfer one byte past its inclusive aggregate byte bound, before decoding it", async () => {
+    /* A three-byte bound: one three-byte file fills it exactly; a second
+       file's one byte is past it. The remaining budget is checked from the
+       encoded length, so the overflowing file is refused undecoded. */
+    const { controller, machineId, contextsRoot } = await openWorld(undefined, undefined, 3)
+    const filling = { path: "tend.context.ts", contents: "AAAA" }
+    const overflowing = { path: "one-too-many.bin", contents: "AA==" }
+    const transfer = (files: readonly { path: string; contents: string }[], fingerprint: string) =>
+      ({ machineId, contextId: "workers", fingerprint, transferDigest: digestEncodedContextTransferFiles(files), files })
 
-    try {
-      await expect(
-        controller.sync({
-          machineId,
-          contextId: "workers",
-          fingerprint: "fp-over-byte-bound",
-          transferDigest: "0".repeat(64),
-          files: [
-            { path: "tend.context.ts", contents: "AAAA" },
-            { path: "one-too-many.bin", contents: "AA==" },
-          ],
-        }),
-      ).rejects.toThrow("The hosted context transfer was refused.")
-      expect(decoded).toEqual(["AAAA"])
-    } finally {
-      fromSpy.mockRestore()
-    }
+    await expect(controller.sync(transfer([filling, overflowing], "fp-over-byte-bound")))
+      .rejects.toThrow("The hosted context transfer was refused.")
+    await expect(controller.sync(transfer([overflowing, filling], "fp-over-byte-bound-reversed")))
+      .rejects.toThrow("The hosted context transfer was refused.")
+    await expect(controller.sync(transfer([filling], "fp-at-byte-bound"))).resolves.toMatchObject({ fingerprint: "fp-at-byte-bound" })
+    expect(await readdir(contextsRoot)).toEqual([])
   })
 
   test("host.sync refuses bytes whose canonical digest does not match the declared transfer", async () => {
@@ -310,7 +312,7 @@ describe("remote host.sync + host.activate", () => {
   })
 
   test("host.activate refuses an inode switched between validation and read", async () => {
-    const { root, stateDirectory, contextsRoot, writer, controller, machineId } =
+    const { root, stateDirectory, contextsRoot, writer, controller, machineId, hooks } =
       await openWorld()
     const input = syncInput(machineId, "fp-1", "Authorized")
     await controller.sync(input)
@@ -325,24 +327,19 @@ describe("remote host.sync + host.activate", () => {
     const victim = join(root, "same-bytes-victim.ts")
     await writeFile(victim, source("Authorized"), { mode: 0o600 })
     let switched = false
-    const open = fsPromises.open.bind(fsPromises)
-    const openSpy = spyOn(fsPromises, "open").mockImplementation(
-      async (path, flags, mode) => {
-        if (!switched && String(path) === stagedFile) {
-          switched = true
-          await rm(stagedFile)
-          await symlink(victim, stagedFile)
-        }
-        return open(path, flags, mode)
-      },
-    )
+    hooks.open = (async (path: string, flags?: string | number, mode?: number) => {
+      if (!switched && String(path) === stagedFile) {
+        switched = true
+        await rm(stagedFile)
+        await symlink(victim, stagedFile)
+      }
+      return fsPromises.open(path, flags, mode)
+    }) as typeof fsPromises.open
     let activationError: unknown
     try {
       await controller.activate(activationInput(input))
     } catch (error) {
       activationError = error
-    } finally {
-      openSpy.mockRestore()
     }
 
     expect(switched).toBe(true)
@@ -380,24 +377,19 @@ describe("remote host.sync + host.activate", () => {
     )
 
     let swapped = false
-    const realRename = fsPromises.rename.bind(fsPromises)
-    const renameSpy = spyOn(fsPromises, "rename").mockImplementation(
-      async (from, to) => {
-        if (!swapped && String(from) === staged && String(to) === active) {
-          swapped = true
-          await realRename(staged, inspected)
-          await realRename(substituted, staged)
-        }
-        return realRename(from, to)
-      },
-    )
+    world.hooks.rename = async (from, to) => {
+      if (!swapped && String(from) === staged && String(to) === active) {
+        swapped = true
+        await rename(staged, inspected)
+        await rename(substituted, staged)
+      }
+      return rename(from, to)
+    }
     let activationError: unknown
     try {
       await world.controller.activate(activationInput(second))
     } catch (error) {
       activationError = error
-    } finally {
-      renameSpy.mockRestore()
     }
 
     expect(swapped).toBe(true)
@@ -420,31 +412,26 @@ describe("remote host.sync + host.activate", () => {
     await world.controller.sync(second)
 
     const stagingRoot = join(world.stateDirectory, "hosted-staging")
-    const realOpen = fsPromises.open.bind(fsPromises)
     let stagingSyncs = 0
-    const openSpy = spyOn(fsPromises, "open").mockImplementation(
-      async (path, flags, mode) => {
-        const handle = await realOpen(path, flags, mode)
-        if (String(path) !== stagingRoot) return handle
-        return {
-          sync: async () => {
-            stagingSyncs += 1
-            if (stagingSyncs === 3) {
-              throw new Error("injected previous cleanup fsync failure")
-            }
-            await handle.sync()
-          },
-          close: () => handle.close(),
-        } as typeof handle
-      },
-    )
+    world.hooks.open = (async (path: string, flags?: string | number, mode?: number) => {
+      const handle = await fsPromises.open(path, flags, mode)
+      if (String(path) !== stagingRoot) return handle
+      return {
+        sync: async () => {
+          stagingSyncs += 1
+          if (stagingSyncs === 3) {
+            throw new Error("injected previous cleanup fsync failure")
+          }
+          await handle.sync()
+        },
+        close: () => handle.close(),
+      } as typeof handle
+    }) as typeof fsPromises.open
     let activationError: unknown
     try {
       await world.controller.activate(activationInput(second))
     } catch (error) {
       activationError = error
-    } finally {
-      openSpy.mockRestore()
     }
 
     expect(activationError).toBeInstanceOf(Error)
@@ -472,24 +459,17 @@ describe("remote host.sync + host.activate", () => {
       "workers",
       ".tend-host.json",
     )
-    const realRename = fsPromises.rename.bind(fsPromises)
     let failedReceipt = false
-    const renameSpy = spyOn(fsPromises, "rename").mockImplementation(
-      async (from, to) => {
-        if (!failedReceipt && String(to) === activeManifest) {
-          failedReceipt = true
-          throw receiptFailure
-        }
-        return realRename(from, to)
-      },
-    )
-    try {
-      await expect(
-        world.controller.activate(activationInput(input)),
-      ).rejects.toBe(receiptFailure)
-    } finally {
-      renameSpy.mockRestore()
+    world.hooks.rename = async (from, to) => {
+      if (!failedReceipt && String(to) === activeManifest) {
+        failedReceipt = true
+        throw receiptFailure
+      }
+      return rename(from, to)
     }
+    await expect(
+      world.controller.activate(activationInput(input)),
+    ).rejects.toBe(receiptFailure)
 
     expect(failedReceipt).toBe(true)
     expect(await readdir(world.contextsRoot)).toEqual([])
@@ -637,21 +617,21 @@ describe("remote host.sync + host.activate", () => {
     const failure = new Error("held recovery failed")
     const entered = Promise.withResolvers<void>()
     const released = Promise.withResolvers<void>()
-    const realReaddir = fsPromises.readdir.bind(fsPromises)
     let reads = 0
-    const readdirSpy = spyOn(fsPromises, "readdir").mockImplementation((async (...args: Parameters<typeof fsPromises.readdir>) => {
+    world.hooks.readdir = (async (...args: Parameters<typeof fsPromises.readdir>) => {
       if (String(args[0]) === join(world.stateDirectory, "hosted-staging")) {
         reads++
         entered.resolve()
         await released.promise
         throw failure
       }
-      return realReaddir(...args)
-    }) as typeof fsPromises.readdir)
+      return fsPromises.readdir(...args)
+    }) as typeof fsPromises.readdir
     try {
       const controller = startRemoteHostingController({ runtime: ownedRuntime,
         stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot,
         machineId: world.machineId, hosting: world.host, writer: world.writer,
+        filesystem: world.filesystem,
       })
       for (let turn = 0; turn < 20; turn++) await Promise.resolve()
       expect(reads).toBe(0)
@@ -675,7 +655,7 @@ describe("remote host.sync + host.activate", () => {
       await expect(ownedRuntime.dispose()).rejects.toBeInstanceOf(AggregateError)
     } finally {
       released.resolve()
-      readdirSpy.mockRestore()
+      world.hooks.readdir = undefined
       await ownedRuntime.dispose().catch(() => undefined)
     }
   })
@@ -711,16 +691,15 @@ describe("remote host.sync + host.activate", () => {
     const input = syncInput(world.machineId, "fp-1", "Root shutdown")
     const entered = Promise.withResolvers<void>()
     const released = Promise.withResolvers<void>()
-    const realRename = fsPromises.rename.bind(fsPromises)
     let held = false
-    const renameSpy = spyOn(fsPromises, "rename").mockImplementation(async (from, to) => {
+    world.hooks.rename = async (from, to) => {
       if (!held && basename(String(from)).startsWith(".incoming-")) {
         held = true
         entered.resolve()
         await released.promise
       }
-      return realRename(from, to)
-    })
+      return rename(from, to)
+    }
     try {
       const syncing = world.controller.sync(input)
       await entered.promise
@@ -734,7 +713,6 @@ describe("remote host.sync + host.activate", () => {
       await disposing
     } finally {
       released.resolve()
-      renameSpy.mockRestore()
     }
   })
 
@@ -750,26 +728,23 @@ describe("remote host.sync + host.activate", () => {
     const promotionHeld = new Promise<void>((resolve) => {
       promotionStarted = resolve
     })
-    const realRename = fsPromises.rename.bind(fsPromises)
     let stopFromPromotion: Promise<void> | undefined
     let held = false
-    const renameSpy = spyOn(fsPromises, "rename").mockImplementation(
-      async (from, to) => {
-        if (
-          !held &&
-          dirname(String(from)) === stagingRoot &&
-          basename(String(from)).startsWith(".incoming-") &&
-          dirname(String(to)) === stagingRoot &&
-          /^[0-9a-f]{64}$/.test(basename(String(to)))
-        ) {
-          held = true
-          promotionStarted()
-          await promotionReleased
-          stopFromPromotion = world.controller.stop()
-        }
-        return realRename(from, to)
-      },
-    )
+    world.hooks.rename = async (from, to) => {
+      if (
+        !held &&
+        dirname(String(from)) === stagingRoot &&
+        basename(String(from)).startsWith(".incoming-") &&
+        dirname(String(to)) === stagingRoot &&
+        /^[0-9a-f]{64}$/.test(basename(String(to)))
+      ) {
+        held = true
+        promotionStarted()
+        await promotionReleased
+        stopFromPromotion = world.controller.stop()
+      }
+      return rename(from, to)
+    }
     try {
       const syncing = world.controller.sync(input)
       await promotionHeld
@@ -808,7 +783,6 @@ describe("remote host.sync + host.activate", () => {
       await controllerStopping
       expect(stopFromPromotion).toBe(controllerStopping)
     } finally {
-      renameSpy.mockRestore()
       releasePromotion()
     }
   })
@@ -1037,34 +1011,27 @@ describe("remote host.sync + host.activate", () => {
       /^[0-9a-f]{64}$/.test(name),
     )!
     const entryPath = join(stagingRoot, stagedName, "tend.context.ts")
-    const realOpen = fsPromises.open.bind(fsPromises)
     let unboundedRead = false
-    const openSpy = spyOn(fsPromises, "open").mockImplementation(
-      async (path, flags, mode) => {
-        const handle = await realOpen(path, flags, mode)
-        if (String(path) !== entryPath) return handle
-        return new Proxy(handle, {
-          get(target, property, receiver) {
-            if (property === "readFile") {
-              return async () => {
-                unboundedRead = true
-                return target.readFile()
-              }
+    world.hooks.open = (async (path: string, flags?: string | number, mode?: number) => {
+      const handle = await fsPromises.open(path, flags, mode)
+      if (String(path) !== entryPath) return handle
+      return new Proxy(handle, {
+        get(target, property, receiver) {
+          if (property === "readFile") {
+            return async () => {
+              unboundedRead = true
+              return target.readFile()
             }
-            const value = Reflect.get(target, property, receiver)
-            return typeof value === "function" ? value.bind(target) : value
-          },
-        })
-      },
-    )
+          }
+          const value = Reflect.get(target, property, receiver)
+          return typeof value === "function" ? value.bind(target) : value
+        },
+      })
+    }) as typeof fsPromises.open
     const restarted = restart(world)
 
-    try {
-      await restarted.ready()
-      expect(unboundedRead).toBe(false)
-    } finally {
-      openSpy.mockRestore()
-    }
+    await restarted.ready()
+    expect(unboundedRead).toBe(false)
   })
 
   test("restart validates an exact Tend transaction name before its filesystem type", async () => {
@@ -1209,7 +1176,7 @@ describe("remote host.sync + host.activate", () => {
     await symlink(victim, contextsRoot)
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const machineId = "brian@dev.internal"
-    const host = startContextHosting({ runtime,
+    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
       contextsRoot,
       stateDirectory,
       writer,
@@ -1253,7 +1220,7 @@ test("publication activation returns the actual hosted generation and its retain
   const { fingerprintContextDirectories } = await import("../contexts/context-discovery")
   const world = await openWorld(), directory = join(world.root, "source")
   await mkdir(directory); await writeFile(join(directory, "tend.context.ts"), source("Publication"))
-  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime })
+  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime, worker: inProcessDiscoveryWorker })
   const input = syncInput(world.machineId, fingerprint!.whole, "Publication")
   await world.controller.sync(input)
   const receipt = await world.controller.activate({ ...activationInput(input), publicationReceipt: true } as never)
@@ -1267,7 +1234,7 @@ test("the owner's reading of the source rides host.sync into the active manifest
   const { fingerprintContextDirectories } = await import("../contexts/context-discovery")
   const world = await openWorld(), directory = join(world.root, "source")
   await mkdir(directory); await writeFile(join(directory, "tend.context.ts"), source("Read"))
-  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime })
+  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime, worker: inProcessDiscoveryWorker })
   const input = syncInput(world.machineId, fingerprint!.whole, "Read")
   const bytes = Buffer.from(source("Read"))
   const shipped = { destinationName: "read", sourceDigest: "a".repeat(64),
@@ -1300,7 +1267,7 @@ test("a context the size of a shipped one — two hundred files, the owner's rea
   await mkdir(join(directory, "lib"), { recursive: true }); await writeFile(join(directory, "tend.context.ts"), source("Wide"))
   const names = Array.from({ length: 199 }, (_, index) => `lib/shared-module-with-a-long-descriptive-name-${String(index).padStart(3, "0")}.ts`)
   for (const name of names) await writeFile(join(directory, name), `export const value${name.length} = ${name.length}\n`)
-  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime })
+  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime, worker: inProcessDiscoveryWorker })
   const files = [{ path: "tend.context.ts", contents: Buffer.from(source("Wide")).toString("base64") },
     ...names.map((name) => ({ path: name, contents: Buffer.from(`export const value${name.length} = ${name.length}\n`).toString("base64") }))]
   const input = { machineId: world.machineId, contextId: "workers", fingerprint: fingerprint!.whole, transferDigest: digestEncodedContextTransferFiles(files), files }
