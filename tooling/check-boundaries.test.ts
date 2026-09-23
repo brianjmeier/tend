@@ -22,19 +22,19 @@ const tree = async (files: Record<string, string>) => {
   return root
 }
 /** The command as `bun run check-deps` runs it: its exit, its one summary
- *  line and its violations. Two cases prove the command itself; the rest
- *  read the same outcome from the check in-process. */
+ *  line and its violations. Three cases prove the command itself (a
+ *  violation, a missing root, the clean repository); the rest read the
+ *  check's own answer in-process. */
 const cli = async (root: string) => {
   const child = Bun.spawn([process.execPath, checker, root], { stdout: "pipe", stderr: "pipe" })
   const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   return { exit, stdout: stdout.trim(), violations: stderr.trim().split("\n").filter(Boolean).sort() }
 }
-/** The same outcome, from the check the command prints. */
+/** The check the command prints, as it answers: the refusal that stopped
+ *  it, its violations (sorted) and the modules it walked. */
 const check = async (root: string, files?: BoundaryFilesystem) => {
   const result = await checkBoundaries(root, files)
-  if (result.missing !== undefined) return { exit: 1, stdout: "", violations: [result.missing] }
-  if (result.violations.length) return { exit: 1, stdout: "", violations: [...result.violations].sort() }
-  return { exit: 0, stdout: `Architecture boundaries checked across ${result.modules} source modules.`, violations: [] }
+  return { ...result, violations: [...result.violations].sort() }
 }
 
 const daemonOwner = `import { Effect, Scope } from "effect"\nexport const owner = Effect.scoped(Scope.make())\n`
@@ -59,7 +59,7 @@ test("a type-only effect import outside the daemon is still a violation", async 
     "packages/boards/src/shape.ts": `export type Shape = { id: string; kind: import("effect/Schedule").Schedule<unknown> }\n`,
   })
   const result = await check(root)
-  expect(result.exit).toBe(1)
+  expect(result.missing).toBeUndefined()
   expect(result.violations).toEqual([
     "packages/boards/src/shape.ts: code outside the daemon runtime imports effect/Schedule",
     "packages/protocol/src/scope.ts: code outside the daemon runtime imports effect",
@@ -76,7 +76,7 @@ test("an authored example context and tooling are walked for the effect rule onl
     "tooling/visual/shot.ts": `import { token } from "../../packages/kit/src/token"\nexport const shot = token\n`,
   })
   const result = await check(root)
-  expect(result.exit).toBe(1)
+  expect(result.missing).toBeUndefined()
   expect(result.violations).toEqual([
     "examples/contexts/delivery/context.tsx: code outside the daemon runtime imports effect",
     "tooling/build/sidecar.ts: code outside the daemon runtime imports effect/Effect",
@@ -93,9 +93,7 @@ test("a clean tree passes, counting every walked module, and daemon owners may u
     "tooling/visual/shot.test.ts": `import { Effect } from "effect"\n`,
   })
   const result = await check(root)
-  expect(result.exit).toBe(0)
-  expect(result.violations).toEqual([])
-  expect(result.stdout).toBe("Architecture boundaries checked across 5 source modules.")
+  expect(result).toEqual({ violations: [], modules: 5 })
 })
 
 test("the repository itself keeps effect inside apps/daemon/src", async () => {
@@ -108,7 +106,7 @@ test("the repository itself keeps effect inside apps/daemon/src", async () => {
 // A walk that finds nothing must not read as a clean check.
 test("a nonexistent root fails instead of reporting an empty check as success", async () => {
   const root = join(tmpdir(), "tend-boundaries-missing-" + Math.random().toString(36).slice(2))
-  const result = await check(root)
+  const result = await cli(root)
   expect(result.exit).toBe(1)
   expect(result.stdout).toBe("")
   expect(result.violations).toEqual([`${root}: no apps/ or packages/ tree to check`])
@@ -120,25 +118,19 @@ test("a tree with neither apps/ nor packages/ fails even when other roots hold m
     "tooling/visual/shot.ts": `export const shot = 1\n`,
   })
   const result = await check(root)
-  expect(result.exit).toBe(1)
-  expect(result.stdout).toBe("")
-  expect(result.violations).toEqual([`${root}: no apps/ or packages/ tree to check`])
+  expect(result).toEqual({ missing: `${root}: no apps/ or packages/ tree to check`, violations: [], modules: 0 })
 })
 
 test("a tree whose roots hold no modules fails rather than counting zero", async () => {
   const root = await tree({ "apps/daemon/README.md": "no sources here\n", "packages/kit/package.json": "{}\n" })
   const result = await check(root)
-  expect(result.exit).toBe(1)
-  expect(result.stdout).toBe("")
-  expect(result.violations).toEqual([`${root}: no source modules found under apps/, packages/, examples/ or tooling/`])
+  expect(result).toEqual({ missing: `${root}: no source modules found under apps/, packages/, examples/ or tooling/`, violations: [], modules: 0 })
 })
 
 test("a missing optional root is tolerated while the present ones are checked", async () => {
   const root = await tree({ "apps/daemon/src/runtime/owner.ts": daemonOwner })
   const result = await check(root)
-  expect(result.exit).toBe(0)
-  expect(result.violations).toEqual([])
-  expect(result.stdout).toBe("Architecture boundaries checked across 1 source modules.")
+  expect(result).toEqual({ violations: [], modules: 1 })
 })
 
 test("a readdir failure other than a missing root still fails the check", async () => {
@@ -168,7 +160,7 @@ test("a directory that vanishes once the walk has begun fails the check instead 
   })
   /* Undisturbed, the later context's violation is found. */
   const intact = await check(root)
-  expect(intact.exit).not.toBe(0)
+  expect(intact.missing).toBeUndefined()
   expect(intact.violations).toEqual(["examples/z-context/tend.context.ts: code outside the daemon runtime imports effect"])
   /* With a-gone removed at its own readdir, the walk must not answer success. */
   const gone = join(root, "examples", "a-gone")
@@ -187,8 +179,7 @@ test("a literal require of effect outside the daemon is a violation, in a packag
     "apps/daemon/src/runtime/owner.ts": `const { Effect } = require("effect")\nexport const owner = Effect.void\n`,
   })
   const result = await check(root)
-  expect(result.exit).not.toBe(0)
-  expect(result.stdout).toBe("")
+  expect(result.missing).toBeUndefined()
   expect(result.violations).toEqual([
     "examples/late/tend.context.ts: code outside the daemon runtime imports effect/Schedule",
     "packages/kit/src/clock.ts: code outside the daemon runtime imports effect",
@@ -201,7 +192,5 @@ test("a require whose argument is not a literal is not read as a boundary crossi
     "apps/daemon/src/runtime/owner.ts": daemonOwner,
   })
   const result = await check(root)
-  expect(result.exit).toBe(0)
-  expect(result.violations).toEqual([])
-  expect(result.stdout).toBe("Architecture boundaries checked across 2 source modules.")
+  expect(result).toEqual({ violations: [], modules: 2 })
 })
