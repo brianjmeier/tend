@@ -334,11 +334,16 @@ const transferBudgetExceeded = (): Error =>
 const transferChanged = (): Error =>
   new ContextSourceFailure("The context changed during transfer collection.")
 
+/** The one call a transfer's file reads go through; Node's own unless a
+ *  test interposes on it (to change a file between its read and its close). */
+export type TransferFilesystem = { readonly open: typeof open }
+
 const readStableTransferFile = async (
   path: string,
   remainingBytes: number,
+  files: TransferFilesystem,
 ): Promise<Uint8Array> => {
-  const handle = await open(path, "r")
+  const handle = await files.open(path, "r")
   try {
     const before = await handle.stat()
     if (!before.isFile()) throw transferChanged()
@@ -527,6 +532,7 @@ const collectResolvedGraph = async (
  *  and self-contained. The same skip/cycle laws as fingerprinting apply. */
 export const collectContextTransferSnapshotInProcess = async (
   directory: string,
+  filesystem: TransferFilesystem = { open },
 ): Promise<ContextTransferSnapshot> => {
   const canonicalDirectory = await readContextSource(() => realpath(directory))
   const entryName = await stationEntryNameInDirectory(directory)
@@ -559,6 +565,7 @@ export const collectContextTransferSnapshotInProcess = async (
     const bytes = await readContextSource(() => readStableTransferFile(
       physicalPath,
       maximumTransferBytes - capturedBytes,
+      filesystem,
     ))
     capturedBytes += bytes.byteLength
     if (capturedBytes > maximumTransferBytes) throw transferBudgetExceeded()

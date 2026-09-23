@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { runInNewContext } from "node:vm"
 
 import {
@@ -8,7 +8,7 @@ import {
   MANAGED_WORK_TEARDOWN_ERROR,
 } from "./managed-work"
 
-import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { createDaemonRuntime, type DaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 
 const runtimes: DaemonRuntime[] = []
 afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
@@ -382,10 +382,20 @@ test("completed managed jobs detach while their activation remains open", async 
   const runtime = createDaemonRuntime()
   runtimes.push(runtime)
   const parent = runtime.scope("hosting")
-  const acquisition = spyOn(parent, "child")
-  const scope = createScope({ scope: parent })
-  const owner = acquisition.mock.results[0]!.value as ReturnType<typeof parent.child>
-  acquisition.mockRestore()
+  /* The activation's scope, delegating to the real one and keeping the
+     child the managed-work scope takes from it. */
+  const children: DaemonScope[] = []
+  const recording: DaemonScope = {
+    child: (closeAdmission, beforeDrain) => { const child = parent.child(closeAdmission, beforeDrain); children.push(child); return child },
+    own: stop => parent.own(stop),
+    runFork: (effect, closeAdmission) => parent.runFork(effect, closeAdmission),
+    close: () => parent.close(),
+    get activeChildren() { return parent.activeChildren },
+    get accepting() { return parent.accepting },
+  }
+  const scope = createScope({ scope: recording })
+  expect(children).toHaveLength(1)
+  const owner = children[0]!
   for (let index = 0; index < 100; index++) {
     await expect(scope.manage(() => ({ result: Promise.resolve(index), teardown: () => {} }))).resolves.toBe(index)
   }

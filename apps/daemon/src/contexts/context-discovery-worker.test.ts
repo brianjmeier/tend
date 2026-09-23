@@ -3,7 +3,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
-import { expect, test, setDefaultTimeout, spyOn } from "bun:test"
+import { expect, test, setDefaultTimeout } from "bun:test"
 
 /* Worker-per-call tests spawn real processes; under a loaded machine the
    default 5s per-test bound flakes. The bound is about hangs, not speed. */
@@ -13,6 +13,8 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { fingerprintContextDirectories } from "./context-discovery"
+import { invokeContextDiscoveryWorker } from "./context-discovery-worker-client"
+import type { ContextDiscoveryWorker } from "./context-discovery-worker-protocol"
 
 const createContext = async (root: string, name: string, label: string) => {
   const directory = join(root, name)
@@ -132,18 +134,20 @@ test("runtime disposal kills the actual discovery child and removes its scratch 
   const root = await mkdtemp(join(tmpdir(), "tend-discovery-runtime-"))
   let spawned!: () => void
   const started = new Promise<void>((resolve) => { spawned = resolve })
-  const nativeSpawn = Bun.spawn
   let child!: Bun.Subprocess
   let scratch!: string
-  const spawn = spyOn(Bun, "spawn").mockImplementation((...args: any[]) => {
-    child = Reflect.apply(nativeSpawn, Bun, args)
-    scratch = dirname(args[0].cmd.at(-2))
-    spawned()
-    return child as any
-  })
+  /* The daemon's own worker, with its spawn wrapped to hold the very child
+     (and scratch directory) the job's bracket owns. */
+  const worker: ContextDiscoveryWorker = (request, options) => invokeContextDiscoveryWorker(request, { ...options,
+    spawn: (spawnOptions) => {
+      child = Bun.spawn(spawnOptions)
+      scratch = dirname(spawnOptions.cmd.at(-2)!)
+      spawned()
+      return child
+    } })
   try {
     const directory = await createContext(root, "owned", "Owned")
-    const work = fingerprintContextDirectories([directory], { runtime })
+    const work = fingerprintContextDirectories([directory], { runtime, worker })
     void work.catch(() => undefined)
     await started
     expect(child.exitCode).toBeNull()
@@ -154,7 +158,6 @@ test("runtime disposal kills the actual discovery child and removes its scratch 
     await expect(access(scratch)).rejects.toThrow()
     expect(() => process.kill(child.pid, 0)).toThrow()
   } finally {
-    spawn.mockRestore()
     await runtime.dispose()
     await rm(root, { recursive: true, force: true })
   }

@@ -3,12 +3,12 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
-import { describe, expect, spyOn, test } from "bun:test"
-import * as fsPromises from "node:fs/promises"
+import { describe, expect, test } from "bun:test"
 import {
   chmod,
   mkdir,
   mkdtemp,
+  open,
   rename,
   rm,
   symlink,
@@ -28,10 +28,33 @@ import {
   discoverStationDirectories,
   makeDirectoryFingerprinter,
   wholeTreePathIdentity,
+  type TransferFilesystem,
 } from "./context-discovery"
 import { buildContextViewModule } from "./context-view"
 
 const temporaryRoot = () => mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+/** Node's open, handed to one collection: the file `matches` picks runs
+ *  `onClose` just after the collection closes it — the moment between a
+ *  file's read and the next that a concurrent writer can land in. */
+const swapOnClose = (matches: (path: string) => boolean, onClose: () => Promise<void>): TransferFilesystem => ({
+  open: (async (path: Parameters<typeof open>[0], flags?: Parameters<typeof open>[1], mode?: Parameters<typeof open>[2]) => {
+    const handle = await open(path, flags, mode)
+    if (!matches(String(path))) return handle
+    return new Proxy(handle, {
+      get(target, property, receiver) {
+        if (property === "close") {
+          return async () => {
+            await target.close()
+            await onClose()
+          }
+        }
+        const value = Reflect.get(target, property, receiver)
+        return typeof value === "function" ? value.bind(target) : value
+      },
+    })
+  }) as typeof open,
+})
 
 const contextDirectory = async (root: string, name: string) => {
   const directory = join(root, name)
@@ -1214,36 +1237,17 @@ describe("collectContextTransferFiles", () => {
       replacement,
       JSON.stringify({ name: "swap-pkg", main: "./b.ts" }),
     )
-    const realOpen = fsPromises.open.bind(fsPromises)
     let swapped = false
-    const openSpy = spyOn(fsPromises, "open").mockImplementation(
-      async (path, flags, mode) => {
-        const handle = await realOpen(path, flags, mode)
-        if (!String(path).endsWith("/swap-pkg/a.ts") || swapped) return handle
-        return new Proxy(handle, {
-          get(target, property, receiver) {
-            if (property === "close") {
-              return async () => {
-                await target.close()
-                await rename(replacement, manifest)
-                swapped = true
-              }
-            }
-            const value = Reflect.get(target, property, receiver)
-            return typeof value === "function" ? value.bind(target) : value
-          },
-        })
-      },
-    )
+    /* The collection's own open: closing the named file swaps its neighbour. */
+    const swapping = swapOnClose((path) => path.endsWith("/swap-pkg/a.ts") && !swapped, async () => {
+      await rename(replacement, manifest)
+      swapped = true
+    })
 
-    try {
-      await expect(
-        collectContextTransferSnapshotInProcess(directory),
-      ).rejects.toThrow("The context changed during transfer collection.")
-      expect(swapped).toBe(true)
-    } finally {
-      openSpy.mockRestore()
-    }
+    await expect(
+      collectContextTransferSnapshotInProcess(directory, swapping),
+    ).rejects.toThrow("The context changed during transfer collection.")
+    expect(swapped).toBe(true)
   })
 
   test("every SDK specifier stays external even when a neighboring tsconfig maps it onto disk", async () => {
@@ -1327,38 +1331,17 @@ describe("collectContextTransferFiles", () => {
       replacement,
       JSON.stringify({ name: "transcript-pkg", main: "./b.ts" }),
     )
-    const realOpen = fsPromises.open.bind(fsPromises)
     let swapped = false
-    const openSpy = spyOn(fsPromises, "open").mockImplementation(
-      async (path, flags, mode) => {
-        const handle = await realOpen(path, flags, mode)
-        if (!String(path).endsWith("/transcript-pkg/a.ts") || swapped) {
-          return handle
-        }
-        return new Proxy(handle, {
-          get(target, property, receiver) {
-            if (property === "close") {
-              return async () => {
-                await target.close()
-                await rename(replacement, manifest)
-                swapped = true
-              }
-            }
-            const value = Reflect.get(target, property, receiver)
-            return typeof value === "function" ? value.bind(target) : value
-          },
-        })
-      },
-    )
+    /* The collection's own open: closing the named file swaps its neighbour. */
+    const swapping = swapOnClose((path) => path.endsWith("/transcript-pkg/a.ts") && !swapped, async () => {
+      await rename(replacement, manifest)
+      swapped = true
+    })
 
-    try {
-      await expect(
-        collectContextTransferSnapshotInProcess(directory),
-      ).rejects.toThrow("The context changed during transfer collection.")
-      expect(swapped).toBe(true)
-    } finally {
-      openSpy.mockRestore()
-    }
+    await expect(
+      collectContextTransferSnapshotInProcess(directory, swapping),
+    ).rejects.toThrow("The context changed during transfer collection.")
+    expect(swapped).toBe(true)
   })
 
   test("rebuilds a bare package resolved from an ancestor using only the emitted transfer tree", async () => {
@@ -1746,41 +1729,22 @@ describe("collectContextTransferFiles", () => {
     await writeFile(shared, generation("A"))
     const expected = await collectContextTransferSnapshot(directory, runtime)
     await writeFile(replacement, generation("B"))
-    const realOpen = fsPromises.open.bind(fsPromises)
     let swapped = false
-    const openSpy = spyOn(fsPromises, "open").mockImplementation(
-      async (path, flags, mode) => {
-        const handle = await realOpen(path, flags, mode)
-        if (!String(path).endsWith("/shared-alias.ts") || swapped) return handle
-        return new Proxy(handle, {
-          get(target, property, receiver) {
-            if (property === "close") {
-              return async () => {
-                await target.close()
-                await rename(replacement, shared)
-                swapped = true
-              }
-            }
-            const value = Reflect.get(target, property, receiver)
-            return typeof value === "function" ? value.bind(target) : value
-          },
-        })
-      },
-    )
+    /* The collection's own open: closing the named file swaps its neighbour. */
+    const swapping = swapOnClose((path) => path.endsWith("/shared-alias.ts") && !swapped, async () => {
+      await rename(replacement, shared)
+      swapped = true
+    })
 
-    try {
-      const hybrid = await collectContextTransferSnapshotInProcess(directory)
-      expect(swapped).toBe(true)
-      expect(hybrid.fingerprint).toEqual(expected.fingerprint)
-      expect(hybrid.transferDigest).toBe(expected.transferDigest)
-      expect(hybrid.fingerprint).not.toEqual(authored.fingerprint)
-      expect(
-        hybrid.files
-          .filter((file) => file.path.startsWith("alias-"))
-          .map((file) => Buffer.from(file.contents, "base64").toString()),
-      ).toEqual([generation("A"), generation("A")])
-    } finally {
-      openSpy.mockRestore()
-    }
+    const hybrid = await collectContextTransferSnapshotInProcess(directory, swapping)
+    expect(swapped).toBe(true)
+    expect(hybrid.fingerprint).toEqual(expected.fingerprint)
+    expect(hybrid.transferDigest).toBe(expected.transferDigest)
+    expect(hybrid.fingerprint).not.toEqual(authored.fingerprint)
+    expect(
+      hybrid.files
+        .filter((file) => file.path.startsWith("alias-"))
+        .map((file) => Buffer.from(file.contents, "base64").toString()),
+    ).toEqual([generation("A"), generation("A")])
   })
 })

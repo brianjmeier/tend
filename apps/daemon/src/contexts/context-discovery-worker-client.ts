@@ -93,9 +93,19 @@ const workerStopped = (): Error =>
 const workerResponseInvalid = (): Error =>
   new Error("The context discovery worker returned an invalid response.")
 
+/** Starts the worker process for one job; `Bun.spawn` unless a test wraps it
+ *  to hold the very child the bracket owns. */
+export type DiscoveryWorkerSpawn = (options: {
+  readonly cmd: string[]
+  readonly stdin: "ignore"
+  readonly stdout: "ignore"
+  readonly stderr: "inherit"
+}) => Bun.Subprocess
+
 const workerJob = (
   request: ContextDiscoveryWorkerRequest,
   timeoutMs: number,
+  spawn: DiscoveryWorkerSpawn,
 ): Effect.Effect<unknown, Error | SubprocessExceededBudget> =>
   Effect.gen(function* () {
     /* The scratch directory is a second bracket: acquired before the child,
@@ -119,7 +129,7 @@ const workerJob = (
     })
     const exitCode = yield* useBoundedSubprocess(
       Effect.sync(() =>
-        Bun.spawn({
+        spawn({
           cmd: workerCommand(requestPath, responsePath),
           stdin: "ignore",
           stdout: "ignore",
@@ -174,8 +184,8 @@ const raised = (error: unknown): unknown =>
 
 export const invokeContextDiscoveryWorker = (
   request: ContextDiscoveryWorkerRequest,
-  options: { readonly runtime: DaemonRuntime; readonly timeoutMs?: number },
+  options: { readonly runtime: DaemonRuntime; readonly timeoutMs?: number; readonly spawn?: DiscoveryWorkerSpawn },
 ): Promise<unknown> =>
   options.runtime.runPromise(
-    workerJob(request, options.timeoutMs ?? DEFAULT_WORKER_TIMEOUT_MS),
+    workerJob(request, options.timeoutMs ?? DEFAULT_WORKER_TIMEOUT_MS, options.spawn ?? ((spawnOptions) => Bun.spawn(spawnOptions))),
   ).catch((error: unknown) => { throw raised(error) })
