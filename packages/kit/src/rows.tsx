@@ -1,8 +1,8 @@
 /**
  * One row grammar — dot · name · word · chips · hover verbs · age, the hand
- * line under it — for lists, the sidebar, children, subagents, inbox rows
- * and board cards (h1). Values from gen_s2.py worker_row / sidebar / subagent,
- * gen_s2kit.py pr_row, gen_inbox.py inbox_row, gen_links.py linked_card.
+ * line under it — for lists, the sidebar, children, subagents and board
+ * cards (h1). Values from gen_s2.py worker_row / sidebar / subagent,
+ * gen_s2kit.py pr_row, gen_links.py linked_card.
  */
 
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
@@ -112,8 +112,7 @@ function Fold({
 /* ——— plates ——— */
 
 /** A group header in a list (Live · Resting · Needs you · Today): chevron ·
- *  12px/500 sentence case · mono count; 28px; folds (h1, gen_s2.py plate,
- *  gen_inbox.py). */
+ *  12px/500 sentence case · mono count; 28px; folds (h1, gen_s2.py plate). */
 export function Plate({
   label,
   count,
@@ -911,7 +910,7 @@ export function LandingLegend({ className }: { readonly className?: string }) {
 
 /** An empty PAGE or region (h8; design audit TDA-13): icon · one line ·
  *  the + verb, nothing else — the one voice every page's empty state
- *  shares (Inbox, Archive, Machines, a context with no sessions). An empty
+ *  shares (Archive, Machines, a context with no sessions). An empty
  *  transcript is not a page and keeps its quiet line. Not drawn — ledger. */
 export function EmptyState({
   icon,
@@ -1517,143 +1516,6 @@ export function SubagentDeck({
         </div>
       ) : null}
     </section>
-  )
-}
-
-/* ——— the inbox ——— */
-
-export type InboxKind = "needs" | "pr" | "returned" | "mail" | "failed"
-
-const INBOX_ICON: Readonly<Record<InboxKind, readonly [IconName, string]>> = {
-  needs: ["users", "text-amber"],
-  pr: ["git", "text-amber"],
-  returned: ["check", "text-green"],
-  mail: ["inbox", "text-accent"],
-  failed: ["x", "text-red"],
-}
-
-export function InboxRow({
-  kind,
-  title,
-  word,
-  facts,
-  what,
-  source,
-  age,
-  unread = true,
-  hovered: hoveredProp,
-  menuOpen,
-  verbs,
-  onOpen,
-  onRead,
-  onOpenBeside,
-  onRetry,
-  onReply,
-  onLongPress,
-}: {
-  readonly kind: InboxKind
-  readonly title: string
-  /** The kind word, the state vocabulary's ('needs you' · 'settled' ·
-   *  'returned'): a fact between the title and the sentence. */
-  readonly word?: string
-  /** Quiet facts after the word ('read', 'unavailable'), never verbs. */
-  readonly facts?: readonly string[]
-  readonly what: string
-  readonly source: string
-  /** The item's age — when it arrived. */
-  readonly age: string
-  readonly unread?: boolean
-  readonly hovered?: boolean
-  /** The row's menu is open: it keeps the hover state (ledger 270). */
-  readonly menuOpen?: boolean
-  /** More verbs for the hover slot (the ⋯ menu carries the same). */
-  readonly verbs?: ReactNode
-  readonly onOpen?: () => void
-  readonly onRead?: () => void
-  readonly onOpenBeside?: () => void
-  /** A failed launch's verb: Retry · mark read (h6). */
-  readonly onRetry?: () => void
-  /** An authored row's Reply (D-06): given only while the row carries one
-   *  and is still open — the caller decides, the row only offers it. */
-  readonly onReply?: () => void
-  /** Held under a finger (h7): the row's verbs as a menu, at the point. */
-  readonly onLongPress?: (at: { readonly x: number; readonly y: number }) => void
-}) {
-  const hovered = hoveredProp === true || menuOpen === true
-  const [icon, tone] = INBOX_ICON[kind]
-  const press = useLongPress(
-    onLongPress === undefined ? undefined : (event) => onLongPress({ x: event.clientX, y: event.clientY }),
-  )
-  return (
-    <div
-      {...press.handlers}
-      className={cx(
-        "group flex h-12 items-center gap-3 rounded-press border-b border-line pl-3 pr-[10px] hover:bg-hover",
-        /* The phone (page 5 G1): 56px, 16px sides, the chevron says 'opens';
-           the verbs live on a long-press (g-q4 a). */
-        "phone:h-auto phone:min-h-14 phone:gap-[10px] phone:rounded-none phone:py-[6px] phone:pl-[14px] phone:pr-4",
-        hovered && "bg-hover",
-      )}
-      onClick={() => {
-        if (press.opens()) onOpen?.()
-      }}
-    >
-      <span
-        aria-hidden="true"
-        className={cx("size-[6px] flex-none rounded-full", unread ? "bg-accent" : "bg-transparent")}
-      />
-      <span className={cx("flex-none", unread ? tone : "text-muted")}>
-        <Icon name={icon} size={15} className="phone:size-[18px]" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div
-          className={cx(
-            "flex items-baseline gap-2 text-row-title",
-            unread ? "text-ink" : "text-muted",
-          )}
-        >
-          {/* What gives way, in order: the sentence (it takes only what is
-              left), then the word, and last the title — which keeps up to
-              60% of the line before it truncates, so a long name never runs
-              under the age (the phone). */}
-          <span className={cx("min-w-0 max-w-[60%] flex-none truncate", unread ? "font-semibold" : "font-medium")} title={title}>{title}</span>
-          {word === undefined ? null : (
-            <span className="flex min-w-0 items-baseline gap-[5px] overflow-hidden whitespace-nowrap text-meta text-muted" data-word="">
-              {word}
-              {(facts ?? []).map((fact) => (
-                <span key={fact} className="text-faint">
-                  <span aria-hidden="true">· </span>
-                  {fact}
-                </span>
-              ))}
-            </span>
-          )}
-          <span className="min-w-0 flex-1 truncate text-muted">{what}</span>
-        </div>
-        <div className="truncate text-meta text-faint">{source}</div>
-      </div>
-      <span className={cx("flex items-center gap-1 phone:hidden", !hovered && HOVER_VERBS)} onClick={keep}>
-        {verbs}
-        {kind === "failed" ? (
-          <Press kind="quiet" size="sm" onClick={onRetry}>
-            Retry
-          </Press>
-        ) : null}
-        {onReply === undefined ? null : (
-          <Press kind="quiet" size="sm" onClick={onReply}>
-            Reply
-          </Press>
-        )}
-        <IconButton name="check" label="Mark read" size={14} box={26} onClick={onRead} />
-        {kind === "failed" ? null : (
-          <IconButton name="split" label="Open beside" size={14} box={26} onClick={onOpenBeside} />
-        )}
-      </span>
-      <span className="font-mono text-fact text-faint phone:text-[12px]">{age}</span>
-      <span className="hidden text-faint phone:inline-flex">
-        <Icon name="chevron_r" size={14} />
-      </span>
-    </div>
   )
 }
 

@@ -59,7 +59,6 @@ export {
 export { Tip } from "./tip"
 export {
   EmptyState,
-  InboxRow,
   LANDING_STEPS,
   LandingBar,
   LandingLegend,
@@ -74,7 +73,6 @@ export {
   SubagentDeck,
   type AgeTone,
   type DeckGlance,
-  type InboxKind,
   type PrFact,
   type RowChip,
   type RowProps,

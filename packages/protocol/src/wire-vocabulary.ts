@@ -373,26 +373,6 @@ export const isFreeformOption = (option: string): boolean =>
   option === FREEFORM_SENTINEL || /^\u270f\ufe0f?\s*type (a )?custom (response|answer)/i.test(option)
 
 // ---------------------------------------------------------------------------
-// The Inbox
-//
-// One feed of what needs you or came back (Stage 2, h6). A row's kind is a
-// closed list; the icon and its colour hang off it on every renderer.
-// ---------------------------------------------------------------------------
-
-export const INBOX_KINDS = Object.freeze([
-  "needs",
-  "pr",
-  "returned",
-  "mail",
-  "failed",
-] as const)
-
-export type InboxKind = (typeof INBOX_KINDS)[number]
-
-export const isInboxKind = (value: unknown): value is InboxKind =>
-  typeof value === "string" && (INBOX_KINDS as readonly string[]).includes(value)
-
-// ---------------------------------------------------------------------------
 // Retired health statuses, pinned for the shell
 //
 // The rebuilt daemon's health answers only "ready" (§7); these sentences are

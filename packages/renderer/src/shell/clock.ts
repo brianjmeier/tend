@@ -4,9 +4,9 @@
  * kept saying '2m' until something else made it draw. One tick a minute,
  * one timer for the whole window (never one per row).
  *
- * Who reads it: the sidebar and the inbox subscribe through `useNow`; so do
- * the session pane's crumb, the default interior's rows and the subagent
- * rows in an open pane. An authored view never imports the shell, so the
+ * Who reads it: the sidebar subscribes through `useNow`; so do the session
+ * pane's crumb, the default interior's rows and the subagent rows in an
+ * open pane. An authored view never imports the shell, so the
  * same stamp reaches it as `now` on the kit's view runtime (`useNow` from
  * `tend/kit`), which is what `@ui/session-rows` prints its ages against.
  * A surface outside the shell's tree — a harness, a test — falls back to

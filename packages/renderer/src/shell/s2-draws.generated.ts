@@ -335,20 +335,7 @@ export const S2_DRAWS = {
       }
     ],
     "ungrouped": [],
-    "cleanupFailures": [],
-    "inbox": [
-      {
-        "id": "returned:s-spike",
-        "kind": "returned",
-        "title": "spike worker",
-        "what": "returned: the SIGTERM test went green · 2 files · report folded above",
-        "at": "2026-09-03T09:00:00.000Z",
-        "target": {
-          "kind": "session",
-          "id": "c-spike"
-        }
-      }
-    ]
+    "cleanupFailures": []
   },
   "prs": {
     "yourCall": [],
@@ -1391,7 +1378,6 @@ export const S2_DRAWS = {
       "fixing": true
     },
     "reviewPublication": "agent-choice",
-    "repository": "example-org/monorepo",
-    "inbox": []
+    "repository": "example-org/monorepo"
   }
 } as const

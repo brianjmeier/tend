@@ -25,7 +25,6 @@ import {
   Composer,
   Confirm,
   IconButton,
-  InboxRow,
   LinkedCard,
   Menu,
   OptionCard,
@@ -431,55 +430,6 @@ describe("rows and tabs", () => {
     expect(plate.textContent).toBe("Later7waiting 1 · with their author 3 · drafts 3")
     expect(plate.querySelector("[data-plate-facts]")).not.toBeNull()
     expect(render(<Plate label="Yours" count={2} facts={[]} />).container.querySelector("[data-plate-facts]")).toBeNull()
-  })
-
-  test("a failed launch offers Retry and mark read, never open beside", () => {
-    let retried = 0
-    const view = render(
-      <InboxRow kind="failed" title="fix lane for #3202" what="launch failed" source="Pull requests" age="6h" onRetry={() => retried++} />,
-    )
-    fireEvent.click(view.getByRole("button", { name: "Retry" }))
-    expect(retried).toBe(1)
-    expect(view.getByRole("button", { name: "Mark read" })).not.toBeNull()
-    expect(view.queryByRole("button", { name: "Open beside" })).toBeNull()
-    view.rerender(
-      /* A needs-you row's 'what' is the question itself (ledger 127). */
-      <InboxRow kind="needs" title="deadline worker" what="asks: two scopes for THE-4335 — which one?" source="Workers" age="41m" />,
-    )
-    expect(view.getByRole("button", { name: "Open beside" })).not.toBeNull()
-    expect(view.getByText("asks: two scopes for THE-4335 — which one?")).not.toBeNull()
-  })
-
-  test("an inbox row prints its kind word and quiet facts, and offers Reply only when the row carries one", () => {
-    let replied = 0
-    const view = render(
-      <InboxRow
-        kind="needs"
-        title="review worker"
-        word="needs you"
-        facts={["read", "unavailable"]}
-        what="asks: merge #3307 as is?"
-        source="Workers · Extract › review worker"
-        age="2h"
-        unread={false}
-        onReply={() => replied++}
-      />,
-    )
-    expect(view.getByText("needs you")).not.toBeNull()
-    expect(view.getByText("read")).not.toBeNull()
-    expect(view.getByText("unavailable")).not.toBeNull()
-    fireEvent.click(view.getByRole("button", { name: "Reply" }))
-    expect(replied).toBe(1)
-    /* The real verbs stand beside it: Open beside, Mark read — no Retry. */
-    expect(view.getByRole("button", { name: "Open beside" })).not.toBeNull()
-    expect(view.getByRole("button", { name: "Mark read" })).not.toBeNull()
-    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
-    view.rerender(
-      <InboxRow kind="needs" title="review worker" word="settled" what="asks: merge #3307 as is?" source="Workers" age="2h" unread={false} />,
-    )
-    expect(view.getByText("settled")).not.toBeNull()
-    expect(view.queryByRole("button", { name: "Reply" })).toBeNull()
-    expect(view.queryByText("read")).toBeNull()
   })
 
   test("a row's verbs slot rides beside rename · open beside · ⋯", () => {

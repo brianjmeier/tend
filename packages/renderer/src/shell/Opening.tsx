@@ -4,8 +4,8 @@
  * the detached board window and the phone's credential check it is the
  * full page — the L leaf, centred, shown at once: there is nothing behind
  * a full page to flash over. On the phone's Home (Loaders row 02) the bar
- * and the Inbox row stand, so the wait is a row under them — the M leaf,
- * the same words, the same one status.
+ * stands, so the wait is a row under it — the M leaf, the same words, the
+ * same one status.
  */
 
 import { Wait } from "../../../kit/src/loader"

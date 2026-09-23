@@ -24,8 +24,6 @@ import type {
   TendSessionMessage,
   TendSessionVerbsPort,
   TendSettings,
-  TendInbox,
-  TendInboxItem,
   TendStation,
 } from "../../../packages/protocol/src/client"
 import { LOCAL_BUILD_SKEW_ISSUE } from "../../../apps/desktop/src/tauri-client"
@@ -1622,52 +1620,13 @@ const ready = (
   contexts: readonly TendBoardStation[],
   appearance: TendSettings["appearance"] = "light",
   machinePins: readonly TendBoardMachinePin[] = [],
-  inbox?: TendInbox,
 ): TendClientState => ({
   status: "ready",
   settings: settings(appearance),
-  snapshot: { revision: 7, contexts, machinePins, ...(inbox === undefined ? {} : { inbox }) },
+  snapshot: { revision: 7, contexts, machinePins },
 })
 
-/* Page 1 Inbox (gen_inbox.py): 5 unread · 2 need you, Today and Earlier. */
 const ago = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
-const inboxItem = (
-  id: string,
-  kind: TendInboxItem["kind"],
-  title: string,
-  what: string,
-  source: string,
-  minutesAgo: number,
-  target: TendInboxItem["target"],
-  read = false,
-): TendInboxItem => ({
-  id,
-  kind,
-  title,
-  what,
-  source,
-  contextId: target.kind === "session" ? "workers" : target.contextId,
-  at: ago(minutesAgo),
-  read,
-  needsYou: kind === "needs" || kind === "pr",
-  unresolved: kind === "needs" || kind === "pr",
-  target,
-})
-const s2Inbox: TendInbox = {
-  items: [
-    inboxItem("needs:c-deadline:1", "needs", "deadline worker", "asks: two scopes for THE-4335 — which one?", "Workers · Extract Sprint Grooming › deadline worker", 41, { kind: "session", id: "c-deadline" }),
-    inboxItem("ctx:prs:pr:3075", "pr", "#3075", "changes requested by @alanpog · conflict with main", "Pull requests · yours", 28 * 60, { kind: "desk", contextId: "prs", key: "3075" }),
-    inboxItem("ctx:workers:returned:s-spike", "returned", "spike worker", "returned: the SIGTERM test went green · 2 files", "Workers · Extract Sprint Grooming › spike worker", 3 * 60, { kind: "session", id: "c-spike" }),
-    inboxItem("mail:c-rank:1", "mail", "rank worker", "sent a note: the ranking needs the PR list — can you refresh it?", "Workers", 14, { kind: "session", id: "c-rank" }),
-    inboxItem("ctx:prs:failed:3202", "failed", "fix lane for #3202", "launch failed: the daemon is stopping", "Pull requests", 6 * 60, { kind: "page", contextId: "prs" }),
-    inboxItem("ctx:workers:returned:w-simplify", "returned", "Simplify Deep-Linked Comment Selection", "returned: pushed 12 files, PR #3307 opened", "Workers", 3 * 60, { kind: "session", id: "w-simplify" }, true),
-    inboxItem("ctx:prs:pr:3129", "pr", "#3129", "ADR approval gate failing — you can approve", "Pull requests · yours", 2 * 24 * 60, { kind: "desk", contextId: "prs", key: "3129" }, true),
-  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
-  unread: 0,
-}
-s2Inbox.items.forEach((item) => {
-  if (!item.read) (s2Inbox as { unread: number }).unread += 1
-})
 
 /* ————— the desk's drawn workspace (X1 Files) ————— */
 
@@ -2104,7 +2063,6 @@ const backlogDraw: BacklogDrawLike = {
   },
   readAge: 12 * 60_000,
   restingUntil: null,
-  inbox: [],
 }
 const backlogContexts: readonly TendBoardStation[] = [
   ...s2Contexts,
@@ -2140,13 +2098,13 @@ const prGates = (tones: readonly [PrGateTone, PrGateTone, PrGateTone, PrGateTone
 ]
 const prRow = (over: Partial<PrRow> & Pick<PrRow, "number" | "title" | "plate" | "headline">): PrRow => ({
   url: `https://github.com/example-org/monorepo/pull/${over.number}`, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
-  isMine: true, isDraft: false, isMuted: false, landing: null, pending: null, waits: [], actionError: null, saidAt: 0, waitingHours: 3, parent: null, alsoAsked: [],
+  isMine: true, isDraft: false, isMuted: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 3, parent: null, alsoAsked: [],
   laterGroup: null, headlineTone: "none", headlineGate: null, press: null, next: null, then: [], gates: prGates(["ok", "none", "ok", "none"]),
   question: null, draft: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
   ...over,
 })
 const prSession = (id: string, running: boolean): PrRow["session"] => ({ id, running, checkout: `/clones/${id}`, startedAt: PRS_LANES_NOW - 22 * 60_000, lastActiveAt: PRS_LANES_NOW - 60_000 })
-const prsLanesDraw: PrsDrawLike & { readonly inbox: readonly unknown[] } = {
+const prsLanesDraw: PrsDrawLike = {
   rows: [
     prRow({ number: 5172, title: "fix(gc): portfolio matter import tolerates empty counsel rows", plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", headlineTone: "warn", press: "push", landing: { by: "fix", stamp: "5172a1b2c3d4e5f6", land: false, why: "touches the deadline migration" }, next: "CI · green on the fix", then: ["Review · waiting for approval"], gates: prGates(["ok", "none", "ok", "none"]), session: prSession("fix-5172", false), waitingHours: 3 }),
     prRow({ number: 5188, title: "refactor(auth): route scopes read the organization role once", author: "alanpog", isMine: false, plate: "needsYou", headline: "Review ready · held: disagrees with the reviewer's ask", headlineTone: "warn", press: "post", landing: { by: "review", stamp: "5188a1b2c3d4e5f6", land: false, why: "disagrees with the reviewer's ask" }, draft: { kind: "reviewed", head: "5188a1b2c3d4e5f6", summary: "The scope read is right; the reviewer's ask to cache it would hide a stale role.", verdict: "APPROVE", findings: ["`roleOf` is read twice per request — once here, once in the guard."], land: false, why: "disagrees with the reviewer's ask" }, whyNot: { fix: ["not yours"], review: [] }, waitingHours: 26 }),
@@ -2163,7 +2121,6 @@ const prsLanesDraw: PrsDrawLike & { readonly inbox: readonly unknown[] } = {
   repository: "example-org/monorepo",
   readAge: 2 * 60_000,
   restingUntil: null,
-  inbox: [],
 }
 const prsLanesContexts: readonly TendBoardStation[] = s2Contexts.map((held) =>
   held.id === "prs"
@@ -2271,30 +2228,6 @@ const mixedWorkersContext: TendBoardStation = {
   })),
 }
 const s2MixedWorkersContexts: readonly TendBoardStation[] = [mixedWorkersContext, ...s2Contexts.slice(1)]
-/* HR-02 (D-06): the three states a request row takes apart from unread —
-   read but still open (it stays in Needs you and says 'read'); settled by
-   its context (the word, no Reply); still open while its target left the
-   snapshot ('unavailable' — a fact, with the real verbs: Open · Reply as
-   the row carries one · Mark read). `layout=s2inbox` / `g1inbox`. */
-const s2InboxStates: TendInbox = {
-  items: [
-    { ...inboxItem("needs:c-deadline:1", "needs", "deadline worker", "asks: two scopes for THE-4335 — which one?", "Workers · Extract Sprint Grooming › deadline worker", 41, { kind: "session", id: "c-deadline" }, true) },
-    {
-      ...inboxItem("ctx:workers:ask:sigterm", "needs", "spike worker", "asked: keep the SIGTERM test? · kept", "Workers · Extract Sprint Grooming › spike worker", 2 * 60, { kind: "session", id: "c-spike" }, true),
-      unresolved: false,
-    },
-    {
-      ...inboxItem("ctx:workers:ask:review-lane", "needs", "review worker", "asks: merge #3307 as is?", "Workers · Extract Sprint Grooming › review worker", 26 * 60, { kind: "session", id: "c-review" }),
-      reply: { action: "answer", input: { request: "review-lane", answer: "yes" } },
-    },
-    ...s2Inbox.items.filter((item) => item.id !== "needs:c-deadline:1"),
-  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
-  unread: 0,
-}
-s2InboxStates.items.forEach((item) => {
-  if (!item.read) (s2InboxStates as { unread: number }).unread += 1
-})
-
 /* Every shape a machine pin takes at once — held here, held away and agreed
    on, held away while the definition says otherwise — and every reach: two
    contexts on a machine that has dropped, one of them still running work
@@ -2532,23 +2465,23 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "smart-search-dark": ready([{ ...s2Contexts[1]!, draw: s2PrsBoard }], "dark"),
   /* PR-01 / PR-04: the market by obligation, all five plates populated, the
      switches off in the strip with the queue waiting on them; `layout=single`. */
-  "prs-market": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "light", s2Pins, s2Inbox),
-  "prs-market-dark": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "dark", s2Pins, s2Inbox),
+  "prs-market": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "light", s2Pins),
+  "prs-market-dark": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "dark", s2Pins),
   /* PR-05 / PR-06: #3075's desk with its Next line, toned marks and kept
      report; `layout=g4desk`. */
-  "prs-desk": ready(s2DeskContexts, "light", s2Pins, s2Inbox),
-  "prs-desk-dark": ready(s2DeskContexts, "dark", s2Pins, s2Inbox),
+  "prs-desk": ready(s2DeskContexts, "light", s2Pins),
+  "prs-desk-dark": ready(s2DeskContexts, "dark", s2Pins),
   /* Ruling 22: a market PR's desk — the obligation card, the read-only
      ledger, the size line; `layout=g4desk3473`. */
-  "prs-desk-3473": ready([{ ...s2Contexts[1]!, draw: s2MarketDeskBoard }], "light", s2Pins, s2Inbox),
-  shell: ready(s2Contexts, "light", s2Pins, s2Inbox),
-  "shell-dark": ready(s2Contexts, "dark", s2Pins, s2Inbox),
+  "prs-desk-3473": ready([{ ...s2Contexts[1]!, draw: s2MarketDeskBoard }], "light", s2Pins),
+  shell: ready(s2Contexts, "light", s2Pins),
+  "shell-dark": ready(s2Contexts, "dark", s2Pins),
   /* The Shipped stations plate (`layout=g3stations`, the Configure sheet
      `g3configure`): the shell's board with the settings tab open on
      Stations, the fixture's native `workers` with a settings schema and the
      written `notes` the daemon refused. */
-  stations: ready(stationsContexts, "light", s2Pins, s2Inbox),
-  "stations-dark": ready(stationsContexts, "dark", s2Pins, s2Inbox),
+  stations: ready(stationsContexts, "light", s2Pins),
+  "stations-dark": ready(stationsContexts, "dark", s2Pins),
   /* Page 1 Subagents: `layout=s2subagents`. */
   "shell-subagents": ready(s2SubagentContexts, "light", s2Pins),
   "shell-subagents-dark": ready(s2SubagentContexts, "dark", s2Pins),
@@ -2586,65 +2519,61 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "evidence-cards": ready(evidenceCardContexts, "light", s2Pins),
   "evidence-cards-dark": ready(evidenceCardContexts, "dark", s2Pins),
   /* Page 5 G7 / G8: `layout=s2term`. */
-  "shell-terminal": ready(s2TerminalContexts, "light", s2Pins, s2Inbox),
-  "shell-terminal-dark": ready(s2TerminalContexts, "dark", s2Pins, s2Inbox),
-  "shell-terminal-lost": ready(s2TerminalContexts, "light", s2Pins, s2Inbox),
+  "shell-terminal": ready(s2TerminalContexts, "light", s2Pins),
+  "shell-terminal-dark": ready(s2TerminalContexts, "dark", s2Pins),
+  "shell-terminal-lost": ready(s2TerminalContexts, "light", s2Pins),
   "shell-empty": ready([]),
   "shell-empty-dark": ready([], "dark"),
-  /* HR-02: the Inbox's request states (read · settled · unavailable);
-     `layout=s2inbox` on the desktop, `g1inbox` on the phone. */
-  "shell-inbox": ready(s2Contexts, "light", s2Pins, s2InboxStates),
-  "shell-inbox-dark": ready(s2Contexts, "dark", s2Pins, s2InboxStates),
   /* Page 1 Board with the agent's hand on the diamond (h4 presence). */
-  "shell-presence": ready(s2PresenceContexts, "light", s2Pins, s2Inbox),
-  "shell-presence-dark": ready(s2PresenceContexts, "dark", s2Pins, s2Inbox),
+  "shell-presence": ready(s2PresenceContexts, "light", s2Pins),
+  "shell-presence-dark": ready(s2PresenceContexts, "dark", s2Pins),
   /* UX-09: `layout=single` (desktop) / `layout=g6intake` (phone) open the
      Workers page wearing each failure in its header's state slot. */
-  "view-fetch-failed": ready(viewFailureContexts.fetch, "light", s2Pins, s2Inbox),
-  "view-fetch-failed-dark": ready(viewFailureContexts.fetch, "dark", s2Pins, s2Inbox),
-  "view-invalid": ready(viewFailureContexts.module, "light", s2Pins, s2Inbox),
-  "view-invalid-dark": ready(viewFailureContexts.module, "dark", s2Pins, s2Inbox),
-  "view-crashed": ready(viewFailureContexts.crash, "light", s2Pins, s2Inbox),
-  "view-crashed-dark": ready(viewFailureContexts.crash, "dark", s2Pins, s2Inbox),
-  "view-fetch-retried": ready(viewRecoveryContexts["fetch-retried"], "light", s2Pins, s2Inbox),
-  "view-fetch-retried-dark": ready(viewRecoveryContexts["fetch-retried"], "dark", s2Pins, s2Inbox),
-  "view-crashed-again": ready(viewRecoveryContexts["crash-again"], "light", s2Pins, s2Inbox),
-  "view-crashed-again-dark": ready(viewRecoveryContexts["crash-again"], "dark", s2Pins, s2Inbox),
-  "view-reload-fixed": ready(viewRecoveryContexts["reload-fixed"], "light", s2Pins, s2Inbox),
-  "view-reload-fixed-dark": ready(viewRecoveryContexts["reload-fixed"], "dark", s2Pins, s2Inbox),
+  "view-fetch-failed": ready(viewFailureContexts.fetch, "light", s2Pins),
+  "view-fetch-failed-dark": ready(viewFailureContexts.fetch, "dark", s2Pins),
+  "view-invalid": ready(viewFailureContexts.module, "light", s2Pins),
+  "view-invalid-dark": ready(viewFailureContexts.module, "dark", s2Pins),
+  "view-crashed": ready(viewFailureContexts.crash, "light", s2Pins),
+  "view-crashed-dark": ready(viewFailureContexts.crash, "dark", s2Pins),
+  "view-fetch-retried": ready(viewRecoveryContexts["fetch-retried"], "light", s2Pins),
+  "view-fetch-retried-dark": ready(viewRecoveryContexts["fetch-retried"], "dark", s2Pins),
+  "view-crashed-again": ready(viewRecoveryContexts["crash-again"], "light", s2Pins),
+  "view-crashed-again-dark": ready(viewRecoveryContexts["crash-again"], "dark", s2Pins),
+  "view-reload-fixed": ready(viewRecoveryContexts["reload-fixed"], "light", s2Pins),
+  "view-reload-fixed-dark": ready(viewRecoveryContexts["reload-fixed"], "dark", s2Pins),
   /* The daemon went away behind a crashed view: the shell's one banner
      over the last board, the page's slot as it stood (D-17). */
-  "view-crashed-daemon-lost": unavailable("light", ready(viewFailureContexts.crash, "light", s2Pins, s2Inbox).snapshot),
-  "view-crashed-daemon-lost-dark": unavailable("dark", ready(viewFailureContexts.crash, "dark", s2Pins, s2Inbox).snapshot),
+  "view-crashed-daemon-lost": unavailable("light", ready(viewFailureContexts.crash, "light", s2Pins).snapshot),
+  "view-crashed-daemon-lost-dark": unavailable("dark", ready(viewFailureContexts.crash, "dark", s2Pins).snapshot),
   /* Pairing on Workers: Brian's Workers desk for the Extract Worker
      (`layout=x1workers`), its page under `s2contexts` and the rest. */
-  "desk-workers": ready(s2WorkersDeskContexts, "light", s2Pins, s2Inbox),
-  "desk-cards": ready(s2CardDeskContexts, "light", s2Pins, s2Inbox),
-  "desk-cards-dark": ready(s2CardDeskContexts, "dark", s2Pins, s2Inbox),
-  "desk-workers-dark": ready(s2WorkersDeskContexts, "dark", s2Pins, s2Inbox),
+  "desk-workers": ready(s2WorkersDeskContexts, "light", s2Pins),
+  "desk-cards": ready(s2CardDeskContexts, "light", s2Pins),
+  "desk-cards-dark": ready(s2CardDeskContexts, "dark", s2Pins),
+  "desk-workers-dark": ready(s2WorkersDeskContexts, "dark", s2Pins),
   /* The same Worker, reopened from a fresh renderer: nothing but the
      daemon's bytes stands this desk up (DK-08). */
-  "desk-workers-remembered": ready(s2RememberedDeskContexts, "light", s2Pins, s2Inbox),
-  "desk-workers-remembered-dark": ready(s2RememberedDeskContexts, "dark", s2Pins, s2Inbox),
+  "desk-workers-remembered": ready(s2RememberedDeskContexts, "light", s2Pins),
+  "desk-workers-remembered-dark": ready(s2RememberedDeskContexts, "dark", s2Pins),
   /* A remembered desk this one cannot stand up whole: it opens on the rest
      and says what it dropped. */
-  "desk-workers-dropped": ready(s2LostDeskContexts, "light", s2Pins, s2Inbox),
-  "desk-workers-dropped-dark": ready(s2LostDeskContexts, "dark", s2Pins, s2Inbox),
+  "desk-workers-dropped": ready(s2LostDeskContexts, "light", s2Pins),
+  "desk-workers-dropped-dark": ready(s2LostDeskContexts, "dark", s2Pins),
   /* The Workers page before it can delegate (`layout=g6intake`, the page's
      own layout): no repository configured, so the station's setup surface
      and its lead photograph above the roster. */
-  "workers-setup": ready(s2WorkersDeskContexts, "light", s2Pins, s2Inbox),
-  "workers-setup-dark": ready(s2WorkersDeskContexts, "dark", s2Pins, s2Inbox),
+  "workers-setup": ready(s2WorkersDeskContexts, "light", s2Pins),
+  "workers-setup-dark": ready(s2WorkersDeskContexts, "dark", s2Pins),
   /* Brian's Workers page with a row under each By-state plate (WK-01):
      `layout=g6intake` stands the page up. */
-  "workers-mixed": ready(s2MixedWorkersContexts, "light", s2Pins, s2Inbox),
-  "workers-mixed-dark": ready(s2MixedWorkersContexts, "dark", s2Pins, s2Inbox),
+  "workers-mixed": ready(s2MixedWorkersContexts, "light", s2Pins),
+  "workers-mixed-dark": ready(s2MixedWorkersContexts, "dark", s2Pins),
   /* Brian's Backlog page (`layout=b1backlog`) and the desk of THE-4335 (`layout=b2ticket`). */
-  backlog: ready(backlogContexts, "light", s2Pins, s2Inbox),
-  "backlog-dark": ready(backlogContexts, "dark", s2Pins, s2Inbox),
+  backlog: ready(backlogContexts, "light", s2Pins),
+  "backlog-dark": ready(backlogContexts, "dark", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
-  "prs-lanes": ready(prsLanesContexts, "light", s2Pins, s2Inbox),
-  "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins, s2Inbox),
+  "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
+  "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)

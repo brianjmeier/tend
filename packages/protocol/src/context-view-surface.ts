@@ -184,7 +184,6 @@ export const STATION_VIEW_MODULES: Readonly<
     "INTAKE_WIDTH",
     "Icon",
     "IconButton",
-    "InboxRow",
     "Intake",
     "IntakeChoice",
     "IntakeField",

@@ -26,7 +26,7 @@ import type {
   ConversationControlChange,
   SettingField,
 } from "../../tend/src/index"
-import type { ConversationAsk, ConversationStatus, FrameKind, InboxKind, WireSessionRef } from "./wire-vocabulary"
+import type { ConversationAsk, ConversationStatus, FrameKind, WireSessionRef } from "./wire-vocabulary"
 
 // ---------------------------------------------------------------------------
 // Settings — the shell's, decoded as served.
@@ -243,61 +243,12 @@ export interface TendBoardMachinePin {
   readonly declared: string | null
 }
 
-/** Where an inbox row opens: the session, a PR's desk, or a context page. */
-export type TendInboxTarget =
-  | { readonly kind: "session"; readonly id: string }
-  | { readonly kind: "desk"; readonly contextId: string; readonly key: string }
-  | { readonly kind: "page"; readonly contextId: string }
-
-export type TendInboxKind = InboxKind
-
-/** One inbox row (h6), as the daemon derived it. */
-export interface TendInboxItem {
-  readonly id: string
-  readonly kind: TendInboxKind
-  readonly title: string
-  readonly what: string
-  /** The crumb: 'Workers · Extract › deadline worker'. */
-  readonly source: string
-  readonly contextId: string
-  /** When the ITEM arrived — never the session's age. */
-  readonly at: string
-  /** Seen by the person. Separate from resolution (D-06): reading never
-   *  settles a request. */
-  readonly read: boolean
-  /** Authored unresolved, or the shipped needs-only default; kept copies retain
-   *  their persisted attention. Legacy copies without it use the same default. */
-  readonly needsYou: boolean
-  /** Open until its source settles it: a question still waiting, an
-   *  authored row its context still publishes as open. Independent of
-   *  `read`; the Needs you filter is this fact alone. A daemon that
-   *  predates the fact omits it; the decoder then reads `needsYou`. */
-  readonly unresolved: boolean
-  readonly target: TendInboxTarget
-  /** A failed launch's Retry: the action to dispatch again, with what was
-   *  asked (ledger 190). */
-  readonly retry?: { readonly action: string; readonly input: unknown }
-  /** An authored row's Reply (D-06): the context's user-only action the
-   *  verb dispatches, with what to send. Offered only while the row is
-   *  unresolved; the action validates the request and its version. */
-  readonly reply?: { readonly action: string; readonly input?: unknown }
-}
-
-export interface TendInbox {
-  /** Newest first. */
-  readonly items: readonly TendInboxItem[]
-  /** Items not yet read, every kind. */
-  readonly unread: number
-}
-
 export interface TendBoardSnapshot {
   readonly revision: number
   readonly contexts: readonly TendBoardStation[]
   /** Absent only from a board built by hand: the stream always decodes a
    *  list, empty included. */
   readonly machinePins?: readonly TendBoardMachinePin[]
-  /** The inbox feed; absent only from a board built by hand. */
-  readonly inbox?: TendInbox
   /** The composer's model recents (ledger 59), the reading daemon's own. */
   readonly composer?: { readonly recents: readonly TendModelRef[] }
 }
@@ -305,14 +256,6 @@ export interface TendBoardSnapshot {
 /** The composer's verbs: `composer.recent` notes a chosen model. */
 export interface TendComposerPort {
   readonly recent: (model: TendModelRef) => Promise<void>
-}
-
-/** The Inbox verbs (h6): `inbox.list`, `inbox.read`, `inbox.readAll`. */
-export interface TendInboxPort {
-  readonly list: () => Promise<TendInbox>
-  readonly read: (id: string) => Promise<void>
-  /** Answers how many items it marked. */
-  readonly readAll: () => Promise<number>
 }
 
 // ---------------------------------------------------------------------------
@@ -760,8 +703,6 @@ export interface TendClientPort {
   ) => Promise<object>
   /** The phone gateway's governance (mobile §1). */
   readonly gateway: TendGatewayPort
-  /** The Inbox feed's verbs (h6). */
-  readonly inbox: TendInboxPort
   /** The composer's recents (ledger 59). */
   readonly composer: TendComposerPort
 }
@@ -807,9 +748,6 @@ export interface FakeTendClientOptions {
     input: object,
   ) => Promise<object>
   readonly gateway?: TendGatewayPort
-  /** The inbox verbs; absent, the fake marks its own snapshot's items read
-   *  and republishes, so a fixture can seed a feed and read it. */
-  readonly inbox?: TendInboxPort
   /** The composer verbs; absent, the fake moves the model to the head of
    *  its own snapshot's recents and republishes. */
   readonly composer?: TendComposerPort
@@ -963,34 +901,6 @@ export const createFakeTendClient = (
     state = throughTheTrip(next)
     for (const listener of listeners) listener()
   }
-  /* The daemon's read marks, in miniature: mark, recount, republish. */
-  const markRead = (ids: ReadonlySet<string> | null): number => {
-    const snapshot = state.snapshot
-    const inbox = snapshot?.inbox
-    if (snapshot === undefined || inbox === undefined) return 0
-    const items = inbox.items.map((item) =>
-      !item.read && (ids === null || ids.has(item.id)) ? { ...item, read: true } : item,
-    )
-    const marked = items.filter((item, index) => item.read && !inbox.items[index]!.read).length
-    if (marked > 0) {
-      publish({
-        ...state,
-        snapshot: { ...snapshot, inbox: { items, unread: items.filter((item) => !item.read).length } },
-      })
-    }
-    return marked
-  }
-  const inboxFake: TendInboxPort = {
-    list: () => Promise.resolve(state.snapshot?.inbox ?? { items: [], unread: 0 }),
-    read: (id) => {
-      if (!(state.snapshot?.inbox?.items ?? []).some((item) => item.id === id)) {
-        return Promise.reject(new Error(`The inbox has no item "${id}".`))
-      }
-      markRead(new Set([id]))
-      return Promise.resolve()
-    },
-    readAll: () => Promise.resolve(markRead(null)),
-  }
   return {
     getState: () => state,
     subscribe: (listener) => {
@@ -1025,7 +935,6 @@ export const createFakeTendClient = (
     fetchViewBundle: options.fetchViewBundle ?? noDaemon,
     dispatchAction: options.dispatchAction ?? noDaemon,
     gateway: options.gateway ?? gatewayUnavailable,
-    inbox: options.inbox ?? inboxFake,
     composer: options.composer ?? {
       recent: (model) => {
         const snapshot = state.snapshot

@@ -7,9 +7,7 @@ import {
   createBoardStreamByteConsumer,
   type BoardStreamHandlers,
 } from "./board-stream"
-import type { TendBoardSnapshot,
-  TendInboxItem,
-} from "../../../protocol/src/client"
+import type { TendBoardSnapshot } from "../../../protocol/src/client"
 
 test("a context's defaults ride the snapshot exactly, and a stray key inside them refuses the frame", () => {
   const decodeOne = (context: unknown) => {
@@ -434,107 +432,20 @@ describe("createBoardStreamConsumer", () => {
     expect(world.snapshots[1].machinePins).toEqual([])
   })
 
-  test("the inbox rides the snapshot exactly; a stray key on an item is a protocol failure", () => {
+  test("an older daemon's retired Inbox feed is dropped unread, never a refused snapshot", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    const item: TendInboxItem = {
-      id: "needs:sess-a1:2",
-      kind: "needs",
-      title: "deadline worker",
-      what: "asks: two scopes — which one?",
-      source: "Workers · Extract › deadline worker",
-      contextId: "pr-babysitters",
-      at: "2026-09-03T11:19:00Z",
-      read: false,
-      needsYou: true,
-      unresolved: true,
-      target: { kind: "session", id: "sess-a1" },
-    }
     consumer.receive(
-      snapshotLine({ revision: 1, contexts: [wireContext()], inbox: { items: [item], unread: 1 } }, 2),
+      snapshotLine(
+        { revision: 1, contexts: [wireContext()], inbox: { items: [{ id: "ask", kind: "needs" }], unread: 1 } },
+        2,
+      ),
     )
     expect(world.failures).toEqual([])
-    expect(world.snapshots[0].inbox).toEqual({ items: [item], unread: 1 })
-
-    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
-    expect(world.failures).toEqual([])
-    expect(world.snapshots[1].inbox).toBeUndefined()
-
-    consumer.receive(
-      snapshotLine({ revision: 3, contexts: [wireContext()], inbox: { items: [{ ...item, since: 1 }], unread: 1 } }, 4),
-    )
-    expect(world.failures[0]).toContain('inbox.items[0] carries an unknown key "since"')
-  })
-
-  test("an item's resolution is explicit; absent (an older daemon), it is unresolved iff it needs you", () => {
-    const world = collect()
-    const consumer = createBoardStreamConsumer(world.handlers)
-    opening(consumer)
-    const base = {
-      id: "needs:sess-a1:2",
-      kind: "needs",
-      title: "deadline worker",
-      what: "asks: two scopes — which one?",
-      source: "Workers · Extract › deadline worker",
-      contextId: "pr-babysitters",
-      at: "2026-09-03T11:19:00Z",
-      read: true,
-      needsYou: true,
-      target: { kind: "session", id: "sess-a1" },
-    }
-    const legacyMail = { ...base, id: "mail:sess-a1:1", kind: "mail", needsYou: false }
-    const settled = { ...base, id: "ctx:prs:1", kind: "pr", unresolved: false }
-    consumer.receive(
-      snapshotLine({ revision: 1, contexts: [wireContext()], inbox: { items: [base, legacyMail, settled], unread: 0 } }, 2),
-    )
-    expect(world.failures).toEqual([])
-    expect(world.snapshots[0].inbox?.items.map((item) => [item.id, item.read, item.unresolved])).toEqual([
-      ["needs:sess-a1:2", true, true],
-      ["mail:sess-a1:1", true, false],
-      ["ctx:prs:1", true, false],
-    ])
-    consumer.receive(
-      snapshotLine({ revision: 2, contexts: [wireContext()], inbox: { items: [{ ...base, unresolved: "yes" }], unread: 0 } }, 3),
-    )
-    expect(world.failures[0]).toContain("inbox.items[0].unresolved must be a boolean")
-  })
-
-  test("an authored row's reply rides the wire as carried; anything but an action refuses", () => {
-    const world = collect()
-    const consumer = createBoardStreamConsumer(world.handlers)
-    opening(consumer)
-    const base = {
-      id: "ctx:prs:ask-1",
-      kind: "needs",
-      title: "review worker",
-      what: "asks: merge #3307 as is?",
-      source: "Pull requests",
-      contextId: "pr-babysitters",
-      at: "2026-09-03T11:19:00Z",
-      read: false,
-      needsYou: true,
-      unresolved: true,
-      target: { kind: "desk", contextId: "pr-babysitters", key: "ask-1" },
-    }
-    const withInput = { ...base, reply: { action: "answer", input: { request: "ask-1", answer: "yes" } } }
-    const bare = { ...base, id: "ctx:prs:ask-2", reply: { action: "answer" } }
-    consumer.receive(
-      snapshotLine({ revision: 1, contexts: [wireContext()], inbox: { items: [withInput, bare], unread: 2 } }, 2),
-    )
-    expect(world.failures).toEqual([])
-    expect(world.snapshots[0].inbox?.items.map((item) => item.reply)).toEqual([
-      { action: "answer", input: { request: "ask-1", answer: "yes" } },
-      { action: "answer" },
-    ])
-    consumer.receive(
-      snapshotLine({ revision: 2, contexts: [wireContext()], inbox: { items: [{ ...base, reply: "answer" }], unread: 1 } }, 3),
-    )
-    expect(world.failures[0]).toContain("inbox.items[0].reply must be an object")
-    consumer.receive(
-      snapshotLine({ revision: 3, contexts: [wireContext()], inbox: { items: [{ ...base, reply: { action: "answer", when: "now" } }], unread: 1 } }, 4),
-    )
-    expect(world.failures[1]).toContain('inbox.items[0].reply carries an unknown key "when"')
+    expect(world.snapshots).toHaveLength(1)
+    expect(Object.keys(world.snapshots[0])).not.toContain("inbox")
+    expect(world.snapshots[0].revision).toBe(1)
   })
 
   test("a machine pin the wire never promised is a protocol failure", () => {

@@ -22,7 +22,6 @@ export type TabKind =
   | "context"
   | "prs"
   | "term"
-  | "inbox"
   /** Home — the palette as a page (G19-C); the mark's icon. */
   | "home"
   | "archive"
@@ -36,7 +35,6 @@ const TAB_ICON: Readonly<Record<TabKind, IconName>> = {
   context: "users",
   prs: "git",
   term: "terminal",
-  inbox: "inbox",
   home: "leaf",
   archive: "archive",
   settings: "settings",

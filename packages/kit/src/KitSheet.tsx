@@ -241,7 +241,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
             <StateWord state="queued">queued (the one hollow)</StateWord>
             <StateWord state="needs">needs you</StateWord>
             <StateWord state="broken">broken · lost</StateWord>
-            <StateWord state="unread">unread (inbox only)</StateWord>
+            <StateWord state="unread">unread</StateWord>
           </Line>
           <Line gap={18}>
             <StateWord state="returned">returned</StateWord>

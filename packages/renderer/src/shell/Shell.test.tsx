@@ -931,19 +931,17 @@ describe("the sidebar and the panes", () => {
   })
 
   for (const width of [1440, 390]) {
-    test(`native Inbox is absent at ${width}px and does not read or alter the retained feed`, async () => {
+    test(`native Inbox is absent at ${width}px and nothing is dispatched for it`, async () => {
       setScreenWidth(width)
-      const { client, reads, dispatched } = inboxSpy([askedRow])
+      const { client, dispatched } = dispatchSpy()
       const before = client.getState().snapshot
       const view = render(<TendApp client={client} />)
       expect(view.queryByRole("button", { name: /^Inbox/ })).toBeNull()
-      expect(view.queryByText("merge #3307 as is?")).toBeNull()
       if (width === 1440) {
         fireEvent.click(view.getByRole("button", { name: "Collapse" }))
         expect(view.queryByRole("button", { name: /^Inbox/ })).toBeNull()
       }
       await act(async () => {})
-      expect(reads).toEqual([])
       expect(dispatched).toEqual([])
       expect(client.getState().snapshot).toEqual(before)
     })
@@ -957,7 +955,7 @@ describe("the sidebar and the panes", () => {
           history: { entries: ["workers", "p:inbox", "d:workers/session:w1"], at: 2 } }, ratio: 2 },
       ],
     } })
-    const { client, reads, dispatched } = inboxSpy([askedRow])
+    const { client, dispatched } = dispatchSpy()
     const before = client.getState().snapshot
     const view = render(<TendApp client={client} />)
     expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
@@ -965,7 +963,6 @@ describe("the sidebar and the panes", () => {
     fireEvent.keyDown(window, { key: "[", metaKey: true })
     await waitFor(() => expect(readBoardPreferences().workspace?.active).toBe("workers"))
     expect(view.queryByRole("tab", { name: /Inbox/ })).toBeNull()
-    expect(reads).toEqual([])
     expect(dispatched).toEqual([])
     expect(client.getState().snapshot).toEqual(before)
   })
@@ -1054,37 +1051,17 @@ describe("the sidebar and the panes", () => {
     expect(sidebar.getByText("3m")).toBeDefined()
   })
 
-  /* An authored row that carries its context's Reply (D-06), open and
-     addressed to a session the board still holds. */
-  const askedRow = {
-    id: "ctx:workers:ask:review-lane",
-    kind: "needs" as const,
-    title: "review worker",
-    what: "asks: merge #3307 as is?",
-    source: "Workers · review worker",
-    contextId: "workers",
-    at: new Date().toISOString(),
-    read: false,
-    needsYou: true,
-    unresolved: true,
-    target: { kind: "session" as const, id: "w2" },
-    reply: { action: "answer", input: { request: "review-lane", answer: "yes" } },
-  }
-  const inboxSpy = (items: readonly (typeof askedRow)[]) => {
-    const reads: string[] = []
+  /* A plain fake client that records every dispatched action, so a test
+     can prove the shell asked the daemon for nothing. */
+  const dispatchSpy = () => {
     const dispatched: [string, string, object][] = []
-    const state = world()
-    const client = createFakeTendClient(
-      { ...state, snapshot: { ...state.snapshot!, inbox: { items, unread: items.filter((item) => !item.read).length } } },
-      {
-        inbox: { list: async () => ({ items, unread: 0 }), read: async (id) => { reads.push(id) }, readAll: async () => 0 },
-        dispatchAction: async (contextId, action, input) => {
-          dispatched.push([contextId, action, input])
-          return {}
-        },
+    const client = createFakeTendClient(world(), {
+      dispatchAction: async (contextId, action, input) => {
+        dispatched.push([contextId, action, input])
+        return {}
       },
-    )
-    return { client, reads, dispatched }
+    })
+    return { client, dispatched }
   }
 
 })

@@ -26,9 +26,6 @@ export type Row = {
   /** What the pending press stands behind, in the rules' words; empty where the worker is about to start. */
   waits: string[]
   actionError: string | null
-  /** Retired with the Inbox feed: nothing writes it. It stays optional only
-   *  until tooling/visual's fixtures stop spelling it, then goes. */
-  saidAt?: number
   waitingHours: number
   parent: number | null
   alsoAsked: string[]

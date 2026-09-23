@@ -49,9 +49,6 @@ export type BacklogDrawLike = {
   readonly filter: FilterState
   readonly readAge: number | null
   readonly restingUntil?: number | null
-  /** Retired with the Inbox feed: nothing writes it. It stays optional only
-   *  until tooling/visual's fixtures stop spelling it, then goes. */
-  readonly inbox?: readonly unknown[]
 }
 
 const isRow = (value: unknown): value is DrawnRow => typeof value === "object" && value !== null && typeof (value as Row).id === "string" && typeof (value as Row).plate === "string"

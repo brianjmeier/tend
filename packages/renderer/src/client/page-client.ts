@@ -620,7 +620,6 @@ export const createPageTendClient = (
     fetchViewBundle,
     dispatchAction: ports.dispatchAction,
     gateway: ports.gateway,
-    inbox: ports.inbox,
     composer: ports.composer,
   }
 }

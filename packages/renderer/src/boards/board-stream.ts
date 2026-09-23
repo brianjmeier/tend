@@ -26,7 +26,6 @@ import {
   isFrameKind,
   isRecord,
   TEND_BUILD_ID,
-  isInboxKind,
 } from "../../../protocol/src/wire-vocabulary"
 import { decodeConversationAsk, decodeSessionRefs } from "../../../protocol/src/decode"
 import type {
@@ -35,9 +34,6 @@ import type {
   TendBoardMachinePin,
   TendBoardSession,
   TendBoardSnapshot,
-  TendInbox,
-  TendInboxItem,
-  TendInboxTarget,
   TendContextAction,
 } from "../../../protocol/src/client"
 
@@ -392,96 +388,16 @@ const decodeMachinePin = (
   }
 }
 
-const decodeInboxTarget = (value: unknown, where: string): TendInboxTarget => {
-  if (!isRecord(value)) refuse(`${where} must be an object`)
-  if (value.kind === "session") {
-    expectExactKeys(value, ["kind", "id"], where)
-    return { kind: "session", id: expectString(value.id, `${where}.id`) }
-  }
-  if (value.kind === "desk") {
-    expectExactKeys(value, ["kind", "contextId", "key"], where)
-    return {
-      kind: "desk",
-      contextId: expectString(value.contextId, `${where}.contextId`),
-      key: expectString(value.key, `${where}.key`),
-    }
-  }
-  if (value.kind === "page") {
-    expectExactKeys(value, ["kind", "contextId"], where)
-    return { kind: "page", contextId: expectString(value.contextId, `${where}.contextId`) }
-  }
-  refuse(`${where}.kind must be "session", "desk", or "page"`)
-}
-
-const decodeInboxItem = (value: unknown, where: string): TendInboxItem => {
-  if (!isRecord(value)) refuse(`${where} must be an object`)
-  const record = value
-  /* `unresolved` is tolerated absent: a daemon from before D-06 omits it,
-     and for its rows attention was resolution — unresolved iff needsYou. */
-  expectKeys(
-    record,
-    ["id", "kind", "title", "what", "source", "contextId", "at", "read", "needsYou", "target"],
-    ["retry", "reply", "unresolved"],
-    where,
-  )
-  const kind = expectString(record.kind, `${where}.kind`)
-  if (!isInboxKind(kind)) refuse(`${where}.kind "${kind}" is not an inbox kind`)
-  let retry: TendInboxItem["retry"]
-  if (Object.hasOwn(record, "retry")) {
-    if (!isRecord(record.retry)) refuse(`${where}.retry must be an object`)
-    expectExactKeys(record.retry, ["action", "input"], `${where}.retry`)
-    retry = { action: expectString(record.retry.action, `${where}.retry.action`), input: record.retry.input }
-  }
-  /* The reply as the authored row carried it: an action, its input opaque. */
-  let reply: TendInboxItem["reply"]
-  if (Object.hasOwn(record, "reply")) {
-    if (!isRecord(record.reply)) refuse(`${where}.reply must be an object`)
-    expectKeys(record.reply, ["action"], ["input"], `${where}.reply`)
-    reply = {
-      action: expectString(record.reply.action, `${where}.reply.action`),
-      ...(Object.hasOwn(record.reply, "input") ? { input: record.reply.input } : {}),
-    }
-  }
-  return {
-    ...(retry === undefined ? {} : { retry }),
-    ...(reply === undefined ? {} : { reply }),
-    id: expectString(record.id, `${where}.id`),
-    kind,
-    title: expectString(record.title, `${where}.title`),
-    what: expectString(record.what, `${where}.what`),
-    source: expectString(record.source, `${where}.source`),
-    contextId: expectString(record.contextId, `${where}.contextId`),
-    at: expectString(record.at, `${where}.at`),
-    read: expectBoolean(record.read, `${where}.read`),
-    needsYou: expectBoolean(record.needsYou, `${where}.needsYou`),
-    unresolved: Object.hasOwn(record, "unresolved")
-      ? expectBoolean(record.unresolved, `${where}.unresolved`)
-      : expectBoolean(record.needsYou, `${where}.needsYou`),
-    target: decodeInboxTarget(record.target, `${where}.target`),
-  }
-}
-
-/** The inbox feed (h6), exactly — shared with the verb that answers it. */
-export const decodeInbox = (value: unknown, where = "inbox"): TendInbox => {
-  if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectExactKeys(value, ["items", "unread"], where)
-  if (!Array.isArray(value.items)) refuse(`${where}.items must be an array`)
-  return {
-    items: value.items.map((item: unknown, index: number) =>
-      decodeInboxItem(item, `${where}.items[${index}]`),
-    ),
-    unread: expectRevision(value.unread, `${where}.unread`),
-  }
-}
-
 const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   if (!isRecord(value)) refuse("the snapshot must be an object")
-  const record = value
+  /* A daemon built before the Inbox feed was removed still sends `inbox`;
+     it is dropped unread rather than refusing that daemon's whole snapshot
+     (the phone and the daemon need not ship in one build). */
+  const { inbox: _retiredInbox, ...record } = value
   /* The pin list is the reading daemon's own fact, so it is optional on the
      envelope rather than on the board: a daemon that keeps no ledger sends
-     no key, and the board it draws simply carries no pins. The inbox is
-     optional the same way: a board built by hand carries none. */
-  expectKeys(record, ["revision", "contexts"], ["machinePins", "inbox", "composer"], "the snapshot")
+     no key, and the board it draws simply carries no pins. */
+  expectKeys(record, ["revision", "contexts"], ["machinePins", "composer"], "the snapshot")
   if (
     typeof record.revision !== "number" ||
     !Number.isSafeInteger(record.revision) ||
@@ -507,7 +423,6 @@ const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
       (pin: unknown, index: number) =>
         decodeMachinePin(pin, `machinePins[${index}]`),
     ),
-    ...(record.inbox === undefined ? {} : { inbox: decodeInbox(record.inbox, "inbox") }),
     ...(record.composer === undefined ? {} : { composer: decodeComposer(record.composer, "composer") }),
   }
 }
