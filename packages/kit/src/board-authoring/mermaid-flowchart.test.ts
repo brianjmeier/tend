@@ -231,16 +231,17 @@ for (const direction of ["TD", "LR"] as const) {
     }
     const loop = plan.patch.ops.find(op => op.op === "add" && op.shape.kind === "arrow")
     if (loop?.op !== "add" || loop.shape.kind !== "arrow") throw new Error("expected loop")
-    expect(loop.shape.points![0]!.x).toBe(nodes[0]!.x + nodes[0]!.w + 70)
+    /* Half the tighter of the two gaps (56 between ranks, 48 in a rank). */
+    expect(loop.shape.points![0]!.x).toBe(nodes[0]!.x + nodes[0]!.w + 24)
     expect(mermaidFlowchart(source, input)).toEqual(plan)
     expect(input.board.shapes).toEqual([obstacle])
   })
 }
 
-/* WB-07: the helpers measure with the boards package, not a private metric.
-   The audit's fixture 10 — one 40-character label — used to make every box
-   373 px wide (9 px a character); the board's own fit wraps it instead. */
-test("boxes are sized by the board's own text fit: a long label wraps in its box, and the daemon's re-fit changes nothing", () => {
+/* WB-07 and BD-25: the helpers measure with the boards package, not a
+   private metric, and each box is its own label's size. The audit's fixture
+   10 — one 40-character label — used to make every box 373 px wide. */
+test("each box is sized to its own label, at least 96×44, and the daemon's re-fit changes nothing", () => {
   const plan = mermaidFlowchart(`flowchart TD
   a[parse] --> b[rank]
   b --> c[supervisor swallows SIGTERM on reload]
@@ -248,13 +249,20 @@ test("boxes are sized by the board's own text fit: a long label wraps in its box
   const boxes = plan.patch.ops.flatMap(op => op.op === "add" && (op.shape.kind === "rect" || op.shape.kind === "ellipse" || op.shape.kind === "diamond") ? [op.shape] : [])
   expect(boxes).toHaveLength(4)
   for (const box of boxes) expect(fitBoxToText(box)).toBe(box)
-  expect(new Set(boxes.map(box => `${box.w}×${box.h}`))).toEqual(new Set(["160×90"]))
-  const long = boxes.find(box => box.text === "supervisor swallows SIGTERM on reload")!
-  expect(boxTextLines(long)).toEqual(["supervisor swallows ", "SIGTERM on reload"])
-  /* A word longer than the box widens every box of the diagram just enough. */
-  const wide = mermaidFlowchart("flowchart TD\nA[antidisestablishmentarianism] --> B[b]", options())
-  const widths = wide.patch.ops.flatMap(op => op.op === "add" && op.shape.kind === "rect" ? [op.shape.w] : [])
-  expect(widths).toEqual([28 * 7 + 16, 28 * 7 + 16])
+  /* Only the long label's box is wide: its one line, 37 characters of 7 px, and 8 px either side. */
+  expect(boxes.map(box => `${box.text} ${box.w}×${box.h}`)).toEqual([
+    "parse 96×44", "rank 96×44", `supervisor swallows SIGTERM on reload ${37 * 7 + 16}×44`, "done 96×44",
+  ])
+  expect(boxTextLines(boxes[2]!)).toEqual(["supervisor swallows SIGTERM on reload"])
+  /* A label past the board's text wrap width wraps at it, and the box grows down to hold it. */
+  const long = "a".repeat(10) + " b".repeat(40)
+  const wrapped = mermaidFlowchart(`flowchart TD\nA[${long}]`, options()).patch.ops.flatMap(op => op.op === "add" && op.shape.kind === "rect" ? [op.shape] : [])[0]!
+  expect(wrapped.w).toBe(320 + 16)
+  expect(boxTextLines(wrapped).length).toBeGreaterThan(1)
+  expect(fitBoxToText(wrapped)).toBe(wrapped)
+  /* A decision's middle row is narrower than its box, so it gets the room. */
+  const decision = mermaidFlowchart("flowchart TD\nQ{who handles it?}", options()).patch.ops.flatMap(op => op.op === "add" && op.shape.kind === "diamond" ? [op.shape] : [])[0]!
+  expect(decision.w).toBe(Math.ceil(15 * 7 * 1.5) + 16)
 })
 
 test("the shape limit is the board's own", () => {

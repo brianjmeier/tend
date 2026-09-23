@@ -1,10 +1,12 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_ID_CHARS, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
-import { fitBoxToText } from "../../../boards/src/board-text"
+import {
+  BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, fitBoxToText,
+} from "../../../boards/src/board-text"
 import { blocking, occupiedBy, type Obstacle } from "./occupied-space"
 import { readFlowchart, type Direction, type Graph } from "./mermaid-reader"
-import { layeredLayout } from "./layered-layout"
+import { layeredLayout, rankNodes } from "./layered-layout"
 
 export type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 type Arrow = Extract<Shape, { kind: "arrow" }>
@@ -33,18 +35,22 @@ const isFinitePlace = (...values: number[]): boolean => values.every(Number.isFi
 /** A namespace: a letter, then up to 23 letters, digits or underscores. */
 export const identifier = /^[A-Za-z][A-Za-z0-9_]{0,23}$/
 
-/** The smallest box a node is drawn in; a label that does not fit grows it
- *  by the board's own rule (`fitBoxToText`), never by a metric of its own. */
-const BOX_MIN = { w: 160, h: 90 } as const
-/** Space between ranks, between neighbours in a rank, and between
- *  disconnected parts of one diagram. */
-export const RANK_GAP = 70
-export const NODE_GAP = 70
+/** The smallest box a node is drawn in (BD-25). */
+const BOX_MIN = { w: 96, h: 44 } as const
+/** Space between ranks, and between neighbours in a rank (BD-25). */
+export const RANK_GAP = 56
+export const NODE_GAP = 48
+/** Space between disconnected parts of one diagram: twice a neighbour's, so
+ *  each reads as its own block. */
 export const COMPONENT_GAP = 2 * NODE_GAP
 /** How far new geometry steps past an obstacle it would land on. */
 export const BOX_GAP = 70
-/** How far a self-cycle reaches out of its box. */
-const LOOP_REACH = BOX_GAP
+/** How far a self-cycle reaches out of its box: half the tighter gap, so
+ *  it never reaches a neighbour's. */
+const LOOP_REACH = Math.min(RANK_GAP, NODE_GAP) / 2
+/** The width a label's one line needs, over its text's: a diamond's and an
+ *  ellipse's middle row is narrower than the box around it. */
+const ROOM: Record<Box["kind"], number> = { rect: 1, ellipse: 1.2, diamond: 1.5 }
 
 /** Whether ranks run down the page (TD, BT) rather than across it (LR, RL). */
 export const isVertical = (direction: Direction): boolean => direction === "TD" || direction === "BT"
@@ -67,23 +73,28 @@ export function vacantExtent<T extends Extent>(desired: T, occupied: readonly Ob
 }
 
 
-/** One cell for every node of a diagram: the minimum box, grown until each
- *  label fits it as the daemon fits a box at patch time — so the daemon's
- *  re-fit leaves every box as drawn, and the grid stays even. */
-function cellOf(graph: Graph): { w: number; h: number } {
-  return graph.nodes.reduce<{ w: number; h: number }>((cell, node) => {
-    const fitted = fitBoxToText({ id: node.id, kind: node.kind, x: 0, y: 0, ...BOX_MIN, text: node.text })
-    return { w: Math.max(cell.w, fitted.w), h: Math.max(cell.h, fitted.h) }
-  }, { ...BOX_MIN })
+/** A node's own box (BD-25): as wide as its label on one line, up to the
+ *  board's wrap width for text, with the room its outline needs; at least
+ *  the minimum; then grown by the board's own rule (`fitBoxToText`), so the
+ *  daemon's re-fit leaves it as drawn. */
+function sizeOf(node: Graph["nodes"][number]): { w: number; h: number } {
+  const line = Math.max(...node.text.split("\n").map(part => boardTextColumns(part))) * BOARD_LABEL_CHAR_PX
+  const w = Math.max(BOX_MIN.w, Math.ceil(Math.min(line, TEXT_SHAPE_MAX_WIDTH_PX) * ROOM[node.kind]) + 2 * BOARD_BOX_TEXT_INSET_PX)
+  const fitted = fitBoxToText({ id: node.id, kind: node.kind, x: 0, y: 0, w, h: BOX_MIN.h, text: node.text })
+  return { w: fitted.w, h: fitted.h }
 }
 
-/** The layered layout (BD-26, `layered-layout.ts`): ranks run down a TD
- *  diagram, up a BT one, across an LR one and backwards across an RL one;
- *  each parent sits centred over its children. */
+/** The layered layout (BD-26, `layered-layout.ts`) of boxes each sized to
+ *  their own label (BD-25): ranks run down a TD diagram, up a BT one, across
+ *  an LR one and backwards across an RL one; the boxes of a rank share one
+ *  height; each parent sits centred over its children. */
 export function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) => string, reserve: (id: string) => string): Map<string, Box> {
   const ids = graph.nodes.map(node => node.id)
-  const cell = cellOf(graph)
-  const sizes = new Map(graph.nodes.map(node => [node.id, { ...cell }]))
+  const sizes = new Map(graph.nodes.map(node => [node.id, sizeOf(node)]))
+  const { rank } = rankNodes(ids, graph.edges)
+  const height = new Map<number, number>()
+  for (const [id, size] of sizes) height.set(rank.get(id)!, Math.max(height.get(rank.get(id)!) ?? 0, size.h))
+  for (const [id, size] of sizes) size.h = height.get(rank.get(id)!)!
   const { at } = layeredLayout({
     ids, edges: graph.edges, size: id => sizes.get(id)!,
     vertical: isVertical(graph.direction), reversed: graph.direction === "BT" || graph.direction === "RL",
@@ -100,8 +111,8 @@ export function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) =>
 
 export const selfLoopPoints = (box: Box): Point[] => [
   { x: box.x + box.w + LOOP_REACH, y: box.y + box.h / 2 },
-  { x: box.x + box.w + LOOP_REACH, y: box.y - LOOP_REACH / 2 },
-  { x: box.x + box.w / 2, y: box.y - LOOP_REACH / 2 },
+  { x: box.x + box.w + LOOP_REACH, y: box.y - LOOP_REACH },
+  { x: box.x + box.w / 2, y: box.y - LOOP_REACH },
 ]
 
 /** Arrows and lines bind to the box IDs; only a self-cycle carries

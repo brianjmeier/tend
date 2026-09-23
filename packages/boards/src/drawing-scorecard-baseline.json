@@ -9,15 +9,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 390,
-      "h": 730
+      "w": 283,
+      "h": 444
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 9.5
+      "phone": 12
     },
-    "textFillPct": 9.5,
+    "textFillPct": 23.2,
     "misranks": 0,
     "covers": 0
   },
@@ -53,15 +53,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 390,
-      "h": 410
+      "w": 240,
+      "h": 244
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 9.5
+      "phone": 12
     },
-    "textFillPct": 5.4,
+    "textFillPct": 17.2,
     "misranks": 0,
     "covers": 0
   },
@@ -75,15 +75,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 1770,
-      "h": 313
+      "w": 1257,
+      "h": 175
     },
     "labelPx": {
-      "desk": 9.2,
-      "ipadPortrait": 6.4,
-      "phone": 2.1
+      "desk": 12,
+      "ipadPortrait": 9,
+      "phone": 3
     },
-    "textFillPct": 7.3,
+    "textFillPct": 22.7,
     "misranks": 0,
     "covers": 0
   },
@@ -97,15 +97,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 821,
-      "h": 730
+      "w": 562,
+      "h": 444
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 4.5
+      "phone": 6.6
     },
-    "textFillPct": 7.3,
+    "textFillPct": 23,
     "misranks": 0,
     "covers": 0
   },
@@ -115,19 +115,19 @@
     "crossings": 0,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 20,
+    "diagonalPct": 100,
     "leaders": 2,
     "labelOverlaps": 0,
     "extent": {
-      "w": 390,
-      "h": 570
+      "w": 361,
+      "h": 320
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 9.5
+      "phone": 10.3
     },
-    "textFillPct": 6.7,
+    "textFillPct": 18.4,
     "misranks": 0,
     "covers": 0
   },
@@ -185,15 +185,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 1080,
-      "h": 410
+      "w": 705,
+      "h": 244
     },
     "labelPx": {
       "desk": 12,
-      "ipadPortrait": 10.5,
-      "phone": 3.4
+      "ipadPortrait": 12,
+      "phone": 5.3
     },
-    "textFillPct": 7.3,
+    "textFillPct": 22.7,
     "misranks": 0,
     "covers": 0
   },
@@ -207,15 +207,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 160,
-      "h": 570
+      "w": 275,
+      "h": 344
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
       "phone": 12
     },
-    "textFillPct": 7.9,
+    "textFillPct": 18.4,
     "misranks": 0,
     "covers": 0
   },
@@ -226,18 +226,18 @@
     "shared": 0,
     "through": 0,
     "diagonalPct": 30,
-    "leaders": 0,
+    "leaders": 1,
     "labelOverlaps": 0,
     "extent": {
-      "w": 1231,
-      "h": 540
+      "w": 933,
+      "h": 434
     },
     "labelPx": {
       "desk": 12,
-      "ipadPortrait": 9.2,
-      "phone": 3
+      "ipadPortrait": 12,
+      "phone": 4
     },
-    "textFillPct": 5.5,
+    "textFillPct": 12.1,
     "misranks": 0,
     "covers": 0
   },
@@ -251,15 +251,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 498,
-      "h": 730
+      "w": 312,
+      "h": 444
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 7.5
+      "phone": 11.9
     },
-    "textFillPct": 6.6,
+    "textFillPct": 20.1,
     "misranks": 0,
     "covers": 0
   },
@@ -273,15 +273,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 514,
-      "h": 2010
+      "w": 344,
+      "h": 1244
     },
     "labelPx": {
-      "desk": 5.5,
-      "ipadPortrait": 7.7,
-      "phone": 4.6
+      "desk": 8.9,
+      "ipadPortrait": 12,
+      "phone": 7.4
     },
-    "textFillPct": 6.4,
+    "textFillPct": 19.6,
     "misranks": 0,
     "covers": 0
   },
@@ -295,15 +295,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 1130,
-      "h": 250
+      "w": 760,
+      "h": 144
     },
     "labelPx": {
       "desk": 12,
-      "ipadPortrait": 10,
-      "phone": 3.3
+      "ipadPortrait": 12,
+      "phone": 4.9
     },
-    "textFillPct": 5.5,
+    "textFillPct": 18.7,
     "misranks": 0,
     "covers": 0
   }

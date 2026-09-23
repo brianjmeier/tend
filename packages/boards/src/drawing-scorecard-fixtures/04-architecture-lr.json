@@ -7,107 +7,107 @@
    "text": "agent tool call",
    "x": 0,
    "y": 0,
-   "w": 160,
-   "h": 90
+   "w": 121,
+   "h": 44
   },
   {
    "id": "arch:0:node:cli",
    "kind": "rect",
    "text": "tend CLI",
-   "x": 230,
+   "x": 200,
    "y": 0,
-   "w": 160,
-   "h": 90
+   "w": 96,
+   "h": 44
   },
   {
    "id": "arch:0:node:user",
    "kind": "rect",
    "text": "pen on canvas",
-   "x": 0,
-   "y": 160,
-   "w": 160,
-   "h": 90
+   "x": 7,
+   "y": 92,
+   "w": 107,
+   "h": 44
   },
   {
    "id": "arch:0:node:opt",
    "kind": "rect",
    "text": "optimistic overlay",
-   "x": 230,
-   "y": 160,
-   "w": 160,
-   "h": 90
+   "x": 177,
+   "y": 92,
+   "w": 142,
+   "h": 44
   },
   {
    "id": "arch:0:node:rpc",
    "kind": "rect",
    "text": "daemon RPC",
-   "x": 460,
-   "y": 80,
-   "w": 160,
-   "h": 90
+   "x": 375,
+   "y": 46,
+   "w": 96,
+   "h": 44
   },
   {
    "id": "arch:0:node:apply",
    "kind": "rect",
    "text": "apply patch",
-   "x": 690,
-   "y": 80,
-   "w": 160,
-   "h": 90
+   "x": 527,
+   "y": 46,
+   "w": 96,
+   "h": 44
   },
   {
    "id": "arch:0:node:fit",
    "kind": "rect",
    "text": "fit text",
-   "x": 920,
+   "x": 681,
    "y": 0,
-   "w": 160,
-   "h": 90
+   "w": 96,
+   "h": 44
   },
   {
    "id": "arch:0:node:route",
    "kind": "rect",
    "text": "route arrows",
-   "x": 920,
-   "y": 160,
-   "w": 160,
-   "h": 90
+   "x": 679,
+   "y": 92,
+   "w": 100,
+   "h": 44
   },
   {
    "id": "arch:0:node:store",
    "kind": "rect",
    "text": "state document",
-   "x": 1150,
-   "y": 120,
-   "w": 160,
-   "h": 90
+   "x": 835,
+   "y": 69,
+   "w": 114,
+   "h": 44
   },
   {
    "id": "arch:0:node:stream",
    "kind": "rect",
    "text": "board stream",
-   "x": 1380,
-   "y": 63,
-   "w": 160,
-   "h": 90
+   "x": 1005,
+   "y": 39,
+   "w": 100,
+   "h": 44
   },
   {
    "id": "arch:0:node:image",
    "kind": "rect",
    "text": "board image",
-   "x": 1380,
-   "y": 223,
-   "w": 160,
-   "h": 90
+   "x": 1007,
+   "y": 131,
+   "w": 96,
+   "h": 44
   },
   {
    "id": "arch:0:node:canvas",
    "kind": "rect",
    "text": "canvas",
-   "x": 1610,
-   "y": 63,
-   "w": 160,
-   "h": 90
+   "x": 1161,
+   "y": 39,
+   "w": 96,
+   "h": 44
   },
   {
    "id": "arch:0:edge:0",
@@ -201,16 +201,16 @@
    "route": "auto",
    "points": [
     {
-     "x": 1364,
-     "y": 268
+     "x": 991,
+     "y": 153
     },
     {
-     "x": 176,
-     "y": 268
+     "x": 137,
+     "y": 153
     },
     {
-     "x": 176,
-     "y": 45
+     "x": 137,
+     "y": 22
     }
    ]
   }

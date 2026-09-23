@@ -7,53 +7,53 @@
    "text": "tests: restarts",
    "x": 0,
    "y": 0,
-   "w": 160,
-   "h": 90
+   "w": 121,
+   "h": 44
   },
   {
    "id": "sig:0:node:why",
    "kind": "diamond",
    "text": "who handles it?",
-   "x": 115,
-   "y": 160,
-   "w": 160,
-   "h": 90
+   "x": 56,
+   "y": 100,
+   "w": 174,
+   "h": 44
   },
   {
    "id": "sig:0:node:logs",
    "kind": "rect",
    "text": "logs: stays up",
-   "x": 230,
+   "x": 169,
    "y": 0,
-   "w": 160,
-   "h": 90
+   "w": 114,
+   "h": 44
   },
   {
    "id": "sig:0:node:sup",
    "kind": "rect",
    "text": "supervisor swallows it",
-   "x": 115,
-   "y": 320,
-   "w": 160,
-   "h": 90
+   "x": 58,
+   "y": 200,
+   "w": 170,
+   "h": 44
   },
   {
    "id": "sig:0:node:fix",
    "kind": "rect",
    "text": "trap in the unit",
-   "x": 115,
-   "y": 480,
-   "w": 160,
-   "h": 90
+   "x": 79,
+   "y": 300,
+   "w": 128,
+   "h": 44
   },
   {
    "id": "sig:0:node:ok",
    "kind": "ellipse",
    "text": "restarts",
-   "x": 115,
-   "y": 640,
-   "w": 160,
-   "h": 90
+   "x": 95,
+   "y": 400,
+   "w": 96,
+   "h": 44
   },
   {
    "id": "sig:0:edge:0",

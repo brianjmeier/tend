@@ -7,26 +7,26 @@
    "text": "read board",
    "x": 0,
    "y": 0,
-   "w": 160,
-   "h": 90
+   "w": 96,
+   "h": 44
   },
   {
    "id": "two:0:node:b",
    "kind": "rect",
    "text": "plan patch",
-   "x": 230,
+   "x": 152,
    "y": 0,
-   "w": 160,
-   "h": 90
+   "w": 96,
+   "h": 44
   },
   {
    "id": "two:0:node:c",
    "kind": "rect",
    "text": "send patch",
-   "x": 460,
+   "x": 304,
    "y": 0,
-   "w": 160,
-   "h": 90
+   "w": 96,
+   "h": 44
   },
   {
    "id": "two:0:edge:0",
@@ -46,28 +46,28 @@
    "id": "two:1:node:x",
    "kind": "diamond",
    "text": "fits?",
-   "x": 855,
+   "x": 592,
    "y": 0,
-   "w": 160,
-   "h": 90
+   "w": 96,
+   "h": 44
   },
   {
    "id": "two:1:node:y",
    "kind": "rect",
    "text": "grow box",
-   "x": 740,
-   "y": 160,
-   "w": 160,
-   "h": 90
+   "x": 520,
+   "y": 100,
+   "w": 96,
+   "h": 44
   },
   {
    "id": "two:1:node:z",
    "kind": "rect",
    "text": "keep size",
-   "x": 970,
-   "y": 160,
-   "w": 160,
-   "h": 90
+   "x": 664,
+   "y": 100,
+   "w": 96,
+   "h": 44
   },
   {
    "id": "two:1:edge:0",

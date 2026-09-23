@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { BASELINE_FILE, FIXTURE_DIR, baselineText, beforeCell, caption, loadCorpus, montageScale, montageSvg, scoreCorpus, table } from "./board-scorecard"
 import { CORPUS_BUILDS, fixtureText } from "./board-scorecard-corpus"
+import {
+  BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, boardTextColumns, boxTextLines, fitBoxToText,
+} from "../packages/boards/src/board-text"
 
 test("the baseline it writes is the one committed beside the scorecard", () => {
   expect(baselineText(scoreCorpus(loadCorpus()))).toBe(readFileSync(BASELINE_FILE, "utf8"))
@@ -102,4 +105,18 @@ test("every committed fixture is what tend/kit draws today (re-draw with `bun ru
   for (const [name, build] of Object.entries(CORPUS_BUILDS)) {
     expect({ name, text: fixtureText(await build()) }).toEqual({ name, text: readFileSync(join(FIXTURE_DIR, `${name}.json`), "utf8") })
   }
+})
+
+test("no helper-drawn box's label overflows it, in any fixture (BD-25)", () => {
+  const overflowing: string[] = []
+  for (const { name, board } of loadCorpus()) {
+    for (const shape of board.shapes) {
+      if (!shape.id.includes(":node:") || (shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond")) continue
+      const lines = boxTextLines(shape)
+      const widest = Math.max(0, ...lines.map((line) => boardTextColumns(line.trimEnd()) * BOARD_LABEL_CHAR_PX))
+      const fits = widest <= shape.w - 2 * BOARD_BOX_TEXT_INSET_PX && lines.length * BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s) <= shape.h - 2 * BOARD_BOX_TEXT_INSET_PX
+      if (!fits || fitBoxToText(shape) !== shape) overflowing.push(`${name} ${shape.id}`)
+    }
+  }
+  expect(overflowing).toEqual([])
 })

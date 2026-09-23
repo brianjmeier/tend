@@ -6,47 +6,47 @@
    "kind": "diamond",
    "text": "which transport?",
    "x": 0,
-   "y": 240,
-   "w": 160,
-   "h": 90
+   "y": 138,
+   "w": 184,
+   "h": 44
   },
   {
    "id": "cmp:0:node:a",
    "color": "accent",
    "kind": "rect",
-   "x": 230,
+   "x": 253,
    "y": 0,
-   "w": 160,
-   "h": 90,
+   "w": 96,
+   "h": 44,
    "text": "zellij"
   },
   {
    "id": "cmp:0:node:b",
    "color": "muted",
    "kind": "rect",
-   "x": 230,
-   "y": 160,
-   "w": 160,
-   "h": 90,
+   "x": 253,
+   "y": 92,
+   "w": 96,
+   "h": 44,
    "text": "tmux"
   },
   {
    "id": "cmp:0:node:c",
    "kind": "rect",
    "text": "own PTY host",
-   "x": 230,
-   "y": 320,
-   "w": 160,
-   "h": 90
+   "x": 251,
+   "y": 184,
+   "w": 100,
+   "h": 44
   },
   {
    "id": "cmp:0:node:d",
    "color": "muted",
    "kind": "rect",
-   "x": 230,
-   "y": 480,
-   "w": 160,
-   "h": 90,
+   "x": 240,
+   "y": 276,
+   "w": 121,
+   "h": 44,
    "text": "ssh multiplexer"
   },
   {
@@ -55,21 +55,7 @@
    "from": "cmp:0:node:q",
    "to": "cmp:0:node:a",
    "route": "auto",
-   "text": "fast",
-   "points": [
-    {
-     "x": 80,
-     "y": 224
-    },
-    {
-     "x": 80,
-     "y": 45
-    },
-    {
-     "x": 214,
-     "y": 45
-    }
-   ]
+   "text": "fast"
   },
   {
    "id": "cmp:0:edge:1",
@@ -93,21 +79,7 @@
    "from": "cmp:0:node:q",
    "to": "cmp:0:node:d",
    "route": "auto",
-   "text": "remote",
-   "points": [
-    {
-     "x": 80,
-     "y": 346
-    },
-    {
-     "x": 80,
-     "y": 525
-    },
-    {
-     "x": 214,
-     "y": 525
-    }
-   ]
+   "text": "remote"
   }
  ]
 }

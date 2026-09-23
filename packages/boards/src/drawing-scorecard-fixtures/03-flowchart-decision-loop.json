@@ -5,37 +5,37 @@
    "id": "review:0:node:A",
    "kind": "rect",
    "text": "Receive request",
-   "x": 92,
+   "x": 44,
    "y": 0,
-   "w": 160,
-   "h": 90
+   "w": 121,
+   "h": 44
   },
   {
    "id": "review:0:node:B",
    "kind": "diamond",
    "text": "Valid?",
-   "x": 92,
-   "y": 160,
-   "w": 160,
-   "h": 90
+   "x": 56,
+   "y": 100,
+   "w": 96,
+   "h": 44
   },
   {
    "id": "review:0:node:C",
    "kind": "rect",
    "text": "Publish",
    "x": 0,
-   "y": 320,
-   "w": 160,
-   "h": 90
+   "y": 200,
+   "w": 96,
+   "h": 44
   },
   {
    "id": "review:0:node:D",
    "kind": "rect",
    "text": "Revise",
-   "x": 230,
-   "y": 320,
-   "w": 160,
-   "h": 90
+   "x": 144,
+   "y": 200,
+   "w": 96,
+   "h": 44
   },
   {
    "id": "review:0:edge:0",
@@ -68,16 +68,16 @@
    "route": "auto",
    "points": [
     {
-     "x": 310,
-     "y": 304
+     "x": 192,
+     "y": 184
     },
     {
-     "x": 310,
-     "y": 45
+     "x": 192,
+     "y": 22
     },
     {
-     "x": 268,
-     "y": 45
+     "x": 181,
+     "y": 22
     }
    ]
   }

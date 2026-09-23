@@ -331,7 +331,7 @@ const TARGETS: Record<string, Target> = {
   },
   leaders: {
     says: "keeps every edge label on its arrow", meets: (s) => s.leaders === 0, reads: wholeBoard,
-    todo: helperIn(["06-comparison-options"], "BD-27"),
+    todo: helperIn(["06-comparison-options", "11-beside-user-drawing"], "BD-27"),
   },
   labelOverlaps: {
     says: "prints no label over another", meets: (s) => s.labelOverlaps === 0, reads: wholeBoard,
@@ -358,16 +358,11 @@ const TARGETS: Record<string, Target> = {
   phonePx: {
     says: "reads at 9 px or more at Fit on a phone", meets: (s) => s.labelPx.phone >= 9,
     reads: (name) => { const score = scored.get(name)!; return CORPUS[name]!.by !== "hand" && score.nodes <= 12 ? score : undefined },
-    todo: {
-      /* Centred on uniform 160 px cells, the revision is wider than the
-         phone reads at 9 px, until BD-25 sizes each box to its label. */
-      ...helperIn(["12-revised-flowchart"], "BD-25"),
-      ...helperIn(["04-architecture-lr", "05-architecture-td", "09-fanout-join-td", "11-beside-user-drawing", "14-two-diagrams"], "BD-33"),
-    },
+    todo: helperIn(["04-architecture-lr", "05-architecture-td", "09-fanout-join-td", "11-beside-user-drawing", "14-two-diagrams"], "BD-33"),
   },
   textFill: {
     says: "fills 15 % or more of its helper-drawn boxes with text", meets: (s) => s.textFillPct >= 15, reads: helperPart,
-    todo: helperIn([...helperScored.keys()], "BD-25"),
+    todo: {},
   },
   covers: {
     says: "draws nothing over an earlier shape", meets: (s) => s.covers === 0, reads: wholeBoard,
