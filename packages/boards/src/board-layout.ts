@@ -31,17 +31,65 @@ const overlaps = (a: BoardBounds, b: BoardBounds): boolean =>
   a.x0 < b.x1 + BOARD_TEXT_GAP && a.x1 > b.x0 - BOARD_TEXT_GAP &&
   a.y0 < b.y1 + BOARD_TEXT_GAP && a.y1 > b.y0 - BOARD_TEXT_GAP
 
+/** The placed bounds, bucketed by a grid so asking whether a candidate is
+ *  clear reads only the obstacles near it. It answers exactly as a scan of
+ *  every obstacle would: an obstacle is filed under every cell its
+ *  gap-widened bounds touch, and `overlaps` can only hold where the
+ *  candidate shares one of those cells. Bounds too wide or too far out to
+ *  file cheaply are kept in a list every query scans. */
+export const createBoundsIndex = () => {
+  const CELL = 64, MAX_SPAN = 64
+  const columns = new Map<number, Map<number, BoardBounds[]>>(), unfiled: BoardBounds[] = [], all: BoardBounds[] = []
+  const span = (from: number, to: number): readonly [number, number] | undefined => {
+    const first = Math.floor(from / CELL), last = Math.floor(to / CELL)
+    return Number.isSafeInteger(first) && Number.isSafeInteger(last) && last - first <= MAX_SPAN ? [first, last] : undefined
+  }
+  const blocks = (candidate: BoardBounds) => (other: BoardBounds) => overlaps(candidate, other)
+  return {
+    get all(): readonly BoardBounds[] { return all },
+    add(bounds: BoardBounds): void {
+      all.push(bounds)
+      const xs = span(bounds.x0 - BOARD_TEXT_GAP, bounds.x1 + BOARD_TEXT_GAP), ys = span(bounds.y0 - BOARD_TEXT_GAP, bounds.y1 + BOARD_TEXT_GAP)
+      if (xs === undefined || ys === undefined) { unfiled.push(bounds); return }
+      for (let x = xs[0]; x <= xs[1]; x++) {
+        let column = columns.get(x)
+        if (column === undefined) columns.set(x, column = new Map())
+        for (let y = ys[0]; y <= ys[1]; y++) {
+          const bucket = column.get(y)
+          if (bucket === undefined) column.set(y, [bounds]); else bucket.push(bounds)
+        }
+      }
+    },
+    clear(candidate: BoardBounds): boolean {
+      const blocking = blocks(candidate)
+      if (unfiled.some(blocking)) return false
+      const xs = span(candidate.x0, candidate.x1), ys = span(candidate.y0, candidate.y1)
+      if (xs === undefined || ys === undefined) return !all.some(blocking)
+      for (let x = xs[0]; x <= xs[1]; x++) {
+        const column = columns.get(x)
+        if (column === undefined) continue
+        for (let y = ys[0]; y <= ys[1]; y++) if (column.get(y)?.some(blocking)) return false
+      }
+      return true
+    },
+  }
+}
+
 export const layoutBoardText = (board: BoardRecord): BoardRecord => {
   // Boxes retain their authored places. Earlier free text takes precedence;
   // later notes find space around it. No wording or other shape is rewritten.
-  const obstacles = board.shapes.filter((shape) => shape.kind !== "text")
-    .flatMap((shape) => { const bounds = boardShapeBounds(shape); return bounds === undefined ? [] : [bounds] })
+  const obstacles = createBoundsIndex()
+  for (const shape of board.shapes) {
+    if (shape.kind === "text") continue
+    const bounds = boardShapeBounds(shape)
+    if (bounds !== undefined) obstacles.add(bounds)
+  }
   let changed = false
   const shapes = board.shapes.map((shape): BoardShape => {
     if (shape.kind !== "text") return shape
     const original = boardShapeBounds(shape)
     if (original === undefined) return shape
-    const clear = (candidate: BoardBounds) => !obstacles.some((other) => overlaps(candidate, other))
+    const clear = (candidate: BoardBounds) => obstacles.clear(candidate)
     let next = shape
     if (!clear(original)) {
       // A hidden default wrap can turn a short note into a tall block. Use
@@ -56,18 +104,23 @@ export const layoutBoardText = (board: BoardRecord): BoardRecord => {
         const width = original.x1 - original.x0, halfHeight = (original.y1 - original.y0) / 2
         // Every obstacle contributes the nearest position on each side.
         // At least the outermost side is clear on a finite board.
-        const candidates = obstacles.flatMap((other) => [
+        const candidates = obstacles.all.flatMap((other) => [
           { x: shape.x, y: other.y1 + BOARD_TEXT_GAP + halfHeight },
           { x: shape.x, y: other.y0 - BOARD_TEXT_GAP - halfHeight },
           { x: other.x1 + BOARD_TEXT_GAP, y: shape.y },
           { x: other.x0 - BOARD_TEXT_GAP - width, y: shape.y },
-        ])
-        candidates.sort((a, b) => Math.hypot(a.x - shape.x, a.y - shape.y) - Math.hypot(b.x - shape.x, b.y - shape.y))
-        const at = candidates.find((candidate) => clear(boardShapeBounds({ ...shape, ...candidate })!))
-        if (at !== undefined) next = { ...shape, ...at }
+        ].map((at) => ({ ...at, distance: Math.hypot(at.x - shape.x, at.y - shape.y) })))
+        candidates.sort((a, b) => a.distance - b.distance)
+        // A text's footprint does not depend on where it stands: each
+        // candidate is the original footprint, moved.
+        const at = candidates.find((candidate) => {
+          const dx = candidate.x - shape.x, dy = candidate.y - shape.y
+          return clear({ x0: original.x0 + dx, y0: original.y0 + dy, x1: original.x1 + dx, y1: original.y1 + dy })
+        })
+        if (at !== undefined) next = { ...shape, x: at.x, y: at.y }
       }
     }
-    obstacles.push(boardShapeBounds(next)!)
+    obstacles.add(boardShapeBounds(next)!)
     changed ||= next !== shape
     return next
   })
