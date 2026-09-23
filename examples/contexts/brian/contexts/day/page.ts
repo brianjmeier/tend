@@ -7,13 +7,14 @@ export type WorkersLane = { readonly positioned: readonly DrawnWorker[]; readonl
 export type LaneCounts = { readonly total: number; readonly needYou: number; readonly working: number; readonly backBurner: number; readonly outside: number }
 
 const AT_THE_FOOT: readonly Standing[] = ["back-burner", "outside"]
+const standsAtTheFoot = (row: DrawnWorker): boolean => AT_THE_FOOT.includes(row.standing)
 
 const ordered = (rows: readonly DrawnWorker[], now: number): DrawnWorker[] =>
   rows.map((row) => ({ ...row, children: ordered(row.children, now) })).sort(byLaneOrder(now))
 
 export const workersLaneOf = (rows: readonly DrawnWorker[], now: number): WorkersLane => {
   const lane = ordered(rows, now)
-  return { positioned: lane.filter((row) => !AT_THE_FOOT.includes(row.standing)), foot: lane.filter((row) => AT_THE_FOOT.includes(row.standing)) }
+  return { positioned: lane.filter((row) => !standsAtTheFoot(row)), foot: lane.filter(standsAtTheFoot) }
 }
 
 /** A block's workers are its children; a row with none is one worker itself. */

@@ -1,7 +1,8 @@
-// presentation.ts — the one drawn shape the page reads (`DayDrawLike`), the words on it (the crumb, the lane headers, the legend), and what the shell reads of Day (the subtitle, the header ⋯). Imports page; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
+// presentation.ts — the one drawn shape the page reads (`DayDrawLike`), the words on it (the crumb, the lane headers, the legend), and what the shell reads of Day (the subtitle, the header ⋯). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
 
 import type { ContextMenuAction, ContextPresenter, IconName, LifeState, RailBounds } from "tend/kit"
 
+import { countWord } from "./lib/text"
 import type { LaneRow } from "./ordering"
 import { laneCountsOf } from "./page"
 
@@ -71,22 +72,21 @@ export const LEGEND = "↑↓ move · ↵ open ⌥↵ open beside · P park · L
 
 export const AFK_MODES: readonly { readonly value: "off" | "on"; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
 
-const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
-const counted = (count: number, word: string): string[] => (count === 0 ? [] : [`${count} ${word}`])
-const needYouWord = (count: number): string[] => (count === 0 ? [] : [plural(count, "needs you", "need you")])
+/** The words a count earns, none when it is zero. */
+const unlessNone = (count: number, words: string): string[] => (count === 0 ? [] : [words])
+const needYouWord = (count: number): string[] => unlessNone(count, countWord(count, "needs you", "need you"))
 
 /** The lane headers' counts, apart: the total, then each non-zero count in the comparator's order. */
 const workersHeaderOf = (workers: readonly DrawnWorker[]): string[] => {
   const counts = laneCountsOf(workers)
-  return [String(counts.total), ...needYouWord(counts.needYou), ...counted(counts.working, "working"), ...counted(counts.backBurner, "back-burner"), ...counted(counts.outside, "outside")]
+  return [String(counts.total), ...needYouWord(counts.needYou), ...unlessNone(counts.working, `${counts.working} working`), ...unlessNone(counts.backBurner, `${counts.backBurner} back-burner`), ...unlessNone(counts.outside, `${counts.outside} outside`)]
 }
 
 /** `Mon 21 Sep · 10:12 · Google Calendar · Linear · THE · 2 workers · 1 needs you`, and each lane header's counts. */
 export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly lanes: { readonly you: string[]; readonly workers: string[] } } => {
   const counts = laneCountsOf(draw.workers)
-  const workersWord = counts.total === 0 ? [] : [plural(counts.total, "worker", "workers")]
   return {
-    crumb: [draw.day.label, draw.day.nowLabel, ...draw.sources, ...workersWord, ...needYouWord(counts.needYou)].join(" · "),
+    crumb: [draw.day.label, draw.day.nowLabel, ...draw.sources, ...unlessNone(counts.total, countWord(counts.total, "worker")), ...needYouWord(counts.needYou)].join(" · "),
     lanes: { you: [String(draw.blocks.length)], workers: workersHeaderOf(draw.workers) },
   }
 }

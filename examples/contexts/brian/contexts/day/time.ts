@@ -87,8 +87,7 @@ const clockIn = (zone: string): PlanningClock => {
   }
   const dateOf = (at: Instant): string => {
     const wall = wallOf(at)
-    const weekday = new Date(Date.UTC(wall.year, wall.month - 1, wall.day)).getUTCDay()
-    return `${WEEKDAYS[weekday]} ${wall.day} ${MONTHS[wall.month - 1]}`
+    return `${WEEKDAYS[new Date(asUtc(wall)).getUTCDay()]} ${wall.day} ${MONTHS[wall.month - 1]}`
   }
 
   /** A wall time is real when the offset a day before or the one a day after maps back onto it; neither is a gap, both a fold. */
