@@ -1,0 +1,352 @@
+{
+  "01-guidance-sigterm-flowchart": {
+    "nodes": 6,
+    "edges": 5,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 40,
+    "leaders": 0,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 283,
+      "h": 444
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 12
+    },
+    "textFillPct": 23.2,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 0,
+    "covers": 0
+  },
+  "02-guidance-sigterm-patch": {
+    "nodes": 4,
+    "edges": 3,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 67,
+    "leaders": 0,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 420,
+      "h": 380
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 8.9
+    },
+    "textFillPct": 17.3,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 0,
+    "covers": 0
+  },
+  "03-flowchart-decision-loop": {
+    "nodes": 4,
+    "edges": 4,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 29,
+    "leaders": 0,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 240,
+      "h": 244
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 12
+    },
+    "textFillPct": 17.2,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 0,
+    "covers": 0
+  },
+  "04-architecture-lr": {
+    "nodes": 12,
+    "edges": 13,
+    "crossings": 1,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 50,
+    "leaders": 0,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 1257,
+      "h": 136
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 9,
+      "phone": 3
+    },
+    "textFillPct": 22.7,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 1,
+    "covers": 0
+  },
+  "05-architecture-td": {
+    "nodes": 10,
+    "edges": 12,
+    "crossings": 0,
+    "shared": 1,
+    "through": 0,
+    "diagonalPct": 56,
+    "leaders": 0,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 504,
+      "h": 444
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 7.2
+    },
+    "textFillPct": 23,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 2,
+    "covers": 0
+  },
+  "06-comparison-options": {
+    "nodes": 5,
+    "edges": 4,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 100,
+    "leaders": 2,
+    "strays": 2,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 361,
+      "h": 320
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 10.3
+    },
+    "textFillPct": 18.4,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 0,
+    "covers": 0
+  },
+  "07-comparison-two-columns": {
+    "nodes": 8,
+    "edges": 1,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 0,
+    "leaders": 0,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 480,
+      "h": 260
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 7.8
+    },
+    "textFillPct": 14.1,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 0,
+    "covers": 0
+  },
+  "08-file-card-notes": {
+    "nodes": 4,
+    "edges": 3,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 20,
+    "leaders": 0,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 440,
+      "h": 324
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 6
+    },
+    "textFillPct": 5.3,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 0,
+    "covers": 0
+  },
+  "09-fanout-join-td": {
+    "nodes": 7,
+    "edges": 10,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 18,
+    "leaders": 0,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 705,
+      "h": 244
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 5.3
+    },
+    "textFillPct": 22.7,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 2,
+    "covers": 0
+  },
+  "10-one-long-label": {
+    "nodes": 4,
+    "edges": 3,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 0,
+    "leaders": 0,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 200,
+      "h": 344
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 12
+    },
+    "textFillPct": 21.2,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 0,
+    "covers": 0
+  },
+  "11-beside-user-drawing": {
+    "nodes": 9,
+    "edges": 7,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 22,
+    "leaders": 0,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 933,
+      "h": 434
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 4
+    },
+    "textFillPct": 12.1,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 0,
+    "covers": 0
+  },
+  "12-revised-flowchart": {
+    "nodes": 6,
+    "edges": 7,
+    "crossings": 1,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 19,
+    "leaders": 1,
+    "strays": 1,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 287,
+      "h": 444
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 12
+    },
+    "textFillPct": 20.1,
+    "misranks": 0,
+    "climbs": 1,
+    "clashes": 0,
+    "covers": 0
+  },
+  "13-worker-lifecycle": {
+    "nodes": 14,
+    "edges": 16,
+    "crossings": 0,
+    "shared": 1,
+    "through": 0,
+    "diagonalPct": 8,
+    "leaders": 2,
+    "strays": 2,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 266,
+      "h": 1244
+    },
+    "labelPx": {
+      "desk": 8.9,
+      "ipadPortrait": 12,
+      "phone": 7.4
+    },
+    "textFillPct": 19.6,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 0,
+    "covers": 0
+  },
+  "14-two-diagrams": {
+    "nodes": 6,
+    "edges": 4,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 50,
+    "leaders": 0,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 760,
+      "h": 144
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 4.9
+    },
+    "textFillPct": 18.7,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 0,
+    "covers": 0
+  }
+}

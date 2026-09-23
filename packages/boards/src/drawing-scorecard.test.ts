@@ -338,8 +338,11 @@ const CORPUS: Record<string, Origin> = {
  *  and centring. Fixture 11 was first drawn again by BD-31, its first
  *  diagram clear of the user's ink (covers 1 → 0), right of the user's box
  *  and top-aligned with it, as asked, past the zig-zag's right end. */
+/** Fixtures BD-28's router draws again: ports spread along a side, runs a
+ *  channel apart, and every board routed from its boxes alone. */
+const REROUTED = ["03-flowchart-decision-loop", "04-architecture-lr", "05-architecture-td", "09-fanout-join-td", "12-revised-flowchart", "13-worker-lifecycle"]
 const REGENERATED: Record<string, string> = Object.fromEntries(
-  Object.entries(CORPUS).filter(([, origin]) => origin.by !== "hand").map(([name]) => [name, "BD-26"]))
+  Object.entries(CORPUS).filter(([, origin]) => origin.by !== "hand").map(([name]) => [name, REROUTED.includes(name) ? "BD-28" : "BD-26"]))
 
 const FIXTURES = join(import.meta.dir, "drawing-scorecard-fixtures")
 const fixture = (name: string): BoardRecord => JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")) as BoardRecord
@@ -395,9 +398,9 @@ const helperIn = (names: readonly string[], ticket: string) => Object.fromEntrie
 const TARGETS: Record<string, Target> = {
   shared: {
     says: "shares no collinear segment", meets: (s) => s.shared === 0, reads: wholeBoard,
-    /* 05's context code ↔ GitHub pair is two opposed arrows on one slanted
-       shaft; 13's two loops back run into "run agent" along one leg. */
-    todo: helperIn(["05-architecture-td", "13-worker-lifecycle"], "BD-28"),
+    /* BD-28: ports spread along a side, parallel runs a channel apart, and
+       opposed straight pairs offset. */
+    todo: {},
   },
   through: {
     says: "runs no arrow through a box", meets: (s) => s.through === 0, reads: wholeBoard,
@@ -435,11 +438,8 @@ const TARGETS: Record<string, Target> = {
   },
   clashes: {
     says: "lands no arrowhead where another arrow leaves", meets: (s) => s.clashes === 0, reads: wholeBoard,
-    /* Every arrow uses a side's midpoint: 04's return enters "agent tool
-       call" where its arrow to "tend CLI" leaves, 05's context code ↔
-       GitHub pair shares one shaft, and 09's outer children take the fan's
-       head and the join's tail on one side. BD-28 spreads ports along a side. */
-    todo: helperIn(["04-architecture-lr", "05-architecture-td", "09-fanout-join-td"], "BD-28"),
+    /* BD-28: each end on a side takes its own port along it. */
+    todo: {},
   },
   /* Helper output: on a mixed board, the helper's arrows alone (fixture
      11's user arrow is straight down; its helper's "yes" and "human" edges
@@ -508,6 +508,31 @@ const baseline = JSON.parse(readFileSync(BASELINE_FILE, "utf8")) as Record<strin
 /** Which way is better, per metric. */
 const lowerIsBetter = ["crossings", "shared", "through", "diagonalPct", "leaders", "strays", "labelOverlaps", "misranks", "climbs", "clashes", "covers"] as const
 
+/** Every cell of the committed baseline that is worse, and every one that is
+ *  better, than an earlier baseline. */
+const movedFrom = (before: Record<string, Partial<DrawingScore>>) => {
+  const worse: string[] = [], better: string[] = []
+  for (const [name, was] of Object.entries(before)) {
+    const score = baseline[name]!
+    const cell = (metric: string, from: number, to: number) => `${name} ${metric}: ${from} → ${to}`
+    for (const metric of lowerIsBetter) {
+      const from = was[metric]
+      if (from === undefined) continue
+      if (score[metric] > from) worse.push(cell(metric, from, score[metric]))
+      if (score[metric] < from) better.push(cell(metric, from, score[metric]))
+    }
+    for (const sheet of Object.keys(DRAWING_SHEETS) as DrawingSheetName[]) {
+      const from = was.labelPx?.[sheet]
+      if (from === undefined) continue
+      if (score.labelPx[sheet] < from) worse.push(cell(`labelPx.${sheet}`, from, score.labelPx[sheet]))
+      if (score.labelPx[sheet] > from) better.push(cell(`labelPx.${sheet}`, from, score.labelPx[sheet]))
+    }
+    if (was.textFillPct !== undefined && score.textFillPct < was.textFillPct) worse.push(cell("textFillPct", was.textFillPct, score.textFillPct))
+    if (was.textFillPct !== undefined && score.textFillPct > was.textFillPct) better.push(cell("textFillPct", was.textFillPct, score.textFillPct))
+  }
+  return { worse, better }
+}
+
 describe("baseline", () => {
   test("no fixture scores worse than its baseline on any metric", () => {
     const worse: string[] = []
@@ -535,13 +560,12 @@ describe("baseline", () => {
   const BEFORE_LAYOUT = JSON.parse(readFileSync(join(import.meta.dir, "drawing-scorecard-immediate-pre-313.json"), "utf8")) as Record<string, DrawingScore>
   const WORSE_THAN_BEFORE_LAYOUT: Record<string, string> = {
     "01-guidance-sigterm-flowchart diagonalPct: 0 → 40": "BD-29",
-    "03-flowchart-decision-loop diagonalPct: 14 → 29": "BD-29",
+    "03-flowchart-decision-loop diagonalPct: 14 → 33": "BD-29",
     "04-architecture-lr diagonalPct: 29 → 50": "BD-29",
     "05-architecture-td diagonalPct: 9 → 56": "BD-29",
     "06-comparison-options diagonalPct: 10 → 100": "BD-29",
     "09-fanout-join-td diagonalPct: 7 → 18": "BD-29",
-    "09-fanout-join-td clashes: 1 → 2": "BD-28",
-    "12-revised-flowchart diagonalPct: 6 → 19": "BD-29",
+    "12-revised-flowchart diagonalPct: 6 → 20": "BD-29",
     "12-revised-flowchart climbs: 0 → 1": "BD-38",
     "14-two-diagrams diagonalPct: 25 → 50": "BD-29",
   }
@@ -551,21 +575,44 @@ describe("baseline", () => {
   })
 
   test("measured from the helpers immediately before #313, only the recorded cells are worse, each a todo of its ticket", () => {
-    const worse: string[] = []
-    for (const [name, was] of Object.entries(BEFORE_LAYOUT)) {
-      const score = baseline[name]!
-      for (const metric of lowerIsBetter) if (metric in was && score[metric] > was[metric]) worse.push(`${name} ${metric}: ${was[metric]} → ${score[metric]}`)
-      for (const sheet of Object.keys(DRAWING_SHEETS) as DrawingSheetName[]) {
-        if (score.labelPx[sheet] < was.labelPx[sheet]) worse.push(`${name} labelPx.${sheet}: ${was.labelPx[sheet]} → ${score.labelPx[sheet]}`)
-      }
-      if (score.textFillPct < was.textFillPct) worse.push(`${name} textFillPct: ${was.textFillPct} → ${score.textFillPct}`)
-    }
-    expect(worse).toEqual(Object.keys(WORSE_THAN_BEFORE_LAYOUT))
+    expect(movedFrom(BEFORE_LAYOUT).worse).toEqual(Object.keys(WORSE_THAN_BEFORE_LAYOUT))
     for (const [cell, ticket] of Object.entries(WORSE_THAN_BEFORE_LAYOUT)) {
       const name = cell.split(" ")[0]!
       const metric = cell.split(" ")[1]!.slice(0, -1)
       const target = metric === "diagonalPct" ? TARGETS.diagonal : TARGETS[metric]
       expect({ cell, todo: target?.todo[name] }).toEqual({ cell, todo: ticket })
+    }
+  })
+
+  /* BD-28 is measured from the baseline it started on (2ef42816, frozen
+     beside this file as drawing-scorecard-before-ports.json). No two arrows
+     share a run or land where another leaves (shared 2 → 0, clashes
+     5 → 0). Three diagonal shares rise with no new diagonal segment: each
+     fixture draws exactly the diagonals it drew before (03 2, 12 3, 13 2),
+     and its loops back lose a jog or two (03 7 → 6 segments, 12 16 → 15,
+     13 26 → 22), so the same diagonals are a larger share of fewer
+     segments. They are BD-29 todos already, and its elbow route takes them
+     to 0. */
+  const BEFORE_PORTS = JSON.parse(readFileSync(join(import.meta.dir, "drawing-scorecard-before-ports.json"), "utf8")) as Record<string, DrawingScore>
+  const WORSE_THAN_BEFORE_PORTS: Record<string, string> = {
+    "03-flowchart-decision-loop diagonalPct: 29 → 33": "BD-29",
+    "12-revised-flowchart diagonalPct: 19 → 20": "BD-29",
+    "13-worker-lifecycle diagonalPct: 8 → 9": "BD-29",
+  }
+
+  test("measured from the baseline before BD-28, shared runs and clashes improve, and only the recorded diagonal shares are worse", () => {
+    const { worse, better } = movedFrom(BEFORE_PORTS)
+    expect(better).toEqual([
+      "04-architecture-lr clashes: 1 → 0",
+      "05-architecture-td shared: 1 → 0",
+      "05-architecture-td clashes: 2 → 0",
+      "09-fanout-join-td clashes: 2 → 0",
+      "13-worker-lifecycle shared: 1 → 0",
+    ])
+    expect(worse).toEqual(Object.keys(WORSE_THAN_BEFORE_PORTS))
+    for (const [cell, ticket] of Object.entries(WORSE_THAN_BEFORE_PORTS)) {
+      const name = cell.split(" ")[0]!
+      expect({ cell, todo: TARGETS.diagonal!.todo[name] }).toEqual({ cell, todo: ticket })
     }
   })
 })
@@ -668,20 +715,18 @@ describe("reconciliation with the audit", () => {
     }
   })
 
-  test("the next patch's layout pass leaves every fixture as stored, except 12 and 13", () => {
-    /* The daemon routes each auto arrow once per patch, in stack order,
-       against the routes the arrows after it had before that patch. So a
-       stored drawing is not always the router's fixed point: the next patch
-       that moves anything re-routes 12's Publish → Notify (1 crossing → 0) and
-       13's green? → run agent loop (off the leg it shares with approved? →
-       run agent, 1 shared run → 0, but into the port run agent → "needs
-       input?" leaves). The scorecard scores what is stored; this names the
-       drawings the next patch would change, so any new drift fails here. */
+  test("the next patch's layout pass leaves every fixture as stored", () => {
+    /* Before BD-28 the daemon routed each auto arrow against the routes the
+       arrows after it had before that patch, so the next patch that moved
+       anything re-routed 12's Publish → Notify and 13's green? → run agent.
+       The router now routes a board from its boxes alone, so what is stored
+       is its fixed point, and the scorecard scores what every later patch
+       keeps. */
     const moved = Object.keys(CORPUS).filter((name) => {
       const stored = fixture(name)
       return JSON.stringify(scorecardLayout(stored)) !== JSON.stringify(stored)
     })
-    expect(moved).toEqual(["12-revised-flowchart", "13-worker-lifecycle"])
+    expect(moved).toEqual([])
   })
 
   test("BD-25: every helper fixture covers less area than the audit drew it, and grows wider only where a rank gained a box", () => {

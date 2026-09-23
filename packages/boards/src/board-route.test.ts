@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 
-import type { BoardPoint, BoardShape } from "./board-geometry"
+import { boardArrowRoute, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 import {
+  BOARD_ROUTE_CHANNEL_PX,
   BOARD_ROUTE_MARGIN_PX,
   BOARD_ROUTE_MAX_COORDS,
   routeArrow,
   routeBoard,
+  type BoardRouteStats,
 } from "./board-route"
 
 /**
@@ -263,5 +267,146 @@ describe("routeBoard", () => {
     expect(drawn("second")).toEqual(
       routeArrow(second, board.shapes)!,
     )
+  })
+})
+
+/* ————— BD-28: ports along a side, and channels of their own ————— */
+
+const segmentsOf = (route: readonly BoardPoint[]) =>
+  route.slice(1).map((to, index) => [route[index]!, to] as const)
+
+const properlyCross = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint): boolean => {
+  const side = (p: BoardPoint, q: BoardPoint, r: BoardPoint) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+  const d1 = side(a, b, c), d2 = side(a, b, d), d3 = side(c, d, a), d4 = side(c, d, b)
+  return ((d1 > 1e-6 && d2 < -1e-6) || (d1 < -1e-6 && d2 > 1e-6)) && ((d3 > 1e-6 && d4 < -1e-6) || (d3 < -1e-6 && d4 > 1e-6))
+}
+
+/** Each arrow as the canvas paints it: clipped ends, then its waypoints. */
+const painted = (board: BoardRecord): Map<string, BoardPoint[]> => {
+  const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
+  return new Map(board.shapes.flatMap((shape) =>
+    shape.kind === "arrow" ? [[shape.id, [boardArrowRoute(shape, byId)![0]!, ...(shape.points ?? []), boardArrowRoute(shape, byId)!.at(-1)!]] as const] : []))
+}
+
+/** The least distance between two parallel runs of two routes that overlap
+ *  along their length, or Infinity when no run of one lies beside the other. */
+const closestParallel = (one: readonly BoardPoint[], other: readonly BoardPoint[]): number => {
+  let closest = Number.POSITIVE_INFINITY
+  for (const [a, b] of segmentsOf(one)) for (const [c, d] of segmentsOf(other)) {
+    const overlap = (p0: number, p1: number, q0: number, q1: number) =>
+      Math.min(Math.max(p0, p1), Math.max(q0, q1)) - Math.max(Math.min(p0, p1), Math.min(q0, q1))
+    if (a.y === b.y && c.y === d.y && overlap(a.x, b.x, c.x, d.x) > 1) closest = Math.min(closest, Math.abs(a.y - c.y))
+    if (a.x === b.x && c.x === d.x && overlap(a.y, b.y, c.y, d.y) > 1) closest = Math.min(closest, Math.abs(a.x - c.x))
+  }
+  return closest
+}
+
+describe("ports and channels (BD-28)", () => {
+  test("three arrows into one side land at three distinct points, ordered so they do not cross", () => {
+    /* t is walled in on three sides, so all three arrows come in on its
+       left: the one level with it straight, the ones from far above and
+       below routed round the walls. Before BD-28 all three landed on the
+       side's midpoint. */
+    const shapes: BoardShape[] = [
+      rect("t", 400, 100, 60, 120),
+      rect("top", 380, 70, 120, 20), rect("right", 470, 80, 20, 160), rect("bottom", 380, 230, 120, 20),
+      rect("s1", 0, -200, 60, 60), rect("s2", 0, 130, 60, 60), rect("s3", 0, 460, 60, 60),
+      auto("s1", "t", "a1"), auto("s2", "t", "a2"), auto("s3", "t", "a3"),
+    ]
+    const routes = painted(routeBoard({ revision: 1, shapes }))
+    const heads = ["a1", "a2", "a3"].map((id) => routes.get(id)!.at(-1)!)
+    for (const head of heads) expect(head.x).toBe(400)
+    expect(new Set(heads.map((head) => head.y)).size).toBe(3)
+    /* In the order their sources stand, so none crosses another. */
+    expect(heads[0]!.y).toBeLessThan(heads[1]!.y)
+    expect(heads[1]!.y).toBeLessThan(heads[2]!.y)
+    for (const head of heads) expect(head.y > 100 && head.y < 220).toBe(true)
+    const ids = [...routes.keys()]
+    for (const [index, id] of ids.entries()) for (const other of ids.slice(index + 1)) {
+      const crossings = segmentsOf(routes.get(id)!).flatMap(([a, b]) => segmentsOf(routes.get(other)!).filter(([c, d]) => properlyCross(a, b, c, d)))
+      expect({ id, other, crossings: crossings.length }).toEqual({ id, other, crossings: 0 })
+    }
+  })
+
+  test("an end leaving a side where another arrow arrives takes its own point on it", () => {
+    /* Fixture 09's outer children: the fan's head and the join's tail both
+       used the side's midpoint, so one shaft read as two-way. */
+    const shapes: BoardShape[] = [
+      rect("plan", 300, 0, 120, 44), rect("docs", 0, 100, 96, 44), rect("ship", 300, 200, 120, 44),
+      rect("mid", 150, 60, 100, 130),
+      auto("plan", "docs", "fan"), auto("docs", "ship", "join"),
+    ]
+    const routes = painted(routeBoard({ revision: 1, shapes }))
+    const head = routes.get("fan")!.at(-1)!
+    const tail = routes.get("join")![0]!
+    expect(Math.hypot(head.x - tail.x, head.y - tail.y)).toBeGreaterThanOrEqual(BOARD_ROUTE_CHANNEL_PX)
+  })
+
+  test("two arrows through the same corridor run at least 8 px apart", () => {
+    /* The gap between the walls leaves one grid line, so both routes take
+       it; the nudge sets them a channel apart. */
+    const shapes: BoardShape[] = [
+      rect("top", 200, -300, 40, 300), rect("bottom", 200, 32, 40, 300),
+      rect("a", 0, -100, 60, 60), rect("b", 400, -100, 60, 60), rect("c", 0, 100, 60, 60), rect("d", 400, 100, 60, 60),
+      auto("a", "b", "ab"), auto("c", "d", "cd"),
+    ]
+    const routes = painted(routeBoard({ revision: 1, shapes }))
+    const through = (route: readonly BoardPoint[]) =>
+      segmentsOf(route).filter(([p, q]) => p.y === q.y && Math.min(p.x, q.x) < 200 && Math.max(p.x, q.x) > 240)
+    expect(through(routes.get("ab")!).length).toBe(1)
+    expect(through(routes.get("cd")!).length).toBe(1)
+    expect(closestParallel(routes.get("ab")!, routes.get("cd")!)).toBeGreaterThanOrEqual(BOARD_ROUTE_CHANNEL_PX)
+  })
+
+  test("A → B and B → A between the same boxes do not overlap, straight or routed", () => {
+    const straight = painted(routeBoard({ revision: 1, shapes: [a, b, auto("a", "b", "ab"), auto("b", "a", "ba")] }))
+    const [go, back] = [straight.get("ab")!, straight.get("ba")!]
+    /* Two parallel shafts a channel apart, each still straight. */
+    expect(go.every((point) => point.y === go[0]!.y)).toBe(true)
+    expect(back.every((point) => point.y === back[0]!.y)).toBe(true)
+    expect(Math.abs(go[0]!.y - back[0]!.y)).toBe(BOARD_ROUTE_CHANNEL_PX)
+    /* Each head lands clear of the other's tail. */
+    expect(Math.hypot(go.at(-1)!.x - back[0]!.x, go.at(-1)!.y - back[0]!.y)).toBeGreaterThanOrEqual(BOARD_ROUTE_CHANNEL_PX)
+
+    const middle = rect("c", 150, -20, 100, 100)
+    const routed = painted(routeBoard({ revision: 1, shapes: [a, b, middle, auto("a", "b", "ab"), auto("b", "a", "ba")] }))
+    expect(closestParallel(routed.get("ab")!, routed.get("ba")!)).toBeGreaterThanOrEqual(BOARD_ROUTE_CHANNEL_PX)
+    expect(routed.get("ab")!.at(-1)).not.toEqual(routed.get("ba")![0])
+  })
+
+  test("routing a routed board changes nothing: the routes come from the boxes, never from the routes stored before", () => {
+    const shapes: BoardShape[] = [
+      rect("top", 200, -300, 40, 300), rect("bottom", 200, 32, 40, 300),
+      rect("a", 0, -100, 60, 60), rect("b", 400, -100, 60, 60), rect("c", 0, 100, 60, 60), rect("d", 400, 100, 60, 60),
+      auto("a", "b", "ab"), auto("c", "d", "cd"), auto("b", "a", "ba"),
+    ]
+    const once = routeBoard({ revision: 1, shapes })
+    expect(routeBoard(once)).toBe(once)
+    /* A stale route is thrown away, not steered around. */
+    const stale = { ...once, shapes: once.shapes.map((shape) => (shape.id === "ab" ? { ...shape, points: [{ x: 76, y: -500 }] } : shape)) }
+    expect(routeBoard(stale).shapes).toEqual(once.shapes)
+  })
+
+  test("routing the 133-shape board stays within the router's cap, and searches no more than it did before", () => {
+    /* The audit's timing board (timing.ts): a 60-node flowchart with a loop
+       back every fourth step, drawn through tend/kit. Before BD-28 the
+       router ran 14 searches and expanded 266 grid states for it. Every
+       loop still routes (none is refused by the grid bound), each arrow
+       searches at most twice (once more when its port moved), and the
+       search expands no more states than before. */
+    const big = JSON.parse(readFileSync(join(import.meta.dir, "board-route-133-shapes.json"), "utf8")) as BoardRecord
+    expect(big.shapes.length).toBe(133)
+    const bare = { ...big, shapes: big.shapes.map((shape) => {
+      if (shape.kind !== "arrow") return shape
+      const { points: _points, ...rest } = shape
+      return rest
+    }) }
+    const stats: BoardRouteStats = { searches: 0, expansions: 0 }
+    const routed = routeBoard(bare, stats)
+    const loops = routed.shapes.filter((shape) => shape.kind === "arrow" && shape.points !== undefined)
+    expect(loops.length).toBe(14)
+    expect(stats.searches).toBeLessThanOrEqual(loops.length * 2)
+    expect(stats.expansions).toBeLessThanOrEqual(266)
+    expect(routed.shapes).toEqual(big.shapes)
   })
 })

@@ -138,7 +138,17 @@
    "kind": "arrow",
    "from": "sys:0:node:ctx",
    "to": "sys:0:node:gh",
-   "route": "auto"
+   "route": "auto",
+   "points": [
+    {
+     "x": 156.7,
+     "y": 244
+    },
+    {
+     "x": 203.74,
+     "y": 300
+    }
+   ]
   },
   {
    "id": "sys:0:edge:7",
@@ -191,7 +201,17 @@
    "kind": "arrow",
    "from": "sys:0:node:gh",
    "to": "sys:0:node:ctx",
-   "route": "auto"
+   "route": "auto",
+   "points": [
+    {
+     "x": 193.3,
+     "y": 300
+    },
+    {
+     "x": 146.26,
+     "y": 244
+    }
+   ]
   }
  ]
 }

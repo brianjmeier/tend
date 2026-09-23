@@ -1,0 +1,1196 @@
+{
+ "revision": 1,
+ "shapes": [
+  {
+   "id": "big:0:node:n1",
+   "kind": "rect",
+   "text": "step 1",
+   "x": 0,
+   "y": 0,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n2",
+   "kind": "rect",
+   "text": "step 2",
+   "x": 0,
+   "y": 100,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n3",
+   "kind": "rect",
+   "text": "step 3",
+   "x": 0,
+   "y": 200,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n4",
+   "kind": "rect",
+   "text": "step 4",
+   "x": 0,
+   "y": 300,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n5",
+   "kind": "rect",
+   "text": "step 5",
+   "x": 0,
+   "y": 400,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n6",
+   "kind": "rect",
+   "text": "step 6",
+   "x": 0,
+   "y": 500,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n7",
+   "kind": "rect",
+   "text": "step 7",
+   "x": 0,
+   "y": 600,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n8",
+   "kind": "rect",
+   "text": "step 8",
+   "x": 0,
+   "y": 700,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n9",
+   "kind": "rect",
+   "text": "step 9",
+   "x": 0,
+   "y": 800,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n10",
+   "kind": "rect",
+   "text": "step 10",
+   "x": 0,
+   "y": 900,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n11",
+   "kind": "rect",
+   "text": "step 11",
+   "x": 0,
+   "y": 1000,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n12",
+   "kind": "rect",
+   "text": "step 12",
+   "x": 0,
+   "y": 1100,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n13",
+   "kind": "rect",
+   "text": "step 13",
+   "x": 0,
+   "y": 1200,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n14",
+   "kind": "rect",
+   "text": "step 14",
+   "x": 0,
+   "y": 1300,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n15",
+   "kind": "rect",
+   "text": "step 15",
+   "x": 0,
+   "y": 1400,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n16",
+   "kind": "rect",
+   "text": "step 16",
+   "x": 0,
+   "y": 1500,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n17",
+   "kind": "rect",
+   "text": "step 17",
+   "x": 0,
+   "y": 1600,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n18",
+   "kind": "rect",
+   "text": "step 18",
+   "x": 0,
+   "y": 1700,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n19",
+   "kind": "rect",
+   "text": "step 19",
+   "x": 0,
+   "y": 1800,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n20",
+   "kind": "rect",
+   "text": "step 20",
+   "x": 0,
+   "y": 1900,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n21",
+   "kind": "rect",
+   "text": "step 21",
+   "x": 0,
+   "y": 2000,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n22",
+   "kind": "rect",
+   "text": "step 22",
+   "x": 0,
+   "y": 2100,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n23",
+   "kind": "rect",
+   "text": "step 23",
+   "x": 0,
+   "y": 2200,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n24",
+   "kind": "rect",
+   "text": "step 24",
+   "x": 0,
+   "y": 2300,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n25",
+   "kind": "rect",
+   "text": "step 25",
+   "x": 0,
+   "y": 2400,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n26",
+   "kind": "rect",
+   "text": "step 26",
+   "x": 0,
+   "y": 2500,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n27",
+   "kind": "rect",
+   "text": "step 27",
+   "x": 0,
+   "y": 2600,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n28",
+   "kind": "rect",
+   "text": "step 28",
+   "x": 0,
+   "y": 2700,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n29",
+   "kind": "rect",
+   "text": "step 29",
+   "x": 0,
+   "y": 2800,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n30",
+   "kind": "rect",
+   "text": "step 30",
+   "x": 0,
+   "y": 2900,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n31",
+   "kind": "rect",
+   "text": "step 31",
+   "x": 0,
+   "y": 3000,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n32",
+   "kind": "rect",
+   "text": "step 32",
+   "x": 0,
+   "y": 3100,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n33",
+   "kind": "rect",
+   "text": "step 33",
+   "x": 0,
+   "y": 3200,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n34",
+   "kind": "rect",
+   "text": "step 34",
+   "x": 0,
+   "y": 3300,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n35",
+   "kind": "rect",
+   "text": "step 35",
+   "x": 0,
+   "y": 3400,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n36",
+   "kind": "rect",
+   "text": "step 36",
+   "x": 0,
+   "y": 3500,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n37",
+   "kind": "rect",
+   "text": "step 37",
+   "x": 0,
+   "y": 3600,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n38",
+   "kind": "rect",
+   "text": "step 38",
+   "x": 0,
+   "y": 3700,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n39",
+   "kind": "rect",
+   "text": "step 39",
+   "x": 0,
+   "y": 3800,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n40",
+   "kind": "rect",
+   "text": "step 40",
+   "x": 0,
+   "y": 3900,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n41",
+   "kind": "rect",
+   "text": "step 41",
+   "x": 0,
+   "y": 4000,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n42",
+   "kind": "rect",
+   "text": "step 42",
+   "x": 0,
+   "y": 4100,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n43",
+   "kind": "rect",
+   "text": "step 43",
+   "x": 0,
+   "y": 4200,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n44",
+   "kind": "rect",
+   "text": "step 44",
+   "x": 0,
+   "y": 4300,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n45",
+   "kind": "rect",
+   "text": "step 45",
+   "x": 0,
+   "y": 4400,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n46",
+   "kind": "rect",
+   "text": "step 46",
+   "x": 0,
+   "y": 4500,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n47",
+   "kind": "rect",
+   "text": "step 47",
+   "x": 0,
+   "y": 4600,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n48",
+   "kind": "rect",
+   "text": "step 48",
+   "x": 0,
+   "y": 4700,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n49",
+   "kind": "rect",
+   "text": "step 49",
+   "x": 0,
+   "y": 4800,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n50",
+   "kind": "rect",
+   "text": "step 50",
+   "x": 0,
+   "y": 4900,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n51",
+   "kind": "rect",
+   "text": "step 51",
+   "x": 0,
+   "y": 5000,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n52",
+   "kind": "rect",
+   "text": "step 52",
+   "x": 0,
+   "y": 5100,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n53",
+   "kind": "rect",
+   "text": "step 53",
+   "x": 0,
+   "y": 5200,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n54",
+   "kind": "rect",
+   "text": "step 54",
+   "x": 0,
+   "y": 5300,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n55",
+   "kind": "rect",
+   "text": "step 55",
+   "x": 0,
+   "y": 5400,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n56",
+   "kind": "rect",
+   "text": "step 56",
+   "x": 0,
+   "y": 5500,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n57",
+   "kind": "rect",
+   "text": "step 57",
+   "x": 0,
+   "y": 5600,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n58",
+   "kind": "rect",
+   "text": "step 58",
+   "x": 0,
+   "y": 5700,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n59",
+   "kind": "rect",
+   "text": "step 59",
+   "x": 0,
+   "y": 5800,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:node:n60",
+   "kind": "rect",
+   "text": "step 60",
+   "x": 0,
+   "y": 5900,
+   "w": 96,
+   "h": 44
+  },
+  {
+   "id": "big:0:edge:0",
+   "kind": "arrow",
+   "from": "big:0:node:n1",
+   "to": "big:0:node:n2",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:1",
+   "kind": "arrow",
+   "from": "big:0:node:n2",
+   "to": "big:0:node:n3",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:2",
+   "kind": "arrow",
+   "from": "big:0:node:n3",
+   "to": "big:0:node:n4",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:3",
+   "kind": "arrow",
+   "from": "big:0:node:n4",
+   "to": "big:0:node:n5",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:4",
+   "kind": "arrow",
+   "from": "big:0:node:n4",
+   "to": "big:0:node:n1",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 322
+    },
+    {
+     "x": 112,
+     "y": 22
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:5",
+   "kind": "arrow",
+   "from": "big:0:node:n5",
+   "to": "big:0:node:n6",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:6",
+   "kind": "arrow",
+   "from": "big:0:node:n6",
+   "to": "big:0:node:n7",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:7",
+   "kind": "arrow",
+   "from": "big:0:node:n7",
+   "to": "big:0:node:n8",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:8",
+   "kind": "arrow",
+   "from": "big:0:node:n8",
+   "to": "big:0:node:n9",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:9",
+   "kind": "arrow",
+   "from": "big:0:node:n8",
+   "to": "big:0:node:n5",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 722
+    },
+    {
+     "x": 112,
+     "y": 422
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:10",
+   "kind": "arrow",
+   "from": "big:0:node:n9",
+   "to": "big:0:node:n10",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:11",
+   "kind": "arrow",
+   "from": "big:0:node:n10",
+   "to": "big:0:node:n11",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:12",
+   "kind": "arrow",
+   "from": "big:0:node:n11",
+   "to": "big:0:node:n12",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:13",
+   "kind": "arrow",
+   "from": "big:0:node:n12",
+   "to": "big:0:node:n13",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:14",
+   "kind": "arrow",
+   "from": "big:0:node:n12",
+   "to": "big:0:node:n9",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 1122
+    },
+    {
+     "x": 112,
+     "y": 822
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:15",
+   "kind": "arrow",
+   "from": "big:0:node:n13",
+   "to": "big:0:node:n14",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:16",
+   "kind": "arrow",
+   "from": "big:0:node:n14",
+   "to": "big:0:node:n15",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:17",
+   "kind": "arrow",
+   "from": "big:0:node:n15",
+   "to": "big:0:node:n16",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:18",
+   "kind": "arrow",
+   "from": "big:0:node:n16",
+   "to": "big:0:node:n17",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:19",
+   "kind": "arrow",
+   "from": "big:0:node:n16",
+   "to": "big:0:node:n13",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 1522
+    },
+    {
+     "x": 112,
+     "y": 1222
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:20",
+   "kind": "arrow",
+   "from": "big:0:node:n17",
+   "to": "big:0:node:n18",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:21",
+   "kind": "arrow",
+   "from": "big:0:node:n18",
+   "to": "big:0:node:n19",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:22",
+   "kind": "arrow",
+   "from": "big:0:node:n19",
+   "to": "big:0:node:n20",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:23",
+   "kind": "arrow",
+   "from": "big:0:node:n20",
+   "to": "big:0:node:n21",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:24",
+   "kind": "arrow",
+   "from": "big:0:node:n20",
+   "to": "big:0:node:n17",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 1922
+    },
+    {
+     "x": 112,
+     "y": 1622
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:25",
+   "kind": "arrow",
+   "from": "big:0:node:n21",
+   "to": "big:0:node:n22",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:26",
+   "kind": "arrow",
+   "from": "big:0:node:n22",
+   "to": "big:0:node:n23",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:27",
+   "kind": "arrow",
+   "from": "big:0:node:n23",
+   "to": "big:0:node:n24",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:28",
+   "kind": "arrow",
+   "from": "big:0:node:n24",
+   "to": "big:0:node:n25",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:29",
+   "kind": "arrow",
+   "from": "big:0:node:n24",
+   "to": "big:0:node:n21",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 2322
+    },
+    {
+     "x": 112,
+     "y": 2022
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:30",
+   "kind": "arrow",
+   "from": "big:0:node:n25",
+   "to": "big:0:node:n26",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:31",
+   "kind": "arrow",
+   "from": "big:0:node:n26",
+   "to": "big:0:node:n27",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:32",
+   "kind": "arrow",
+   "from": "big:0:node:n27",
+   "to": "big:0:node:n28",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:33",
+   "kind": "arrow",
+   "from": "big:0:node:n28",
+   "to": "big:0:node:n29",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:34",
+   "kind": "arrow",
+   "from": "big:0:node:n28",
+   "to": "big:0:node:n25",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 2722
+    },
+    {
+     "x": 112,
+     "y": 2422
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:35",
+   "kind": "arrow",
+   "from": "big:0:node:n29",
+   "to": "big:0:node:n30",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:36",
+   "kind": "arrow",
+   "from": "big:0:node:n30",
+   "to": "big:0:node:n31",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:37",
+   "kind": "arrow",
+   "from": "big:0:node:n31",
+   "to": "big:0:node:n32",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:38",
+   "kind": "arrow",
+   "from": "big:0:node:n32",
+   "to": "big:0:node:n33",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:39",
+   "kind": "arrow",
+   "from": "big:0:node:n32",
+   "to": "big:0:node:n29",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 3122
+    },
+    {
+     "x": 112,
+     "y": 2822
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:40",
+   "kind": "arrow",
+   "from": "big:0:node:n33",
+   "to": "big:0:node:n34",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:41",
+   "kind": "arrow",
+   "from": "big:0:node:n34",
+   "to": "big:0:node:n35",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:42",
+   "kind": "arrow",
+   "from": "big:0:node:n35",
+   "to": "big:0:node:n36",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:43",
+   "kind": "arrow",
+   "from": "big:0:node:n36",
+   "to": "big:0:node:n37",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:44",
+   "kind": "arrow",
+   "from": "big:0:node:n36",
+   "to": "big:0:node:n33",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 3522
+    },
+    {
+     "x": 112,
+     "y": 3222
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:45",
+   "kind": "arrow",
+   "from": "big:0:node:n37",
+   "to": "big:0:node:n38",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:46",
+   "kind": "arrow",
+   "from": "big:0:node:n38",
+   "to": "big:0:node:n39",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:47",
+   "kind": "arrow",
+   "from": "big:0:node:n39",
+   "to": "big:0:node:n40",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:48",
+   "kind": "arrow",
+   "from": "big:0:node:n40",
+   "to": "big:0:node:n41",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:49",
+   "kind": "arrow",
+   "from": "big:0:node:n40",
+   "to": "big:0:node:n37",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 3922
+    },
+    {
+     "x": 112,
+     "y": 3622
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:50",
+   "kind": "arrow",
+   "from": "big:0:node:n41",
+   "to": "big:0:node:n42",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:51",
+   "kind": "arrow",
+   "from": "big:0:node:n42",
+   "to": "big:0:node:n43",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:52",
+   "kind": "arrow",
+   "from": "big:0:node:n43",
+   "to": "big:0:node:n44",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:53",
+   "kind": "arrow",
+   "from": "big:0:node:n44",
+   "to": "big:0:node:n45",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:54",
+   "kind": "arrow",
+   "from": "big:0:node:n44",
+   "to": "big:0:node:n41",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 4322
+    },
+    {
+     "x": 112,
+     "y": 4022
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:55",
+   "kind": "arrow",
+   "from": "big:0:node:n45",
+   "to": "big:0:node:n46",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:56",
+   "kind": "arrow",
+   "from": "big:0:node:n46",
+   "to": "big:0:node:n47",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:57",
+   "kind": "arrow",
+   "from": "big:0:node:n47",
+   "to": "big:0:node:n48",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:58",
+   "kind": "arrow",
+   "from": "big:0:node:n48",
+   "to": "big:0:node:n49",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:59",
+   "kind": "arrow",
+   "from": "big:0:node:n48",
+   "to": "big:0:node:n45",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 4722
+    },
+    {
+     "x": 112,
+     "y": 4422
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:60",
+   "kind": "arrow",
+   "from": "big:0:node:n49",
+   "to": "big:0:node:n50",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:61",
+   "kind": "arrow",
+   "from": "big:0:node:n50",
+   "to": "big:0:node:n51",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:62",
+   "kind": "arrow",
+   "from": "big:0:node:n51",
+   "to": "big:0:node:n52",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:63",
+   "kind": "arrow",
+   "from": "big:0:node:n52",
+   "to": "big:0:node:n53",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:64",
+   "kind": "arrow",
+   "from": "big:0:node:n52",
+   "to": "big:0:node:n49",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 5122
+    },
+    {
+     "x": 112,
+     "y": 4822
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:65",
+   "kind": "arrow",
+   "from": "big:0:node:n53",
+   "to": "big:0:node:n54",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:66",
+   "kind": "arrow",
+   "from": "big:0:node:n54",
+   "to": "big:0:node:n55",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:67",
+   "kind": "arrow",
+   "from": "big:0:node:n55",
+   "to": "big:0:node:n56",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:68",
+   "kind": "arrow",
+   "from": "big:0:node:n56",
+   "to": "big:0:node:n57",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:69",
+   "kind": "arrow",
+   "from": "big:0:node:n56",
+   "to": "big:0:node:n53",
+   "route": "auto",
+   "points": [
+    {
+     "x": 112,
+     "y": 5522
+    },
+    {
+     "x": 112,
+     "y": 5222
+    }
+   ]
+  },
+  {
+   "id": "big:0:edge:70",
+   "kind": "arrow",
+   "from": "big:0:node:n57",
+   "to": "big:0:node:n58",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:71",
+   "kind": "arrow",
+   "from": "big:0:node:n58",
+   "to": "big:0:node:n59",
+   "route": "auto"
+  },
+  {
+   "id": "big:0:edge:72",
+   "kind": "arrow",
+   "from": "big:0:node:n59",
+   "to": "big:0:node:n60",
+   "route": "auto"
+  }
+ ]
+}
