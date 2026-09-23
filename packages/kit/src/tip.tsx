@@ -31,7 +31,10 @@ export function Tip({
   const [open, setOpen] = useState(false)
   /* The delay in flight, if any. The library reports every pointer
      leave, open or not, so a pointer that leaves before the delay
-     disarms it and no tip stands on nothing. */
+     disarms it and no tip stands on nothing. A press before the delay
+     disarms it too: the library cancels its own pending open on the
+     trigger's press without reporting it, so the Tip hears the press
+     itself and no tip stands over what the press opened. */
   const armed = useRef<unknown>(undefined)
   const disarm = () => {
     if (armed.current === undefined) return
@@ -56,8 +59,9 @@ export function Tip({
   }
   return (
     <Tooltip.Root open={open} onOpenChange={onOpenChange}>
-      {/* The library reports the rest at once; the wait is the Tip's own. */}
-      <Tooltip.Trigger render={children} delay={0} />
+      {/* The library reports the rest at once; the wait is the Tip's own,
+          so the press that would have cancelled the library's is heard here. */}
+      <Tooltip.Trigger render={children} delay={0} onPointerDown={disarm} onClick={disarm} />
       <Tooltip.Portal>
         <Tooltip.Positioner side={side} sideOffset={6} className="z-[var(--z-menu)]">
           <Tooltip.Popup
