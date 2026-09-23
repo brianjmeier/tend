@@ -13,9 +13,13 @@ bun tooling/visual/board-proof.mjs --scenario smoke --base http://127.0.0.1:5173
 The run writes `.cache/board-proof/<scenario>/`: `<profile>.webm` (the whole
 run, at most 1080 px wide), `<profile>--NN-<label>.png` for each `shot`, and
 `<profile>.facts.json`. A PR copies what it cites into
-`backlog/board/evidence/BD-NN/`. Chromium is the one Playwright downloaded
-under `/opt/pw-browsers` (`PLAYWRIGHT_BROWSERS_PATH`), or `TEND_CHROMIUM`; the
-script installs none and never touches `~/.config/tend/`.
+`backlog/board/evidence/BD-NN/`. Chromium, and the ffmpeg that writes the
+video, are the ones Playwright downloaded under `/opt/pw-browsers`
+(`PLAYWRIGHT_BROWSERS_PATH`, which the script sets to that when the shell did
+not), or `TEND_CHROMIUM` for the browser; the script installs none and never
+touches `~/.config/tend/`. A run is written beside the scenario's folder and
+takes its place once every profile has played, so a run that dies on the way
+leaves the last completed one's evidence where it was.
 
 ## The shape
 
@@ -45,9 +49,11 @@ export default example
 - **Steps** are what `run` does with the drivers. `mouse` is Playwright's mouse
   (`click`, `drag`, `move`, `down`, `up`, `wheel`). `finger` is a CDP touch:
   `down(at, { id, radius })`, `move(to, { id })` and `up({ id })` are the
-  primitives (every finger that is down goes with each event, so a second `id`
-  is a second finger, and a pen can land while one holds), and `tap`, `drag`
-  with an optional hold, `pinch` and `rest` for a palm are made of them. `pen`
+  primitives (a second `id` is a second finger: a `down` and a `move` carry
+  every finger that is down, an `up` carries the one that lifts, so a finger
+  can lift while a palm holds and a pen can land while one holds), and `tap`,
+  `drag` with an optional hold, `pinch` and `rest` for a palm are made of
+  them. `pen`
   is a CDP mouse with `pointerType: "pen"`, force and tilt (`hover`, `down`,
   `move`, `up`, `stroke` with `forceAt(t)`). `keys` is Playwright's keyboard
   (`press("ControlOrMeta+z")`). `board` reads the canvas back: `camera()`,
@@ -57,9 +63,12 @@ export default example
   and every `pointers.take(label)`, on the console as the run goes and in
   `<profile>.facts.json`, whose `video` and `shots` are file names beside it.
 - **Timing** is measured in the page: for each input, from the event's
-  timestamp to a task queued from the animation frame after it — so the
-  handler's work, the frame's layout and paint, and the render React defers
-  to its scheduler all count. Long tasks (≥ 50 ms) come from the
+  timestamp to a task queued from the animation frame that painted its
+  answer — the frame after the input when the DOM did not change after that
+  frame, the next one when it did (React commits a drag's update in its
+  scheduler's task, after the input's frame has painted) — so the handler's
+  work, the render React defers, and the layout and paint of what it
+  changed all count. Long tasks (≥ 50 ms) come from the
   PerformanceObserver. `pointers.take` says what the page received: the
   pointer types, the pressure's range, the tilts, the widest contact — so a
   pen step can state it was a pen with pressure that drew, not a mouse.

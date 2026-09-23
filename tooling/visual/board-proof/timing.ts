@@ -1,22 +1,28 @@
 /** Frame timing, measured in the page: for every input the board receives,
- *  the time from the event to the moment the frame that answers it has done
- *  its work, and every long task the PerformanceObserver reports. The
- *  sampler is installed before the page's own scripts run; `summarize`
+ *  the time from the event to the moment the frame that shows its answer
+ *  has done its work, and every long task the PerformanceObserver reports.
+ *  The sampler is installed before the page's own scripts run; `summarize`
  *  turns what it gathered into the p50/p95 a scenario prints.
  *
- *  The moment is taken in a task queued from the animation frame after the
- *  input, with `performance.now()`. Chromium delivers a pointermove aligned
- *  to the frame, so the frame's own timestamp (the rAF argument) precedes
- *  the handler; and what React schedules from the handler (its Scheduler
- *  posts a message) runs as a task after that frame, before the one queued
- *  here — so a stamp taken there stands after the handler, after the
- *  frame's style, layout and paint, and after the render the input asked
- *  for. Nothing is clamped: a gap that reads negative is a bug to see. */
+ *  The moment is taken with `performance.now()` in a task queued from an
+ *  animation frame, and which frame is decided by watching the DOM. An
+ *  input's frame — the first after it — paints what its handler changed.
+ *  What React schedules from the handler (its Scheduler posts a message)
+ *  is a task that runs after that frame has painted: the DOM change it
+ *  commits is on screen only with the next frame. So a mutation observer
+ *  says whether the DOM changed between the frame's callbacks and the
+ *  task after it; when it did, the inputs the frame answered wait for the
+ *  next frame and are stamped after that one. A stamp is a task after a
+ *  frame, so it also carries the tasks that ran before it — the render of
+ *  the next input in a continuous stream — and never stands before the
+ *  paint. A change made by another frame callback of the same frame reads
+ *  as one made after it, which costs those inputs one frame more, never
+ *  less. Nothing is clamped: a gap that reads negative is a bug to see. */
 
 export type TimingSample = {
   /** The input's type: pointermove, keydown, touchmove, wheel… */
   readonly type: string
-  /** Milliseconds from the event's timestamp to the end of the frame's work after it. */
+  /** Milliseconds from the event's timestamp to the end of the frame that painted its answer. */
   readonly toPaint: number
 }
 
@@ -45,34 +51,68 @@ declare global {
   }
 }
 
+/** Where the frames come from: the browser's animation frame and a task
+ *  queued after it, unless a test plays the loop by hand. */
+export type FrameSource = {
+  readonly frame: (run: () => void) => void
+  readonly afterFrame: (run: () => void) => void
+}
+
 /** The window's part: runs in the page (through `page.addInitScript`), so
- *  it names only what a browser has and nothing from this module. Each
- *  input is answered by one animation frame; every input that landed
- *  before that frame shares its stamp. Returns the uninstall, for a test
- *  that shares its window with others. */
-export const installTimingInPage = (): (() => void) => {
+ *  it names only what a browser has and nothing from this module. Every
+ *  input that landed before a frame shares that frame's answer: the
+ *  frame itself when the DOM did not change after it, the next frame when
+ *  it did. Returns the uninstall, for a test that shares its window with
+ *  others. */
+export const installTimingInPage = (frames?: FrameSource): (() => void) => {
   const record: { samples: TimingSample[]; longTasks: LongTask[] } = { samples: [], longTasks: [] }
   window.__boardProofTiming = record
-  let pending: Array<{ type: string; at: number }> = []
+  type Input = { type: string; at: number }
+  /* Inputs that have had no frame yet, and inputs whose frame passed and
+     whose answer was committed to the DOM after it, painted by the next. */
+  let waiting: Input[] = []
+  let committed: Input[] = []
   let frameAsked = false
-  const channel = new MessageChannel()
-  const afterFrame = (run: () => void): void => {
-    channel.port1.onmessage = () => run()
-    channel.port2.postMessage(null)
+  let changed = false
+  const changes = new MutationObserver(() => {
+    changed = true
+  })
+  changes.observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+  const channel = frames === undefined ? new MessageChannel() : null
+  const source: FrameSource = frames ?? {
+    frame: (run) => {
+      requestAnimationFrame(() => run())
+    },
+    afterFrame: (run) => {
+      channel!.port1.onmessage = () => run()
+      channel!.port2.postMessage(null)
+    },
   }
-  const onInput = (event: Event) => {
-    pending.push({ type: event.type, at: event.timeStamp })
+  const askFrame = (): void => {
     if (frameAsked) return
     frameAsked = true
-    requestAnimationFrame(() => {
-      afterFrame(() => {
+    source.frame(() => {
+      /* What changed up to here is painted by this frame. */
+      changes.takeRecords()
+      changed = false
+      source.afterFrame(() => {
         frameAsked = false
         const done = performance.now()
-        const answered = pending
-        pending = []
-        for (const input of answered) record.samples.push({ type: input.type, toPaint: done - input.at })
+        const changedAfterFrame = changed || changes.takeRecords().length > 0
+        changed = false
+        const painted = committed
+        committed = []
+        if (changedAfterFrame) committed = waiting
+        else painted.push(...waiting)
+        waiting = []
+        for (const input of painted) record.samples.push({ type: input.type, toPaint: done - input.at })
+        if (committed.length > 0) askFrame()
       })
     })
+  }
+  const onInput = (event: Event) => {
+    waiting.push({ type: event.type, at: event.timeStamp })
+    askFrame()
   }
   const types = ["pointerdown", "pointermove", "pointerup", "touchstart", "touchmove", "touchend", "keydown", "wheel"]
   for (const type of types) window.addEventListener(type, onInput, { capture: true, passive: true })
@@ -88,8 +128,9 @@ export const installTimingInPage = (): (() => void) => {
   return () => {
     for (const type of types) window.removeEventListener(type, onInput, { capture: true })
     observer?.disconnect()
-    channel.port1.close()
-    channel.port2.close()
+    changes.disconnect()
+    channel?.port1.close()
+    channel?.port2.close()
     if (window.__boardProofTiming === record) delete window.__boardProofTiming
   }
 }

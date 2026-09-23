@@ -3,16 +3,18 @@
  * the three profiles, the recording's size, where Chromium is looked for,
  * the timing summary a scenario prints, the sampler that gathers it in the
  * page (held to count the work an input causes, in its handler and in the
- * task React defers to), the pointer witness and marker, and the shape a
- * scenario file must have. The drivers themselves are proven by
- * `--scenario smoke`, which is not part of `bun test`.
+ * task React defers to, up to the frame that paints it), the finger's
+ * contacts as each touch event carries them, the pointer witness and
+ * marker, and the shape a scenario file must have. The drivers themselves
+ * are proven by `--scenario smoke`, which is not part of `bun test`.
  */
 import { describe, expect, test } from "bun:test"
 
 import { findChromium, parseArgs, PROFILES, videoSize } from "./board-proof/args"
 import { scenarioOf } from "./board-proof/scenario"
 import { installPointerMarkerInPage, installPointerWitnessInPage, summarizePointers, takePointersFromPage } from "./board-proof/pointers"
-import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPage } from "./board-proof/timing"
+import { fingerOf, type TouchEventType, type TouchPoint } from "./board-proof/proof"
+import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPage, type FrameSource } from "./board-proof/timing"
 import smoke from "./board-scenarios/smoke"
 
 describe("the arguments", () => {
@@ -138,19 +140,100 @@ describe("the sampler in the page", () => {
     }
   })
 
-  test("the work an input defers through a message task (React's scheduler) counts too", async () => {
-    const uninstall = installTimingInPage()
-    const channel = new MessageChannel()
-    channel.port1.onmessage = () => busyFor(30)
-    const handler = () => channel.port2.postMessage(null)
-    window.addEventListener("pointermove", handler)
+  /* The loop a browser runs, played by hand: `frame()` runs the frame's
+     callbacks (its style, layout and paint follow), `task()` the task the
+     sampler queued after it. A change the DOM takes between the two is
+     what React's scheduler commits in its message task: on screen only
+     with the next frame. */
+  const loopByHand = () => {
+    const frames: Array<() => void> = []
+    const tasks: Array<() => void> = []
+    const source: FrameSource = { frame: (run) => frames.push(run), afterFrame: (run) => tasks.push(run) }
+    const runAll = (queue: Array<() => void>) => {
+      for (const run of queue.splice(0)) run()
+    }
+    return { source, frame: () => runAll(frames), task: () => runAll(tasks) }
+  }
+  /** The mutation observer's delivery is a microtask after the change. */
+  const delivered = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+  const changeTheDom = () => {
+    document.body.dataset.boardProofAnswer = String(Number(document.body.dataset.boardProofAnswer ?? "0") + 1)
+  }
+
+  test("a DOM change committed in a task after the input's frame (React's scheduler) is stamped after the frame that paints it, so the stamp stands after that frame and the change", async () => {
+    const loop = loopByHand()
+    const uninstall = installTimingInPage(loop.source)
     try {
-      const [sample] = await sampled(() => window.dispatchEvent(new WindowEvent("pointermove")))
-      expect(sample?.toPaint).toBeGreaterThanOrEqual(30)
+      const input = new WindowEvent("pointermove")
+      window.dispatchEvent(input)
+      loop.frame()
+      changeTheDom()
+      await delivered()
+      loop.task()
+      expect(takeTimingFromPage().samples).toEqual([])
+      const painting = performance.now()
+      loop.frame()
+      loop.task()
+      const [sample] = takeTimingFromPage().samples
+      expect(sample?.type).toBe("pointermove")
+      expect(input.timeStamp + (sample?.toPaint ?? 0)).toBeGreaterThanOrEqual(painting)
     } finally {
-      window.removeEventListener("pointermove", handler)
-      channel.port1.close()
-      channel.port2.close()
+      uninstall()
+    }
+  })
+
+  test("an input that lands while another waits for its paint is answered by that same frame", async () => {
+    const loop = loopByHand()
+    const uninstall = installTimingInPage(loop.source)
+    try {
+      window.dispatchEvent(new WindowEvent("pointermove"))
+      loop.frame()
+      changeTheDom()
+      await delivered()
+      loop.task()
+      window.dispatchEvent(new WindowEvent("keydown"))
+      loop.frame()
+      loop.task()
+      expect(takeTimingFromPage().samples.map((sample) => sample.type)).toEqual(["pointermove", "keydown"])
+    } finally {
+      uninstall()
+    }
+  })
+
+  test("in a stream where every frame's task commits a change, each input is stamped after the frame that follows its commit", async () => {
+    const loop = loopByHand()
+    const uninstall = installTimingInPage(loop.source)
+    try {
+      const stamped: number[] = []
+      for (let input = 1; input <= 3; input += 1) {
+        window.dispatchEvent(new WindowEvent("pointermove"))
+        loop.frame()
+        changeTheDom()
+        await delivered()
+        loop.task()
+        stamped.push(takeTimingFromPage().samples.length)
+      }
+      loop.frame()
+      loop.task()
+      stamped.push(takeTimingFromPage().samples.length)
+      expect(stamped).toEqual([0, 1, 1, 1])
+    } finally {
+      uninstall()
+    }
+  })
+
+  test("a change the handler itself makes (a discrete event's commit, the pointer marker) is painted by the input's frame and costs no second one", async () => {
+    const loop = loopByHand()
+    const uninstall = installTimingInPage(loop.source)
+    window.addEventListener("pointerdown", changeTheDom)
+    try {
+      window.dispatchEvent(new WindowEvent("pointerdown"))
+      await delivered()
+      loop.frame()
+      loop.task()
+      expect(takeTimingFromPage().samples.map((sample) => sample.type)).toEqual(["pointerdown"])
+    } finally {
+      window.removeEventListener("pointerdown", changeTheDom)
       uninstall()
     }
   })
@@ -161,6 +244,58 @@ describe("the sampler in the page", () => {
     await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 5)))
     expect(window.__boardProofTiming).toBeUndefined()
     expect(takeTimingFromPage()).toEqual({ samples: [], longTasks: [] })
+  })
+})
+
+describe("the finger", () => {
+  /** A finger over a screen that records what it is sent, with no wait. */
+  const recording = () => {
+    const sent: Array<{ type: TouchEventType; points: readonly TouchPoint[] }> = []
+    const finger = fingerOf(
+      async (type, points) => {
+        sent.push({ type, points })
+      },
+      async () => {},
+    )
+    return { sent, finger, ids: () => sent.map((event) => [event.type, event.points.map((point) => point.id)]) }
+  }
+
+  test("a touchStart and a touchMove carry every finger that is down; a touchEnd carries the one that lifts, at its last place", async () => {
+    const { finger, sent, ids } = recording()
+    await finger.down({ x: 100, y: 300 }, { id: 1, radius: 30 })
+    await finger.down({ x: 500, y: 300 }, { id: 2 })
+    await finger.move({ x: 520, y: 310 }, { id: 2 })
+    await finger.up({ id: 2 })
+    await finger.up({ id: 1 })
+    expect(ids()).toEqual([
+      ["touchStart", [1]],
+      ["touchStart", [1, 2]],
+      ["touchMove", [1, 2]],
+      ["touchEnd", [2]],
+      ["touchEnd", [1]],
+    ])
+    expect(sent[0]?.points[0]).toEqual({ x: 100, y: 300, id: 1, radiusX: 30, radiusY: 30 })
+    expect(sent[3]?.points[0]).toEqual({ x: 520, y: 310, id: 2 })
+  })
+
+  test("a pinch puts two fingers down, moves them together, and lifts the first, then the second", async () => {
+    const { finger, ids } = recording()
+    await finger.pinch({ x: 400, y: 400 }, 100, 200, { steps: 2 })
+    expect(ids()).toEqual([
+      ["touchStart", [1]],
+      ["touchStart", [1, 2]],
+      ["touchMove", [1, 2]],
+      ["touchMove", [1, 2]],
+      ["touchEnd", [1]],
+      ["touchEnd", [2]],
+    ])
+  })
+
+  test("a finger that is not down can neither move nor lift, and the screen is sent nothing", async () => {
+    const { finger, sent } = recording()
+    await expect(finger.move({ x: 1, y: 1 }, { id: 2 })).rejects.toThrow("finger 2 moved while not down")
+    await expect(finger.up()).rejects.toThrow("finger 1 lifted while not down")
+    expect(sent).toEqual([])
   })
 })
 

@@ -35,7 +35,9 @@ export type TouchOptions = { readonly id?: number; readonly radius?: number }
 /** A finger, through CDP `Input.dispatchTouchEvent`. `down`, `move` and `up`
  *  are the primitives, so a scenario can read the board mid-drag or land a
  *  pen while a finger holds; `tap`, `drag`, `pinch` and `rest` are made of
- *  them. Every finger that is down is sent with each event, as a screen does. */
+ *  them. A touchStart and a touchMove carry every finger that is down, as a
+ *  screen reports its whole contact set; a touchEnd carries the finger that
+ *  lifts, since Chromium releases the points a touchEnd lists. */
 export type Finger = {
   readonly down: (at: Point, options?: TouchOptions) => Promise<void>
   readonly move: (to: Point, options?: TouchOptions) => Promise<void>
@@ -148,38 +150,47 @@ const mouseOf = (page: Page): Mouse => ({
   wheel: (deltaX, deltaY) => page.mouse.wheel(deltaX, deltaY),
 })
 
-type TouchPoint = Point & { readonly id: number; readonly radiusX?: number; readonly radiusY?: number }
+/** One contact as CDP `Input.dispatchTouchEvent` takes it. */
+export type TouchPoint = Point & { readonly id: number; readonly radiusX?: number; readonly radiusY?: number }
 
-const fingerOf = (page: Page, cdp: CDPSession): Finger => {
-  /* The fingers on the screen now, by id: CDP wants every one of them with
-     each event, the way a touch screen reports its whole contact set. */
+export type TouchEventType = "touchStart" | "touchMove" | "touchEnd"
+
+/** What the finger sends the screen: each event with the points it carries. */
+export type TouchDispatch = (type: TouchEventType, touchPoints: readonly TouchPoint[]) => Promise<void>
+
+/** The finger's contacts and what each event carries, over the dispatch
+ *  and the wait it is handed: CDP and Playwright's clock in a run, a
+ *  recording and no wait in a test. */
+export const fingerOf = (dispatch: TouchDispatch, wait: (ms: number) => Promise<void>): Finger => {
+  /* The fingers on the screen now, by id. A touchStart and a touchMove
+     name every one of them; a touchEnd names the one that lifts. */
   const held = new Map<number, TouchPoint>()
-  const send = async (type: "touchStart" | "touchMove" | "touchEnd"): Promise<void> => {
-    await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: [...held.values()] })
-  }
+  const sendHeld = (type: "touchStart" | "touchMove"): Promise<void> => dispatch(type, [...held.values()])
   const finger: Finger = {
     down: async (at, { id = 1, radius } = {}) => {
       held.set(id, { x: at.x, y: at.y, id, ...(radius === undefined ? {} : { radiusX: radius, radiusY: radius }) })
-      await send("touchStart")
+      await sendHeld("touchStart")
     },
     move: async (to, { id = 1 } = {}) => {
       const contact = held.get(id)
       if (contact === undefined) throw new ProofFailed(`finger ${id} moved while not down`)
       held.set(id, { ...contact, x: to.x, y: to.y })
-      await send("touchMove")
+      await sendHeld("touchMove")
     },
     up: async ({ id = 1 } = {}) => {
-      if (!held.delete(id)) throw new ProofFailed(`finger ${id} lifted while not down`)
-      await send("touchEnd")
+      const lifted = held.get(id)
+      if (lifted === undefined) throw new ProofFailed(`finger ${id} lifted while not down`)
+      held.delete(id)
+      await dispatch("touchEnd", [lifted])
     },
     tap: async (at) => {
       await finger.down(at)
-      await page.waitForTimeout(40)
+      await wait(40)
       await finger.up()
     },
     drag: async (from, to, { steps = 16, holdMs = 0 } = {}) => {
       await finger.down(from)
-      if (holdMs > 0) await page.waitForTimeout(holdMs)
+      if (holdMs > 0) await wait(holdMs)
       for (let step = 1; step <= steps; step += 1) await finger.move(between(from, to, step / steps))
       await finger.up()
     },
@@ -194,19 +205,27 @@ const fingerOf = (page: Page, cdp: CDPSession): Finger => {
         const [first, second] = pair(fromDistance + (toDistance - fromDistance) * (step / steps), step / steps)
         held.set(1, { ...held.get(1)!, ...first })
         held.set(2, { ...held.get(2)!, ...second })
-        await send("touchMove")
+        await sendHeld("touchMove")
       }
       await finger.up({ id: 1 })
       await finger.up({ id: 2 })
     },
     rest: async (at, radius, ms) => {
       await finger.down(at, { radius })
-      await page.waitForTimeout(ms)
+      await wait(ms)
       await finger.up()
     },
   }
   return finger
 }
+
+const fingerThroughCdp = (page: Page, cdp: CDPSession): Finger =>
+  fingerOf(
+    async (type, touchPoints) => {
+      await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: [...touchPoints] })
+    },
+    (ms) => page.waitForTimeout(ms),
+  )
 
 const penOf = (page: Page, cdp: CDPSession): Pen => {
   const event = async (type: "mouseMoved" | "mousePressed" | "mouseReleased", at: Point, pressed: boolean, { force = 0.5, tiltX = 30, tiltY = 10 }: PenOptions): Promise<void> => {
@@ -354,7 +373,7 @@ export const runScenario = async (
     profile,
     board: boardOf(page, profile),
     mouse: mouseOf(page),
-    finger: fingerOf(page, cdp),
+    finger: fingerThroughCdp(page, cdp),
     pen: penOf(page, cdp),
     keys: page.keyboard,
     settle: (ms = 250) => page.waitForTimeout(ms),
