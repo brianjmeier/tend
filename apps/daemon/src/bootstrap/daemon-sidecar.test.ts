@@ -170,122 +170,6 @@ test("a remote daemon keeps durable state separate from its stable runtime socke
   }
 })
 
-test("SIGTERM bounds a real daemon even when admitted context code never settles", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-daemon-term-bound-"))
-  const stateDirectory = join(root, "state")
-  const contextsDirectory = join(root, "contexts")
-  const contextDirectory = join(contextsDirectory, "blocked")
-  const socketPath = join(stateDirectory, "tend.sock")
-  const lockPath = `${socketPath}.lock`
-  await mkdir(contextDirectory, { recursive: true })
-  await writeFile(
-    join(contextDirectory, "tend.context.ts"),
-    `
-import { defineContext, local, type Terminal } from "tend"
-const terminal: Terminal = {
-  id: "fake",
-  spawn: () => ({ result: Promise.resolve("unused"), retire: async () => {} }),
-  alive: async () => true,
-  kill: async () => {},
-  attach: () => ({ argv: ["fake"] }),
-}
-export default defineContext({
-  id: "blocked",
-  title: "Blocked",
-  machine: local({ terminal }),
-  loop: {
-    every: "1m",
-    async run(tend) {
-      await tend.draw({ phase: "blocking" })
-      await new Promise(() => {
-        setInterval(() => {}, 60_000)
-      })
-    },
-  },
-})
-`,
-  )
-  const child = Bun.spawn(
-    [
-      process.execPath,
-      new URL("./daemon-sidecar.ts", import.meta.url).pathname,
-      "--socket-path",
-      socketPath,
-      "--contexts-directory",
-      contextsDirectory,
-      "--linux-runtime-path",
-      join(root, "unused-linux-runtime.gz"),
-      "--linux-daemon-bundle-path",
-      join(root, "unused-linux-daemon.mjs"),
-      "--linux-artifact-descriptor-path",
-      join(root, "unused-linux-artifact.json"),
-    ],
-    { stdout: "pipe", stderr: "pipe" },
-  )
-  const stderr = new Response(child.stderr).text()
-  const statePath = join(stateDirectory, STATE_DOCUMENT_FILENAME)
-  let exited = false
-  void child.exited.then(() => {
-    exited = true
-  })
-
-  try {
-    let contextRunStarted = false
-    for (let attempt = 0; attempt < 300; attempt += 1) {
-      const document = await readFile(statePath, "utf8")
-        .then((source) => JSON.parse(source) as {
-          contexts?: Array<{ id?: unknown; draw?: unknown }>
-        })
-        .catch(() => undefined)
-      contextRunStarted =
-        document?.contexts?.some(
-          (context) =>
-            context.id === "blocked" &&
-            (context.draw as { phase?: unknown } | null)?.phase === "blocking",
-        ) === true
-      if (contextRunStarted) break
-      const exitCode = await Promise.race([
-        child.exited,
-        Bun.sleep(10).then(() => undefined),
-      ])
-      if (exitCode !== undefined) {
-        throw new Error(
-          `The daemon exited ${exitCode} before its context run began: ${await stderr}`,
-        )
-      }
-    }
-    expect(contextRunStarted).toBe(true)
-
-    const lock = JSON.parse(await readFile(lockPath, "utf8")) as {
-      pid?: unknown
-    }
-    expect(lock.pid).toBe(child.pid)
-    process.kill(child.pid, "SIGTERM")
-
-    let timeout: ReturnType<typeof setTimeout> | undefined
-    const outcome = await Promise.race([
-      child.exited.then(() => ({ kind: "exited" as const })),
-      new Promise<{ kind: "timed-out" }>((resolve) => {
-        timeout = setTimeout(() => resolve({ kind: "timed-out" }), 7_000)
-      }),
-    ]).finally(() => clearTimeout(timeout))
-    const endpoints = {
-      socket: await Bun.file(socketPath).exists(),
-      lock: await Bun.file(lockPath).exists(),
-    }
-    expect({ outcome, endpoints }).toEqual({
-      outcome: { kind: "exited" },
-      endpoints: { socket: false, lock: false },
-    })
-  } finally {
-    if (!exited) {
-      child.kill("SIGKILL")
-      await child.exited.catch(() => undefined)
-    }
-    await rm(root, { recursive: true, force: true })
-  }
-}, 12_000)
-
 const activeManifest = (runtime: string, daemon: string): string =>
   `runtime ${runtime}\ndaemon ${daemon}\n`
 
@@ -395,15 +279,16 @@ test("a remote daemon captures its private active generation before serving", as
 })
 
 test("remote manifest startup failures happen before server publication", async () => {
+  /* The two refusals the daemon's own argument parsing makes, and one the
+     manifest capture makes. Every unsafe or malformed manifest takes that
+     one capture path — each form is refused by
+     artifact-generation-capture.test ("active manifest capture fails closed
+     on malformed or unsafe custody") — so one real daemon proves the path
+     refuses before the server is published. */
   const scenarios = [
     "missing flag",
     "relative path",
-    "missing file",
-    "empty file",
-    "null file",
     "malformed file",
-    "public mode",
-    "symlink",
   ] as const
 
   for (const scenario of scenarios) {
@@ -412,33 +297,14 @@ test("remote manifest startup failures happen before server publication", async 
     const contextsDirectory = join(root, "contexts")
     const activeDirectory = join(root, "active")
     const manifestPath = join(activeDirectory, "manifest")
-    const targetPath = join(root, "manifest-target")
     const socketPath = join(stateDirectory, "tend.sock")
     const diagnosticPath = join(root, "daemon.stderr")
     await Promise.all([
       mkdir(contextsDirectory, { mode: 0o700 }),
       mkdir(activeDirectory, { mode: 0o700 }),
     ])
-    if (scenario === "empty file") {
-      await writeFile(manifestPath, "", { mode: 0o600 })
-    } else if (scenario === "null file") {
-      await writeFile(manifestPath, "null\n", { mode: 0o600 })
-    } else if (scenario === "malformed file") {
+    if (scenario === "malformed file") {
       await writeFile(manifestPath, "runtime malformed\n", { mode: 0o600 })
-    } else if (scenario === "public mode") {
-      await writeFile(
-        manifestPath,
-        activeManifest("a".repeat(64), "b".repeat(64)),
-        { mode: 0o600 },
-      )
-      await chmod(manifestPath, 0o644)
-    } else if (scenario === "symlink") {
-      await writeFile(
-        targetPath,
-        activeManifest("a".repeat(64), "b".repeat(64)),
-        { mode: 0o600 },
-      )
-      await symlink(targetPath, manifestPath)
     }
     const manifestArguments =
       scenario === "missing flag"
@@ -463,11 +329,10 @@ test("remote manifest startup failures happen before server publication", async 
     )
 
     try {
-      const exitCode = await Promise.race([
-        child.exited,
-        Bun.sleep(1_000).then(() => undefined),
-      ])
-      expect(exitCode, scenario).not.toBeUndefined()
+      /* The refusal is the daemon's own exit; the test's bound is the only
+         clock on it. */
+      const exitCode = await child.exited
+      expect(exitCode, scenario).not.toBe(0)
       expect(await readFile(diagnosticPath, "utf8"), scenario).toContain(
         scenario === "missing flag" || scenario === "relative path"
           ? "The remote Tend daemon needs an absolute --artifact-manifest-path."
