@@ -279,7 +279,6 @@ either is stale.
 | `conversations/conversation-stream`, `conversations/conversation-state` | done | Pure turn ownership and coalescing. |
 | `sessions/session-mail`, `sessions/board-presence` | pending | Scoped; mail waiters, heartbeats and reapers use raw `Timers` — adopt `foreignCallback`; `board-presence` keeps a `stopped` boolean beside `scope.accepting` — retire it. |
 | `sessions/terminal-attachments` | pending | Scoped; device lease/PTY child and slow-reader timers are raw boundaries — adopt the adapter. |
-| `sessions/inbox` | pending | Scoped; reconciliations serialize through `runtime/serial-worker.ts` and reads are `admitOperation`s; a `stopped` boolean stands beside `scope.accepting` — retire it. |
 | `transport/daemon-server`, `transport/daemon-channel-client`, `transport/answer-frames` | pending | Scoped; request budgets, accepted response readers and RPC cancellation use raw `AbortController`/timers and own `Effect.promise` — adopt `foreignPromise` with the signal as the cancel (EFF-04 wait/attachment pass); a stream owner in `daemon-server` keeps a `stopped` boolean beside its scope — retire it. |
 | `transport/attachment-routes` | done | Pure route framing. |
 | `phone/phone-gateway`, `phone/sealed-door`, `phone/device-sessions`, `phone/relay-link` | pending | Scoped; the gateway's transitions serialize through `runtime/serial-worker.ts` and device heartbeats are a `runtime/liveness.ts` ledger; WebSocket/lease/dial timers and own `Effect.async` adapters remain (EFF-05 phone pass). |

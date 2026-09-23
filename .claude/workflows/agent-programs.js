@@ -16,7 +16,7 @@ const DECISIONS = `
 Decisions from Brian (do not reopen):
 - Claude Code is the first non-pi program; Codex second; OpenCode third.
 - Agent permission prompts (Claude Code tool approval, Codex approval requests) become Tend
-  \`request\` events: a dialog on the card, an Inbox "needs you", answered from desktop or phone —
+  \`request\` events: a dialog on the card, answered from desktop or phone —
   the same path as pi's ask. Never bypass.
 - Tend's tools reach these agents through the credentialed \`tend\` CLI on PATH plus a shipped
   guidance file, not a new integration. MCP is a later refinement for discovery and schemas.

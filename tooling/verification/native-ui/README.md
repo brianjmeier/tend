@@ -83,11 +83,11 @@ daemon verifier with a bounded exercise. The daemon uses its own private state,
 contexts, and Unix socket. Its gateway starts disabled on port zero and is enabled
 through the ordinary `gateway.configure` RPC. Each test receives a newly minted
 `devices.pair` code after compilation, enters it through the native launcher,
-and asserts empty Home, Inbox, and Settings. Within that same XCTest invocation,
+and asserts empty Home and Settings, with no Inbox entry. Within that same XCTest invocation,
 it terminates the app, waits for `.notRunning`, and relaunches the same app on
 the same owned simulator. It waits for foreground and empty Home, refuses a
-returned Pairing code field, and checks Inbox and Settings again, opening the
-tablet Sidebar first. Separately named before/after screenshot attachments keep
+returned Pairing code field, and checks Settings and the absent Inbox again,
+opening the tablet Sidebar first. Separately named before/after screenshot attachments keep
 both checkpoints. The fixture confirms exactly one new enrolled device across
 the entire pair-and-relaunch journey, so relaunch must not enroll another device.
 

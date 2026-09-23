@@ -168,13 +168,13 @@ The architecture cleanup implements the existing contract with explicit owners:
 
 - A durable document owner serializes writes, publishes only after durable save,
   and fences uncertain commits. Equal normalized region/card draws skip disk I/O
-  after serialized authority checks; changed authored inbox rows still commit.
+  after serialized authority checks.
 - A context activation owns its handle, loop, and managed work. Terminal runtime
   owns spawn/commit/retirement and bounded cleanup; session policy keeps custody
   and credentials. Remote context ownership owns generations and receipts.
-- An optional context `inbox(draw)` projector materializes validated generic
-  inbox rows atomically with the draw. It runs outside the writer. No core code
-  inspects workflow-specific fields in the draw to invent inbox items.
+- No core code inspects workflow-specific fields in a draw. (The optional
+  `inbox(draw)` projector this amendment introduced was retired with the Inbox
+  on 2026-09-23; see the Inbox retirement amendment below.)
 - An optional `present(ctx)` export from the existing context view supplies generic
   navigation, subtitle, menu actions, related sessions, and board intake mapping.
   It is pure renderer-local projection, never persisted wire state. Missing or
@@ -1047,9 +1047,16 @@ coordination appears in the transcript under **Messages**, separate from the
 user's ordinary chat through the conversation composer and `sessions.prompt`.
 There is currently no `SessionMail` export, native mailbox drawer, unread
 badge, or mailbox composer. The optional `to: user` addressee remains durable
-metadata and does not promise native Inbox visibility. The generic authored
-`inbox(draw)` projector remains a separate context-owned attention contract,
-retained pending a future migration decision.
+metadata.
+
+**Inbox retirement amendment — 2026-09-23.** There is no Inbox. Its page left
+the shell on 2026-09-13 (#173); the feed behind it is retired too: no
+`inbox(draw)` projector (`defineStation` refuses the key with its own sentence),
+no `inbox.*` verbs, no `inbox` on the board snapshot, and no Inbox record or
+per-context rows in the state document (the ladder's 2 → 3 rung drops what an
+older build wrote). What needs the person is drawn on the station's own board,
+where the person already looks. A session's mailbox keeps its name for its own
+messages.
 
 The same deal covers every adapter Tend ships: the zellij and tmux
 terminals (`tend/terminals`) are free defaults implemented purely against

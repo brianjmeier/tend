@@ -20,7 +20,7 @@ Lifecycle registration through `manage` stays local to an activation.
 
 | Layer | Where | Language | Owns |
 |---|---|---|---|
-| Trusted context code | inside its owning daemon | author's TypeScript | workflow loops, actions, arrivals, draws, inbox projection |
+| Trusted context code | inside its owning daemon | author's TypeScript | workflow loops, actions, arrivals, draws |
 | Daemon (`apps/daemon/`) | one long-lived process per machine | TypeScript (Bun), Effect only internally | state, wire, hosting, sessions, remote machines, phone gateway and home end of the seal |
 | Native shell (`native/tend-shell/`) | desktop or mobile app process | Rust | platform lifecycle and capabilities; shared sealed connection, line keeper, and local proxy |
 | Platform entry points (`apps/desktop/`, `apps/mobile/`) | the respective webview | TypeScript | client and capability adapters, platform bootstrap and packaging |
@@ -87,19 +87,21 @@ adapter can vary; they are not themselves a measure of depth.
 - `apps/daemon/src/state/state-document-version.ts` — the file's version and
   the migration ladder (CS-05). The persisted file wears two envelope keys
   the in-memory document never carries: `schemaVersion`
-  (`STATE_DOCUMENT_SCHEMA_VERSION`, currently **1**) and `buildId`, the
+  (`STATE_DOCUMENT_SCHEMA_VERSION`, currently **3**) and `buildId`, the
   `TEND_BUILD_ID` of the build that wrote it. `restoreStateDocument` reads a
   parsed file by walking `STATE_DOCUMENT_MIGRATIONS` — one rung per version,
   applied to the raw JSON from the file's version up to the current one —
   and only then the strict decoder. Version 0 is the unversioned document
-  every earlier build wrote; its rung supplies the three facts that used to
-  be backfilled ad hoc: `updatedRevision` 0 for a context written before
-  recency, first-sighting `createdAt`/`lastActiveAt` for a session written
-  before the clocks (ledger 18 a), and its kind's default `needsYou` for a
-  kept inbox copy written before attention was stored (CFG-04), and the
-  `writerBuild` stamp the last unversioned build (CS-04, #101) put on the
-  document itself is read as the file's `buildId` and dropped from the
-  document. A new optional field needs no rung; a field the decoder must be
+  every earlier build wrote; its rung supplies the facts that used to be
+  backfilled ad hoc: `updatedRevision` 0 for a context written before
+  recency and first-sighting `createdAt`/`lastActiveAt` for a session
+  written before the clocks (ledger 18 a), and the `writerBuild` stamp the
+  last unversioned build (CS-04, #101) put on the document itself is read as
+  the file's `buildId` and dropped from the document. The 1 → 2 rung names
+  the user as the hand of a failed launch written before the caller was
+  stored (PR-03); the 2 → 3 rung drops the retired Inbox feed — the
+  document's `inbox` record and each context's `inboxItems`. A new
+  optional field needs no rung; a field the decoder must be
   able to require gets one, and the ladder is the only place a "written
   before X" rule may live. A file a newer build wrote — a `schemaVersion`
   newer than this build's, or the same schema under a build that orders
@@ -151,7 +153,7 @@ adapter can vary; they are not themselves a measure of depth.
   draw slots all fall out of this one rule. A synchronous `beforePublish`
   handoff transfers committed resource custody before subscribers observe the
   revision. Conditional updates may leave the document unchanged; restating
-  identical normalized draw and inbox rows avoids a revision and whole-file write.
+  an identical normalized draw avoids a revision and whole-file write.
 - `apps/daemon/src/state/durable-document.ts` — serialized commit-before-publish
   ownership shared by the state writer and phone gateway. A failed save leaves
   the prior in-memory value intact, so retries cannot claim speculative success.
@@ -227,7 +229,7 @@ reader-owned ledger.
 
 | File | Truth it holds |
 |---|---|
-| `state-document.json` (+ `.1`…`.3`, `.rejected-<stamp>`) | that daemon's own hosted canvas: contexts, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, materialized authored inbox rows, conditions, archive, invocation store — under a `schemaVersion`/`buildId` envelope; the three previous accepted documents beside it, and any file the daemon refused set aside by name |
+| `state-document.json` (+ `.1`…`.3`, `.rejected-<stamp>`) | that daemon's own hosted canvas: contexts, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, conditions, archive, invocation store — under a `schemaVersion`/`buildId` envelope; the three previous accepted documents beside it, and any file the daemon refused set aside by name |
 | `remote-context-ownership-v1.json` | the reading daemon's durable SSH declarations, including pending/unconfirmed ownership and confirmed activations (§6) |
 | `hosted-staging/` + promoted trees | context source this hosting daemon was handed |
 | `program-adapters-v1/` | the materialized pi shim + extension (§5) |
@@ -428,34 +430,6 @@ is the single JSON-serializability gate for every draw — it refuses with a
 speakable path to the offending value. `MutationLease` is how a retired
 activation's stale closures are fenced from writing through old handles.
 
-### Authored inbox projection
-
-`defineContext` accepts an optional synchronous `inbox(draw)` projector. It
-returns typed `ContextInboxItem` rows with an id, kind, title, body (`what`),
-timestamp, and optional source and navigation target. It uses the existing
-region `draw` operation; there is no separate inbox verb or persisted function.
-The daemon normalizes and freezes an owned JSON copy of the draw before calling
-authored code outside the writer. Invalid output or an authored exception
-rejects the operation speakably. The writer rechecks the activation lease and
-commits the opaque draw and validated rows together.
-
-This generic context-owned attention contract is retained pending a future
-migration decision. It is independent of how delivered coordination messages
-are presented in a session transcript.
-
-`apps/daemon/src/sessions/inbox.ts` consumes those materialized rows and generic
-question, mail and failed-action facts. It never reads `draw.inbox`, worker
-rosters, or action-specific input fields. Session relationships use the recorded
-`parentId`; failed actions use their declared title while preserving opaque input
-for Retry. The legacy `pr` inbox kind remains readable for compatibility;
-authored workflows should prefer generic `needs` for attention items.
-
-Persisted documents may omit the authored rows. With no projector, the context
-contributes none. Replacing controller code clears its old rows until the new
-activation draws; a view-only reload preserves them. A matching pinned restart
-with a projector restores its durable rows. Read-item retention remains owned
-by the generic inbox. Equal draws with changed projected rows still commit.
-
 ### Hosting: discovery → build → activation → supervision
 
 - `apps/daemon/src/contexts/context-discovery.ts` — walks the contexts root one level deep and
@@ -609,8 +583,8 @@ sessions; it returns explicit navigation rows, subtitle, menu actions, related
 sessions and optional board intake transformation. Only author code interprets
 the workflow data. Shared UI consumes these presentation slots and falls back
 to generic session presentation if the export is absent or fails. This browser
-projection is separate from the daemon's materialized inbox: neither function
-is persisted, and presentation introduces no daemon workflow schema.
+projection is never persisted, and presentation introduces no daemon workflow
+schema.
 
 ### The native shell
 
@@ -819,8 +793,7 @@ There is currently no `SessionMail` export, native mailbox drawer, unread
 badge, or mailbox composer. The durable mailbox and its public
 `sessions.send`, `sessions.messages`, and `sessions.await` operations remain
 available to trusted contexts, agents, and authorized callers under their
-existing scopes. The optional `to: user` addressee remains durable metadata;
-it does not promise native Inbox visibility.
+existing scopes. The optional `to: user` addressee remains durable metadata.
 
 **Messages in the transcript.** A delivered coordination message rides pi's
 transcript as words, because words are the only thing an agent hears; it must
@@ -1213,9 +1186,9 @@ The recurring laws, and where tests cross each interface:
   before replacement publication, and loop plus managed work retire exactly
   once even after the active pointer changes (`context-activation.test.ts`,
   `context-hosting.test.ts`).
-- **Draws stay opaque.** Authored inbox rows cross a validated atomic projection
-  seam; navigation and relationships come from the view's explicit `present`
-  export (`inbox.test.ts`, `tend-handle.test.ts`, `context-presentation.test.tsx`).
+- **Draws stay opaque.** Core never reads into a draw; navigation and
+  relationships come from the view's explicit `present` export
+  (`tend-handle.test.ts`, `context-presentation.test.tsx`).
 - **A failed reload keeps the last working version** — and a removed
   context keeps its sessions under `context-unavailable`
   (`context-hosting.test.ts`).
@@ -1346,7 +1319,7 @@ apps/
     bootstrap/            executable modes, boot and shutdown custody
     state/                document, durable publication and snapshot merge
     contexts/             discovery, building, activation, loops, view compilation
-    sessions/             session policy, terminal runtime, handles, inbox and mailbox
+    sessions/             session policy, terminal runtime, handles and mailbox
     machines/             SSH, deployment, remote ownership/routing, machine files
     phone/                gateway, pairing, device identity and seal
     transport/            HTTP/RPC, framed carriers and daemon clients

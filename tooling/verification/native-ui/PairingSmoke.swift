@@ -140,8 +140,9 @@ final class PairingSmoke: XCTestCase {
             XCTAssertTrue(sidebar.isHittable)
             sidebar.tap()
         }
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Inbox")).firstMatch.waitForExistence(timeout: 30))
-        XCTAssertTrue(app.buttons["Settings"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 30))
+        // The Inbox left the shell on 2026-09-13 (#173): no entry may come back.
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Inbox")).firstMatch.exists)
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "\(phase) — paired empty Home — \(formFactor)"
         attachment.lifetime = .keepAlways

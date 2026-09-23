@@ -44,8 +44,8 @@ cross-feature scenarios. The implementation ledger is
   design-system and contrast tests green; see `docs/design-system.md`.
   Context views receive a content-fingerprinted sheet from
   `apps/daemon/src/contexts/context-view-styles.ts` using these same tokens.
-- Authored draws remain opaque. Context `inbox(draw)` supplies generic durable
-  inbox rows; view `present(ctx)` supplies renderer-local navigation and actions.
+- Authored draws remain opaque. View `present(ctx)` supplies renderer-local
+  navigation and actions.
   Core must not infer PR, worker, or ticket semantics from arbitrary JSON.
 - Shared packages may not import application implementations. Native API calls
   belong in desktop adapters. Run `bun run check-deps` after changing boundaries.
