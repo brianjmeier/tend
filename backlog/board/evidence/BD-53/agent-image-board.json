@@ -1,0 +1,73 @@
+{
+  "revision": 4,
+  "shapes": [
+    {
+      "id": "patchflow",
+      "kind": "mermaid",
+      "x": 0,
+      "y": 0,
+      "w": 640,
+      "h": 400,
+      "source": "---\ntitle: The board's patch flow\n---\nsequenceDiagram\n  participant Agent\n  participant Daemon\n  participant Screen\n  Agent->>Daemon: board.patch {ops}\n  Daemon->>Daemon: decode, fit, route\n  Daemon-->>Agent: revision\n  Daemon-)Screen: board stream\n"
+    },
+    {
+      "id": "orders",
+      "kind": "mermaid",
+      "x": 700,
+      "y": 0,
+      "w": 640,
+      "h": 400,
+      "source": "---\ntitle: Order example\n---\nerDiagram\n    CUSTOMER ||--o{ ORDER : places\n    ORDER ||--|{ LINE-ITEM : contains\n    CUSTOMER }|..|{ DELIVERY-ADDRESS : uses\n"
+    },
+    {
+      "id": "pets",
+      "kind": "mermaid",
+      "x": 0,
+      "y": 460,
+      "w": 400,
+      "h": 260,
+      "source": "pie title Pets adopted by volunteers\n    \"Dogs\" : 386\n    \"Cats\" : 85\n    \"Rats\" : 15\n"
+    },
+    {
+      "id": "steps:0:node:read",
+      "kind": "rect",
+      "x": 460,
+      "y": 460,
+      "w": 114,
+      "h": 44,
+      "text": "Read the board"
+    },
+    {
+      "id": "steps:0:node:draw",
+      "kind": "rect",
+      "x": 630,
+      "y": 460,
+      "w": 100,
+      "h": 44,
+      "text": "boardMermaid"
+    },
+    {
+      "id": "steps:0:node:check",
+      "kind": "diamond",
+      "x": 786,
+      "y": 460,
+      "w": 96,
+      "h": 44,
+      "text": "Drew?"
+    },
+    {
+      "id": "steps:0:edge:0",
+      "kind": "arrow",
+      "from": "steps:0:node:read",
+      "to": "steps:0:node:draw",
+      "route": "auto"
+    },
+    {
+      "id": "steps:0:edge:1",
+      "kind": "arrow",
+      "from": "steps:0:node:draw",
+      "to": "steps:0:node:check",
+      "route": "auto"
+    }
+  ]
+}
