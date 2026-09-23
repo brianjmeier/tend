@@ -147,3 +147,18 @@ provision budgets of the landing pass are gone (ledger §7). The kit
 `tip.test.tsx` wait above is still open. Evidence is in
 `backlog/releases/evidence/2026-09-23-rel02-fast-suite/`, replaced at
 this head.
+
+2026-09-23, the tip wait closed and the relay grace settled (branch
+`claude/rel02-fast-gate-linear`, code head `5762f556`, no merge commits
+since `e35a31b0`). The open blocker above is closed. `tip.test.tsx` has no
+`waitFor` budget left, and `TIP_DELAY_MS + 1_500` appears nowhere. The Tip
+owns its delay on the kit's injected timers, and its 8 cases step a manual
+clock in 0.59 s. The relay's workerd grace stays at 1 s, because workerd
+takes no injected clock and 100 ms lost the auth race in 4 of 8 loaded
+runs. The grace case now waits only what is left of the grace after the
+suite's other cases, and it has no budget of its own. The Bun host still
+proves the grace exactly on its clock. Local CI, each job alone: ui 1890/0,
+examples 1399/1, core 2051/2, `check-types` and `check-deps` exit 0. Every
+failure also fails on plain main `e35a31b0` with the same name. Evidence is
+`05` to `07` in `backlog/releases/evidence/2026-09-23-rel02-fast-suite/`
+(see its README).
