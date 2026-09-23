@@ -6,27 +6,36 @@
  *
  * What it counts, per board:
  *  - crossings: pairs of arrow segments that properly cross;
- *  - shared: pairs of axis-aligned arrow segments that run along one line
- *    (within 3 px) for more than 20 px;
+ *  - shared: pairs of arrow segments that run along one line (within 3 px)
+ *    for more than 20 px, axis-aligned or slanted alike;
  *  - through: arrow segments that pass through the outline of a box they
  *    do not bind (a diamond's facets, an ellipse's rim, a rect's sides);
  *  - diagonal share: the percentage of arrow segments that are neither
  *    horizontal nor vertical, measured along an arrow's waypoints (an
  *    elbow's rounded corner or a hand route's smoothed one is not one);
  *  - leaders: edge labels the placer displaced off their arrow;
+ *  - strays: edge labels that are not plainly their own arrow's: another
+ *    arrow runs no more than 20 px further from the label than its own does,
+ *    so a reader can take it for that arrow's;
  *  - label overlaps: edge labels printed over an earlier one;
  *  - extent: the boxes' span;
  *  - label px at Fit: 12 px scaled by the canvas's Fit on each sheet;
  *  - text fill: box-label ink over box area;
  *  - misranks: source nodes that do not start on their diagram's first rank;
+ *  - climbs: forward edges (not loops back) whose target lies wholly before
+ *    their source along the diagram's reading direction, so the arrow points
+ *    against the flow;
+ *  - clashes: arrowheads that land where another arrow leaves the same box
+ *    (within 3 px), so one shaft reads as two-way;
  *  - covers: pairs where a box, file card or note is drawn over an earlier
  *    box, card, note or ink stroke it does not sit inside (later shapes
  *    paint on top, so the earlier one is hidden); ink drawn over a shape is
  *    the author's own mark, a circle round a box, and never covers.
  *
- * Score a board as a person would see it: `scorecardLayout` first, the same
- * pass `applyBoardPatch` runs, so a router or label-placer change shows in the
- * score without regenerating anything.
+ * Score a board as it is stored: what `applyBoardPatch` wrote is what the
+ * canvas paints and the agent's image shows. `scorecardLayout` is the pass
+ * the next patch runs; the scorecard's tests use it to find a stored drawing
+ * that the next patch would move.
  */
 import { renderedArrowRoute, routeMidpoint, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 import { boardArrowEnds, boardDrawingBounds, boardFitCamera, type BoardArrowEnds, type BoardLineShape, type BoardSheet } from "./board-fit"
@@ -50,11 +59,14 @@ export type DrawingScore = {
   through: number
   diagonalPct: number
   leaders: number
+  strays: number
   labelOverlaps: number
   extent: { w: number; h: number }
   labelPx: Record<DrawingSheetName, number>
   textFillPct: number
   misranks: number
+  climbs: number
+  clashes: number
   covers: number
 }
 
@@ -77,6 +89,9 @@ const PAINTED: DrawingMeasure = { ends: boardArrowEnds, paintedCorners: false }
 const SHARED_WITHIN_PX = 3
 /** …and must overlap by more than this to be a shared run. */
 const SHARED_OVERLAP_PX = 20
+/** A label is plainly its own arrow's when every other arrow runs more than
+ *  this much further from it: over a line of 12 px text and its gap. */
+const STRAY_MARGIN_PX = 20
 /** A segment that moves less than this on an axis is aligned to it. */
 const ALIGNED_PX = 1
 /** A segment through a box must enter this far inside its edge. */
@@ -87,7 +102,8 @@ const TEXT_FILL_GLYPH_PX = 6.5
 
 const round1 = (n: number) => Math.round(n * 10) / 10
 
-/** The boards package's own layout pass, as `applyBoardPatch` runs it. */
+/** The boards package's own layout pass, as the next `applyBoardPatch` that
+ *  moves anything runs it over the whole board. */
 export const scorecardLayout = (board: BoardRecord): BoardRecord => routeBoard(layoutBoardText(board))
 
 const isBox = (shape: BoardShape): shape is BoxShape =>
@@ -104,11 +120,27 @@ const properlyCross = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoin
 const overlapLength = (a0: number, a1: number, b0: number, b1: number) =>
   Math.min(Math.max(a0, a1), Math.max(b0, b1)) - Math.max(Math.min(a0, a1), Math.min(b0, b1))
 
+/** How far `p` lies from the line through `a` and `b`. */
+const offLine = (p: BoardPoint, a: BoardPoint, b: BoardPoint) =>
+  Math.abs(orient(a, b, p)) / Math.hypot(b.x - a.x, b.y - a.y)
+
+const distanceToSegment = (p: BoardPoint, a: BoardPoint, b: BoardPoint) => {
+  const dx = b.x - a.x, dy = b.y - a.y
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)))
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+}
+
 const runTogether = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint): boolean => {
   const horizontal = (p: BoardPoint, q: BoardPoint) => Math.abs(p.y - q.y) < ALIGNED_PX
   const vertical = (p: BoardPoint, q: BoardPoint) => Math.abs(p.x - q.x) < ALIGNED_PX
-  if (horizontal(a, b) && horizontal(c, d) && Math.abs(a.y - c.y) < SHARED_WITHIN_PX && overlapLength(a.x, b.x, c.x, d.x) > SHARED_OVERLAP_PX) return true
-  return vertical(a, b) && vertical(c, d) && Math.abs(a.x - c.x) < SHARED_WITHIN_PX && overlapLength(a.y, b.y, c.y, d.y) > SHARED_OVERLAP_PX
+  if (horizontal(a, b) && horizontal(c, d)) return Math.abs(a.y - c.y) < SHARED_WITHIN_PX && overlapLength(a.x, b.x, c.x, d.x) > SHARED_OVERLAP_PX
+  if (vertical(a, b) && vertical(c, d)) return Math.abs(a.x - c.x) < SHARED_WITHIN_PX && overlapLength(a.y, b.y, c.y, d.y) > SHARED_OVERLAP_PX
+  if (horizontal(a, b) || vertical(a, b) || horizontal(c, d) || vertical(c, d)) return false
+  // Two slants: both ends of each on the other's line, overlapping along it.
+  if (offLine(c, a, b) >= SHARED_WITHIN_PX || offLine(d, a, b) >= SHARED_WITHIN_PX) return false
+  const length = Math.hypot(b.x - a.x, b.y - a.y)
+  const along = (p: BoardPoint) => ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / length
+  return overlapLength(0, length, along(c), along(d)) > SHARED_OVERLAP_PX
 }
 
 /** Whether `a + t(b - a)`, for some stretch of t in [0, 1], satisfies every
@@ -163,8 +195,10 @@ const segmentsOf = (route: readonly BoardPoint[]) =>
  *  the boxes), marking each edge back to a node still on the search's path.
  *  A source has no incoming edge left. Each connected diagram reads along
  *  the axis its forward edges advance most, and its first rank is the band
- *  its frontmost box occupies; a source outside that band is misranked. */
-const countMisranks = (boxes: readonly BoxShape[], arrows: readonly BoardLineShape[]): number => {
+ *  its frontmost box occupies; a source outside that band is misranked. A
+ *  forward edge whose target lies wholly before its source along that axis
+ *  climbs against the flow. */
+const countRankDefects = (boxes: readonly BoxShape[], arrows: readonly BoardLineShape[]): { misranks: number; climbs: number } => {
   const ids = new Set(boxes.map((box) => box.id))
   const edges = arrows.flatMap((arrow) =>
     arrow.kind === "arrow" && typeof arrow.from === "string" && typeof arrow.to === "string" &&
@@ -201,7 +235,7 @@ const countMisranks = (boxes: readonly BoxShape[], arrows: readonly BoardLineSha
     if (!group.includes(id)) group.push(id)
     members.set(find(id), group)
   }
-  let misranks = 0
+  let misranks = 0, climbs = 0
   for (const group of members.values()) {
     const inGroup = new Set(group)
     // Each forward edge votes for the direction it mostly advances in; the
@@ -243,8 +277,9 @@ const countMisranks = (boxes: readonly BoxShape[], arrows: readonly BoardLineSha
     const front = group.reduce((best, id) => (span(id)[0] < span(best)[0] ? id : best))
     const firstRankEnds = span(front)[1]
     misranks += group.filter((id) => !hasIncoming.has(id) && span(id)[0] >= firstRankEnds).length
+    climbs += within.filter((edge) => span(edge.to)[1] <= span(edge.from)[0]).length
   }
-  return misranks
+  return { misranks, climbs }
 }
 
 /** Shapes drawn over an earlier shape they do not sit inside, counted per
@@ -282,10 +317,12 @@ export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINT
     const geometry = !measure.paintedCorners && shape.kind === "arrow" && shape.points !== undefined && shape.points.length > 0
       ? [ends.from, ...shape.points, ends.to]
       : painted
-    return [{ shape, painted, segments: segmentsOf(geometry) }]
+    return [{ shape, ends, painted, segments: segmentsOf(geometry) }]
   })
+  const nearest = (point: BoardPoint, segments: readonly (readonly [BoardPoint, BoardPoint])[]) =>
+    Math.min(Infinity, ...segments.map(([a, b]) => distanceToSegment(point, a, b)))
 
-  let crossings = 0, shared = 0, through = 0, diagonal = 0, segments = 0, leaders = 0, labelOverlaps = 0
+  let crossings = 0, shared = 0, through = 0, diagonal = 0, segments = 0, leaders = 0, strays = 0, labelOverlaps = 0, clashes = 0
   const labels: BoardBounds[] = []
   drawn.forEach(({ shape, painted, segments: own }, index) => {
     for (const [a, b] of own) {
@@ -293,6 +330,10 @@ export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINT
       if (Math.abs(b.x - a.x) > ALIGNED_PX && Math.abs(b.y - a.y) > ALIGNED_PX) diagonal += 1
       if (boxes.some((box) => box.id !== shape.from && box.id !== shape.to && passesThrough(a, b, box))) through += 1
     }
+    // A head where another arrow leaves the box it enters.
+    const head = drawn[index]!.ends.to
+    if (typeof shape.to === "string" && drawn.some((other, at) => at !== index && other.shape.from === shape.to &&
+      Math.hypot(other.ends.from.x - head.x, other.ends.from.y - head.y) < SHARED_WITHIN_PX)) clashes += 1
     for (const other of drawn.slice(index + 1)) {
       for (const [a, b] of own) for (const [c, d] of other.segments) {
         if (properlyCross(a, b, c, d)) crossings += 1
@@ -302,6 +343,8 @@ export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINT
     if (shape.text) {
       const label = boardArrowLabel(shape, routeMidpoint(painted), board.shapes)
       if (label.leader !== undefined) leaders += 1
+      const onOwn = nearest(label, own)
+      if (drawn.some((other, at) => at !== index && nearest(label, other.segments) <= onOwn + STRAY_MARGIN_PX)) strays += 1
       const bounds = { x0: label.x - label.width / 2, x1: label.x + label.width / 2, y0: label.y - label.height / 2, y1: label.y + label.height / 2 }
       if (labels.some((other) => bounds.x0 < other.x1 && other.x0 < bounds.x1 && bounds.y0 < other.y1 && other.y0 < bounds.y1)) labelOverlaps += 1
       labels.push(bounds)
@@ -330,11 +373,13 @@ export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINT
     through,
     diagonalPct: segments === 0 ? 0 : Math.round((100 * diagonal) / segments),
     leaders,
+    strays,
     labelOverlaps,
     extent,
     labelPx,
     textFillPct: area === 0 ? 0 : round1((100 * ink) / area),
-    misranks: countMisranks(boxes, lines),
+    ...countRankDefects(boxes, lines),
+    clashes,
     covers: countCovers(board.shapes),
   }
 }

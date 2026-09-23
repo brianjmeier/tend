@@ -91,10 +91,10 @@ test("a before image is drawn at its own board's scale, with its scores, so a pa
 
 test("a caption carries every counted defect and the phone read", () => {
   const score = {
-    nodes: 7, edges: 10, crossings: 1, shared: 6, through: 2, diagonalPct: 7, leaders: 3, labelOverlaps: 4, extent: { w: 10, h: 10 },
-    labelPx: { desk: 12, ipadPortrait: 9.4, phone: 3.1 }, textFillPct: 6.4, misranks: 5, covers: 8,
+    nodes: 7, edges: 10, crossings: 1, shared: 6, through: 2, diagonalPct: 7, leaders: 3, strays: 9, labelOverlaps: 4, extent: { w: 10, h: 10 },
+    labelPx: { desk: 12, ipadPortrait: 9.4, phone: 3.1 }, textFillPct: 6.4, misranks: 5, climbs: 10, clashes: 11, covers: 8,
   }
-  expect(caption(score).join(" ")).toBe("cross 1 · shared 6 · through 2 · diag 7% · misranks 5 leaders 3 · overlaps 4 · covers 8 · phone 3.1px · fill 6.4%")
+  expect(caption(score).join(" ")).toBe("cross 1 · shared 6 · through 2 · diag 7% · misranks 5 · climbs 10 · clashes 11 leaders 3 · strays 9 · overlaps 4 · covers 8 · phone 3.1px · fill 6.4%")
 })
 
 test("the generator draws every committed fixture, and nothing else", () => {

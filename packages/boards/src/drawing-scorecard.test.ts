@@ -3,8 +3,8 @@
  *
  * Three layers, in this order:
  *  1. the scorer on tiny boards: each metric counts the one thing it names;
- *  2. the targets over the corpus (the audit's 14 boards, re-laid out by the
- *     boards package's own pass): a target met today is a hard assertion, one
+ *  2. the targets over the corpus (the audit's 14 boards, scored as stored):
+ *     a target met today is a hard assertion, one
  *     not yet met is a `test.todo` naming the BD ticket whose PR turns it on;
  *  3. the baseline: no fixture scores worse than its committed numbers, and
  *     the committed numbers are today's (an improvement re-records them with
@@ -69,6 +69,60 @@ describe("the scorer counts each defect once", () => {
       arrow("a", { x: 0, y: 0 }, { x: 100, y: 0 }),
       arrow("b", { x: 0, y: 8 }, { x: 100, y: 8 }),
     ])).shared).toBe(0)
+  })
+
+  test("two arrows on one slanted line share it as an axis-aligned pair does", () => {
+    /* Fixture 05's context code ↔ GitHub: two opposed arrows drawn port to
+       port on one diagonal read as one shaft with a head at each end. */
+    const score = scoreDrawing(board([
+      arrow("go", { x: 0, y: 0 }, { x: 100, y: 100 }),
+      arrow("back", { x: 110, y: 110 }, { x: 20, y: 20 }),
+    ]))
+    expect(score.shared).toBe(1)
+    expect(score.crossings).toBe(0)
+    /* The same pair a channel apart, and two slants that only touch end to end, share nothing. */
+    expect(scoreDrawing(board([
+      arrow("go", { x: 0, y: 0 }, { x: 100, y: 100 }),
+      arrow("back", { x: 108, y: 92 }, { x: 8, y: -8 }),
+    ])).shared).toBe(0)
+    expect(scoreDrawing(board([
+      arrow("a", { x: 0, y: 0 }, { x: 100, y: 100 }),
+      arrow("b", { x: 100, y: 100 }, { x: 200, y: 200 }),
+    ])).shared).toBe(0)
+  })
+
+  test("an arrowhead that lands where another arrow leaves the same box counts one clash", () => {
+    /* Fixture 13's loop back climbs into "run agent" where run agent →
+       "needs input?" leaves, so that shaft carries a head at each end. */
+    const stack = [rect("a", 0, 0), rect("b", 0, 200), rect("c", 300, 400)]
+    const loop = arrow("cb", "c", "b", { route: "auto", points: [{ x: 350, y: 300 }, { x: 50, y: 300 }] })
+    expect(scoreDrawing(board([...stack, arrow("ab", "a", "b"), arrow("bc", "b", "c", { route: "auto", points: [{ x: 50, y: 425 }] }), loop])).clashes).toBe(1)
+    /* Two opposed arrows on one line clash at both boxes. */
+    expect(scoreDrawing(board([rect("a", 0, 0), rect("b", 0, 200), arrow("ab", "a", "b"), arrow("ba", "b", "a")])).clashes).toBe(2)
+    /* Heads converging on one port (a join) and a head beside a tail do not. */
+    expect(scoreDrawing(board([rect("a", 0, 0), rect("b", 200, 0), rect("j", 100, 200),
+      arrow("aj", "a", "j", { route: "auto", points: [{ x: 50, y: 150 }, { x: 150, y: 150 }] }),
+      arrow("bj", "b", "j", { route: "auto", points: [{ x: 250, y: 150 }, { x: 150, y: 150 }] })])).clashes).toBe(0)
+    expect(scoreDrawing(board([rect("a", 0, 0), rect("b", 0, 200),
+      arrow("ab", "a", "b", { route: "auto", points: [{ x: 30, y: 100 }] }),
+      arrow("ba", "b", "a", { route: "auto", points: [{ x: 70, y: 100 }] })])).clashes).toBe(0)
+  })
+
+  test("an edge label that is not plainly its own arrow's counts one stray", () => {
+    /* The placer lifts "yes" off its shaft, clear of the box in its way,
+       and it lands beside the arrow running above. */
+    const lifted = [rect("a", 0, 0), rect("mid", 200, 0), rect("b", 400, 0), arrow("e", "a", "b", { text: "yes" })]
+    const above = arrow("above", { x: 150, y: -30 }, { x: 350, y: -30 })
+    const below = arrow("below", { x: 150, y: 80 }, { x: 350, y: 80 })
+    const score = scoreDrawing(board([...lifted, above, below]))
+    expect(score.leaders).toBe(1)
+    expect(score.strays).toBe(1)
+    /* On its own shaft, with the nearest other arrow well clear, it is its arrow's. */
+    const plain = [rect("a", 0, 0), rect("b", 400, 0), arrow("e", "a", "b", { text: "yes" })]
+    expect(scoreDrawing(board([...plain, above, below])).strays).toBe(0)
+    /* Fixture 13's two loops back: a parallel shaft 12 px away makes the
+       label either arrow's, even sitting on its own. */
+    expect(scoreDrawing(board([...plain, arrow("beside", { x: 150, y: 37 }, { x: 350, y: 37 })])).strays).toBe(1)
   })
 
   test("an arrow through a box it does not bind counts once; its own ends do not", () => {
@@ -160,6 +214,21 @@ describe("the scorer counts each defect once", () => {
     expect(scoreDrawing(board(fan)).misranks).toBe(0)
     /* The same fan with a second root below the join is still caught. */
     expect(scoreDrawing(board([...fan, rect("late", 300, 300), arrow("lj", "late", "c2")])).misranks).toBe(1)
+  })
+
+  test("a forward edge that runs against the reading direction counts one climb; a loop back does not", () => {
+    /* Fixture 12's revision: "Ask a human" lands below Publish, and its
+       arrow into Publish points up. */
+    const climbing = [rect("a", 0, 0), rect("b", 0, 100), rect("d", 150, 200), arrow("ab", "a", "b"), arrow("ad", "a", "d"), arrow("db", "d", "b")]
+    expect(scoreDrawing(board(climbing)).climbs).toBe(1)
+    expect(scoreDrawing(board(climbing)).misranks).toBe(0)
+    /* With "d" a rank above "b", as a layered layout puts it, nothing climbs. */
+    expect(scoreDrawing(board([rect("a", 0, 0), rect("b", 0, 200), rect("d", 150, 100), arrow("ab", "a", "b"), arrow("ad", "a", "d"), arrow("db", "d", "b")])).climbs).toBe(0)
+    /* Receive → Valid? → Revise → Receive: the loop back climbs by design. */
+    expect(scoreDrawing(board([
+      rect("r", 0, 0), rect("v", 0, 100), rect("x", 150, 200),
+      arrow("rv", "r", "v"), arrow("vx", "v", "x"), arrow("xr", "x", "r"),
+    ])).climbs).toBe(0)
   })
 
   test("a cycle's entry is its root; the loop back is not a second root", () => {
@@ -274,17 +343,20 @@ const REGENERATED: Record<string, string> = Object.fromEntries(
 
 const FIXTURES = join(import.meta.dir, "drawing-scorecard-fixtures")
 const fixture = (name: string): BoardRecord => JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")) as BoardRecord
-const scored = new Map(Object.keys(CORPUS).map((name) => [name, scoreDrawing(scorecardLayout(fixture(name)))]))
+/** Each fixture scored as stored: a committed fixture is what the daemon's
+ *  `applyBoardPatch` wrote, so this is what the canvas and the agent's image
+ *  show until the next patch. */
+const scored = new Map(Object.keys(CORPUS).map((name) => [name, scoreDrawing(fixture(name))]))
 
 /** The score of the part a helper drew: the whole board for helper output,
- *  the helper's shapes on a mixed board (laid out among the user's, then
+ *  the helper's shapes on a mixed board (drawn among the user's, then
  *  scored without them), nothing on a hand-placed one. */
 const helperScored = new Map(Object.entries(CORPUS).flatMap(([name, origin]) => {
   if (origin.by === "hand") return []
   if (origin.by === "helper") return [[name, scored.get(name)!] as const]
   const user = new Set(origin.user)
-  const laid = scorecardLayout(fixture(name))
-  return [[name, scoreDrawing({ ...laid, shapes: laid.shapes.filter((shape) => !user.has(shape.id)) })] as const]
+  const stored = fixture(name)
+  return [[name, scoreDrawing({ ...stored, shapes: stored.shapes.filter((shape) => !user.has(shape.id)) })] as const]
 }))
 
 test("the corpus is exactly the committed fixture boards", () => {
@@ -323,7 +395,9 @@ const helperIn = (names: readonly string[], ticket: string) => Object.fromEntrie
 const TARGETS: Record<string, Target> = {
   shared: {
     says: "shares no collinear segment", meets: (s) => s.shared === 0, reads: wholeBoard,
-    todo: {},
+    /* 05's context code ↔ GitHub pair is two opposed arrows on one slanted
+       shaft; 13's two loops back run into "run agent" along one leg. */
+    todo: helperIn(["05-architecture-td", "13-worker-lifecycle"], "BD-28"),
   },
   through: {
     says: "runs no arrow through a box", meets: (s) => s.through === 0, reads: wholeBoard,
@@ -336,6 +410,14 @@ const TARGETS: Record<string, Target> = {
        line, pushes their labels off it. */
     todo: helperIn(["06-comparison-options", "12-revised-flowchart", "13-worker-lifecycle"], "BD-27"),
   },
+  strays: {
+    says: "keeps every edge label plainly its own arrow's", meets: (s) => s.strays === 0, reads: wholeBoard,
+    /* 06's four options fan from one apex, and the placer stacks two of
+       their labels in one column beside other options' shafts; 13's two
+       "no" labels sit between two parallel loops 12 px apart, and 12's
+       "unsure" is lifted beside Publish → Notify. */
+    todo: helperIn(["06-comparison-options", "12-revised-flowchart", "13-worker-lifecycle"], "BD-27"),
+  },
   labelOverlaps: {
     says: "prints no label over another", meets: (s) => s.labelOverlaps === 0, reads: wholeBoard,
     todo: {},
@@ -343,6 +425,21 @@ const TARGETS: Record<string, Target> = {
   misranks: {
     says: "starts every source on the first rank", meets: (s) => s.misranks === 0, reads: wholeBoard,
     todo: {},
+  },
+  climbs: {
+    says: "draws no forward arrow against the flow", meets: (s) => s.climbs === 0, reads: wholeBoard,
+    /* 12's revision keeps Publish where it was drawn, and a fresh layout's
+       longest-path ranks put the new "Ask a human" a rank below it, so its
+       arrow into Publish climbs. BD-38 places a new node from its parent. */
+    todo: helperIn(["12-revised-flowchart"], "BD-38"),
+  },
+  clashes: {
+    says: "lands no arrowhead where another arrow leaves", meets: (s) => s.clashes === 0, reads: wholeBoard,
+    /* Every arrow uses a side's midpoint: 04's return enters "agent tool
+       call" where its arrow to "tend CLI" leaves, 05's context code ↔
+       GitHub pair shares one shaft, and 09's outer children take the fan's
+       head and the join's tail on one side. BD-28 spreads ports along a side. */
+    todo: helperIn(["04-architecture-lr", "05-architecture-td", "09-fanout-join-td"], "BD-28"),
   },
   /* Helper output: on a mixed board, the helper's arrows alone (fixture
      11's user arrow is straight down; its helper's "yes" and "human" edges
@@ -409,7 +506,7 @@ const BASELINE_FILE = join(import.meta.dir, "drawing-scorecard-baseline.json")
 const baseline = JSON.parse(readFileSync(BASELINE_FILE, "utf8")) as Record<string, DrawingScore>
 
 /** Which way is better, per metric. */
-const lowerIsBetter = ["crossings", "shared", "through", "diagonalPct", "leaders", "labelOverlaps", "misranks", "covers"] as const
+const lowerIsBetter = ["crossings", "shared", "through", "diagonalPct", "leaders", "strays", "labelOverlaps", "misranks", "climbs", "clashes", "covers"] as const
 
 describe("baseline", () => {
   test("no fixture scores worse than its baseline on any metric", () => {
@@ -428,6 +525,43 @@ describe("baseline", () => {
 
   test("the committed baseline is today's scores (re-record an improvement with `bun run board-scorecard:baseline`)", () => {
     expect(Object.fromEntries(scored)).toEqual(baseline)
+  })
+
+  /* Re-recording the baseline absorbs a regression, so the one the
+     layered layout (BD-24, BD-25, BD-26) took is recorded against the
+     baseline from before it (fcc0a8b3's, frozen beside this file): a
+     layered layout centres a parent over its children and a join under its
+     parents, and the router draws a clear fan straight, so fans, joins and
+     loops come out diagonal until BD-29's elbow route. 01 was 0 only
+     because its two claims were misranked into one column. Every other
+     cell is no worse. A fixture that recovers leaves the record. */
+  const BEFORE_LAYOUT = JSON.parse(readFileSync(join(import.meta.dir, "drawing-scorecard-before-layout.json"), "utf8")) as Record<string, DrawingScore>
+  const WORSE_THAN_BEFORE_LAYOUT: Record<string, string> = {
+    "01-guidance-sigterm-flowchart diagonalPct: 0 → 40": "BD-29",
+    "03-flowchart-decision-loop diagonalPct: 14 → 29": "BD-29",
+    "04-architecture-lr diagonalPct: 29 → 50": "BD-29",
+    "05-architecture-td diagonalPct: 9 → 56": "BD-29",
+    "06-comparison-options diagonalPct: 10 → 100": "BD-29",
+    "09-fanout-join-td diagonalPct: 7 → 18": "BD-29",
+    "12-revised-flowchart diagonalPct: 12 → 19": "BD-29",
+    "14-two-diagrams diagonalPct: 25 → 50": "BD-29",
+  }
+
+  test("measured from the baseline before the layered layout, only the recorded cells are worse, each a todo of its ticket", () => {
+    const worse: string[] = []
+    for (const [name, was] of Object.entries(BEFORE_LAYOUT)) {
+      const score = baseline[name]!
+      for (const metric of lowerIsBetter) if (metric in was && score[metric] > was[metric]) worse.push(`${name} ${metric}: ${was[metric]} → ${score[metric]}`)
+      for (const sheet of Object.keys(DRAWING_SHEETS) as DrawingSheetName[]) {
+        if (score.labelPx[sheet] < was.labelPx[sheet]) worse.push(`${name} labelPx.${sheet}: ${was.labelPx[sheet]} → ${score.labelPx[sheet]}`)
+      }
+      if (score.textFillPct < was.textFillPct) worse.push(`${name} textFillPct: ${was.textFillPct} → ${score.textFillPct}`)
+    }
+    expect(worse).toEqual(Object.keys(WORSE_THAN_BEFORE_LAYOUT))
+    for (const [cell, ticket] of Object.entries(WORSE_THAN_BEFORE_LAYOUT)) {
+      const name = cell.split(" ")[0]!
+      expect({ cell, todo: TARGETS.diagonal!.todo[name] }).toEqual({ cell, todo: ticket })
+    }
   })
 })
 
@@ -529,12 +663,20 @@ describe("reconciliation with the audit", () => {
     }
   })
 
-  test("the layout pass leaves every frozen fixture as the audit froze it", () => {
-    const moved = Object.keys(CORPUS).filter(isFrozen).filter((name) => {
-      const frozen = fixture(name)
-      return JSON.stringify(scorecardLayout(frozen)) !== JSON.stringify(frozen)
+  test("the next patch's layout pass leaves every fixture as stored, except 12 and 13", () => {
+    /* The daemon routes each auto arrow once per patch, in stack order,
+       against the routes the arrows after it had before that patch. So a
+       stored drawing is not always the router's fixed point: the next patch
+       that moves anything re-routes 12's Publish → Notify (1 crossing → 0) and
+       13's green? → run agent loop (off the leg it shares with approved? →
+       run agent, 1 shared run → 0, but into the port run agent → "needs
+       input?" leaves). The scorecard scores what is stored; this names the
+       drawings the next patch would change, so any new drift fails here. */
+    const moved = Object.keys(CORPUS).filter((name) => {
+      const stored = fixture(name)
+      return JSON.stringify(scorecardLayout(stored)) !== JSON.stringify(stored)
     })
-    expect(moved).toEqual([])
+    expect(moved).toEqual(["12-revised-flowchart", "13-worker-lifecycle"])
   })
 
   test("BD-25: every helper fixture covers less area than the audit drew it, and grows wider only where a rank gained a box", () => {

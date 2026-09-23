@@ -35,7 +35,7 @@ import { boardToImage } from "../apps/daemon/src/boards/board-image"
 import { boardImageAssets } from "../apps/daemon/src/boards/board-image-assets.macro" with { type: "macro" }
 import type { BoardRecord } from "../packages/boards/src/board-geometry"
 import { boardToSvg } from "../packages/boards/src/board-svg"
-import { scoreDrawing, scorecardLayout, type DrawingScore } from "../packages/boards/src/drawing-scorecard"
+import { scoreDrawing, type DrawingScore } from "../packages/boards/src/drawing-scorecard"
 import { regenerate } from "./board-scorecard-corpus"
 
 const ROOT = resolve(import.meta.dir, "..")
@@ -51,24 +51,24 @@ export const loadCorpus = (dir = FIXTURE_DIR): Fixture[] =>
     board: JSON.parse(readFileSync(join(dir, file), "utf8")) as BoardRecord,
   }))
 
-/** Each fixture, laid out as `applyBoardPatch` would, and scored. */
+/** Each fixture scored as it is stored: what `applyBoardPatch` wrote. */
 export const scoreCorpus = (corpus: readonly Fixture[]): Record<string, DrawingScore> =>
-  Object.fromEntries(corpus.map(({ name, board }) => [name, scoreDrawing(scorecardLayout(board))]))
+  Object.fromEntries(corpus.map(({ name, board }) => [name, scoreDrawing(board)]))
 
 /** The baseline file's text: stable key order, one fixture per block. */
 export const baselineText = (scores: Record<string, DrawingScore>): string => `${JSON.stringify(scores, null, 2)}\n`
 
 /** Two lines of the scores that matter to a reader of the montage. */
 export const caption = (score: DrawingScore): string[] => [
-  `cross ${score.crossings} · shared ${score.shared} · through ${score.through} · diag ${score.diagonalPct}% · misranks ${score.misranks}`,
-  `leaders ${score.leaders} · overlaps ${score.labelOverlaps} · covers ${score.covers} · phone ${score.labelPx.phone}px · fill ${score.textFillPct}%`,
+  `cross ${score.crossings} · shared ${score.shared} · through ${score.through} · diag ${score.diagonalPct}% · misranks ${score.misranks} · climbs ${score.climbs} · clashes ${score.clashes}`,
+  `leaders ${score.leaders} · strays ${score.strays} · overlaps ${score.labelOverlaps} · covers ${score.covers} · phone ${score.labelPx.phone}px · fill ${score.textFillPct}%`,
 ]
 
 export const table = (scores: Record<string, DrawingScore>): string => {
-  const header = ["case", "nodes", "edges", "cross", "shared", "through", "diag%", "leaders", "overlaps", "extent", "px desk", "px iPad", "px phone", "fill%", "misranks", "covers"]
+  const header = ["case", "nodes", "edges", "cross", "shared", "through", "diag%", "leaders", "strays", "overlaps", "extent", "px desk", "px iPad", "px phone", "fill%", "misranks", "climbs", "clashes", "covers"]
   const rows = Object.entries(scores).map(([name, s]) => [
-    name, s.nodes, s.edges, s.crossings, s.shared, s.through, s.diagonalPct, s.leaders, s.labelOverlaps,
-    `${Math.round(s.extent.w)}x${Math.round(s.extent.h)}`, s.labelPx.desk, s.labelPx.ipadPortrait, s.labelPx.phone, s.textFillPct, s.misranks, s.covers,
+    name, s.nodes, s.edges, s.crossings, s.shared, s.through, s.diagonalPct, s.leaders, s.strays, s.labelOverlaps,
+    `${Math.round(s.extent.w)}x${Math.round(s.extent.h)}`, s.labelPx.desk, s.labelPx.ipadPortrait, s.labelPx.phone, s.textFillPct, s.misranks, s.climbs, s.clashes, s.covers,
   ].map(String))
   const widths = header.map((title, column) => Math.max(title.length, ...rows.map((row) => row[column]!.length)))
   const line = (cells: string[]) => cells.map((cell, column) => cell.padEnd(widths[column]!)).join("  ").trimEnd()
@@ -187,12 +187,11 @@ export const writeImages = async (out: string, before?: string, fixtures = FIXTU
   const earlierRecords = before === undefined || !existsSync(join(before, IMAGE_RECORDS)) ? {}
     : JSON.parse(readFileSync(join(before, IMAGE_RECORDS), "utf8")) as Record<string, ImageRecord>
   for (const { name, board } of corpus) {
-    const laid = scorecardLayout(board)
-    const image = await boardToImage(laid)
+    const image = await boardToImage(board)
     const file = join(out, `${name}.png`)
     writeFileSync(file, Buffer.from(image.data, "base64"))
     written.push(file)
-    const { width, height } = boardToSvg(laid)
+    const { width, height } = boardToSvg(board)
     records[name] = { board: { width, height }, caption: caption(scores[name]!) }
     const after = { caption: [before === undefined ? name : `${name} · after`, ...records[name].caption], image, scale: montageScale(image, { width, height }) }
     const earlier = before === undefined ? undefined : join(before, `${name}.png`)
