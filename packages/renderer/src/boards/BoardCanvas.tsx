@@ -1305,8 +1305,6 @@ type Editor =
   | { kind: "place"; id: string; at: BoardPoint; value: string }
   | { kind: "tab"; board: string; value: string }
 
-type Pending = PendingPatch
-
 const CURSOR_OF: Record<string, string> = {
   select: "cursor-default",
   hand: "cursor-grab",
@@ -1539,7 +1537,7 @@ export function BoardCanvas({
   const [tool, setTool] = useState<Tool>("select")
   const [color, setColor] = useState<BoardColor>("ink")
   const [gesture, setGesture] = useState<Gesture>(IDLE)
-  const [pending, setPending] = useState<readonly Pending[]>([])
+  const [pending, setPending] = useState<readonly PendingPatch[]>([])
   const [panning, setPanning] = useState(false)
   /* The hand's own strokes on each board, with their inverses — renderer
      state, for as long as the session is on stage. */
@@ -1792,7 +1790,7 @@ export function BoardCanvas({
     const standing = boards[onBoard]
     const inFlight = pending.filter((entry) => entry.board === onBoard)
     const revision = Math.max(standing?.revision ?? 0, ...inFlight.map((entry) => entry.revision)) + 1
-    const entry: Pending = { board: onBoard, revision, ops: sent }
+    const entry: PendingPatch = { board: onBoard, revision, ops: sent }
     setPending((held) => [...held, entry])
     client
       .patchBoard({ ...selector, board: onBoard, ops: sent })
