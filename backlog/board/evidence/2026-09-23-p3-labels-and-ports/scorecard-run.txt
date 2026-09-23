@@ -1,0 +1,44 @@
+$ bun run board-scorecard --fixtures .cache/board-scorecard/base-2ef42816-fixtures   # before: the base, 2ef42816
+case                           nodes  edges  cross  shared  through  diag%  leaders  strays  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  climbs  clashes  covers
+01-guidance-sigterm-flowchart  6      5      0      0       0        40     0        0       0         283x444   12       12       12        23.2   0         0       0        0
+02-guidance-sigterm-patch      4      3      0      0       0        67     0        0       0         420x380   12       12       8.9       17.3   0         0       0        0
+03-flowchart-decision-loop     4      4      0      0       0        29     0        0       0         240x244   12       12       12        17.2   0         0       0        0
+04-architecture-lr             12     13     1      0       0        50     0        0       0         1257x136  12       9        3         22.7   0         0       1        0
+05-architecture-td             10     12     0      1       0        56     0        0       0         504x444   12       12       7.2       23     0         0       2        0
+06-comparison-options          5      4      0      0       0        100    0        0       0         361x320   12       12       10.3      18.4   0         0       0        0
+07-comparison-two-columns      8      1      0      0       0        0      0        0       0         480x260   12       12       7.8       14.1   0         0       0        0
+08-file-card-notes             4      3      0      0       0        20     0        0       0         440x324   12       12       6         5.3    0         0       0        0
+09-fanout-join-td              7      10     0      0       0        18     0        0       0         705x244   12       12       5.3       22.7   0         0       2        0
+10-one-long-label              4      3      0      0       0        0      0        0       0         275x344   12       12       12        18.4   0         0       0        0
+11-beside-user-drawing         9      7      0      0       0        22     0        0       0         933x434   12       12       4         12.1   0         0       0        0
+12-revised-flowchart           6      7      1      0       0        19     0        0       0         287x444   12       12       12        20.1   0         1       0        0
+13-worker-lifecycle            14     16     0      1       0        8      1        1       0         266x1244  8.9      12       7.4       19.6   0         0       0        0
+14-two-diagrams                6      4      0      0       0        50     0        0       0         760x144   12       12       4.9       18.7   0         0       0        0
+[exit 0]
+
+$ bun run board-scorecard   # after: this branch
+case                           nodes  edges  cross  shared  through  diag%  leaders  strays  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  climbs  clashes  covers
+01-guidance-sigterm-flowchart  6      5      0      0       0        40     0        0       0         283x444   12       12       12        23.2   0         0       0        0
+02-guidance-sigterm-patch      4      3      0      0       0        67     0        0       0         420x380   12       12       8.9       17.3   0         0       0        0
+03-flowchart-decision-loop     4      4      0      0       0        33     0        0       0         240x244   12       12       12        17.2   0         0       0        0
+04-architecture-lr             12     13     1      0       0        50     0        0       0         1257x136  12       9        3         22.7   0         0       0        0
+05-architecture-td             10     12     0      0       0        56     0        0       0         504x444   12       12       7.2       23     0         0       0        0
+06-comparison-options          5      4      0      0       0        100    0        0       0         361x320   12       12       10.3      18.4   0         0       0        0
+07-comparison-two-columns      8      1      0      0       0        0      0        0       0         480x260   12       12       7.8       14.1   0         0       0        0
+08-file-card-notes             4      3      0      0       0        20     0        0       0         440x324   12       12       6         5.3    0         0       0        0
+09-fanout-join-td              7      10     0      0       0        18     0        0       0         705x244   12       12       5.3       22.7   0         0       0        0
+10-one-long-label              4      3      0      0       0        0      0        0       0         275x344   12       12       12        18.4   0         0       0        0
+11-beside-user-drawing         9      7      0      0       0        22     0        0       0         933x434   12       12       4         12.1   0         0       0        0
+12-revised-flowchart           6      7      1      0       0        20     0        0       0         287x444   12       12       12        20.1   0         1       0        0
+13-worker-lifecycle            14     16     0      0       0        9      0        1       0         266x1244  8.9      12       7.4       19.6   0         0       0        0
+14-two-diagrams                6      4      0      0       0        50     0        0       0         760x144   12       12       4.9       18.7   0         0       0        0
+[exit 0]
+
+$ bun test packages/boards tooling/board-scorecard.test.ts
+
+ 265 pass
+ 17 todo
+ 0 fail
+ 1430 expect() calls
+Ran 282 tests across 8 files. [903.00ms]
+[exit 0]

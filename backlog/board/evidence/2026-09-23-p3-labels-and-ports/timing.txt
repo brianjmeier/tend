@@ -1,0 +1,33 @@
+# BD-28's timing criterion: the audit's timing.ts board (a 60-node flowchart with a loop back every
+# fourth step, 133 shapes), drawn through tend/kit's boardFlowchart and the daemon's applyBoardPatch,
+# then 20 drag frames of applyOpsLocally (which routes the board again) per round, 15 rounds.
+# The audit measured 16.6 ms on its own machine and tree; both columns below are this container.
+# 'base' is origin/claude/board-layered-layout at 2ef42816, 'after' is this branch. Two runs each.
+
+base (2ef42816):
+insert 133 shapes 43 ms
+drag frame over 15 rounds of 20: median 6.2 ms, min 5.0 ms, max 15.3 ms
+after:
+insert 133 shapes 63 ms
+drag frame over 15 rounds of 20: median 5.4 ms, min 4.3 ms, max 8.7 ms
+base (2ef42816):
+insert 133 shapes 49 ms
+drag frame over 15 rounds of 20: median 5.4 ms, min 4.7 ms, max 11.0 ms
+after:
+insert 133 shapes 42 ms
+drag frame over 15 rounds of 20: median 4.9 ms, min 4.4 ms, max 8.5 ms
+
+# Router work on the same board, routed from its boxes (points stripped):
+base { searches: 14, expansions: 266, }
+after { searches: 14, expansions: 252, } arrows 73 routed 14 
+
+# BD-27's placer on a drag frame: every label of the fixture placed on a fresh array of new shapes
+# (nothing reused), 200 frames:
+base:
+06-comparison-options every label, fresh shapes: 0.20 ms per frame
+12-revised-flowchart every label, fresh shapes: 0.20 ms per frame
+13-worker-lifecycle every label, fresh shapes: 0.24 ms per frame
+after:
+06-comparison-options every label, fresh shapes: 0.32 ms per frame
+12-revised-flowchart every label, fresh shapes: 0.43 ms per frame
+13-worker-lifecycle every label, fresh shapes: 0.74 ms per frame
