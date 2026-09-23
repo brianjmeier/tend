@@ -1,7 +1,10 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { rmSync } from "node:fs"
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
+
+import { checkBoundaries, type BoundaryFilesystem } from "./check-boundaries"
 
 const checker = join(import.meta.dir, "check-boundaries.ts")
 const repository = resolve(import.meta.dir, "..")
@@ -18,10 +21,20 @@ const tree = async (files: Record<string, string>) => {
   }
   return root
 }
-const check = async (root: string) => {
+/** The command as `bun run check-deps` runs it: its exit, its one summary
+ *  line and its violations. Two cases prove the command itself; the rest
+ *  read the same outcome from the check in-process. */
+const cli = async (root: string) => {
   const child = Bun.spawn([process.execPath, checker, root], { stdout: "pipe", stderr: "pipe" })
   const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   return { exit, stdout: stdout.trim(), violations: stderr.trim().split("\n").filter(Boolean).sort() }
+}
+/** The same outcome, from the check the command prints. */
+const check = async (root: string, files?: BoundaryFilesystem) => {
+  const result = await checkBoundaries(root, files)
+  if (result.missing !== undefined) return { exit: 1, stdout: "", violations: [result.missing] }
+  if (result.violations.length) return { exit: 1, stdout: "", violations: [...result.violations].sort() }
+  return { exit: 0, stdout: `Architecture boundaries checked across ${result.modules} source modules.`, violations: [] }
 }
 
 const daemonOwner = `import { Effect, Scope } from "effect"\nexport const owner = Effect.scoped(Scope.make())\n`
@@ -33,7 +46,7 @@ test("a shared package that imports effect as a value fails the check", async ()
     "packages/kit/src/token.ts": plainKit,
     "packages/tend/src/retry.ts": `import { Schedule } from "effect"\nexport const retry = Schedule.spaced("1 second")\n`,
   })
-  const result = await check(root)
+  const result = await cli(root)
   expect(result.exit).toBe(1)
   expect(result.violations).toEqual(["packages/tend/src/retry.ts: code outside the daemon runtime imports effect"])
   expect(result.stdout).toBe("")
@@ -86,7 +99,7 @@ test("a clean tree passes, counting every walked module, and daemon owners may u
 })
 
 test("the repository itself keeps effect inside apps/daemon/src", async () => {
-  const result = await check(repository)
+  const result = await cli(repository)
   expect(result.violations).toEqual([])
   expect(result.exit).toBe(0)
   expect(result.stdout).toMatch(/^Architecture boundaries checked across \d+ source modules\.$/)
@@ -130,37 +143,22 @@ test("a missing optional root is tolerated while the present ones are checked", 
 
 test("a readdir failure other than a missing root still fails the check", async () => {
   const root = await tree({ "packages/kit/src/token.ts": plainKit, apps: "not a directory\n" })
-  const result = await check(root)
-  expect(result.exit).not.toBe(0)
-  expect(result.stdout).toBe("")
-  expect(result.violations.join("\n")).toMatch(/ENOTDIR/)
+  await expect(checkBoundaries(root)).rejects.toThrow(/ENOTDIR/)
 })
 
 /* Review (#84): the walk once caught ENOENT for the whole recursion, so a
    directory that vanished between its listing and its own readdir ended the
    root's walk quietly — the siblings after it were never read, and another
-   clean root printed success. The preload removes `examples/a-gone` at the
-   moment the checker reads it; `examples/z-context` behind it carries the
-   violation that must not be skipped. */
-const vanishing = async (root: string, target: string) => {
-  const preload = join(root, "vanish.preload.ts")
-  await writeFile(
-    preload,
-    [
-      `import { promises } from "node:fs"`,
-      `import { rmSync } from "node:fs"`,
-      `const readdir = promises.readdir`,
-      `promises.readdir = ((path: string, ...rest: unknown[]) => {`,
-      `  if (String(path) === ${JSON.stringify(target)}) rmSync(path, { recursive: true, force: true })`,
-      `  return (readdir as (...args: unknown[]) => unknown)(path, ...rest)`,
-      `}) as typeof readdir`,
-      "",
-    ].join("\n"),
-  )
-  const child = Bun.spawn([process.execPath, "--preload", preload, checker, root], { stdout: "pipe", stderr: "pipe" })
-  const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
-  return { exit, stdout: stdout.trim(), stderr: stderr.trim() }
-}
+   clean root printed success. The check's own readdir removes
+   `examples/a-gone` at the moment it reads it; `examples/z-context` behind it
+   carries the violation that must not be skipped. */
+const vanishing = (target: string): BoundaryFilesystem => ({
+  readdir: (path, options) => {
+    if (path === target) rmSync(path, { recursive: true, force: true })
+    return readdir(path, options)
+  },
+  readFile: (path, encoding) => readFile(path, encoding),
+})
 
 test("a directory that vanishes once the walk has begun fails the check instead of skipping the rest of the root", async () => {
   const root = await tree({
@@ -173,11 +171,11 @@ test("a directory that vanishes once the walk has begun fails the check instead 
   expect(intact.exit).not.toBe(0)
   expect(intact.violations).toEqual(["examples/z-context/tend.context.ts: code outside the daemon runtime imports effect"])
   /* With a-gone removed at its own readdir, the walk must not answer success. */
-  const result = await vanishing(root, join(root, "examples", "a-gone"))
-  expect(result.exit).not.toBe(0)
-  expect(result.stdout).toBe("")
-  expect(result.stderr).toMatch(/ENOENT/)
-  expect(result.stderr).toContain("a-gone")
+  const gone = join(root, "examples", "a-gone")
+  const failure = await checkBoundaries(root, vanishing(gone)).then(() => undefined, (error: unknown) => error)
+  expect(failure).toBeInstanceOf(Error)
+  expect((failure as NodeJS.ErrnoException).code).toBe("ENOENT")
+  expect(String(failure)).toContain("a-gone")
 })
 
 /* Review (#84): a literal CommonJS load is the same runtime dependency as an
