@@ -61,3 +61,10 @@ test("the catalogue's board.patch points at the placement call and at create", (
   expect(patch.description).toContain("send `create: true`")
   expect(patch.description).not.toMatch(/unknown board id creates/i)
 })
+
+test("the board guidance takes the Mermaid agents write: no ban on edge chains (BD-30)", () => {
+  const prose = TEND_BOARD_SKILL.replace(/\s+/g, " ")
+  expect(prose).not.toContain("edge chains")
+  expect(prose).not.toContain("one directed edge per statement")
+  expect(prose).toContain("chains, `&`, link text")
+})

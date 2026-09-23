@@ -5,6 +5,7 @@ import { boardArrowRoute, boardDrawingBounds } from "../../../boards/src/board-f
 import { boxTextLines, fitBoxToText } from "../../../boards/src/board-text"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
 import { mermaidFlowchart } from "./mermaid-flowchart"
+import { readFlowchart } from "./mermaid-reader"
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 const existing = (): BoardReadBoard => ({ revision: 12, shapes: [
@@ -73,10 +74,9 @@ test("lays out siblings without overlap and preserves disconnected nodes and cyc
 test("refuses unsupported or incomplete diagrams without altering the destination", () => {
   const input = options()
   const before = structuredClone(input)
-  for (const source of ["", "sequenceDiagram", "flowchart TD\nA --> B", "flowchart TD\nA[X]\nA[Y]",
-    "flowchart TD\nA[X]\nclick A callback", "flowchart TD\nA[X]\nstyle A fill:red",
-    "flowchart TD\nA[X] --> B[Y] --> C[Z]",
-    "flowchart TD\nsubgraph S", "flowchart TD\nA[X] -.-> B[Y]", "flowchart TD\nA[X]\n%% comment",
+  for (const source of ["", "sequenceDiagram", "flowchart TD\nA[X]\nA[Y]", "flowchart TD\nsubgraph S",
+    "flowchart TD\nA[X] --x B[Y]", "flowchart TD\nA[X] <--> B[Y]", "flowchart TD\nA>flag] --> B",
+    "flowchart TD\nA[X] --- A", "flowchart TD\nA[X] B[Y]", "flowchart TD\nA[X", "flowchart TD\nA[a (b]",
   ]) expect(() => mermaidFlowchart(source, input)).toThrow()
   expect(() => mermaidFlowchart("flowchart TD\nA[<script>alert(1)</script>]", input))
     .toThrow('in "A[<script>alert(1)</script>]"')
@@ -207,9 +207,9 @@ test("the bounds are totals across the diagrams, and one bad diagram refuses the
   const nodes = (count: number, from: number) =>
     `flowchart TD\n${Array.from({ length: count }, (_, n) => `N${from + n}[Node]`).join("\n")}`
   expect(() => mermaidFlowchart(`${nodes(41, 0)}\n${nodes(41, 41)}`, input)).toThrow("80")
-  expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TD\nA[X] --> B[Y] --> C[Z]", input)).toThrow()
-  expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TB\nA[X]", input))
-    .toThrow("start with flowchart TD or flowchart LR")
+  expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TD\nA[X] --x B[Y]", input)).toThrow()
+  expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart XY\nA[X]", input))
+    .toThrow("flowchart TD, TB, BT, LR or RL")
   expect(() => mermaidFlowchart("A[X]\nflowchart TD\nA[X]", input)).toThrow("flowchart TD")
   expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TD", input)).toThrow("labeled node")
   expect(input).toEqual(before)
@@ -292,4 +292,125 @@ test("an insertion at an occupied origin clears notes, file cards, ink and arrow
     }
     expect(mermaidFlowchart(`flowchart ${direction}\nA[One] --> B[Two]`, { ...options(), board })).toEqual(plan)
   }
+})
+
+/* ————— BD-30: the Mermaid agents actually write ————— */
+
+/** The audit's 24 idioms (`agent-drawings/parse.ts`), each with what it
+ *  draws: boxes as id:kind:label, edges as the source spells them. */
+const IDIOMS: Record<string, { source: string; boxes: string[]; edges: string[]; unsaid?: RegExp }> = {
+  "graph TD": { source: "graph TD\n A[a] --> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"] },
+  "flowchart TB": { source: "flowchart TB\n A[a] --> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"] },
+  "flowchart RL": { source: "flowchart RL\n A[a] --> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"] },
+  "chain": { source: "flowchart TD\n A[a] --> B[b] --> C[c]", boxes: ["A:rect:a", "B:rect:b", "C:rect:c"], edges: ["A-->B", "B-->C"] },
+  "& fan": { source: "flowchart TD\n A[a] --> B[b] & C[c]", boxes: ["A:rect:a", "B:rect:b", "C:rect:c"], edges: ["A-->B", "A-->C"] },
+  "-- text -->": { source: "flowchart TD\n A[a] -- yes --> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B|yes"] },
+  "-.->": { source: "flowchart TD\n A[a] -.-> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"], unsaid: /A --> B is dotted/ },
+  "==>": { source: "flowchart TD\n A[a] ==> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"], unsaid: /A --> B is thick/ },
+  "circle": { source: "flowchart TD\n A((start)) --> B[b]", boxes: ["A:ellipse:start", "B:rect:b"], edges: ["A-->B"] },
+  "stadium": { source: "flowchart TD\n A([start]) --> B[b]", boxes: ["A:ellipse:start", "B:rect:b"], edges: ["A-->B"] },
+  "db": { source: "flowchart TD\n A[(store)] --> B[b]", boxes: ["A:rect:store", "B:rect:b"], edges: ["A-->B"] },
+  "paren in label": { source: "flowchart TD\n A[run tests (fast)] --> B[b]", boxes: ["A:rect:run tests (fast)", "B:rect:b"], edges: ["A-->B"] },
+  "quoted paren": { source: "flowchart TD\n A[\"run tests (fast)\"] --> B[b]", boxes: ["A:rect:run tests (fast)", "B:rect:b"], edges: ["A-->B"] },
+  "comment": { source: "flowchart TD\n %% note\n A[a] --> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"], unsaid: /%% note/ },
+  "classDef": { source: "flowchart TD\n A[a] --> B[b]\n classDef x fill:#f00", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"], unsaid: /classDef x fill:#f00/ },
+  "undeclared target": { source: "flowchart TD\n A[a] --> B", boxes: ["A:rect:a", "B:rect:B"], edges: ["A-->B"] },
+  "id with dash": { source: "flowchart TD\n a-1[a] --> b[b]", boxes: ["a-1:rect:a", "b:rect:b"], edges: ["a-1-->b"] },
+  "undirected ---": { source: "flowchart TD\n A[a] --- B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A---B"] },
+  "colon label": { source: "flowchart TD\n A[a: b] --> B[c]", boxes: ["A:rect:a: b", "B:rect:c"], edges: ["A-->B"] },
+  "question": { source: "flowchart TD\n A{is it ok?} --> B[b]", boxes: ["A:diamond:is it ok?", "B:rect:b"], edges: ["A-->B"] },
+  "code label": { source: "flowchart TD\n A[board.patch] --> B[`route`]", boxes: ["A:rect:board.patch", "B:rect:`route`"], edges: ["A-->B"] },
+  "slash": { source: "flowchart TD\n A[src/board-route.ts] --> B[b]", boxes: ["A:rect:src/board-route.ts", "B:rect:b"], edges: ["A-->B"] },
+  "long id": { source: "flowchart TD\n aVeryLongNodeIdentifierThatIsLong[a] --> B[b]", boxes: ["aVeryLongNodeIdentifierThatIsLong:rect:a", "B:rect:b"], edges: ["aVeryLongNodeIdentifierThatIsLong-->B"] },
+}
+
+const drawnAs = (plan: ReturnType<typeof mermaidFlowchart>) => {
+  const shapes = plan.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : [])
+  const local = (id: unknown) => String(id).split(":node:")[1]
+  return {
+    boxes: shapes.flatMap(shape => "w" in shape && shape.kind !== "file" ? [`${local(shape.id)}:${shape.kind}:${shape.text}`] : []),
+    edges: shapes.flatMap(shape => shape.kind === "arrow" || shape.kind === "line"
+      ? [`${local(shape.from)}${shape.kind === "line" ? "---" : "-->"}${local(shape.to)}${shape.text === undefined ? "" : `|${shape.text}`}`] : []),
+  }
+}
+
+test("the audit's idioms all draw, subgraph aside, each as the Mermaid means it", () => {
+  for (const [name, idiom] of Object.entries(IDIOMS)) {
+    const plan = mermaidFlowchart(idiom.source, { ...options(), namespace: "x" })
+    expect({ name, ...drawnAs(plan) }).toEqual({ name, boxes: idiom.boxes, edges: idiom.edges })
+    if (idiom.unsaid !== undefined) expect({ name, unsaid: plan.unsaid.join("\n") }).toEqual({ name, unsaid: expect.stringMatching(idiom.unsaid) })
+  }
+  /* The one the audit listed that still refuses, with a reason. */
+  expect(() => mermaidFlowchart("flowchart TD\n subgraph X\n A[a]\n end\n A --> B[b]", options())).toThrow("subgraph")
+  expect(Object.keys(IDIOMS)).toHaveLength(23)
+})
+
+test("RL and BT run their ranks the other way, and TB is TD", () => {
+  const at = (direction: string) => {
+    const plan = mermaidFlowchart(`flowchart ${direction}\n A[a] --> B[b] --> C[c]`, options())
+    const box = (id: string) => plan.patch.ops.flatMap(op => op.op === "add" && op.shape.id === `review1:0:node:${id}` && "x" in op.shape ? [op.shape] : [])[0]!
+    return { a: box("A"), c: box("C") }
+  }
+  expect(at("RL").c.x).toBeLessThan(at("RL").a.x)
+  expect(at("RL").c.y).toBe(at("RL").a.y)
+  expect(at("BT").c.y).toBeLessThan(at("BT").a.y)
+  expect(at("LR").c.x).toBeGreaterThan(at("LR").a.x)
+  expect(at("TB")).toEqual(at("TD"))
+  /* The extent starts at the origin whichever way the ranks run. */
+  expect(mermaidFlowchart("flowchart BT\n A[a] --> B[b]", options()).extent).toMatchObject({ x: 100, y: 200 })
+})
+
+test("chains, & groups and link text combine as Mermaid combines them", () => {
+  const plan = mermaidFlowchart(`flowchart LR
+  A[a] & B[b] -->|both| C[c] -. maybe .-> D([d]) --- E
+  C == go ==> F{f}`, options())
+  expect(drawnAs(plan)).toEqual({
+    boxes: ["A:rect:a", "B:rect:b", "C:rect:c", "D:ellipse:d", "F:diamond:f", "E:rect:E"],
+    edges: ["A-->C|both", "B-->C|both", "C-->D|maybe", "D---E", "C-->F|go"],
+  })
+  expect(plan.unsaid).toEqual([
+    "not drawn: C --> D is dotted; it is drawn as a plain arrow",
+    "not drawn: C --> F is thick; it is drawn as a plain arrow",
+  ])
+})
+
+test("quoted labels hold any character; styling, click and comment lines are read past and listed", () => {
+  const plan = mermaidFlowchart(`%%{init: {"theme": "dark"}}%%
+graph LR;
+  A["a [b] {c} | d; (e"] -->|"x | y"| B:::hot
+  style A fill:#f9f
+  click A "https://example.com"
+  linkStyle 0 stroke:red
+  class B hot`, options())
+  expect(drawnAs(plan)).toEqual({ boxes: ["A:rect:a [b] {c} | d; (e", "B:rect:B"], edges: ["A-->B|x | y"] })
+  expect(plan.unsaid).toEqual([
+    'not drawn: the comment %%{init: {"theme": "dark"}}%%',
+    "not drawn: the class hot on B",
+    "not drawn: style A fill:#f9f",
+    'not drawn: click A "https://example.com"',
+    "not drawn: linkStyle 0 stroke:red",
+    "not drawn: class B hot",
+  ])
+})
+
+test("a refusal names the construct it refused and the spelling that is accepted", () => {
+  const refusal = (source: string) => {
+    try { mermaidFlowchart(source, options()); return "accepted" } catch (error) { return (error as Error).message }
+  }
+  expect(refusal("flowchart XY\n A[a]")).toBe('Flowchart: unknown direction "XY" in "flowchart XY"; write flowchart TD, TB, BT, LR or RL (graph works too).')
+  expect(refusal("flowchart TD\n A[a] --x B[b]")).toBe('Flowchart: the link "--x" in "A[a] --x B[b]" is not drawn; write A --> B for an arrow or A --- B for a line.')
+  expect(refusal("flowchart TD\n A[a] B[b]")).toBe('Flowchart: expected a link after A in "A[a] B[b]", found "B[b]"; write A --> B, A --- B, or A -->|text| B.')
+  expect(refusal("flowchart TD\n A[a {b}] --> B")).toBe('Flowchart: the label in "A[a {b}] --> B" holds "{"; put it in quotes: A["label"].')
+  expect(refusal("flowchart TD\n A>flag] --> B")).toBe('Flowchart: the node shape in "A>flag] --> B" is not drawn; write A[box], A(round), A([stadium]), A((circle)), A[(cylinder)], A{decision} or A{{hexagon}}.')
+  expect(refusal("sequenceDiagram\n A->>B: hi")).toBe('Flowchart: only flowcharts are drawn, and "sequenceDiagram" does not start one; start with flowchart TD or flowchart LR.')
+})
+
+test("node IDs run to 64 characters with hyphens; the shape ID they make must still fit the board", () => {
+  const long = `a-${"b".repeat(62)}`
+  expect(readFlowchart(`flowchart TD\n ${long}[x] --> step-2`).graphs[0]!.nodes.map(node => node.id)).toEqual([long, "step-2"])
+  expect(() => readFlowchart(`flowchart TD\n ${long}b[x]`)).toThrow("runs past 64 characters")
+  expect(() => mermaidFlowchart(`flowchart TD\n ${long}[x]`, { ...options(), namespace: "n" }))
+    .toThrow(`the shape ID n:0:node:${long} runs past 64 characters; use a shorter namespace or node ID.`)
+  const forty = `step-${"c".repeat(35)}`
+  expect(drawnAs(mermaidFlowchart(`flowchart TD\n ${forty}[x]`, { ...options(), namespace: "n" })).boxes).toEqual([`${forty}:rect:x`])
 })

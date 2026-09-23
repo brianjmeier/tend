@@ -1,10 +1,11 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, isBoxKind } from "../../../boards/src/board-geometry"
 import {
-  vacantExtent, BLOCK_GAP, checkDestination, identifier, isPlainLabel, layoutBoxes, parseFlowchart,
+  vacantExtent, BLOCK_GAP, checkDestination, identifier, layoutBoxes,
   reserverOver, selfLoopPoints,
 } from "./mermaid-flowchart"
-import type { Box, Destination, Direction, Graph, Point, Shape } from "./mermaid-flowchart"
+import type { Box, Destination, Point, Shape } from "./mermaid-flowchart"
+import { nodeIdentifier, readFlowchart, spellLabel, type Direction, type Edge, type Graph } from "./mermaid-reader"
 import { occupiedBy, type Obstacle } from "./occupied-space"
 
 /* The drawing is the only truth. Mermaid is a lens on it: `flowchartSource`
@@ -14,7 +15,8 @@ import { occupiedBy, type Obstacle } from "./occupied-space"
    size, colour and link someone gave it by hand, and an arrow that stays keeps
    its route. Nothing is stored beside the board. */
 
-type Arrow = Extract<Shape, { kind: "arrow" }>
+/** An edge as drawn: an arrow, or a line for `---`. */
+type Arrow = Extract<Shape, { kind: "arrow" | "line" }>
 type FullBoard = Extract<BoardReadBoard, { shapes: unknown }>
 type Drawn = { nodes: Map<string, Box>; arrows: Map<string, Arrow> }
 type Drawing = Map<number, Drawn>
@@ -30,7 +32,9 @@ export type RevisionInput = {
 export type RevisionSummary = { added: number; removed: number; changed: number; kept: number }
 
 const refuse = (detail: string): never => { throw new Error(`Flowchart: ${detail}`) }
-const pairOf = (from: string, to: string): string => `${from}-->${to}`
+/** An edge's key: its ends and whether it is a line, as the source spells it. */
+const pairOf = (from: string, to: string, line = false): string => `${from}${line ? "---" : "-->"}${to}`
+const keyOf = (edge: Edge): string => pairOf(edge.from, edge.to, edge.line === true)
 const median = (values: number[]): number => {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.floor(sorted.length / 2)]!
@@ -50,8 +54,8 @@ function drawingOf(board: FullBoard, namespace: string): Drawing {
   const owned = (board.shapes as Shape[]).filter(shape => shape.id.startsWith(`${namespace}:`))
   for (const shape of owned) {
     const match = /^[^:]+:(\d+):(node|edge):(.+)$/.exec(shape.id)
-    const isNode = match !== null && match[2] === "node" && identifier.test(match[3]!) && isBox(shape)
-    const isEdge = match !== null && match[2] === "edge" && /^\d+$/.test(match[3]!) && shape.kind === "arrow"
+    const isNode = match !== null && match[2] === "node" && nodeIdentifier.test(match[3]!) && isBox(shape)
+    const isEdge = match !== null && match[2] === "edge" && /^\d+$/.test(match[3]!) && (shape.kind === "arrow" || shape.kind === "line")
     if (!isNode && !isEdge) refuse(`${shape.id} is not a flowchart shape; change it with board.patch.`)
     const index = Number(match![1])
     if (isNode) diagramAt(index).nodes.set(match![3]!, shape as Box)
@@ -66,8 +70,8 @@ function drawingOf(board: FullBoard, namespace: string): Drawing {
     const from = local(arrow.from)
     const to = local(arrow.to)
     if (from === null || to === null) refuse(`${arrow.id} does not join two nodes of its diagram; change it with board.patch.`)
-    const pair = pairOf(from!, to!)
-    if (diagramAt(index).arrows.has(pair)) refuse(`${arrow.id} repeats the edge ${from} --> ${to}; remove one with board.patch.`)
+    const pair = pairOf(from!, to!, arrow.kind === "line")
+    if (diagramAt(index).arrows.has(pair)) refuse(`${arrow.id} repeats the edge ${pair.replace(/(---|-->)/, " $1 ")}; remove one with board.patch.`)
     diagramAt(index).arrows.set(pair, arrow)
   }
   if (drawing.size === 0) refuse(`nothing is drawn under ${namespace}; insert a flowchart first.`)
@@ -76,35 +80,40 @@ function drawingOf(board: FullBoard, namespace: string): Drawing {
 
 const centre = (box: Box): Point => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 })
 
-/** Which way the drawing runs now: the way most of its arrows go — a vote,
+/** Which way the drawing runs now: the way most of its edges go — a vote,
  *  not a sum, so one node dragged far aside does not turn the diagram — or,
- *  with no arrows, the way its boxes spread. */
+ *  with no edges, the way its boxes spread (then down or right). */
 function directionOf(drawn: Drawn): Direction {
-  let across = 0
-  let down = 0
+  let right = 0, left = 0, down = 0, up = 0
   for (const arrow of drawn.arrows.values()) {
     const from = centre(drawn.nodes.get((arrow.from as string).split(":node:")[1]!)!)
     const to = centre(drawn.nodes.get((arrow.to as string).split(":node:")[1]!)!)
-    if (Math.abs(to.x - from.x) > Math.abs(to.y - from.y)) across++
-    else if (from.x !== to.x || from.y !== to.y) down++
+    const dx = to.x - from.x, dy = to.y - from.y
+    if (Math.abs(dx) > Math.abs(dy)) { if (dx > 0) right++; else left++ }
+    else if (dy > 0) down++
+    else if (dy < 0) up++
   }
-  if (across === 0 && down === 0) {
+  let across = right + left
+  let along = down + up
+  if (across === 0 && along === 0) {
     const boxes = [...drawn.nodes.values()]
     const xs = boxes.map(box => box.x)
     const ys = boxes.map(box => box.y)
     across = Math.max(...xs) - Math.min(...xs)
-    down = Math.max(...ys) - Math.min(...ys)
+    along = Math.max(...ys) - Math.min(...ys)
   }
-  return across > down ? "LR" : "TD"
+  if (across > along) return left > right ? "RL" : "LR"
+  return up > down ? "BT" : "TD"
 }
 
 const bracketsOf = { rect: ["[", "]"], diamond: ["{", "}"], ellipse: ["(", ")"] } as const
 
 const spell = (text: string | undefined, id: string): string => {
-  if (text === undefined || !isPlainLabel(text)) {
-    return refuse(`the label of ${id} cannot be written in Mermaid; change it with board.patch.`)
+  const spelled = text === undefined ? undefined : spellLabel(text)
+  if (spelled === undefined) {
+    return refuse(`the label of ${id} cannot be written in Mermaid; change it with board.patch (a label may not be empty, run past 120 characters or hold a quote).`)
   }
-  return text
+  return spelled
 }
 
 /** The namespace's drawing as flowchart source, nodes before edges, one
@@ -128,9 +137,10 @@ export function flowchartSource(board: BoardReadBoard, namespace: string): { sou
       const from = (arrow.from as string).split(":node:")[1]!
       const to = (arrow.to as string).split(":node:")[1]!
       const text = arrow.text === undefined ? "" : `|${spell(arrow.text, arrow.id)}|`
-      lines.push(`  ${from} -->${text} ${to}`)
-      if (arrow.color !== undefined) unsaid.push(`${from} --> ${to} is ${arrow.color}`)
-      if (arrow.route === "hand" && from !== to) unsaid.push(`${from} --> ${to} is routed by hand`)
+      const link = arrow.kind === "line" ? "---" : "-->"
+      lines.push(`  ${from} ${link}${text} ${to}`)
+      if (arrow.color !== undefined) unsaid.push(`${from} ${link} ${to} is ${arrow.color}`)
+      if (arrow.kind === "arrow" && arrow.route === "hand" && from !== to) unsaid.push(`${from} --> ${to} is routed by hand`)
     }
     blocks.push(lines.join("\n"))
   }
@@ -144,7 +154,7 @@ function reachOf(drawing: Drawing): { x: number; bottom: number } {
   const ys: number[] = []
   for (const drawn of drawing.values()) {
     for (const box of drawn.nodes.values()) { xs.push(box.x); ys.push(box.y + box.h) }
-    for (const arrow of drawn.arrows.values()) for (const point of arrow.points ?? []) ys.push(point.y)
+    for (const arrow of drawn.arrows.values()) for (const point of (arrow.kind === "arrow" ? arrow.points : undefined) ?? []) ys.push(point.y)
   }
   return { x: Math.min(...xs), bottom: Math.max(...ys) }
 }
@@ -183,7 +193,7 @@ function diffDiagram(graph: Graph, old: Drawn, ops: Ops, summary: RevisionSummar
   const nodeId = (id: string) => `${prefix}:node:${id}`
   const fresh = layoutBoxes(graph, { x: 0, y: 0 }, nodeId, place.reserve)
   const shift = shiftOf(fresh, old, place.below)
-  const wanted = new Set(graph.edges.map(edge => pairOf(edge.from, edge.to)))
+  const wanted = new Set(graph.edges.map(keyOf))
   const remove = (id: string) => { ops.removals.push({ op: "remove", id }); summary.removed++ }
   for (const [pair, arrow] of old.arrows) if (!wanted.has(pair)) remove(arrow.id)
   for (const [id, box] of old.nodes) if (!fresh.has(id)) remove(box.id)
@@ -205,14 +215,17 @@ function diffDiagram(graph: Graph, old: Drawn, ops: Ops, summary: RevisionSummar
   }
   let next = Math.max(-1, ...[...old.arrows.values()].map(arrow => Number(arrow.id.split(":edge:")[1])))
   for (const edge of graph.edges) {
-    const standing = old.arrows.get(pairOf(edge.from, edge.to))
+    const standing = old.arrows.get(keyOf(edge))
     if (standing === undefined) {
       const isSelfLoop = edge.from === edge.to
-      ops.arrows.push({ op: "add", shape: withText({
-        id: place.reserve(`${prefix}:edge:${++next}`), kind: "arrow",
-        from: nodeId(edge.from), to: nodeId(edge.to), route: isSelfLoop ? "hand" : "auto",
-        ...(isSelfLoop ? { points: selfLoopPoints(placed.get(edge.from)!) } : {}),
-      }, edge.text) })
+      const id = place.reserve(`${prefix}:edge:${++next}`)
+      ops.arrows.push({ op: "add", shape: edge.line
+        ? withText({ id, kind: "line", from: nodeId(edge.from), to: nodeId(edge.to) }, edge.text)
+        : withText({
+          id, kind: "arrow",
+          from: nodeId(edge.from), to: nodeId(edge.to), route: isSelfLoop ? "hand" : "auto",
+          ...(isSelfLoop ? { points: selfLoopPoints(placed.get(edge.from)!) } : {}),
+        }, edge.text) })
       summary.added++
     } else if (isSameText(standing.text, edge.text)) summary.kept++
     else {
@@ -231,14 +244,14 @@ const REVISION_OPERATION_LIMIT = BOARD_MAX_OPS_PER_PATCH
 /** The smallest patch that makes the drawing under the namespace say what the
  *  source says. Empty ops mean the drawing already does. */
 export function reviseFlowchart(source: string, input: RevisionInput): {
-  basedOnRevision: number; patch: BoardPatchInput; summary: RevisionSummary
+  basedOnRevision: number; patch: BoardPatchInput; summary: RevisionSummary; unsaid: string[]
 } {
   if (!("shapes" in input.board)) return refuse("a full board read is required.")
   if (!Number.isSafeInteger(input.board.revision) || input.board.revision < 0) refuse("invalid board revision.")
   const { destination, namespace, board } = input
   checkDestination(destination)
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
-  const graphs = parseFlowchart(source)
+  const { graphs, unsaid } = readFlowchart(source)
   const drawing = drawingOf(board, namespace)
   const reach = reachOf(drawing)
   const foreign = board.shapes.filter(shape => !shape.id.startsWith(`${namespace}:`)).map(shape => shape.id)
@@ -281,5 +294,6 @@ export function reviseFlowchart(source: string, input: RevisionInput): {
     basedOnRevision: board.revision,
     patch: { ...destination, ops: patchOps },
     summary,
+    unsaid,
   }
 }

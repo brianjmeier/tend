@@ -3,16 +3,16 @@ import { BOARD_MAX_ID_CHARS, BOARD_MAX_SHAPES } from "../../../boards/src/board-
 import { boardShapeBounds } from "../../../boards/src/board-layout"
 import { fitBoxToText } from "../../../boards/src/board-text"
 import { blocking, occupiedBy, type Obstacle } from "./occupied-space"
+import { readFlowchart, type Direction, type Graph } from "./mermaid-reader"
 
 export type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 type Arrow = Extract<Shape, { kind: "arrow" }>
-type FlowShape = Box | Arrow
+type Line = Extract<Shape, { kind: "line" }>
+type FlowShape = Box | Arrow | Line
 export type Box = Extract<Shape, { kind: "rect" | "ellipse" | "diamond" }>
-export type Direction = "TD" | "LR"
+export type { Direction, Edge, Graph, Node } from "./mermaid-reader"
 export type Point = { x: number; y: number }
 export type Extent = { x: number; y: number; w: number; h: number }
-export type Node = { id: string; text: string; kind: "rect" | "ellipse" | "diamond" }
-export type Edge = { from: string; to: string; text?: string }
 export type Destination = { board: string } & (
   | { context: string; session?: never }
   | { session: string; context?: never }
@@ -29,92 +29,8 @@ export type FlowchartInput = {
 
 const refuse = (detail: string): never => { throw new Error(`Flowchart: ${detail}`) }
 const isFinitePlace = (...values: number[]): boolean => values.every(Number.isFinite)
+/** A namespace: a letter, then up to 23 letters, digits or underscores. */
 export const identifier = /^[A-Za-z][A-Za-z0-9_]{0,23}$/
-/** What a label may say: 1–120 plain characters, no markup and no syntax delimiter. */
-export const isPlainLabel = (text: string): boolean =>
-  text.trim().length > 0 && text.length <= 120 && !/[\[\]{}()<>|;"\\\x00-\x1f]/.test(text)
-const label = (raw: string, within: string): string => {
-  const text = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw
-  if (!isPlainLabel(text)) {
-    return refuse(`labels must contain 1–120 plain characters, without markup or syntax delimiters, in "${within}".`)
-  }
-  return text
-}
-
-export type Graph = { direction: Direction; nodes: Node[]; edges: Edge[] }
-type Section = { direction: Direction; statements: string[] }
-type Budget = { nodes: number; edges: number }
-
-/** One source may hold several diagrams: every `flowchart` header starts a new one. */
-function sections(source: string): Section[] {
-  if (source.length > 32_768) refuse("source exceeds 32,768 characters.")
-  const found: Section[] = []
-  for (const statement of source.split(/[\r\n;]+/).map(line => line.trim()).filter(Boolean)) {
-    const header = /^flowchart (TD|LR)$/.exec(statement)
-    const isBadHeader = header === null && /^flowchart(\s+\S+)?$/.test(statement)
-    if (header !== null) found.push({ direction: header[1] as Direction, statements: [] })
-    else if (isBadHeader || found.length === 0) return refuse("start with flowchart TD or flowchart LR.")
-    else found[found.length - 1]!.statements.push(statement)
-  }
-  if (found.length === 0) return refuse("start with flowchart TD or flowchart LR.")
-  return found
-}
-
-const brackets = [
-  { group: 2, kind: "rect" },
-  { group: 3, kind: "diamond" },
-  { group: 4, kind: "ellipse" },
-] as const
-
-/** One diagram's statements; the budget spans the whole source, so the totals are its totals. */
-function parseSection(section: Section, budget: Budget): Graph {
-  const nodes = new Map<string, Node>()
-  const edges: Edge[] = []
-  const directed = new Set<string>()
-  const reference = (token: string): string => {
-    const match = /^([A-Za-z][A-Za-z0-9_]{0,23})(?:\[(.*)\]|\{(.*)\}|\((.*)\))?$/.exec(token.trim())
-    if (match === null) return refuse(`unsupported node syntax: ${token}`)
-    const id = match[1]!
-    const bracket = brackets.find(candidate => match[candidate.group] !== undefined) ?? null
-    if (bracket === null) return id
-    const node: Node = { id, text: label(match[bracket.group]!, token.trim()), kind: bracket.kind }
-    const previous = nodes.get(id) ?? null
-    if (previous !== null && (previous.text !== node.text || previous.kind !== node.kind)) {
-      refuse(`conflicting declaration for ${id}.`)
-    }
-    if (previous === null && ++budget.nodes > 80) refuse("at most 80 nodes are supported.")
-    nodes.set(id, node)
-    return id
-  }
-  for (const statement of section.statements) {
-    const parts = statement.split("-->")
-    if (parts.length === 1) {
-      const id = reference(statement)
-      if (!nodes.has(id)) refuse(`declare a label for ${id}.`)
-    } else if (parts.length === 2) {
-      const from = reference(parts[0]!)
-      let target = parts[1]!.trim()
-      let text: string | undefined
-      if (target.startsWith("|")) {
-        const end = target.indexOf("|", 1)
-        if (end < 0) refuse("unclosed edge label.")
-        text = label(target.slice(1, end), statement)
-        target = target.slice(end + 1).trim()
-      }
-      const to = reference(target)
-      const pair = `${from}->${to}`
-      if (directed.has(pair)) refuse("duplicate directed edges are unsupported.")
-      directed.add(pair)
-      edges.push({ from, to, ...(text === undefined ? {} : { text }) })
-      if (++budget.edges > 120) refuse("at most 120 edges are supported.")
-    } else refuse("write one directed edge per statement; chains are unsupported.")
-  }
-  if (nodes.size === 0) refuse("declare at least one labeled node.")
-  for (const edge of edges) {
-    if (!nodes.has(edge.from) || !nodes.has(edge.to)) refuse("every edge endpoint needs a labeled declaration.")
-  }
-  return { direction: section.direction, nodes: [...nodes.values()], edges }
-}
 
 /** Breadth-first ranks, which terminate on cycles; a component starts after the one before it. */
 function ranksOf(graph: Graph): Map<string, number> {
@@ -152,6 +68,9 @@ function ranksOf(graph: Graph): Map<string, number> {
 const BOX_MIN = { w: 160, h: 90 } as const
 export const BOX_GAP = 70
 
+/** Whether ranks run down the page (TD, BT) rather than across it (LR, RL). */
+export const isVertical = (direction: Direction): boolean => direction === "TD" || direction === "BT"
+
 /** Move only new geometry forward until it clears everything on the board:
  *  boxes, notes, file cards, ink and arrow routes (BD-31), and the blocks
  *  already placed. */
@@ -162,7 +81,7 @@ export function vacantExtent<T extends Extent>(desired: T, occupied: readonly Ob
     const collisions = blocking(placed, occupied)
     if (collisions.length === 0) return placed
     // Each step passes at least one obstacle; later steps cannot hit it again.
-    if (direction === "TD") placed.y = Math.max(...collisions.map(other => other.y + other.h + BOX_GAP))
+    if (isVertical(direction)) placed.y = Math.max(...collisions.map(other => other.y + other.h + BOX_GAP))
     else placed.x = Math.max(...collisions.map(other => other.x + other.w + BOX_GAP))
   }
   return refuse("no finite collision-free placement.")
@@ -179,17 +98,21 @@ function cellOf(graph: Graph): { w: number; h: number } {
   }, { ...BOX_MIN })
 }
 
-/** Siblings share a rank and occupy separate lanes; ranks run down a TD diagram and across an LR one. */
+/** Siblings share a rank and occupy separate lanes; ranks run down a TD
+ *  diagram, up a BT one, and across an LR one, backwards across an RL one. */
 export function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) => string, reserve: (id: string) => string): Map<string, Box> {
   const rank = ranksOf(graph)
   const cell = cellOf(graph)
-  const isDown = graph.direction === "TD"
+  const isDown = isVertical(graph.direction)
+  const isReversed = graph.direction === "BT" || graph.direction === "RL"
+  const last = Math.max(0, ...rank.values())
   const lanes = new Map<number, number>()
   const placed = new Map<string, Box>()
   for (const node of graph.nodes) {
-    const level = rank.get(node.id)!
-    const lane = lanes.get(level) ?? 0
-    lanes.set(level, lane + 1)
+    const ranked = rank.get(node.id)!
+    const lane = lanes.get(ranked) ?? 0
+    lanes.set(ranked, lane + 1)
+    const level = isReversed ? last - ranked : ranked
     const x = origin.x + (isDown ? lane : level) * (cell.w + BOX_GAP)
     const y = origin.y + (isDown ? level : lane) * (cell.h + BOX_GAP)
     if (!isFinitePlace(x, y, x + cell.w, y + cell.h)) refuse("layout coordinates overflow.")
@@ -204,13 +127,20 @@ export const selfLoopPoints = (box: Box): Point[] => [
   { x: box.x + box.w / 2, y: box.y - BOX_GAP / 2 },
 ]
 
-/** Arrows bind to the box IDs; only a self-cycle carries hand-placed points, to stay visible. */
+/** Arrows and lines bind to the box IDs; only a self-cycle carries
+ *  hand-placed points, to stay visible. */
 function layoutArrows(
   graph: Graph, boxes: Map<string, Box>, prefix: string,
   nodeId: (id: string) => string, reserve: (id: string) => string,
-): { shapes: Arrow[]; bends: Point[] } {
+): { shapes: (Arrow | Line)[]; bends: Point[] } {
   const bends: Point[] = []
-  const shapes = graph.edges.map((edge, index): Arrow => {
+  const shapes = graph.edges.map((edge, index): Arrow | Line => {
+    if (edge.line) {
+      return {
+        id: reserve(`${prefix}:edge:${index}`), kind: "line", from: nodeId(edge.from), to: nodeId(edge.to),
+        ...(edge.text === undefined ? {} : { text: edge.text }),
+      }
+    }
     const isSelfLoop = edge.from === edge.to
     const points = isSelfLoop ? selfLoopPoints(boxes.get(edge.from)!) : []
     if (!isFinitePlace(...points.flatMap(point => [point.x, point.y]))) refuse("layout coordinates overflow.")
@@ -248,12 +178,13 @@ function layoutDiagram(graph: Graph, origin: Point, prefix: string, reserve: (id
 
 export const BLOCK_GAP = 120
 
-/** Blocks after the first follow the one before them: below a TD diagram, right of an LR one.
+/** Blocks after the first follow the one before them: below a TD or BT
+ *  diagram, right of an LR or RL one.
  *  Stacked by the block's extent, not through `relativePlacement`: that
  *  anchors on one shape's id, and a block is no shape — reuse would need a
  *  synthetic anchor, more code rather than less (WB-07's fourth item, kept). */
 function nextBlockOrigin(at: Point, direction: Direction, extent: Extent): Point {
-  const next = direction === "TD"
+  const next = isVertical(direction)
     ? { x: at.x, y: extent.y + extent.h + BLOCK_GAP }
     : { x: extent.x + extent.w + BLOCK_GAP, y: at.y }
   if (!isFinitePlace(next.x, next.y)) refuse("layout coordinates overflow.")
@@ -273,6 +204,7 @@ const cover = (bounds: Extent, extent: Extent): Extent => {
 export const reserverOver = (taken: readonly string[]): ((id: string) => string) => {
   const ids = new Set(taken)
   return (id: string) => {
+    if (id.length > BOARD_MAX_ID_CHARS) refuse(`the shape ID ${id} runs past ${BOARD_MAX_ID_CHARS} characters; use a shorter namespace or node ID.`)
     if (ids.has(id)) refuse(`shape ID collision: ${id}. Choose another namespace.`)
     ids.add(id)
     return id
@@ -297,7 +229,8 @@ function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserv
         shapes.push({ ...shape, ...(shape.points === undefined ? {} : {
           points: shape.points.map(point => ({ x: point.x + dx, y: point.y + dy })),
         }) })
-      } else shapes.push({ ...shape, x: shape.x + dx, y: shape.y + dy })
+      } else if (shape.kind === "line") shapes.push(shape)
+      else shapes.push({ ...shape, x: shape.x + dx, y: shape.y + dy })
     }
     placed.extent = clear
     occupied.push(clear)
@@ -309,12 +242,6 @@ function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserv
   return { shapes, extent: bounds, origin: firstOrigin }
 }
 
-/** Every diagram in the source, or a refusal; the budget is the source's total. */
-export function parseFlowchart(source: string): Graph[] {
-  const budget: Budget = { nodes: 0, edges: 0 }
-  return sections(source).map(section => parseSection(section, budget))
-}
-
 export function checkDestination(destination: Destination): void {
   const owner = "context" in destination ? destination.context : destination.session
   if ((destination.context !== undefined) === (destination.session !== undefined) ||
@@ -324,9 +251,10 @@ export function checkDestination(destination: Destination): void {
   }
 }
 
-/** Convert the README's strict subset completely before returning any add operations. */
+/** Convert the whole source before returning any add operations, with what
+ *  the source said that the drawing does not show. */
 export function mermaidFlowchart(source: string, input: FlowchartInput): {
-  basedOnRevision: number; patch: BoardPatchInput; extent: Extent; origin: Point
+  basedOnRevision: number; patch: BoardPatchInput; extent: Extent; origin: Point; unsaid: string[]
 } {
   if (!("shapes" in input.board)) return refuse("a full board read is required.")
   if (!Number.isSafeInteger(input.board.revision) || input.board.revision < 0) refuse("invalid board revision.")
@@ -335,7 +263,7 @@ export function mermaidFlowchart(source: string, input: FlowchartInput): {
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
   if (!isFinitePlace(origin.x, origin.y)) refuse("origin must be finite.")
 
-  const graphs = parseFlowchart(source)
+  const { graphs, unsaid } = readFlowchart(source)
   const drawn = graphs.reduce((sum, graph) => sum + graph.nodes.length + graph.edges.length, 0)
   if (input.board.shapes.length + drawn > BOARD_MAX_SHAPES) refuse(`destination would exceed ${BOARD_MAX_SHAPES} shapes.`)
   const reserve = reserverOver(input.board.shapes.map(shape => shape.id))
@@ -345,5 +273,6 @@ export function mermaidFlowchart(source: string, input: FlowchartInput): {
     patch: { ...destination, ops: stacked.shapes.map(shape => ({ op: "add", shape })) },
     extent: stacked.extent,
     origin: stacked.origin,
+    unsaid,
   }
 }

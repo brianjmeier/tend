@@ -63,7 +63,7 @@ text) around a lane is fine; its caption is a \`text\` shape at its top-left.
   \`rightOf\`), a \`gap\` and an optional \`alignment\`, and the diagram lands
   against a shape that is already there. One source may hold several diagrams:
   every further \`flowchart\` header starts another, laid out as its own block
-  below a \`TD\` block or right of an \`LR\` one. The source is already the node
+  below a \`TD\` or \`BT\` block or right of an \`LR\` or \`RL\` one. The source is already the node
   list and the edge list, so the practices above apply to it before anything is
   called.
 - **\`boardFlowchartSource\`** — a flowchart you inserted, read back as source
@@ -119,14 +119,20 @@ authorize additional work.
 
 \`boardPlace\` needs an anchor that exists and is a rectangle, ellipse or
 diamond, a new ID that is unused, and a nonnegative gap; placement happens once
-and does not bind positions. \`boardFlowchart\` takes \`flowchart TD\` or
-\`LR\` diagrams, one directed edge per statement with declared labels, and no
-edge chains, subgraphs or styles; exactly one of \`x\`/\`y\` or
-\`anchor\`/\`relation\`/\`gap\` is required, and giving both refuses. Its totals
-across every diagram in the source are at most 80 nodes, 120 edges and 32,768
-source characters, with labels of 1–120 plain characters, node IDs and a
-namespace starting with a letter and running to 24 characters, and a board of at
-most 500 shapes. Shape IDs are \`<namespace>:<index>:node:<id>\` and
+and does not bind positions, clear of every shape already on the board.
+\`boardFlowchart\` takes the flowchart Mermaid you know: \`flowchart\` or
+\`graph\` with \`TD\`, \`TB\`, \`BT\`, \`LR\` or \`RL\`; chains and \`&\`;
+\`-->\`, \`-- text -->\`, \`-->|text|\`, dotted and thick links, and \`---\`
+for a line; box, round, stadium, circle, cylinder and decision nodes; quoted
+labels with any characters; and a bare ID, labelled with itself. Comments and
+styling lines are read past and listed in the answer's \`unsaid\`; a
+subgraph refuses, and every refusal names the spelling to use instead.
+Exactly one of \`x\`/\`y\` or \`anchor\`/\`relation\`/\`gap\` is required,
+and giving both refuses. Its totals across every diagram in the source are at
+most 80 nodes, 120 edges and 32,768 source characters, with labels of 1–120
+characters, node IDs of up to 64 letters, digits, underscores and single
+hyphens, a namespace starting with a letter and running to 24 characters, shape
+IDs of up to 64 characters, and a board of at most 500 shapes. Shape IDs are \`<namespace>:<index>:node:<id>\` and
 \`<namespace>:<index>:edge:<n>\`, where the index is the diagram's position in
 the source and the first diagram is \`0\`. Choose an
 unused namespace; collisions, duplicate directed edges and any invalid diagram
@@ -136,7 +142,7 @@ your tool catalogue. Neither helper is atomic and \`basedOnRevision\` is
 provenance, not a lock: after an uncertain result, read before retrying so you
 do not duplicate work. \`boardFlowchartSource\` and \`boardFlowchartRevise\`
 take the namespace of an inserted flowchart; they refuse a label they cannot
-spell in the subset, a shape under the namespace they did not draw, and an arrow
+spell (one holding a quote), a shape under the namespace they did not draw, and an arrow
 that does not join two nodes of its diagram — change those with \`board.patch\`.
 A revision keyed on node IDs and directed pairs: renaming a node ID in the
 source removes the old node and adds a new one.

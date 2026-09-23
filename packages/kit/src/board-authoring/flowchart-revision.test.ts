@@ -138,7 +138,7 @@ test("direction is read from the drawing, so a diagram dragged sideways reads ba
 test("the lens refuses to guess: labels it cannot spell, shapes it did not draw, and an empty namespace", () => {
   const board = drawn()
   const renamed = applyBoardPatch({ design: board }, "design", [
-    { op: "set", id: "flow:0:node:A", fields: { text: "Receive (request)" } },
+    { op: "set", id: "flow:0:node:A", fields: { text: 'Receive "request"' } },
   ], () => false)!.design!
   expect(() => flowchartSource(renamed, "flow")).toThrow("flow:0:node:A cannot be written in Mermaid; change it with board.patch")
   const intruded = applyBoardPatch({ design: board }, "design", [
@@ -151,7 +151,7 @@ test("the lens refuses to guess: labels it cannot spell, shapes it did not draw,
   ], () => false)!.design!
   expect(() => flowchartSource(stranger, "flow")).toThrow("does not join two nodes of its diagram")
   expect(() => flowchartSource(board, "other")).toThrow("nothing is drawn under other")
-  expect(() => reviseFlowchart("flowchart TD\n  A[X] --> B[Y] --> C[Z]", { destination, board, namespace: "flow" })).toThrow("chains")
+  expect(() => reviseFlowchart("flowchart TD\n  subgraph S\n  A[X]\n  end", { destination, board, namespace: "flow" })).toThrow("subgraph")
 })
 
 test("new nodes avoid hand-moved survivors, other diagrams and foreign boxes without moving them", () => {
@@ -295,4 +295,56 @@ test("a new node clears foreign notes and ink as it clears foreign boxes (BD-31)
     expect({ id, overlaps: added.x < other.x + other.w && other.x < added.x + added.w && added.y < other.y + other.h && other.y < added.y + added.h })
       .toEqual({ id, overlaps: false })
   }
+})
+
+/* BD-30: every spelling the reader newly accepts reads back as canonical
+   source, and that source draws the same shapes again. */
+const SPELLINGS: Record<string, string> = {
+  "graph TD": "graph TD\n A[a] --> B[b]",
+  "flowchart TB": "flowchart TB\n A[a] --> B[b]",
+  "flowchart RL": "flowchart RL\n A[a] --> B[b] --> C[c]",
+  "flowchart BT": "flowchart BT\n A[a] --> B[b] --> C[c]",
+  "chain": "flowchart TD\n A[a] --> B[b] --> C[c]",
+  "& fan": "flowchart TD\n A[a] --> B[b] & C[c]",
+  "-- text -->": "flowchart TD\n A[a] -- yes --> B[b]",
+  "-.->": "flowchart TD\n A[a] -.-> B[b]",
+  "==>": "flowchart TD\n A[a] ==> B[b]",
+  "---": "flowchart LR\n A[a] --- B[b]\n B ---|joins| C[c]",
+  "((circle))": "flowchart TD\n A((start)) --> B[b]",
+  "([stadium])": "flowchart TD\n A([start]) --> B[b]",
+  "[(cylinder)]": "flowchart TD\n A[(store)] --> B[b]",
+  "paren in label": "flowchart TD\n A[run tests (fast)] --> B{ok (really)?}",
+  "quoted label": "flowchart TD\n A[\"a [b] | c; d\"] -->|\"x | y\"| B[b]",
+  "comment and classDef": "flowchart TD\n %% note\n A[a] --> B[b]\n classDef x fill:#f00",
+  "bare-id target": "flowchart TD\n A[a] --> B",
+  "id with dash": "flowchart TD\n step-1[a] --> step-2[b]",
+  "long id": "flowchart TD\n aVeryLongNodeIdentifierThatIsLong[a] --> B[b]",
+}
+
+test("a drawing from each new spelling reads back as canonical source that draws the same shapes again", () => {
+  for (const [name, spelling] of Object.entries(SPELLINGS)) {
+    const board = inserted(spelling)
+    const read = flowchartSource(board, "flow")
+    /* Canonical: one header with a direction, then nodes, then edges, each link --> or ---. */
+    expect({ name, header: read.source.split("\n")[0] }).toEqual({ name, header: expect.stringMatching(/^flowchart (TD|LR|RL|BT)$/) })
+    for (const line of read.source.split("\n").slice(1)) expect({ name, line }).toEqual({ name, line: expect.stringMatching(/^  \S+(\[.*\]|\(.*\)|\{.*\}| (-->|---)(\|.*\|)? \S+)$/) })
+    expect({ name, shapes: inserted(read.source).shapes }).toEqual({ name, shapes: board.shapes })
+    /* And revising with the original spelling is no change at all. */
+    expect({ name, ops: reviseFlowchart(spelling, { destination, board, namespace: "flow" }).patch.ops }).toEqual({ name, ops: [] })
+  }
+})
+
+test("a line and an arrow between the same nodes are different edges, and revision turns one into the other", () => {
+  const board = inserted("flowchart LR\n A[a] --- B[b]")
+  expect(board.shapes.find(shape => shape.id === "flow:0:edge:0")).toMatchObject({ kind: "line", from: "flow:0:node:A", to: "flow:0:node:B" })
+  const { plan, after } = revise(board, "flowchart LR\n A[a] --> B[b]")
+  expect(plan.summary).toEqual({ added: 1, removed: 1, changed: 0, kept: 2 })
+  expect(after.shapes.filter(shape => shape.kind === "arrow" || shape.kind === "line").map(shape => shape.kind)).toEqual(["arrow"])
+})
+
+test("a revision lists what its source said that the drawing does not show", () => {
+  const board = inserted("flowchart TD\n A[a] --> B[b]")
+  const plan = reviseFlowchart("flowchart TD\n %% keep\n A[a] -.-> B[b]", { destination, board, namespace: "flow" })
+  expect(plan.patch.ops).toEqual([])
+  expect(plan.unsaid).toEqual(["not drawn: the comment %% keep", "not drawn: A --> B is dotted; it is drawn as a plain arrow"])
 })

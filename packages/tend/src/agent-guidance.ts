@@ -121,7 +121,10 @@ tool: \`{"command": "actions.<station>.boardPlace", "input": {...}}\`, or
   yours to place that way.
 - **\`actions.<station>.boardFlowchart\`** — flowchart source becomes routed
   native shapes at an origin you choose, or beside a shape you name. Several
-  diagrams in one source are laid out as separate blocks. The source is already
+  diagrams in one source are laid out as separate blocks. It reads the
+  flowchart Mermaid you already write — \`graph\` or \`flowchart\` in any
+  direction, chains, \`&\`, link text, round and circle nodes, quoted labels —
+  and a refusal names the spelling it wants. The source is already
   the node list and the edge list, so the practices above apply to it before
   anything is called.
 - **\`actions.<station>.boardFlowchartSource\` and

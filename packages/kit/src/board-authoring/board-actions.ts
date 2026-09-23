@@ -33,7 +33,7 @@ const placementInput = {
 
 const flowchartInput = {
 	...destination,
-	source: { type: "string", description: "One or more flowchart TD or LR diagrams, one directed edge per statement; no styles, subgraphs or edge chains. Each further flowchart header starts another diagram, laid out as its own block." },
+	source: { type: "string", description: "One or more Mermaid flowcharts (flowchart or graph, TD, TB, BT, LR or RL). Chains, &, labelled, dotted and thick links, --- lines, and box, round, stadium, circle, cylinder and decision nodes are drawn; comments and styling lines are read past and listed in the answer's unsaid. No subgraphs. Each further header starts another diagram, laid out as its own block." },
 	namespace: { type: "string", description: "Unique insertion prefix; collisions refuse instead of overwriting." },
 	x: { type: "number", optional: true, description: "Origin in a clear area of the board. Give x and y, or an anchor with a relation and a gap." },
 	y: { type: "number", optional: true },
@@ -50,7 +50,7 @@ const namespaceInput = {
 
 const revisionInput = {
 	...namespaceInput,
-	source: { type: "string", description: "The whole flowchart source as it should now read, in the same subset boardFlowchart takes. Only the differences are patched." },
+	source: { type: "string", description: "The whole flowchart source as it should now read, in the Mermaid boardFlowchart takes. Only the differences are patched." },
 } as const;
 
 /** Where a board action may draw (ST-08): an agent on its own conversation's
@@ -103,6 +103,10 @@ function originOf(
 	return { x: placed.x - measured.x, y: placed.y - measured.y, side: placed.side };
 }
 
+/** What the source said that the drawing does not show — comments,
+ *  styling, dotted or thick links — when there is any. */
+const unsaidOf = (plan: { unsaid: string[] }): { unsaid?: string[] } => (plan.unsaid.length === 0 ? {} : { unsaid: plan.unsaid });
+
 export const boardActions = {
 	boardPlace: {
 		access: "context",
@@ -126,7 +130,7 @@ export const boardActions = {
 			const { side, ...origin } = originOf(input, board, () => mermaidFlowchart(input.source, { ...draft, board: { revision: board.revision, shapes: [] }, origin: { x: 0, y: 0 } }).extent);
 			const plan = mermaidFlowchart(input.source, { ...draft, origin });
 			const result = await tend.board.patch(plan.patch);
-			return { basedOnRevision: plan.basedOnRevision, origin: plan.origin, ...(side === undefined ? {} : { side }), result };
+			return { basedOnRevision: plan.basedOnRevision, origin: plan.origin, ...(side === undefined ? {} : { side }), ...unsaidOf(plan), result };
 		},
 	},
 	boardFlowchartSource: {
@@ -145,9 +149,9 @@ export const boardActions = {
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof revisionInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
 			const plan = reviseFlowchart(input.source, { destination: target, board, namespace: input.namespace });
-			if (plan.patch.ops.length === 0) return { basedOnRevision: plan.basedOnRevision, summary: plan.summary, unchanged: true };
+			if (plan.patch.ops.length === 0) return { basedOnRevision: plan.basedOnRevision, summary: plan.summary, ...unsaidOf(plan), unchanged: true };
 			const result = await tend.board.patch(plan.patch);
-			return { basedOnRevision: plan.basedOnRevision, summary: plan.summary, result };
+			return { basedOnRevision: plan.basedOnRevision, summary: plan.summary, ...unsaidOf(plan), result };
 		},
 	},
 } as const;

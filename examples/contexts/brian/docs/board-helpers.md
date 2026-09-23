@@ -30,22 +30,32 @@ flowchart TD
   B -->|no| D[Revise]
 ```
 
-The converter accepts `flowchart TD` or `LR`, one directed edge per statement,
-plain labels, rectangles, ellipses, diamonds, cycles, and branches. It refuses
-edge chains, subgraphs, styles, alternate arrows, and advanced Mermaid syntax.
-Limits: 80 nodes, 120 edges, 32,768 source characters, 120 characters per label,
-and 500 total board shapes. IDs use the namespace, such as `review1:0:node:A`.
+The converter reads the flowchart Mermaid agents write: `flowchart` or `graph`
+with `TD`, `TB`, `BT`, `LR` or `RL` (RL and BT run the ranks backwards); chains
+(`A --> B --> C`) and `&` groups; `-->`, `-- text -->`, `-->|text|`, dotted
+`-.->` and thick `==>` links (drawn as plain arrows, and said so), and `---` as
+a line; `[box]`, `(round)`, `([stadium])`, `((circle))`, `[(cylinder)]`,
+`{decision}` and `{{hexagon}}` nodes, drawn as rectangles, ellipses and
+diamonds; quoted labels holding any characters, and unquoted ones with balanced
+parentheses; a target named by bare ID, labelled with its ID; and IDs with
+hyphens up to 64 characters. `%%` comments and `style`, `classDef`, `class`,
+`click` and `linkStyle` lines are read past and listed in the answer's
+`unsaid`. Subgraphs refuse, and every refusal names the construct and the
+spelling that is accepted. Limits: 80 nodes, 120 edges, 32,768 source
+characters, 120 characters per label, 64-character shape IDs, and 500 total
+board shapes. IDs use the namespace, such as `review1:0:node:A`.
 
 ## Several diagrams in one source
 
 One `source` may hold several diagrams. The syntax is simply another header:
-every further `flowchart TD` or `flowchart LR` line starts a new diagram, and
+every further `flowchart` or `graph` header line starts a new diagram, and
 the statements under it belong to that one. There are no fences; a stray line
 before the first header refuses.
 
 Each diagram is parsed and laid out on its own, and placed as its own block:
 the first block sits at the resolved origin, and each next block follows the
-one before it — below a `TD` block, to the right of an `LR` block — with a
+one before it — below a `TD` or `BT` block, to the right of an `LR` or `RL`
+block — with a
 120-pixel gap. Node IDs may repeat between diagrams, because shape IDs carry
 the diagram's index: `<namespace>:<index>:node:<id>` and
 `<namespace>:<index>:edge:<n>`. A single diagram is indexed too, as `0`, so a

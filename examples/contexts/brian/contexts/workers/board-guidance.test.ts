@@ -22,3 +22,10 @@ test("every flowchart a skill shows an agent is one the helper accepts", () => {
 		}
 	}
 });
+
+test("the Workers board guidance takes the Mermaid agents write: no ban on edge chains (BD-30)", () => {
+	const prose = boardGuidance.replace(/\s+/g, " ");
+	expect(prose).not.toContain("edge chains");
+	expect(prose).not.toContain("one directed edge per statement");
+	expect(prose).toContain("chains and `&`");
+});
