@@ -9,6 +9,16 @@
  * drag on the desk, a pencil (CDP pen pointer events) and a finger on the
  * iPad, a finger on the phone — and each one is a screenshot and a short
  * video (recordVideo).
+ *
+ * WHAT THIS DOES NOT SHOW: every scene runs in Chromium. The "iPad" and
+ * "phone" scenes are Chromium at those viewports with CDP touch and pen
+ * input, not WebKit — this box has no WebKit build. The page is an iframe
+ * inside an SVG <foreignObject> under the camera's viewBox, and its pointer
+ * mapping reads getBoundingClientRect() against clientWidth; WebKit places
+ * and hit-tests composited content in a foreignObject differently from
+ * Chromium. The Pencil pick, the finger composer and the drag-move on iPad
+ * Safari stay UNVERIFIED until they are run on an iPad (or Playwright's
+ * WebKit with its touchscreen; it has no pen input) and checked there.
  */
 
 import { mkdir, readdir, rename, stat, unlink } from "node:fs/promises"

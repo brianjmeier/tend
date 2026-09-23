@@ -129,6 +129,25 @@ const onTitle = { shape: "page", element: { selector: "#title", text: "First" },
 const onNote = { shape: "note", at: { x: 100, y: 10 } }
 const review = { session: "sess-plan", board: "review" }
 
+/** The session's mailbox at its bound: the next message is refused. */
+const fillMailbox = (world: World, id: string) =>
+  world.writer.write((document: StateDocument) => ({
+    ...document,
+    contexts: document.contexts.map((context) => ({
+      ...context,
+      sessions: context.sessions.map((candidate) => candidate.id !== id ? candidate : {
+        ...candidate,
+        mail: {
+          revision: MAIL_MAX_MESSAGES,
+          bytes: MAIL_MAX_MESSAGES,
+          messages: Array.from({ length: MAIL_MAX_MESSAGES }, (_, index) => ({
+            id: `msg-full-${index}`, revision: index + 1, from: { kind: "user" as const }, body: "x", createdAt: "2026-09-23T09:00:00.000Z",
+          })),
+        },
+      }),
+    })),
+  }))
+
 const refusal = async (attempt: Promise<unknown>): Promise<string> => {
   try {
     await attempt
@@ -193,6 +212,26 @@ describe("the person's drafts", () => {
     await world.comments.draft({ ...review, target: { shape: "pointer", at: { x: 150, y: 60 } }, body: "Why this way?" }, person)
     expect(world.board().comments?.[0]?.target).toEqual({ shape: "pointer", at: { x: 150, y: 60 } })
     expect(world.board().comments).toHaveLength(1)
+    await world.writer.close()
+  })
+
+  test("a point pressed on the shape as the person's hand painted it — a move still in flight — keeps its place on the shape as committed", async () => {
+    const world = await openWorld()
+    /* The desk painted "note" at (300, 500) while its move was in flight;
+       the committed note still stands at (0, 0). The press is a quarter
+       along and a quarter down the painted box, and the pin keeps exactly
+       that place on the note wherever it stands. */
+    const painted = { shape: "note", at: { x: 330, y: 510 }, box: { x: 300, y: 500, w: 120, h: 40 } }
+    await world.comments.draft({ ...review, target: painted, body: "Here." }, person)
+    expect(world.board().comments?.[0]?.target).toEqual({ shape: "note", at: { x: 30, y: 10 }, box: { x: 0, y: 0, w: 120, h: 40 } })
+    /* A box the point cannot be placed in is refused, and nothing is kept. */
+    expect(await refusal(world.comments.draft({ ...review, target: { ...painted, box: { x: 300, y: 500, w: 0, h: 40 } }, body: "?" }, person))).toBe(
+      "A comment's box is the shape as it was pressed: a positive width and height.",
+    )
+    /* A shape with no box keeps the point alone, whatever box was sent. */
+    await world.comments.draft({ ...review, target: { shape: "pointer", at: { x: 150, y: 60 }, box: { x: 0, y: 0, w: 10, h: 10 } }, body: "Why?" }, person)
+    expect(world.board().comments?.[1]?.target).toEqual({ shape: "pointer", at: { x: 150, y: 60 } })
+    expect(world.board().comments).toHaveLength(2)
     await world.writer.close()
   })
 
@@ -308,22 +347,7 @@ describe("sending a batch", () => {
 
   test("a full mailbox refuses the batch and keeps the drafts", async () => {
     const world = await openWorld()
-    await world.writer.write((document: StateDocument) => ({
-      ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((candidate) => candidate.id !== "sess-plan" ? candidate : {
-          ...candidate,
-          mail: {
-            revision: MAIL_MAX_MESSAGES,
-            bytes: MAIL_MAX_MESSAGES,
-            messages: Array.from({ length: MAIL_MAX_MESSAGES }, (_, index) => ({
-              id: `msg-full-${index}`, revision: index + 1, from: { kind: "user" as const }, body: "x", createdAt: "2026-09-23T09:00:00.000Z",
-            })),
-          },
-        }),
-      })),
-    }))
+    await fillMailbox(world, "sess-plan")
     await world.comments.draft({ ...review, target: onTitle, body: "one" }, person)
     expect(await refusal(world.comments.send({ ...review, to: "sess-plan" }, person))).toContain("is full")
     expect(world.board().comments?.[0]?.state).toBe("draft")
@@ -359,6 +383,51 @@ describe("the thread", () => {
     /* The stream carries the thread as it lands. */
     const streamed = projectSnapshot(world.writer.current()).contexts[0]!.sessions[0]!.conversation!.boards!.review!
     expect(streamed.comments?.[0]?.replies).toHaveLength(3)
+    await world.writer.close()
+  })
+
+  test("the person's reply in a thread reaches the session the comment was sent to as ONE message, in the same commit; an agent's reply mails nobody", async () => {
+    const world = await sentWorld()
+    expect(world.mail("sess-plan")).toHaveLength(1)
+    await world.comments.reply({ ...review, comment: "bc-1", body: "Which heading — the page's or the section's?" }, own)
+    expect(world.mail("sess-plan")).toHaveLength(1)
+    world.tick()
+    const before = world.writer.current().revision
+    await world.comments.reply({ ...review, comment: "bc-1", body: "The page's.\nThe h1." }, phone)
+    expect(world.writer.current().revision).toBe(before + 1)
+    expect(world.board().comments?.[0]?.replies?.map((reply) => reply.author)).toEqual([{ session: "sess-plan" }, "user"])
+    const mail = world.mail("sess-plan")
+    expect(mail).toHaveLength(2)
+    expect(mail[1]!.from).toEqual({ kind: "user" })
+    expect(mail[1]!.body).toBe(
+      [
+        `${TEND_BOARD_COMMENTS_HEADER} The person replied under comment bc-1 on board "review" of session sess-plan; the drawing is at revision ${world.board().revision}.`,
+        'Reply or resolve it by its id: board.comments.reply / board.comments.resolve with {"session":"sess-plan","board":"review","comment":"bc-1"}.',
+        'bc-1 · shape "page" (html) · element: #title · their comment: "Shorter heading."\n   The page\'s.\n   The h1.',
+      ].join("\n\n"),
+    )
+    await world.writer.close()
+  })
+
+  test("the person's reply is refused whole when the recipient's mailbox is full, and kept on the board without mail once the recipient is gone", async () => {
+    const world = await sentWorld()
+    await fillMailbox(world, "sess-plan")
+    expect(await refusal(world.comments.reply({ ...review, comment: "bc-1", body: "Any news?" }, person))).toContain("is full")
+    expect(world.board().comments?.[0]).not.toHaveProperty("replies")
+    /* A context board's comment sent to a session since archived: the
+       thread is the person's still, and there is nobody to tell. */
+    const notes = { context: "planner", board: "notes" }
+    await world.boards.patch({ ...notes, ops: [{ op: "add", shape: note }] }, person)
+    await world.comments.draft({ ...notes, target: onNote, body: "Who owns this?" }, person)
+    await world.comments.send({ ...notes, to: "sess-worker" }, person)
+    await world.writer.write((document: StateDocument) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({ ...context, sessions: context.sessions.filter((held) => held.id !== "sess-worker") })),
+      archived: [...document.archived, { contextId: "planner", session: conversation("sess-worker") }],
+    }))
+    await world.comments.reply({ ...notes, comment: "bc-2", body: "Never mind." }, person)
+    const held = world.writer.current().contexts.find((context) => context.id === "planner")!.boards!.notes!
+    expect(held.comments?.[0]?.replies?.map((reply) => reply.body)).toEqual(["Never mind."])
     await world.writer.close()
   })
 
@@ -440,6 +509,48 @@ describe("who reads the comments", () => {
     await world.comments.resolve({ ...notes, comment: "bc-1" }, worker)
     const held = world.writer.current().contexts.find((context) => context.id === "planner")!.boards!.notes!
     expect(held.comments?.[0]).toMatchObject({ state: "resolved", resolvedBy: { session: "sess-worker" } })
+    await world.writer.close()
+  })
+})
+
+describe("closing a board the person is commenting on", () => {
+  test("no hand but the person's closes a board over the person's unsent drafts; the person may", async () => {
+    const world = await openWorld()
+    await world.comments.draft({ ...review, target: onNote, body: "UNSENT WORDS" }, person)
+    const refused = 'The person is writing comments on the board "review" and has not sent them; only the person closes it until they are sent or deleted.'
+    for (const hand of [own, plannerCode]) {
+      expect(await refusal(world.boards.patch({ ...review, ops: [{ op: "drop" }] }, hand))).toBe(refused)
+      expect(world.board().comments?.map((comment) => comment.body)).toEqual(["UNSENT WORDS"])
+    }
+    /* Sent, the comment goes where the board goes: into its history. */
+    await world.comments.send({ ...review, to: "sess-plan" }, person)
+    await world.boards.patch({ ...review, ops: [{ op: "drop" }] }, own)
+    await world.boards.patch({ ...review, ops: [{ op: "restore" }] }, own)
+    expect(world.board().comments?.map((comment) => comment.state)).toEqual(["sent"])
+    /* The person's own close is the person's choice. */
+    await world.comments.draft({ ...review, target: onNote, body: "later" }, person)
+    await world.boards.patch({ ...review, ops: [{ op: "drop" }] }, phone)
+    expect(() => world.board()).toThrow("no board review")
+    await world.writer.close()
+  })
+
+  test("a context board keeps no history: a hosted session closes it only once every comment on it is resolved", async () => {
+    const world = await openWorld()
+    const notes = { context: "planner", board: "notes" }
+    const standing = () => world.writer.current().contexts.find((context) => context.id === "planner")!.boards?.notes
+    await world.boards.patch({ ...notes, ops: [{ op: "add", shape: note }] }, person)
+    await world.comments.draft({ ...notes, target: onNote, body: "Who owns this?" }, person)
+    for (const hand of [worker, plannerCode]) {
+      expect(await refusal(world.boards.patch({ ...notes, ops: [{ op: "drop" }] }, hand))).toContain("has not sent them")
+    }
+    await world.comments.send({ ...notes, to: "sess-worker" }, person)
+    expect(await refusal(world.boards.patch({ ...notes, ops: [{ op: "drop" }] }, worker))).toBe(
+      'The board "notes" holds 1 open comment of the person\'s, and a context board keeps no history; resolve it before closing the board.',
+    )
+    expect(standing()?.comments).toHaveLength(1)
+    await world.comments.resolve({ ...notes, comment: "bc-1" }, worker)
+    await world.boards.patch({ ...notes, ops: [{ op: "drop" }] }, worker)
+    expect(standing()).toBeUndefined()
     await world.writer.close()
   })
 })

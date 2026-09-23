@@ -721,10 +721,17 @@ export type BoardCommentsListAnswer = {
 }
 
 /** A new draft names its target; a rewrite names the draft instead. `at`
- *  is the board point the person pressed. */
+ *  is the board point the person pressed; `box` is the shape as the
+ *  pressing hand painted it, so the daemon keeps the point's place on the
+ *  shape even when the painted shape was ahead of the committed one. */
 export type BoardCommentDraftInput = BoardCommentsAddress & {
   comment?: string
-  target?: { shape: string; element?: BoardCommentElement; at: { x: number; y: number } }
+  target?: {
+    shape: string
+    element?: BoardCommentElement
+    at: { x: number; y: number }
+    box?: { x: number; y: number; w: number; h: number }
+  }
   body: string
 }
 

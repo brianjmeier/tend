@@ -628,7 +628,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.draft",
     kind: "verb",
     description:
-      `The person's hand only: start a draft comment — {session|context, board, target: {shape, element?: {selector, text}, at: {x, y}}, body} — or rewrite a draft's words: {session|context, board, comment, body}. \`element\` picks one element inside an HTML shape by a selector and the words it showed; \`at\` is the board point pressed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most ${BOARD_MAX_COMMENTS} comments on a board; body at most ${BOARD_COMMENT_MAX_CHARS} characters. ANSWERS {comment}: the draft's id.`,
+      `The person's hand only: start a draft comment — {session|context, board, target: {shape, element?: {selector, text}, at: {x, y}, box?: {x, y, w, h}}, body} — or rewrite a draft's words: {session|context, board, comment, body}. \`element\` picks one element inside an HTML shape by a selector and the words it showed; \`at\` is the board point pressed, and \`box\` the shape as the pressing hand painted it — the point keeps its place on the shape as committed, so a press during a move still in flight lands where it was aimed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most ${BOARD_MAX_COMMENTS} comments on a board; body at most ${BOARD_COMMENT_MAX_CHARS} characters. ANSWERS {comment}: the draft's id.`,
     input: {
       type: "object",
       additionalProperties: false,
@@ -658,6 +658,12 @@ export const TEND_TOOL_DEFINITIONS = [
               additionalProperties: false,
               required: ["x", "y"],
               properties: { x: { type: "number" }, y: { type: "number" } },
+            },
+            box: {
+              type: "object",
+              additionalProperties: false,
+              required: ["x", "y", "w", "h"],
+              properties: { x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" } },
             },
           },
         },

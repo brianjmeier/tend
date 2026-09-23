@@ -77,13 +77,14 @@ describe("the pins", () => {
 
 describe("the composer", () => {
   const verbs = () => {
-    const it = { added: [] as string[], rewritten: [] as string[], deleted: 0, resolved: [] as boolean[], closed: 0 }
+    const it = { added: [] as string[], rewritten: [] as string[], replied: [] as string[], deleted: 0, resolved: [] as boolean[], closed: 0 }
     return {
       it,
       props: {
         names, now: NOW,
         onAdd: (body: string) => it.added.push(body),
         onRewrite: (body: string) => it.rewritten.push(body),
+        onReply: (body: string) => { it.replied.push(body) },
         onDelete: () => { it.deleted += 1 },
         onResolve: (on: boolean) => it.resolved.push(on),
         onClose: () => { it.closed += 1 },

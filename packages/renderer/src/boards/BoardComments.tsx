@@ -8,7 +8,8 @@
  * number is the comment's place on the board. The composer opens BESIDE
  * its pin (never over what it is about; a bottom sheet on the phone): a
  * new draft's words, a draft's rewrite, or a sent comment's thread with
- * the agent's replies under it and Resolve / Reopen / Delete. The panel
+ * the agent's replies under it, a field to answer in it, and Resolve /
+ * Reopen / Delete. The panel
  * lists the batch — the drafts with Send to one session, then the sent
  * ones, the resolved ones when asked.
  *
@@ -116,7 +117,7 @@ const Number_ = ({ number, state }: { readonly number: number; readonly state: B
   </span>
 )
 
-export function CommentComposer({ place, number, label, detail, comment, names, now = Date.now(), busy = false, error, onAdd, onRewrite, onDelete, onResolve, onClose }: {
+export function CommentComposer({ place, number, label, detail, comment, names, now = Date.now(), busy = false, error, onAdd, onRewrite, onReply, onDelete, onResolve, onClose }: {
   readonly place: ComposerPlace
   /** The comment's number on the board; a new one's is the next. */
   readonly number: number
@@ -133,6 +134,9 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   readonly error?: string
   readonly onAdd: (body: string) => void
   readonly onRewrite: (body: string) => void
+  /** The person's answer in a sent comment's thread; `landed` once the
+   *  daemon took it, so the field empties only then. */
+  readonly onReply: (body: string, landed: () => void) => void
   readonly onDelete: () => void
   readonly onResolve: (resolved: boolean) => void
   readonly onClose: () => void
@@ -142,6 +146,8 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   const [body, setBody] = useState(comment?.state === "draft" ? comment.body : "")
   const [size, setSize] = useState(COMPOSER_GUESS)
   const editing = comment === undefined || comment.state === "draft"
+  /* An open thread is answered here; a resolved one is reopened first. */
+  const answering = comment?.state === "sent"
   useEffect(() => {
     if (editing) editor.current?.focus()
   }, [editing, comment?.id])
@@ -160,7 +166,8 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   const words = body.trim()
   const commit = () => {
     if (words.length === 0 || busy) return
-    if (comment === undefined) onAdd(words)
+    if (answering) onReply(words, () => setBody(""))
+    else if (comment === undefined) onAdd(words)
     else if (words !== comment.body) onRewrite(words)
     else onClose()
   }
@@ -230,9 +237,27 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
             ) : null}
           </div>
         )}
-        <div className="flex items-center justify-between gap-2 border-x-0 border-b-0 border-t border-solid border-line px-3 py-2">
+        {answering ? (
+          <textarea
+            aria-label="Reply"
+            placeholder="Reply…"
+            value={body}
+            disabled={busy}
+            maxLength={4000}
+            rows={2}
+            onChange={(event) => setBody(event.target.value)}
+            className={`m-0 box-border block min-h-[56px] w-full shrink-0 resize-none border-x-0 border-b-0 border-t border-solid border-line bg-transparent px-3 py-2 font-sans text-ui leading-relaxed text-ink outline-none placeholder:text-muted ${FOCUS_RING}`}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                event.preventDefault()
+                commit()
+              }
+            }}
+          />
+        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-x-0 border-b-0 border-t border-solid border-line px-3 py-2">
           {meta}
-          <span className="flex items-center gap-1">
+          <span className="ml-auto flex items-center gap-1">
             {comment === undefined ? (
               <Press size="sm" kind="primary" icon="plus" disabled={words.length === 0 || busy} busy={busy} onClick={commit} title="⌘↩">Add</Press>
             ) : comment.state === "draft" ? (
@@ -245,7 +270,10 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
                 <IconButton name="trash" label="Delete comment" size={14} box={24} tone="faint" disabled={busy} onClick={onDelete} />
                 {comment.state === "resolved"
                   ? <Press size="sm" kind="quiet" disabled={busy} busy={busy} onClick={() => onResolve(false)}>Reopen</Press>
-                  : <Press size="sm" kind="primary" icon="check" disabled={busy} busy={busy} onClick={() => onResolve(true)}>Resolve</Press>}
+                  : <>
+                      <Press size="sm" kind="quiet" icon="check" disabled={busy} busy={busy} onClick={() => onResolve(true)}>Resolve</Press>
+                      <Press size="sm" kind="primary" icon="send" disabled={words.length === 0 || busy} busy={busy} onClick={commit} title="⌘↩">Reply</Press>
+                    </>}
               </>
             )}
           </span>

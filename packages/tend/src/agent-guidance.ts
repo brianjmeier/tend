@@ -237,7 +237,10 @@ its selector and the words it showed, and the person's words.
   person at once.
 - **Resolve what you addressed** with \`board.comments.resolve\` and the same
   address; \`"resolved": false\` opens a comment again. Leave a comment open
-  while you have a question about it, and ask the question as a reply.
+  while you have a question about it, and ask the question as a reply: the
+  person answers in the same thread, and their answer reaches you as a
+  message headed \`${TEND_BOARD_COMMENTS_HEADER}\` naming the comment's id,
+  what it was about and their words — answer it there again.
 - **Revision first.** When a comment was made on an older revision than the
   drawing's, what it points at may have moved or changed — \`board.read\` the
   shape before acting, and find an element by its words when its selector no
@@ -246,7 +249,10 @@ its selector and the words it showed, and the person's words.
   read (\`"state": "resolved"\` or \`"all"\` for the rest) — read it when you
   pick work up again.
 - Comments are the person's: you never write, send or delete one, and you
-  never see one the person has not sent.
+  never see one the person has not sent. While the person is writing
+  comments on a board, closing it is theirs alone — a \`drop\` is refused;
+  a context board (which keeps no history) closes only once its comments
+  are resolved.
 `
 
 export const TEND_PAIRING_SKILL = `---

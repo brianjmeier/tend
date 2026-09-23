@@ -16,7 +16,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import type { BoardComment } from "../../../boards/src/board-comments"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
-import type { BoardCommentDeleteInput, BoardCommentDraftInput, BoardCommentResolveInput, BoardCommentsSendInput, BoardPatchInput } from "../../../tend/src/index"
+import type { BoardCommentDeleteInput, BoardCommentDraftInput, BoardCommentReplyInput, BoardCommentResolveInput, BoardCommentsSendInput, BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardCommentsPort, type TendBoardSession, type TendBoardStation } from "../../../protocol/src/client"
 import { BoardCanvas } from "./BoardCanvas"
 import { PIN_PX } from "./board-comment-layout"
@@ -60,16 +60,16 @@ const planner = (board: BoardRecord): TendBoardSession => ({
   mail: { revision: 0, count: 0 }, card: { context: null, agent: null }, conversation: conversation(board),
 })
 
-type Calls = { drafts: BoardCommentDraftInput[]; sends: BoardCommentsSendInput[]; resolves: BoardCommentResolveInput[]; deletes: BoardCommentDeleteInput[]; patches: BoardPatchInput[] }
+type Calls = { drafts: BoardCommentDraftInput[]; sends: BoardCommentsSendInput[]; replies: BoardCommentReplyInput[]; resolves: BoardCommentResolveInput[]; deletes: BoardCommentDeleteInput[]; patches: BoardPatchInput[] }
 
 /** A daemon that answers every verb, or refuses each with the sentence given. */
 const world = (refuse?: string) => {
-  const calls: Calls = { drafts: [], sends: [], resolves: [], deletes: [], patches: [] }
+  const calls: Calls = { drafts: [], sends: [], replies: [], resolves: [], deletes: [], patches: [] }
   const answer = <T,>(value: T): Promise<T> => (refuse === undefined ? Promise.resolve(value) : Promise.reject(new Error(refuse)))
   const boardComments: TendBoardCommentsPort = {
     draft: (input) => { calls.drafts.push(input); return answer({ comment: "bc-new" }) },
     send: (input) => { calls.sends.push(input); return answer({ sent: ["bc-1"] }) },
-    reply: () => Promise.reject(new Error("the person does not reply here")),
+    reply: (input) => { calls.replies.push(input); return answer(undefined) },
     resolve: (input) => { calls.resolves.push(input); return answer(undefined) },
     delete: (input) => { calls.deletes.push(input); return answer(undefined) },
   }
@@ -94,6 +94,9 @@ const pressed = (view: ReturnType<typeof render>, name: string) => view.getByRol
 describe("the Comment tool and the pins", () => {
   test("N picks the tool and Esc leaves it; the pins stand under every tool at the point each comment was made, numbered by its place; the resolved hide until the panel asks; the strip counts the drafts", async () => {
     const it = world()
+    /* What other suites left in this DOM's storage is theirs. */
+    const stored = () => Array.from({ length: window.localStorage.length }, (_, index) => window.localStorage.key(index)).sort()
+    const storedBefore = stored()
     const { view } = open(it)
     /* Under Smart draw, with no tool on: the draft and the sent pin, not the resolved. */
     expect(pressed(view, "Smart draw")).toBe("true")
@@ -136,7 +139,7 @@ describe("the Comment tool and the pins", () => {
     expect(pinsOf(view)).toHaveLength(3)
     /* Nothing of this touched the drawing, and nothing was stored here. */
     expect(it.calls.patches).toEqual([])
-    expect(window.localStorage.length).toBe(0)
+    expect(stored()).toEqual(storedBefore)
   })
 
   test("pins follow a shape that moved: the same relative place inside its box now", () => {
@@ -164,7 +167,7 @@ describe("writing a comment", () => {
     expect(Number.parseFloat(dialog.style.left)).toBeGreaterThan(110 + PIN_PX)
     fireEvent.change(view.getByRole("textbox", { name: "Comment" }), { target: { value: "Rename it to Parse." } })
     fireEvent.click(view.getByRole("button", { name: "Add" }))
-    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", target: { shape: "note", at: { x: 110, y: 250 } }, body: "Rename it to Parse." }])
+    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", target: { shape: "note", at: { x: 110, y: 250 }, box: { x: 100, y: 200, w: 200, h: 100 } }, body: "Rename it to Parse." }])
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     expect(it.calls.patches).toEqual([])
 
@@ -285,6 +288,47 @@ describe("a sent comment's thread", () => {
   })
 })
 
+describe("answering in a thread", () => {
+  test("the person replies under a sent comment: Reply sends the reply verb, and the field empties once it landed; a refusal keeps the words", async () => {
+    const it = world()
+    const { view } = open(it)
+    fireEvent.click(pinsOf(view)[1]!)
+    const dialog = view.getByRole("dialog", { name: "Comment 2" })
+    const field = within(dialog).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement
+    expect((within(dialog).getByRole("button", { name: "Reply" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(field, { target: { value: "  The page's heading.  " } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reply" }))
+    expect(it.calls.replies).toEqual([{ session: "sess-plan", board: "plan", comment: "bc-2", body: "The page's heading." }])
+    await waitFor(() => expect(field.value).toBe(""))
+    /* ⌘↩ replies too. */
+    fireEvent.change(field, { target: { value: "And the subtitle." } })
+    fireEvent.keyDown(field, { key: "Enter", metaKey: true })
+    expect(it.calls.replies[1]?.body).toBe("And the subtitle.")
+    await waitFor(() => expect(field.value).toBe(""))
+
+    cleanup()
+    const refused = world('The session "sess-plan" has a full mailbox.')
+    const again = open(refused)
+    fireEvent.click(pinsOf(again.view)[1]!)
+    const box = again.view.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "Still there?" } })
+    fireEvent.click(again.view.getByRole("button", { name: "Reply" }))
+    await waitFor(() => expect(again.view.getByRole("alert").textContent).toContain("full mailbox"))
+    expect(box.value).toBe("Still there?")
+  })
+
+  test("a draft has no thread to answer, and a resolved comment is reopened before it is answered", () => {
+    const it = world()
+    const { view } = open(it, drawing(), {})
+    fireEvent.click(pinsOf(view)[0]!)
+    expect(within(view.getByRole("dialog", { name: "Comment 1" })).queryByRole("textbox", { name: "Reply" })).toBeNull()
+    fireEvent.keyDown(window, { key: "n" })
+    fireEvent.click(view.getByRole("switch", { name: "Show resolved" }))
+    fireEvent.click(pinsOf(view)[2]!)
+    expect(within(view.getByRole("dialog", { name: "Comment 3" })).queryByRole("textbox", { name: "Reply" })).toBeNull()
+  })
+})
+
 describe("an HTML page on the board (D4)", () => {
   test("is read like a page and moved from anywhere on it: its document's presses arrive on the sheet as pointer events, a still one selects, a drag moves; a wheel it could not use pans", async () => {
     const it = world()
@@ -340,7 +384,11 @@ describe("an HTML page on the board (D4)", () => {
     expect(heading.hasAttribute("data-tend-picked")).toBe(true)
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Comment" }), { target: { value: "Shorter." } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }))
-    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", target: { shape: "page", element: { selector: "#t", text: "Title" }, at: { x: 480, y: 62 } }, body: "Shorter." }])
+    /* The page still stands where its last move (in flight: this daemon
+       never answers with a new snapshot) left it; the point is sent with
+       the page as painted, so the daemon keeps its place on the page as
+       committed. */
+    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", target: { shape: "page", element: { selector: "#t", text: "Title" }, at: { x: 480, y: 62 }, box: { x: 450, y: 50, w: 600, h: 400 } }, body: "Shorter." }])
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(doc.querySelector("[data-tend-picked]")).toBeNull())
     fireEvent.keyDown(window, { key: "Escape" })

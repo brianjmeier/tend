@@ -19,7 +19,12 @@
  *   a draft. Delivery from the mailbox is the daemon's own (mail-delivery.ts).
  * - Any hand that may draw on the board lists sent comments, replies under
  *   them and resolves them. To a hand that is not the person's a draft does
- *   not exist: its id answers exactly as an id nobody wrote.
+ *   not exist: its id answers exactly as an id nobody wrote. The person's
+ *   own reply is also mailed to the session the comment was sent to, in the
+ *   same commit — the thread is a conversation both ways.
+ * - The one place a draft's existence (never its words) shows to another
+ *   hand is a refused close: no hand but the person's drops a board over
+ *   the person's unsent drafts (session-boards.ts).
  *
  * Comments never move the drawing's revision. The bounds (board-comments.ts
  * in packages/boards) refuse speakably and whole.
@@ -194,7 +199,32 @@ const boxOf = (shape: BoardShape): BoardCommentBox | undefined => {
     : { x: bounds.x0, y: bounds.y0, w: bounds.x1 - bounds.x0, h: bounds.y1 - bounds.y0 }
 }
 
+/** The point pressed, as a place on the shape as committed. The hand
+ *  measured the point against the shape it painted — which may be ahead of
+ *  the committed one (a move still in flight) or behind it (another
+ *  device's move not yet streamed in). The stored point and box are ONE
+ *  geometry: the pressed point's relative place inside the painted box,
+ *  carried onto the committed box. With no painted box, or no committed
+ *  one, the point stands as pressed. */
+const committedPoint = (
+  at: { x: number; y: number },
+  painted: BoardCommentBox | undefined,
+  committed: BoardCommentBox | undefined,
+): { x: number; y: number } => {
+  if (painted === undefined || committed === undefined) return { x: at.x, y: at.y }
+  const u = (at.x - painted.x) / painted.w
+  const v = (at.y - painted.y) / painted.h
+  return { x: committed.x + u * committed.w, y: committed.y + v * committed.h }
+}
+
 const quoted = (text: string): string => JSON.stringify(text)
+
+/** A comment's words as a reply message recalls them: one line, bounded. */
+const REPLY_RECALL_CHARS = 160
+const recalled = (body: string): string => {
+  const line = body.replace(/\s+/g, " ").trim()
+  return line.length <= REPLY_RECALL_CHARS ? line : `${line.slice(0, REPLY_RECALL_CHARS - 1)}…`
+}
 
 /** The hand a reply or a resolution is stamped with — from the caller's
  *  credential, never from input. A paired phone is the person. */
@@ -238,6 +268,33 @@ export const commentBatchMessage = (options: {
     lines.push(entry.join("\n"))
   })
   return lines.join("\n\n")
+}
+
+/** The one message the person's reply in a thread arrives as: the
+ *  comment's address, what it was about, and the person's words — enough
+ *  to answer in the same thread without a read. */
+export const commentReplyMessage = (options: {
+  readonly owner: BoardOwnerRef
+  readonly boardId: string
+  readonly board: BoardRecord
+  readonly comment: BoardComment
+  readonly body: string
+}): string => {
+  const { owner, boardId, board, comment, body } = options
+  const address = "context" in owner ? { context: owner.context } : { session: owner.session }
+  const holder = "context" in owner ? `context ${owner.context}` : `session ${owner.session}`
+  const shape = board.shapes.find((candidate) => candidate.id === comment.target.shape)
+  const kind = shape === undefined ? "removed" : shape.kind
+  const call = JSON.stringify({ ...address, board: boardId, comment: comment.id })
+  const element = comment.target.element === undefined ? "" : ` · element: ${comment.target.element.selector}`
+  return [
+    `${TEND_BOARD_COMMENTS_HEADER} The person replied under comment ${comment.id} on board ${quoted(boardId)} of ${holder}; the drawing is at revision ${board.revision}.`,
+    `Reply or resolve it by its id: board.comments.reply / board.comments.resolve with ${call}.`,
+    [
+      `${comment.id} · shape ${quoted(comment.target.shape)} (${kind})${element} · their comment: ${quoted(recalled(comment.body))}`,
+      ...body.split("\n").map((line) => `   ${line}`),
+    ].join("\n"),
+  ].join("\n\n")
 }
 
 const mintCommentId = (): string => `bc-${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`
@@ -307,7 +364,7 @@ export const createBoardComments = (options: {
     const body = wordsOf(decoded.body, "A comment")
     const rewriting = decoded.comment as string | undefined
     const target = decoded.target as
-      | { shape: string; element?: BoardCommentElement; at: { x: number; y: number } }
+      | { shape: string; element?: BoardCommentElement; at: { x: number; y: number }; box?: BoardCommentBox }
       | undefined
     if (rewriting !== undefined && target !== undefined) {
       speakably("A draft keeps the target it was made on; delete it and start another to comment elsewhere.")
@@ -330,6 +387,13 @@ export const createBoardComments = (options: {
       const aimed = target!
       if (!Number.isFinite(aimed.at.x) || !Number.isFinite(aimed.at.y)) {
         speakably("A comment's point must be finite board coordinates.")
+      }
+      const painted = aimed.box
+      if (
+        painted !== undefined &&
+        !([painted.x, painted.y, painted.w, painted.h].every(Number.isFinite) && painted.w > 0 && painted.h > 0)
+      ) {
+        speakably("A comment's box is the shape as it was pressed: a positive width and height.")
       }
       const shape = board.shapes.find((candidate) => candidate.id === aimed.shape)
       if (shape === undefined) speakably(`The board "${boardId}" holds no shape "${aimed.shape}".`)
@@ -357,7 +421,7 @@ export const createBoardComments = (options: {
           ...(aimed.element === undefined
             ? {}
             : { element: { selector: aimed.element.selector, text: aimed.element.text } }),
-          at: { x: aimed.at.x, y: aimed.at.y },
+          at: committedPoint(aimed.at, painted, box),
           ...(box === undefined ? {} : { box }),
         },
         author: "user",
@@ -451,11 +515,35 @@ export const createBoardComments = (options: {
           `The comment "${id}" already holds ${BOARD_COMMENT_MAX_REPLIES} replies; resolve it and start a new comment to go on.`,
         )
       }
+      const at = now().toISOString()
       const next: BoardComment = {
         ...comment,
-        replies: [...replies, { author: authorOf(caller), body, at: now().toISOString() }],
+        replies: [...replies, { author: authorOf(caller), body, at }],
       }
-      return withBoard(document, holder, boardId, withComments(board, replaceComment(board, next), boardId))
+      const drawn = withBoard(document, holder, boardId, withComments(board, replaceComment(board, next), boardId))
+      /* The person's reply is for the session the comment was sent to: it
+         lands in that mailbox in the same commit, so a refusal (a message
+         over the bound, a full mailbox) keeps the thread as it was. A
+         recipient no longer live has nobody to tell; the thread keeps the
+         words. An agent's or a context's reply is on the board alone — the
+         person sees it there, live. */
+      const to = comment.to
+      if (!isPerson(caller) || to === undefined || findLive(document, to) === undefined) return drawn
+      const message = commentReplyMessage({ owner: ownerOf(holder), boardId, board, comment, body })
+      const bytes = messageBodyBytes(message)
+      if (bytes > MAIL_MAX_BODY_BYTES) {
+        speakably(`This reply makes a ${bytes}-byte message; one message is at most ${MAIL_MAX_BODY_BYTES} bytes.`)
+      }
+      const mail = { id: mintMessageId(), from: { kind: "user" as const }, body: message, createdAt: at }
+      return {
+        ...drawn,
+        contexts: drawn.contexts.map((context) => ({
+          ...context,
+          sessions: context.sessions.map((session) =>
+            session.id === to ? { ...session, mail: appendToMailbox(session.mail, mail, to) } : session,
+          ),
+        })),
+      }
     })
   }
 

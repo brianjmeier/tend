@@ -61,6 +61,7 @@ import {
 import { layoutBoardText } from "../../../../packages/boards/src/board-layout"
 import { boardToImage } from "../boards/board-image"
 import { speakably } from "../../../../packages/protocol/src/errors"
+import { isPerson } from "../transport/caller"
 
 const encoder = new TextEncoder()
 
@@ -292,6 +293,35 @@ export const assertMayDrawContextBoard = (
   speakably(
     `A session draws on its own boards, on a board it is linked on, or on its context's boards; "${caller.sessionId}" is none of those for "${context.id}/${boardId}".`,
   )
+}
+
+/** A close is the person's to make while the board holds the person's
+ *  unsent drafts: to any other hand the drafts are unreadable, and a drop
+ *  would take them out of the person's reach — into a session's history no
+ *  surface lists, or, for a context board that keeps no history, gone. The
+ *  refusal says only that drafts stand, never a word of them. A context
+ *  board's drop is also permanent for the person's sent threads, so another
+ *  hand closes it only once each one is resolved. */
+const assertMayClose = (
+  board: BoardRecord | undefined,
+  boardId: string,
+  ops: readonly BoardOp[],
+  caller: BoardCaller,
+  permanent: boolean,
+): void => {
+  if (board === undefined || isPerson(caller) || !ops.some((op) => op.op === "drop")) return
+  const comments = board.comments ?? []
+  if (comments.some((comment) => comment.state === "draft")) {
+    speakably(
+      `The person is writing comments on the board "${boardId}" and has not sent them; only the person closes it until they are sent or deleted.`,
+    )
+  }
+  const open = comments.filter((comment) => comment.state === "sent").length
+  if (permanent && open > 0) {
+    speakably(
+      `The board "${boardId}" holds ${open} open comment${open === 1 ? "" : "s"} of the person's, and a context board keeps no history; resolve ${open === 1 ? "it" : "them"} before closing the board.`,
+    )
+  }
 }
 
 /** The holder a patch or read names: a conversation (the caller's own for
@@ -719,6 +749,7 @@ export const createSessionBoards = (options: {
         if (ops.some((op) => op.op === "restore")) {
           speakably("A context's boards keep no history; there is nothing to restore.")
         }
+        assertMayClose(context.boards?.[boardId], boardId, ops, caller, true)
         const boards = applyBoardPatch(
           context.boards,
           boardId,
@@ -789,6 +820,7 @@ export const createSessionBoards = (options: {
           )
         }
         const closing = ops.some((op) => op.op === "drop")
+        assertMayClose(run.boards?.[boardId], boardId, ops, caller, false)
         let closedBoard: BoardRecord | undefined
         const boards = applyBoardPatch(
           run.boards,

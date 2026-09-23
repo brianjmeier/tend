@@ -54,7 +54,7 @@
 
 import { HtmlShape, type HtmlElementTarget, type HtmlFrame, type HtmlPointerFacts, type HtmlWheelFacts } from "./HtmlShape"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
-import { PIN_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
+import { boxOf, PIN_PX, pinAnchor, spreadPins, targetDetail, targetLabel, type Box as ShapeBox } from "./board-comment-layout"
 import type { BoardComment, BoardCommentTarget } from "../../../boards/src/board-comments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -558,7 +558,7 @@ export const pinchCamera = (
 }
 
 /** Where a shape's text sits, for the editor to lay over it. */
-const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): { at: BoardPoint; box?: Box } | undefined => {
+const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): { at: BoardPoint; box?: ShapeBox } | undefined => {
   switch (shape.kind) {
     case "rect":
     case "ellipse":
@@ -1278,8 +1278,11 @@ const CURSOR_OF: Record<string, string> = {
 }
 
 /** What the sheet is doing about a comment: writing a new one on a
- *  target, or looking at one the board holds. */
-type NewCommentTarget = { shape: string; element?: HtmlElementTarget; at: BoardPoint }
+ *  target, or looking at one the board holds. A new target carries the
+ *  shape's box as this sheet painted it — the geometry `at` was measured
+ *  against, which may be a move still in flight — so the daemon keeps the
+ *  point's place on the shape as committed. */
+type NewCommentTarget = { shape: string; element?: HtmlElementTarget; at: BoardPoint; box?: ShapeBox }
 type Composer =
   | { readonly kind: "new"; readonly target: NewCommentTarget }
   | { readonly kind: "open"; readonly id: string }
@@ -1740,7 +1743,8 @@ export function BoardCanvas({
     if (next === "comment" && selection.size > 0) {
       const only = selection.size === 1 ? shapes.find((shape) => selection.has(shape.id)) : undefined
       const box = only === undefined ? undefined : extentOf(world, new Set([only.id]))
-      if (only !== undefined && box !== undefined) setComposer({ kind: "new", target: { shape: only.id, at: { x: box.x + box.w, y: box.y } } })
+      const painted = boxOf(only)
+      if (only !== undefined && box !== undefined) setComposer({ kind: "new", target: { shape: only.id, at: { x: box.x + box.w, y: box.y }, ...(painted === undefined ? {} : { box: painted }) } })
       select([])
     }
   }
@@ -2201,7 +2205,8 @@ export function BoardCanvas({
         startPan(event)
         return
       }
-      setComposer({ kind: "new", target: { shape: under.id, at } })
+      const painted = boxOf(under)
+      setComposer({ kind: "new", target: { shape: under.id, at, ...(painted === undefined ? {} : { box: painted }) } })
       return
     }
     /* A press on a linked card is the card's (its click opens the
@@ -2594,6 +2599,8 @@ export function BoardCanvas({
     runComment(() => client.boardComments.draft({ ...commentAddress(), comment: id, body }).then(() => setComposer(undefined)))
   const deleteComment = (id: string) =>
     runComment(() => client.boardComments.delete({ ...commentAddress(), comment: id }).then(() => setComposer((held) => (held?.kind === "open" && held.id === id ? undefined : held))))
+  const replyComment = (id: string, body: string, landed: () => void) =>
+    runComment(() => client.boardComments.reply({ ...commentAddress(), comment: id, body }).then(landed))
   const resolveComment = (id: string, resolved: boolean) =>
     runComment(() => client.boardComments.resolve({ ...commentAddress(), comment: id, resolved }))
   const sendDrafts = () => {
@@ -2612,7 +2619,7 @@ export function BoardCanvas({
     ...(composer?.kind === "new" && composer.target.shape === shape.id && composer.target.element !== undefined ? { picked: composer.target.element.selector } : {}),
     onPick: (element, at) => {
       if (!isResizable(shape)) return
-      setComposer({ kind: "new", target: { shape: shape.id, element, at: { x: shape.x + at.x, y: shape.y + at.y } } })
+      setComposer({ kind: "new", target: { shape: shape.id, element, at: { x: shape.x + at.x, y: shape.y + at.y }, box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h } } })
     },
     forward: forwardPointer,
     forwardWheel,
@@ -2796,6 +2803,7 @@ export function BoardCanvas({
             onAdd={(body) => { if (composer.kind === "new") addDraft(composer.target, body) }}
             onRewrite={(body) => { if (composer.kind === "open") rewriteDraft(composer.id, body) }}
             onDelete={() => { if (composer.kind === "open") deleteComment(composer.id) }}
+            onReply={(body, landed) => { if (composer.kind === "open") replyComment(composer.id, body, landed) }}
             onResolve={(resolved) => { if (composer.kind === "open") resolveComment(composer.id, resolved) }}
             onClose={() => setComposer(undefined)}
           />
