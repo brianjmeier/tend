@@ -89,6 +89,11 @@ export type RegionProps<Region = unknown, Card = unknown> = {
       model?: string
       contextPercent?: number
       statusLine?: string
+      /** Whether any of the conversation's whiteboards holds a shape — a
+       *  fact about the drawing, never the drawing: a view is handed no
+       *  geometry here. It is what a desk's board door needs to light up
+       *  for a drawing nobody has opened (DK-08). Absent = not known. */
+      drawing?: boolean
     }
     createdAt?: string
     lastActiveAt?: string
@@ -316,6 +321,16 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
    *  it — a harness, a board with no daemon — and then a desk simply opens
    *  on its default each time. */
   rememberDesk?: (desk: string | null) => void
+  /** The shell asking this desk to show its board (DK-09): a session's
+   *  `⋯ → Open board` from a row, a tab or ⌘K lands on the session's desk,
+   *  and where the view draws that desk the board is a region of the
+   *  view's — the shell's own sheet never reaches it, so the shell asks.
+   *  The request stands until the desk consumes it by id, so one that
+   *  arrived before the desk mounted still lands, and one consumed is never
+   *  repeated when the desk is next mounted. A desk lent no `Boards`
+   *  consumes it and opens nothing. Absent in a harness. */
+  boardRequest?: { readonly id: number }
+  consumeBoardRequest?: (id: number) => void
 }
 
 /* ————— the selection ————— */

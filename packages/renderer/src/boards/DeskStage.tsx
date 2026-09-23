@@ -223,6 +223,8 @@ export function DeskStage({
   active,
   session,
   header,
+  boardRequest,
+  consumeBoardRequest,
 }: {
   readonly client: TendClientPort
   /** The context whose view holds the desk, as the snapshot holds it. */
@@ -249,6 +251,10 @@ export function DeskStage({
   /** The phone's bar over a view's desk; the session surface above brings
    *  its own, so it never stands over that one. */
   readonly header?: ReactNode
+  /** The shell's `⋯ → Open board` for the staged session (DK-09), handed
+   *  to the view's own desk; the session surface above answers it itself. */
+  readonly boardRequest?: { readonly id: number }
+  readonly consumeBoardRequest?: (id: number) => void
 }) {
   const href = context.view?.href ?? null
   const [module, setModule] = useState<{
@@ -374,6 +380,8 @@ export function DeskStage({
           Conversation={Conversation}
           Boards={Boards}
           rememberDesk={rememberDesk}
+          {...(boardRequest === undefined ? {} : { boardRequest })}
+          {...(consumeBoardRequest === undefined ? {} : { consumeBoardRequest })}
         />
       </DeskErrorBoundary>
     )

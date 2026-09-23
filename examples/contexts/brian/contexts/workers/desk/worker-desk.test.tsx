@@ -2368,6 +2368,81 @@ describe("a Worker nobody has opened anything in", () => {
     expect(view.container.querySelector("[data-desk-board-door]")!.getAttribute("data-desk-board-door")).toBe("absent")
   })
 
+  test("a drawing waiting behind a door nobody has pressed lights the glyph — a dot on the door, never a region conjured (DK-08)", async () => {
+    const daemon = fakeDaemon()
+    /* The shell says only that a drawing is there (`conversation.drawing`),
+       never what is drawn. */
+    const drawn = { ...pi, conversation: { ...pi.conversation, drawing: true } }
+    const { view } = mountDesk({ daemon, desk: null, sessions: [drawn, shell] })
+    /* Still a conversation alone: the board is not opened for the agent. */
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    expect(view.container.querySelector("[data-boards]")).toBeNull()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(daemon.calls).toEqual([])
+    /* But the door says so: a dot, and the label names the reason. */
+    const door = view.container.querySelector("[data-desk-board-door]")!
+    expect(door.getAttribute("data-desk-board-door")).toBe("waiting")
+    expect(view.container.querySelector("[data-desk-board-waiting]")).not.toBeNull()
+    expect(view.getByRole("button", { name: "Open the board · B — a drawing is waiting" })).toBeDefined()
+    /* Pressing the door is the human's press: the region opens and the
+       dot goes with the waiting. */
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B — a drawing is waiting" }))
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    expect(door.getAttribute("data-desk-board-door")).toBe("open")
+    expect(view.container.querySelector("[data-desk-board-waiting]")).toBeNull()
+    /* Tucked, it wears the rail's dot — the one it always wore — not this one. */
+    fireEvent.click(view.getByRole("button", { name: "Tuck the board · B" }))
+    expect(view.container.querySelector("[data-desk-board-tucked]")).not.toBeNull()
+    expect(view.container.querySelector("[data-desk-board-waiting]")).toBeNull()
+  })
+
+  test("a session with no drawing keeps the plain door, and a desk lent no whiteboard cannot light one however much is drawn (DK-08)", () => {
+    const daemon = fakeDaemon()
+    const undrawn = { ...pi, conversation: { ...pi.conversation, drawing: false } }
+    const plain = mountDesk({ daemon, desk: null, sessions: [undrawn, shell] })
+    expect(plain.view.container.querySelector("[data-desk-board-door]")!.getAttribute("data-desk-board-door")).toBe("absent")
+    expect(plain.view.container.querySelector("[data-desk-board-waiting]")).toBeNull()
+    cleanup()
+    const drawn = { ...pi, conversation: { ...pi.conversation, drawing: true } }
+    const none = mountDesk({ daemon, desk: null, sessions: [drawn, shell], boards: null })
+    expect(none.view.container.querySelector("[data-desk-board-door]")!.getAttribute("data-desk-board-door")).toBe("unavailable")
+    expect(none.view.container.querySelector("[data-desk-board-waiting]")).toBeNull()
+  })
+
+  test("the shell's `⋯ → Open board` lands here as a request: the board region opens — from closed or from the rail — once per request, and the request is consumed by its id (DK-09)", () => {
+    const daemon = fakeDaemon()
+    const consumed: number[] = []
+    const consume = (id: number) => consumed.push(id)
+    const { view, rerender } = mountDesk({ daemon, desk: null })
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    /* A row's, a tab's or ⌘K's Open board: the shell asks, the desk answers
+       with its own region — the sheet the verb used to toggle is not here. */
+    rerender({ boardRequest: { id: 1 }, consumeBoardRequest: consume })
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    expect(consumed).toEqual([1])
+    /* The same request re-rendered is not a second press: the board tucked
+       by hand stays on the rail. */
+    fireEvent.click(view.getByRole("button", { name: "Tuck the board · B" }))
+    expect(view.container.querySelector("[data-desk-board-tucked]")).not.toBeNull()
+    rerender({ boardRequest: { id: 1 }, consumeBoardRequest: consume })
+    expect(view.container.querySelector("[data-desk-board-tucked]")).not.toBeNull()
+    expect(consumed).toEqual([1])
+    /* A new request brings it back from the rail. */
+    rerender({ boardRequest: { id: 2 }, consumeBoardRequest: consume })
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    expect(view.container.querySelector("[data-desk-board-tucked]")).toBeNull()
+    expect(consumed).toEqual([1, 2])
+  })
+
+  test("a desk lent no whiteboard consumes the shell's Open board and opens nothing — the request does not stand forever (DK-09)", () => {
+    const daemon = fakeDaemon()
+    const consumed: number[] = []
+    const { view, rerender } = mountDesk({ daemon, desk: null, boards: null })
+    rerender({ boardRequest: { id: 7 }, consumeBoardRequest: (id) => consumed.push(id) })
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    expect(consumed).toEqual([7])
+  })
+
   test("opening a region puts it on the desk and in what is remembered — one blob, holding both lists", async () => {
     const daemon = fakeDaemon()
     const remembered: Array<string | null> = []

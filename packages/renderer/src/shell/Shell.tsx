@@ -181,7 +181,14 @@ export type ShellProps = {
     key: string,
     stage: RegionStage,
     active: boolean,
-    furniture: { readonly header?: ReactNode; readonly session?: () => ReactNode },
+    furniture: {
+      readonly header?: ReactNode
+      readonly session?: () => ReactNode
+      /** The shell's `⋯ → Open board` for the staged session (DK-09), for
+       *  a view's own desk to answer with its board region. */
+      readonly boardRequest?: { readonly id: number }
+      readonly consumeBoardRequest?: (id: number) => void
+    },
   ) => ReactNode
   /** The session body: the chat, the sheet beside it when `boards`, the
    *  sheet's facts (h4). */
@@ -591,6 +598,26 @@ export function Shell({
   const [lostTerminals, setLostTerminals] = useState<ReadonlySet<string>>(new Set())
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [renameRequests, setRenameRequests] = useState<Readonly<Record<string, number>>>({})
+  /* `⋯ → Open board` from outside a session's pane — a row, a tab, ⌘K
+     (DK-09): one standing request per session, answered by whichever
+     surface draws that session's desk — the session pane with its sheet,
+     or a view's own desk with its board region — and consumed by id once
+     it has, so a request that lands before the desk mounts still opens it
+     and a consumed one is never repeated on the next mount. The ids only
+     ever climb, so a consumption can never take a newer request with it. */
+  const [boardRequests, setBoardRequests] = useState<Readonly<Record<string, { readonly id: number }>>>({})
+  const boardRequestSerial = useRef(0)
+  const requestBoard = useCallback((sessionId: string) => {
+    const id = ++boardRequestSerial.current
+    setBoardRequests((current) => ({ ...current, [sessionId]: { id } }))
+  }, [])
+  const consumeBoardRequest = useCallback((sessionId: string, id: number) => {
+    setBoardRequests((current) => {
+      if (current[sessionId]?.id !== id) return current
+      const { [sessionId]: _consumed, ...rest } = current
+      return rest
+    })
+  }, [])
   /* ⌘K 'New worker…' and Delegate… from a shape open the page's intake
      (ledger 33, h4): one standing request per context, which the view's
      RegionIntake consumes once it has opened (ledger 142). */
@@ -1479,6 +1506,8 @@ export function Shell({
         {...(refs.length === 0 ? {} : { refs })}
         {...barOf(nav)}
         renameRequest={renameRequests[session.id] ?? 0}
+        {...(boardRequests[session.id] === undefined ? {} : { boardRequest: boardRequests[session.id] })}
+        consumeBoardRequest={(id) => consumeBoardRequest(session.id, id)}
         verbs={{
           rename: (name) => void client.sessions.rename(session.id, { displayName: name }).catch(refuse),
           split: (edge) => split(edge, path),
@@ -1571,6 +1600,10 @@ export function Shell({
         return renderDesk(tabRef.contextId, tabRef.key, stageFor(tabRef.contextId), active, {
           ...(phone ? { header: <PageHeader title={tabFacts(tabId).label} sub={contextsById.get(tabRef.contextId)?.title} {...barOf(nav)} /> } : {}),
           ...(held === undefined ? {} : { session: () => sessionBody(held.session, held.context, path, active, nav) }),
+          /* The shell's Open board for this session, for a view's own desk
+             to answer (DK-09); the session surface above answers its own. */
+          ...(of === null || boardRequests[of] === undefined ? {} : { boardRequest: boardRequests[of] }),
+          ...(of === null ? {} : { consumeBoardRequest: (id: number) => consumeBoardRequest(of, id) }),
         })
       }
       case "home":
@@ -1863,9 +1896,12 @@ export function Shell({
         setRenameRequests((current) => ({ ...current, [sessionId]: (current[sessionId] ?? 0) + 1 }))
       },
       split: openSplit,
+      /* The desk this lands on decides what its board is: the pane's sheet
+         or a view's region (DK-09). The shell asks rather than toggling the
+         sheet itself, which a view's desk never reads. */
       board: () => {
         openTab(tabId)
-        if (!sheetOpen(session)) toggleSheet(sessionId)
+        requestBoard(sessionId)
       },
       move: () => setRowMenu((current) => (current === null ? null : { ...current, move: true })),
       copyId: () => copyId(sessionId),

@@ -1843,3 +1843,76 @@ describe("a link an authored view draws", () => {
     expect(fireEvent.click(view.getByRole("link", { name: "Open" }))).toBe(true)
   })
 })
+
+describe("what a view is told of a session's whiteboards (DK-08)", () => {
+  const printingSource = () =>
+    Promise.resolve(
+      globalsReactSource(
+        `export default (props) =>
+          runtime.createElement("pre", { "data-region-props": "" }, JSON.stringify(props.sessions.map((s) => s.conversation)))`,
+      ),
+    )
+  const conversing = (id: string, boards: NonNullable<TendBoardSession["conversation"]>["boards"]): TendBoardSession => ({
+    ...aSession(id, id),
+    conversation: { program: "pi", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, ...(boards === undefined ? {} : { boards }) },
+  })
+
+  test("a session holding a drawing says so as one fact — and hands over none of the geometry", async () => {
+    const world = recordingClient(printingSource)
+    const context = aContext("drawing-fact", "fp1", {
+      sessions: [
+        conversing("drawn", { proof: { revision: 2, name: "proof", shapes: [{ id: "b1", kind: "rect", x: 0, y: 0, w: 10, h: 10 }] } }),
+        conversing("blank", { proof: { revision: 1, name: "proof", shapes: [] } }),
+        conversing("boardless", undefined),
+      ],
+    })
+    const view = renderRegion(context, world.client)
+    await waitFor(() => expect(view.container.querySelector("[data-region-props]")).not.toBeNull())
+    const told = JSON.parse(view.container.querySelector("[data-region-props]")?.textContent ?? "") as Array<Record<string, unknown>>
+    expect(told.map((conversation) => conversation.drawing)).toEqual([true, false, false])
+    /* The drawing stays behind the shell's own Boards: no `boards` reaches
+       an authored view, not even as an empty record. */
+    expect(told.every((conversation) => !("boards" in conversation))).toBe(true)
+    expect(told[0]).toEqual({ program: "pi", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, drawing: true })
+  })
+})
+
+describe("a view with no Desk on the shell's stage (DK-09)", () => {
+  const deskless = () =>
+    Promise.resolve(
+      globalsReactSource(
+        `export default (props) => runtime.createElement("div", { "data-deskless-view": "" },
+          runtime.createElement("button", { type: "button", onClick: () => props.stage.open("session:w1", "beside") }, "Open the worker"),
+          runtime.createElement("button", { type: "button", onClick: () => props.stage.open("#9") }, "Open #9"))`,
+      ),
+    )
+
+  test("a key naming a session opens on the shell's stage as openSession would; a key naming anything else is still refused in the console", async () => {
+    const world = recordingClient(deskless)
+    const context = aContext("deskless", "fp1", { sessions: [aSession("w1", "Extract")] })
+    const opened: Array<[string, string | undefined]> = []
+    const warnings: string[] = []
+    const warn = console.warn
+    console.warn = (...args: unknown[]) => {
+      warnings.push(String(args[0]))
+    }
+    try {
+      const view = render(
+        <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+          <RegionView context={context} client={world.client} revision={1} stage={{ key: null, open: (key, how) => opened.push([key, how]), close: () => {} }} />
+        </TendViewProvider>,
+      )
+      await waitFor(() => expect(view.container.querySelector("[data-deskless-view]")).not.toBeNull())
+      /* A worker's desk is Tend's to draw whether or not the view has one. */
+      fireEvent.click(view.getByRole("button", { name: "Open the worker" }))
+      expect(opened).toEqual([["session:w1", "beside"]])
+      expect(warnings).toEqual([])
+      /* Anything else has nowhere to open: the author's mistake, named. */
+      fireEvent.click(view.getByRole("button", { name: "Open #9" }))
+      expect(opened).toEqual([["session:w1", "beside"]])
+      expect(warnings.some((line) => line.includes("exports no Desk") && line.includes("#9"))).toBe(true)
+    } finally {
+      console.warn = warn
+    }
+  })
+})

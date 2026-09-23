@@ -153,10 +153,23 @@ draws it over a view's desk and never over the session.
   session pane's sheet; a *view's* desk (Workers) draws its own board region and never reads that
   state, so the verb only opens the tab. This is DK-05's, not this ticket's — DK-05 first made a row
   open a desk — and [DK-08](08-the-desk-remembers.md) owns where a desk's board region lives.
+  *(Fixed 2026-09-23, on the closing proof's finding that neither ticket had taken it: the verb
+  no longer toggles the pane's sheet; it opens the tab and leaves one standing request per session
+  (`Shell.tsx` `requestBoard`), which whichever surface draws that session's desk answers and
+  consumes by id — the session pane with its sheet (`SessionPane.tsx`), or a view's own desk with
+  its board region (`DeskProps.boardRequest` / `consumeBoardRequest`; `WorkerDesk` opens or
+  untucks its board). A request that lands before the desk mounts still opens it; a consumed one
+  is never repeated. Tests: `App.test.tsx` "⋯ → Open board on a row whose view draws its own desk
+  asks THAT desk for its board…" and "…whose view has no desk lands on the session surface…";
+  `worker-desk.test.tsx` "the shell's `⋯ → Open board` lands here as a request…".)*
 - **`RegionView` refuses `stage.open` for a view with no `Desk`** (`RegionView.tsx:529`, a console
   warning). A view with no desk can therefore reach a session desk only through `openSession`, never
   through `open(sessionKey(id))`. Harmless today, because the shell always lends `openSession`, and
   the harness path in `delivery-workflow` is the only caller of the other shape.
+  *(Fixed 2026-09-23: for a view with no `Desk`, `stage.open` of a key that names a session goes
+  through to the shell exactly as `openSession` would; only a key naming anything else is still
+  refused in the console. Test: `RegionView.test.tsx` "a key naming a session opens on the shell's
+  stage as openSession would…".)*
 - **A view bundle that fails to load still wins over a session key**: `DeskStage` prints "This
   context's desk failed — …" rather than the session. ~~That note is a fact about the context, not
   the dead end this ticket deleted, so it stands~~ — **fixed after review, see below.**

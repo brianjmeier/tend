@@ -58,6 +58,8 @@ export function SessionPane({
   phone,
   inset,
   renameRequest,
+  boardRequest,
+  consumeBoardRequest,
   verbs,
   children,
 }: {
@@ -84,6 +86,12 @@ export function SessionPane({
   readonly inset?: boolean
   /** Bumped by the R key: the name becomes a field. */
   readonly renameRequest: number
+  /** The shell's `⋯ → Open board` for this session, asked from outside
+   *  the pane — a row, a tab, ⌘K (DK-09). This surface answers it with its
+   *  sheet, and consumes it by id so it is answered once; a view's own desk
+   *  answers the same request with its board region instead. */
+  readonly boardRequest?: { readonly id: number }
+  readonly consumeBoardRequest?: (id: number) => void
   readonly verbs: SessionVerbs
   readonly children: ReactNode
 }) {
@@ -96,6 +104,15 @@ export function SessionPane({
   }, [renameRequest])
   /* The desktop's menu hangs inside menuRef; the phone's sheet is the
      kit's own rule (use-dismiss, UX-20). */
+  const boardRequestId = boardRequest?.id
+  const answerBoard = useRef({ sheetOpen, board: verbs.board, consume: consumeBoardRequest })
+  answerBoard.current = { sheetOpen, board: verbs.board, consume: consumeBoardRequest }
+  useEffect(() => {
+    if (boardRequestId === undefined) return
+    const { sheetOpen: open, board, consume } = answerBoard.current
+    if (open !== true) board()
+    consume?.(boardRequestId)
+  }, [boardRequestId])
   const inside = useCallback(
     (target: EventTarget | null) => target instanceof Node && (menuRef.current?.contains(target) ?? false),
     [],

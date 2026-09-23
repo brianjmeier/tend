@@ -170,11 +170,13 @@ const insideFileMenu = isInside("[data-desk-file-menu], [data-desk-file-menu-tri
 const insideDoors = isInside("[data-desk-doors]")
 
 /** The board's glyph, by where the board stands: lit in the row, a dot on
- *  the rail, plain when the desk has none — and absent outright where the
- *  shell lent no whiteboard to place. */
-const BOARD_DOOR: Readonly<Record<Standing | "unavailable", { readonly state: "unavailable" | "absent" | "tucked" | "open"; readonly label: string; readonly row: string }>> = {
+ *  the rail, plain when the desk has none — a dot too when a drawing is
+ *  waiting behind a door nobody has pressed (DK-08) — and absent outright
+ *  where the shell lent no whiteboard to place. */
+const BOARD_DOOR: Readonly<Record<Standing | "unavailable" | "waiting", { readonly state: "unavailable" | "absent" | "waiting" | "tucked" | "open"; readonly label: string; readonly row: string }>> = {
   unavailable: { state: "unavailable", label: "No whiteboard here: the shell lent this desk none", row: "Board" },
   closed: { state: "absent", label: "Open the board · B", row: "Board" },
+  waiting: { state: "waiting", label: "Open the board · B — a drawing is waiting", row: "Board (a drawing is waiting)" },
   tucked: { state: "tucked", label: "Bring the board back · B", row: "Board (on the rail)" },
   standing: { state: "open", label: "Tuck the board · B", row: "Board" },
 }
@@ -259,6 +261,8 @@ function SessionDesk({
   arrangement: givenArrangement,
   onArrangement,
   rememberDesk,
+  boardRequest,
+  consumeBoardRequest,
   frame,
   dispatch,
   stage,
@@ -723,16 +727,30 @@ function SessionDesk({
     return listenForCompose(desk, () => composeRef.current())
   }, [])
 
-  const boardDoor = BOARD_DOOR[Boards === undefined ? "unavailable" : standingOf("board")]
-
   /* An agent's stroke does NOT press this door (DK-08). The desk has no
      board mounted while the region is closed, so watching for a first
      stroke would mean mounting one to find out — the conjuring DK-02
      forbids — and a region arriving under your hands while you read a file
-     is the desk moving itself. Lighting the glyph instead needs a fact the
-     authored props do not carry (whether the session's boards hold any
-     shapes); widening that contract is not this ticket's, and DK-08 says
-     so rather than reaching past the seam for it. */
+     is the desk moving itself. The glyph lights instead: the shell says
+     whether the session holds a drawing (`conversation.drawing`, a fact and
+     not the geometry), and a door with a drawing behind it and nobody's
+     press on it wears a dot. A board on the rail already wears one. */
+  const boardStanding = Boards === undefined ? "unavailable" : standingOf("board")
+  const boardDoor = BOARD_DOOR[boardStanding === "closed" && session.conversation?.drawing === true ? "waiting" : boardStanding]
+
+  /* The shell's own `⋯ → Open board` — a row's, a tab's, ⌘K's — lands here
+     (DK-09): this desk draws its board as a region the shell's sheet never
+     reaches, so the shell asks and the desk answers with the region. Once
+     per request: consumed by id, so the next mount does not repeat it. */
+  const boardRequestId = boardRequest?.id
+  const answerBoard = useRef({ open: () => {}, consume: consumeBoardRequest })
+  answerBoard.current = { open: () => { if (Boards !== undefined) standing.open("board") }, consume: consumeBoardRequest }
+  useEffect(() => {
+    if (boardRequestId === undefined) return
+    const { open, consume } = answerBoard.current
+    open()
+    consume?.(boardRequestId)
+  }, [boardRequestId])
 
   /* The doors, in one menu. Two of them are real; the other two name the
      region they would open and why it is not there yet, rather than opening
@@ -1244,7 +1262,8 @@ function SessionDesk({
         {/* The board keeps a door of its own — Brian: "I love that the CTA
             right now is a logo and not an 'Open board' text" — and the glyph
             carries its state: lit while it stands in the row, a dot while it
-            is on the rail, plain when the desk has no board at all. */}
+            is on the rail or while a drawing waits behind a door nobody has
+            pressed (DK-08), plain when the desk has no board at all. */}
         <span className="relative flex-none" data-desk-board-door={boardDoor.state}>
           <IconButton
             name="shapes"
@@ -1256,8 +1275,12 @@ function SessionDesk({
             disabled={Boards === undefined}
             onClick={() => toggleRegion("board")}
           />
-          {boardDoor.state === "tucked" ? (
-            <span aria-hidden="true" className="pointer-events-none absolute right-[3px] top-[3px]" data-desk-board-tucked="">
+          {boardDoor.state === "tucked" || boardDoor.state === "waiting" ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute right-[3px] top-[3px]"
+              {...(boardDoor.state === "tucked" ? { "data-desk-board-tucked": "" } : { "data-desk-board-waiting": "" })}
+            >
               <StateDot state="unread" />
             </span>
           ) : null}

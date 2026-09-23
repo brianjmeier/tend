@@ -63,6 +63,7 @@ const boardLeftAs = (document: {
   orders?: Record<string, string[]>
   workspace?: unknown
   focus?: unknown
+  closedBoardSessions?: string[]
 }) => {
   window.localStorage.setItem("tend.board", JSON.stringify(document))
   reloadBoardPreferences()
@@ -1140,6 +1141,93 @@ describe("a context's desk", () => {
     } finally {
       console.warn = warn
     }
+  })
+
+  /* ————— DK-09: `⋯ → Open board` from outside the session's pane ————— */
+
+  /* A view whose desk draws its own board region. It prints the shell's
+     request as it stands and answers it on a press, so both halves — the
+     request landing, and its consumption by id — are visible. */
+  const boardAskedSource = [
+    `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+    `export default (props) => runtime.createElement("div", { "data-asked-view": "" })`,
+    `export const Desk = (props) => runtime.createElement("div",`,
+    `  { "data-asked-desk": props.staged, "data-board-request": props.boardRequest === undefined ? "none" : String(props.boardRequest.id) },`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.consumeBoardRequest(props.boardRequest.id) }, "Answer the board"))`,
+  ].join("\n")
+  const sidebarRow = (view: RenderResult, name: RegExp) =>
+    within(view.getByRole("complementary", { name: "Sidebar" })).getByRole("button", { name })
+
+  test("⋯ → Open board on a row whose view draws its own desk asks THAT desk for its board, and never toggles the shell's sheet (DK-09)", async () => {
+    const patches: unknown[] = []
+    gatheredTreeLeftAs(["reviews"])
+    const view = renderBoard(
+      createFakeTendClient(
+        ready([{ ...aContext("reviews", "Reviews", [conversation]), view: { href: "/v1/views/reviews/deskasked", fingerprint: "deskasked" } }]),
+        {
+          chat,
+          fetchViewBundle: async () => boardAskedSource,
+          patchBoard: async (input) => {
+            patches.push(input)
+          },
+        },
+      ),
+    )
+    await waitFor(() => expect(sidebarRow(view, /^Fixing #7/)).toBeDefined())
+    fireEvent.contextMenu(sidebarRow(view, /^Fixing #7/))
+    fireEvent.click(view.getByRole("menuitem", { name: /^Open board/ }))
+    /* The verb opened the session's desk — the view's own — and the request
+       stands on it, having arrived before the desk mounted. */
+    await waitFor(() => expect(view.container.querySelector("[data-asked-desk='session:sess-c1']")).not.toBeNull())
+    const desk = () => view.container.querySelector("[data-asked-desk]")!
+    expect(desk().getAttribute("data-board-request")).toBe("1")
+    /* The shell started no sheet board of its own: the desk answers, not
+       the pane's sheet, which this desk never reads. */
+    expect(patches).toEqual([])
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    /* Answered: consumed by id, and gone. */
+    fireEvent.click(view.getByRole("button", { name: "Answer the board" }))
+    await waitFor(() => expect(desk().getAttribute("data-board-request")).toBe("none"))
+    /* Asked again, from the tab's own ⋯ this time: a new request, never the
+       old one repeated. */
+    fireEvent.contextMenu(view.getByRole("tab", { name: /Fixing #7/ }))
+    fireEvent.click(view.getByRole("menuitem", { name: /^Open board/ }))
+    await waitFor(() => expect(desk().getAttribute("data-board-request")).toBe("2"))
+  })
+
+  test("⋯ → Open board on a row whose view has no desk lands on the session surface, which opens its sheet — and leaves one already open alone (DK-09)", async () => {
+    const drawn: TendBoardSession = {
+      ...aSession("sess-p1", "Q3 roadmap"),
+      conversation: {
+        program: "pi",
+        status: "idle",
+        revision: 1,
+        epoch: 1,
+        pendingRequests: 0,
+        boards: { priorities: { name: "priorities", revision: 1, shapes: [] } },
+      },
+    }
+    /* Left with the sheet closed, on the context's page. */
+    boardLeftAs({ closedBoardSessions: ["sess-p1"], workspace: { active: "planner", tree: { kind: "tile", tabs: ["planner"], active: "planner" } } })
+    const view = renderBoard(
+      createFakeTendClient(
+        ready([{ ...aContext("planner", "Planner", [drawn]), view: { href: "/v1/views/planner/deskfp2", fingerprint: "deskfp2" } }]),
+        { chat, fetchViewBundle: async () => plannerSource },
+      ),
+    )
+    await waitFor(() => expect(sidebarRow(view, /^Q3 roadmap/)).toBeDefined())
+    fireEvent.contextMenu(sidebarRow(view, /^Q3 roadmap/))
+    fireEvent.click(view.getByRole("menuitem", { name: /^Open board/ }))
+    /* The session's desk is the shell's session surface here, and its sheet
+       is the board the verb names. */
+    expect(await view.findByRole("region", { name: "Board" })).toBeDefined()
+    expect(readBoardPreferences().closedBoardSessionIds.size).toBe(0)
+    /* Open board is not a toggle: asked again, the sheet stays. */
+    fireEvent.contextMenu(sidebarRow(view, /^Q3 roadmap/))
+    fireEvent.click(view.getByRole("menuitem", { name: /^Open board/ }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    expect(readBoardPreferences().closedBoardSessionIds.size).toBe(0)
   })
 })
 

@@ -35,11 +35,11 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import type { TendBoardStation, TendClientPort } from "../../../protocol/src/client"
+import type { TendBoardSession, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
 import { DefaultContextView } from "../shell/DefaultContextView"
 import { useNow } from "../shell/clock"
-import { HeaderState, TendViewProvider, type DeskProps, type HeaderStateAction, type RegionProps, type RegionStage, type RegionStart, type SessionAffordances } from "../../../kit/src/index"
+import { HeaderState, TendViewProvider, sessionOfKey, type DeskProps, type HeaderStateAction, type RegionProps, type RegionStage, type RegionStart, type SessionAffordances } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
 import { useTimers } from "../../../kit/src/clock"
 import { publishContextViewRuntime } from "./tend-view-runtime"
@@ -303,6 +303,15 @@ export const useRegionStart = (
   return { dispatch, start }
 }
 
+/** A session's conversation as a view is shown it: the facts, and of the
+ *  whiteboards only whether one holds a drawing (DK-08). The drawing itself
+ *  stays behind the shell's own `Boards` — a view learns that one is there,
+ *  and nothing of it. */
+const conversationFactsOf = ({ boards, ...facts }: NonNullable<TendBoardSession["conversation"]>): NonNullable<RegionProps["sessions"][number]["conversation"]> => ({
+  ...facts,
+  drawing: Object.values(boards ?? {}).some((board) => board.shapes.length > 0),
+})
+
 /** The §8 props, built from a snapshot context — one builder for the region
  *  and the desk, so the two never disagree about what a view is shown. */
 export const regionPropsOf = (
@@ -324,9 +333,7 @@ export const regionPropsOf = (
       context: session.card.context ?? null,
       agent: session.card.agent,
     },
-    ...(session.conversation === undefined
-      ? {}
-      : { conversation: { ...session.conversation } }),
+    ...(session.conversation === undefined ? {} : { conversation: conversationFactsOf(session.conversation) }),
     ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
     ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
     ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
@@ -704,7 +711,10 @@ function OrdinaryRegionView({
 
   /* The stage is lent as the module can honor it: a region whose module
      exports no Desk is told so in the console and nothing moves — the
-     press is the author's mistake, never the person's fold. */
+     press is the author's mistake, never the person's fold. A key that
+     names a session is the one exception (DK-09): a session's desk is
+     Tend's to draw whether or not the view has a desk of its own, so
+     `open(sessionKey(id))` lands there exactly as `openSession` would. */
   const desk = loaded.module.Desk
   const props = regionPropsOf(
     renderedContext,
@@ -712,7 +722,11 @@ function OrdinaryRegionView({
     desk === null
       ? {
           ...stage,
-          open: (key) => {
+          open: (key, how) => {
+            if (sessionOfKey(key) !== null) {
+              stage.open(key, how)
+              return
+            }
             console.warn(
               `The view for "${renderedContext.id}" exports no Desk; nothing opens for "${key}".`,
             )
