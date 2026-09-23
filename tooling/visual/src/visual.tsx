@@ -273,6 +273,10 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
   /* Brian's Backlog page (state=backlog). */
   setWorkspaceTree({ ...s2Tile(["backlog"]), history: { entries: ["backlog"], at: 0 } })
   setWorkspaceActiveContext("backlog")
+} else if (layoutParam === "d1day") {
+  /* Brian's Day page (state=day and its scenes). */
+  setWorkspaceTree({ ...s2Tile(["day"]), history: { entries: ["day"], at: 0 } })
+  setWorkspaceActiveContext("day")
 } else if (layoutParam === "b2ticket") {
   /* The ticket desk of THE-4335 (state=backlog), reached from the page by pressing its row. */
   setWorkspaceTree({ ...s2Tile(["d:backlog/THE-4335"]), history: { entries: ["backlog", "d:backlog/THE-4335"], at: 1 } })
@@ -426,7 +430,7 @@ if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
   )
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g2archive|g3settings|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g2archive|g3settings|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|d1day)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

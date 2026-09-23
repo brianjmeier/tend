@@ -33,6 +33,7 @@ import type {
   DeskReveal,
 } from "../../../examples/contexts/brian/lib/desk-types"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/contexts/brian/contexts/backlog/presentation"
+import type { DayDrawLike, DrawnBlock as DayBlock, DrawnChild as DayChild, DrawnWorker as DayWorker } from "../../../examples/contexts/brian/contexts/day/presentation"
 import type { PassedEntry, WorkflowNode, WorkflowRecord } from "../../../examples/contexts/brian/contexts/workers/workflows/workflow-record"
 import type { PrsDrawLike } from "../../../examples/contexts/brian/contexts/prs/presentation"
 import type { Row as PrRow } from "../../../examples/contexts/brian/contexts/prs/view"
@@ -2076,6 +2077,94 @@ const backlogContexts: readonly TendBoardStation[] = [
   },
 ]
 
+
+/* state=day (+ day-crowded · day-noon · day-back · day-empty); layout=d1day
+   stands Brian's Day page up (the view built by fixture-views.ts from
+   examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
+   draw is the one the context will publish once the projection lands: the
+   rail over the working hours of Monday 21 September 2026 in Buenos Aires,
+   Brian's blocks with their tickets inside, the workers' blocks with their
+   workers inside, the two beside the plan, every word the design drew. The
+   scenes are the same day at 10:12, 11:40 (eleven workers), 12:00 and
+   13:34, and the first-run empty day. */
+const DAY_ZONE = "America/Argentina/Buenos_Aires"
+/** A wall time on that Monday, as an instant: Buenos Aires is three hours behind UTC. */
+const dayAt = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
+const DAY_RAIL = { start: dayAt("09:00"), end: dayAt("17:00"), hours: 8 }
+const DAY_HOURS = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"]
+const BLOCK_MENU = [{ label: "Later", action: "later" }, { label: "Re-plan", action: "replan" }, { label: "Delegate to a worker", action: "delegate" }, { label: "Open the ticket", action: "openTicket" }, { label: "Drop", action: "drop", danger: true }]
+const WORKER_MENU = [{ label: "Back-burner", action: "backBurner" }, { label: "Open the session", action: "openSession" }, { label: "Open the ticket", action: "openTicket" }]
+const FOOT_MENU = [{ label: "Open the session", action: "openSession" }, { label: "Open the ticket", action: "openTicket" }]
+const dayTicket = (id: string, title: string, state: DayChild["state"]): DayChild => ({ id, title, state, word: "", age: "" })
+const dayBlock = (id: string, title: string, from: string, to: string, over: Partial<DayBlock> = {}): DayBlock => ({
+  id, title, span: { start: dayAt(from), end: dayAt(to) }, spanLabel: `${from} – ${to}`, state: "resting", word: "", headline: "", headlineTone: "none", chips: [], age: "", press: null, menu: BLOCK_MENU, children: [],
+  ...over,
+})
+const dayWorker = (id: string, title: string, over: Partial<DayWorker> = {}): DayWorker => ({
+  id, title, standing: "working", needsYou: false, edges: [], children: [],
+  span: null, spanLabel: "", state: "working", word: "", headline: "", headlineTone: "none", chips: [], age: "", press: null, menu: [],
+  ...over,
+})
+const dayWorkerBlock = (id: string, title: string, from: string, to: string, over: Partial<DayWorker> = {}): DayWorker =>
+  dayWorker(id, title, { span: { start: dayAt(from), end: dayAt(to) }, spanLabel: `${from} – ${to}`, edges: [dayAt(from), dayAt(to)], createdAt: dayAt(from), chips: ["monorepo"], menu: WORKER_MENU, ...over })
+const asksYou = (id: string, title: string, age: string): DayWorker => dayWorker(id, title, { needsYou: true, state: "needs", word: "needs you", age })
+const besideThePlan: DayWorker[] = [
+  dayWorker("review-3268", "Review #3268", { standing: "outside", word: "outside", age: "22m", createdAt: dayAt("09:50"), press: { action: "adopt", label: "Adopt", icon: "plus" }, menu: FOOT_MENU }),
+  dayWorker("decoder", "Speed up the board decoder", { standing: "back-burner", word: "back-burner", age: "3d", createdAt: dayAt("09:00") - 3 * 86_400_000, press: { action: "bringBack", label: "Bring back", icon: "arrow_ur" }, menu: FOOT_MENU }),
+]
+const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly DayWorker[]): DayDrawLike => ({
+  day: { label: "Mon 21 Sep", now: dayAt(time), nowLabel: time, rail: DAY_RAIL, hours: DAY_HOURS },
+  zone: DAY_ZONE,
+  sources: ["Google Calendar", "Linear · THE"],
+  afk: "off",
+  blocks,
+  workers,
+})
+const dayMorning = dayScene("10:12", [
+  dayBlock("b-day", "Bring the Day station to life", "09:00", "11:30", {
+    state: "working", headline: "In progress · 1 of 3 tickets done", chips: ["Project · Linear"], press: { action: "park", label: "Park", icon: "square" },
+    children: [dayTicket("THE-4401", "Agree on the smallest useful scope", "settled"), dayTicket("THE-4402", "Prototype the focus-group view", "working"), dayTicket("THE-4403", "Walk through one complete day", "resting")],
+  }),
+  dayBlock("b-loop", "Close the loop", "13:00", "15:00", { word: "flexible", headline: "Answer what came back · get the first flow working · stop at useful", press: { action: "start", label: "Start", icon: "bolt" } }),
+], [
+  dayWorkerBlock("read-path", "Day station read path", "09:00", "12:00", { headline: "Building · 2 workers · 1 needs you", headlineTone: "warn", children: [asksYou("THE-4402", "Prototype the focus-group view", "3h"), dayWorker("THE-4405", "Decode the board stream", { age: "41m" })] }),
+  dayWorkerBlock("intake", "Backlog intake", "11:00", "13:00", { headline: "Building · 1 worker · nothing asked", headlineTone: "ok", children: [dayWorker("THE-4398", "Untangle the intake flow", { age: "12m" })] }),
+  ...besideThePlan,
+])
+const dayCrowded = dayScene("11:40", [
+  dayBlock("b-read", "Close the read path", "09:00", "12:00", {
+    state: "working", headline: "In progress · 2 of 4 tickets done", chips: ["Project · Linear"], press: { action: "park", label: "Park", icon: "square" },
+    children: [dayTicket("THE-4390", "Agree the read shape", "settled"), dayTicket("THE-4391", "Name the projection's fields", "settled"), dayTicket("THE-4393", "Draw the crowded lane", "working"), dayTicket("THE-4394", "Walk one complete day", "resting")],
+  }),
+  dayBlock("b-rules", "Review the intake rules", "12:30", "14:00", { headline: "Two answers waiting · both from the intake block", press: { action: "start", label: "Start", icon: "bolt" } }),
+], [
+  dayWorkerBlock("read-path", "Day station read path", "09:00", "12:00", { headline: "Building · 4 workers · 1 needs you", headlineTone: "warn", chips: ["Project · Linear"], children: [asksYou("THE-4402", "Prototype the focus-group view", ""), dayWorker("THE-4405", "Decode the board stream"), dayWorker("THE-4406", "Wire day.read into the station"), dayWorker("THE-4411", "Fixtures for the day view")] }),
+  dayWorkerBlock("intake", "Backlog intake", "11:00", "13:00", { headline: "Building · 3 workers · 1 needs you", headlineTone: "warn", children: [asksYou("THE-4398", "Untangle intake", "12m"), dayWorker("THE-4399", "Rules for duplicates", { age: "41m" }), dayWorker("THE-4400", "Ticket shapes", { age: "8m" })] }),
+  dayWorkerBlock("retry", "Delivery retry ladder", "11:30", "14:00", { headline: "Building · 2 workers · nothing asked", headlineTone: "ok", children: [dayWorker("THE-4421", "Retry under one invocation", { age: "6m" }), dayWorker("THE-4422", "Epoch rule tests", { age: "3m" })] }),
+  ...besideThePlan,
+])
+const dayNoon = dayScene("12:00", [
+  { ...dayMorning.blocks[0]!, state: "settled", headline: "Done · 3 of 3 tickets done", headlineTone: "ok", press: null, children: dayMorning.blocks[0]!.children.map((ticket) => ({ ...ticket, state: "settled" as const })) },
+  dayMorning.blocks[1]!,
+], [
+  dayWorkerBlock("read-path", "Day station read path", "09:00", "12:00", { headline: "Building · 2 workers · nothing asked", headlineTone: "ok", children: [dayWorker("THE-4402", "Prototype the focus-group view", { age: "2m" }), dayWorker("THE-4405", "Decode the board stream", { age: "1h" })] }),
+  dayMorning.workers[1]!,
+  ...besideThePlan,
+])
+const dayBack = dayScene("13:34", [
+  dayNoon.blocks[0]!,
+  { ...dayMorning.blocks[1]!, state: "working", headline: "In progress · 1 answered · 2 to read", press: { action: "park", label: "Park", icon: "square" } },
+], [
+  dayWorkerBlock("read-path", "Day station read path", "09:00", "12:00", { standing: "done", state: "settled", headline: "Done · #3301 merged", headlineTone: "ok", chips: ["monorepo", "#3301"], children: [], menu: FOOT_MENU }),
+  dayWorkerBlock("intake", "Backlog intake", "11:00", "13:00", { headline: "Building · 1 worker · 1 needs you", headlineTone: "warn", children: [asksYou("THE-4398", "Untangle the intake flow", "24m")] }),
+  ...besideThePlan,
+])
+const dayEmpty = dayScene("10:12", [], [])
+const dayContextsOf = (draw: DayDrawLike): readonly TendBoardStation[] => [
+  { ...context("day", "Day", []), draw, ...fixtureView("brian-day") },
+  ...s2Contexts,
+]
+
 /* state=prs-lanes; layout=m3prs stands the examples' Pull requests page up
    (the view built by fixture-views.ts from examples/contexts/brian/contexts/
    prs/tend.view.tsx as `prs`), layout=g4desk the desk of #3075. The draw is
@@ -2571,6 +2660,13 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Brian's Backlog page (`layout=b1backlog`) and the desk of THE-4335 (`layout=b2ticket`). */
   backlog: ready(backlogContexts, "light", s2Pins),
   "backlog-dark": ready(backlogContexts, "dark", s2Pins),
+  /* Brian's Day page (`layout=d1day`): the morning, the crowded lane, noon, the afternoon, the first run. */
+  day: ready(dayContextsOf(dayMorning), "light", s2Pins),
+  "day-dark": ready(dayContextsOf(dayMorning), "dark", s2Pins),
+  "day-crowded": ready(dayContextsOf(dayCrowded), "light", s2Pins),
+  "day-noon": ready(dayContextsOf(dayNoon), "light", s2Pins),
+  "day-back": ready(dayContextsOf(dayBack), "light", s2Pins),
+  "day-empty": ready(dayContextsOf(dayEmpty), "light", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
   "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
   "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
@@ -2863,6 +2959,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   /* The Backlog's client: the spec worker's chat, the views; a dispatch answers so a press settles. */
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
+  /* Day's client: the view; a dispatch answers so a press settles. */
+  ...Object.fromEntries(["day", "day-dark", "day-crowded", "day-noon", "day-back", "day-empty"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
 }
 
 /* The harness's client, wired once it exists, for the fixtures that

@@ -288,6 +288,45 @@ describe("the states themselves", () => {
   })
 })
 
+describe("the Day scenes", () => {
+  const dayOf = (name: string) => {
+    const state = getVisualState(name)
+    const context = state.snapshot?.contexts.find((entry) => entry.id === "day")
+    expect(context?.view?.href).toBe("/fixture-views/brian-day.js")
+    expect(getVisualClientOptions(name)?.fetchViewBundle).toBeDefined()
+    return context!.draw as { day: { nowLabel: string; label: string; hours: string[] }; blocks: { id: string }[]; workers: { id: string; standing: string; needsYou: boolean; children: { needsYou: boolean }[] }[] }
+  }
+
+  test("day is the morning at 10:12 in Buenos Aires: two blocks of Brian's, two blocks of workers and two beside the plan on a 09:00 – 17:00 rail", () => {
+    const draw = dayOf("day")
+    expect(draw.day).toMatchObject({ label: "Mon 21 Sep", nowLabel: "10:12" })
+    expect(draw.day.hours).toEqual(["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"])
+    expect(draw.blocks).toHaveLength(2)
+    expect(draw.workers.map((row) => row.standing)).toEqual(["working", "working", "outside", "back-burner"])
+    expect(draw.workers.flatMap((row) => row.children).filter((child) => child.needsYou)).toHaveLength(1)
+    expect(getVisualState("day-dark").settings?.appearance).toBe("dark")
+  })
+
+  test("day-crowded is eleven workers at 11:40: three blocks with children and two at the foot", () => {
+    const draw = dayOf("day-crowded")
+    expect(draw.day.nowLabel).toBe("11:40")
+    const positioned = draw.workers.filter((row) => row.standing === "working")
+    expect(positioned).toHaveLength(3)
+    expect(positioned.reduce((sum, row) => sum + row.children.length, 0) + (draw.workers.length - positioned.length)).toBe(11)
+  })
+
+  test("day-noon and day-back are the same day later: the now-line at 12:00 and at 13:34", () => {
+    expect(dayOf("day-noon").day.nowLabel).toBe("12:00")
+    expect(dayOf("day-back").day.nowLabel).toBe("13:34")
+  })
+
+  test("day-empty is the first run: no block, no worker", () => {
+    const draw = dayOf("day-empty")
+    expect(draw.blocks).toEqual([])
+    expect(draw.workers).toEqual([])
+  })
+})
+
 describe("the client options", () => {
   test("the Workers station's settings ride the client: desk-workers is configured, workers-setup is not, and both lend configure and fix", async () => {
     const stationOfName = async (name: string) => (await getVisualClientOptions(name)!.listStations!())[0]!
