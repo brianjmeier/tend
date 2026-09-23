@@ -463,7 +463,14 @@ export interface ChildTransport {
    *  sentence alone. Every other refused probe — one declined before any
    *  such description, a later probe declined after an earlier one
    *  described the program, one the daemon refused itself, one never
-   *  acknowledged — is refused as not speaking the transport. Each entry rides `{kind:"probe"}` through `encode`, so it
+   *  acknowledged — is refused as not speaking the transport. A probe the
+   *  program answers in several requests is described only once the
+   *  program has shown it understood the step that may still refuse: a
+   *  transport speaks no `described` on the probe's id from an earlier
+   *  step's answer (Codex's models before its thread), and speaks one
+   *  ahead of a step's refusal only when the program's own answer says it
+   *  understood the step (an error of its own, not a method it lacks).
+   *  Each entry rides `{kind:"probe"}` through `encode`, so it
    *  gets a command id and the same correlation as any other request. */
   readonly probe: readonly [ProbeRequest, ...ProbeRequest[]]
   /** The memo a fresh child's first `decode` is given. */

@@ -89,9 +89,12 @@ const threadRequestOf = (
 /* ————— the tape ————— */
 
 describe("decode folds the protocol into Tend's events", () => {
-  test("the describe: the thread names the identity and the facts, the models answer the description, the describe is accepted once both have", () => {
+  test("the describe: the thread names the identity and the facts, the models answer the description, the describe is described and accepted once both have", () => {
     const { events, memo } = fold(slice(answers("tend-cmd-1#initialize"), answers("tend-cmd-2#prompt")))
-    expect(kinds(events)).toEqual(["resume", "described", "described", "described", "accepted"])
+    /* One description, on the describe's own id, once it is whole: the
+       thread's echo and its answer say nothing of the program ahead of the
+       models. */
+    expect(kinds(events)).toEqual(["resume", "described", "accepted"])
     expect(of(events, "resume")[0]!.resume).toEqual({ threadId: CODEX_THREAD_ID, rollout: CODEX_ROLLOUT_RELATIVE })
     const last = of(events, "described").at(-1)!
     expect(last.commandId).toBe("tend-cmd-1")
@@ -122,7 +125,9 @@ describe("decode folds the protocol into Tend's events", () => {
     /* initialize, the configuration, the models, then the thread. */
     const reordered = [frames[0]!, frames[1]!, frames[4]!, frames[2]!, frames[3]!]
     const { events } = fold(reordered)
-    expect(kinds(events)).toEqual(["described", "resume", "described", "described", "accepted"])
+    expect(kinds(events)).toEqual(["resume", "described", "accepted"])
+    expect(of(events, "described")[0]!.commandId).toBe("tend-cmd-1")
+    expect(of(events, "described")[0]!.program.settings?.find(setting => setting.id === "model")).toMatchObject({ value: "gpt-5.3-codex" })
     expect(of(events, "accepted")[0]!.commandId).toBe("tend-cmd-1")
   })
 
@@ -222,17 +227,60 @@ describe("decode folds the protocol into Tend's events", () => {
 
   test("a refused step of the describe refuses the describe, in the program's words", () => {
     const initialized = fold([CODEX_TAPE[0]!]).memo
+    /* A step refused with Codex's own reason after the handshake follows
+       the handshake's description, on the describe's id. */
     const { events } = fold([{ id: "tend-cmd-1#thread", error: { code: -32600, message: "Thread not found: thr_x" } }], initialized)
-    expect(events).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Thread not found: thr_x" }])
-    const modelsFirst = fold([CODEX_TAPE[4]!], initialized).memo
-    expect(modelsFirst.describeWaiting).toBe("tend-cmd-1")
-    expect(fold([{ id: "tend-cmd-1#thread", error: { code: -32600, message: "no thread" } }], modelsFirst).events).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "no thread" }])
+    expect(kinds(events)).toEqual(["described", "refused"])
+    expect(of(events, "described")[0]!.commandId).toBe("tend-cmd-1")
+    expect(of(events, "described")[0]!.program.label).toBe("Codex")
+    expect(of(events, "refused")).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Thread not found: thr_x" }])
+    const modelsFirst = fold([CODEX_TAPE[4]!], initialized)
+    expect(modelsFirst.events).toEqual([])
+    expect(modelsFirst.memo.describeWaiting).toBe("tend-cmd-1")
+    expect(kinds(fold([{ id: "tend-cmd-1#thread", error: { code: -32600, message: "no thread" } }], modelsFirst.memo).events)).toEqual(["described", "refused"])
     expect(fold([{ id: "tend-cmd-1#initialize", error: { code: -32601, message: "Method not found: initialize" } }]).events).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Method not found: initialize" }])
+  })
+
+  test("a build that lacks a step of the describe says nothing of itself before the refusal, whichever order its answers come in", () => {
+    const initialized = fold([CODEX_TAPE[0]!]).memo
+    const configured = fold([CODEX_TAPE[1]!], initialized).memo
+    /* The models in first, then thread/start refused as a method the build
+       lacks: the models' answer described nothing, so the refusal follows
+       no description. */
+    const modelsFirst = fold([CODEX_TAPE[4]!, { id: "tend-cmd-1#thread", error: { code: -32601, message: "Method not found: thread/start" } }], configured)
+    expect(modelsFirst.events).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Method not found: thread/start" }])
+    /* The thread in first (its echo, then its answer), then model/list
+       refused the same way: the thread described nothing either. */
+    const threadFirst = fold([CODEX_TAPE[2]!, CODEX_TAPE[3]!, { id: "tend-cmd-1#describe", error: { code: -32601, message: "Method not found: model/list" } }], configured)
+    expect(kinds(threadFirst.events)).toEqual(["resume", "refused"])
+    expect(of(threadFirst.events, "refused")).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Method not found: model/list" }])
+    /* Parameters the build cannot read, or a line it could not parse, are
+       not understood either. */
+    for (const code of [-32602, -32700]) {
+      expect(kinds(fold([{ id: "tend-cmd-1#thread", error: { code, message: "no" } }], configured).events)).toEqual(["refused"])
+    }
+    /* An error without a code cannot say it was understood. */
+    expect(kinds(fold([{ id: "tend-cmd-1#thread", error: { message: "no" } }], configured).events)).toEqual(["refused"])
+  })
+
+  test("a resume Codex declines for a reason of its own is a revive refused with the thread kept, whether the thread waited for the configuration or not", () => {
+    const initialized = fold([CODEX_TAPE[0]!]).memo
+    const resumeId = `tend-cmd-1#thread#resume=${encodeURIComponent("thr_missing")}`
+    const revive = "Codex could not resume its thread (Thread not found: thr_missing); the conversation was not revived and its thread is kept for the next try."
+    for (const memo of [initialized, fold([CODEX_TAPE[4]!], initialized).memo]) {
+      const { events } = fold([{ id: resumeId, error: { code: -32600, message: "Thread not found: thr_missing" } }], memo)
+      expect(kinds(events)).toEqual(["described", "refused"])
+      expect(of(events, "refused")).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: revive }])
+    }
+    /* A build that lacks thread/resume is not refused as a revive: it does
+       not speak what Tend asked. */
+    expect(fold([{ id: resumeId, error: { code: -32601, message: "Method not found: thread/resume" } }], initialized).events)
+      .toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Method not found: thread/resume" }])
   })
 
   test("the resume tape: thread/resume names the same thread and rollout, and the memo carries the id every later request needs", () => {
     const { events, memo } = fold(CODEX_RESUME_TAPE)
-    expect(kinds(events)).toEqual(["resume", "described", "described", "described", "accepted"])
+    expect(kinds(events)).toEqual(["resume", "described", "accepted"])
     expect(of(events, "resume")[0]!.resume).toEqual({ threadId: CODEX_THREAD_ID, rollout: CODEX_ROLLOUT_RELATIVE })
     expect(memo.threadId).toBe(CODEX_THREAD_ID)
   })
@@ -556,7 +604,7 @@ describe("encode turns every verb into the app server's requests", () => {
     expect(threadRequestOf(transport)).toEqual({ id: "tend-cmd-1#thread", method: "thread/start", params: { developerInstructions: "# Tend\n\nReach Tend through `tend`.", model: "gpt-5.3-codex" } })
     const resumed = transport.encode({ kind: "describe" }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0, resume: { threadId: CODEX_THREAD_ID, rollout: CODEX_ROLLOUT_RELATIVE } })
     expect(resumed[2]).toEqual({ id: `tend-cmd-1#config#resume=${encodeURIComponent(CODEX_THREAD_ID)}`, method: "config/read", params: { cwd: "." } })
-    expect(threadRequestOf(transport, { resume: { threadId: CODEX_THREAD_ID, rollout: CODEX_ROLLOUT_RELATIVE } })).toEqual({ id: "tend-cmd-1#thread", method: "thread/resume", params: { threadId: CODEX_THREAD_ID, developerInstructions: "# Tend\n\nReach Tend through `tend`.", model: "gpt-5.3-codex" } })
+    expect(threadRequestOf(transport, { resume: { threadId: CODEX_THREAD_ID, rollout: CODEX_ROLLOUT_RELATIVE } })).toEqual({ id: `tend-cmd-1#thread#resume=${encodeURIComponent(CODEX_THREAD_ID)}`, method: "thread/resume", params: { threadId: CODEX_THREAD_ID, developerInstructions: "# Tend\n\nReach Tend through `tend`.", model: "gpt-5.3-codex" } })
     expect(transport.encode({ kind: "describe" }, { commandId: "tend-cmd-3", memo })).toEqual([{ id: "tend-cmd-3#describe", method: "model/list", params: {} }])
     /* A memo the daemon reset but a resume it kept: the thread is resumed, not started. */
     expect(threadRequestOf(transport, { resume: { threadId: CODEX_THREAD_ID } })).toMatchObject({ method: "thread/resume" })
@@ -590,6 +638,11 @@ describe("encode turns every verb into the app server's requests", () => {
     const refused = transport.decode({ id: "tend-cmd-1#config", error: { code: -32603, message: "failed to read configuration layers" } }, { ...CODEX_MEMO0, describeWaiting: "tend-cmd-1" })
     expect(refused.reply ?? []).toEqual([])
     expect(refused.events).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Codex could not read its configuration, so Tend did not start a thread that would replace your developer instructions: failed to read configuration layers" }])
+    /* After the handshake, Codex's own reason follows its description: the
+       sentence is Codex's refusal, not a build that lacks config/read. */
+    const afterHandshake = transport.decode({ id: "tend-cmd-1#config", error: { code: -32603, message: "failed to read configuration layers" } }, fold([CODEX_TAPE[0]!]).memo)
+    expect(kinds(afterHandshake.events)).toEqual(["described", "refused"])
+    expect(kinds(transport.decode({ id: "tend-cmd-1#config", error: { code: -32601, message: "Method not found: config/read" } }, fold([CODEX_TAPE[0]!]).memo).events)).toEqual(["refused"])
     /* A transport handed no guidance overrides nothing and reads nothing. */
     const plain = codexTransport().encode({ kind: "describe" }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0 }) as { method: string; params?: Record<string, unknown> }[]
     expect(plain.map(frame => frame.method)).toEqual(["initialize", "initialized", "thread/start", "model/list"])
@@ -746,7 +799,7 @@ describe("the resting transcript is the program's own rollout, in file order", (
     expect(codexResumeOf({ threadId: "x" })).toBeUndefined()
     expect(codexResumeOf({ threadId: CODEX_THREAD_ID, rollout: "a/../b" })).toEqual({ threadId: CODEX_THREAD_ID })
     /* A thread whose rollout is not under the home the program named earns no rollout. */
-    const elsewhere = fold([CODEX_TAPE[0]!, { method: "thread/started", params: { thread: { id: CODEX_THREAD_ID, path: "/elsewhere/rollout.jsonl", cwd: "/w" } } }]).events
+    const elsewhere = fold([CODEX_TAPE[0]!, { id: "tend-cmd-1#thread", result: { thread: { id: CODEX_THREAD_ID, path: "/elsewhere/rollout.jsonl", cwd: "/w" } } }]).events
     expect(of(elsewhere, "resume")[0]!.resume).toEqual({ threadId: CODEX_THREAD_ID })
   })
 

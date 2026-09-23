@@ -4423,7 +4423,42 @@ describe("the fourth program through the same host: Codex", () => {
   test("a build that refuses initialize never stands", async () => {
     const { host } = await world()
     await expect(host.spawnInto("workers", { displayName: "Old", program: codex({ executable: FAKE_CODEX, args: ["--old"] }) }))
-      .rejects.toThrow(/does not speak the transport/)
+      .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: Method not found: initialize\)\.$/)
+  })
+
+  test("a build that answers the handshake and the models but lacks thread/start never stands: it does not speak the transport", async () => {
+    const { host } = await world()
+    await expect(host.spawnInto("workers", { displayName: "Threadless", program: codex({ executable: FAKE_CODEX, args: ["--threadless"] }) }))
+      .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: Method not found: thread\/start\)\.$/)
+  })
+
+  test("a thread the program cannot resume refuses the revive in its words and keeps the thread for a retry", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Lost thread", program, prompt: "hello" })
+    await settledOnRecord(host, writer, id, "You said: hello")
+    const resume = await until(() => runOf(writer, id).resume as { threadId: string; rollout: string } | undefined, "the resume")
+    const run = runOf(writer, id)
+    const rollout = program.transport.transcript!.file(run.stateDir!, resume, intendedTranscriptRoots(run.transcriptAccess!, run.stateDir!))
+    await host.rest(id)
+    /* The rollout is taken away behind the program's back: the thread is
+       gone, for all a resume can tell. */
+    const aside = `${rollout}-aside`
+    renameSync(rollout, aside)
+    /* The whole sentence is Codex's refusal as a revive: no transport
+       mismatch, though the models answered before the thread did. */
+    expect(resume.threadId).toMatch(/^thr_[0-9a-f]+$/)
+    await expect(host.revive(id, { program })).rejects.toThrow(new RegExp(`^Codex could not resume its thread \\(Thread not found: ${resume.threadId}\\); the conversation was not revived and its thread is kept for the next try\\.$`))
+    /* No new thread was started behind the person's back: the record still
+       names the thread, resting. */
+    expect(recordOf(writer, id)!.alive).toBe(false)
+    expect(runOf(writer, id).resume).toEqual(resume)
+    /* With the rollout back, a retry resumes the same thread, history and all. */
+    renameSync(aside, rollout)
+    await host.revive(id, { program })
+    await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the resumed history")
+    expect((runOf(writer, id).resume as { threadId: string }).threadId).toBe(resume.threadId)
+    await host.prompt(id, { message: "after the retry" })
+    await settledOnRecord(host, writer, id, "You said: after the retry")
   })
 
   test("a session runs on the program's own home from the captured environment, and a grouped question is answered leaf by leaf", async () => {

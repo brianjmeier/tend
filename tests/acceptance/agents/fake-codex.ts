@@ -11,7 +11,9 @@
  * says the same.
  *
  * Argv (mirrors codex's): `app-server` is expected and further arguments
- * are ignored; `--old` plays a build that refuses `initialize`.
+ * are ignored; `--old` plays a build that refuses `initialize`, and
+ * `--threadless` one that answers the handshake, `config/read` and
+ * `model/list` but lacks `thread/start` and `thread/resume`.
  * `CODEX_HOME` is required, as the transport sets it. `config/read` answers
  * the `developer_instructions = "…"` line of `$CODEX_HOME/config.toml` (a
  * JSON-quoted string), and a thread started or resumed with
@@ -56,6 +58,7 @@ type Json = Record<string, unknown>
 
 const argv = process.argv.slice(2)
 const oldCodex = argv.includes("--old")
+const threadless = argv.includes("--threadless")
 if (argv[0] !== "app-server") {
   process.stderr.write("fake-codex: expected `app-server`\n")
   process.exit(64)
@@ -455,6 +458,7 @@ const handle = (frame: Json): void => {
   }
   if (!initialized) return refuse(id, "Not initialized.", -32002)
   const input = params ?? {}
+  if (threadless && (method === "thread/start" || method === "thread/resume")) return refuse(id, `Method not found: ${method}`, -32601)
   switch (method) {
     case "model/list":
       return answer(id, { data: MODELS, nextCursor: null })

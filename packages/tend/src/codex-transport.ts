@@ -41,8 +41,14 @@
  * - **A describe is the handshake.** `initialize` (once), `initialized`,
  *   then `thread/start` — or `thread/resume` on the thread the record's
  *   `resume` names — and `model/list`; at every later settle only the
- *   `model/list`. The describe is acknowledged once both the thread and the
- *   models have answered, in whichever order the server answers.
+ *   `model/list`. The describe is described and acknowledged once both the
+ *   thread and the models have answered, in whichever order the server
+ *   answers, and not before: a step Codex refuses after the handshake with
+ *   a reason of its own (a thread it cannot find) follows the handshake's
+ *   description, so it reads as Codex's own refusal — a resume as a revive
+ *   refused with the thread kept — while one refused as a method or
+ *   parameters the build lacks follows none, and reads as a build that
+ *   does not speak the transport.
  * - **Tend's guidance adds to the person's developer instructions.** A
  *   thread's `developerInstructions` replaces the configured
  *   `developer_instructions` outright, so with guidance to hand the thread
@@ -536,16 +542,24 @@ const threadFactsOf = (options: CodexTransportOptions): Record<string, unknown> 
   ...(options.sandbox === undefined ? {} : { sandbox: options.sandbox }),
 })
 
+/** The step that reads the configuration a thread would wear, and the
+ *  thread request itself, carry the thread the record names (if any): the
+ *  configuration's answer resumes it, and a resume Codex declines is
+ *  refused as a revive, from what Tend wrote. */
+const RESUME_SETTING = "resume"
+
 /** The thread request itself: a resume on the thread the record names, or a
  *  fresh start. */
 const threadCall = (commandId: string, threadId: string | undefined, facts: Record<string, unknown>): Record<string, unknown> =>
   threadId === undefined
     ? call(idOf(commandId, "thread"), "thread/start", facts)
-    : call(idOf(commandId, "thread"), "thread/resume", { threadId, ...facts })
+    : call(idOf(commandId, "thread", { id: RESUME_SETTING, value: threadId }), "thread/resume", { threadId, ...facts })
 
-/** The step that reads the configuration a thread would wear, carrying the
- *  thread the record names (if any) so the answer's decode can resume it. */
-const RESUME_SETTING = "resume"
+/** JSON-RPC's answers for a request the server did not take in at all: a
+ *  line it could not parse, a method it lacks, parameters it cannot read.
+ *  A step refused with one of these was not understood — the build does
+ *  not speak what Tend asked. Any other error is Codex's own reason. */
+const NOT_UNDERSTOOD = Object.freeze([-32700, -32601, -32602])
 
 const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] => {
   const describe = (memo: CodexMemo, commandId: string, resume: unknown): readonly unknown[] => {
@@ -1117,19 +1131,37 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
   const { commandId, step } = parsed
   if (isRecord(frame.error)) {
     const refused = stringOf(frame.error.message) ?? `Codex refused the ${step}.`
+    /* Told apart by what Codex answered, never by the order its answers
+       came in: a step of the describe after the handshake, refused with an
+       error of Codex's own (a thread it cannot find, a configuration it
+       cannot read), was understood and declined — so the refusal follows
+       the description the handshake gave, and is the refusal's own
+       sentence alone. A refused handshake, or a step refused as a method
+       or parameters the build does not take, speaks no description: the
+       build does not speak what Tend asked. */
+    const understood = step !== "initialize" && memo.initialized && typeof frame.error.code === "number" && !NOT_UNDERSTOOD.includes(frame.error.code)
+    const resumed = step === "thread" && parsed.setting?.id === RESUME_SETTING ? parsed.setting.value : undefined
     /* A configuration Tend could not read is one it could not keep: no
        thread is started that would replace the person's own developer
-       instructions with Tend's alone. */
+       instructions with Tend's alone. A thread Codex could not resume is
+       not replaced by a new one behind the person's back: the record keeps
+       naming it for the next try. */
     const message = step === "config"
       ? `Codex could not read its configuration, so Tend did not start a thread that would replace your developer instructions: ${refused}`
-      : refused
+      : understood && resumed !== undefined
+        ? `Codex could not resume its thread (${refused}); the conversation was not revived and its thread is kept for the next try.`
+        : refused
+    const said: ConversationEvent[] = [
+      ...(understood ? [{ kind: "described" as const, program: descriptionOf(memo), commandId }] : []),
+      { kind: "refused", commandId, message },
+    ]
     /* A step of a describe refuses the whole describe; a describe waiting
        on this thread is answered too. */
     if (step === "initialize" || step === "config" || step === "thread") {
       const waiting = memo.describeWaiting
-      return { events: [{ kind: "refused", commandId, message }, ...(waiting !== undefined && waiting !== commandId ? [{ kind: "refused" as const, commandId: waiting, message }] : [])], memo: { ...memo, describeWaiting: undefined } }
+      return { events: [...said, ...(waiting !== undefined && waiting !== commandId ? [{ kind: "refused" as const, commandId: waiting, message }] : [])], memo: { ...memo, describeWaiting: undefined } }
     }
-    return { events: [{ kind: "refused", commandId, message }], memo }
+    return { events: said, memo }
   }
   const result = isRecord(frame.result) ? frame.result : {}
   switch (step) {
@@ -1152,11 +1184,16 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
       }
     }
     case "thread": {
+      /* The describe speaks its description once, when it is whole: with
+         the models in, now, on the describe's own id; without them, the
+         models' answer will. A description spoken before a step is in
+         would read as Codex having understood a step it may yet refuse. */
       const thread = isRecord(result.thread) ? result.thread : {}
       const next = threadFactsFromAnswer(memo, thread, result)
       const waiting = memo.describeWaiting
+      const moved = threadMoved(memo, next, waiting)
       return {
-        events: [...threadMoved(memo, next), ...(waiting === undefined ? [] : [{ kind: "accepted" as const, commandId: waiting }])],
+        events: waiting === undefined ? moved.filter(event => event.kind !== "described") : [...moved, { kind: "accepted" as const, commandId: waiting }],
         memo: { ...next, describeWaiting: undefined },
       }
     }
@@ -1166,9 +1203,9 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
       const efforts = effortsOfModel(withModels, withModels.facts.model)
       const next: CodexMemo = { ...withModels, facts: { ...withModels.facts, ...(efforts === undefined ? {} : { efforts }) } }
       if (next.threadId === undefined) {
-        /* The models answered before the thread: the describe is
-           acknowledged when the thread is. */
-        return { events: [{ kind: "described", program: descriptionOf(next), commandId }], memo: { ...next, describeWaiting: commandId } }
+        /* The models answered before the thread: the describe is described
+           and acknowledged when the thread is, and says nothing until then. */
+        return { events: [], memo: { ...next, describeWaiting: commandId } }
       }
       return { events: [{ kind: "described", program: descriptionOf(next), commandId }, { kind: "accepted", commandId }], memo: next }
     }
@@ -1229,6 +1266,11 @@ const turnEndingOf = (turn: Record<string, unknown>): ConversationItem | undefin
 const decodeNotification = (memo: CodexMemo, method: string, params: Record<string, unknown>): Fold => {
   switch (method) {
     case "thread/started": {
+      /* The first thread is the one the describe asked for, and its answer
+         carries the same thread: the describe folds it from there, whole,
+         so a thread in before its answer never lets the models' answer
+         describe the program ahead of it. */
+      if (memo.threadId === undefined) return nothing(memo)
       const thread = isRecord(params.thread) ? params.thread : {}
       const next = threadFactsFromAnswer(memo, thread, {})
       return { events: threadMoved(memo, next), memo: next }

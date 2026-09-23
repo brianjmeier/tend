@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { ChildTransport, ConversationEvent } from "../../../../packages/tend/src/index"
+import { codexTransport } from "../../../../packages/tend/src/agents"
 import { fakeAgent, fakeAgentTransport } from "../../../../packages/tend/src/testing"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { ReplayRefusal } from "./fanout"
@@ -340,6 +341,35 @@ describe("the transport driver against the fake agent", () => {
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("history" refused: The agent program's transport could not encode "history": no history here\)\.$/)
     expect(reports).toEqual(['[tend] The agent program\'s transport could not encode "history": no history here'])
     expect(owner.activeChildren).toBe(0)
+  })
+
+  /* Codex's one describe probe is several requests: the handshake, the
+     configuration read (with guidance), the thread, the models. Whichever
+     order the answers come in, what decides the framing is what Codex
+     answered the refused step with. */
+  const FAKE_CODEX = new URL("../../../../tests/acceptance/agents/fake-codex", import.meta.url).pathname
+  const codexSpawn = (...args: string[]) => {
+    const home = mkdtempSync(join(tmpdir(), "tend-codex-home-"))
+    directories.push(home)
+    return { executable: FAKE_CODEX, args: ["app-server", ...args], cwd: home, env: { ...process.env as Record<string, string>, CODEX_HOME: home } }
+  }
+
+  test("a Codex revive whose thread is gone is refused as a revive with its thread kept, with guidance or without", async () => {
+    for (const transport of [codexTransport({}), codexTransport({ guidance: "be nice" })]) {
+      const owner = runtime.scope("services")
+      await expect(spawnTransport(codexSpawn(), { scope: owner, transport, resume: { threadId: "thr_missing" } }))
+        .rejects.toThrow(/^Codex could not resume its thread \(Thread not found: thr_missing\); the conversation was not revived and its thread is kept for the next try\.$/)
+      expect(owner.activeChildren).toBe(0)
+    }
+  })
+
+  test("a Codex build that lacks thread/start does not speak the transport, with guidance or without, though it answered the models first", async () => {
+    for (const transport of [codexTransport({}), codexTransport({ guidance: "g" })]) {
+      const owner = runtime.scope("services")
+      await expect(spawnTransport(codexSpawn("--threadless"), { scope: owner, transport }))
+        .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: Method not found: thread\/start\)\.$/)
+      expect(owner.activeChildren).toBe(0)
+    }
   })
 
   test("a program that describes itself but never acknowledges the probe is still refused as one that does not speak the transport, on injected time", async () => {

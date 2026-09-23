@@ -28,6 +28,12 @@ it is. The test is per probe, and it is taken as each frame is read:
   probe understood it and declined it. It is refused in its own sentence
   alone. OpenCode is this case: its `initialize` answer describes it, and then
   its `session/load` fails.
+  Codex is this case too, for a revive whose thread is gone: its `thread/resume`
+  is refused with an error of Codex's own (not method-not-found), so the Codex
+  transport speaks the handshake's description on the probe's id and then the
+  refusal: *Codex could not resume its thread (Thread not found: thr_…); the
+  conversation was not revived and its thread is kept for the next try.* The
+  record keeps naming the thread, and a retry resumes it.
 - Every other refused probe is still refused as one that does not speak the
   transport:
   - a program that refuses without describing itself first: the fake agent
@@ -40,6 +46,15 @@ it is. The test is per probe, and it is taken as each frame is read:
     probe with *unknown command: get_entries*;
   - a probe the daemon refused itself (an encode that threw, a stopping
     program), which the program never answered;
+  - a Codex build that answers `initialize`, `config/read` and `model/list`
+    but lacks `thread/start`: *Method not found: thread/start*. Codex's one
+    `describe` probe is several requests, and the models may answer before
+    the thread. The Codex transport speaks the describe's description only
+    once both the thread and the models are in (or ahead of a step refused
+    with Codex's own reason), so an earlier step's answer never makes a later
+    step's method-not-found read as understood, whichever order the answers
+    come in and whether or not guidance made the thread wait for
+    `config/read`.
   - a probe the program never acknowledges, even after describing itself.
 
 ## The run

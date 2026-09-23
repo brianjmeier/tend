@@ -130,7 +130,7 @@ export const CODEX_RESUME_TAPE: readonly Record<string, unknown>[] = [
   { id: "tend-cmd-1#initialize", result: { userAgent: "codex_cli_rs/0.60.0 (Ubuntu 24.04.0; x86_64) tend", codexHome: HOME, platformFamily: "unix", platformOs: "linux" } },
   { id: `tend-cmd-1#config#resume=${encodeURIComponent(THREAD)}`, result: { config: { model: null, developer_instructions: null }, origins: {} } },
   { method: "thread/started", params: { thread: thread({ type: "idle" }) } },
-  { id: "tend-cmd-1#thread", result: { ...threadAnswer(), collaborationMode: null, initialTurnsPage: null, turnsBackwardsCursor: null, itemsBackwardsCursor: null } },
+  { id: `tend-cmd-1#thread#resume=${encodeURIComponent(THREAD)}`, result: { ...threadAnswer(), collaborationMode: null, initialTurnsPage: null, turnsBackwardsCursor: null, itemsBackwardsCursor: null } },
   { id: "tend-cmd-1#describe", result: { data: CODEX_MODELS, nextCursor: null } },
 ]
 

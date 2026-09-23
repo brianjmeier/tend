@@ -132,9 +132,21 @@ first message.
   configured `developer_instructions` followed by the guidance as the
   thread's `developerInstructions`, plus only the model, approval policy
   and sandbox the declaration names — or `thread/resume` on the thread the
-  record's `resume` names, with the same instructions. The describe is acknowledged once both the thread and the
-  models have answered, in whichever order the server answers them; at
+  record's `resume` names, with the same instructions. The describe is
+  described and acknowledged once both the thread and the models have
+  answered, in whichever order the server answers them, and not before; at
   every later settle only the model list is read again.
+- **A refused step says which kind of refusal it is.** After the handshake,
+  a step Codex refuses with a reason of its own (any JSON-RPC error but
+  parse error, method not found or invalid params) is Codex's refusal, in
+  its words alone. A resume refused that way — the thread's rollout is gone
+  — reads *Codex could not resume its thread (…); the conversation was not
+  revived and its thread is kept for the next try.*: no new thread is
+  started, and the record keeps naming the thread. A refused handshake, or
+  a step refused as a method or parameters the build lacks (a build before
+  `thread/start`), reads as a program that does not speak the transport
+  Tend requires. The answers' order and whether guidance made the thread
+  wait for `config/read` change neither.
 - **Identity.** `thread/started` and the `thread/start` answer name the
   thread and, when the program persisted it, its rollout path under the
   home the `initialize` answer reported (`codexHome`). Tend keeps
