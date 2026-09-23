@@ -37,7 +37,9 @@ tree saying two different things about the same surface.
 
 ## Outcome
 
-One desk, owned by the Worker: `examples/contexts/brian/lib/worker-desk.tsx`. Neither pairing
+One desk, owned by the Worker: `examples/contexts/brian/contexts/workers/desk/worker-desk.tsx`
+(`lib/worker-desk.tsx` when this was built; the desk moved into the Worker context's own `desk/`
+folder when `lib/` was cut down to what two or more contexts share). Neither pairing
 context exists. Nothing that only the deleted views knew how to do is lost — code they owned is
 copied into the Worker's own files rather than reinvented (Brian: "if you need to copy code from
 the deleted contexts into the workers' contexts, that's expected. You don't need to reinvent the
@@ -48,7 +50,7 @@ wheel").
 - [x] `examples/contexts/brian/contexts/pairing/` is deleted in full.
 - [x] `examples/contexts/pairing/tend.view.tsx` and its test are deleted.
 - [x] The context's remaining backend half — `tend.context.ts`, `backend.ts`, `types.ts` — is **not** deleted but renamed to what it actually is, a file-actions example with no view (`examples/contexts/files/`, `filesContext`). Two acceptance suites build their world from it (`tests/acceptance/pairing.test.ts`, `pairing-remote.test.ts` — the SS-01 remote file-custody proof); deleting it would delete that proof.
-- [x] `lib/pairing-desk.tsx` → `lib/worker-desk.tsx`, `PairingDesk` → `WorkerDesk`, `data-pairing-desk` → `data-worker-desk`. `lib/pairing-types.ts` and `lib/pairing-backend.ts` keep their names this round; say so rather than half-renaming.
+- [x] `lib/pairing-desk.tsx` → `lib/worker-desk.tsx` (since moved to `contexts/workers/desk/worker-desk.tsx`), `PairingDesk` → `WorkerDesk`, `data-pairing-desk` → `data-worker-desk`. `lib/pairing-types.ts` and `lib/pairing-backend.ts` keep their names this round; say so rather than half-renaming.
 - [x] The visual harness loses the `desk-pairing` states and the `x1files` / `x1region` layouts; `desk-workers` / `x1workers` keeps every fixture the deleted states shared (the drawn tree, the cue), so the Worker desk's screenshots are unaffected.
 - [x] `bun run test:ui` and the acceptance suites are green, and no file outside `backlog/` still says `pairing-desk`, `PairingDesk` or `contexts/pairing`.
 
@@ -85,7 +87,7 @@ ticked now against the branch as it stands, each one re-checked rather than reme
 - The backend half stands as `examples/contexts/files/` (`tend.context.ts`, `backend.ts`,
   `types.ts`, and its own test), so the two acceptance suites that build their world from it —
   and with them SS-01's remote file-custody proof — still have something to build from.
-- `lib/worker-desk.tsx` exports `WorkerDesk` and marks `data-worker-desk`. `lib/desk-types.ts` and
+- `contexts/workers/desk/worker-desk.tsx` (then `lib/worker-desk.tsx`) exports `WorkerDesk` and marks `data-worker-desk`. `lib/desk-types.ts` and
   `lib/desk-backend.ts` are what `pairing-types` / `pairing-backend` became; the ticket said they
   would keep their names this round, and in the event the rename was cheap and they did not.
 - The harness has no `desk-pairing` state and no `x1files` / `x1region` layout. The one remaining
