@@ -222,11 +222,12 @@ type Origin = { by: "helper" } | { by: "hand" } | { by: "mixed"; user: readonly 
 const HELPER: Origin = { by: "helper" }
 const HAND: Origin = { by: "hand" }
 
-/** The audit's 14 boards (2026-09-23, `backlog/board/evidence/2026-09-23-audit/agent-drawings/`):
- *  the real helpers and `applyBoardPatch` at 615df5b3, frozen until BD-24
- *  points the generator at `tend/kit`, except those in `REGENERATED`. The
- *  ST-09 RLS registry drawing joins when its source is available; today it
- *  exists only in a recording. */
+/** The audit's 14 boards (2026-09-23, `backlog/board/evidence/2026-09-23-audit/agent-drawings/`),
+ *  drawn by the audit's own script, which BD-24 pointed at `tend/kit`
+ *  (`tooling/board-scorecard-corpus.ts`); those it now draws differently
+ *  from the audit's 615df5b3 are in `REGENERATED`. The ST-09 RLS registry
+ *  drawing joins when its source is available; today it exists only in a
+ *  recording. */
 const CORPUS: Record<string, Origin> = {
   "01-guidance-sigterm-flowchart": HELPER,
   "02-guidance-sigterm-patch": HAND,
@@ -244,12 +245,31 @@ const CORPUS: Record<string, Origin> = {
   "14-two-diagrams": HELPER,
 }
 
-/** Fixtures a ticket has drawn again through `tend/kit` since the audit
- *  (`tooling/board-scorecard-corpus.ts`, which holds each to what the
- *  helpers draw today), with that ticket. They no longer reproduce the
- *  audit's row. */
+/** Fixtures `tend/kit` draws differently from the audit (the generator,
+ *  `tooling/board-scorecard-corpus.ts`, holds each to what the helpers draw
+ *  today), with the ticket that drew them again. They no longer reproduce
+ *  the audit's row, so the baseline holds them instead:
+ *   - fixture 11 (BD-31): its first diagram clear of the user's ink (covers
+ *     1 → 0). It stays right of the user's box and top-aligned with it, as
+ *     asked, by going past the zig-zag's right end, so the drawing is 141 px
+ *     wider; the one clear place as near and more compact slid below the
+ *     box, level with the user's ellipse, where it read as beside the wrong
+ *     shape;
+ *   - every other helper fixture but 14 (BD-24, pointing the generator at
+ *     `tend/kit`): each box is fitted by the boards package's own rule
+ *     (WB-07, after the audit), not the audit-time `length × 9 + 40`, so the
+ *     boxes are narrower; every rank and lane is as the audit drew it. */
 const REGENERATED: Record<string, string> = {
+  "01-guidance-sigterm-flowchart": "BD-24",
+  "03-flowchart-decision-loop": "BD-24",
+  "04-architecture-lr": "BD-24",
+  "05-architecture-td": "BD-24",
+  "06-comparison-options": "BD-24",
+  "09-fanout-join-td": "BD-24",
+  "10-one-long-label": "BD-24",
   "11-beside-user-drawing": "BD-31",
+  "12-revised-flowchart": "BD-24",
+  "13-worker-lifecycle": "BD-24",
 }
 
 const FIXTURES = join(import.meta.dir, "drawing-scorecard-fixtures")
@@ -315,7 +335,7 @@ const TARGETS: Record<string, Target> = {
   },
   labelOverlaps: {
     says: "prints no label over another", meets: (s) => s.labelOverlaps === 0, reads: wholeBoard,
-    todo: helperIn(["06-comparison-options"], "BD-27"),
+    todo: {},
   },
   misranks: {
     says: "starts every source on the first rank", meets: (s) => s.misranks === 0, reads: wholeBoard,
@@ -335,7 +355,7 @@ const TARGETS: Record<string, Target> = {
   phonePx: {
     says: "reads at 9 px or more at Fit on a phone", meets: (s) => s.labelPx.phone >= 9,
     reads: (name) => { const score = scored.get(name)!; return CORPUS[name]!.by !== "hand" && score.nodes <= 12 ? score : undefined },
-    todo: helperIn(["03-flowchart-decision-loop", "04-architecture-lr", "05-architecture-td", "06-comparison-options", "09-fanout-join-td", "11-beside-user-drawing", "12-revised-flowchart", "14-two-diagrams"], "BD-33"),
+    todo: helperIn(["04-architecture-lr", "05-architecture-td", "09-fanout-join-td", "11-beside-user-drawing", "12-revised-flowchart", "14-two-diagrams"], "BD-33"),
   },
   textFill: {
     says: "fills 15 % or more of its helper-drawn boxes with text", meets: (s) => s.textFillPct >= 15, reads: helperPart,
@@ -461,10 +481,10 @@ const asAuditRow = (score: DrawingScore, px: { pxDesk: number; pxIpadP: number; 
   textFill: Math.abs(score.textFillPct - audit.textFill) <= 0.5 ? audit.textFill : score.textFillPct,
 })
 
-/** Where the committed baseline departs from scorecard.txt, cell by cell, as
- *  [audit, baseline]. Every departure is a change in what is measured, not
- *  in the fixtures (the test above reproduces the audit from these same
- *  boards):
+/** Where the committed baseline departs from scorecard.txt for a fixture
+ *  still as the audit froze it, cell by cell, as [audit, baseline]. Every
+ *  departure is a change in what is measured, not in the fixture (the test
+ *  below reproduces the audit from these same boards):
  *   - px: the ticket's sheets (1440×1000, 1024×1366, 390×844), not the
  *     audit's, and the canvas's Fit, which frames every shape (arrows,
  *     their labels, text, paths), not the boxes alone;
@@ -472,31 +492,16 @@ const asAuditRow = (score: DrawingScore, px: { pxDesk: number; pxIpadP: number; 
  *     that meet inside a box are not a shared run;
  *   - diagPct: along an arrow's waypoints, so an elbow's rounded corner is
  *     not a diagonal segment (without this BD-29's elbows could never
- *     score 0);
- *   - fixture 12: scored as the layout pass re-routes it (below), which
- *     moves its crossings, shared runs, diagonals and leaders;
- *   - fixture 11: drawn again by BD-31, its first diagram clear of the
- *     user's ink (covers 1 → 0, a column the audit did not have). It
- *     stays right of the user's box and top-aligned with it, as asked, by
- *     going past the zig-zag's right end, so the drawing is 141 px wider
- *     and reads smaller at Fit on the narrower sheets. The one clear place
- *     as near and more compact slid below the box, level with the user's
- *     ellipse, where it read as beside the wrong shape.
- *  The tickets citing the audit's numbers (BD-23, BD-28's "15 shared
- *  segments", BD-29's "25–39 %", BD-33's px) read against this table. */
+ *     score 0).
+ *  A regenerated fixture is held by the baseline instead. The tickets
+ *  citing the audit's numbers (BD-23, BD-28's "15 shared segments", BD-29's
+ *  "25–39 %", BD-33's px) read against this table and the baseline. */
 const DEPARTURES: Record<string, Partial<Record<keyof AuditRow, [number | string, number | string]>>> = {
-  "01-guidance-sigterm-flowchart": { diagPct: [27, 0], pxDesk: [11.1, 12], pxIpadP: [9.7, 12], pxPhone: [8.4, 10.3] },
-  "03-flowchart-decision-loop": { diagPct: [26, 14] },
-  "04-architecture-lr": { shared: [2, 0], diagPct: [39, 29], pxDesk: [3.2, 6.9] },
-  "05-architecture-td": { shared: [3, 2], diagPct: [33, 9], pxDesk: [11.1, 12], pxIpadP: [9.7, 12], pxPhone: [5.6, 5.5] },
-  "06-comparison-options": { shared: [4, 1], diagPct: [26, 10] },
   "08-file-card-notes": { diagPct: [38, 20], pxPhone: [8.5, 6] },
-  "09-fanout-join-td": { shared: [15, 6], diagPct: [26, 7], pxDesk: [6.4, 12] },
-  "11-beside-user-drawing": { extent: ["860x540", "1001x540"], pxDesk: [8.9, 12], pxIpadP: [12, 11.3], pxPhone: [4.3, 3.7] },
-  "12-revised-flowchart": { crossings: [2, 1], shared: [1, 0], diagPct: [32, 12], leaders: [1, 2], pxDesk: [10.3, 12] },
-  "13-worker-lifecycle": { shared: [6, 3], diagPct: [30, 9], pxDesk: [4.9, 5.4], pxIpadP: [4.3, 7.6], pxPhone: [3.7, 4.5] },
   "14-two-diagrams": { pxDesk: [6.8, 12] },
 }
+
+const isFrozen = (name: string) => REGENERATED[name] === undefined
 
 describe("reconciliation with the audit", () => {
   const auditRowOf = (name: string, audit: AuditRow) => {
@@ -507,7 +512,7 @@ describe("reconciliation with the audit", () => {
 
   test("measured the audit's way, the frozen fixtures reproduce every column of scorecard.txt", () => {
     for (const [name, audit] of Object.entries(AUDIT)) {
-      if (REGENERATED[name] !== undefined) continue
+      if (!isFrozen(name)) continue
       expect({ name, ...auditRowOf(name, audit) }).toEqual({ name, ...audit })
     }
   })
@@ -519,19 +524,18 @@ describe("reconciliation with the audit", () => {
     }
   })
 
-  test("the layout pass leaves every fixture as the audit froze it, except the revised flowchart", () => {
-    /* Fixture 12 was revised in place; routing it afresh, as the next
-       `applyBoardPatch` would, moves its arrows. */
-    const moved = Object.keys(CORPUS).filter((name) => {
+  test("the layout pass leaves every frozen fixture as the audit froze it", () => {
+    const moved = Object.keys(CORPUS).filter(isFrozen).filter((name) => {
       const frozen = fixture(name)
       return JSON.stringify(scorecardLayout(frozen)) !== JSON.stringify(frozen)
     })
-    expect(moved).toEqual(["12-revised-flowchart"])
+    expect(moved).toEqual([])
   })
 
   test("the committed baseline departs from scorecard.txt in exactly the recorded cells", () => {
     const departures: typeof DEPARTURES = {}
     for (const [name, audit] of Object.entries(AUDIT)) {
+      if (!isFrozen(name)) continue
       const score = baseline[name]!
       const now = asAuditRow(score, { pxDesk: score.labelPx.desk, pxIpadP: score.labelPx.ipadPortrait, pxPhone: score.labelPx.phone }, audit)
       const cells = (Object.keys(audit) as (keyof AuditRow)[]).filter((column) => now[column] !== audit[column])

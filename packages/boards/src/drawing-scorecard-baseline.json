@@ -9,7 +9,7 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 238,
+      "w": 160,
       "h": 890
     },
     "labelPx": {
@@ -17,7 +17,7 @@
       "ipadPortrait": 12,
       "phone": 10.3
     },
-    "textFillPct": 6.4,
+    "textFillPct": 9.5,
     "misranks": 1,
     "covers": 0
   },
@@ -46,22 +46,22 @@
   "03-flowchart-decision-loop": {
     "nodes": 4,
     "edges": 4,
-    "crossings": 1,
+    "crossings": 0,
     "shared": 0,
     "through": 0,
     "diagonalPct": 14,
     "leaders": 1,
     "labelOverlaps": 0,
     "extent": {
-      "w": 420,
+      "w": 390,
       "h": 410
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 8.9
+      "phone": 9.5
     },
-    "textFillPct": 4.9,
+    "textFillPct": 5.4,
     "misranks": 0,
     "covers": 0
   },
@@ -75,15 +75,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 2378,
+      "w": 2000,
       "h": 250
     },
     "labelPx": {
-      "desk": 6.9,
-      "ipadPortrait": 4.8,
-      "phone": 1.6
+      "desk": 8.2,
+      "ipadPortrait": 5.7,
+      "phone": 1.9
     },
-    "textFillPct": 5.8,
+    "textFillPct": 7.3,
     "misranks": 1,
     "covers": 0
   },
@@ -97,37 +97,37 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 665,
+      "w": 620,
       "h": 890
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 5.5
+      "phone": 5.8
     },
-    "textFillPct": 6.7,
+    "textFillPct": 7.3,
     "misranks": 1,
     "covers": 0
   },
   "06-comparison-options": {
     "nodes": 5,
     "edges": 4,
-    "crossings": 2,
+    "crossings": 0,
     "shared": 1,
     "through": 0,
     "diagonalPct": 10,
-    "leaders": 4,
-    "labelOverlaps": 1,
+    "leaders": 3,
+    "labelOverlaps": 0,
     "extent": {
-      "w": 438,
+      "w": 390,
       "h": 570
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 8.5
+      "phone": 9.5
     },
-    "textFillPct": 5.8,
+    "textFillPct": 6.7,
     "misranks": 0,
     "covers": 0
   },
@@ -185,15 +185,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 1200,
+      "w": 1080,
       "h": 410
     },
     "labelPx": {
       "desk": 12,
-      "ipadPortrait": 9.4,
-      "phone": 3.1
+      "ipadPortrait": 10.5,
+      "phone": 3.4
     },
-    "textFillPct": 6.4,
+    "textFillPct": 7.3,
     "misranks": 0,
     "covers": 0
   },
@@ -207,15 +207,15 @@
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 373,
+      "w": 160,
       "h": 570
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 10
+      "phone": 12
     },
-    "textFillPct": 3.4,
+    "textFillPct": 7.9,
     "misranks": 0,
     "covers": 0
   },
@@ -247,19 +247,19 @@
     "crossings": 1,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 12,
+    "diagonalPct": 6,
     "leaders": 2,
     "labelOverlaps": 0,
     "extent": {
-      "w": 746,
+      "w": 620,
       "h": 570
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 5
+      "phone": 6
     },
-    "textFillPct": 5.8,
+    "textFillPct": 6.6,
     "misranks": 0,
     "covers": 0
   },
@@ -273,7 +273,7 @@
     "leaders": 3,
     "labelOverlaps": 0,
     "extent": {
-      "w": 420,
+      "w": 390,
       "h": 2010
     },
     "labelPx": {
@@ -281,7 +281,7 @@
       "ipadPortrait": 7.6,
       "phone": 4.5
     },
-    "textFillPct": 5.8,
+    "textFillPct": 6.4,
     "misranks": 0,
     "covers": 0
   },

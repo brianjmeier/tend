@@ -6,6 +6,7 @@
  * show what its numbers look like.
  *
  *   bun run board-scorecard                     # the table
+ *   bun run board-scorecard --fixtures <dir>    # the table for another set of fixtures
  *   bun run board-scorecard:baseline            # re-record the committed baseline
  *   bun run board-scorecard:images              # .cache/board-scorecard/<fixture>.png and montage.png
  *   bun run board-scorecard:images --before <dir>
@@ -13,6 +14,8 @@
  *   bun run board-scorecard:images --fixtures <dir> --out <dir>
  *                                               # the same images for another set of fixtures, such as the base's
  *   bun run board-scorecard:regenerate          # rewrite the fixtures `board-scorecard-corpus.ts` draws through tend/kit
+ *   bun run board-scorecard:regenerate --out <dir>
+ *                                               # draw them into another directory, to compare
  *
  * For a before/after montage, run `:images` on the base (or `:images
  * --fixtures` over the base's fixtures, when only the fixtures moved) into a
@@ -212,23 +215,24 @@ export const writeImages = async (out: string, before?: string, fixtures = FIXTU
 
 if (import.meta.main) {
   const [mode = "table", ...rest] = process.argv.slice(2)
-  if (mode === "table") console.log(table(scoreCorpus(loadCorpus())))
+  const option = (name: string, needs: string): string | undefined => {
+    const flag = rest.indexOf(name)
+    if (flag === -1) return undefined
+    const value = rest[flag + 1]
+    if (value === undefined) throw new Error(`${name} needs ${needs}`)
+    return resolve(value)
+  }
+  if (mode === "table") console.log(table(scoreCorpus(loadCorpus(option("--fixtures", "a directory of <fixture>.json")))))
   else if (mode === "baseline") {
     writeFileSync(BASELINE_FILE, baselineText(scoreCorpus(loadCorpus())))
     console.log(`wrote ${BASELINE_FILE}`)
   } else if (mode === "images") {
-    const option = (name: string, needs: string): string | undefined => {
-      const flag = rest.indexOf(name)
-      if (flag === -1) return undefined
-      const value = rest[flag + 1]
-      if (value === undefined) throw new Error(`${name} needs ${needs}`)
-      return resolve(value)
-    }
     const before = option("--before", "a directory of <fixture>.png")
     const fixtures = option("--fixtures", "a directory of <fixture>.json") ?? FIXTURE_DIR
     const out = option("--out", "a directory to write to") ?? IMAGE_DIR
     for (const file of await writeImages(out, before, fixtures)) console.log(file)
   } else if (mode === "regenerate") {
-    for (const file of await regenerate(FIXTURE_DIR)) console.log(`wrote ${file}`)
+    const out = option("--out", "a directory to write to") ?? FIXTURE_DIR
+    for (const file of await regenerate(out)) console.log(`wrote ${file}`)
   } else throw new Error(`unknown mode ${mode}: table, baseline, images or regenerate`)
 }

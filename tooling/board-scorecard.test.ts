@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { BASELINE_FILE, FIXTURE_DIR, baselineText, beforeCell, caption, loadCorpus, montageScale, montageSvg, scoreCorpus, table } from "./board-scorecard"
-import { REGENERATED, fixtureText } from "./board-scorecard-corpus"
+import { CORPUS_BUILDS, fixtureText } from "./board-scorecard-corpus"
 
 test("the baseline it writes is the one committed beside the scorecard", () => {
   expect(baselineText(scoreCorpus(loadCorpus()))).toBe(readFileSync(BASELINE_FILE, "utf8"))
@@ -87,12 +87,19 @@ test("a before image is drawn at its own board's scale, with its scores, so a pa
 })
 
 test("a caption carries every counted defect and the phone read", () => {
-  const [score] = Object.values(scoreCorpus(loadCorpus().filter(({ name }) => name === "09-fanout-join-td")))
-  expect(caption(score!).join(" ")).toBe("cross 0 · shared 6 · through 0 · diag 7% · misranks 0 leaders 0 · overlaps 0 · covers 0 · phone 3.1px · fill 6.4%")
+  const score = {
+    nodes: 7, edges: 10, crossings: 1, shared: 6, through: 2, diagonalPct: 7, leaders: 3, labelOverlaps: 4, extent: { w: 10, h: 10 },
+    labelPx: { desk: 12, ipadPortrait: 9.4, phone: 3.1 }, textFillPct: 6.4, misranks: 5, covers: 8,
+  }
+  expect(caption(score).join(" ")).toBe("cross 1 · shared 6 · through 2 · diag 7% · misranks 5 leaders 3 · overlaps 4 · covers 8 · phone 3.1px · fill 6.4%")
 })
 
-test("every regenerated fixture is what tend/kit draws today (re-draw with `bun run board-scorecard:regenerate`)", async () => {
-  for (const [name, { build }] of Object.entries(REGENERATED)) {
+test("the generator draws every committed fixture, and nothing else", () => {
+  expect(Object.keys(CORPUS_BUILDS).sort()).toEqual(loadCorpus().map(({ name }) => name))
+})
+
+test("every committed fixture is what tend/kit draws today (re-draw with `bun run board-scorecard:regenerate`)", async () => {
+  for (const [name, build] of Object.entries(CORPUS_BUILDS)) {
     expect({ name, text: fixtureText(await build()) }).toEqual({ name, text: readFileSync(join(FIXTURE_DIR, `${name}.json`), "utf8") })
   }
 })
