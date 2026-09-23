@@ -315,6 +315,7 @@ const SPELLINGS: Record<string, string> = {
   "[(cylinder)]": "flowchart TD\n A[(store)] --> B[b]",
   "paren in label": "flowchart TD\n A[run tests (fast)] --> B{ok (really)?}",
   "quoted label": "flowchart TD\n A[\"a [b] | c; d\"] -->|\"x | y\"| B[b]",
+  "quoted label with a leading slash": "flowchart TD\n A[\"/api/login\"] --> B",
   "comment and classDef": "flowchart TD\n %% note\n A[a] --> B[b]\n classDef x fill:#f00",
   "bare-id target": "flowchart TD\n A[a] --> B",
   "id with dash": "flowchart TD\n step-1[a] --> step-2[b]",

@@ -318,6 +318,7 @@ export function readFlowchart(source: string): { graphs: Graph[]; unsaid: Unsaid
  *  it holds syntax or edge space, nothing when it holds a quote. */
 export function spellLabel(text: string): string | undefined {
   if (text.trim().length === 0 || text.length > MAX_LABEL || CONTROL.test(text) || text.includes('"')) return undefined
-  const isBare = text === text.trim() && !/[[\]{}()<>|;"\\]/.test(text)
+  /* A bare leading slash would open Mermaid's lean or trapezoid (`A[/…`), which the reader refuses. */
+  const isBare = text === text.trim() && !text.startsWith("/") && !/[[\]{}()<>|;"\\]/.test(text)
   return isBare ? text : `"${text}"`
 }
