@@ -176,10 +176,18 @@ Brian forbids raising a timeout to pass. Section 6 had given the Linux
 real-script provision suites `setDefaultTimeout(20_000)` and the artifact-GC
 case 20 s. Those budgets are gone, and so are the branch's other raised or
 kept budgets: the relay grace case's `authGraceMs + 10_000` and
-context-hosting's 15 s. The only budgets left in the tree above Bun's default
-are main's own (the adversarial file's 20-30 s cases from Brian's
-`4e4f252b`, and the two gate cases that moved unchanged: daemon-sidecar.gate
-12 s and daemon-server.gate 30 s).
+context-hosting's 15 s. This branch raises no budget above what main gave a
+case, with one frontend exception left to Fable (7.5). It removed several
+(context-hosting 30 s and 180 s, terminal-attachments 10 s and 15 s,
+channel-client 10 s, the loader and App `waitFor` timeouts, and the
+remote-hosting file-bound case's 30 s) and lowered one (the default
+publication round trip, 900 s to 180 s; 7.5). Main's own budgets elsewhere
+are untouched and remain: among them the adversarial file's 20-30 s cases
+from Brian's `4e4f252b`, the two gate cases that moved unchanged
+(daemon-sidecar.gate 12 s, daemon-server.gate 30 s), and the per-case
+budgets in context-source-generation, context-source-journal, context-load,
+context-source-build, phone-skeleton and context-discovery-worker's
+`setDefaultTimeout`. Those are outside this pass.
 
 **What cost the time.** A provision script forks one process for each
 `$(stat …)`, `cmp`, `awk` or `sync`. Under the five-shard run on this
@@ -201,10 +209,14 @@ and the factory is held to the same assertion as the real script's output:
   real dual lease seals …". Every hand-stood fence is checked with the same
   helper before it is used.
 - provision-activation-filesystem `stand(roots, "fresh" | "clean" |
-  "cleanup-runtime")`: "fresh" is compared whole with what the five
-  production activation scripts leave, using
+  "cleanup-runtime" | "cleanup-manifest" | "cleanup-empty")`: "fresh" is
+  compared whole with what the five production activation scripts leave,
+  using
   `expect(await snapshot(stood.root)).toEqual(await snapshot(production.root))`.
-  The snapshot covers every path, kind, mode, link count and body.
+  The snapshot covers every path, kind, mode, link count and body. Every
+  later topology is derived from "fresh" by the restore's own steps (its
+  two renames, then its unlinks in order), and "clean" is compared whole
+  with what the real restore leaves, in "restore from a fresh promotion …".
 - provision-gate-seal: the observer table stands each topology that the
   other cases used to observe in passing, as its own row.
 
@@ -336,19 +348,26 @@ predecessor" → three cases:**
   `{ 0, "restored-v1\n", "" }`. It also asserts the tree is unchanged.
 
 **"every exact rollback crash prefix converges to one clean predecessor"
-(seven restores) → "a restore stopped mid-cleanup resumes from the rejected
-candidate's residue to one clean predecessor" (one, from
-`cleanup-runtime`).** The six prefixes that are no longer started are each
-proven by a surviving run:
+(seven restores) → "a restore stopped mid-cleanup at %s resumes …"
+(`test.each`, one restore from each of `cleanup-runtime`,
+`cleanup-manifest` and `cleanup-empty`).** Each residue is started, since
+there `classify` itself must answer `cleaning`: the fresh run passes
+through these residues but never classifies them. (The first cut kept only
+`cleanup-runtime` and argued the other two from the script; a review's
+mutation, requiring the rejected manifest in the `cleaning` branch, passed
+that suite. It fails the `cleanup-empty` case now.) The four prefixes that
+are no longer started are each proven by a surviving run:
 
 - `fresh` is "restore from a fresh promotion …": the same topology and
   assertions. The only difference is that the promoted runtime and bundle
   are hard links to the upload, as in production. No check reads those
   link counts: `generation_is_exact` runs `stat -c %h` only on the
   manifest.
-- `clean` is "a lost restore response adopts …": the same topology. It
-  exits 0 with `restored-v1`, and its unchanged tree includes
-  `expectGeneration(active, old)` and previous and rejected missing.
+- `clean` is "a lost restore response adopts …": it exits 0 with
+  `restored-v1` and leaves the tree unchanged, which includes
+  `expectGeneration(active, old)` and previous and rejected missing. The
+  topology it adopts is `stand(…, "clean")`, which "restore from a fresh
+  promotion …" compares whole with the real restore's output.
 - `parked` and `restored` are stood by the fresh run itself, which proves
   each under `set -eu` before it goes on. The case asserts exit 0 and
   `restored-v1`:
@@ -370,28 +389,6 @@ proven by a surviving run:
 
   A restore started from either topology runs exactly the rest of this
   script from the same state.
-- `cleanup-manifest` and `cleanup-empty` are stood by the kept
-  `cleanup-runtime` run, which proves each after its unlink:
-
-  ```sh
-  for name in runtime daemon.mjs manifest; do
-    if ! missing "$rejected/$name"; then
-      rejected_cleanup_is_safe "$rejected"
-      rm -- "$rejected/$name"
-      sync -f "$rejected"
-      rejected_cleanup_is_safe "$rejected"
-    fi
-  done
-  ```
-
-  Started from either one, `classify` answers `cleaning`. Its earlier
-  branches cannot match: active is the predecessor, not the candidate;
-  active stands; and the rejected candidate has no runtime. Its conditions
-  are the kept run's: `predecessor_is_exact "$active"` and
-  `missing "$previous"`, which the loop never changes, and
-  `rejected_cleanup_is_safe "$rejected"`, proven above on exactly these two
-  residues. The restore then runs the rest of this loop, which the kept run
-  executes.
 
 The two refusal loops ("foreign or malformed rollback custody …",
 "foreign or malformed cleanup residue …") are now `test.each` cases, one
@@ -503,7 +500,23 @@ active pair unchanged. The GC script is captured from one deploy per file
 - **relay-suite "a hosts socket that never authenticates is closed at the
   grace":** the budget `facts.authGraceMs + 10_000` is gone. The Bun host
   is instant on its own clock, and a workerd host waits its 1 s grace
-  (1.0 s alone).
+  (1.0 s alone). That 1 s (`WALL_CLOCK_SUITE_AUTH_GRACE_MS`, main's was
+  100 ms) is not a test budget and not a product limit: it is the grace
+  handed to workerd, which takes no injected clock, in place of the
+  production 5 s (`RELAY_AUTH_GRACE_MS`, unchanged). Every other workerd
+  case authenticates against it on the wall clock, as a client does in
+  production against 5 s; the Bun relay, which takes a clock, has no such
+  race.
+- **Injected product bounds are reduce-only.** remote-hosting's
+  `maximumFiles` and `maximumBytes` and context-hosting's
+  `ownedContextsPerOwner` refuse, at construction, a value above the
+  product's (as context-load's `limits` do). The two cases that pin the
+  defaults pin the refusal.
+- **acceptance "offline authored publication …":** its inner waits (relay
+  held and released, the remote activation retired) end early only if the
+  mac daemon exits. The case's 900 s budget, main's, was sized for the
+  opt-in 260-generation run; the default run (about 40 s alone) is now
+  bounded at 180 s, and only the opt-in run keeps 900 s.
 - **Not changed here (frontend, D-04):** kit `tip.test.tsx` still waits
   with `waitFor(…, { timeout: TIP_DELAY_MS + 1_500, interval: 20 })`,
   1.9 s against testing-library's 1 s default. That is Fable's to change:
