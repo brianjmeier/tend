@@ -2,7 +2,8 @@
 
 Status: ready-for-agent
 Created: 2026-09-23
-Design: https://claude.ai/artifact/AvpvQoEwHqjS9qgETZfQGe (v41)
+Design: https://claude.ai/artifact/AvpvQoEwHqjS9qgETZfQGe (v51)
+Build plan (user stories, flows, gaps): https://claude.ai/artifact/QFjtqqpgaGKYdczn3pQiHQ (v4) — read this one first; it carries the readiness review's corrections
 Ruling record: `~/.claude/projects/-Users-brianmeier-dev-tend/memory/tend-day-station-review-20260921.md`
 Prototype baseline: `proto/day-station-codex` @ `784dddd4`
 Depends on: CS-16, WC-13 (both filed; Brian's ruling: fix them in the same PR as Day)
@@ -117,7 +118,7 @@ lead press, the return-queue question that the Fourth scene already answers, and
 
 ## Build order
 
-**Slice 1 — the page, no agents, no calendar.** `stations/day/` drawing both lanes from its own
+**Slice 1 — the page, no agents, no calendar.** `examples/contexts/brian/contexts/day/` — with `lib -> ../../lib` as a symlink, the way every station is laid out; there is no `stations/` directory — drawing both lanes from its own
 store: norths, blocks with budgets, Later, Log, and every press that touches only Day's store
 (cut by hand, drag, Plan, Park, Later, Re-plan, Drop, Edit the north, Back-burner / Bring back,
 Wrap up). `Start` delegates through `lib/requests` to Workers and stamps the slot. The AFK rail
