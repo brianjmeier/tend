@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import type { BoardReadBoard } from "../../../tend/src/handle"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
+import { boardDrawingBounds } from "../../../boards/src/board-fit"
 import { flowchartSource, reviseFlowchart } from "./flowchart-revision"
 import { mermaidFlowchart } from "./mermaid-flowchart"
 
@@ -277,4 +278,21 @@ test("a revision of exactly the 200-operation budget is accepted and applied", (
   expect(plan.summary).toEqual({ added: 0, removed: 0, changed: 200, kept: 0 })
   expect(shapeById(after, "flow:0:node:N79")).toMatchObject({ text: "Next 79" })
   expect(shapeById(after, "flow:0:edge:119")).toMatchObject({ text: "e119", route: "auto" })
+})
+
+test("a new node clears foreign notes and ink as it clears foreign boxes (BD-31)", () => {
+  const board = drawn()
+  // E would normally land at (100, 580); a note and a stroke sit there.
+  const marked = applyBoardPatch({ design: board }, "design", [
+    { op: "add", shape: { id: "memo", kind: "text", x: 110, y: 600, text: "call the vendor first" } },
+    { op: "add", shape: { id: "ink", kind: "path", points: [{ x: 150, y: 640 }, { x: 200, y: 700 }, { x: 240, y: 650 }] } },
+  ], () => false)!.design!
+  const { after } = revise(marked, `${source}\n C --> E[Done]`)
+  const added = shapeById(after, "flow:0:node:E")
+  if (added === undefined || !("w" in added)) throw new Error("expected box")
+  for (const id of ["memo", "ink"]) {
+    const other = boardDrawingBounds([shapeById(after, id)!])!
+    expect({ id, overlaps: added.x < other.x + other.w && other.x < added.x + added.w && added.y < other.y + other.h && other.y < added.y + added.h })
+      .toEqual({ id, overlaps: false })
+  }
 })

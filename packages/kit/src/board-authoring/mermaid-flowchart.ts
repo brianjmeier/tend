@@ -1,7 +1,8 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
-import { BOARD_MAX_ID_CHARS, BOARD_MAX_SHAPES, isBoxKind } from "../../../boards/src/board-geometry"
+import { BOARD_MAX_ID_CHARS, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
 import { fitBoxToText } from "../../../boards/src/board-text"
+import { blocking, occupiedBy, type Obstacle } from "./occupied-space"
 
 export type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 type Arrow = Extract<Shape, { kind: "arrow" }>
@@ -151,15 +152,14 @@ function ranksOf(graph: Graph): Map<string, number> {
 const BOX_MIN = { w: 160, h: 90 } as const
 export const BOX_GAP = 70
 
-/** Move only new geometry forward until it clears every box on the board.
- * Only boxes are avoided today: free text, file cards and ink are BD-31's. */
-export function vacantExtent<T extends Extent>(desired: T, occupied: readonly Extent[], direction: Direction): T {
+/** Move only new geometry forward until it clears everything on the board:
+ *  boxes, notes, file cards, ink and arrow routes (BD-31), and the blocks
+ *  already placed. */
+export function vacantExtent<T extends Extent>(desired: T, occupied: readonly Obstacle[], direction: Direction): T {
   const placed = { ...desired }
   for (let attempt = 0; attempt <= occupied.length; attempt++) {
     if (!isFinitePlace(placed.x, placed.y, placed.x + placed.w, placed.y + placed.h)) refuse("layout coordinates overflow.")
-    const collisions = occupied.filter(other =>
-      placed.x < other.x + other.w && other.x < placed.x + placed.w &&
-      placed.y < other.y + other.h && other.y < placed.y + placed.h)
+    const collisions = blocking(placed, occupied)
     if (collisions.length === 0) return placed
     // Each step passes at least one obstacle; later steps cannot hit it again.
     if (direction === "TD") placed.y = Math.max(...collisions.map(other => other.y + other.h + BOX_GAP))
@@ -168,7 +168,6 @@ export function vacantExtent<T extends Extent>(desired: T, occupied: readonly Ex
   return refuse("no finite collision-free placement.")
 }
 
-export const boxBounds = (shapes: readonly Shape[]): Box[] => shapes.filter((shape): shape is Box => isBoxKind(shape.kind))
 
 /** One cell for every node of a diagram: the minimum box, grown until each
  *  label fits it as the daemon fits a box at patch time — so the daemon's
@@ -281,7 +280,7 @@ export const reserverOver = (taken: readonly string[]): ((id: string) => string)
 }
 
 /** Every diagram laid out from one origin, each block following the one before it. */
-function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserve: (id: string) => string, occupied: Extent[]): {
+function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserve: (id: string) => string, occupied: Obstacle[]): {
   shapes: Shape[]; extent: Extent; origin: Point
 } {
   let firstOrigin = origin
@@ -340,7 +339,7 @@ export function mermaidFlowchart(source: string, input: FlowchartInput): {
   const drawn = graphs.reduce((sum, graph) => sum + graph.nodes.length + graph.edges.length, 0)
   if (input.board.shapes.length + drawn > BOARD_MAX_SHAPES) refuse(`destination would exceed ${BOARD_MAX_SHAPES} shapes.`)
   const reserve = reserverOver(input.board.shapes.map(shape => shape.id))
-  const stacked = stackDiagrams(graphs, namespace, origin, reserve, boxBounds(input.board.shapes))
+  const stacked = stackDiagrams(graphs, namespace, origin, reserve, occupiedBy(input.board.shapes))
   return {
     basedOnRevision: input.board.revision,
     patch: { ...destination, ops: stacked.shapes.map(shape => ({ op: "add", shape })) },

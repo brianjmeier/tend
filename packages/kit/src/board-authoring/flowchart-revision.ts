@@ -1,10 +1,11 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, isBoxKind } from "../../../boards/src/board-geometry"
 import {
-  boxBounds, vacantExtent, BLOCK_GAP, checkDestination, identifier, isPlainLabel, layoutBoxes, parseFlowchart,
+  vacantExtent, BLOCK_GAP, checkDestination, identifier, isPlainLabel, layoutBoxes, parseFlowchart,
   reserverOver, selfLoopPoints,
 } from "./mermaid-flowchart"
 import type { Box, Destination, Direction, Graph, Point, Shape } from "./mermaid-flowchart"
+import { occupiedBy, type Obstacle } from "./occupied-space"
 
 /* The drawing is the only truth. Mermaid is a lens on it: `flowchartSource`
    spells a namespace's shapes back as source, and `reviseFlowchart` turns
@@ -176,7 +177,7 @@ const withText = <T extends object>(shape: T, text: string | undefined): T & { t
 /** One diagram's difference: what the source no longer says goes, what it
  *  says differently is replaced in place, what is new lands beside what stays. */
 function diffDiagram(graph: Graph, old: Drawn, ops: Ops, summary: RevisionSummary, place: {
-  namespace: string; index: number; reserve: (id: string) => string; below: Point; occupied: Box[]
+  namespace: string; index: number; reserve: (id: string) => string; below: Point; occupied: Obstacle[]
 }): { bottom: number } {
   const prefix = `${place.namespace}:${place.index}`
   const nodeId = (id: string) => `${prefix}:node:${id}`
@@ -254,7 +255,9 @@ export function reviseFlowchart(source: string, input: RevisionInput): {
     position < existing.length ? existing[position]! : highest + position - existing.length + 1)
   const surviving = new Set(graphs.flatMap((graph, position) =>
     graph.nodes.map(node => `${namespace}:${indices[position]}:node:${node.id}`)))
-  const occupied = boxBounds(board.shapes).filter(box => !box.id.startsWith(`${namespace}:`) || surviving.has(box.id))
+  /* Everything outside the namespace takes space, notes, ink and arrows
+     included (BD-31); inside it, only the boxes that stay. */
+  const occupied = occupiedBy(board.shapes.filter(shape => !shape.id.startsWith(`${namespace}:`) || surviving.has(shape.id)), board.shapes)
   let floor = reach.bottom
   for (const [position, graph] of graphs.entries()) {
     const index = indices[position]!

@@ -1,5 +1,6 @@
 import type { BoardOp, BoardReadBoard } from "../../../tend/src/handle"
 import { isBoxKind } from "../../../boards/src/board-geometry"
+import { blocking, occupiedBy, type Obstacle, type Rect } from "./occupied-space"
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 type Box = Extract<Shape, { kind: "rect" | "ellipse" | "diamond" }>
@@ -13,9 +14,28 @@ export type RelativePlacementInput = {
   size: { w: number; h: number }
 }
 
-/** Resolve one placement from a full read. This does not patch or fence a revision. */
+/** The side of the anchor a placement landed on: the one asked for, or,
+ *  when something already drawn is in the way there, the nearest clear one. */
+export type PlacementSide = "rightOf" | "below" | "leftOf" | "above"
+
+/** The order sides are tried in after the one asked for; it breaks ties. */
+const SIDES: readonly PlacementSide[] = ["rightOf", "below", "leftOf", "above"]
+/** Two walks that end this close to the place asked for are equally near. */
+const TIE_PX = 0.5
+
+/** Resolve one placement from a full read. This does not patch or fence a revision.
+ *
+ *  The place is next to the anchor on the side asked for, `gap` from it and
+ *  aligned as asked, when that keeps `gap` from every shape on the board —
+ *  boxes, notes, file cards, ink and arrow routes alike (BD-31). When it does
+ *  not, each side in turn (the one asked for, then right, below, left and
+ *  above) walks past whatever is in its way — out from the anchor, or along
+ *  the anchor's side either way — and the clear rectangle nearest the place
+ *  asked for wins. On a tie the one that leaves the drawing's longer side
+ *  shorter wins, since that is what a Fit shrinks the drawing to show; then
+ *  the earlier walk. */
 export function relativePlacement(board: BoardReadBoard, input: RelativePlacementInput): {
-  x: number; y: number; w: number; h: number; basedOnRevision: number
+  x: number; y: number; w: number; h: number; side: PlacementSide; basedOnRevision: number
 } {
   if (!("shapes" in board)) throw new Error("Relative placement requires a full board read.")
   if (!Number.isSafeInteger(board.revision) || board.revision < 0) throw new Error("Invalid board revision.")
@@ -36,8 +56,57 @@ export function relativePlacement(board: BoardReadBoard, input: RelativePlacemen
   if (!["start", "center", "end"].includes(input.alignment)) throw new Error("Invalid alignment.")
   if (input.relation !== "below" && input.relation !== "rightOf") throw new Error("Invalid placement relation.")
   const factor = input.alignment === "start" ? 0 : input.alignment === "center" ? 0.5 : 1
-  const x = input.relation === "below" ? bounds.x + (bounds.w - w) * factor : bounds.x + bounds.w + input.gap
-  const y = input.relation === "below" ? bounds.y + bounds.h + input.gap : bounds.y + (bounds.h - h) * factor
-  if (![x, y, x + w, y + h].every(Number.isFinite)) throw new Error("Resulting placement must be finite.")
-  return { x, y, w, h, basedOnRevision: board.revision }
+  const across = bounds.x + (bounds.w - w) * factor
+  const down = bounds.y + (bounds.h - h) * factor
+  const beside: Record<PlacementSide, Rect> = {
+    rightOf: { x: bounds.x + bounds.w + input.gap, y: down, w, h },
+    leftOf: { x: bounds.x - input.gap - w, y: down, w, h },
+    below: { x: across, y: bounds.y + bounds.h + input.gap, w, h },
+    above: { x: across, y: bounds.y - input.gap - h, w, h },
+  }
+  const asked = beside[input.relation]
+  if (![asked.x, asked.y, asked.x + w, asked.y + h].every(Number.isFinite)) throw new Error("Resulting placement must be finite.")
+  const occupied = occupiedBy(board.shapes)
+  const longerSide = (rect: Rect): number => {
+    const all = [...occupied, rect]
+    const x0 = Math.min(...all.map(other => other.x)), x1 = Math.max(...all.map(other => other.x + other.w))
+    const y0 = Math.min(...all.map(other => other.y)), y1 = Math.max(...all.map(other => other.y + other.h))
+    return Math.max(x1 - x0, y1 - y0)
+  }
+  let best: { rect: Rect; side: PlacementSide; distance: number; longer: number } | undefined
+  for (const side of [input.relation, ...SIDES.filter(other => other !== input.relation)]) {
+    const [out, along] = side === "rightOf" || side === "leftOf" ? ["x", "y"] as const : ["y", "x"] as const
+    const away = side === "rightOf" || side === "below" ? 1 : -1
+    for (const [axis, sign] of [[out, away], [along, 1], [along, -1]] as const) {
+      const rect = walk(beside[side], axis, sign, occupied, input.gap)
+      if (rect === undefined) continue
+      const distance = Math.hypot(rect.x - asked.x, rect.y - asked.y)
+      const longer = longerSide(rect)
+      const isNearer = best === undefined || distance < best.distance - TIE_PX ||
+        (distance <= best.distance + TIE_PX && longer < best.longer)
+      if (isNearer) best = { rect, side, distance, longer }
+      if (distance === 0) break
+    }
+    if (best?.distance === 0) break
+  }
+  if (best === undefined) throw new Error("Resulting placement must be finite.")
+  return { ...best.rect, side: best.side, basedOnRevision: board.revision }
+}
+
+/** Move `start` along one axis, forward (`sign` 1) or back, past each
+ *  obstacle it comes within `gap` of, until it keeps `gap` from all of them.
+ *  Each step passes at least one obstacle for good, so the walk ends; one
+ *  that leaves finite coordinates finds nothing that way. */
+function walk(start: Rect, axis: "x" | "y", sign: 1 | -1, occupied: readonly Obstacle[], gap: number): Rect | undefined {
+  const rect = { ...start }
+  const size = axis === "x" ? rect.w : rect.h
+  for (let step = 0; step <= occupied.length; step++) {
+    if (![rect.x, rect.y, rect.x + rect.w, rect.y + rect.h].every(Number.isFinite)) return undefined
+    const hits = blocking(rect, occupied, gap)
+    if (hits.length === 0) return rect
+    rect[axis] = sign > 0
+      ? Math.max(...hits.map(other => other[axis] + (axis === "x" ? other.w : other.h))) + gap
+      : Math.min(...hits.map(other => other[axis])) - gap - size
+  }
+  return undefined
 }

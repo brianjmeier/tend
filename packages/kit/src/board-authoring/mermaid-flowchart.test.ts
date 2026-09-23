@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import type { BoardOp, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_SHAPES, decodeBoardShape } from "../../../boards/src/board-geometry"
+import { boardArrowRoute, boardDrawingBounds } from "../../../boards/src/board-fit"
 import { boxTextLines, fitBoxToText } from "../../../boards/src/board-text"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
 import { mermaidFlowchart } from "./mermaid-flowchart"
@@ -261,4 +262,34 @@ test("the shape limit is the board's own", () => {
   expect(mermaidFlowchart("flowchart TD\nA[One] --> A", input).patch.ops).toHaveLength(2)
   expect(() => mermaidFlowchart("flowchart TD\nA[One] --> B[Two]", input))
     .toThrow(`destination would exceed ${BOARD_MAX_SHAPES} shapes`)
+})
+
+/* BD-31: every shape on the board takes space, not boxes alone. */
+test("an insertion at an occupied origin clears notes, file cards, ink and arrows, not boxes alone", () => {
+  const obstacles: Shape[] = [
+    { id: "note", kind: "text", x: 100, y: 230, text: "a note the user wrote here" },
+    { id: "card", kind: "file", x: 100, y: 300, w: 260, h: 64, source: { machine: "m", root: "r", path: "src/a.ts" } },
+    { id: "ink", kind: "path", points: [{ x: 120, y: 420 }, { x: 180, y: 460 }, { x: 240, y: 410 }] },
+    { id: "left", kind: "rect", x: -300, y: 520, w: 100, h: 60 },
+    { id: "right", kind: "rect", x: 700, y: 520, w: 100, h: 60 },
+    { id: "wire", kind: "arrow", from: "left", to: "right" },
+  ]
+  const board = { revision: 1, shapes: obstacles }
+  for (const direction of ["TD", "LR"] as const) {
+    const plan = mermaidFlowchart(`flowchart ${direction}\nA[One] --> B[Two]`, { ...options(), board })
+    const boxes = plan.patch.ops.flatMap(op => op.op === "add" && "w" in op.shape ? [op.shape] : [])
+    const byId = new Map(obstacles.map(shape => [shape.id, shape]))
+    const wire = boardArrowRoute(obstacles[5] as Extract<Shape, { kind: "arrow" }>, byId)!
+    for (const box of boxes) {
+      for (const shape of obstacles.slice(0, 5)) {
+        const other = boardDrawingBounds([shape])!
+        expect({ box: box.id, shape: shape.id, overlaps: box.x < other.x + other.w && other.x < box.x + box.w && box.y < other.y + other.h && other.y < box.y + box.h })
+          .toEqual({ box: box.id, shape: shape.id, overlaps: false })
+      }
+      /* The arrow runs along y = 550 from x = -200 to 700. */
+      expect({ box: box.id, onWire: box.y < wire[0]!.y && wire[0]!.y < box.y + box.h && box.x < 700 && -200 < box.x + box.w })
+        .toEqual({ box: box.id, onWire: false })
+    }
+    expect(mermaidFlowchart(`flowchart ${direction}\nA[One] --> B[Two]`, { ...options(), board })).toEqual(plan)
+  }
 })

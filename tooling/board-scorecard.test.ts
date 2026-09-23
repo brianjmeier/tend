@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
-import { BASELINE_FILE, baselineText, caption, loadCorpus, montageScale, montageSvg, scoreCorpus, table } from "./board-scorecard"
+import { join } from "node:path"
+import { BASELINE_FILE, FIXTURE_DIR, baselineText, caption, loadCorpus, montageScale, montageSvg, scoreCorpus, table } from "./board-scorecard"
+import { REGENERATED, fixtureText } from "./board-scorecard-corpus"
 
 test("the baseline it writes is the one committed beside the scorecard", () => {
   expect(baselineText(scoreCorpus(loadCorpus()))).toBe(readFileSync(BASELINE_FILE, "utf8"))
@@ -66,4 +68,10 @@ test("an image's montage scale is its board's 1:1, never enlarged", () => {
 test("a caption carries every counted defect and the phone read", () => {
   const [score] = Object.values(scoreCorpus(loadCorpus().filter(({ name }) => name === "09-fanout-join-td")))
   expect(caption(score!).join(" ")).toBe("cross 0 · shared 6 · through 0 · diag 7% · misranks 0 leaders 0 · overlaps 0 · covers 0 · phone 3.1px · fill 6.4%")
+})
+
+test("every regenerated fixture is what tend/kit draws today (re-draw with `bun run board-scorecard:regenerate`)", async () => {
+  for (const [name, { build }] of Object.entries(REGENERATED)) {
+    expect({ name, text: fixtureText(await build()) }).toEqual({ name, text: readFileSync(join(FIXTURE_DIR, `${name}.json`), "utf8") })
+  }
 })

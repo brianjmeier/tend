@@ -20,6 +20,7 @@
     "board-scorecard": "bun run tooling/board-scorecard.ts table",
     "board-scorecard:baseline": "bun run tooling/board-scorecard.ts baseline",
     "board-scorecard:images": "bun run tooling/board-scorecard.ts images",
+    "board-scorecard:regenerate": "bun run tooling/board-scorecard.ts regenerate",
     "test": "bun run tooling/test-shards.ts",
     "test:core": "bun run tooling/test-shards.ts core contexts machines",
     "test:contexts": "bun run tooling/test-shards.ts contexts",

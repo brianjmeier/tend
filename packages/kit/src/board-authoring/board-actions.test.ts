@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { BoardOp, BoardPatchInput } from "../../../tend/src/handle";
 import type { ActionProps, Tend } from "../../../tend/src/index";
 
+import { boardDrawingBounds } from "../../../boards/src/board-fit";
 import { boardActions } from "./board-actions";
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"];
@@ -42,6 +43,7 @@ test("an anchored diagram lands under the anchor by its own extent, aligned as a
 	const { patches, flowchart } = fixture();
 	const answer = await flowchart({ board: "sheet", source: "flowchart TD\nA[One] --> B[Two]", namespace: "ns", anchor: "plan", relation: "below", gap: 40 });
 	expect(answer.origin).toEqual({ x: plan.x, y: plan.y + plan.h + 40 });
+	expect(answer.side).toBe("below");
 	expect(Math.min(...boxes(patches[0]!).map((box) => box.y))).toBe(plan.y + plan.h + 40);
 
 	const beside = fixture();
@@ -105,6 +107,17 @@ test("boardPlace aligns at the start when no alignment is given, as boardFlowcha
 		{ op: "add", shape: { id: "beside", kind: "rect", text: "Beside", x: plan.x + plan.w + 20, y: plan.y, w: 120, h: 60 } },
 		{ op: "add", shape: { id: "centred", kind: "rect", text: "Centred", x: plan.x + (plan.w - 120) / 2, y: plan.y + plan.h + 20, w: 120, h: 60 } },
 	]);
+});
+
+test("boardPlace keeps clear of a note beside the anchor and says which side it used (BD-31)", async () => {
+	const { tend, ctx, patches } = fixture([plan, { id: "aside", kind: "text", x: 310, y: 120, text: "an aside the user wrote" }]);
+	const answer = await boardActions.boardPlace.run(tend, { board: "sheet", id: "next", kind: "rect", text: "Next", anchor: "plan", relation: "rightOf", gap: 20, w: 120, h: 60 } as never, ctx);
+	expect(answer.side).toBe("rightOf");
+	const placed = patches[0]!.ops[0]!;
+	if (placed.op !== "add" || placed.shape.kind !== "rect") throw new Error("expected a box");
+	/* Moved down past the note, the gap from it: nearer than past its end. */
+	const aside = boardDrawingBounds([{ id: "aside", kind: "text", x: 310, y: 120, text: "an aside the user wrote" }])!;
+	expect(placed.shape).toMatchObject({ x: plan.x + plan.w + 20, y: aside.y + aside.h + 20 });
 });
 
 test("an agent may not draw on another session's board", async () => {

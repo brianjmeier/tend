@@ -10,6 +10,7 @@
  *   bun run board-scorecard:images              # .cache/board-scorecard/<fixture>.png and montage.png
  *   bun run board-scorecard:images --before <dir>
  *                                               # montage.png pairs <dir>/<fixture>.png (before) with this tree's (after)
+ *   bun run board-scorecard:regenerate          # rewrite the fixtures `board-scorecard-corpus.ts` draws through tend/kit
  *
  * For a before/after montage, run `:images` on the base, copy its directory
  * aside, and run `:images --before <copy>` on the branch. BD-23 itself moves
@@ -26,6 +27,7 @@ import { boardImageAssets } from "../apps/daemon/src/boards/board-image-assets.m
 import type { BoardRecord } from "../packages/boards/src/board-geometry"
 import { boardToSvg } from "../packages/boards/src/board-svg"
 import { scoreDrawing, scorecardLayout, type DrawingScore } from "../packages/boards/src/drawing-scorecard"
+import { regenerate } from "./board-scorecard-corpus"
 
 const ROOT = resolve(import.meta.dir, "..")
 export const FIXTURE_DIR = join(ROOT, "packages/boards/src/drawing-scorecard-fixtures")
@@ -182,5 +184,7 @@ if (import.meta.main) {
     const before = flag === -1 ? undefined : rest[flag + 1]
     if (flag !== -1 && before === undefined) throw new Error("--before needs a directory of <fixture>.png")
     for (const file of await writeImages(IMAGE_DIR, before === undefined ? undefined : resolve(before))) console.log(file)
-  } else throw new Error(`unknown mode ${mode}: table, baseline or images`)
+  } else if (mode === "regenerate") {
+    for (const file of await regenerate(FIXTURE_DIR)) console.log(`wrote ${file}`)
+  } else throw new Error(`unknown mode ${mode}: table, baseline, images or regenerate`)
 }

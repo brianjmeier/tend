@@ -230,7 +230,7 @@
     "labelOverlaps": 0,
     "extent": {
       "w": 860,
-      "h": 540
+      "h": 540.625
     },
     "labelPx": {
       "desk": 12,
@@ -239,7 +239,7 @@
     },
     "textFillPct": 5.5,
     "misranks": 0,
-    "covers": 1
+    "covers": 0
   },
   "12-revised-flowchart": {
     "nodes": 6,

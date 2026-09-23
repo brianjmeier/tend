@@ -9,7 +9,7 @@
 import type { BoardReadBoard } from "../../../tend/src/handle";
 import type { InferActionInput } from "../../../tend/src/action-schema";
 import type { ActionProps, Tend } from "../../../tend/src/index";
-import { relativePlacement, type RelativePlacementInput } from "./relative-placement";
+import { relativePlacement, type PlacementSide, type RelativePlacementInput } from "./relative-placement";
 import { mermaidFlowchart } from "./mermaid-flowchart";
 import { flowchartSource, reviseFlowchart } from "./flowchart-revision";
 
@@ -37,7 +37,7 @@ const flowchartInput = {
 	namespace: { type: "string", description: "Unique insertion prefix; collisions refuse instead of overwriting." },
 	x: { type: "number", optional: true, description: "Origin in a clear area of the board. Give x and y, or an anchor with a relation and a gap." },
 	y: { type: "number", optional: true },
-	anchor: { type: "string", optional: true, description: "Place the diagram against this existing rectangle, ellipse or diamond instead of absolute coordinates." },
+	anchor: { type: "string", optional: true, description: "Place the diagram against this existing rectangle, ellipse or diamond instead of absolute coordinates. It keeps the gap from every shape on the board; the answer's side says where it landed." },
 	relation: { type: "string", enum: ["below", "rightOf"], optional: true, description: "Where the diagram goes relative to the anchor." },
 	gap: { type: "number", optional: true, description: "Space between the anchor and the diagram." },
 	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the diagram lines up with the anchor; start by default." },
@@ -79,7 +79,7 @@ function originOf(
 	input: OriginInput,
 	board: BoardReadBoard,
 	measure: () => { x: number; y: number; w: number; h: number },
-): { x: number; y: number } {
+): { x: number; y: number; side?: PlacementSide } {
 	const isGiven = (fields: unknown[]) => fields.every((field) => field !== undefined);
 	const isAbsent = (fields: unknown[]) => fields.every((field) => field === undefined);
 	const absolute = [input.x, input.y];
@@ -100,20 +100,20 @@ function originOf(
 		alignment: input.alignment ?? "start",
 		size: { w: measured.w, h: measured.h },
 	});
-	return { x: placed.x - measured.x, y: placed.y - measured.y };
+	return { x: placed.x - measured.x, y: placed.y - measured.y, side: placed.side };
 }
 
 export const boardActions = {
 	boardPlace: {
 		access: "context",
-		description: "Add a box below or right of an existing box on your session board — use this for any beside, below, under, next-to or right-of request instead of working out x and y for board.patch. Reads current geometry; never overwrites shapes. Placement is one-time, not a retained constraint. Read the resulting board to check text fitting.",
+		description: "Add a box below or right of an existing box on your session board — use this for any beside, below, under, next-to or right-of request instead of working out x and y for board.patch. Reads current geometry and keeps the gap from every shape, notes, file cards, ink and arrows included; when something is in the way it moves past it, or to the nearest clear side, and answers with the side it used. Never overwrites shapes. Placement is one-time, not a retained constraint. Read the resulting board to check text fitting.",
 		input: placementInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof placementInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
 			if (board.shapes.some((shape) => shape.id === input.id)) throw new Error("The new shape ID already exists.");
-			const { basedOnRevision, ...geometry } = relativePlacement(board, { ...input, alignment: input.alignment ?? "start", size: { w: input.w, h: input.h } });
+			const { basedOnRevision, side, ...geometry } = relativePlacement(board, { ...input, alignment: input.alignment ?? "start", size: { w: input.w, h: input.h } });
 			const result = await tend.board.patch({ ...target, ops: [{ op: "add", shape: { id: input.id, kind: input.kind, text: input.text, ...geometry } }] });
-			return { basedOnRevision, result };
+			return { basedOnRevision, side, result };
 		},
 	},
 	boardFlowchart: {
@@ -123,10 +123,10 @@ export const boardActions = {
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof flowchartInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
 			const draft = { destination: target, board, namespace: input.namespace };
-			const origin = originOf(input, board, () => mermaidFlowchart(input.source, { ...draft, board: { revision: board.revision, shapes: [] }, origin: { x: 0, y: 0 } }).extent);
+			const { side, ...origin } = originOf(input, board, () => mermaidFlowchart(input.source, { ...draft, board: { revision: board.revision, shapes: [] }, origin: { x: 0, y: 0 } }).extent);
 			const plan = mermaidFlowchart(input.source, { ...draft, origin });
 			const result = await tend.board.patch(plan.patch);
-			return { basedOnRevision: plan.basedOnRevision, origin: plan.origin, result };
+			return { basedOnRevision: plan.basedOnRevision, origin: plan.origin, ...(side === undefined ? {} : { side }), result };
 		},
 	},
 	boardFlowchartSource: {

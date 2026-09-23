@@ -224,8 +224,9 @@ const HAND: Origin = { by: "hand" }
 
 /** The audit's 14 boards (2026-09-23, `backlog/board/evidence/2026-09-23-audit/agent-drawings/`):
  *  the real helpers and `applyBoardPatch` at 615df5b3, frozen until BD-24
- *  points the generator at `tend/kit`. The ST-09 RLS registry drawing joins
- *  when its source is available; today it exists only in a recording. */
+ *  points the generator at `tend/kit`, except those in `REGENERATED`. The
+ *  ST-09 RLS registry drawing joins when its source is available; today it
+ *  exists only in a recording. */
 const CORPUS: Record<string, Origin> = {
   "01-guidance-sigterm-flowchart": HELPER,
   "02-guidance-sigterm-patch": HAND,
@@ -241,6 +242,14 @@ const CORPUS: Record<string, Origin> = {
   "12-revised-flowchart": HELPER,
   "13-worker-lifecycle": HELPER,
   "14-two-diagrams": HELPER,
+}
+
+/** Fixtures a ticket has drawn again through `tend/kit` since the audit
+ *  (`tooling/board-scorecard-corpus.ts`, which holds each to what the
+ *  helpers draw today), with that ticket. They no longer reproduce the
+ *  audit's row. */
+const REGENERATED: Record<string, string> = {
+  "11-beside-user-drawing": "BD-31",
 }
 
 const FIXTURES = join(import.meta.dir, "drawing-scorecard-fixtures")
@@ -334,7 +343,7 @@ const TARGETS: Record<string, Target> = {
   },
   covers: {
     says: "draws nothing over an earlier shape", meets: (s) => s.covers === 0, reads: wholeBoard,
-    todo: helperIn(["11-beside-user-drawing"], "BD-31"),
+    todo: {},
   },
 }
 
@@ -465,7 +474,10 @@ const asAuditRow = (score: DrawingScore, px: { pxDesk: number; pxIpadP: number; 
  *     not a diagonal segment (without this BD-29's elbows could never
  *     score 0);
  *   - fixture 12: scored as the layout pass re-routes it (below), which
- *     moves its crossings, shared runs, diagonals and leaders.
+ *     moves its crossings, shared runs, diagonals and leaders;
+ *   - fixture 11: drawn again by BD-31, its first diagram clear of the
+ *     user's ink (covers 1 → 0, a column the audit did not have), which
+ *     adds the ink's half stroke to its height.
  *  The tickets citing the audit's numbers (BD-23, BD-28's "15 shared
  *  segments", BD-29's "25–39 %", BD-33's px) read against this table. */
 const DEPARTURES: Record<string, Partial<Record<keyof AuditRow, [number | string, number | string]>>> = {
@@ -476,18 +488,30 @@ const DEPARTURES: Record<string, Partial<Record<keyof AuditRow, [number | string
   "06-comparison-options": { shared: [4, 1], diagPct: [26, 10] },
   "08-file-card-notes": { diagPct: [38, 20], pxPhone: [8.5, 6] },
   "09-fanout-join-td": { shared: [15, 6], diagPct: [26, 7], pxDesk: [6.4, 12] },
-  "11-beside-user-drawing": { pxDesk: [8.9, 12] },
+  "11-beside-user-drawing": { extent: ["860x540", "860x541"], pxDesk: [8.9, 12] },
   "12-revised-flowchart": { crossings: [2, 1], shared: [1, 0], diagPct: [32, 12], leaders: [1, 2], pxDesk: [10.3, 12] },
   "13-worker-lifecycle": { shared: [6, 3], diagPct: [30, 9], pxDesk: [4.9, 5.4], pxIpadP: [4.3, 7.6], pxPhone: [3.7, 4.5] },
   "14-two-diagrams": { pxDesk: [6.8, 12] },
 }
 
 describe("reconciliation with the audit", () => {
-  test("measured the audit's way, the committed fixtures reproduce every column of scorecard.txt", () => {
+  const auditRowOf = (name: string, audit: AuditRow) => {
+    const score = scoreDrawing(fixture(name), auditMeasure)
+    const px = { pxDesk: auditPx(score.extent, { width: 720, height: 900 }), pxIpadP: auditPx(score.extent, { width: 1024, height: 800 }), pxPhone: auditPx(score.extent, { width: 390, height: 700 }) }
+    return asAuditRow(score, px, audit)
+  }
+
+  test("measured the audit's way, the frozen fixtures reproduce every column of scorecard.txt", () => {
     for (const [name, audit] of Object.entries(AUDIT)) {
-      const score = scoreDrawing(fixture(name), auditMeasure)
-      const px = { pxDesk: auditPx(score.extent, { width: 720, height: 900 }), pxIpadP: auditPx(score.extent, { width: 1024, height: 800 }), pxPhone: auditPx(score.extent, { width: 390, height: 700 }) }
-      expect({ name, ...asAuditRow(score, px, audit) }).toEqual({ name, ...audit })
+      if (REGENERATED[name] !== undefined) continue
+      expect({ name, ...auditRowOf(name, audit) }).toEqual({ name, ...audit })
+    }
+  })
+
+  test("a regenerated fixture no longer reproduces its audit row, so it is listed as drawn again", () => {
+    for (const [name, ticket] of Object.entries(REGENERATED)) {
+      expect(ticket).toMatch(/^BD-\d+$/)
+      expect({ name, same: JSON.stringify(auditRowOf(name, AUDIT[name]!)) === JSON.stringify(AUDIT[name]) }).toEqual({ name, same: false })
     }
   })
 
