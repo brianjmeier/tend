@@ -1151,9 +1151,13 @@ describe("the conversation host", () => {
       },
       "the prompt and queued follow-up after compaction",
     )
-    const after = recordOf(writer, id)
-    if (after?.run?.kind !== "conversation") throw new Error("unreachable")
-    expect(after.run.summary.status).toBe("idle")
+    /* The follow-up's words reach the transcript before pi says its turn
+       has ended, and the durable record follows the live state after that:
+       the record coming back to idle is waited for, not read at once. */
+    await until(() => {
+      const after = recordOf(writer, id)
+      return after?.run?.kind === "conversation" && after.run.summary.status === "idle" ? true : undefined
+    }, "the durable idle state after the follow-up")
     unsubscribe()
   })
 
