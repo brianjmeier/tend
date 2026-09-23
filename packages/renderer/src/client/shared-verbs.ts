@@ -57,6 +57,20 @@ const decodeViewerFace = (
 
 export type ProcedureCall = (name: string, body: object, signal?: AbortSignal) => Promise<unknown>
 
+const decodeDraftAnswer = (answer: unknown): { readonly comment: string } => {
+  const comment = typeof answer === "object" && answer !== null ? (answer as { comment?: unknown }).comment : undefined
+  if (typeof comment !== "string") throw new Error("The daemon answered board.comments.draft with an unknown shape.")
+  return { comment }
+}
+
+const decodeSentAnswer = (answer: unknown): { readonly sent: readonly string[] } => {
+  const sent = typeof answer === "object" && answer !== null ? (answer as { sent?: unknown }).sent : undefined
+  if (!Array.isArray(sent) || !sent.every((id) => typeof id === "string")) {
+    throw new Error("The daemon answered board.comments.send with an unknown shape.")
+  }
+  return { sent: [...sent] as string[] }
+}
+
 const decodeUnreachable = (
   value: unknown,
 ): readonly { readonly machineId: string; readonly detail: string }[] =>
@@ -387,6 +401,7 @@ export interface ProcedurePorts {
   readonly configureContext: TendClientPort["configureContext"]
   readonly patchBoard: TendClientPort["patchBoard"]
   readonly boardArchive: TendClientPort["boardArchive"]
+  readonly boardComments: TendClientPort["boardComments"]
   readonly presence: TendBoardPresencePort
   readonly sessions: TendClientPort["sessions"]
   readonly machineFiles: TendClientPort["machineFiles"]
@@ -446,6 +461,22 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
           board: boardId,
           ops: [{ op: "restore" }],
         })
+      },
+    },
+    /* The person's comments: the board record is the answer (it rides the
+       next snapshot), so only the new draft's id and the ids sent are read
+       back. */
+    boardComments: {
+      draft: async (input) => decodeDraftAnswer(await call("board.comments.draft", input)),
+      send: async (input) => decodeSentAnswer(await call("board.comments.send", input)),
+      reply: async (input) => {
+        await call("board.comments.reply", input)
+      },
+      resolve: async (input) => {
+        await call("board.comments.resolve", input)
+      },
+      delete: async (input) => {
+        await call("board.comments.delete", input)
       },
     },
     presence: {

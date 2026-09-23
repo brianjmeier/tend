@@ -96,6 +96,11 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend tools [name]                        the catalogue, or one entry's input schema
   tend call <name> [--input <json>] [k=v…] any procedure — a verb, a read, actions.<ctx>.<name>
   tend board                               one board snapshot
+  tend comments [<board>] [--session <id>] [--context <id>] [--state open|resolved|all]
+                                           the person's sent comments on a board (open by default)
+  tend reply <board> <comment> <body…> [--session <id>] [--context <id>]
+                                           a reply under a sent comment, in your hand
+  tend resolve <board> <comment> [--session <id>] [--context <id>]
   tend sessions [--context <id>]           every session, flat
   tend spawn <context> <name> [--prompt <text>] [--cwd <dir>] [--model <provider/id>] [--thinking <level>]
   tend send <session> <body…>              mail to a session
@@ -142,6 +147,8 @@ type Parsed = {
 
 const FLAGS_WITH_VALUES = new Set([
   "socket",
+  "session",
+  "state",
   "token",
   "invocation-id",
   "deadline",
@@ -327,6 +334,17 @@ export const runTendCli = async (
     fetch: fetchUnix,
   })
   const mint = () => parsed.flags.get("invocation-id") ?? io.invocationId?.() ?? crypto.randomUUID()
+
+  /** The board's holder as the flags name it: a session, a context, or —
+   *  for a session token — neither, its own being implied. */
+  const boardAddress = (): { session?: string; context?: string } => {
+    const session = parsed.flags.get("session")
+    const context = parsed.flags.get("context")
+    return {
+      ...(session === undefined ? {} : { session }),
+      ...(context === undefined ? {} : { context }),
+    }
+  }
 
   const catalogue = async (): Promise<CatalogueEntry[]> =>
     decodeCatalogue(await client.rpc("tools", {}))
@@ -515,6 +533,31 @@ export const runTendCli = async (
       }
       case "board": {
         print(await firstSnapshot())
+        return EXIT_OK
+      }
+      /* The person's comments, as an agent answers them: the read, a reply
+         and a resolution — each one catalogue call. A session token implies
+         its own board's session; --session names another (a linked one). */
+      case "comments": {
+        const board = parsed.positional[1]
+        const state = parsed.flags.get("state")
+        print(
+          await invoke("board.comments.list", {
+            ...boardAddress(),
+            ...(board === undefined ? {} : { board }),
+            ...(state === undefined ? {} : { state }),
+          }),
+        )
+        return EXIT_OK
+      }
+      case "reply": {
+        const [board, comment, ...words] = need(parsed, 3, "tend reply <board> <comment> <body…>")
+        print(await invoke("board.comments.reply", { ...boardAddress(), board, comment, body: words.join(" ") }) ?? {})
+        return EXIT_OK
+      }
+      case "resolve": {
+        const [board, comment] = need(parsed, 2, "tend resolve <board> <comment>")
+        print(await invoke("board.comments.resolve", { ...boardAddress(), board, comment }) ?? {})
         return EXIT_OK
       }
       case "sessions": {

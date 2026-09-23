@@ -444,6 +444,22 @@ export const buildProcedures = (options: {
     "requests.forget": async (input, execution) => {
       await options.sessions.requests.forget(input, requestCallerOf(execution))
     },
+    /* Comments: the person's drafts and sends, every hand's replies and
+       resolutions — who may do which lives with the write, beside the
+       patch's scope rule. */
+    "board.comments.draft": async (input, execution) =>
+      options.sessions.boardComments.draft(input, callerOf(execution)),
+    "board.comments.send": async (input, execution) =>
+      options.sessions.boardComments.send(input, callerOf(execution)),
+    "board.comments.reply": async (input, execution) => {
+      await options.sessions.boardComments.reply(input, callerOf(execution))
+    },
+    "board.comments.resolve": async (input, execution) => {
+      await options.sessions.boardComments.resolve(input, callerOf(execution))
+    },
+    "board.comments.delete": async (input, execution) => {
+      await options.sessions.boardComments.delete(input, callerOf(execution))
+    },
   } satisfies Record<TendVerbName, Procedure>
 
   const reads = {
@@ -451,6 +467,8 @@ export const buildProcedures = (options: {
       options.sessions.mail.messages(input, callerOf(execution)),
     "board.read": async (input, execution) =>
       options.sessions.boards.read(input, callerOf(execution)),
+    "board.comments.list": async (input, execution) =>
+      options.sessions.boardComments.list(input, callerOf(execution)),
     "sessions.await": async (input, execution) =>
       options.sessions.mail.await(input, callerOf(execution), {
         ...(execution?.signal === undefined ? {} : { signal: execution.signal }),

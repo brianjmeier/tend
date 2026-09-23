@@ -6,6 +6,13 @@
 
 import type { ConversationRead } from "../../protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../protocol/src/wire-vocabulary"
+import {
+  BOARD_COMMENT_MAX_CHARS,
+  BOARD_COMMENT_MAX_QUOTE_CHARS,
+  BOARD_COMMENT_MAX_REPLIES,
+  BOARD_COMMENT_MAX_SELECTOR_CHARS,
+  BOARD_MAX_COMMENTS,
+} from "../../boards/src/board-comments"
 import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
 import type { StationChangeMessage, Tend } from "./handle"
 import { wellFormedName } from "./refusals"
@@ -47,6 +54,7 @@ export type TendReadName =
   | "sessions.transcript"
   | "sessions.agentInfo"
   | "board.read"
+  | "board.comments.list"
   | "stations.source"
   | "stations.history"
   | "requests.list"
@@ -486,7 +494,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.patch",
     kind: "verb",
     description:
-      "Draw on a conversation's board: shapes at positions, applied in order. Each shape carries kind: rect|ellipse|diamond|text|arrow|line|path|file|html (the key is `kind`, not `type`) and a unique `id`. HTML: {id, kind: html, x, y, w, h, html} embeds a scriptless HTML document with inline CSS and data images (no scripts, external resources, or navigation); positive dimensions, source at most 131072 characters. HTML participates in moves, resizing and arrow connections. Keep stable element structure so user comments can identify elements by selector and quoted text. Comments are sent as one batch through session messages when the user presses Send comments. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, route?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); path {id, kind, points: [{x, y}, …]}; file {id, kind, x, y, w, h, source: {machine, root, path}, range?: {from, to}, revision?} names a file as a card — with a `range` (1-based inclusive lines) it points at those lines, without one at the whole file. `revision` is the sha256 the file read as when those lines were taken, so a reader can be told the file has moved on since; give it only beside a range. A card carries no text, no bytes and no link. Every shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. A box grows to fit its text, so write what you mean and let the box size itself. An arrow between two shapes with no points is routed around the other shapes for you and re-routed whenever they move — give `points` (or `route: \"hand\"`) to route it yourself, `route: \"auto\"` to hand it back. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). An unknown board id creates it unless that id is in history. Example: {\"board\": \"plan\", \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}. A board may belong to a context instead of a conversation: {\"context\": \"workspace\", \"board\": \"notes\"} draws the workspace context's own notes board — any session hosted in that context may draw there, and a context board keeps no history (drop deletes it; restore is refused). ANSWERS {cards?: [{id, machine, onThisMachine}]}: one entry per file card this patch added or replaced, saying whether it names the machine this conversation is on. A card that does not CANNOT be opened by the person reading the board, whatever is on disk over there — a context may only read its own machine. This reports; it never refuses, and a card naming somewhere else is allowed: a file on another branch or another box is often exactly what a conversation is about. Tend cannot tell you whether a PATH is on disk — that is your shell's to answer, so look before you point. A context board is not on one machine and answers nothing.",
+      "Draw on a conversation's board: shapes at positions, applied in order. Each shape carries kind: rect|ellipse|diamond|text|arrow|line|path|file|html (the key is `kind`, not `type`) and a unique `id`. HTML: {id, kind: html, x, y, w, h, html} embeds a scriptless HTML document with inline CSS and data images (no scripts, external resources, or navigation); positive dimensions, source at most 131072 characters. HTML participates in moves, resizing and arrow connections. Keep stable element structure so the person's comments can identify elements by selector and quoted text. The person's comments reach you in Messages as one batch naming each comment's id; read them with board.comments.list, reply with board.comments.reply and close them with board.comments.resolve. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, route?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); path {id, kind, points: [{x, y}, …]}; file {id, kind, x, y, w, h, source: {machine, root, path}, range?: {from, to}, revision?} names a file as a card — with a `range` (1-based inclusive lines) it points at those lines, without one at the whole file. `revision` is the sha256 the file read as when those lines were taken, so a reader can be told the file has moved on since; give it only beside a range. A card carries no text, no bytes and no link. Every shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. A box grows to fit its text, so write what you mean and let the box size itself. An arrow between two shapes with no points is routed around the other shapes for you and re-routed whenever they move — give `points` (or `route: \"hand\"`) to route it yourself, `route: \"auto\"` to hand it back. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). An unknown board id creates it unless that id is in history. Example: {\"board\": \"plan\", \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}. A board may belong to a context instead of a conversation: {\"context\": \"workspace\", \"board\": \"notes\"} draws the workspace context's own notes board — any session hosted in that context may draw there, and a context board keeps no history (drop deletes it; restore is refused). ANSWERS {cards?: [{id, machine, onThisMachine}]}: one entry per file card this patch added or replaced, saying whether it names the machine this conversation is on. A card that does not CANNOT be opened by the person reading the board, whatever is on disk over there — a context may only read its own machine. This reports; it never refuses, and a card naming somewhere else is allowed: a file on another branch or another box is often exactly what a conversation is about. Tend cannot tell you whether a PATH is on disk — that is your shell's to answer, so look before you point. A context board is not on one machine and answers nothing.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -557,6 +565,140 @@ export const TEND_TOOL_DEFINITIONS = [
     /* `session` stays advertised for the same reason as the patch: a linked
        worker reads the board it was drawn on. */
     agent: { omit: [] },
+  },
+  {
+    name: "board.comments.list",
+    kind: "read",
+    description:
+      `Read the person's comments on a board: {owner, boards: {<id>: {revision, comments: [{id, target: {shape, element?: {selector, text}, at: {x, y}, box?}, author, body, state, revision, createdAt, sentAt, to, resolvedAt?, resolvedBy?, replies?: [{author, body, at}]}]}}}. A comment reaches you in Messages when the person sends a batch; it names the board, the shape, the element's selector and the words it showed, and the comment's id. \`state\` is open (the default: sent and not yet resolved), resolved, or all. The board's \`revision\` is the drawing now; a comment's own \`revision\` is the drawing it was made on — when they differ, read the shape again before acting. \`board\` names one; absent reads every board you may read. Scoped like board.read: a session reads its own boards and the boards it is linked on; {"context": "workspace", "board": "notes"} reads a context's board. Reply with board.comments.reply and close with board.comments.resolve, by id.`,
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {
+        session: nonEmptyStringToolSchema,
+        context: nonEmptyStringToolSchema,
+        board: nonEmptyStringToolSchema,
+        state: { type: "string", enum: ["open", "resolved", "all"] },
+      },
+    },
+    /* Like the board read: a linked worker reads the comments on the board
+       it was drawn on, which is another conversation's. */
+    agent: { omit: [] },
+  },
+  {
+    name: "board.comments.reply",
+    kind: "verb",
+    description:
+      `Reply under one of the person's sent comments, in your own hand: {session?, context?, board, comment, body}. The reply appears threaded under the comment's pin for the person at once — say what you changed, and at which revision. body is at most ${BOARD_COMMENT_MAX_CHARS} characters; a thread holds at most ${BOARD_COMMENT_MAX_REPLIES} replies. Scoped like board.patch.`,
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["board", "comment", "body"],
+      properties: {
+        session: nonEmptyStringToolSchema,
+        context: nonEmptyStringToolSchema,
+        board: nonEmptyStringToolSchema,
+        comment: nonEmptyStringToolSchema,
+        body: { type: "string", minLength: 1, maxLength: BOARD_COMMENT_MAX_CHARS },
+      },
+    },
+    agent: { omit: [] },
+  },
+  {
+    name: "board.comments.resolve",
+    kind: "verb",
+    description:
+      "Mark one of the person's sent comments resolved once it is addressed — or, with resolved: false, open it again: {session?, context?, board, comment, resolved?}. A resolved comment stays on the board behind the person's filter. Scoped like board.patch.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["board", "comment"],
+      properties: {
+        session: nonEmptyStringToolSchema,
+        context: nonEmptyStringToolSchema,
+        board: nonEmptyStringToolSchema,
+        comment: nonEmptyStringToolSchema,
+        resolved: { type: "boolean" },
+      },
+    },
+    agent: { omit: [] },
+  },
+  {
+    name: "board.comments.draft",
+    kind: "verb",
+    description:
+      `The person's hand only: start a draft comment — {session|context, board, target: {shape, element?: {selector, text}, at: {x, y}}, body} — or rewrite a draft's words: {session|context, board, comment, body}. \`element\` picks one element inside an HTML shape by a selector and the words it showed; \`at\` is the board point pressed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most ${BOARD_MAX_COMMENTS} comments on a board; body at most ${BOARD_COMMENT_MAX_CHARS} characters. ANSWERS {comment}: the draft's id.`,
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["board", "body"],
+      properties: {
+        session: nonEmptyStringToolSchema,
+        context: nonEmptyStringToolSchema,
+        board: nonEmptyStringToolSchema,
+        comment: nonEmptyStringToolSchema,
+        target: {
+          type: "object",
+          additionalProperties: false,
+          required: ["shape", "at"],
+          properties: {
+            shape: nonEmptyStringToolSchema,
+            element: {
+              type: "object",
+              additionalProperties: false,
+              required: ["selector", "text"],
+              properties: {
+                selector: { type: "string", minLength: 1, maxLength: BOARD_COMMENT_MAX_SELECTOR_CHARS },
+                text: { type: "string", maxLength: BOARD_COMMENT_MAX_QUOTE_CHARS },
+              },
+            },
+            at: {
+              type: "object",
+              additionalProperties: false,
+              required: ["x", "y"],
+              properties: { x: { type: "number" }, y: { type: "number" } },
+            },
+          },
+        },
+        body: { type: "string", minLength: 1, maxLength: BOARD_COMMENT_MAX_CHARS },
+      },
+    },
+  },
+  {
+    name: "board.comments.send",
+    kind: "verb",
+    description:
+      "The person's hand only: send drafts to one session as ONE message and mark them sent in the same commit — every draft on the board, or the ids in `comments`: {session|context, board, to, comments?}. `to` is a session that may draw on the board: its owner, a session linked on it, or — for a context's board — a session hosted in that context. The message is at most 16 KiB; over it, or when the mailbox refuses, nothing is sent and the drafts stay drafts. ANSWERS {sent: [ids]}.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["board", "to"],
+      properties: {
+        session: nonEmptyStringToolSchema,
+        context: nonEmptyStringToolSchema,
+        board: nonEmptyStringToolSchema,
+        to: nonEmptyStringToolSchema,
+        comments: { type: "array", items: nonEmptyStringToolSchema, maxItems: BOARD_MAX_COMMENTS },
+      },
+    },
+  },
+  {
+    name: "board.comments.delete",
+    kind: "verb",
+    description:
+      "The person's hand only: delete one comment — a draft, or a sent comment with its thread: {session|context, board, comment}.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["board", "comment"],
+      properties: {
+        session: nonEmptyStringToolSchema,
+        context: nonEmptyStringToolSchema,
+        board: nonEmptyStringToolSchema,
+        comment: nonEmptyStringToolSchema,
+      },
+    },
   },
   {
     name: "sessions.transcript",

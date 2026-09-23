@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -15,6 +15,11 @@ import {
   EXIT_STILL_RUNNING,
 } from "./cli"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
+import { createDaemonRuntime } from "../../daemon/src/runtime/daemon-runtime"
+import { createSessionHost } from "../../daemon/src/sessions/session-host"
+import { openStateWriter } from "../../daemon/src/state/state-writer"
+import { startDaemonServer } from "../../daemon/src/transport/daemon-server"
+import { buildProcedures } from "../../daemon/src/transport/procedures"
 
 type Call = { path: string; method: string; body: unknown }
 
@@ -255,6 +260,24 @@ describe("the commands", () => {
     expect(it.rpcCalls().filter((call) => call.path.endsWith("/tools"))).toHaveLength(0)
   })
 
+  test("an agent answers the person's comments by id: comments is a read, reply and resolve are stamped verbs", async () => {
+    const listed = { owner: { session: "sess-1" }, boards: { plan: { revision: 4, comments: [] } } }
+    const it = world({ "board.comments.list": listed, "board.comments.reply": null, "board.comments.resolve": null })
+    const io: CliIo = { ...it.io, env: { ...it.io.env, TEND_SESSION_TOKEN: "0123456789abcdef0123456789abcdef" } }
+    expect(await runTendCli(["comments", "plan", "--state", "all"], io)).toBe(EXIT_OK)
+    expect(JSON.parse(it.stdout())).toEqual(listed)
+    expect(await runTendCli(["reply", "plan", "bc-1", "Shortened", "the", "heading."], io)).toBe(EXIT_OK)
+    expect(await runTendCli(["resolve", "plan", "bc-1", "--session", "sess-owner"], io)).toBe(EXIT_OK)
+    expect(await runTendCli(["comments", "--context", "workspace"], io)).toBe(EXIT_OK)
+    expect(it.rpcCalls().map(({ path, body }) => ({ path, body }))).toEqual([
+      { path: "/v1/rpc/board.comments.list", body: { board: "plan", state: "all" } },
+      { path: "/v1/rpc/board.comments.reply", body: { board: "plan", comment: "bc-1", body: "Shortened the heading.", invocationId: "inv-1" } },
+      { path: "/v1/rpc/board.comments.resolve", body: { session: "sess-owner", board: "plan", comment: "bc-1", invocationId: "inv-2" } },
+      { path: "/v1/rpc/board.comments.list", body: { context: "workspace" } },
+    ])
+    expect(await runTendCli(["reply", "plan", "bc-1"], io)).toBe(EXIT_USAGE)
+  })
+
   test("spawn composes a conversation from its flags", async () => {
     const it = world({ "sessions.spawn": { id: "sess-3" } })
     expect(
@@ -427,5 +450,85 @@ describe("diagnose", () => {
     expect(await runTendCli(["diagnose"], withSocket(it, join(root, "tend.sock"), false))).toBe(EXIT_UNREACHABLE)
     expect(it.stderr()).toBe(`tend: no daemon.log at ${join(root, "daemon.log")}; no daemon at ${join(root, "tend.sock")}.\n`)
     expect(await runTendCli(["diagnose", "--lines", "0"], withSocket(world(), join(root, "tend.sock")))).toBe(EXIT_USAGE)
+  })
+})
+
+describe("the person's drafts, from a session's shell", () => {
+  const TOKEN = "0123456789abcdef0123456789abcdef"
+  let runtime: ReturnType<typeof createDaemonRuntime>
+  const open: Array<() => Promise<void>> = []
+  beforeEach(() => { runtime = createDaemonRuntime() })
+  afterEach(async () => {
+    for (const close of open.splice(0).reverse()) await close()
+    await runtime.dispose()
+  })
+
+  test("with a session token, board, sessions, comments and reply never show — or reach — a draft; without one the person sees it", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-cli-comments-"))
+    const socketPath = join(directory, "tend.sock")
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    open.push(() => writer.close())
+    await writer.write((document) => ({
+      ...document,
+      contexts: [{
+        id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [],
+        sessions: [{
+          id: "sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+          token: TOKEN, launch: { executable: "sh" }, card: { context: null, agent: null },
+          run: { kind: "conversation", program: "pi", sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
+        }],
+      }],
+    }))
+    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+    open.push(() => sessions.stop())
+    sessions.wireConversations({ deliverMail: async () => {} } as never)
+    const server = await startDaemonServer({
+      scope: runtime.scope("services"),
+      socketPath,
+      writer,
+      procedures: buildProcedures({
+        sessions,
+        drawContext: async () => {},
+        actionTools: () => [],
+        releaseMachinePin: async () => {},
+        reloadContext: async () => ({ fingerprint: "unused", revision: 0 }),
+      }),
+      resolveAgent: (token) => sessions.resolveAgent(token),
+    })
+    open.push(() => server.stop())
+    const shell = (argv: string[], token?: string) => {
+      const out: string[] = []
+      const err: string[] = []
+      const io: CliIo = {
+        stdout: (text) => out.push(text),
+        stderr: (text) => err.push(text),
+        env: { TEND_SOCKET: socketPath, ...(token === undefined ? {} : { TEND_SESSION_TOKEN: token }) },
+      }
+      return runTendCli(argv, io).then((status) => ({ status, out: out.join(""), err: err.join("") }))
+    }
+    const call = async (name: string, input: object) =>
+      shell(["call", name, "--input", JSON.stringify(input)])
+    await call("board.patch", { session: "sess-plan", board: "review", ops: [{ op: "add", shape: { id: "note", kind: "rect", x: 0, y: 0, w: 100, h: 40 } }] })
+    await call("board.comments.draft", { session: "sess-plan", board: "review", target: { shape: "note", at: { x: 5, y: 5 } }, body: "sent words" })
+    await call("board.comments.send", { session: "sess-plan", board: "review", to: "sess-plan" })
+    const drafted = await call("board.comments.draft", { session: "sess-plan", board: "review", target: { shape: "note", at: { x: 9, y: 9 } }, body: "UNSENT WORDS" })
+    const draftId = (JSON.parse(drafted.out) as { comment: string }).comment
+
+    /* The person's own shell sees the draft on the board. */
+    expect((await shell(["board"])).out).toContain("UNSENT WORDS")
+    /* A session's shell never does — on any read it has. */
+    for (const argv of [["board"], ["sessions"], ["comments", "--state", "all"], ["comments", "review"]]) {
+      const answer = await shell(argv, TOKEN)
+      expect(answer.status).toBe(EXIT_OK)
+      expect(answer.out).not.toContain("UNSENT WORDS")
+      expect(answer.out).not.toContain(draftId)
+    }
+    expect((await shell(["board"], TOKEN)).out).toContain("sent words")
+    /* Nor can it reach one by id: the draft answers as nothing. */
+    const reached = await shell(["reply", "review", draftId, "hello"], TOKEN)
+    expect(reached.status).toBe(EXIT_REFUSED)
+    expect(reached.err).toBe(`tend: The board "review" holds no comment "${draftId}".\n`)
+    const drafting = await shell(["call", "board.comments.draft", "--input", JSON.stringify({ board: "review", comment: draftId, body: "x" })], TOKEN)
+    expect(drafting.status).toBe(EXIT_REFUSED)
   })
 })

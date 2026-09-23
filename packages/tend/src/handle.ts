@@ -5,6 +5,14 @@
 
 import type { BoardShape, BoardSelector } from "../../boards/src/board-geometry"
 import type {
+  BoardComment,
+  BoardCommentAuthor,
+  BoardCommentElement,
+  BoardCommentReply,
+  BoardCommentState,
+  BoardCommentTarget,
+} from "../../boards/src/board-comments"
+import type {
   ConversationContentAnswer,
   ConversationPage,
   ConversationRead,
@@ -482,6 +490,33 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  scope as the patch: an agent reads its own boards and the boards it
      *  is linked on. */
     read(input?: BoardReadInput): Promise<BoardReadAnswer>
+    /** What the person says about a board: comments pinned to a shape or
+     *  to an element inside an HTML shape. A comment is the person's DRAFT
+     *  until the person sends a batch of them to one session as one
+     *  message; from then on either hand replies under it and marks it
+     *  resolved. A draft is never shown to anyone but the person — no read
+     *  here answers one. */
+    comments: {
+      /** Read: the sent comments on a board (or on every board the caller
+       *  may read), open ones by default, each with its thread. Scoped like
+       *  `board.read`. Never a draft. */
+      list(input?: BoardCommentsListInput): Promise<BoardCommentsListAnswer>
+      /** Verb, the person's alone: start a draft on a shape (or an element
+       *  of an HTML shape) — or, naming `comment`, rewrite a draft's words. */
+      draft(input: BoardCommentDraftInput): Promise<BoardCommentDraftAnswer>
+      /** Verb, the person's alone: send drafts — every draft on the board,
+       *  or the ones named — to one session as ONE message, and mark them
+       *  sent in the same commit. Refused whole, drafts kept, when the
+       *  message cannot be delivered. */
+      send(input: BoardCommentsSendInput): Promise<BoardCommentsSendAnswer>
+      /** Verb: reply under a sent comment, in the caller's own hand. */
+      reply(input: BoardCommentReplyInput): Promise<void>
+      /** Verb: mark a sent comment resolved — or, with `resolved: false`,
+       *  open again. */
+      resolve(input: BoardCommentResolveInput): Promise<void>
+      /** Verb, the person's alone: delete a comment, draft or sent. */
+      delete(input: BoardCommentDeleteInput): Promise<void>
+    }
   }
 
   sessions: {
@@ -650,6 +685,70 @@ export type BoardReadBoard =
 export type BoardReadAnswer =
   | { boards: Record<string, BoardReadBoard>; owner: BoardOwnerRef }
   | { board: string; revision: number; width: number; height: number; mimeType: "image/png"; data: string }
+
+export type {
+  BoardComment,
+  BoardCommentAuthor,
+  BoardCommentElement,
+  BoardCommentReply,
+  BoardCommentState,
+  BoardCommentTarget,
+}
+
+/** Which board a comment call is about: a conversation's (implied for a
+ *  session credential) or a context's own — never both — and its id. */
+export type BoardCommentsAddress = {
+  session?: string
+  context?: string
+  board: string
+}
+
+export type BoardCommentsListInput = {
+  session?: string
+  context?: string
+  /** One board by id; absent reads every board the caller may read. */
+  board?: string
+  /** `open` (the default) is sent and not yet resolved. */
+  state?: "open" | "resolved" | "all"
+}
+
+/** The sent comments per board, beside the drawing's current revision —
+ *  so a comment made at an older revision reads as such. A named board is
+ *  always answered; unnamed, only boards holding a matching comment are. */
+export type BoardCommentsListAnswer = {
+  owner: BoardOwnerRef
+  boards: Record<string, { revision: number; comments: BoardComment[] }>
+}
+
+/** A new draft names its target; a rewrite names the draft instead. `at`
+ *  is the board point the person pressed. */
+export type BoardCommentDraftInput = BoardCommentsAddress & {
+  comment?: string
+  target?: { shape: string; element?: BoardCommentElement; at: { x: number; y: number } }
+  body: string
+}
+
+export type BoardCommentDraftAnswer = { comment: string }
+
+export type BoardCommentsSendInput = BoardCommentsAddress & {
+  /** The session the message goes to: one that may draw on this board. */
+  to: string
+  /** The drafts to send; absent sends every draft on the board. */
+  comments?: string[]
+}
+
+/** The ids sent, in board order — every one of them is now `sent`. */
+export type BoardCommentsSendAnswer = { sent: string[] }
+
+export type BoardCommentReplyInput = BoardCommentsAddress & { comment: string; body: string }
+
+export type BoardCommentResolveInput = BoardCommentsAddress & {
+  comment: string
+  /** Absent or true resolves; false opens the comment again. */
+  resolved?: boolean
+}
+
+export type BoardCommentDeleteInput = BoardCommentsAddress & { comment: string }
 
 /** What a file card names, and whether it can be opened from the
  *  conversation it was drawn on (DK-12).

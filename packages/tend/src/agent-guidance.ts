@@ -1,9 +1,12 @@
 /** Editable default sources. Copy only at the author's request; launch never writes user files. */
 export const TEND_BOARD_SKILL_NAME = "tend-board"
 export const TEND_BOARD_DELTA_HEADER = "[tend board]"
+/** The first words of the one message a person's sent batch of board
+ *  comments arrives as. */
+export const TEND_BOARD_COMMENTS_HEADER = "[tend board comments]"
 export const TEND_BOARD_SKILL = `---
 name: ${TEND_BOARD_SKILL_NAME}
-description: Draw and read the shared whiteboard of a Tend conversation. Use when the user talks about the board, a diagram, a plan drawn as boxes and arrows, or when a "${TEND_BOARD_DELTA_HEADER}" block appears under a message.
+description: Draw and read the shared whiteboard of a Tend conversation, and answer the person's comments on it. Use when the user talks about the board, a diagram, a plan drawn as boxes and arrows, when a "${TEND_BOARD_DELTA_HEADER}" block appears under a message, or when a "${TEND_BOARD_COMMENTS_HEADER}" message arrives.
 ---
 
 # The Tend board
@@ -138,7 +141,7 @@ the board.
 Shapes carry \`kind\` (the key is \`kind\`, never \`type\`) and a unique \`id\`
 you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
 
-- \`html\`: \`{id, kind, x, y, w, h, html}\` — a scriptless HTML document on the board, with inline CSS and data images. No scripts, external resources or navigation. Use positive dimensions and at most 131072 source characters. It moves, resizes and connects to arrows like other shapes. Keep stable element structure: user comments arrive together in Messages with the board, shape, revision, element selector and quoted text. Read the current shape before revising; an older comment may refer to an earlier version.
+- \`html\`: \`{id, kind, x, y, w, h, html}\` — a scriptless HTML document on the board, with inline CSS and data images. No scripts, external resources or navigation. Use positive dimensions and at most 131072 source characters. It moves, resizes and connects to arrows like other shapes. Keep its element structure stable, with ids on the parts a person may point at: the person's comments name an element by its selector and the words it showed (see *The person's comments* below).
 - \`rect\` / \`ellipse\` / \`diamond\`: \`{id, kind, x, y, w, h, text?}\`
 - \`text\`: \`{id, kind, x, y, text, wrapWidth?, size?, bold?}\` — \`size\` is \`s\` | \`m\` |
   \`l\` (12 / 16 / 24 px; absent is \`s\`), \`bold\` is true or false
@@ -218,6 +221,32 @@ The selection is shared and the board remembers whose hand made it:
 select what you are about to talk about, and select nothing (\`{ids: []}\`)
 when you are done.
 
+## The person's comments
+
+The person can pin comments on the board — on a shape, or on one element
+inside an HTML shape — and send them to you together. They arrive as ONE
+message in Messages, headed \`${TEND_BOARD_COMMENTS_HEADER}\`: the board and
+the drawing's revision now, then each comment with its id, the shape it is on
+(and its kind), the revision of the drawing it was made on, for an HTML element
+its selector and the words it showed, and the person's words.
+
+- **Act on the batch as a whole**, then answer each comment where it was made:
+  \`{"command": "board.comments.reply", "input": {"session": "<owner>",
+  "board": "<id>", "comment": "<comment id>", "body": "..."}}\` — a sentence or
+  two on what you changed. The reply appears under the comment's pin for the
+  person at once.
+- **Resolve what you addressed** with \`board.comments.resolve\` and the same
+  address; \`"resolved": false\` opens a comment again. Leave a comment open
+  while you have a question about it, and ask the question as a reply.
+- **Revision first.** When a comment was made on an older revision than the
+  drawing's, what it points at may have moved or changed — \`board.read\` the
+  shape before acting, and find an element by its words when its selector no
+  longer does.
+- **\`board.comments.list\`** answers the open comments on the boards you may
+  read (\`"state": "resolved"\` or \`"all"\` for the rest) — read it when you
+  pick work up again.
+- Comments are the person's: you never write, send or delete one, and you
+  never see one the person has not sent.
 `
 
 export const TEND_PAIRING_SKILL = `---

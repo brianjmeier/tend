@@ -128,6 +128,12 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "sessions.configure",
     "board.patch",
     "board.read",
+    "board.comments.list",
+    "board.comments.reply",
+    "board.comments.resolve",
+    "board.comments.draft",
+    "board.comments.send",
+    "board.comments.delete",
     "sessions.transcript",
     "sessions.agentInfo",
     "sessions.messages",
@@ -152,18 +158,19 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is twenty-three writes and eight reads, each wearing its kind", () => {
+test("the catalogue is twenty-eight writes and nine reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(23)
+  ).toHaveLength(28)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
   ).toEqual([
     "board.read",
+    "board.comments.list",
     "sessions.transcript",
     "sessions.agentInfo",
     "sessions.messages",
@@ -272,6 +279,26 @@ test("the public board catalogue uses a neutral context-board example", () => {
     expect(description).not.toContain('"context": "prs"')
     expect(description).not.toContain('"board": "pr:3075"')
   }
+})
+
+test("board comments: a session is served list, reply and resolve with nothing implied away; draft, send and delete are the person's", () => {
+  const comments = TEND_TOOL_DEFINITIONS.filter(({ name }) => name.startsWith("board.comments."))
+  expect(comments.filter((entry) => "agent" in entry).map(({ name }) => name)).toEqual([
+    "board.comments.list",
+    "board.comments.reply",
+    "board.comments.resolve",
+  ])
+  for (const entry of comments) {
+    if ("agent" in entry) expect(entry.agent.omit).toEqual([])
+  }
+  /* The schema carries the bounds the writer keeps, and refuses speakably. */
+  const draft = { session: "s", board: "b", target: { shape: "page", at: { x: 1, y: 2 } }, body: "hi" }
+  expect(decodeTendToolInput("board.comments.draft", draft)).toEqual(draft)
+  expect(() => decodeTendToolInput("board.comments.draft", { ...draft, body: "x".repeat(4001) })).toThrow(/body/)
+  expect(() => decodeTendToolInput("board.comments.draft", { ...draft, target: { ...draft.target, colour: "red" } })).toThrow(/colour/)
+  expect(() => decodeTendToolInput("board.comments.draft", { ...draft, target: { shape: "page" } })).toThrow(/at/)
+  expect(() => decodeTendToolInput("board.comments.list", { state: "draft" })).toThrow(/state/)
+  expect(() => decodeTendToolInput("board.comments.send", { board: "b" })).toThrow(/to/)
 })
 
 test("coordination messages are served to agents with nothing implied away", () => {
@@ -685,5 +712,4 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
     ])
   })
 })
-
 

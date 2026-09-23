@@ -45,6 +45,7 @@ import {
   validateSpawnLink,
   type SessionBoards,
 } from "./session-boards"
+import { createBoardComments, type BoardComments } from "./board-comments"
 import { createBoardPresence, type BoardPresence } from "./board-presence"
 import type {
   RunRecord,
@@ -395,6 +396,9 @@ export type SessionHost = {
   /** Boards: the one patch, for every caller alike — scoped by identity in
    *  the same place mail is. */
   boards: SessionBoards
+  /** Board comments: the person's drafts and sends, and every hand's
+   *  replies and resolutions — scoped by identity beside the patch. */
+  boardComments: BoardComments
   /** Presence: who is looking at which board — a person's heartbeat,
    *  written to the document only when the set of hands changes. */
   presence: BoardPresence
@@ -519,6 +523,7 @@ export const createSessionHost = (options: {
   drainMail = () => mail.drain()
   if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
   const boards = createSessionBoards({ writer })
+  const boardComments = createBoardComments({ writer })
   const presence = createBoardPresence({ scope, writer, timers })
   let byContext = new Map<string, Terminal>()
   let byTerminalId = new Map<string, Terminal>()
@@ -2605,6 +2610,7 @@ export const createSessionHost = (options: {
     requests,
     mailDelivery,
     boards,
+    boardComments,
     presence,
     verbsFor: (contextId, lease): SessionVerbs => ({
       /* A context speaks in its own voice (§5): the author is stamped here,
@@ -2614,6 +2620,14 @@ export const createSessionHost = (options: {
       patchBoard: (input) =>
         boards.patch(input, { kind: "context", contextId }, lease),
       readBoard: (input) => boards.read(input, { kind: "context", contextId }),
+      boardComments: {
+        list: (input) => boardComments.list(input ?? {}, { kind: "context", contextId }),
+        draft: (input) => boardComments.draft(input, { kind: "context", contextId }, lease),
+        send: (input) => boardComments.send(input, { kind: "context", contextId }, lease),
+        reply: (input) => boardComments.reply(input, { kind: "context", contextId }, lease),
+        resolve: (input) => boardComments.resolve(input, { kind: "context", contextId }, lease),
+        delete: (input) => boardComments.delete(input, { kind: "context", contextId }, lease),
+      },
       messages: (input) =>
         mail.messages(input ?? {}, { kind: "context", contextId }),
       await: (input, awaitOptions) =>

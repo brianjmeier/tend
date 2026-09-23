@@ -293,6 +293,11 @@ the SDK: its catalogue verbs — `sessions.send` among them —
 `sessions.archived`, and the mail reads `sessions.messages` /
 `sessions.await`), and the daemon-to-daemon hosting procedures
 (`host.sync`, `host.activate`, `host.reload`).
+A board stream opened with a session credential (an agent's `tend board`) is
+served the same snapshots without the person's draft board comments
+(`apps/daemon/src/boards/draft-privacy.ts`); the person's socket and paired
+devices receive drafts so an unsent comment follows the person between
+devices.
 The user-only `machines.upload` and `machines.discard` infrastructure calls
 address a machine rather than a session. The machine strategy executes them
 in process for local contexts or forwards them to the owning SSH daemon.

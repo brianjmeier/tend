@@ -13,6 +13,10 @@ bin/tend health                              build and status
 bin/tend tools [name]                        the catalogue, or one entry's input schema
 bin/tend call <name> [--input <json>] [k=v…] any procedure: a verb, a read, actions.<ctx>.<name>
 bin/tend board                               one board snapshot
+bin/tend comments [<board>] [--session <id>] [--context <id>] [--state open|resolved|all]
+                                             the person's sent comments (open by default)
+bin/tend reply <board> <comment> <body…> [--session <id>] [--context <id>]
+bin/tend resolve <board> <comment> [--session <id>] [--context <id>]
 bin/tend sessions [--context <id>]           every session, flat
 bin/tend spawn <context> <name> [--prompt …] [--cwd …] [--model provider/id] [--thinking …]
 bin/tend send <session> <body…>              mail
@@ -38,6 +42,13 @@ bin/tend diagnose [--lines <n>] [--export <file>]  the daemon log's tail; --expo
   exactly as the pi adapter's calls are (`agentMayCall`: its own context's
   actions plus the direct procedures; anything else is refused with the
   daemon's sentence). The CLI adds no permission of its own.
+- **The person's comments:** `comments`, `reply` and `resolve` are
+  `board.comments.list`, `.reply` and `.resolve` — how an agent answers a
+  batch of board comments by id. With a session token its own board's
+  session is implied; `--session` names a board it is linked on. A draft —
+  the person's unsent comment — is never on any of these, nor on `board` or
+  `sessions` read with a token: the daemon serves a credentialed stream
+  without drafts.
 - **Replay and patience:** `--invocation-id <id>` supplies the replay key
   (a wrapper passes its tool-call id); `--deadline <ms>` lets a parked read
   (`sessions.await`) outlive the flat request bound.

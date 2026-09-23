@@ -973,6 +973,9 @@ describe("starting agent authorization", () => {
       expect.objectContaining({ name: "sessions.send" }),
       expect.objectContaining({ name: "board.patch" }),
       expect.objectContaining({ name: "board.read" }),
+      expect.objectContaining({ name: "board.comments.list" }),
+      expect.objectContaining({ name: "board.comments.reply" }),
+      expect.objectContaining({ name: "board.comments.resolve" }),
       expect.objectContaining({ name: "sessions.messages" }),
       expect.objectContaining({ name: "sessions.await" }),
       expect.objectContaining({ name: "requests.open" }),
@@ -3328,3 +3331,128 @@ for (const retirement of ["timeout", "shutdown", "cancel-failure"] as const) {
     }
   })
 }
+
+describe("board comments over the wire", () => {
+  const TOKEN = "0123456789abcdef0123456789abcdef"
+  const conversation = (id: string, token: string) => ({
+    id,
+    displayName: id,
+    alive: true,
+    machine: "local",
+    terminal: "fake",
+    terminalSessionId: null,
+    token,
+    launch: { executable: "sh" },
+    card: { context: null, agent: null },
+    run: {
+      kind: "conversation" as const,
+      program: "pi",
+      sessionFile: `/state/${id}.jsonl`,
+      summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+    },
+  })
+  const commentWorld = async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-comments-wire-"))
+    const socketPath = join(directory, "tend.sock")
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    await writer.write((document) => ({
+      ...document,
+      contexts: [{
+        id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [],
+        sessions: [conversation("sess-plan", TOKEN)],
+      }],
+    }))
+    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+    /* The lane a delivered message is spoken into: what the agent hears. */
+    const heard: Array<{ id: string; message: string }> = []
+    sessions.wireConversations({
+      deliverMail: async (id: string, message: string) => {
+        heard.push({ id, message })
+      },
+    } as never)
+    const server = await startDaemonServer({
+      scope: runtime.scope("services"),
+      socketPath,
+      writer,
+      procedures: buildProcedures({
+        sessions,
+        drawContext: async () => {},
+        actionTools: () => [],
+        releaseMachinePin: async () => {},
+        reloadContext: async () => ({ fingerprint: "unused", revision: 0 }),
+      }),
+      resolveAgent: (token) => sessions.resolveAgent(token),
+    })
+    running.push({ server, writer, sessions })
+    const answer = async (response: Response) => {
+      const body = await response.json() as unknown
+      if (!response.ok) throw new Error((body as { error: { message: string } }).error.message)
+      return body
+    }
+    const asPerson = (name: string, input: Record<string, unknown>) => rpc(socketPath, name, input).then(answer)
+    const asAgent = (name: string, input: Record<string, unknown>) => agentRpc(socketPath, TOKEN, name, input).then(answer)
+    await asPerson("board.patch", {
+      session: "sess-plan",
+      board: "review",
+      ops: [{ op: "add", shape: { id: "page", kind: "html", x: 0, y: 0, w: 320, h: 200, html: "<h1 id=\"t\">Hi</h1>" } }],
+    })
+    return { socketPath, asPerson, asAgent, heard, sessions }
+  }
+  const boardOf = (lines: Array<Record<string, unknown>>) =>
+    (lines[2]!.snapshot as { contexts: Array<{ sessions: Array<{ conversation: { boards: Record<string, { comments?: Array<{ body: string; state: string }> }> } }> }> })
+      .contexts[0]!.sessions[0]!.conversation.boards.review!
+
+  test("the person's stream carries a draft to every device; a session credential's stream never does", async () => {
+    const { socketPath, asPerson } = await commentWorld()
+    await asPerson("board.comments.draft", { session: "sess-plan", board: "review", target: { shape: "page", at: { x: 10, y: 10 } }, body: "sent words" })
+    await asPerson("board.comments.send", { session: "sess-plan", board: "review", to: "sess-plan" })
+    await asPerson("board.comments.draft", { session: "sess-plan", board: "review", target: { shape: "page", element: { selector: "#t", text: "Hi" }, at: { x: 20, y: 12 } }, body: "UNSENT WORDS" })
+
+    const person = boardOf(await readStreamLines(await call(socketPath, "/v1/board/stream"), 3))
+    expect(person.comments?.map(({ body, state }) => ({ body, state }))).toEqual([
+      { body: "sent words", state: "sent" },
+      { body: "UNSENT WORDS", state: "draft" },
+    ])
+    const credentialed = await readStreamLines(
+      await call(socketPath, "/v1/board/stream", { headers: { authorization: `Bearer ${TOKEN}` } }),
+      3,
+    )
+    expect(JSON.stringify(credentialed)).not.toContain("UNSENT WORDS")
+    expect(boardOf(credentialed).comments?.map(({ body }) => body)).toEqual(["sent words"])
+  })
+
+  test("a session credential lists, replies and resolves; drafting, sending and deleting are the person's alone", async () => {
+    const { asPerson, asAgent, heard, sessions } = await commentWorld()
+    const { comment } = await asPerson("board.comments.draft", {
+      session: "sess-plan", board: "review", target: { shape: "page", at: { x: 10, y: 10 } }, body: "Bigger",
+    }) as { comment: string }
+    await asPerson("board.comments.draft", {
+      session: "sess-plan", board: "review", target: { shape: "page", at: { x: 30, y: 10 } }, body: "Bolder",
+    })
+    expect(await asAgent("board.comments.list", {})).toEqual({ owner: { session: "sess-plan" }, boards: {} })
+    await asPerson("board.comments.send", { session: "sess-plan", board: "review", to: "sess-plan" })
+    /* Two comments, one message, spoken once into the recipient's lane. */
+    await sessions.mailDelivery.settled()
+    expect(heard).toHaveLength(1)
+    expect(heard[0]!.id).toBe("sess-plan")
+    expect(heard[0]!.message).toContain(`[tend board comments] 2 comments on board "review" of session sess-plan`)
+    expect(heard[0]!.message).toContain(`1. ${comment} · shape "page" (html)`)
+    const listed = await asAgent("board.comments.list", {}) as { boards: Record<string, { comments: Array<{ id: string }> }> }
+    expect(listed.boards.review!.comments.map(({ id }) => id)).toEqual([comment, expect.any(String)])
+    await asAgent("board.comments.reply", { board: "review", comment, body: "Done." })
+    await asAgent("board.comments.resolve", { board: "review", comment })
+    const resolved = await asPerson("board.comments.list", { session: "sess-plan", state: "resolved" }) as {
+      boards: Record<string, { comments: Array<{ replies: unknown; resolvedBy: unknown }> }>
+    }
+    expect(resolved.boards.review!.comments[0]).toMatchObject({
+      replies: [{ author: { session: "sess-plan" }, body: "Done." }],
+      resolvedBy: { session: "sess-plan" },
+    })
+    for (const name of ["board.comments.draft", "board.comments.send", "board.comments.delete"]) {
+      await expect(asAgent(name, { board: "review", comment, body: "x", to: "sess-plan" })).rejects.toThrow()
+    }
+    const tools = await asAgent("tools", {}) as { tools: Array<{ name: string }> }
+    const names = tools.tools.map(({ name }) => name).filter((name) => name.startsWith("board.comments."))
+    expect(names).toEqual(["board.comments.list", "board.comments.reply", "board.comments.resolve"])
+  })
+})

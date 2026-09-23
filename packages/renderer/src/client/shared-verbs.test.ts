@@ -54,6 +54,39 @@ describe("the closed-board archive port", () => {
   })
 })
 
+describe("the person's board comments port", () => {
+  test("each hand rides its own board.comments procedure whole; a draft answers its id, a send the ids it marked sent", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      if (name === "board.comments.draft") return { comment: "bc-1" }
+      if (name === "board.comments.send") return { sent: ["bc-1"] }
+      return null
+    })
+    const at = { session: "sess-plan", board: "review" }
+    const target = { shape: "page", element: { selector: "#title", text: "Hi" }, at: { x: 12, y: 30 } }
+    expect(await ports.boardComments.draft({ ...at, target, body: "Bigger" })).toEqual({ comment: "bc-1" })
+    expect(await ports.boardComments.send({ ...at, to: "sess-plan" })).toEqual({ sent: ["bc-1"] })
+    await ports.boardComments.reply({ ...at, comment: "bc-1", body: "Thanks" })
+    await ports.boardComments.resolve({ ...at, comment: "bc-1", resolved: false })
+    await ports.boardComments.delete({ ...at, comment: "bc-1" })
+    expect(calls).toEqual([
+      { name: "board.comments.draft", body: { ...at, target, body: "Bigger" } },
+      { name: "board.comments.send", body: { ...at, to: "sess-plan" } },
+      { name: "board.comments.reply", body: { ...at, comment: "bc-1", body: "Thanks" } },
+      { name: "board.comments.resolve", body: { ...at, comment: "bc-1", resolved: false } },
+      { name: "board.comments.delete", body: { ...at, comment: "bc-1" } },
+    ])
+  })
+
+  test("refuses an answer it cannot read rather than guessing an id", async () => {
+    const ports = wireVerbs(async () => ({ comment: 7, sent: "bc-1" }))
+    const at = { session: "sess-plan", board: "review" }
+    await expect(ports.boardComments.draft({ ...at, target: { shape: "a", at: { x: 0, y: 0 } }, body: "x" })).rejects.toThrow(/board\.comments\.draft/)
+    await expect(ports.boardComments.send({ ...at, to: "sess-plan" })).rejects.toThrow(/board\.comments\.send/)
+  })
+})
+
 /* The desk a session was left on (DK-08): the shell's job is to carry the
    desk's bytes to the daemon and read none of them. */
 describe("the desk a session was left on", () => {

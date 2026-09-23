@@ -80,6 +80,7 @@ import {
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createStreamEnvelopeWriter } from "../../../../packages/protocol/src/stream-envelope"
 import { reporterOf } from "../runtime/report"
+import { withoutDraftCommentsSource } from "../boards/draft-privacy"
 
 
 /**
@@ -376,6 +377,9 @@ export const startDaemonServer = async (options: {
   const snapshots: SnapshotSource =
     options.snapshots ?? createStateSnapshotSource(writer)
   const gatewaySnapshots = options.gatewaySnapshots ?? snapshots
+  /* A stream opened with a credential is a session's, not the person's: it
+     reads the same board without the person's unsent comments. */
+  const credentialedSnapshots = withoutDraftCommentsSource(snapshots)
   const daemonInstanceId = crypto.randomUUID()
   const deploymentIdentity =
     options.artifactGeneration === undefined
@@ -1404,7 +1408,9 @@ export const startDaemonServer = async (options: {
       }
       if (pathname === "/v1/board/stream" || pathname === "/v1/board/changes") {
         return admitStream(async lifetime => {
-          const source = arm === "gateway" ? gatewaySnapshots : snapshots
+          const source = arm === "gateway"
+            ? gatewaySnapshots
+            : request.headers.has("authorization") ? credentialedSnapshots : snapshots
           /* Every arm keeps its stream alive, the socket too: a reading daemon
              reads a remote daemon through an SSH tunnel and drops a stream
              silent for five minutes (daemon-channel-client.ts). */

@@ -126,6 +126,10 @@ export type SessionVerbs = {
   patchBoard(input: BoardPatchInput): Promise<BoardPatchAnswer>
   /** `board.read` in the context's voice — the session named, as above. */
   readBoard(input: BoardReadInput): Promise<BoardReadAnswer>
+  /** `board.comments.*` in the context's voice: it lists, replies and
+   *  resolves like any hand that may draw there; the person's own verbs
+   *  (draft, send, delete) refuse it. */
+  boardComments: Tend["board"]["comments"]
 }
 
 /** A context activation's commit authority. Async session work carries this
@@ -175,6 +179,14 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   agentInfo: () => notBuilt("agentInfo"),
   patchBoard: () => Promise.reject(new Error("The verb board.patch is not built yet.")),
   readBoard: () => Promise.reject(new Error("The read board.read is not built yet.")),
+  boardComments: {
+    list: () => Promise.reject(new Error("The read board.comments.list is not built yet.")),
+    draft: () => Promise.reject(new Error("The verb board.comments.draft is not built yet.")),
+    send: () => Promise.reject(new Error("The verb board.comments.send is not built yet.")),
+    reply: () => Promise.reject(new Error("The verb board.comments.reply is not built yet.")),
+    resolve: () => Promise.reject(new Error("The verb board.comments.resolve is not built yet.")),
+    delete: () => Promise.reject(new Error("The verb board.comments.delete is not built yet.")),
+  },
 }
 
 export const makeTendHandle = (options: {
@@ -323,6 +335,32 @@ export const makeTendHandle = (options: {
       read: async (input) => {
         assertLive()
         return sessionVerbs.readBoard(input ?? {})
+      },
+      comments: {
+        list: async (input) => {
+          assertLive()
+          return sessionVerbs.boardComments.list(input ?? {})
+        },
+        draft: async (input) => {
+          assertLive()
+          return sessionVerbs.boardComments.draft(input)
+        },
+        send: async (input) => {
+          assertLive()
+          return sessionVerbs.boardComments.send(input)
+        },
+        reply: async (input) => {
+          assertLive()
+          return sessionVerbs.boardComments.reply(input)
+        },
+        resolve: async (input) => {
+          assertLive()
+          return sessionVerbs.boardComments.resolve(input)
+        },
+        delete: async (input) => {
+          assertLive()
+          return sessionVerbs.boardComments.delete(input)
+        },
       },
     },
     /* Guarded wrappers, not a bare copy: every verb checks the activation

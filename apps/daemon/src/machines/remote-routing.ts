@@ -603,7 +603,18 @@ export const createRemoteProcedureRouter = (options: {
      implied (and local). */
   const boardSessionOf = (input: unknown): string | undefined =>
     isRecord(input) && typeof input.session === "string" ? input.session : undefined
-  for (const name of ["board.patch", "board.read", "boards.archived"] as const) {
+  for (const name of [
+    "board.patch",
+    "board.read",
+    "boards.archived",
+    /* A board's comments live on the board, so they follow it too. */
+    "board.comments.list",
+    "board.comments.draft",
+    "board.comments.send",
+    "board.comments.reply",
+    "board.comments.resolve",
+    "board.comments.delete",
+  ] as const) {
     const local = options.local[name]
     if (local === undefined) continue
     procedures[name] = async (input, execution) => {

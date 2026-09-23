@@ -23,6 +23,11 @@ import type {
   PairedPhoneView,
 } from "./phone-gateway-wire"
 import type {
+  BoardCommentDeleteInput,
+  BoardCommentDraftInput,
+  BoardCommentReplyInput,
+  BoardCommentResolveInput,
+  BoardCommentsSendInput,
   BoardPatchInput,
   ConversationControlChange,
   SettingField,
@@ -443,6 +448,23 @@ export interface TendBoardArchivePort {
   readonly restore: (sessionId: string, boardId: string) => Promise<void>
 }
 
+/** The person's hand on a board's comments (`board.comments.*`). What they
+ *  do lands on the board record and rides the next snapshot — drafts
+ *  included, to every device the person holds — so nothing here is read
+ *  back but the new draft's id and the ids a send marked sent. Each rejects
+ *  with the daemon's speakable sentence; a refused send keeps the drafts. */
+export interface TendBoardCommentsPort {
+  /** A new draft (`target`), or a draft's words rewritten (`comment`). */
+  readonly draft: (input: BoardCommentDraftInput) => Promise<{ readonly comment: string }>
+  /** Every draft on the board, or the ones named, to one session as one
+   *  message — marked sent in the same commit. */
+  readonly send: (input: BoardCommentsSendInput) => Promise<{ readonly sent: readonly string[] }>
+  readonly reply: (input: BoardCommentReplyInput) => Promise<void>
+  /** `resolved: false` opens a resolved comment again. */
+  readonly resolve: (input: BoardCommentResolveInput) => Promise<void>
+  readonly delete: (input: BoardCommentDeleteInput) => Promise<void>
+}
+
 /** The exact host commit a reload caller must see and present before the
  *  old region becomes interactive again. Its revision belongs to the host's
  *  source document, never to the renderer's merged board clock. */
@@ -687,6 +709,8 @@ export interface TendClientPort {
   readonly patchBoard: (input: BoardPatchRequest) => Promise<void>
   /** Closed-board history: summaries in, the ordinary board patch on restore. */
   readonly boardArchive: TendBoardArchivePort
+  /** The person's comments on a board: draft, send, reply, resolve, delete. */
+  readonly boardComments: TendBoardCommentsPort
   readonly presence: TendBoardPresencePort
   /** Drop one context's machine pin so the next load honors its
    *  definition. Rejects with the daemon's speakable refusal. */
@@ -790,6 +814,7 @@ export interface FakeTendClientOptions {
   ) => Promise<void>
   readonly patchBoard?: (input: BoardPatchRequest) => Promise<void>
   readonly boardArchive?: TendBoardArchivePort
+  readonly boardComments?: TendBoardCommentsPort
   readonly presence?: TendBoardPresencePort
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
@@ -860,6 +885,14 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
 const boardArchiveUnavailable: TendBoardArchivePort = {
   archived: () => Promise.resolve([]),
   restore: noDaemon,
+}
+
+const boardCommentsUnavailable: TendBoardCommentsPort = {
+  draft: noDaemon,
+  send: noDaemon,
+  reply: noDaemon,
+  resolve: noDaemon,
+  delete: noDaemon,
 }
 
 const attachmentUnavailable: TendAttachmentPort = {
@@ -985,6 +1018,7 @@ export const createFakeTendClient = (
     configureContext: options.configureContext ?? noDaemon,
     patchBoard: options.patchBoard ?? noDaemon,
     boardArchive: options.boardArchive ?? boardArchiveUnavailable,
+    boardComments: options.boardComments ?? boardCommentsUnavailable,
     presence: options.presence ?? presenceUnavailable,
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,

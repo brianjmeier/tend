@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { TEND_BOARD_DELTA_HEADER, TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./tend-board-skill"
+import { TEND_BOARD_COMMENTS_HEADER, TEND_BOARD_DELTA_HEADER, TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./tend-board-skill"
 
 import {
   assertEmbeddedProgramAdapterSources,
@@ -328,6 +328,14 @@ describe("the tend-board skill", () => {
       "boardFlowchartRevise",
       "pick what suits the drawing",
       "The same content written twice",
+      /* The person's comments: the message they arrive as, and the three
+         calls an agent answers them with — by id. */
+      TEND_BOARD_COMMENTS_HEADER,
+      "board.comments.reply",
+      "board.comments.resolve",
+      "board.comments.list",
+      '"comment": "<comment id>"',
+      "never see one the person has not sent",
     ]) {
       expect(written).toContain(named)
     }

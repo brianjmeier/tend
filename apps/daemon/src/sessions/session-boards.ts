@@ -36,6 +36,7 @@ import {
   type BoardsRecord,
   type Refuse,
 } from "../../../../packages/boards/src/board-geometry"
+import { boardDrawing } from "../../../../packages/boards/src/board-comments"
 import { fitBoxToText } from "../../../../packages/boards/src/board-text"
 import { routeBoard } from "../../../../packages/boards/src/board-route"
 import type { MailCaller } from "./session-mail"
@@ -295,11 +296,11 @@ export const assertMayDrawContextBoard = (
 
 /** The holder a patch or read names: a conversation (the caller's own for
  *  a session credential) or a context. Never both. */
-type BoardHolder =
+export type BoardHolder =
   | { kind: "session"; sessionId: string; run: Extract<RunRecord, { kind: "conversation" }> }
   | { kind: "context"; context: ContextRecord }
 
-const resolveHolder = (
+export const resolveHolder = (
   document: StateDocument,
   asked: { session?: string; context?: string },
   caller: BoardCaller,
@@ -654,7 +655,9 @@ export const applyBoardPatch = (
   }
   if (moved) board = routeBoard(layoutBoardText(board))
   const next: BoardRecord = { ...board, revision: (existing?.revision ?? 0) + 1 }
-  const bytes = encoder.encode(JSON.stringify(next)).length
+  /* The drawing's budget measures the drawing: comments keep their own
+     (board-comments.ts), so a long thread never refuses a stroke. */
+  const bytes = encoder.encode(JSON.stringify(boardDrawing(next))).length
   if (bytes > BOARD_MAX_BYTES) {
     speakably(
       `The board "${boardId}" would be ${bytes} bytes; a board is at most ${BOARD_MAX_BYTES} bytes.`,
@@ -927,8 +930,10 @@ export const createSessionBoards = (options: {
   return { patch, read, archived }
 }
 
-/** Whole, or — at or below `since` — the revision alone. */
+/** Whole, or — at or below `since` — the revision alone. The drawing only:
+ *  comments are read with `board.comments.list`, which never answers a
+ *  draft — so no board read can carry the person's unsent words. */
 const pageOf = (board: BoardRecord, since: number | undefined): BoardReadBoard =>
   since !== undefined && board.revision <= since
     ? { revision: board.revision, unchanged: true }
-    : cloneBoard(board)
+    : cloneBoard(boardDrawing(board))

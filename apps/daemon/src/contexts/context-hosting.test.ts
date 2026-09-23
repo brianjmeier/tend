@@ -6379,3 +6379,73 @@ export default defineContext({
     expect(await Bun.file(join(directory, "tend.context.ts")).exists()).toBe(true)
   })
 })
+
+test("context code never holds the person's draft: not in its props' glance, not on a board read, not on the comment read", async () => {
+  const { host, writer, contextsRoot, sessions } = await openWorld()
+  await writeContextDirectory(
+    contextsRoot,
+    "workers",
+    `
+    import { defineContext, local, type Terminal } from "tend"
+    const terminal: Terminal = {
+      id: "fake",
+      spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+      alive: async () => true,
+      kill: async () => {},
+      attach: () => ({ argv: ["fake"] }),
+    }
+    export default defineContext({
+      id: "workers",
+      title: "Workers",
+      machine: local({ terminal }),
+      actions: {
+        look: {
+          description: "Everything this context can read of the planning board.",
+          input: {},
+          async run(tend, _input, ctx) {
+            return {
+              props: ctx.sessions,
+              board: await tend.board.read({ session: "sess-plan" }),
+              comments: await tend.board.comments.list({ session: "sess-plan", state: "all" }),
+            }
+          },
+        },
+        write: {
+          description: "Try to write the person's words.",
+          input: {},
+          async run(tend) {
+            try {
+              await tend.board.comments.draft({ session: "sess-plan", board: "review", target: { shape: "note", at: { x: 1, y: 1 } }, body: "mine" })
+              return { refused: false }
+            } catch (error) {
+              return { refused: (error as Error).message }
+            }
+          },
+        },
+      },
+    })
+    `,
+  )
+  await host.tick()
+  await writer.write(document => ({
+    ...document,
+    contexts: document.contexts.map(context => context.id !== "workers" ? context : {
+      ...context,
+      sessions: [...context.sessions, { ...repairSession("sess-plan"), token: "tok-plan" }],
+    }),
+  }))
+  const person = { kind: "user" } as const
+  /* The sent batch is spoken into the lane; this lane only listens. */
+  sessions.wireConversations({ deliverMail: async () => {} } as never)
+  await sessions.boards.patch({ session: "sess-plan", board: "review", ops: [{ op: "add", shape: { id: "note", kind: "rect", x: 0, y: 0, w: 100, h: 40 } }] }, person)
+  await sessions.boardComments.draft({ session: "sess-plan", board: "review", target: { shape: "note", at: { x: 5, y: 5 } }, body: "sent words" }, person)
+  await sessions.boardComments.send({ session: "sess-plan", board: "review", to: "sess-plan" }, person)
+  await sessions.boardComments.draft({ session: "sess-plan", board: "review", target: { shape: "note", at: { x: 9, y: 9 } }, body: "UNSENT WORDS" }, person)
+
+  const seen = JSON.stringify(await host.invokeAction("workers", "look", {}))
+  expect(seen).toContain("sent words")
+  expect(seen).not.toContain("UNSENT WORDS")
+  expect(await host.invokeAction("workers", "write", {})).toEqual({
+    refused: "Only the person drafts, sends and deletes board comments; a session or a context replies to sent comments and resolves them.",
+  })
+})

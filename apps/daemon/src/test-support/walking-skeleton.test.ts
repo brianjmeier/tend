@@ -39,14 +39,17 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
  */
 
 /** §5's direct reach, in catalogue order: draw and archive itself, speak to any
- *  session, read its own inbox, wait, and open, settle, forget and read
- *  requests between contexts. */
+ *  session, answer the person's board comments, read its own inbox, wait, and
+ *  open, settle, forget and read requests between contexts. */
 const AGENT_DIRECT_REACH = [
   "sessions.draw",
   "sessions.archive",
   "sessions.send",
   "board.patch",
   "board.read",
+  "board.comments.list",
+  "board.comments.reply",
+  "board.comments.resolve",
   "sessions.messages",
   "sessions.await",
   "requests.open",
@@ -689,6 +692,12 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.configure",
       "board.patch",
       "board.read",
+      "board.comments.list",
+      "board.comments.reply",
+      "board.comments.resolve",
+      "board.comments.draft",
+      "board.comments.send",
+      "board.comments.delete",
       "sessions.transcript",
       "sessions.agentInfo",
       "sessions.messages",

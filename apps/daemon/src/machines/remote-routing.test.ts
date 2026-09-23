@@ -171,6 +171,12 @@ const world = (options?: {
       "board.patch",
       "board.read",
       "boards.archived",
+      "board.comments.list",
+      "board.comments.draft",
+      "board.comments.send",
+      "board.comments.reply",
+      "board.comments.resolve",
+      "board.comments.delete",
       "boards.present",
       "boards.absent",
       "credentials.list",
@@ -521,6 +527,34 @@ test("board.patch follows the session it names; an agent's own is always local",
   expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
     { name: "board.patch", input: { session: "session-local", board: "plan", ops } },
     { name: "board.patch", input: { board: "plan", ops } },
+  ])
+})
+
+test("a board's comments follow the session that holds the board, like a patch; an agent's own are local", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const user = { caller: { kind: "user" as const } }
+  const names = [
+    "board.comments.list",
+    "board.comments.draft",
+    "board.comments.send",
+    "board.comments.reply",
+    "board.comments.resolve",
+    "board.comments.delete",
+  ] as const
+  for (const name of names) {
+    await routed.procedures[name]!({ session: "session-remote", board: "plan" }, user)
+    await routed.procedures[name]!({ session: "session-local", board: "plan" }, user)
+  }
+  await routed.procedures["board.comments.reply"]!(
+    { board: "plan", comment: "bc-1", body: "done" },
+    { caller: { kind: "agent", sessionId: "session-remote", contextId: "workers", token: "t" } },
+  )
+  expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual(
+    names.map((name) => ({ name, input: { session: "session-remote", board: "plan" } })),
+  )
+  expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    ...names.map((name) => ({ name, input: { session: "session-local", board: "plan" } })),
+    { name: "board.comments.reply", input: { board: "plan", comment: "bc-1", body: "done" } },
   ])
 })
 

@@ -55,6 +55,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     settleRequest: refuse,
     forgetRequest: refuse,
     listRequests: refuse,
+    boardComments: { list: refuse, draft: refuse, send: refuse, reply: refuse, resolve: refuse, delete: refuse },
   }
 }
 
