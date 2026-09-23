@@ -22,6 +22,10 @@
  * `reveals(ctx)` into its own draw and is told (`cued`) when a cue changes.
  */
 
+import { createHash } from "node:crypto"
+import { lstat } from "node:fs/promises"
+import { join } from "node:path"
+
 import type { ActionProps, StationProps, Tend } from "tend"
 
 import { opt } from "./decode"
@@ -351,7 +355,15 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
         if (NOT_A_REPOSITORY.test(ran.stderr)) return { kind: "none", reason: "Not a git repository." }
         throw refused("git status", ran)
       }
-      return answer(parseGitStatus(ran.stdout))
+      const read = parseGitStatus(ran.stdout)
+      /* Git lists which files changed, not what is in them: a file already
+         changed and written again leaves the list as it was. Each one's
+         size and mtime move the fingerprint instead. */
+      const root = configured[input.root]!
+      const stamps = await Promise.all(
+        read.changes.map((change) => lstat(join(root, change.path), { bigint: true }).then((stat) => `${stat.size}:${stat.mtimeNs}`, () => "-")),
+      )
+      return answer({ ...read, fingerprint: createHash("sha256").update(read.fingerprint).update(stamps.join("\0")).digest("hex") })
     },
     /** Every file under the root, for finding by name (⌘P): what git
      *  tracks or has not ignored — a file deleted from the tree but still

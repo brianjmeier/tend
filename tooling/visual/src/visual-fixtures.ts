@@ -2142,7 +2142,7 @@ const prRow = (over: Partial<PrRow> & Pick<PrRow, "number" | "title" | "plate" |
   url: `https://github.com/example-org/monorepo/pull/${over.number}`, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
   isMine: true, isDraft: false, isMuted: false, landing: null, pending: null, waits: [], actionError: null, saidAt: 0, waitingHours: 3, parent: null, alsoAsked: [],
   laterGroup: null, headlineTone: "none", headlineGate: null, press: null, next: null, then: [], gates: prGates(["ok", "none", "ok", "none"]),
-  question: null, draft: null, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
+  question: null, draft: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
   ...over,
 })
 const prSession = (id: string, running: boolean): PrRow["session"] => ({ id, running, checkout: `/clones/${id}`, startedAt: PRS_LANES_NOW - 22 * 60_000, lastActiveAt: PRS_LANES_NOW - 60_000 })

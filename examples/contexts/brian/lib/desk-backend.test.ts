@@ -323,6 +323,13 @@ nativeTest("status answers git's branch, head and changes for the session's own 
     ],
   })
   expect((dirty as { fingerprint: string }).fingerprint).not.toBe((clean as { fingerprint: string }).fingerprint)
+  /* A file already changed, written again, leaves git's list as it was:
+     the fingerprint still moves, or an open editor never reads the agent's
+     next edit. */
+  writeFileSync(join(one, "a.ts"), "edited again\n")
+  const again = await backend.status({ sessionId: "one", root: "worker:one" }, ctx)
+  expect((again as { fingerprint: string }).fingerprint).not.toBe((dirty as { fingerprint: string }).fingerprint)
+  expect((await backend.status({ sessionId: "one", root: "worker:one" }, ctx) as { fingerprint: string }).fingerprint).toBe((again as { fingerprint: string }).fingerprint)
   git(one, "checkout", "-q", "-b", "feat/x")
   expect(await backend.status({ sessionId: "one", root: "worker:one" }, ctx)).toMatchObject({ kind: "git", branch: "feat/x" })
   /* Two's root was never `git init`ed. */
