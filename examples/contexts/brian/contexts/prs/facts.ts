@@ -36,6 +36,8 @@ export type GitHubFacts = {
   reviewClaim: Claim | null
   /** The author asked Brian in a comment, after his last review, to look again — GitHub's re-request, typed. */
   isRereviewAsked: boolean
+  /** The author asked again after our last held notice: a review waits on Brian, and the ask is not answered yet. */
+  isRereviewAskedSinceHeld: boolean
 }
 
 export type Who = { me: string; reviewBot: string; now: number }
@@ -142,6 +144,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     hasNudgedThisHead: myLastNudge !== undefined && Date.parse(myLastNudge.createdAt) > committedAt,
     reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now, node.latestReviews.nodes),
     isRereviewAsked: node.comments.nodes.some(isRereviewAskOf(node.author.login, who.me, node.myReviews.nodes[0]?.submittedAt ?? EPOCH)),
+    isRereviewAskedSinceHeld: isRereviewAskedSinceHeld(node.comments.nodes, node.author.login, who.me),
     threads: node.reviewThreads.nodes.map(threadOf),
   }
 }
@@ -152,6 +155,9 @@ export const CLAIM_TTL_MS = 24 * 3_600_000
 const MARKER = /<!--\s*([a-z0-9_-]+):(claim|close)\s+head=([0-9a-f]{40})\s*-->/i
 export const claimMarker = (agent: string, head: Head) => `<!-- ${agent}:claim head=${head} -->`
 export const closeMarker = (agent: string, head: Head) => `<!-- ${agent}:close head=${head} -->`
+// A review held for a person, and every answer to an ask while it waits, carries this marker: the last one is when the author was last told.
+export const heldMarker = (agent: string, head: Head) => `<!-- ${agent}:held head=${head} -->`
+const HELD = /<!--\s*[a-z0-9_-]+:held\s+head=[0-9a-f]{40}\s*-->/i
 
 type Comment = { author: { login: string }; body: string; createdAt: string }
 type LatestReview = PullNode["latestReviews"]["nodes"][number]
@@ -174,6 +180,11 @@ const isRereviewAskOf = (author: string, me: string, myLastReviewedAt: string) =
   const mentionsMe = new RegExp(`@${me}\\b`, "i")
   const reviewedAt = Date.parse(myLastReviewedAt)
   return (comment: Comment) => comment.author.login === author && Date.parse(comment.createdAt) > reviewedAt && mentionsMe.test(comment.body) && REREVIEW.test(comment.body)
+}
+
+const isRereviewAskedSinceHeld = (comments: Comment[], author: string, me: string) => {
+  const lastHeld = comments.filter((comment) => comment.author.login === me && HELD.test(comment.body)).at(-1)
+  return lastHeld !== undefined && comments.some(isRereviewAskOf(author, me, lastHeld.createdAt))
 }
 
 const threadOf = (node: ThreadNode): Thread => {
@@ -208,7 +219,7 @@ const dequeuedReasonOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry"
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 // A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
 // signal, not the author's, so "unresolved" alone never means "not handled".

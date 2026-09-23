@@ -21,7 +21,7 @@ export type Report =
   | { kind: "nothing"; reason: string }
   | { kind: "failed"; reason: string }
 
-export type LaneName = "fix" | "review" | "self-review" | "nudge" | "cleanup"
+export type LaneName = "fix" | "review" | "self-review" | "nudge" | "held-reply" | "cleanup"
 export type Memory = LaneMemory<Review, LaneName>
 export type Outcome = LaneOutcome<Review, LaneName>
 export const EMPTY_MEMORY: Memory = emptyMemory()
@@ -34,7 +34,7 @@ export type SwitchName = "fixing" | "reviewing"
 export const SWITCHES: readonly SwitchName[] = ["fixing", "reviewing"]
 export type Switches = LaneSwitches<SwitchName>
 
-const LANES: readonly LaneName[] = ["fix", "review", "self-review", "nudge", "cleanup"]
+const LANES: readonly LaneName[] = ["fix", "review", "self-review", "nudge", "held-reply", "cleanup"]
 /** A drafted review as an older file spelled it, before the reviewer said whether it lands and why: held, with no reason kept. */
 const reviewOf = (draft: unknown): Review => ({ ...NO_WORD, ...(draft as Review) })
 

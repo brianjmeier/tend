@@ -577,6 +577,86 @@ describe("Reviewing on", () => {
 		expect(posted(tend)).toHaveLength(1);
 	});
 
+	test("a held review tells the author by a plain comment — the reason, who reads it first, no verdict — and posts no review; a comment GitHub refuses still leaves the draft", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7), asked(8)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 7, event: "REQUEST_CHANGES", hold: true, why: "it changes the billing retry policy" });
+		await tend.tick();
+		tend.githubRefusesComments("secondary rate limit");
+		await tend.reports.review("sess-2", { pr: 8, event: "APPROVE", hold: true });
+		await tend.tick();
+		tend.githubRefusesComments(null);
+		expect(posted(tend)).toEqual([]);
+		const told = commented(tend).filter((event) => event.body.startsWith("<!-- tend:held "));
+		expect(told.map((event) => event.pr)).toEqual([7]);
+		expect(told[0]!.body).toBe([
+			`<!-- tend:held head=${headOf(7)} -->`,
+			`🤖 Tend (running as @brian) has reviewed head ${headOf(7).slice(0, 7)}, but the review is not posted automatically — @brian reads it first: it changes the billing retry policy`,
+			"Nothing is needed from you yet. If it is blocking you, ping @brian.",
+		].join("\n"));
+		expect(row(tend, 8)).toMatchObject({ plate: "needsYou", press: "Post" });
+	});
+
+	describe("a held review waits on Brian: an ask at its head is answered at once with no worker; new commits re-review the diff", () => {
+		const heldNotices = (tend: Tend, pr: number) => commented(tend).filter((event) => event.pr === pr && event.body.startsWith(`<!-- tend:held head=${headOf(pr)} -->`));
+		const heldAndAsked = async () => {
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+			await tend.tick();
+			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE", hold: true, why: "it changes the billing retry policy" });
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			return tend;
+		};
+
+		test("the author's ask after the held notice gets one marked reply saying the review waits on Brian; later reads leave it answered", async () => {
+			const tend = await heldAndAsked();
+			tend.wait(10);
+			tend.github(7, { rereviewAsk: { at: tend.now() } });
+			await tend.tick();
+			await tend.tick();
+			await tend.tick();
+			expect(heldNotices(tend, 7).map((event) => event.body.split("\n")[1])).toEqual([
+				expect.stringContaining("the review is not posted automatically"),
+				`🤖 Tend (running as @brian) won't re-review yet: its review of head ${headOf(7).slice(0, 7)} is still waiting for @brian to read it, and nothing more is posted until then.`,
+			]);
+			expect(started(tend)).toHaveLength(1);
+			expect(posted(tend)).toEqual([]);
+		});
+
+		test("new commits under a held review wake its reviewer to re-review the diff since, not the whole PR; held again, the notice says it looked at the new commits", async () => {
+			const tend = await heldAndAsked();
+			const pushed = "b".repeat(40);
+			tend.github(7, { head: pushed });
+			await tend.tick();
+			expect(started(tend)).toHaveLength(1);
+			expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining(`Refetch, review the diff since ${headOf(7).slice(0, 7)}`) }]);
+			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE", hold: true, why: "the retry policy moved again" });
+			await tend.tick();
+			const notices = commented(tend).filter((event) => event.body.includes(":held head="));
+			expect(notices.map((event) => event.body.split("\n")[1])).toEqual([
+				expect.stringContaining("the review is not posted automatically"),
+				`🤖 Tend (running as @brian) has reviewed the new commits since ${headOf(7).slice(0, 7)} up to head bbbbbbb, and the review is still held for @brian to read first: the retry policy moved again`,
+			]);
+			expect(posted(tend)).toEqual([]);
+		});
+
+		test("new commits under a held review that the re-review lands post the review at the new head", async () => {
+			const tend = await heldAndAsked();
+			tend.github(7, { head: "b".repeat(40) });
+			await tend.tick();
+			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
+			await tend.tick();
+			expect(posted(tend)).toMatchObject([{ pr: 7, head: "b".repeat(40), event: "APPROVE" }]);
+		});
+
+		test("an ask from before the held notice is already answered by it", async () => {
+			const tend = await heldAndAsked();
+			tend.github(7, { rereviewAsk: {} });
+			await tend.tick();
+			expect(heldNotices(tend, 7)).toHaveLength(1);
+		});
+	});
+
 	test("a reviewer that files its verdict and rests while GitHub is still answering has not quit: one review posted, nothing woken", async () => {
 		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 		await tend.tick();
@@ -681,7 +761,7 @@ describe("Reviewing on", () => {
 			await tend.tick();
 			expect(commented(tend).map((event) => event.pr)).toEqual([7]);
 			expect(commented(tend)[0]!.body).toContain(`<!-- tend:claim head=${headOf(7)} -->`);
-			expect(commented(tend)[0]!.body).toContain(`Automated review by tend (running as @brian) started at head ${headOf(7).slice(0, 7)}`);
+			expect(commented(tend)[0]!.body).toContain(`Automated review by Tend (running as @brian) started at head ${headOf(7).slice(0, 7)}`);
 			expect(started(tend)).toMatchObject([{ pr: 7 }]);
 			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
 			tend.worker("sess-1", "resting");

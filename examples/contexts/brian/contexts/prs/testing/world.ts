@@ -56,8 +56,8 @@ export type Pull = {
 	myVerdict?: "APPROVED" | "CHANGES_REQUESTED";
 	/** An agent's claim comment on the review: whose, how old, whether it was closed — by a close comment, or by its review landing at that head after the claim (a review from before it closes nothing) — whether it was for an older head. */
 	reviewClaim?: { by: string; agent?: string; hoursAgo?: number; isClosed?: boolean; closedBy?: string; atOlderHead?: boolean; isReviewed?: boolean; wasReviewedBeforeClaim?: boolean };
-	/** A comment asking Brian to look again: by the author, `@brian re-review`, after his last review — unless said otherwise. */
-	rereviewAsk?: { by?: string; words?: string; beforeMyReview?: boolean };
+	/** A comment asking Brian to look again: by the author, `@brian re-review`, after his last review — unless said otherwise; `at` pins when it was said (epoch ms), else five minutes before each read. */
+	rereviewAsk?: { by?: string; words?: string; beforeMyReview?: boolean; at?: number };
 	/** Brian approved an earlier head. */
 	myApprovalIsStale?: boolean;
 	needsVolunteer?: boolean;

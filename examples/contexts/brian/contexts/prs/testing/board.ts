@@ -66,6 +66,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     hasNudgedThisHead: pull.hasNudgedThisHead ?? false,
     reviewClaim: claimOf(pull, dev, now),
     isRereviewAsked: pull.rereviewAsk !== undefined && !pull.rereviewAsk.beforeMyReview,
+    isRereviewAskedSinceHeld: false,
   }
 }
 

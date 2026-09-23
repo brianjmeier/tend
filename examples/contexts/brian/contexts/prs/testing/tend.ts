@@ -109,7 +109,7 @@ const claimReviewsOf = (pull: WorldPull, head: string, dev: string, now: number)
 const rereviewAsksOf = (pull: WorldPull, dev: string, now: number, myReviewedAt: number): PullNode["comments"]["nodes"] => {
   const ask = pull.rereviewAsk
   if (ask === undefined) return []
-  const askedAt = ask.beforeMyReview ? myReviewedAt - MINUTE_MS : now - 5 * MINUTE_MS
+  const askedAt = ask.beforeMyReview ? myReviewedAt - MINUTE_MS : ask.at ?? now - 5 * MINUTE_MS
   return [{ author: { login: loginOf(ask.by ?? pull.author ?? "reviewer-alpha", dev) }, body: ask.words ?? `@${dev} re-review`, createdAt: iso(askedAt) }]
 }
 
@@ -212,7 +212,7 @@ export const tendOf = async (world: World) => {
         if (commentRefusal !== null) throw new Error(commentRefusal)
         happened.push({ kind: "commented", pr: number, body })
         // The claim markers come back at us on the next read, as GitHub would show them; a plain comment (the bot ask) is not modeled here — the memory's stamp covers it.
-        if (/^<!--\s*[a-z0-9_-]+:(claim|close)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { body, at: iso(nowMs) }])
+        if (/^<!--\s*[a-z0-9_-]+:(claim|close|held)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { body, at: iso(nowMs) }])
       },
     },
     roster: async () => [...roster.values()],
@@ -273,6 +273,7 @@ export const tendOf = async (world: World) => {
     happened,
     /** What the ledger holds: every landing and hold the workers decided, in order. */
     ledger,
+    now: () => nowMs,
     tick: async () => {
       nowMs += 4 * MINUTE_MS
       await store.tick()

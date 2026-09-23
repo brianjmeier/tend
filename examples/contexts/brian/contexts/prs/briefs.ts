@@ -8,7 +8,7 @@ export const lines = (parts: Array<string | false | null>) => parts.filter((part
 
 // What landing and holding is for each lane, said right after the judgment. A fix lands by pushing and holds as a commit that is not pushed; a review lands by being posted and holds as a draft; a self-review never reaches GitHub — it lands by the draft being marked ready. The person is `settings.me` wherever a sentence needs one; no brief carries a name.
 const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, do not push, and file `ready` — a person reads the branch and tells you `Push it.`, and you then push and file `pushed`."
-const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post."
+const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post, and a plain comment tells the author so with your `why` — write that sentence for the author to read."
 export const SELF_REVIEW_LANDING = "Landing here is the pull request marked ready for review, with nothing posted to GitHub: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: your findings go back to the author, the pull request stays a draft, and the review waits as a draft for a person to read."
 
 const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`

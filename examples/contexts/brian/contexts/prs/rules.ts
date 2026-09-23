@@ -61,6 +61,10 @@ export const isOurHead            = rule("isOurHead",            "not our push",
 export const isReviewBotBehind    = rule("isReviewBotBehind",    "review bot is current",  (pr) => pr.gh.reviewBotReviewedAt !== pr.gh.head)
 export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just now",       (pr) => pr.gh.headAgeMs >= NUDGE_AFTER_MS)
 export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => !pr.gh.hasNudgedThisHead && pr.memory.acted.nudge !== pr.gh.head)
+/** A held review of someone else's PR at this head waits on a person; one of an older head rides the re-review the moved head starts. */
+export const hasNoHeldReviewAtHead = rule("hasNoHeldReviewAtHead", "review waits on a person", (pr) => pr.memory.draft === null || pr.memory.draft.head !== pr.gh.head)
+export const hasDraftAtHead        = rule("hasDraftAtHead",        "no draft at this head",    (pr) => pr.memory.draft !== null && pr.memory.draft.head === pr.gh.head)
+export const isRereviewAskedSinceHeld = rule("isRereviewAskedSinceHeld", "not asked since held", (pr) => pr.gh.isRereviewAskedSinceHeld)
 export const isParentNotOwingFix = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !doesOweFix.holds(pr.parent, me))
 
 export const NUDGE_AFTER_MS = 30 * 60_000

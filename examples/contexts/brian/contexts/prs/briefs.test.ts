@@ -59,7 +59,7 @@ describe("the review brief", () => {
 		expect(brief).toContain("Do not post to GitHub yourself; the PRs context posts.");
 		expect(brief).toContain(LANDING_JUDGMENT);
 		expect(brief).toContain("Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`.");
-		expect(brief).toContain("Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post.");
+		expect(brief).toContain("Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post, and a plain comment tells the author so with your `why` — write that sentence for the author to read.");
 		expect(brief).toContain("`findings` (one line each), `land` and `why`;");
 		expect(brief).not.toContain("needsBrian");
 	});

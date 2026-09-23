@@ -72,7 +72,14 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   specific sentence `why`. `fixBrief` says landing is pushing and holding
   is a commit not pushed (`ready`, until `Push it.`); `reviewBrief` and
   `rereviewBrief` say landing is the review posted as filed and holding is
-  `land: false`; no brief carries a name — it says "a person", and Brian's
+  `land: false` — a held review of someone else's PR also leaves a plain
+  comment (never a review) telling the author a person reads it first, with
+  the worker's `why`, marked `<!-- tend:held head=… -->`; an author's ask to
+  re-review after the last marked comment is answered at once by the
+  `held-reply` lane (no worker), itself marked. New commits under a held
+  review re-review the diff since (`rereviewBrief`, the one Post gives a
+  moved head), and a second hold's comment says it read the new commits;
+  no brief carries a name — it says "a person", and Brian's
   words ride at the end as `@<settings.me> says:`.
 - **lanes.ts** — a lane is a name, a switch, rules and one way to work. The
   rail is `off` (nothing starts by itself) · `on` (the lane starts on its
@@ -143,7 +150,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 
   ```
   <!-- tend:claim head=<40-hex sha> -->    ← issue comment, before the worker starts
-  🤖 Automated review by tend (running as @brian) started at head 1234567 — …
+  🤖 Automated review by Tend (running as @brian) started at head 1234567 — …
 
   <!-- tend:close head=<40-hex sha> -->    ← first line of the posted review
   ```
