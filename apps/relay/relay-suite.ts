@@ -38,10 +38,12 @@ const nowOf = (relay: RelayUnderTest): number => (relay.now ?? Date.now)()
  *  client's "open", while the host's grace already runs from its accept —
  *  is never a race against it: at 100 ms a loaded machine lost that race
  *  in half its runs, the client's auth landing after the grace and a
- *  plain connect refused "auth first". No case waits it on the wall
- *  clock: the silent socket that watches it is opened by the first case
- *  to reach the host and its close is checked by the last, so the grace
- *  elapses under the cases between. */
+ *  plain connect refused "auth first". The silent socket that watches
+ *  it is opened by the first case to reach the host and its close is
+ *  awaited by the last, so the grace runs under the cases between and
+ *  the last case waits only what remains of it: the grace less the
+ *  running time of those cases, about 0.55 s of the 1 s on a four-core
+ *  machine where they take about 0.45 s. */
 export const WALL_CLOCK_SUITE_AUTH_GRACE_MS = 1_000
 export const HOME_A = "abcdefghijklmnopqrstuvwxyz"
 export const HOME_B = "zyxwvutsrqponmlkjihgfedcba"
@@ -82,10 +84,11 @@ export const runRelaySuite = (
   })
   /* On a host whose grace runs on the wall clock, the socket that never
      authenticates is opened by the first case to reach the host, so the
-     grace elapses under the cases that follow and the last case, which
-     watches the close, waits for none of it. Run alone, that case opens
-     it itself and waits the grace. A host on an injected clock opens its
-     own inside the case and advances the clock to the grace. */
+     grace runs under the cases that follow and the last case, which
+     awaits the close, waits only what remains of it: the grace less the
+     running time of the cases between. Run alone, that case opens it
+     itself and waits the whole grace. A host on an injected clock opens
+     its own inside the case and advances the clock to the grace. */
   let silent: SilentSocket | undefined
   const openSilent = (relay: RelayUnderTest): SilentSocket => {
     /* Measured from before the connection exists: the relay's grace
@@ -513,7 +516,8 @@ export const runRelaySuite = (
           return
         }
         /* The socket the first case opened, or this one's own when it runs
-           alone. The grace ran on the host's wall clock from its accept. */
+           alone. The grace runs on the host's wall clock from its accept;
+           what the cases before this one left of it is waited here. */
         const watched = silent as SilentSocket
         const { code, reason, at } = await watched.closed
         expect({ code, reason }).toEqual({ code: 4401, reason: "auth first" })

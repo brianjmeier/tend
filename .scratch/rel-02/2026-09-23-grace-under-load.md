@@ -39,14 +39,29 @@ The failing case's own duration was 180–325 ms each time: the socket's
 With the grace case waiting the 1 s inside the case, each workerd host
 (`worker.test.ts`, `worker-fenced.test.ts`) paid it in full: 2 s in all
 against main's 0.2 s. With the silent socket opened by the first case to
-reach the host and checked by the last (§7.5), the grace elapses under the
-suite's other cases. `worker.test.ts` on this machine, unloaded, three runs
-each:
+reach the host and awaited by the last (§7.5), the grace runs under the
+suite's other cases, and the grace case waits what remains of it after them.
+`worker.test.ts` on this machine, unloaded, three runs each:
 
 | | wall time |
 |---|---|
 | grace case waits inside the case | 4.19 s, 4.03 s, 4.53 s |
-| silent socket opened first, checked last | 3.38 s, 3.34 s, 3.34 s |
+| silent socket opened first, awaited last | 3.38 s, 3.34 s, 3.34 s |
+
+What remains is most of the grace, because the cases between are quick.
+Per case, `--reporter=junit`, three runs of each workerd host file:
+
+| | the cases between, summed | the grace case |
+|---|---|---|
+| `worker.test.ts` | 0.48 s, 0.46 s, 0.46 s | 0.53 s, 0.54 s, 0.54 s |
+| `worker-fenced.test.ts` | 0.45 s, 0.48 s, 0.47 s | 0.56 s, 0.53 s, 0.55 s |
+
+So each workerd host still waits about 0.55 s of the 1 s in its grace case,
+about 1.1 s across the two, against main's 0.2 s at its 100 ms grace. The
+arrangement takes the suite's own running time off the wait and no more;
+the rest is the cost of the 1 s the table above sets. An earlier revision of
+§7.5 put the grace case at "under 10 ms", which holds only on a machine
+where the cases between outlast the grace, and was wrong for this one.
 
 The grace case alone (`-t "never authenticates"`) still opens its own socket
 and waits the 1 s: 3.04 s for the file, of which the `wrangler dev` start is

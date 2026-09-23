@@ -137,7 +137,7 @@ inclusive, which the old test did not show.
 
 | test | before | now | why, and what still proves it |
 |---|---|---|---|
-| relay-suite "a hosts socket that never authenticates is closed at the grace", **workerd hosts only** (`worker.test.ts`, `worker-fenced.test.ts`) | grace 100 ms; test timeout `authGraceMs + 10_000` = 10.1 s; elapsed measured from the client's `open` | grace `WALL_CLOCK_SUITE_AUTH_GRACE_MS` = 1 000 ms; no budget of its own (Bun's 5 s default, section 7); the silent socket is opened by the first case to reach the host and the grace case, last in the suite, checks its close (7.5), so no case waits the grace; elapsed measured from before the socket exists to the close's own stamp | workerd takes no injected clock, so its grace runs on the wall clock from the relay's accept, while the suite's clients authenticate on their own `open`. Under load, 100 ms lost that race in 4 of 8 runs and a plain connect was refused "auth first" (`2026-09-23-grace-under-load.md`); 1 s lost it in 0 of 8. Measuring from before the connect is the only lower bound the client can know. The `>= authGraceMs / 2` check still fails a relay that closes at once. Production `RELAY_AUTH_GRACE_MS` (5 s) is unchanged. |
+| relay-suite "a hosts socket that never authenticates is closed at the grace", **workerd hosts only** (`worker.test.ts`, `worker-fenced.test.ts`) | grace 100 ms; test timeout `authGraceMs + 10_000` = 10.1 s; elapsed measured from the client's `open` | grace `WALL_CLOCK_SUITE_AUTH_GRACE_MS` = 1 000 ms; no budget of its own (Bun's 5 s default, section 7); the silent socket is opened by the first case to reach the host and the grace case, last in the suite, awaits its close (7.5), waiting only what remains of the grace after the cases between (about 0.55 s per workerd host on this machine); elapsed measured from before the socket exists to the close's own stamp | workerd takes no injected clock, so its grace runs on the wall clock from the relay's accept, while the suite's clients authenticate on their own `open`. Under load, 100 ms lost that race in 4 of 8 runs and a plain connect was refused "auth first" (`2026-09-23-grace-under-load.md`); 1 s lost it in 0 of 8. Measuring from before the connect is the only lower bound the client can know. The `>= authGraceMs / 2` check still fails a relay that closes at once. Production `RELAY_AUTH_GRACE_MS` (5 s) is unchanged. |
 | the same test, **Bun host** (`relay.test.ts` `runRelaySuite("bun", …)`) | wall-clock grace 100 ms (raised to 1 000 ms in `4e0b7fa2`) | the relay runs on its own `testClock`, with a 100 ms grace. The test checks that the grace is armed at accept (`pending()` contains it) and still armed 1 ms before it, then advances the last millisecond and sees 4401 "auth first". | No race and no real wait. The bound is exact, not `>= grace / 2`. The Bun suite went from 2.1 s to 0.85 s. |
 | remote-hosting "sync and activation share the same inclusive file bound, 4,096 by default" | 4,096 hosted files per transfer | `expect(DEFAULT_MAXIMUM_HOSTED_FILES).toBe(4_096)`, then the same bound checks at an injected `maximumFiles: 8` | The bound's logic is the same at any size. The production default is pinned by the constant check. |
 | daemon-server "newest answers stay…", "a retained answer survives pruning…", "a retained reload commits its exact receipt…" | 520 / 520 / 513 sequential RPCs | the window is committed in one write (`holdingAnswers`), and the wire crosses the bound with 9 / 9 / 1 calls. The surviving window is asserted whole. | Same bound, same pruning. `backend.md` §1 has the details. |
@@ -506,17 +506,26 @@ active pair unchanged. The GC script is captured from one deploy per file
 - **relay-suite "a hosts socket that never authenticates is closed at the
   grace":** the budget `facts.authGraceMs + 10_000` is gone. The Bun host
   is instant on its own clock. A workerd host's grace is 1 s
-  (`WALL_CLOCK_SUITE_AUTH_GRACE_MS`; main's was 100 ms), and no case
-  waits it on the wall clock any more: the silent socket is opened by the
+  (`WALL_CLOCK_SUITE_AUTH_GRACE_MS`; main's was 100 ms), and the wait
+  for it is now only its remainder: the silent socket is opened by the
   first case that reaches the host (the suite's `relayOn` opens it once,
-  when the host has no clock), its grace elapses under the cases that
-  follow, and the grace case, now the last in the suite, finds the close
-  already delivered and checks its code, its reason and that it came no
-  earlier than half the grace after the connect (the close's own stamp
-  against the connect's). Run alone, the case opens the socket itself and
-  waits the 1 s. Measured on this machine, `worker.test.ts` went from
-  4.0–4.5 s to 3.3–3.4 s (three runs each), the grace case from 1.0 s to
-  under 10 ms.
+  when the host has no clock), its grace runs under the cases that
+  follow, and the grace case, now the last in the suite, awaits the close
+  and checks its code, its reason and that it came no earlier than half
+  the grace after the connect (the close's own stamp against the
+  connect's). The cases between take about 0.45 s on this machine
+  (0.46–0.48 s summed from `--reporter=junit`, worker.test.ts), so the grace
+  case waits about 0.55 s of the 1 s: 0.53 s, 0.54 s and 0.54 s over
+  three runs of `worker.test.ts`, 0.56 s, 0.53 s and 0.55 s of
+  `worker-fenced.test.ts`. Only on a machine where the cases between
+  take longer than the grace does it wait nothing; an earlier revision
+  of this entry claimed "under 10 ms" and was wrong. Run alone, the case
+  opens the socket itself and waits the 1 s. Measured on this machine,
+  `worker.test.ts` went from 4.0–4.5 s to 3.3–3.4 s (three runs each).
+  Across the two workerd hosts the branch still waits about 1.1 s in
+  the grace cases against main's 0.2 s at its 100 ms grace: that is the
+  cost of the 1 s, which the load measurement below sets, and this
+  arrangement takes the suite's own running time off it and no more.
   What the 1 s is, and what it cost before this: it is not a test budget
   and not a product limit but the grace handed to workerd, which takes no
   injected clock, in place of the production 5 s (`RELAY_AUTH_GRACE_MS`,
