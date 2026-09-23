@@ -661,6 +661,9 @@ export const startContextHosting = (options: {
   /** Opens the adapter hosting reads its own source trees through (the
    *  sync's owner reading, `inspectSource`); absent, the real one. */
   openSourceFilesystem?: () => ContextSourceFilesystem
+  /** How many contexts one session may own; absent, the daemon's bound,
+   *  OWNED_CONTEXTS_PER_OWNER. A test stands a smaller one to reach it. */
+  ownedContextsPerOwner?: number
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
   const hostingScope = options.runtime.scope("hosting")
@@ -672,6 +675,7 @@ export const startContextHosting = (options: {
   const credentialBackend = options.credentials ?? openCredentialFiles(credentialsDirectoryOf(stateDirectory))
   const timers = options.timers ?? realTimers
   const pollIntervalMs = options.pollIntervalMs ?? 500
+  const ownedContextsPerOwner = options.ownedContextsPerOwner ?? OWNED_CONTEXTS_PER_OWNER
   const directories = new Map<string, DirectoryState>()
   type PublicationReservation = {
     readonly owner: SourcePublicationOwner
@@ -3191,8 +3195,8 @@ export const startContextHosting = (options: {
       const existing = directories.get(name)
       if (existing !== undefined && existing.owner?.session !== owner.session) refuse("it is already activated for another session")
       const ownedBySession = [...directories.values()].filter(state => state !== existing && state.owner?.session === owner.session)
-      if (ownedBySession.length >= OWNED_CONTEXTS_PER_OWNER) {
-        refuse(`the session "${owner.session}" already owns ${OWNED_CONTEXTS_PER_OWNER} contexts`)
+      if (ownedBySession.length >= ownedContextsPerOwner) {
+        refuse(`the session "${owner.session}" already owns ${ownedContextsPerOwner} contexts`)
       }
       const canonical = await inspectOwnedTree(directory, expectedContextId)
       assertHostingOpen()

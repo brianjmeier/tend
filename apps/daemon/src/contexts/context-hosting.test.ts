@@ -29,6 +29,7 @@ import { join } from "node:path"
 
 import {
   OWNED_REQUEST_SCOPE_MESSAGE,
+  OWNED_CONTEXTS_PER_OWNER,
   type ContextHost,
   type SessionWiring,
 } from "./context-hosting"
@@ -81,7 +82,7 @@ afterEach(async () => {
 const openWorld = async (
   extra: Pick<
     HostingOptions,
-    "machinePins" | "loadContext" | "remoteContexts"
+    "machinePins" | "loadContext" | "remoteContexts" | "ownedContextsPerOwner"
   > & {
     native?: true
   } = {},
@@ -6143,10 +6144,10 @@ export default defineContext({
     return directory
   }
 
-  const openOwnerWorld = async () => {
+  const openOwnerWorld = async (hosting: Pick<HostingOptions, "ownedContextsPerOwner"> = {}) => {
     /* The machine each definition names, as the pins hear it. */
     let declaredMachines: ReadonlyMap<string, string> = new Map()
-    const world = await openWorld({ machinePins: { declareMachines: (machines) => { declaredMachines = machines } } })
+    const world = await openWorld({ ...hosting, machinePins: { declareMachines: (machines) => { declaredMachines = machines } } })
     await writeContextDirectory(world.contextsRoot, "owner", ownerSource("owner"))
     await world.host.tick()
     const { id: session } = await world.sessions.verbsFor("owner").spawn({ displayName: "Worker", launch: { executable: "sh" } })
@@ -6259,17 +6260,20 @@ export default defineContext({
     expect(contextsOf(world.writer).map(({ id }) => id)).toEqual(["owner"])
   })
 
-  test("one session owns at most sixteen contexts", async () => {
-    const world = await openOwnerWorld()
-    for (let index = 0; index < 16; index += 1) {
+  test("one session owns at most its bound of contexts, sixteen by default", async () => {
+    /* The daemon's bound is pinned; the refusal is reached at a bound of two
+       stood over the host, so the case activates three trees, not
+       seventeen. */
+    expect(OWNED_CONTEXTS_PER_OWNER).toBe(16)
+    const world = await openOwnerWorld({ ownedContextsPerOwner: 2 })
+    for (let index = 0; index < 2; index += 1) {
       await world.activate(await writeTree(`wf-${index}`, "x"), `wf-${index}`)
     }
-    await expect(world.activate(await writeTree("wf-16", "x"), "wf-16"))
-      .rejects.toThrow(`the session "${world.session}" already owns 16 contexts`)
-    expect(contextsOf(world.writer)).toHaveLength(17)
-    /* Seventeen activations in sequence, discovery in-process: about 1.8 s
-       alone at load 6; a loaded parallel run slows that 2-3x. */
-  }, 15_000)
+    await expect(world.activate(await writeTree("wf-2", "x"), "wf-2"))
+      .rejects.toThrow(`the session "${world.session}" already owns 2 contexts`)
+    expect(contextsOf(world.writer)).toHaveLength(3)
+    expect(world.contextOf("wf-2")).toBeUndefined()
+  })
 
   test("the owner's session archived retires what it owned and drops the record; its sessions stand under context-unavailable", async () => {
     const world = await openOwnerWorld()
