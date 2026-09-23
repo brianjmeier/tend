@@ -8,9 +8,8 @@ import { createFakeTendClient, type TendBoardStation, type TendBoardSession } fr
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { boardsFor, conversationFor, DeskStage, DESK_LOADING_WORDS } from "./DeskStage"
 import { TendViewProvider } from "../../../kit/src/index"
-import { TimersContext } from "../../../kit/src/clock"
 import { WAIT_DELAY_MS } from "../../../kit/src/loader"
-import { manualClock } from "../../../kit/test-support/manual-timers"
+import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import { noStage } from "../contexts/RegionView"
 
 afterEach(cleanup)
@@ -94,14 +93,11 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
   /** The desk on a clock the test steps: the wait's 300 ms delay is the
    *  product's number, run on the injected timers (kit clock.ts). */
   const mount = (client: ReturnType<typeof held>["client"], context: TendBoardStation) => {
-    const clock = manualClock()
-    const on = (next: TendBoardStation) => (
-      <TimersContext.Provider value={clock.timers}>
-        <DeskStage client={client} context={next} contexts={[next]} staged="pr:3075" stage={noStage} active />
-      </TimersContext.Provider>
+    const desk = (next: TendBoardStation) => (
+      <DeskStage client={client} context={next} contexts={[next]} staged="pr:3075" stage={noStage} active />
     )
-    const view = render(on(context))
-    return Object.assign(view, { on, pass: (ms: number) => act(() => clock.advance(ms)) })
+    const { view, advance, rerender } = renderOnClock(desk(context))
+    return Object.assign(view, { pass: advance, show: (next: TendBoardStation) => rerender(desk(next)) })
   }
 
   test("while the view loads the desk prints the word at once in one status with the S leaf, and a view that changes underneath shows the wait again, never the old desk", async () => {
@@ -127,7 +123,7 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
     expect(accessibleText(status)).toBe(DESK_LOADING_WORDS)
     expect(pending.has("/v1/views/prs/desk-fp-1")).toBe(true)
 
-    view.rerender(view.on(withView("/v1/views/prs/desk-fp-2")))
+    view.show(withView("/v1/views/prs/desk-fp-2"))
     expect(accessibleText(view.getByRole("status"))).toBe(DESK_LOADING_WORDS)
     expect(view.container.querySelector("[data-desk-boards]")).toBeNull()
   })

@@ -12,8 +12,7 @@ import { openMenu, setScreenWidth } from "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { manualClock } from "../test-support/manual-timers"
-import { TimersContext } from "./clock"
+import { renderOnClock } from "../test-support/render-on-clock"
 import { ContextMenu, MenuButton, Suggestion, menuGroups, type MenuEntry } from "./index"
 import { SUGGESTION_LEAVE_MS } from "./overlays"
 
@@ -30,15 +29,12 @@ const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => r
 /** A suggestion on a clock the test steps (kit clock.ts): its ttl and its
  *  slide out are the product's numbers on the injected timers. */
 const suggestionOf = (onPress: () => void, onDismiss: () => void) => {
-  const clock = manualClock()
-  const view = render(
-    <TimersContext.Provider value={clock.timers}>
-      <Suggestion action={{ label: "Draft all", icon: "git", onPress }} onDismiss={onDismiss}>
-        Draft the 2 PRs stacked on #3394 too?
-      </Suggestion>
-    </TimersContext.Provider>,
+  const { view, advance } = renderOnClock(
+    <Suggestion action={{ label: "Draft all", icon: "git", onPress }} onDismiss={onDismiss}>
+      Draft the 2 PRs stacked on #3394 too?
+    </Suggestion>,
   )
-  return Object.assign(view, { pass: (ms: number) => act(() => clock.advance(ms)) })
+  return Object.assign(view, { pass: advance })
 }
 
 const reducedMotion = () => {

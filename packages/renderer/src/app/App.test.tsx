@@ -18,8 +18,7 @@ import {
 } from "@testing-library/react"
 
 import { TendApp } from "./App"
-import { TimersContext } from "../../../kit/src/clock"
-import { manualClock } from "../../../kit/test-support/manual-timers"
+import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import {
   readBoardPreferences,
   reloadBoardPreferences,
@@ -81,13 +80,12 @@ const gatheredTreeLeftAs = (ids: readonly string[]) => {
   })
 }
 
-/** Render with every context the client currently holds placed as tabs of
-    one tile: the standing most region-level tests read the screen
-    through. Tests of placement itself seed by hand instead. */
-const renderBoard = (client: ReturnType<typeof createFakeTendClient>, wrap: (app: React.ReactElement) => React.ReactElement = (app) => app) => {
+/** Every context the client currently holds placed as tabs of one tile:
+    the standing most region-level tests read the screen through. Only a
+    fresh memory gets the gathered default: a test that seeded a tree of
+    its own keeps it. Tests of placement itself seed by hand instead. */
+const gatherBoard = (client: ReturnType<typeof createFakeTendClient>) => {
   const state = client.getState()
-  /* Only a fresh memory gets the gathered default: a test that seeded a
-     tree of its own keeps it. */
   if (
     readBoardPreferences().workspace?.tree === undefined &&
     state.snapshot !== undefined &&
@@ -95,17 +93,22 @@ const renderBoard = (client: ReturnType<typeof createFakeTendClient>, wrap: (app
   ) {
     gatheredTreeLeftAs(state.snapshot.contexts.map((context) => context.id))
   }
-  return render(wrap(<TendApp client={client} />))
+}
+
+/** The app on the gathered board. */
+const renderBoard = (client: ReturnType<typeof createFakeTendClient>) => {
+  gatherBoard(client)
+  return render(<TendApp client={client} />)
 }
 
 /** The board on a clock the test steps (kit clock.ts): a region's reload
  *  backoff — 250, 500, 1000 ms, then settled — runs on it, so a test that
  *  waits the retries out advances the clock rather than the wall. */
 const renderBoardOnClock = (client: ReturnType<typeof createFakeTendClient>) => {
-  const clock = manualClock()
-  const view = renderBoard(client, (app) => <TimersContext.Provider value={clock.timers}>{app}</TimersContext.Provider>)
+  gatherBoard(client)
+  const { view, clock, advanceSettled } = renderOnClock(<TendApp client={client} />)
   /* Past every backoff there is: the longest is 5 s. */
-  const passBackoff = () => act(async () => clock.advance(5_000))
+  const passBackoff = () => advanceSettled(5_000)
   return { view, clock, passBackoff }
 }
 

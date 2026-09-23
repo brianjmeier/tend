@@ -3,7 +3,8 @@ import "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
-import { Tip, TIP_DELAY_MS, TipDelayContext } from "./tip"
+import { Tip, TIP_DELAY_MS } from "./tip"
+import { standKit } from "../test-support/render-on-clock"
 
 afterEach(cleanup)
 
@@ -35,13 +36,12 @@ describe("a tip", () => {
   })
 
   test("a delay stood over the tree is the one the tip waits: with none, the words stand as the pointer rests", async () => {
-    const view = render(
-      <TipDelayContext.Provider value={0}>
-        <Tip text="Open on GitHub">
-          <button>go</button>
-        </Tip>
-      </TipDelayContext.Provider>,
-    )
+    const view = render(standKit(
+      <Tip text="Open on GitHub">
+        <button>go</button>
+      </Tip>,
+      { tipDelay: 0 },
+    ))
     await rest(view.getByRole("button", { name: "go" }))
     expect(tooltip()?.textContent).toBe("Open on GitHub")
   })

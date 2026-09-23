@@ -8,11 +8,10 @@ import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, type RenderResult } from "@testing-library/react"
+import { cleanup, fireEvent, type RenderResult } from "@testing-library/react"
 
 import { TendApp } from "../app/App"
-import { TimersContext } from "../../../kit/src/clock"
-import { manualClock } from "../../../kit/test-support/manual-timers"
+import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import { PEEK_DWELL_MS } from "./rail-peek"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
 import { resetViewFailures } from "../contexts/view-failures"
@@ -75,14 +74,9 @@ const leftAs = (workspace: unknown) => {
 /** The app on a clock the test steps (kit clock.ts): the peek's dwell
  *  and grace run on it. */
 const mount = () => {
-  const clock = manualClock()
   leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
-  const view = render(
-    <TimersContext.Provider value={clock.timers}>
-      <TendApp client={createFakeTendClient(world())} />
-    </TimersContext.Provider>,
-  )
-  return { view, rest: (ms: number) => act(() => clock.advance(ms)) }
+  const { view, advance } = renderOnClock(<TendApp client={createFakeTendClient(world())} />)
+  return { view, rest: advance }
 }
 
 /** Fold to the rail and rest a pointer there until the column is out. */

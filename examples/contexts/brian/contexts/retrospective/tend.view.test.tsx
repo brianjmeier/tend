@@ -20,7 +20,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import type { ReactNode } from "react";
 
 import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
-import { TipDelayContext } from "../../../../../packages/kit/src/tip";
+import { standKit } from "../../../../../packages/kit/test-support/render-on-clock";
 
 import RetrospectiveView, { Desk as FindingDesk } from "./region";
 import { Desk, present } from "./tend.view";
@@ -80,13 +80,12 @@ const mount = (drawn: RetrospectiveDraw | null) => {
 	const slot = slotOf();
 	/* Tips stand as the pointer rests: the delay is injected (kit tip.tsx),
 	   and its default is proven once, in the kit's tip.test.tsx. */
-	const view = render(
-		<TipDelayContext.Provider value={0}>
-			<TendViewProvider runtime={{ ...runtimeOf(drawn), titleActions: slot }}>
-				<RetrospectiveView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); return {}; }} stage={stageOf(happened)} />
-			</TendViewProvider>
-		</TipDelayContext.Provider>,
-	);
+	const view = render(standKit(
+		<TendViewProvider runtime={{ ...runtimeOf(drawn), titleActions: slot }}>
+			<RetrospectiveView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); return {}; }} stage={stageOf(happened)} />
+		</TendViewProvider>,
+		{ tipDelay: 0 },
+	));
 	return { view, happened, slot };
 };
 

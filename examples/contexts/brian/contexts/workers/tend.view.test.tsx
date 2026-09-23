@@ -17,7 +17,7 @@ import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, wi
 import type { ReactNode } from "react"
 
 import { sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
-import { TipDelayContext } from "../../../../../packages/kit/src/tip"
+import { standKit } from "../../../../../packages/kit/test-support/render-on-clock"
 
 import WorkersView, { Desk, present, conversation } from "./tend.view"
 import type { WorkerRegion } from "./context"
@@ -1069,13 +1069,12 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     const opened: Array<{ key: string; how: string | undefined }> = []
     /* Tips stand as the pointer rests: the delay is injected (kit tip.tsx),
        and its default is proven once, in the kit's tip.test.tsx. */
-    const view = render(
-      <TipDelayContext.Provider value={0}>
-        <TendViewProvider runtime={runtime}>
-          <WorkersView draw={regionOf([asks])} sessions={[asks]} frame={null} dispatch={a.dispatch} stage={stageOf(opened, [])} />
-        </TendViewProvider>
-      </TipDelayContext.Provider>,
-    )
+    const view = render(standKit(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([asks])} sessions={[asks]} frame={null} dispatch={a.dispatch} stage={stageOf(opened, [])} />
+      </TendViewProvider>,
+      { tipDelay: 0 },
+    ))
     const row = rowOf(view, "Previews V2 Prototyping Reuse")
     /* The ask, not the hand, is the second line — in ink. */
     const hand = row.querySelector("[data-hand]") as HTMLElement

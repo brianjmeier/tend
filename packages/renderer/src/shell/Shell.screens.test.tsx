@@ -26,7 +26,7 @@ import {
   type TendSessionVerbsPort,
 } from "../../../protocol/src/client"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
-import { TipDelayContext } from "../../../kit/src/tip"
+import { standKit } from "../../../kit/test-support/render-on-clock"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -105,7 +105,7 @@ const wordsChat = (text: string): TendChatPort => ({
 })
 
 /* Tips use the injected zero delay; the default is proved in tip.test.tsx. */
-const mount = () => render(<TipDelayContext.Provider value={0}><TendApp client={createFakeTendClient(world())} /></TipDelayContext.Provider>)
+const mount = () => render(standKit(<TendApp client={createFakeTendClient(world())} />, { tipDelay: 0 }))
 /* A session port that records every move and answers nothing else. */
 const movingSessions = (moved: [string, string][]): TendSessionVerbsPort => ({
   kill: async () => {},

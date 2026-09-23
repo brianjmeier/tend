@@ -13,31 +13,14 @@ import { setScreenWidth } from "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, render } from "@testing-library/react"
-import type { ReactElement } from "react"
 
-import { manualClock } from "../test-support/manual-timers"
-import { TimersContext } from "./clock"
+import { renderOnClock } from "../test-support/render-on-clock"
 import { ClockBusy, Loader, LOADER_SIZES, Wait, WAIT_DELAY_MS, WAIT_MINIMUM_MS } from "./loader"
 import { GUST, GUST_FRAMES, DRIFT, DRIFT_FRAMES, SETTLE_MS, leafKeyframesCss } from "../motion/leaf-loader"
 import { stylesheet } from "./stylesheet-reading"
 
 afterEach(cleanup)
 afterEach(() => setScreenWidth(1440))
-
-/** A wait on a clock the test steps: the delay, the stay and the settle
- *  are the product's numbers, run on the injected timers (clock.ts). */
-const waitOn = (element: ReactElement) => {
-  const clock = manualClock()
-  const on = (next: ReactElement) => <TimersContext.Provider value={clock.timers}>{next}</TimersContext.Provider>
-  const view = render(on(element))
-  return {
-    view,
-    rerender: (next: ReactElement) => act(() => view.rerender(on(next))),
-    /** Move the clock on inside React's act, so what the tick sets shows. */
-    pass: (ms: number) => act(() => clock.advance(ms)),
-    clock,
-  }
-}
 
 /** The wait's leaf and its container, as booleans (see the header). */
 const leafShown = (container: HTMLElement): boolean => container.querySelector("[data-loader]") !== null
@@ -166,7 +149,7 @@ describe("the leaf", () => {
 
 describe("the wait's life beside the truth", () => {
   test("the words and the one announcement stand the instant the work is busy; a quick answer never shows a leaf", () => {
-    const { view, rerender, pass } = waitOn(<Wait busy label="Waking…">Waking…</Wait>)
+    const { view, rerender, advance } = renderOnClock(<Wait busy label="Waking…">Waking…</Wait>)
     /* At once: the words, the status; not the leaf — its place is held. */
     expect(view.getByRole("status").textContent).toBe("Waking…")
     expect(leafShown(view.container)).toBe(false)
@@ -175,27 +158,27 @@ describe("the wait's life beside the truth", () => {
     expect(held.style.width).toBe(`${LOADER_SIZES.sm.box}px`)
     rerender(<Wait busy={false} label="Waking…">Waking…</Wait>)
     expect(waitShown(view.container)).toBe(false)
-    pass(WAIT_DELAY_MS + 40)
+    advance(WAIT_DELAY_MS + 40)
     expect(waitShown(view.container)).toBe(false)
   })
 
   test("a wait past the delay shows the leaf — not a moment before; with no words the label is the announcement; a full-page wait's leaf shows at once", () => {
-    const { view, pass } = waitOn(<Wait busy label="Waking…" />)
+    const { view, advance } = renderOnClock(<Wait busy label="Waking…" />)
     expect(view.getByRole("status", { name: "Waking…" })).toBeDefined()
     expect(leafShown(view.container)).toBe(false)
-    pass(WAIT_DELAY_MS - 1)
+    advance(WAIT_DELAY_MS - 1)
     expect(leafShown(view.container)).toBe(false)
-    pass(1)
+    advance(1)
     expect(leafShown(view.container)).toBe(true)
     expect(waitPhase(view.container)).toBe("waiting")
     cleanup()
-    const page = waitOn(<Wait busy immediate>Opening Tend…</Wait>)
+    const page = renderOnClock(<Wait busy immediate>Opening Tend…</Wait>)
     expect(page.view.getByRole("status").textContent).toBe("Opening Tend…")
     expect(leafShown(page.view.container)).toBe(true)
   })
 
   test("when the work ends the words go at once and the leaf settles without announcing, then leaves", () => {
-    const { view, rerender, pass } = waitOn(<Wait busy immediate label="Waking…">Waking…</Wait>)
+    const { view, rerender, advance } = renderOnClock(<Wait busy immediate label="Waking…">Waking…</Wait>)
     expect(view.getByText("Waking…")).toBeDefined()
     rerender(<Wait busy={false} immediate label="Waking…">Waking…</Wait>)
     /* The truth changed synchronously: no words, no live region, paint
@@ -206,14 +189,14 @@ describe("the wait's life beside the truth", () => {
     expect(view.container.querySelector("[data-wait]")?.getAttribute("aria-hidden")).toBe("true")
     /* Then the leaf leaves after the 900 ms settle: not before, and on the
        tick itself. */
-    pass(SETTLE_MS - 1)
+    advance(SETTLE_MS - 1)
     expect(waitPhase(view.container)).toBe("settling")
-    pass(1)
+    advance(1)
     expect(waitShown(view.container)).toBe(false)
   })
 
   test("a wait that returns while the leaf settles picks the wind back up", () => {
-    const { view, rerender } = waitOn(<Wait busy immediate />)
+    const { view, rerender } = renderOnClock(<Wait busy immediate />)
     rerender(<Wait busy={false} immediate />)
     expect(waitPhase(view.container)).toBe("settling")
     rerender(<Wait busy immediate />)
@@ -222,21 +205,21 @@ describe("the wait's life beside the truth", () => {
 
   test("an immediate wait that ends quickly under reduced motion keeps its minimum stay, then leaves; unmounting mid-stay is clean", () => {
     installMatchMedia(true)
-    const { view, rerender, pass, clock } = waitOn(<Wait busy immediate label="Waking…" />)
+    const { view, rerender, advance, clock } = renderOnClock(<Wait busy immediate label="Waking…" />)
     expect(waitPhase(view.container)).toBe("waiting")
-    pass(100)
+    advance(100)
     rerender(<Wait busy={false} immediate label="Waking…" />)
     /* No settle without motion: still waiting (paint only), and still
        there until the 600 ms minimum from its first showing is up. */
     expect(waitPhase(view.container)).toBe("waiting")
     expect(view.container.querySelector("[data-wait]")?.getAttribute("aria-hidden")).toBe("true")
-    pass(WAIT_MINIMUM_MS - 100 - 1)
+    advance(WAIT_MINIMUM_MS - 100 - 1)
     expect(waitShown(view.container)).toBe(true)
-    pass(1)
+    advance(1)
     expect(waitShown(view.container)).toBe(false)
     /* And a wait taken down mid-stay leaves no timer behind to set state
        on an unmounted component. */
-    const second = waitOn(<Wait busy immediate label="Waking…" />)
+    const second = renderOnClock(<Wait busy immediate label="Waking…" />)
     second.rerender(<Wait busy={false} immediate label="Waking…" />)
     expect(waitPhase(second.view.container)).toBe("waiting")
     expect(second.clock.pending()).toEqual([WAIT_MINIMUM_MS])

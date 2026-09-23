@@ -17,11 +17,10 @@
 import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
 
 import { sessionKey, TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
-import { TimersContext } from "../../../../../packages/kit/src/clock";
-import { manualClock } from "../../../../../packages/kit/test-support/manual-timers";
+import { renderOnClock } from "../../../../../packages/kit/test-support/render-on-clock";
 
 import PrsView, { screenOf } from "./region";
 import { Desk } from "./tend.view";
@@ -523,20 +522,17 @@ describe("drafting the base of a stack", () => {
 	test("the offer leaves by itself after eight seconds, and x dismisses it sooner", () => {
 		/* The offer's stand runs on the kit's timers (clock.ts): a clock the
 		   test steps, stood over the page. */
-		const clock = manualClock();
 		const drawn = stackOf("acme/stack-clock");
-		const view = render(
-			<TimersContext.Provider value={clock.timers}>
-				<TendViewProvider runtime={{ ...prsRuntime, context: { ...prsRuntime.context, draw: drawn } as unknown as TendViewRuntime["context"] }}>
-					<PrsView draw={drawn} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
-				</TendViewProvider>
-			</TimersContext.Provider>,
+		const { view, advance } = renderOnClock(
+			<TendViewProvider runtime={{ ...prsRuntime, context: { ...prsRuntime.context, draw: drawn } as unknown as TendViewRuntime["context"] }}>
+				<PrsView draw={drawn} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
+			</TendViewProvider>,
 		);
 		fireEvent.click(draftSwitchOf(view, 3394));
 		expect(view.getByRole("status").textContent).toContain("stacked on #3394");
-		act(() => { clock.advance(7_999) });
+		advance(7_999);
 		expect(view.getByRole("status").textContent).toContain("stacked on #3394");
-		act(() => { clock.advance(1) });
+		advance(1);
 		expect(view.queryByRole("status")).toBeNull();
 	});
 

@@ -13,7 +13,7 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { TOOL_TITLE } from "../../../kit/src/board"
 import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/src/board-card"
-import { TipDelayContext } from "../../../kit/src/tip"
+import { standKit } from "../../../kit/test-support/render-on-clock"
 import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession } from "../../../protocol/src/client"
@@ -1037,7 +1037,7 @@ describe("the Board", () => {
     const it = world()
     /* Tips stand as the pointer rests: the delay is injected (kit tip.tsx),
        and its default is proven once, in tip.test.tsx. */
-    const view = render(<TipDelayContext.Provider value={0}><BoardCanvas client={it.client} session={session({ plan: board })} /></TipDelayContext.Provider>)
+    const view = render(standKit(<BoardCanvas client={it.client} session={session({ plan: board })} />, { tipDelay: 0 }))
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const undo = view.getByRole("button", { name: "Undo" }) as HTMLButtonElement
     expect(undo.disabled).toBe(true)
