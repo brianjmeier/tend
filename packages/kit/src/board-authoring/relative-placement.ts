@@ -1,4 +1,5 @@
 import type { BoardOp, BoardReadBoard } from "../../../tend/src/handle"
+import { isBoxKind } from "../../../boards/src/board-geometry"
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 type Box = Extract<Shape, { kind: "rect" | "ellipse" | "diamond" }>
@@ -21,10 +22,10 @@ export function relativePlacement(board: BoardReadBoard, input: RelativePlacemen
   const matches = board.shapes.filter(shape => shape.id === input.anchor)
   if (matches.length !== 1) throw new Error(`Relative placement requires exactly one anchor "${input.anchor}".`)
   const anchor = matches[0]!
-  if (anchor.kind !== "rect" && anchor.kind !== "ellipse" && anchor.kind !== "diamond") {
+  if (!isBoxKind(anchor.kind)) {
     throw new Error("The anchor must be a rect, ellipse or diamond with explicit bounds.")
   }
-  const bounds: Box = anchor
+  const bounds = anchor as Box
   const { w, h } = input.size
   if (![bounds.x, bounds.y, bounds.w, bounds.h, bounds.x + bounds.w, bounds.y + bounds.h, w, h, input.gap].every(Number.isFinite)) {
     throw new Error("Placement bounds and gap must be finite.")

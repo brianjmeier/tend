@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import type { BoardOp, BoardReadBoard } from "../../../tend/src/handle"
-import { decodeBoardShape } from "../../../boards/src/board-geometry"
+import { BOARD_MAX_SHAPES, decodeBoardShape } from "../../../boards/src/board-geometry"
+import { boxTextLines, fitBoxToText } from "../../../boards/src/board-text"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
 import { mermaidFlowchart } from "./mermaid-flowchart"
 
@@ -233,3 +234,31 @@ for (const direction of ["TD", "LR"] as const) {
     expect(input.board.shapes).toEqual([obstacle])
   })
 }
+
+/* WB-07: the helpers measure with the boards package, not a private metric.
+   The audit's fixture 10 — one 40-character label — used to make every box
+   373 px wide (9 px a character); the board's own fit wraps it instead. */
+test("boxes are sized by the board's own text fit: a long label wraps in its box, and the daemon's re-fit changes nothing", () => {
+  const plan = mermaidFlowchart(`flowchart TD
+  a[parse] --> b[rank]
+  b --> c[supervisor swallows SIGTERM on reload]
+  c --> d[done]`, { ...options(), board: { revision: 0, shapes: [] } })
+  const boxes = plan.patch.ops.flatMap(op => op.op === "add" && (op.shape.kind === "rect" || op.shape.kind === "ellipse" || op.shape.kind === "diamond") ? [op.shape] : [])
+  expect(boxes).toHaveLength(4)
+  for (const box of boxes) expect(fitBoxToText(box)).toBe(box)
+  expect(new Set(boxes.map(box => `${box.w}×${box.h}`))).toEqual(new Set(["160×90"]))
+  const long = boxes.find(box => box.text === "supervisor swallows SIGTERM on reload")!
+  expect(boxTextLines(long)).toEqual(["supervisor swallows ", "SIGTERM on reload"])
+  /* A word longer than the box widens every box of the diagram just enough. */
+  const wide = mermaidFlowchart("flowchart TD\nA[antidisestablishmentarianism] --> B[b]", options())
+  const widths = wide.patch.ops.flatMap(op => op.op === "add" && op.shape.kind === "rect" ? [op.shape.w] : [])
+  expect(widths).toEqual([28 * 7 + 16, 28 * 7 + 16])
+})
+
+test("the shape limit is the board's own", () => {
+  const full = Array.from({ length: BOARD_MAX_SHAPES - 2 }, (_, index): Shape => ({ id: `t${index}`, kind: "text", x: index, y: -900, text: "." }))
+  const input = { ...options(), board: { revision: 3, shapes: full } }
+  expect(mermaidFlowchart("flowchart TD\nA[One] --> A", input).patch.ops).toHaveLength(2)
+  expect(() => mermaidFlowchart("flowchart TD\nA[One] --> B[Two]", input))
+    .toThrow(`destination would exceed ${BOARD_MAX_SHAPES} shapes`)
+})

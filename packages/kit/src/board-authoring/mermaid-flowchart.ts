@@ -1,4 +1,7 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
+import { BOARD_MAX_ID_CHARS, BOARD_MAX_SHAPES, isBoxKind } from "../../../boards/src/board-geometry"
+import { boardShapeBounds } from "../../../boards/src/board-layout"
+import { fitBoxToText } from "../../../boards/src/board-text"
 
 export type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 type Arrow = Extract<Shape, { kind: "arrow" }>
@@ -143,11 +146,13 @@ function ranksOf(graph: Graph): Map<string, number> {
   return rank
 }
 
-const BOX_HEIGHT = 90
+/** The smallest box a node is drawn in; a label that does not fit grows it
+ *  by the board's own rule (`fitBoxToText`), never by a metric of its own. */
+const BOX_MIN = { w: 160, h: 90 } as const
 export const BOX_GAP = 70
 
-/** Move only new geometry forward until it clears every explicit box bound.
- * Text and arrow routes have no explicit rectangular bounds in the board read. */
+/** Move only new geometry forward until it clears every box on the board.
+ * Only boxes are avoided today: free text, file cards and ink are BD-31's. */
 export function vacantExtent<T extends Extent>(desired: T, occupied: readonly Extent[], direction: Direction): T {
   const placed = { ...desired }
   for (let attempt = 0; attempt <= occupied.length; attempt++) {
@@ -163,13 +168,22 @@ export function vacantExtent<T extends Extent>(desired: T, occupied: readonly Ex
   return refuse("no finite collision-free placement.")
 }
 
-export const boxBounds = (shapes: readonly Shape[]): Box[] => shapes.filter((shape): shape is Box =>
-  shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond")
+export const boxBounds = (shapes: readonly Shape[]): Box[] => shapes.filter((shape): shape is Box => isBoxKind(shape.kind))
+
+/** One cell for every node of a diagram: the minimum box, grown until each
+ *  label fits it as the daemon fits a box at patch time — so the daemon's
+ *  re-fit leaves every box as drawn, and the grid stays even. */
+function cellOf(graph: Graph): { w: number; h: number } {
+  return graph.nodes.reduce<{ w: number; h: number }>((cell, node) => {
+    const fitted = fitBoxToText({ id: node.id, kind: node.kind, x: 0, y: 0, ...BOX_MIN, text: node.text })
+    return { w: Math.max(cell.w, fitted.w), h: Math.max(cell.h, fitted.h) }
+  }, { ...BOX_MIN })
+}
 
 /** Siblings share a rank and occupy separate lanes; ranks run down a TD diagram and across an LR one. */
 export function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) => string, reserve: (id: string) => string): Map<string, Box> {
   const rank = ranksOf(graph)
-  const width = Math.max(160, ...graph.nodes.map(node => node.text.length * 9 + 40))
+  const cell = cellOf(graph)
   const isDown = graph.direction === "TD"
   const lanes = new Map<number, number>()
   const placed = new Map<string, Box>()
@@ -177,10 +191,10 @@ export function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) =>
     const level = rank.get(node.id)!
     const lane = lanes.get(level) ?? 0
     lanes.set(level, lane + 1)
-    const x = origin.x + (isDown ? lane : level) * (width + BOX_GAP)
-    const y = origin.y + (isDown ? level : lane) * (BOX_HEIGHT + BOX_GAP)
-    if (!isFinitePlace(x, y, x + width, y + BOX_HEIGHT)) refuse("layout coordinates overflow.")
-    placed.set(node.id, { id: reserve(nodeId(node.id)), kind: node.kind, text: node.text, x, y, w: width, h: BOX_HEIGHT })
+    const x = origin.x + (isDown ? lane : level) * (cell.w + BOX_GAP)
+    const y = origin.y + (isDown ? level : lane) * (cell.h + BOX_GAP)
+    if (!isFinitePlace(x, y, x + cell.w, y + cell.h)) refuse("layout coordinates overflow.")
+    placed.set(node.id, { id: reserve(nodeId(node.id)), kind: node.kind, text: node.text, x, y, w: cell.w, h: cell.h })
   }
   return placed
 }
@@ -212,10 +226,12 @@ function layoutArrows(
   return { shapes, bends }
 }
 
-/** Everything drawn, bends included: a self-cycle reaches above and right of its box. */
+/** Everything drawn, bends included: a self-cycle reaches above and right of
+ *  its box. A box's reach is the boards package's own bounds. */
 const extentOf = (boxes: Box[], bends: Point[]): Extent => {
-  const xs = [...boxes.flatMap(box => [box.x, box.x + box.w]), ...bends.map(bend => bend.x)]
-  const ys = [...boxes.flatMap(box => [box.y, box.y + box.h]), ...bends.map(bend => bend.y)]
+  const bounds = boxes.flatMap(box => boardShapeBounds(box) ?? [])
+  const xs = [...bounds.flatMap(box => [box.x0, box.x1]), ...bends.map(bend => bend.x)]
+  const ys = [...bounds.flatMap(box => [box.y0, box.y1]), ...bends.map(bend => bend.y)]
   const x = Math.min(...xs)
   const y = Math.min(...ys)
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
@@ -233,7 +249,10 @@ function layoutDiagram(graph: Graph, origin: Point, prefix: string, reserve: (id
 
 export const BLOCK_GAP = 120
 
-/** Blocks after the first follow the one before them: below a TD diagram, right of an LR one. */
+/** Blocks after the first follow the one before them: below a TD diagram, right of an LR one.
+ *  Stacked by the block's extent, not through `relativePlacement`: that
+ *  anchors on one shape's id, and a block is no shape — reuse would need a
+ *  synthetic anchor, more code rather than less (WB-07's fourth item, kept). */
 function nextBlockOrigin(at: Point, direction: Direction, extent: Extent): Point {
   const next = direction === "TD"
     ? { x: at.x, y: extent.y + extent.h + BLOCK_GAP }
@@ -301,8 +320,8 @@ export function checkDestination(destination: Destination): void {
   const owner = "context" in destination ? destination.context : destination.session
   if ((destination.context !== undefined) === (destination.session !== undefined) ||
     typeof owner !== "string" || owner.length === 0 ||
-    typeof destination.board !== "string" || destination.board.length === 0 || destination.board.length > 64) {
-    refuse("select exactly one context or session and a board ID of 1–64 characters.")
+    typeof destination.board !== "string" || destination.board.length === 0 || destination.board.length > BOARD_MAX_ID_CHARS) {
+    refuse(`select exactly one context or session and a board ID of 1–${BOARD_MAX_ID_CHARS} characters.`)
   }
 }
 
@@ -319,7 +338,7 @@ export function mermaidFlowchart(source: string, input: FlowchartInput): {
 
   const graphs = parseFlowchart(source)
   const drawn = graphs.reduce((sum, graph) => sum + graph.nodes.length + graph.edges.length, 0)
-  if (input.board.shapes.length + drawn > 500) refuse("destination would exceed 500 shapes.")
+  if (input.board.shapes.length + drawn > BOARD_MAX_SHAPES) refuse(`destination would exceed ${BOARD_MAX_SHAPES} shapes.`)
   const reserve = reserverOver(input.board.shapes.map(shape => shape.id))
   const stacked = stackDiagrams(graphs, namespace, origin, reserve, boxBounds(input.board.shapes))
   return {

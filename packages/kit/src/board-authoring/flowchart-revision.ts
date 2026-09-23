@@ -1,4 +1,5 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
+import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, isBoxKind } from "../../../boards/src/board-geometry"
 import {
   boxBounds, vacantExtent, BLOCK_GAP, checkDestination, identifier, isPlainLabel, layoutBoxes, parseFlowchart,
   reserverOver, selfLoopPoints,
@@ -43,7 +44,7 @@ function drawingOf(board: FullBoard, namespace: string): Drawing {
     drawing.set(index, found)
     return found
   }
-  const isBox = (shape: Shape): shape is Box => shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond"
+  const isBox = (shape: Shape): shape is Box => isBoxKind(shape.kind)
   const pending: { index: number; arrow: Arrow }[] = []
   const owned = (board.shapes as Shape[]).filter(shape => shape.id.startsWith(`${namespace}:`))
   for (const shape of owned) {
@@ -224,7 +225,7 @@ function diffDiagram(graph: Graph, old: Drawn, ops: Ops, summary: RevisionSummar
 
 /** The daemon applies at most this many ops in one call. A revision that
  *  exceeds it is refused whole, never split — the write is atomic. */
-const REVISION_OPERATION_LIMIT = 200
+const REVISION_OPERATION_LIMIT = BOARD_MAX_OPS_PER_PATCH
 
 /** The smallest patch that makes the drawing under the namespace say what the
  *  source says. Empty ops mean the drawing already does. */
@@ -268,7 +269,7 @@ export function reviseFlowchart(source: string, input: RevisionInput): {
       summary.removed++
     }
   }
-  if (board.shapes.length - summary.removed + summary.added > 500) refuse("destination would exceed 500 shapes.")
+  if (board.shapes.length - summary.removed + summary.added > BOARD_MAX_SHAPES) refuse(`destination would exceed ${BOARD_MAX_SHAPES} shapes.`)
   const patchOps = [...ops.removals, ...ops.replacements, ...ops.nodes, ...ops.arrows]
   if (patchOps.length > REVISION_OPERATION_LIMIT) {
     refuse(`${patchOps.length} operations exceed the ${REVISION_OPERATION_LIMIT}-operation revision budget; make a smaller structural revision.`)

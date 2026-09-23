@@ -156,7 +156,10 @@ This is not a Mermaid-to-board resynchronization tool.
 
 Layout uses breadth-first ranks and separate sibling lanes. Disconnected
 components follow earlier ones; cycles terminate without unrolling. Boxes share
-a label-based width and a fixed height, with 70-pixel spacing. This is a useful
+one cell: 160 × 90 at least, grown by the board's own text fit (`fitBoxToText`
+from `packages/boards`) until every label fits, so a long label wraps rather
+than widening the diagram and the daemon's re-fit leaves each box as drawn.
+Spacing is 70 pixels. This is a useful
 initial layout, not crossing-minimizing graph layout or guaranteed text
 measurement. The caller chooses an origin clear of existing content. Ordinary
 arrows bind to node IDs and use the board's automatic routing. Self-cycles use
@@ -224,9 +227,12 @@ other diagrams, unrelated boxes, and nodes added earlier in the same plan.
 Placement is deterministic, follows the diagram direction, and leaves a 70-unit
 gap when resolving a collision; a clear requested position stays unchanged. Boxes removed by the revision do not reserve space.
 
-This uses explicit rectangle, ellipse, and diamond bounds from the supplied
-read. Text has no measured bounds in that read; arrow crossings and label
-collisions still require visual review. Existing overlaps are preserved.
+This avoids the rectangles, ellipses and diamonds in the supplied read; free
+text, file cards and ink are not avoided yet. Arrow crossings and label
+collisions still require visual review. Existing overlaps are preserved. The
+shape and operation limits are the boards package's own (`BOARD_MAX_SHAPES`,
+`BOARD_MAX_OPS_PER_PATCH`), and a drawing's extent is measured with its
+`boardShapeBounds`.
 
 ## Revision and verification limits
 
