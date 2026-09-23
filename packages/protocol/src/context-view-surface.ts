@@ -349,7 +349,7 @@ export const STATION_VIEW_MODULES: Readonly<
        the device that answered opens the address the next ask carries. */
     "SecretField",
     "askFollowThrough",
-    /* Board authoring (ST-08): Tend's placement and flowchart actions and
+    /* Board authoring (ST-08): Tend's placement, flowchart and Mermaid actions and
        the pure helpers under them — the half a station's controller is
        served too (STATION_CONTROLLER_KIT_SPECIFIER). */
     "boardActions",
@@ -357,6 +357,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "relativePlacement",
     "placeBeside",
     "mermaidFlowchart",
+    "mermaidRoute",
     "flowchartSource",
     "reviseFlowchart",
   ]),

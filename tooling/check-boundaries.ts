@@ -60,6 +60,8 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   if (missing !== undefined) return { missing, violations: [], modules: 0 }
   const sourceSet = new Set(sources)
   const isDaemonRuntime = (name: string) => name.startsWith("apps/daemon/src/")
+  const mermaidLoader = "packages/renderer/src/boards/mermaid-render.ts"
+  const isMermaid = (specifier: string) => specifier === "mermaid" || specifier.startsWith("mermaid/")
   const violations: string[] = []
   const graph = new Map<string, string[]>()
   for (const file of [...sources, ...runtimeOnly]) {
@@ -69,6 +71,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     const edges: string[] = []
     const check = (specifier: string, typeOnly: boolean) => {
       if ((specifier === "effect" || specifier.startsWith("effect/")) && !isDaemonRuntime(name)) violations.push(`${name}: code outside the daemon runtime imports ${specifier}`)
+      if (isMermaid(specifier) && name !== mermaidLoader) violations.push(`${name}: only ${mermaidLoader} may import ${specifier}`)
       if (!sourceSet.has(file)) return
       if (specifier.startsWith("@tauri-apps/") && !name.startsWith("apps/desktop/") && !name.startsWith("apps/mobile/")) violations.push(`${name}: native implementation imports ${specifier}`)
       if (!specifier.startsWith(".")) return

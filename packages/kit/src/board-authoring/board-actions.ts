@@ -1,6 +1,7 @@
 /**
  * The board-authoring actions (ST-08): placement beside a shape, a flowchart
- * drawn as native shapes, and a flowchart read back and revised as source.
+ * drawn as native shapes, a flowchart read back and revised as source, and
+ * any Mermaid diagram put on the board (BD-53).
  * Tend's own, shipped in `tend/kit` for every station whose agents hold a
  * board: spread `boardActions` into a station's `actions`. They are ordinary
  * actions over `tend.board` — pure over the board's shapes, no model decides
@@ -9,9 +10,13 @@
 import type { BoardReadBoard } from "../../../tend/src/handle";
 import type { InferActionInput } from "../../../tend/src/action-schema";
 import type { ActionProps, Tend } from "../../../tend/src/index";
+import { BOARD_MAX_MERMAID_CHARS, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry";
+import { mermaidHeader } from "../../../boards/src/board-mermaid";
 import { placeBeside, type PlacementSide, type RelativePlacementInput } from "./relative-placement";
-import { mermaidFlowchart } from "./mermaid-flowchart";
+import { identifier, mermaidFlowchart, vacantExtent } from "./mermaid-flowchart";
 import { flowchartSource, reviseFlowchart } from "./flowchart-revision";
+import { readFlowchart } from "./mermaid-reader";
+import { occupiedBy } from "./occupied-space";
 
 const destination = {
 	board: { type: "string", description: "The board's id (b-… in the board delta), never its name." },
@@ -23,7 +28,7 @@ const placementInput = {
 	id: { type: "string", description: "New shape ID; existing IDs are refused." },
 	kind: { type: "string", enum: ["rect", "ellipse", "diamond"] },
 	text: { type: "string" },
-	anchor: { type: "string", description: "Existing rectangle, ellipse or diamond ID." },
+	anchor: { type: "string", description: "Existing rectangle, ellipse, diamond or Mermaid diagram ID." },
 	relation: { type: "string", enum: ["below", "rightOf"] },
 	gap: { type: "number" },
 	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the box lines up with the anchor; start by default." },
@@ -37,10 +42,31 @@ const flowchartInput = {
 	namespace: { type: "string", description: "Unique insertion prefix; collisions refuse instead of overwriting." },
 	x: { type: "number", optional: true, description: "Origin in a clear area of the board. Give x and y, or an anchor with a relation and a gap." },
 	y: { type: "number", optional: true },
-	anchor: { type: "string", optional: true, description: "Place the diagram against this existing rectangle, ellipse or diamond instead of absolute coordinates. It keeps the gap from every shape on the board; the answer's side says where it landed." },
+	anchor: { type: "string", optional: true, description: "Place the diagram against this existing rectangle, ellipse, diamond or Mermaid diagram instead of absolute coordinates. It keeps the gap from every shape on the board; the answer's side says where it landed." },
 	relation: { type: "string", enum: ["below", "rightOf"], optional: true, description: "Where the diagram goes relative to the anchor." },
 	gap: { type: "number", optional: true, description: "Space between the anchor and the diagram." },
 	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the diagram lines up with the anchor; start by default." },
+} as const;
+
+/** A diagram shape's box when the caller gives no size (BD-53). */
+export const MERMAID_DIAGRAM_SIZE = { w: 640, h: 400 } as const;
+
+/** What every boardMermaid answer says: the kit never loads Mermaid. */
+export const MERMAID_NOTE = "Tend cannot check Mermaid syntax. It draws on the person's screen, where an error shows on the shape.";
+
+const mermaidInput = {
+	...destination,
+	source: { type: "string", description: "Any Mermaid diagram, exactly as you would write it, up to 50,000 characters: sequenceDiagram, erDiagram, classDiagram, stateDiagram-v2, gantt, pie, mindmap, timeline, gitGraph and every other type Mermaid draws. A flowchart (flowchart or graph) becomes native editable boxes and arrows, as boardFlowchart draws it; any other type, or a flowchart the native reader cannot keep whole, becomes one diagram shape that keeps this source. ZenUML is not drawn: its shape says it is not supported." },
+	namespace: { type: "string", description: "Unique insertion identity: a letter, then up to 23 letters, digits or underscores. A diagram shape takes it as its id; a native flowchart prefixes its shape ids with it. Collisions refuse instead of overwriting." },
+	x: flowchartInput.x,
+	y: flowchartInput.y,
+	anchor: flowchartInput.anchor,
+	relation: flowchartInput.relation,
+	gap: flowchartInput.gap,
+	alignment: flowchartInput.alignment,
+	w: { type: "number", optional: true, description: "A diagram shape's width, 640 by default. A flowchart drawn as native shapes sizes its own boxes." },
+	h: { type: "number", optional: true, description: "A diagram shape's height, 400 by default." },
+	as: { type: "string", enum: ["diagram"], optional: true, description: "\"diagram\" keeps any source, a flowchart included, as one diagram shape." },
 } as const;
 
 const namespaceInput = {
@@ -107,6 +133,50 @@ function originOf(
  *  styling, dotted or thick links — when there is any. */
 const unsaidOf = (plan: { unsaid: string[] }): { unsaid?: string[] } => (plan.unsaid.length === 0 ? {} : { unsaid: plan.unsaid });
 
+type Target = Awaited<ReturnType<typeof readDestination>>["target"];
+
+/** boardFlowchart's whole body, once: boardMermaid draws a flowchart it
+ *  keeps native through exactly this. */
+async function drawFlowchart(tend: Pick<Tend, "board">, input: OriginInput & { source: string; namespace: string }, target: Target, board: BoardReadBoard) {
+	const draft = { destination: target, board, namespace: input.namespace };
+	const { side, ...origin } = originOf(input, board, () => mermaidFlowchart(input.source, { ...draft, board: { revision: board.revision, shapes: [] }, origin: { x: 0, y: 0 } }).extent);
+	const plan = mermaidFlowchart(input.source, { ...draft, origin });
+	const result = await tend.board.patch(plan.patch);
+	return { basedOnRevision: plan.basedOnRevision, origin: plan.origin, ...(side === undefined ? {} : { side }), ...unsaidOf(plan), result };
+}
+
+/** Where a Mermaid source goes: native shapes, or one diagram shape — with
+ *  the native converter's refusal when it tried and could not keep the
+ *  source whole. It reads only the header keyword; a converter reads the
+ *  rest. The one routing point BD-54–57 add their converters to. */
+export function mermaidRoute(source: string, as?: "diagram"): { kept: "native" } | { kept: "diagram"; because?: string } {
+	if (as === "diagram") return { kept: "diagram" };
+	const keyword = mermaidHeader(source).keyword;
+	if (keyword === undefined || !/^(flowchart|graph)\b/.test(keyword)) return { kept: "diagram" };
+	try {
+		readFlowchart(source);
+		return { kept: "native" };
+	} catch (error) {
+		return { kept: "diagram", because: error instanceof Error ? error.message : String(error) };
+	}
+}
+
+/** One diagram shape under the namespace's id, placed the way a flowchart
+ *  block is: at the origin given, moved past anything drawn there, or
+ *  beside an anchor by its own size. */
+async function drawDiagram(tend: Pick<Tend, "board">, input: OriginInput & { source: string; namespace: string; w?: number; h?: number }, target: Target, board: BoardReadBoard) {
+	if (!("shapes" in board)) throw new Error("Expected a full board read, not an unchanged revision.");
+	const w = input.w ?? MERMAID_DIAGRAM_SIZE.w;
+	const h = input.h ?? MERMAID_DIAGRAM_SIZE.h;
+	if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) throw new Error("A diagram's w and h must be finite and above 0.");
+	if (board.shapes.some((shape) => shape.id === input.namespace)) throw new Error(`Mermaid: shape ID collision: ${input.namespace}. Choose another namespace.`);
+	if (board.shapes.length + 1 > BOARD_MAX_SHAPES) throw new Error(`Mermaid: the board already holds ${BOARD_MAX_SHAPES} shapes.`);
+	const { side, ...origin } = originOf(input, board, () => ({ x: 0, y: 0, w, h }));
+	const at = vacantExtent({ x: origin.x, y: origin.y, w, h }, occupiedBy(board.shapes), "TD");
+	const result = await tend.board.patch({ ...target, ops: [{ op: "add", shape: { id: input.namespace, kind: "mermaid", x: at.x, y: at.y, w, h, source: input.source } }] });
+	return { basedOnRevision: board.revision, id: input.namespace, x: at.x, y: at.y, w, h, ...(side === undefined ? {} : { side }), result };
+}
+
 export const boardActions = {
 	boardPlace: {
 		access: "context",
@@ -126,11 +196,23 @@ export const boardActions = {
 		input: flowchartInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof flowchartInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
-			const draft = { destination: target, board, namespace: input.namespace };
-			const { side, ...origin } = originOf(input, board, () => mermaidFlowchart(input.source, { ...draft, board: { revision: board.revision, shapes: [] }, origin: { x: 0, y: 0 } }).extent);
-			const plan = mermaidFlowchart(input.source, { ...draft, origin });
-			const result = await tend.board.patch(plan.patch);
-			return { basedOnRevision: plan.basedOnRevision, origin: plan.origin, ...(side === undefined ? {} : { side }), ...unsaidOf(plan), result };
+			return drawFlowchart(tend, input, target, board);
+		},
+	},
+	boardMermaid: {
+		access: "context",
+		description: "Put any Mermaid diagram on your session board. A flowchart becomes native editable boxes and arrows, exactly as boardFlowchart draws them; every other type — sequence, ER, class, state, gantt, pie, mindmap, timeline and the rest — becomes one diagram shape that keeps its source and is drawn by Mermaid on the person's screen. A flowchart the native reader cannot keep whole goes in as a diagram shape too, and the answer's because says why; as: \"diagram\" keeps any flowchart whole. Read a diagram back as its source with board.read, and change it by rewriting that source with board.patch set {id, fields: {source}}. The board image shows a diagram shape only as a labelled box. Tend cannot check Mermaid syntax: an error shows on the shape, to the person.",
+		input: mermaidInput,
+		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof mermaidInput>, ctx: ActionProps) => {
+			const length = input.source.length;
+			if (length === 0 || length > BOARD_MAX_MERMAID_CHARS) {
+				throw new Error(`A Mermaid source holds 1–50,000 characters; this one holds ${length.toLocaleString("en-US")}.`);
+			}
+			if (!identifier.test(input.namespace)) throw new Error("Mermaid: namespace must be a letter followed by up to 23 letters, digits or underscores.");
+			const { target, board } = await readDestination(tend, input, ctx);
+			const route = mermaidRoute(input.source, input.as);
+			if (route.kept === "native") return { kept: "native" as const, ...(await drawFlowchart(tend, input, target, board)), note: MERMAID_NOTE };
+			return { ...route, ...(await drawDiagram(tend, input, target, board)), note: MERMAID_NOTE };
 		},
 	},
 	boardFlowchartSource: {

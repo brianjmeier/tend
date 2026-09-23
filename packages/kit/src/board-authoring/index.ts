@@ -7,6 +7,7 @@
  */
 export {
   boardActions,
+  mermaidRoute,
   readDestination,
 } from "./board-actions"
 export {

@@ -45,6 +45,16 @@ test("aligns each side using the supplied current geometry", () => {
   }
 })
 
+test("a Mermaid diagram anchors like a box: its own bounds, each side and alignment (BD-53)", () => {
+  const source = board()
+  if (!("shapes" in source)) throw new Error("full board required")
+  source.shapes[0] = { id: "plan", kind: "mermaid", x: 100, y: 50, w: 200, h: 100, source: "pie\n" }
+  expect(placeBeside(source, { anchor: "plan", relation: "below", gap: 30, alignment: "center", size: { w: 120, h: 80 } }))
+    .toEqual({ x: 140, y: 180, w: 120, h: 80, side: "below", basedOnRevision: 7 })
+  expect(relativePlacement(source, { anchor: "plan", relation: "rightOf", gap: 40, alignment: "end", size: { w: 120, h: 60 } }))
+    .toEqual({ x: 340, y: 90, w: 120, h: 60, basedOnRevision: 7 })
+})
+
 test("refuses unavailable, ambiguous or non-box anchors before producing geometry", () => {
   const input = { anchor: "missing", relation: "below", gap: 10, alignment: "start", size: { w: 10, h: 10 } } as const
   expect(() => relativePlacement(board(), input)).toThrow("anchor")

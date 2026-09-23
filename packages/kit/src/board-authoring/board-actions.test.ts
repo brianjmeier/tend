@@ -1,9 +1,13 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { BoardOp, BoardPatchInput } from "../../../tend/src/handle";
 import type { ActionProps, Tend } from "../../../tend/src/index";
 
 import { boardDrawingBounds } from "../../../boards/src/board-fit";
+import { BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry";
 import { boardActions } from "./board-actions";
+import { readFlowchart } from "./mermaid-reader";
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"];
 
@@ -208,4 +212,119 @@ test("an insertion at exactly 200 additions patches once with no splitting", asy
 	expect(patches).toHaveLength(1);
 	expect(patches[0]!.ops).toHaveLength(200);
 	expect(patches[0]!.ops.filter((op) => op.op === "add")).toHaveLength(200);
+});
+
+/* BD-53: boardMermaid puts any Mermaid on the board. A flowchart goes
+   native, exactly as boardFlowchart draws it; every other type — and a
+   flowchart the native reader cannot keep whole — goes in as one diagram
+   shape that keeps its source. The kit never loads Mermaid, so every answer
+   says where an error would show. */
+const fixtureDirectory = join(import.meta.dir, "../../../boards/src/board-mermaid-fixtures");
+const typeRows: { id: string; fixture: string; board: "native" | "diagram" | "refused" }[] =
+	JSON.parse(readFileSync(join(fixtureDirectory, "types.json"), "utf8"));
+const fixtureSource = (id: string) => readFileSync(join(fixtureDirectory, typeRows.find((row) => row.id === id)!.fixture), "utf8");
+const NOTE = "Tend cannot check Mermaid syntax. It draws on the person's screen, where an error shows on the shape.";
+const sequence = "sequenceDiagram\r\n\tAgent->>Daemon: board.patch  \r\n\tDaemon-->>Agent: revision\r\n";
+const refusalOf = (source: string): string => {
+	try {
+		readFlowchart(source);
+	} catch (error) {
+		return (error as Error).message;
+	}
+	throw new Error("expected the reader to refuse");
+};
+
+const mermaidFixture = (shapes: readonly Shape[] = [plan, note]) => {
+	const made = fixture(shapes);
+	return { ...made, mermaid: (input: object) => boardActions.boardMermaid.run(made.tend, input as never, made.ctx) };
+};
+
+test("a flowchart goes native: the very shapes boardFlowchart draws, in one patch", async () => {
+	const source = "flowchart LR\n  A[Read the board] --> B{Clear?}\n  B -->|yes| C[Draw]\n  B -->|no| D[Move past]";
+	for (const at of [{ x: 400, y: 50 }, { anchor: "plan", relation: "below", gap: 40, alignment: "center" }]) {
+		const viaFlowchart = fixture();
+		const expected = await viaFlowchart.flowchart({ board: "sheet", source, namespace: "ns", ...at });
+		const { patches, mermaid } = mermaidFixture();
+		const answer = await mermaid({ board: "sheet", source, namespace: "ns", ...at });
+		expect(patches).toEqual(viaFlowchart.patches);
+		expect(answer).toEqual({ kept: "native", ...expected, note: NOTE });
+	}
+});
+
+test("a sequence diagram becomes one diagram shape at the origin given, its source untouched", async () => {
+	const { patches, mermaid } = mermaidFixture();
+	const answer = await mermaid({ board: "sheet", source: sequence, namespace: "flow", x: 400, y: 50 });
+	const shape = { id: "flow", kind: "mermaid", x: 400, y: 50, w: 640, h: 400, source: sequence };
+	expect(patches).toEqual([{ session: "session-1", board: "sheet", ops: [{ op: "add", shape }] }]);
+	expect(answer).toEqual({ kept: "diagram", basedOnRevision: 7, id: "flow", x: 400, y: 50, w: 640, h: 400, note: NOTE, result: { revision: 8 } });
+});
+
+test("a diagram lands beside an anchor by its own size, aligned as asked, and keeps clear of what is drawn", async () => {
+	const { patches, mermaid } = mermaidFixture();
+	const answer = await mermaid({ board: "sheet", source: sequence, namespace: "flow", anchor: "plan", relation: "rightOf", gap: 30, alignment: "center", w: 320, h: 200 });
+	expect(answer).toMatchObject({ kept: "diagram", x: plan.x + plan.w + 30, y: plan.y + (plan.h - 200) / 2, w: 320, h: 200, side: "rightOf" });
+	expect(patches[0]!.ops[0]).toEqual({ op: "add", shape: { id: "flow", kind: "mermaid", x: plan.x + plan.w + 30, y: plan.y + (plan.h - 200) / 2, w: 320, h: 200, source: sequence } });
+
+	/* An absolute origin on top of a box moves past it, the way a flowchart block does. */
+	const occupied = mermaidFixture();
+	const moved = await occupied.mermaid({ board: "sheet", source: sequence, namespace: "flow", x: plan.x, y: plan.y });
+	expect(moved.x).toBe(plan.x);
+	expect(moved.y).toBeGreaterThanOrEqual(plan.y + plan.h);
+});
+
+test("a diagram may be the anchor of the next one", async () => {
+	const diagram: Shape = { id: "first", kind: "mermaid", x: 0, y: 0, w: 640, h: 400, source: "pie\n" };
+	const { mermaid } = mermaidFixture([diagram]);
+	const answer = await mermaid({ board: "sheet", source: "gantt\n", namespace: "second", anchor: "first", relation: "below", gap: 40 });
+	expect(answer).toMatchObject({ kept: "diagram", x: 0, y: 440, side: "below" });
+});
+
+test("a flowchart the native reader refuses goes in whole as a diagram shape, and the answer says why", async () => {
+	for (const source of [
+		"flowchart TD\n  subgraph Client\n    A --> B\n  end",
+		fixtureSource("flowchart-v2"),
+		fixtureSource("flowchart-elk"),
+		`flowchart TD\n  A --> B\n%% ${"x".repeat(32_800)}`,
+	]) {
+		const { patches, mermaid } = mermaidFixture();
+		const answer = await mermaid({ board: "sheet", source, namespace: "kept", x: 0, y: 200 });
+		expect(answer).toMatchObject({ kept: "diagram", because: refusalOf(source), id: "kept", note: NOTE });
+		expect(patches).toHaveLength(1);
+		expect(patches[0]!.ops).toEqual([{ op: "add", shape: { id: "kept", kind: "mermaid", x: 0, y: 200, w: 640, h: 400, source } }]);
+	}
+});
+
+test("as: diagram keeps a flowchart whole", async () => {
+	const { patches, mermaid } = mermaidFixture();
+	const source = "flowchart TD\n  A --> B";
+	const answer = await mermaid({ board: "sheet", source, namespace: "whole", x: 0, y: 200, as: "diagram" });
+	expect(answer).toMatchObject({ kept: "diagram", id: "whole" });
+	expect(answer).not.toHaveProperty("because");
+	expect(patches[0]!.ops).toEqual([{ op: "add", shape: { id: "whole", kind: "mermaid", x: 0, y: 200, w: 640, h: 400, source } }]);
+});
+
+test("every type in the table goes where its row says, its source byte for byte", async () => {
+	for (const row of typeRows) {
+		const { patches, mermaid } = mermaidFixture([]);
+		const source = readFileSync(join(fixtureDirectory, row.fixture), "utf8");
+		const answer = await mermaid({ board: "sheet", source, namespace: "d", x: 0, y: 0 });
+		expect([row.id, answer.kept]).toEqual([row.id, row.board === "native" ? "native" : "diagram"]);
+		if (answer.kept === "diagram") {
+			const added = patches[0]!.ops[0]!;
+			expect(added.op === "add" && added.shape.kind === "mermaid" ? added.shape.source : undefined).toBe(source);
+		}
+	}
+});
+
+test("a collision, a bad namespace, a bad size or a source out of bounds refuses, and nothing is patched", async () => {
+	const { patches, mermaid } = mermaidFixture([plan, { id: "ns:0:node:A", kind: "rect", x: 0, y: 600, w: 100, h: 40 }]);
+	await expect(mermaid({ board: "sheet", source: sequence, namespace: "plan", x: 0, y: 900 })).rejects.toThrow("collision: plan");
+	/* A native flowchart's own refusal is not a reason to fall back: it propagates. */
+	await expect(mermaid({ board: "sheet", source: "flowchart TD\n  A --> B", namespace: "ns", x: 0, y: 900 })).rejects.toThrow("collision: ns:0:node:A");
+	await expect(mermaid({ board: "sheet", source: sequence, namespace: "9lives", x: 0, y: 900 })).rejects.toThrow("namespace");
+	await expect(mermaid({ board: "sheet", source: sequence, namespace: "flow", x: 0, y: 900, w: 0 })).rejects.toThrow("above 0");
+	await expect(mermaid({ board: "sheet", source: "", namespace: "flow", x: 0, y: 900 })).rejects.toThrow("1–50,000 characters");
+	await expect(mermaid({ board: "sheet", source: `pie\n${"x".repeat(BOARD_MAX_MERMAID_CHARS - 3)}`, namespace: "flow", x: 0, y: 900 })).rejects.toThrow("50,001");
+	await expect(mermaid({ board: "sheet", source: sequence, namespace: "flow" })).rejects.toThrow("complete origin");
+	expect(patches).toHaveLength(0);
 });

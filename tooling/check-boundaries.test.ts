@@ -232,3 +232,27 @@ test("a require whose argument is not a literal is not read as a boundary crossi
   const result = await check(root)
   expect(result).toEqual({ violations: [], modules: 2 })
 })
+
+/* BD-53: Mermaid is a renderer's to load, once, lazily. The daemon, the
+   boards package, the SDK and the kit carry a diagram as bounded text and
+   never import it; only the one lazy module in the renderer does. */
+test("mermaid is imported only by the renderer's lazy diagram module", async () => {
+  const root = await tree({
+    "apps/daemon/src/boards/diagram.ts": `import mermaid from "mermaid"\nexport const draw = mermaid.render\n`,
+    "packages/boards/src/board-mermaid.ts": `import type { MermaidConfig } from "mermaid/dist/config.type"\nexport type Config = MermaidConfig\n`,
+    "packages/kit/src/board-authoring/board-actions.ts": `export const load = () => import("mermaid")\n`,
+    "packages/renderer/src/boards/BoardCanvas.tsx": `export const load = () => import("mermaid")\n`,
+    "examples/contexts/workers/diagram.ts": `const mermaid = require("mermaid")\nexport const draw = mermaid\n`,
+    "packages/renderer/src/boards/mermaid-render.ts": `export const loadMermaid = async () => (await import("mermaid")).default\n`,
+    /* Another package whose name only begins with the word is its own. */
+    "packages/kit/src/mermaid-ish.ts": `import { mermaidish } from "mermaid-ish"\nexport const x = mermaidish\n`,
+  })
+  const result = await check(root)
+  expect(result.violations).toEqual([
+    "apps/daemon/src/boards/diagram.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
+    "examples/contexts/workers/diagram.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
+    "packages/boards/src/board-mermaid.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid/dist/config.type",
+    "packages/kit/src/board-authoring/board-actions.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
+    "packages/renderer/src/boards/BoardCanvas.tsx: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
+  ])
+})

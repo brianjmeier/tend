@@ -233,6 +233,7 @@ export {
   boardActions,
   flowchartSource,
   mermaidFlowchart,
+  mermaidRoute,
   placeBeside,
   readDestination,
   relativePlacement,
