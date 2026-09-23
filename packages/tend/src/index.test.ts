@@ -377,7 +377,7 @@ test("the advertised spawn schema expresses the runtime string laws", () => {
   expect(executable).toEqual({ type: "string", minLength: 1 })
 })
 
-describe("defineContext", () => {
+describe("defineStation", () => {
   test("a minimal context — id, title, machine — is the whole requirement", () => {
     const context = defineStation(minimalConfig())
     expect(context.id).toBe("pr-babysitters")
@@ -392,7 +392,13 @@ describe("defineContext", () => {
   test("an unknown key is refused, named", () => {
     expect(() =>
       defineStation({ ...minimalConfig(), extras: true } as never),
-    ).toThrow(/extras/)
+    ).toThrow('defineStation does not know the key "extras".')
+  })
+
+  test("a value that is not an object is refused in the call's own name", () => {
+    expect(() => defineStation(undefined as never)).toThrow(
+      "defineStation needs a configuration object.",
+    )
   })
 
   test("the pre-rename commands key is refused with its own migration sentence", () => {
@@ -408,7 +414,7 @@ describe("defineContext", () => {
         },
       } as never),
     ).toThrow(
-      'defineContext does not know the key "commands" anymore — context commands became actions; rename the section to "actions".',
+      'defineStation does not know the key "commands" anymore — context commands became actions; rename the section to "actions".',
     )
   })
 
@@ -416,7 +422,7 @@ describe("defineContext", () => {
     expect(() =>
       defineStation({ ...minimalConfig(), inbox: () => [] } as never),
     ).toThrow(
-      'defineContext does not know the key "inbox" anymore — Tend has no Inbox; draw what needs the person on the station\'s own board and remove the inbox section.',
+      'defineStation does not know the key "inbox" anymore — Tend has no Inbox; draw what needs the person on the station\'s own board and remove the inbox section.',
     )
   })
 

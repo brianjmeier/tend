@@ -424,7 +424,9 @@ the narrow policy and required integration proofs.
 its siblings: `handle.ts` (the `Tend` interface and wire types),
 `catalogue.ts` (the tool definitions and their decoder), `machines.ts`
 (`local()` / `ssh()` and the public `Terminal` / `Machine` seams),
-`context-config.ts` (the sections and `defineContext`), and `refusals.ts`
+`context-config.ts` (every key `defineStation` takes, each documented once,
+in one screen), `station-admission.ts` (the refusals `defineStation` runs once,
+and the readings the daemon takes off an admitted config), and `refusals.ts`
 (how the surface refuses). Two load-bearing derivations keep the "one list
 read twice" promise:
 

@@ -54,6 +54,7 @@ export * from "./handle"
 export * from "./catalogue"
 export * from "./machines"
 export * from "./context-config"
+export { parseEvery, resolveStationMachine, stationActionFacts } from "./station-admission"
 export {
   credentialDeclarationsOf,
   type CredentialDeclaration,

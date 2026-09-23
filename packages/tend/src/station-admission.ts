@@ -1,0 +1,259 @@
+/**
+ * How a station config is admitted (§6): the refusals `defineStation` runs
+ * once before a config may activate, and the two readings the daemon takes
+ * off an admitted one. A config refused here fails the file's activation,
+ * and the error — a plain `Error` whose speakable message names the field —
+ * lands on the frame. Every key is documented once, in `context-config.ts`;
+ * the key lists below are checked against those types, so a key added
+ * there without its admission here fails to compile.
+ */
+
+import { isIconName } from "../../protocol/src/wire-vocabulary"
+import { isRequiredNode, validateInputSchema } from "./action-schema"
+import type {
+  ActionAccess,
+  ActionSection,
+  ArrivalSection,
+  LoopSection,
+  SessionLifecycleSection,
+  StationConfig,
+} from "./context-config"
+import { isMachineDeclaration, type MachineDeclaration } from "./machines"
+import { expectCredentialDeclarations } from "./credentials"
+import {
+  isNonNullObject,
+  isOneTrimmedLine,
+  refuseUnknownKeys,
+  speakably,
+  wellFormedName,
+} from "./refusals"
+import { isSettingsSchema } from "./settings"
+
+const CONFIG_KEYS = Object.keys({
+  id: true,
+  title: true,
+  icon: true,
+  machine: true,
+  settings: true,
+  machineOf: true,
+  credentials: true,
+  loop: true,
+  actions: true,
+  arrival: true,
+  sessionLifecycle: true,
+} satisfies Record<keyof StationConfig, true>)
+const LOOP_KEYS = Object.keys({ every: true, run: true } satisfies Record<keyof LoopSection<unknown, unknown>, true>)
+const ACTION_KEYS = Object.keys({
+  description: true,
+  input: true,
+  access: true,
+  title: true,
+  primary: true,
+  run: true,
+} satisfies Record<keyof ActionSection<unknown, unknown>, true>)
+const ARRIVAL_KEYS = Object.keys({ run: true } satisfies Record<keyof ArrivalSection<unknown, unknown>, true>)
+const SESSION_LIFECYCLE_KEYS = Object.keys({
+  remove: true,
+  restore: true,
+} satisfies Record<keyof SessionLifecycleSection<unknown, unknown>, true>)
+const ACTION_ACCESSES = Object.keys({
+  all: true,
+  station: true,
+  context: true,
+  user: true,
+} satisfies Record<ActionAccess, true>)
+
+const isActionAccess = (value: unknown): value is ActionAccess =>
+  ACTION_ACCESSES.some((access) => access === value)
+
+export const parseEvery = (every: unknown): number => {
+  if (typeof every === "string") {
+    const match = every.match(/^([1-9][0-9]*)(s|m)$/)
+    if (match !== null) {
+      return Number(match[1]) * (match[2] === "s" ? 1_000 : 60_000)
+    }
+  }
+  return speakably(
+    `every must be "<n>s" or "<n>m" — got ${JSON.stringify(every)}.`,
+  )
+}
+
+const expectLoopSection = (loop: unknown): void => {
+  if (!isNonNullObject(loop)) {
+    speakably("loop must be an object: { every, run }.")
+  }
+  refuseUnknownKeys(loop, LOOP_KEYS, "loop")
+  parseEvery(loop.every)
+  if (typeof loop.run !== "function") {
+    speakably("loop needs its run(tend, ctx) closure.")
+  }
+}
+
+const expectActionSection = (name: string, action: unknown): void => {
+  const where = `The action "${name}"`
+  if (!wellFormedName.test(name)) {
+    speakably(
+      `The action name "${name}" cannot ride the route namespace: letters, digits, hyphens or underscores — no dots, no spaces.`,
+    )
+  }
+  if (!isNonNullObject(action)) {
+    speakably(`${where} must be an object.`)
+  }
+  refuseUnknownKeys(action, ACTION_KEYS, where)
+  if (
+    action.title !== undefined &&
+    (typeof action.title !== "string" || !isOneTrimmedLine(action.title, 60))
+  ) {
+    speakably(`${where} title must be one trimmed line, at most 60 characters.`)
+  }
+  if (action.primary !== undefined && typeof action.primary !== "boolean") {
+    speakably(`${where} primary must be a boolean.`)
+  }
+  if (action.primary === true && action.title === undefined) {
+    speakably(`${where} is primary, so it needs a title — the verb the + speaks.`)
+  }
+  if (action.access !== undefined && !isActionAccess(action.access)) {
+    speakably(`${where} access must be "all", "station", "context", or "user".`)
+  }
+  if (
+    typeof action.description !== "string" ||
+    action.description.trim().length === 0
+  ) {
+    speakably(`${where} needs a description — it is served verbatim as the tool's.`)
+  }
+  if (!isNonNullObject(action.input)) {
+    speakably(`${where} needs its declared input schema.`)
+  }
+  try {
+    validateInputSchema(action.input)
+  } catch (error) {
+    speakably(`${where}'s ${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (typeof action.run !== "function") {
+    speakably(`${where} needs its run(tend, input, ctx) closure.`)
+  }
+}
+
+const expectActionsSection = (actions: unknown): void => {
+  if (!isNonNullObject(actions)) {
+    speakably("actions must be an object of named actions.")
+  }
+  for (const [name, action] of Object.entries(actions)) {
+    expectActionSection(name, action)
+  }
+  const primaries = Object.entries(actions)
+    .filter(([, action]) => isNonNullObject(action) && action.primary === true)
+    .map(([name]) => `"${name}"`)
+  if (primaries.length > 1) {
+    speakably(`Only one action can be primary — got ${primaries.join(", ")}.`)
+  }
+}
+
+const expectArrivalSection = (arrival: unknown): void => {
+  if (!isNonNullObject(arrival) || typeof arrival.run !== "function") {
+    speakably("arrival must be an object with a run(tend, session, ctx) closure.")
+  }
+  refuseUnknownKeys(arrival, ARRIVAL_KEYS, "arrival")
+}
+
+const expectSessionLifecycleSection = (section: unknown): void => {
+  if (!isNonNullObject(section) || typeof section.remove !== "function") {
+    speakably(
+      "sessionLifecycle must be an object with a remove(tend, event, ctx) closure.",
+    )
+  }
+  refuseUnknownKeys(section, SESSION_LIFECYCLE_KEYS, "sessionLifecycle")
+  if (section.restore !== undefined && typeof section.restore !== "function") {
+    speakably(
+      "sessionLifecycle's restore must be a restore(tend, session, ctx) closure.",
+    )
+  }
+}
+
+/** Every refusal a station config can meet, in the order its author meets
+ *  them. `defineStation` calls this once, then freezes what passed. */
+export const admitStation = (config: unknown): void => {
+  if (!isNonNullObject(config)) {
+    speakably("defineStation needs a configuration object.")
+  }
+  /* The rename is named where the author meets it: a pre-rename config
+     hears what its section became, not the generic unknown-key refusal. */
+  if (Object.hasOwn(config, "commands")) {
+    speakably(
+      'defineStation does not know the key "commands" anymore — context commands became actions; rename the section to "actions".',
+    )
+  }
+  /* The Inbox is gone, and its projector with it: a station that still
+     declares one hears where its rows belong rather than a bare unknown key. */
+  if (Object.hasOwn(config, "inbox")) {
+    speakably(
+      'defineStation does not know the key "inbox" anymore — Tend has no Inbox; draw what needs the person on the station\'s own board and remove the inbox section.',
+    )
+  }
+  refuseUnknownKeys(config, CONFIG_KEYS, "defineStation")
+  if (typeof config.id !== "string" || !wellFormedName.test(config.id)) {
+    speakably(
+      "A context id is required: letters, digits, hyphens or underscores — no dots, no spaces.",
+    )
+  }
+  if (typeof config.title !== "string" || !isOneTrimmedLine(config.title, 80)) {
+    speakably("A context title is required: one trimmed line, at most 80 characters.")
+  }
+  if (config.icon !== undefined && !isIconName(config.icon)) {
+    speakably(
+      `icon must be one of the kit's icon names — got ${JSON.stringify(config.icon)}.`,
+    )
+  }
+  if (!isMachineDeclaration(config.machine)) {
+    speakably("machine must be written explicitly: local({...}) or ssh({...}).")
+  }
+  if (config.settings !== undefined && !isSettingsSchema(config.settings)) {
+    speakably("settings must be a record of setting.text/list/machine/switch declarations.")
+  }
+  if (config.machineOf !== undefined && typeof config.machineOf !== "function") {
+    speakably("machineOf must be a function of the settings answering local({...}) or ssh({...}).")
+  }
+  if (config.machineOf !== undefined && config.settings === undefined) {
+    speakably("machineOf needs settings to read; declare them or write machine alone.")
+  }
+  if (config.credentials !== undefined) expectCredentialDeclarations(config.credentials)
+  if (config.loop !== undefined) expectLoopSection(config.loop)
+  if (config.actions !== undefined) expectActionsSection(config.actions)
+  if (config.arrival !== undefined) expectArrivalSection(config.arrival)
+  if (config.sessionLifecycle !== undefined) {
+    expectSessionLifecycleSection(config.sessionLifecycle)
+  }
+}
+
+/** The titled actions as the board lists them (ledger 177): name · title ·
+ *  primary · whether the schema names a required field. Untitled actions
+ *  are an agent's alone and stay off the wire. Pure over the config. */
+export const stationActionFacts = (
+  config: Pick<StationConfig, "actions">,
+): Array<{ name: string; title: string; primary?: true; takesInput: boolean }> =>
+  Object.entries(config.actions ?? {}).flatMap(([name, action]) =>
+    action.title === undefined
+      ? []
+      : [
+          {
+            name,
+            title: action.title,
+            takesInput: Object.values(action.input).some(isRequiredNode),
+            ...(action.primary === true ? { primary: true as const } : {}),
+          },
+        ],
+  )
+
+/** The machine a station runs on once its settings are known: `machineOf`'s
+ *  answer, proven a machine the way the literal one was, or the literal. */
+export const resolveStationMachine = (
+  config: Pick<StationConfig, "machine" | "machineOf">,
+  settings: Readonly<Record<string, unknown>>,
+): MachineDeclaration => {
+  if (config.machineOf === undefined) return config.machine
+  const chosen = config.machineOf(settings)
+  if (!isMachineDeclaration(chosen)) {
+    speakably("machineOf must answer local({...}) or ssh({...}).")
+  }
+  return chosen
+}
