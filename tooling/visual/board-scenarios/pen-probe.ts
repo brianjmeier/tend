@@ -7,14 +7,15 @@
  *  the chrome — and stays on screen for the shot. Each step's line is read
  *  before and after the step, so a check says what that step did: the
  *  fingertip tap is the contact it added, the double-tap is the dblclick it
- *  added. The band is held to the sheet: whole, clear of the strip, at the
- *  profile's size and at a short viewport (the 11-inch iPad in Safari's
- *  landscape chrome), and shot under the dark appearance too. The emulated
- *  numbers are printed as facts; Brian's device runs are BD-52. Exits
- *  non-zero when the probe shows without the parameter, is missing with it,
- *  a line the drivers can fill in stays empty, or the band covers the
- *  strip. */
-import { centreOf, type Proof, type Scenario } from "../board-proof/proof"
+ *  added. The band is held to the sheet: whole, clear of the strip, and
+ *  clear of the box the script taps and double-taps (so the editor that
+ *  opens on it can be seen), at the profile's size and at a short viewport
+ *  (the 11-inch iPad in Safari's landscape chrome), and shot under the dark
+ *  appearance too. The emulated numbers are printed as facts; Brian's device
+ *  runs are BD-52. Exits non-zero when the probe shows without the
+ *  parameter, is missing with it, a line the drivers can fill in stays
+ *  empty, or the band covers the strip or the tapped box. */
+import { type Box, centreOf, type Proof, type Scenario } from "../board-proof/proof"
 
 type ProbeLines = Readonly<Record<string, string>>
 
@@ -111,34 +112,51 @@ const withMouse = async ({ board, mouse, page, keys, settle }: Proof): Promise<W
   return { tap: null, doubleTap: { before: doubleClicksBefore, after: await doubleClicksOf(page) } }
 }
 
-/** Where the band stands: inside the sheet, above the strip, and whole (nothing of it clipped). */
-type Fit = { readonly inSheet: boolean; readonly clearOfStrip: boolean; readonly whole: boolean; readonly box: { readonly top: number; readonly bottom: number; readonly width: number } }
+/** Where the band stands: inside the sheet, above the strip, whole (nothing of it clipped), and off the box the script taps. */
+type Fit = {
+  readonly inSheet: boolean
+  readonly clearOfStrip: boolean
+  readonly whole: boolean
+  /** The tapped box's bounding box lies outside the band's: what the script taps, and the editor it opens, can be seen. */
+  readonly clearOfTapped: boolean
+  readonly box: { readonly top: number; readonly bottom: number; readonly width: number }
+  readonly tapped: { readonly top: number; readonly bottom: number; readonly left: number; readonly right: number }
+}
 
-const fitOf = (page: Proof["page"]): Promise<Fit> =>
-  page.locator("[data-pen-probe]").evaluate((card) => {
+const fitOf = (page: Proof["page"], tapped: Box): Promise<Fit> =>
+  page.locator("[data-pen-probe]").evaluate((card, tapped) => {
     const sheet = card.parentElement?.getBoundingClientRect()
     const box = card.getBoundingClientRect()
     const strip = document.querySelector('[role="toolbar"][aria-label="Tools"]')?.getBoundingClientRect()
+    const tappedBox = { top: tapped.y, bottom: tapped.y + tapped.height, left: tapped.x, right: tapped.x + tapped.width }
     return {
       inSheet: sheet !== undefined && box.top >= sheet.top && box.bottom <= sheet.bottom,
       clearOfStrip: strip !== undefined && box.bottom <= strip.top,
       whole: card.scrollHeight <= card.clientHeight + 1 && card.scrollWidth <= card.clientWidth + 1,
+      clearOfTapped: tappedBox.top >= box.bottom || tappedBox.bottom <= box.top || tappedBox.left >= box.right || tappedBox.right <= box.left,
       box: { top: Math.round(box.top), bottom: Math.round(box.bottom), width: Math.round(box.width) },
+      tapped: { top: Math.round(tappedBox.top), bottom: Math.round(tappedBox.bottom), left: Math.round(tappedBox.left), right: Math.round(tappedBox.right) },
     }
-  })
+  }, tapped)
 
 const cardBackground = (page: Proof["page"]): Promise<string> => page.locator("[data-pen-probe]").evaluate((card) => getComputedStyle(card).backgroundColor)
 
-const checkFit = (proof: Proof, fit: Fit, where: string): void => {
+/** The band's fit at a size, against the box the script taps ("intake"), read where it stands now. */
+const checkFit = async (proof: Proof, where: string): Promise<void> => {
+  const intake = await proof.board.shapeBox("intake")
+  if (intake === null) throw new Error("the board holds no intake")
+  const fit = await fitOf(proof.page, intake)
   proof.fact(`probe band ${where}`, fit.box)
+  proof.fact(`tapped box (intake) ${where}`, fit.tapped)
   proof.check(fit.inSheet, `the band stands inside the sheet ${where}`)
   proof.check(fit.clearOfStrip, `the band stops above the tool strip ${where}`)
   proof.check(fit.whole, `the whole summary and script are in view ${where}`)
+  proof.check(fit.clearOfTapped, `the band leaves the tapped box in view ${where}`)
 }
 
 const penProbe: Scenario = {
   name: "pen-probe",
-  about: "BD-42: without ?probe=pen nothing stands over the sheet; with it the probe's summary fills in from the emulated pen, finger and mouse, stays whole and clear of the strip at the profile's size, at a short viewport and in the dark, and stays on screen",
+  about: "BD-42: without ?probe=pen nothing stands over the sheet; with it the probe's summary fills in from the emulated pen, finger and mouse, stays whole, clear of the strip and off the tapped box at the profile's size, at a short viewport and in the dark, and stays on screen",
   profiles: ["desk", "ipad-land"],
   run: async (proof) => {
     const { page, board, profile, shot, fact, check, settle } = proof
@@ -179,13 +197,13 @@ const penProbe: Scenario = {
       check(hasRate(lines["moves-mouse"]), "the mouse's moves have a rate")
       check(lines.hover === "not seen", "a mouse in the air is not a hovering pen")
     }
-    /* The band on the sheet: whole and clear of the strip, at this size and, on the iPad, at Safari's shorter one. */
-    checkFit(proof, await fitOf(page), `at ${profile.viewport.width}×${profile.viewport.height}`)
+    /* The band on the sheet: whole, clear of the strip and off the tapped box, at this size and, on the iPad, at Safari's shorter one. */
+    await checkFit(proof, `at ${profile.viewport.width}×${profile.viewport.height}`)
     await shot("probe")
     if (profile.hasTouch) {
       await page.setViewportSize(SHORT_VIEWPORT)
       await settle(400)
-      checkFit(proof, await fitOf(page), `at ${SHORT_VIEWPORT.width}×${SHORT_VIEWPORT.height}`)
+      await checkFit(proof, `at ${SHORT_VIEWPORT.width}×${SHORT_VIEWPORT.height}`)
       await shot("short-viewport")
       await page.setViewportSize(profile.viewport)
       await settle(400)

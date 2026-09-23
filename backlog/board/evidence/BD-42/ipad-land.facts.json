@@ -20,13 +20,13 @@
       "viewport": "0 px"
     },
     "probe pointer-types": "pen, touch",
-    "probe moves-pen": "22.6 Hz · coalesced 22.6 Hz · 79 moves",
+    "probe moves-pen": "18.0 Hz · coalesced 18.0 Hz · 79 moves",
     "probe frame-hz": "59.9 Hz",
     "probe coalesced": "present",
-    "probe predicted": "present · 19 moves carried some, 1 at most",
+    "probe predicted": "present · 4 moves carried some, 1 at most",
     "probe pressure": "0.20 … 0.90",
     "probe tilt": "x 30 … 30° · y 10 … 10°",
-    "probe hover": "yes · 60.5 Hz · coalesced 60.5 Hz · 40 moves",
+    "probe hover": "yes · 33.1 Hz · coalesced 33.1 Hz · 40 moves",
     "probe fingertip": "2 × 2 px",
     "probe palm": "80 × 80 px · 7 contacts",
     "probe dblclick": "yes · 1 dblclick · 7 touch taps",
@@ -44,13 +44,25 @@
     },
     "probe band at 1366×1024": {
       "top": 154,
-      "bottom": 682,
+      "bottom": 400,
       "width": 655
+    },
+    "tapped box (intake) at 1366×1024": {
+      "top": 425,
+      "bottom": 474,
+      "left": 287,
+      "right": 425
     },
     "probe band at 1194×760": {
       "top": 154,
-      "bottom": 629,
+      "bottom": 383,
       "width": 742
+    },
+    "tapped box (intake) at 1194×760": {
+      "top": 425,
+      "bottom": 474,
+      "left": 123,
+      "right": 261
     },
     "probe band background": {
       "light": "rgb(255, 255, 255)",

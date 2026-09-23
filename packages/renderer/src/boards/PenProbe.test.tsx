@@ -61,6 +61,12 @@ describe("the Pencil probe's face", () => {
     resized(viewport)
     expect(line(container, "viewport")).toBe("320 px")
     expect(line(container, "pinched")).toBe("yes · scale 2.50")
+    /* Unpinched and rotated to portrait: a viewport taller than at the mount is no keyboard, and the fall stands as it was. */
+    viewport.scale = 1
+    viewport.width = 834
+    viewport.height = 1194
+    resized(viewport)
+    expect(line(container, "viewport")).toBe("320 px")
     /* A WebKit gesture the page cancelled: the fingers pinched, the chrome did not zoom. */
     const gestured = render(<PenProbe frames={framesByHand().frames} viewport={viewportOf(760)} />)
     act(() => {

@@ -199,6 +199,22 @@ describe("the Pencil probe's summary", () => {
     /* A scale within a hundredth of 1 is unzoomed. */
     expect(summarizeProbe([mounted, { kind: "viewport", t: 50, scale: 1.005, width: 1188, height: 440 }]).chrome.viewportShrank).toBe(320)
     expect(summarizeProbe([]).chrome.viewportShrank).toBeNull()
+    /* Mounted while pinched, the first unzoomed height is the baseline. */
+    expect(summarizeProbe([pinch[0]!, mounted, keyboard]).chrome.viewportShrank).toBe(320)
+  })
+
+  test("a viewport that grows past its height at the mount is no keyboard: the fall is from the mount's height, never from the tallest since", () => {
+    const mounted: ProbeSample = { kind: "viewport", t: 0, scale: 1, width: 1194, height: 760 }
+    /* A keyboard open at the mount and then closed: the viewport only rose. */
+    expect(summarizeProbe([{ kind: "viewport", t: 0, scale: 1, width: 1194, height: 440 }, mounted]).chrome.viewportShrank).toBe(0)
+    /* A desk window made taller. */
+    expect(summarizeProbe([{ kind: "viewport", t: 0, scale: 1, width: 1440, height: 900 }, { kind: "viewport", t: 100, scale: 1, width: 1440, height: 1000 }]).chrome.viewportShrank).toBe(0)
+    /* A rotation to portrait, then a keyboard: the fall is from the mount's 760, not the portrait's 1194. */
+    const portrait: ProbeSample = { kind: "viewport", t: 100, scale: 1, width: 834, height: 1194 }
+    expect(summarizeProbe([mounted, portrait]).chrome.viewportShrank).toBe(0)
+    expect(summarizeProbe([mounted, portrait, { kind: "viewport", t: 200, scale: 1, width: 1194, height: 440 }]).chrome.viewportShrank).toBe(320)
+    /* Grown, then fallen a little short of the mount: only the part below the mount's height. */
+    expect(summarizeProbe([mounted, portrait, { kind: "viewport", t: 200, scale: 1, width: 1194, height: 560 }]).chrome.viewportShrank).toBe(200)
   })
 
   test("a scroll sample measures the scroller against its own edges: the document, or an element such as the mobile page's root", () => {
@@ -231,6 +247,6 @@ describe("the probe's switch", () => {
   })
 
   test("the printed script is the ticket's five minutes, in order", () => {
-    expect(PROBE_SCRIPT.map((line) => line.step.split(":")[0])).toEqual(["Handwriting", "A resting palm", "A fingertip tap", "Hover", "A double-tap edit", "A pinch on the chrome"])
+    expect(PROBE_SCRIPT.map((step) => step.split(":")[0])).toEqual(["Handwriting", "A resting palm", "A fingertip tap", "Hover", "A double-tap edit", "A pinch on the chrome"])
   })
 })

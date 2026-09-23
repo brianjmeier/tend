@@ -20,10 +20,10 @@
       "viewport": "0 px"
     },
     "probe pointer-types": "mouse",
-    "probe moves-mouse": "25.1 Hz · coalesced 25.1 Hz · 80 moves",
+    "probe moves-mouse": "12.4 Hz · coalesced 12.4 Hz · 80 moves",
     "probe frame-hz": "59.9 Hz",
     "probe coalesced": "present",
-    "probe predicted": "present · 11 moves carried some, 1 at most",
+    "probe predicted": "present · 5 moves carried some, 1 at most",
     "probe pressure": "—",
     "probe tilt": "—",
     "probe hover": "not seen",
@@ -40,8 +40,14 @@
     },
     "probe band at 1440×1000": {
       "top": 154,
-      "bottom": 629,
+      "bottom": 366,
       "width": 700
+    },
+    "tapped box (intake) at 1440×1000": {
+      "top": 404,
+      "bottom": 456,
+      "left": 287,
+      "right": 435
     },
     "probe band background": {
       "light": "rgb(255, 255, 255)",

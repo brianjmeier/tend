@@ -14,7 +14,9 @@
  * meta pins the scale) reads "no"; a WebKit `gesturechange` is printed on
  * its own line, zoomed or not. The viewport's fall is measured from its
  * height at the probe's mount, and only while unzoomed, so it reads the
- * keyboard and not a pinch.
+ * keyboard and not a pinch; a viewport that grows past that height (a
+ * keyboard open at the mount and then closed, a rotation, a desk window
+ * widened) counts for nothing.
  *
  * Pure here: the samples a recording holds (one per pointer event, dblclick,
  * animation frame, visual-viewport change, scroll and WebKit gesture), the
@@ -66,6 +68,7 @@ export type ProbeSample =
   | { readonly kind: "gesture"; readonly t: number; readonly scale: number }
 
 export type Range = { readonly min: number; readonly max: number }
+export type UnzoomedHeight = { readonly atMount: number; readonly lowest: number }
 export type Contact = { readonly width: number; readonly height: number }
 /** Whether an API was seen on a pointermove: present, absent, or no move has arrived yet. */
 export type ApiPresence = "present" | "absent" | "unseen"
@@ -114,9 +117,11 @@ export type ProbeSummary = {
     readonly maxOverscroll: number
     /** The window, or a scrolling element, scrolled at all. */
     readonly scrolled: boolean
-    /** How far the visual viewport's height fell from its height at the
+    /** How far the visual viewport's height fell below its height at the
      *  probe's mount, px, counted only while unzoomed: the keyboard, when
-     *  it is large. Null where the page has no visual viewport. */
+     *  it is large. A height above the mount's is no fall, so a keyboard
+     *  that was open at the mount and closed, a rotation or a window
+     *  widened read 0. Null where the page has no visual viewport. */
     readonly viewportShrank: number | null
   }
 }
@@ -167,7 +172,10 @@ export type ProbeState = {
   readonly gestureScale: number
   readonly maxOverscroll: number
   readonly scrolled: boolean
-  readonly viewportHeight: Range | null
+  /** The unzoomed visual viewport: its height at the mount (the first
+   *  unzoomed sample, the baseline a keyboard is measured against) and the
+   *  lowest unzoomed height since. Null until an unzoomed sample. */
+  readonly viewportHeight: UnzoomedHeight | null
 }
 
 export const PROBE_START: ProbeState = {
@@ -198,6 +206,10 @@ export const PROBE_START: ProbeState = {
 
 const widen = (range: Range | null, value: number): Range =>
   range === null ? { min: value, max: value } : { min: Math.min(range.min, value), max: Math.max(range.max, value) }
+
+/** The first unzoomed height is the baseline; a later one counts only when it fell below the lowest so far. */
+const fell = (held: UnzoomedHeight | null, height: number): UnzoomedHeight =>
+  held === null ? { atMount: height, lowest: height } : { ...held, lowest: Math.min(held.lowest, height) }
 
 const area = (contact: Contact): number => contact.width * contact.height
 
@@ -290,9 +302,10 @@ export const probeStep = (state: ProbeState, sample: ProbeSample): ProbeState =>
       return { ...state, frames: state.frames.length < FRAMES_KEPT ? [...state.frames, sample.t] : [...state.frames.slice(1), sample.t] }
     case "viewport": {
       /* A pinch shrinks the visual viewport too (by 1/scale); only an
-         unzoomed height says how much the keyboard took. */
+         unzoomed height says how much the keyboard took, and only a fall
+         below the mount's height: a viewport that grew is no keyboard. */
       const unzoomed = Math.abs(sample.scale - 1) <= UNZOOMED_WITHIN
-      return { ...state, maxScale: Math.max(state.maxScale, sample.scale), viewportHeight: unzoomed ? widen(state.viewportHeight, sample.height) : state.viewportHeight }
+      return { ...state, maxScale: Math.max(state.maxScale, sample.scale), viewportHeight: unzoomed ? fell(state.viewportHeight, sample.height) : state.viewportHeight }
     }
     case "scroll": {
       const over = Math.max(Math.abs(sample.overX), Math.abs(sample.overY))
@@ -354,7 +367,7 @@ export const probeSummary = (state: ProbeState): ProbeSummary => {
       rubberBanded: state.maxOverscroll > 0,
       maxOverscroll: Math.round(state.maxOverscroll),
       scrolled: state.scrolled,
-      viewportShrank: state.viewportHeight === null ? null : Math.round(state.viewportHeight.max - state.viewportHeight.min),
+      viewportShrank: state.viewportHeight === null ? null : Math.round(state.viewportHeight.atMount - state.viewportHeight.lowest),
     },
   }
 }
@@ -406,12 +419,13 @@ export const scrollSample = (t: number, scroller: Scroller): ProbeSample => {
   return { kind: "scroll", t, x: scroller.scrollLeft, y: scroller.scrollTop, overX: overscroll(scroller.scrollLeft, maxX), overY: overscroll(scroller.scrollTop, maxY) }
 }
 
-/** The five-minute script BD-52 runs on the device, printed on the page: each step and the line it fills in. */
-export const PROBE_SCRIPT: readonly { readonly step: string; readonly shows: string }[] = [
-  { step: "Handwriting: in Pencil, write a line with the Pencil, slowly and then fast.", shows: "pen moves, coalesced and predicted events, pressure and tilt" },
-  { step: "A resting palm: rest your palm on the sheet for two seconds, then lift it.", shows: "palm contact" },
-  { step: "A fingertip tap: tap a box with one fingertip.", shows: "fingertip contact" },
-  { step: "Hover: hold the Pencil just above the sheet and move it about.", shows: "hover" },
-  { step: "A double-tap edit: double-tap a box with a fingertip; note whether the editor and the keyboard appear.", shows: "taps, dblclick, viewport shrank" },
-  { step: "A pinch on the chrome: pinch on the sidebar or the strip, then drag the page up and down.", shows: "pinched, gesture, rubber-band" },
+/** The five-minute script BD-52 runs on the device, printed on the page in
+ *  one line so the band stays short: each step, terse, headed by its name. */
+export const PROBE_SCRIPT: readonly string[] = [
+  "Handwriting: write a line, slowly and then fast",
+  "A resting palm: two seconds on the sheet, then lift",
+  "A fingertip tap: tap a box",
+  "Hover: the Pencil just above the sheet, moving",
+  "A double-tap edit: on a box; do the editor and the keyboard appear?",
+  "A pinch on the chrome: on the sidebar or the strip, then drag the page up and down",
 ]

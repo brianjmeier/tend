@@ -2,7 +2,7 @@
  * The Pencil probe's face (BD-42): a band across the top of the sheet,
  * under the islands and clear of the tool strip, that prints what the
  * window has received since the page opened, and the five-minute script
- * that fills it in. It listens on the window in the capture phase,
+ * that fills it in, in one line. It listens on the window in the capture phase,
  * passively, and takes no input of its own (`pointer-events: none`), so the
  * board beneath sees every event exactly as it would without the probe; the
  * fold and the summary are `pen-probe.ts`. It is shown only under
@@ -13,10 +13,11 @@
  * moves stream in, never per move, so the printing does not distort the
  * rate it prints.
  *
- * The band is bounded: it stands below the boards island and the zoom pill
- * and stops above the strip, so on a short iPad in Safari's chrome the
- * tools the script presses stay in view; the summary and the script run in
- * columns where the sheet is wide enough.
+ * The band is short and bounded: it stands below the boards island and the
+ * zoom pill, its facts flow as one wrapped run and its script as one line,
+ * so it leaves the sheet's boxes — the ones the script taps and double-taps,
+ * whose editor opens beneath it — in view, on a short iPad in Safari's
+ * chrome too, and it stops above the strip in any case.
  */
 
 import { useEffect, useRef, useState } from "react"
@@ -177,20 +178,20 @@ export const PenProbe = ({
         <span className="text-eyebrow uppercase text-muted">Pencil probe</span>
         <span className="type-mono-fact text-muted">?probe=pen · nothing leaves this page</span>
       </header>
-      <dl className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-x-4 gap-y-[2px] font-mono text-meta">
+      <dl className="m-0 flex flex-wrap gap-x-4 gap-y-0 font-mono text-meta leading-snug">
         {linesOf(summary).map((line) => (
-          <div key={line.key} className="grid grid-cols-[9.5rem_minmax(0,1fr)] gap-x-2">
-            <dt className="text-muted">{line.label}</dt>
-            <dd data-probe={line.key} className="m-0 break-words">
+          <div key={line.key} className="flex min-w-0 gap-x-2">
+            <dt className="whitespace-nowrap text-muted">{line.label}</dt>
+            <dd data-probe={line.key} className="m-0 min-w-0 break-words">
               {line.value}
             </dd>
           </div>
         ))}
       </dl>
-      <ol className="grid list-decimal grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-x-6 gap-y-[2px] pl-5 text-meta text-ink">
-        {PROBE_SCRIPT.map((line) => (
-          <li key={line.step}>
-            {line.step} <span className="text-muted">→ {line.shows}</span>
+      <ol className="m-0 flex list-none flex-wrap gap-x-4 gap-y-0 pl-0 text-meta leading-snug text-ink">
+        {PROBE_SCRIPT.map((step, index) => (
+          <li key={step}>
+            <span className="text-muted">{index + 1}</span> {step}
           </li>
         ))}
       </ol>

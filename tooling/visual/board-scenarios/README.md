@@ -119,7 +119,8 @@ scenario to one finding, and name what it measures in `about`.
   viewport's fall) fills in from the five-minute script played with the
   drivers — the fingertip tap and the double-tap witnessed as the contact
   and the dblclick each added — and stays on screen for the shot (desk and
-  iPad landscape). The band is checked whole and clear of the tool strip at
-  the profile's size and at 1194×760 (the 11-inch iPad in Safari's
-  landscape chrome), and shot under the dark appearance. The numbers are
-  the emulation's; Brian's device runs are BD-52.
+  iPad landscape). The band is checked whole, clear of the tool strip and
+  off the box the script taps (so the editor a double-tap opens on it can
+  be seen) at the profile's size and at 1194×760 (the 11-inch iPad in
+  Safari's landscape chrome), and shot under the dark appearance. The
+  numbers are the emulation's; Brian's device runs are BD-52.
