@@ -20,12 +20,14 @@ import { describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { BoardPoint, BoardRecord, BoardShape } from "./board-geometry"
+import type { BoardLineShape } from "./board-fit"
 import { boardShapeBounds } from "./board-layout"
 import {
   DRAWING_SHEETS,
   scoreDrawing,
   scorecardLayout,
   type DrawingScore,
+  type DrawingSheetName,
 } from "./drawing-scorecard"
 
 const board = (shapes: BoardShape[]): BoardRecord => ({ revision: 1, shapes })
@@ -358,7 +360,7 @@ describe("baseline", () => {
       const was = baseline[name]
       if (was === undefined) { worse.push(`${name}: no baseline`); continue }
       for (const metric of lowerIsBetter) if (score[metric] > was[metric]) worse.push(`${name} ${metric}: ${was[metric]} → ${score[metric]}`)
-      for (const sheet of Object.keys(DRAWING_SHEETS) as (keyof typeof DRAWING_SHEETS)[]) {
+      for (const sheet of Object.keys(DRAWING_SHEETS) as DrawingSheetName[]) {
         if (score.labelPx[sheet] < was.labelPx[sheet]) worse.push(`${name} labelPx.${sheet}: ${was.labelPx[sheet]} → ${score.labelPx[sheet]}`)
       }
       if (score.textFillPct < was.textFillPct) worse.push(`${name} textFillPct: ${was.textFillPct} → ${score.textFillPct}`)
@@ -400,7 +402,7 @@ const AUDIT: Record<string, AuditRow> = {
 /** The audit's route: centre to centre through the waypoints, corners
  *  sampled as painted. */
 const auditMeasure = {
-  ends: (shape: Extract<BoardShape, { kind: "arrow" | "line" }>, byId: ReadonlyMap<string, BoardShape>) => {
+  ends: (shape: BoardLineShape, byId: ReadonlyMap<string, BoardShape>) => {
     const centre = (anchor: string | BoardPoint) => {
       if (typeof anchor !== "string") return anchor
       const shape = byId.get(anchor)

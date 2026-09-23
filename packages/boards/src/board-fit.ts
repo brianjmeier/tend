@@ -22,7 +22,8 @@ export const BOARD_FIT_ZOOM_MAX = 1
 /** The canvas's smallest zoom. */
 export const BOARD_ZOOM_MIN = 0.1
 
-type LineShape = Extract<BoardShape, { kind: "arrow" | "line" }>
+export type BoardLineShape = Extract<BoardShape, { kind: "arrow" | "line" }>
+export type BoardArrowEnds = { from: BoardPoint; to: BoardPoint }
 type Place = { center: BoardPoint; box?: { x: number; y: number; w: number; h: number }; kind?: "rect" | "ellipse" | "diamond" | "file" }
 
 const centroid = (points: readonly BoardPoint[]): BoardPoint => {
@@ -90,7 +91,7 @@ const edgeToward = (place: Place, toward: BoardPoint): BoardPoint => {
 
 /** A line's two ends where the canvas paints them, or nothing when an end
  *  names a shape the board no longer holds. */
-export const boardArrowEnds = (shape: LineShape, byId: ReadonlyMap<string, BoardShape>): { from: BoardPoint; to: BoardPoint } | undefined => {
+export const boardArrowEnds = (shape: BoardLineShape, byId: ReadonlyMap<string, BoardShape>): BoardArrowEnds | undefined => {
   const resolve = (anchor: BoardAnchor): Place | undefined => {
     if (typeof anchor !== "string") return { center: anchor }
     if (anchor === shape.id) return undefined
@@ -105,7 +106,7 @@ export const boardArrowEnds = (shape: LineShape, byId: ReadonlyMap<string, Board
 }
 
 /** The painted route: clipped ends, then the arrow's own waypoints. */
-export const boardArrowRoute = (shape: LineShape, byId: ReadonlyMap<string, BoardShape>): BoardPoint[] | undefined => {
+export const boardArrowRoute = (shape: BoardLineShape, byId: ReadonlyMap<string, BoardShape>): BoardPoint[] | undefined => {
   const ends = boardArrowEnds(shape, byId)
   return ends === undefined ? undefined : renderedArrowRoute(shape, ends.from, ends.to)
 }

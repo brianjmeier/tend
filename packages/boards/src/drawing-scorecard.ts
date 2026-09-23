@@ -25,7 +25,7 @@
  * score without regenerating anything.
  */
 import { renderedArrowRoute, routeMidpoint, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
-import { boardArrowEnds, boardFitCamera, type BoardSheet } from "./board-fit"
+import { boardArrowEnds, boardFitCamera, type BoardArrowEnds, type BoardLineShape, type BoardSheet } from "./board-fit"
 import { boardArrowLabel, boardShapeBounds, layoutBoardText, type BoardBounds } from "./board-layout"
 import { routeBoard } from "./board-route"
 import { BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, boardTextColumns, boxTextLines } from "./board-text"
@@ -53,9 +53,7 @@ export type DrawingScore = {
   misranks: number
 }
 
-type LineShape = Extract<BoardShape, { kind: "arrow" | "line" }>
 type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "file" }>
-type Ends = { from: BoardPoint; to: BoardPoint }
 
 /** How the scorer takes an arrow's geometry. The default is what the canvas
  *  paints: ends clipped to the shapes they bind, and an arrow with waypoints
@@ -64,7 +62,7 @@ type Ends = { from: BoardPoint; to: BoardPoint }
  *  centre to centre along the painted corner samples; its reconciliation test
  *  injects that. */
 export type DrawingMeasure = {
-  ends: (shape: LineShape, byId: ReadonlyMap<string, BoardShape>) => Ends | undefined
+  ends: (shape: BoardLineShape, byId: ReadonlyMap<string, BoardShape>) => BoardArrowEnds | undefined
   paintedCorners: boolean
 }
 
@@ -161,7 +159,7 @@ const segmentsOf = (route: readonly BoardPoint[]) =>
  *  A source has no incoming edge left. Each connected diagram reads along
  *  the axis its forward edges advance most, and its first rank is the band
  *  its frontmost box occupies; a source outside that band is misranked. */
-const countMisranks = (boxes: readonly BoxShape[], arrows: readonly LineShape[]): number => {
+const countMisranks = (boxes: readonly BoxShape[], arrows: readonly BoardLineShape[]): number => {
   const ids = new Set(boxes.map((box) => box.id))
   const edges = arrows.flatMap((arrow) =>
     arrow.kind === "arrow" && typeof arrow.from === "string" && typeof arrow.to === "string" &&
@@ -240,7 +238,7 @@ const countMisranks = (boxes: readonly BoxShape[], arrows: readonly LineShape[])
 export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINTED): DrawingScore => {
   const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
   const boxes = board.shapes.filter(isBox)
-  const lines = board.shapes.filter((shape): shape is LineShape => shape.kind === "arrow" || shape.kind === "line")
+  const lines = board.shapes.filter((shape): shape is BoardLineShape => shape.kind === "arrow" || shape.kind === "line")
   const drawn = lines.flatMap((shape) => {
     const ends = measure.ends(shape, byId)
     if (ends === undefined) return []
