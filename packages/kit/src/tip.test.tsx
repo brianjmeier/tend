@@ -15,6 +15,11 @@ const rest = (element: Element) =>
     fireEvent.mouseEnter(element)
     fireEvent.mouseMove(element)
   })
+/** The pointer moves on the trigger, by `px` along its width. */
+const move = (element: Element, px: number) =>
+  act(() => {
+    fireEvent.mouseMove(element, { movementX: px, movementY: 0 })
+  })
 /** The pointer moves off the trigger. */
 const leave = (element: Element) =>
   act(() => {
@@ -51,6 +56,40 @@ describe("a tip", () => {
        it mounts. */
     await advanceSettled(1)
     expect(tooltip()?.textContent).toBe("Open on GitHub")
+  })
+
+  /* The delay is a rest: it runs from the pointer's last real movement,
+     not from its entry, so a hand still crossing the control never has a
+     tip stand under it. */
+  test("a pointer that moves before the delay starts it over: the tip stands its delay after the last move", async () => {
+    const { view, clock, advance, advanceSettled } = renderOnClock(
+      <Tip text="Open on GitHub">
+        <button>go</button>
+      </Tip>,
+    )
+    const button = view.getByRole("button", { name: "go" })
+    await rest(button)
+    advance(300)
+    expect(clock.pending()).toEqual([TIP_DELAY_MS - 300])
+    await move(button, 20)
+    expect(clock.pending()).toEqual([TIP_DELAY_MS])
+    advance(TIP_DELAY_MS - 1)
+    expect(tooltip()).toBeNull()
+    await advanceSettled(1)
+    expect(tooltip()?.textContent).toBe("Open on GitHub")
+  })
+
+  test("a move too small to be a hand's leaves the delay running", async () => {
+    const { view, clock, advance } = renderOnClock(
+      <Tip text="Open on GitHub">
+        <button>go</button>
+      </Tip>,
+    )
+    const button = view.getByRole("button", { name: "go" })
+    await rest(button)
+    advance(300)
+    await move(button, 1)
+    expect(clock.pending()).toEqual([TIP_DELAY_MS - 300])
   })
 
   test("a pointer that leaves before the delay disarms it: no tip stands on nothing", async () => {

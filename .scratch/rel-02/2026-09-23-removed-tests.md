@@ -563,11 +563,25 @@ active pair unchanged. The GC script is captured from one deploy per file
   a real-clock `waitFor` above testing-library's 1 s default. Now the
   delay is the Tip's own timer on the kit's injected timers (`clock.ts`,
   the seam UI-1 stood): the tooltip library's trigger gets `delay={0}`
-  and reports the pointer's rest at once, and the Tip arms `TIP_DELAY_MS`
+  and reports the pointer's entry at once, and the Tip arms `TIP_DELAY_MS`
   on `useTimers()` before it opens (`Tooltip.Root` is controlled). The
+  delay is a rest delay, as the library's own was (`restMs`: its timer
+  restarts on every move of a pixel or more, so the tip stands once the
+  pointer has been still for the delay): the trigger's `onMouseMove`
+  restarts the Tip's armed timer on a move of a pixel or more
+  (`movementX² + movementY² >= 2`, the library's own threshold, so a
+  repaint's jitter leaves it running), and the tip stands `TIP_DELAY_MS`
+  after the pointer's last real movement, not after its entry. The first
+  cut of this change armed the timer once on the library's report and
+  never restarted it, so a pointer still crossing a board tool or a
+  titled sidebar row got its tip 400 ms after entering; the review
+  caught it. The
   test renders on `renderOnClock`'s manual clock and asserts: nothing at
   rest, one armed timer of exactly `TIP_DELAY_MS` (pinned at 400), still
-  nothing at 399 ms, the words with `role="tooltip"` at 400 ms. A new
+  nothing at 399 ms, the words with `role="tooltip"` at 400 ms. Two
+  cases pin the rest: a 20 px move at 300 ms leaves exactly
+  `TIP_DELAY_MS` armed again and the words stand 400 ms after the move,
+  not 100; a 1 px move at 300 ms leaves the 100 ms armed. A new
   case proves the pointer leaving before the delay disarms it (no timer
   armed, nothing at 800 ms): the library reports every leave, open or
   not, so no tip stands on nothing. A press before the delay disarms it
@@ -585,9 +599,11 @@ active pair unchanged. The GC script is captured from one deploy per file
   waits the pointer's delay. Each new case was checked by mutation: the
   press case fails with the press handlers removed, the focus case with
   the focus reason routed through the timer, the leave-after-open case
-  with the close ignored. The stood-delay case (none: the words as the
-  pointer rests) is unchanged — a delay of none arms no timer. The file
-  runs in under a second with no `act` warnings.
+  with the close ignored, the move case with the move handler removed,
+  the small-move case with the threshold removed. The stood-delay case
+  (none: the words as the pointer arrives) is unchanged — a delay of
+  none arms no timer. The file runs in under a second with no `act`
+  warnings.
 
 ### 7.6 Two races found by the verification runs (nothing removed)
 
