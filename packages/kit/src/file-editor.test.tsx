@@ -6,9 +6,16 @@
  * snapshot, never a stand-in for the editor.
  *
  * happy-dom exposes the observers CodeMirror needs on its window, not on
- * the global the library reads; they are handed across below. What this
- * DOM cannot do is layout: the completion picker's tooltip never gets a
- * position, so the tests read the completion state, not the popup.
+ * the global the library reads; the shared preload (test-dom.ts) hands
+ * them across once per process, so nothing here writes a global. What
+ * this DOM cannot do is layout: the completion picker's tooltip never gets
+ * a position, so the tests read the completion state, not the popup.
+ *
+ * Nothing here waits a number of milliseconds. CodeMirror's own pauses —
+ * the 100 ms after typing before it asks, the 75 ms before a pick is
+ * taken — are waited for as positives (`waitFor`, `acceptWhenTaken`); a
+ * "nothing more happens" is asserted after one `turn()` of the loop, once
+ * every settled promise has run.
  */
 
 import "../../renderer/test-support/test-dom"
@@ -16,7 +23,7 @@ import "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { StrictMode } from "react"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
-import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete"
+import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete"
 import { EditorView } from "@codemirror/view"
 import { syntaxTree } from "@codemirror/language"
 
@@ -34,17 +41,29 @@ import * as tendKit from "./index"
 
 const draftKeyOf = (resource: FileEditorResource) => draftKey("s:w-extract", resource)
 
-const testWindow = window as unknown as Record<string, unknown>
-Object.assign(globalThis, {
-  MutationObserver: testWindow.MutationObserver,
-  ResizeObserver: testWindow.ResizeObserver,
-  Range: testWindow.Range,
-  requestAnimationFrame: testWindow.requestAnimationFrame,
-  cancelAnimationFrame: testWindow.cancelAnimationFrame,
-  getComputedStyle: testWindow.getComputedStyle,
-})
-
 afterEach(cleanup)
+
+/* ————— settling without the wall clock ————— */
+
+/** One turn of the event loop: every continuation of a promise that has
+ *  already settled has run — the controller's, the kit's, CodeMirror's —
+ *  and nothing still waiting on a timer or on the transport has. What a
+ *  "nothing more happens" assertion stands on, in place of a window of
+ *  milliseconds that a loaded machine can outrun. */
+const turn = () => act(async () => { await new Promise<void>((resolve) => setImmediate(resolve)) })
+
+/* Typing asks the service by itself once the hand pauses (CodeMirror's own
+   100 ms debounce). A test that types and then wants a completion waits
+   for THAT ask rather than starting another: an explicit start landing on
+   a typing's ask that has already gone out makes CodeMirror discard its
+   answer and ask again — a second request the test never answers, which
+   is exactly what a loaded machine used to hit. `startCompletion` is
+   reserved for a caret that has not typed. */
+
+/** The picker refuses a pick inside its 75 ms interaction delay, as it
+ *  would a hand's: press until it takes. A positive wait on the product's
+ *  own delay, never a window that a slow machine could miss. */
+const acceptWhenTaken = (editor: EditorView) => waitFor(() => expect(acceptCompletion(editor)).toBe(true), { interval: 10 })
 
 /* ————— fakes ————— */
 
@@ -195,7 +214,7 @@ describe("opening a file", () => {
       const editor = <FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={memoryDraftStore()} />
       const view = render(strict ? <StrictMode>{editor}</StrictMode> : editor)
       await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
-      await new Promise((resolve) => setTimeout(resolve, 20))
+      await turn()
       expect(fake.loads.map((load) => load.resource.path)).toEqual([focus.path])
       expect(fake.loads[0]!.signal.aborted).toBe(false)
       view.unmount()
@@ -308,16 +327,13 @@ describe("completion", () => {
     const { view, editor } = await mount({ transport: fake.transport })
     type(editor, "// 😀 sc")
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
-    startCompletion(editor)
+    /* The hand pauses: the editor asks. */
     await waitFor(() => expect(fake.completions).toHaveLength(1))
     expect(fake.completions[0]!.request).toEqual({ resource: focus, version: 2, text: "const scope = 1\n// 😀 wide\n// 😀 sc", position: { line: 3, column: 8 } })
     expect(view.getByText("LSP…")).toBeDefined()
     fake.completions[0]!.answer.resolve({ version: 2, items: [{ label: "scope", text: "scope", start: { line: 3, column: 6 }, end: { line: 3, column: 8 }, detail: "const" }] })
     await waitFor(() => expect(currentCompletions(editor.state).map((item) => item.label)).toEqual(["scope"]))
-    /* The picker refuses a pick inside its 75 ms interaction delay, as it
-       would a hand's — wait it out as a hand would. */
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(acceptCompletion(editor)).toBe(true)
+    await acceptWhenTaken(editor)
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n// 😀 scope")
     await waitFor(() => expect(view.getByText("LSP on")).toBeDefined())
   })
@@ -327,14 +343,13 @@ describe("completion", () => {
     const { view, editor } = await mount({ transport: fake.transport })
     type(editor, "sc")
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
-    startCompletion(editor)
     await waitFor(() => expect(fake.completions).toHaveLength(1))
     type(editor, "o")
     await waitFor(() => expect(fake.completions[0]!.signal.aborted).toBe(true))
     fake.completions[0]!.answer.resolve({ version: 2, items: [{ label: "scope", text: "scope", start: { line: 3, column: 0 }, end: { line: 3, column: 2 } }] })
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    await turn()
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nsco")
-    expect(currentCompletions(editor.state).filter((item) => item.label === "scope" && fake.completions.length === 1)).toHaveLength(0)
+    expect(currentCompletions(editor.state)).toEqual([])
   })
 
   test("a service that fails says 'LSP unavailable' with the reason and leaves typing and saving alone", async () => {
@@ -436,14 +451,13 @@ describe("a CRLF file", () => {
     fake.saves[0]!.answer.resolve({ kind: "saved", revision: "crlf000002" })
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
 
-    startCompletion(editor)
+    /* The typing's own ask, in the file's endings. */
     await waitFor(() => expect(fake.completions).toHaveLength(1))
     expect(fake.completions[0]!.request.text).toBe("const a = 1\r\n// 😀 x\r\nsc")
     expect(fake.completions[0]!.request.position).toEqual({ line: 3, column: 2 })
     fake.completions[0]!.answer.resolve({ version: 2, items: [{ label: "scope", text: "scope", start: { line: 3, column: 0 }, end: { line: 3, column: 2 } }] })
     await waitFor(() => expect(currentCompletions(editor.state).map((item) => item.label)).toEqual(["scope"]))
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(acceptCompletion(editor)).toBe(true)
+    await acceptWhenTaken(editor)
     expect(editor.state.sliceDoc()).toBe("const a = 1\r\n// 😀 x\r\nscope")
     await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
 
@@ -455,8 +469,7 @@ describe("a CRLF file", () => {
     expect(fake.completions[1]!.request.position).toEqual({ line: 2, column: 7 })
     fake.completions[1]!.answer.resolve({ version: 3, items: [{ label: "xy", text: "xy", start: { line: 2, column: 6 }, end: { line: 2, column: 7 } }] })
     await waitFor(() => expect(currentCompletions(editor.state).map((item) => item.label)).toEqual(["xy"]))
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(acceptCompletion(editor)).toBe(true)
+    await acceptWhenTaken(editor)
     expect(editor.state.sliceDoc()).toBe("const a = 1\r\n// 😀 xy\r\nscope")
   })
 })
@@ -711,6 +724,10 @@ describe("a transport that changes under the buffer", () => {
       const editor = editorOf(view.container)
       type(editor, "fragile\n")
       await waitFor(() => expect(view.getByRole("status").textContent).toContain("Draft not stored: Quota exceeded. It lives only in this editor."))
+      /* Typing asks the service once the hand pauses (CodeMirror's own
+         100 ms): settled here, so the switch below is measured from a
+         known count rather than racing that pause. */
+      await waitFor(() => expect(fake.completions).toHaveLength(1))
       select(editor, 6, 21)
 
       const off = fakeTransport({ lsp: false })
@@ -723,10 +740,12 @@ describe("a transport that changes under the buffer", () => {
       expect(view.getByRole("status").textContent).toContain("Draft not stored: Quota exceeded")
       expect(fake.loads).toHaveLength(1)
       expect(off.loads).toHaveLength(0)
-      /* No service: nothing is asked. */
+      /* No service: the ask runs its course and reaches no transport — not
+         the old one, whose one request is the typing's from before. */
       startCompletion(editor)
-      await new Promise((resolve) => setTimeout(resolve, 30))
-      expect(fake.completions).toHaveLength(0)
+      expect(completionStatus(editor.state)).toBe("pending")
+      await waitFor(() => expect(completionStatus(editor.state)).toBeNull())
+      expect(fake.completions).toHaveLength(1)
       expect(view.getByText("LSP off")).toBeDefined()
 
       /* The service back: the same buffer is what it is asked about. */
@@ -758,7 +777,6 @@ describe("a transport that changes under the buffer", () => {
     const editor = editorOf(view.container)
     type(editor, "sc")
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
-    startCompletion(editor)
     await waitFor(() => expect(fake.completions).toHaveLength(1))
     expect(view.getByText("LSP…")).toBeDefined()
 
@@ -767,7 +785,7 @@ describe("a transport that changes under the buffer", () => {
     await waitFor(() => expect(view.getByText("LSP off")).toBeDefined())
     expect(fake.completions[0]!.signal.aborted).toBe(true)
     fake.completions[0]!.answer.resolve({ version: 2, items: [{ label: "scope", text: "scope", start: { line: 3, column: 0 }, end: { line: 3, column: 2 } }] })
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    await turn()
     expect(currentCompletions(editor.state).map((item) => item.label)).toEqual([])
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nsc")
     expect(view.getByText("LSP off")).toBeDefined()
@@ -792,7 +810,7 @@ describe("retry", () => {
 
     /* The same number again: nothing more is asked. */
     view.rerender(at(0))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await turn()
     expect(fake.loads).toHaveLength(1)
     expect(reports).toHaveLength(1)
 
@@ -815,7 +833,7 @@ describe("retry", () => {
 
     /* Open and clean: another number reloads nothing. */
     view.rerender(at(3))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await turn()
     expect(fake.loads).toHaveLength(3)
     expect(reports).toHaveLength(3)
 
@@ -823,7 +841,7 @@ describe("retry", () => {
     type(editor, "typed\n")
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
     view.rerender(at(4))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await turn()
     expect(fake.loads).toHaveLength(3)
     expect(reports).toHaveLength(3)
     expect(editorOf(view.container)).toBe(editor)
@@ -845,7 +863,7 @@ describe("refresh", () => {
     /* The disk is as it was: read, compared, nothing said. */
     view.rerender(at(1))
     await waitFor(() => expect(fake.loads).toHaveLength(2))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await turn()
     expect(view.getByText("Saved")).toBeDefined()
 
     /* A checkout changed it under a clean buffer: the buffer takes it. */
@@ -865,7 +883,7 @@ describe("refresh", () => {
     /* The same number again asks nothing. */
     const loads = fake.loads.length
     view.rerender(at(3))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await turn()
     expect(fake.loads).toHaveLength(loads)
 
     /* A file that never opened has nothing to compare: that is retry's. */
@@ -874,7 +892,7 @@ describe("refresh", () => {
     await waitFor(() => expect(statusWords(view)).toBe("Could not open the file: No such file: apps/dashboard/late.ts"))
     const failedLoads = fake.loads.length
     view.rerender(at(4, late))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await turn()
     expect(fake.loads).toHaveLength(failedLoads)
   })
 })
@@ -1118,13 +1136,13 @@ describe("reveal and find", () => {
 
     /* The same nonce again applies nothing more. */
     view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(focus, { start: { line: 1, column: 0 }, end: { line: 1, column: 1 } }, 1)} />)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await turn()
     expect(outcomes).toHaveLength(1)
     expect(selection(editor)).toEqual([6, 21])
 
     /* A reveal naming the other file waits until that file is the one open. */
     view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(other, { start: { line: 1, column: 7 }, end: { line: 1, column: 12 } }, 2)} />)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await turn()
     expect(outcomes).toHaveLength(1)
     expect(selection(editor)).toEqual([6, 21])
     view.rerender(<FileEditor owner="s:w-extract" resource={other} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(other, { start: { line: 1, column: 7 }, end: { line: 1, column: 12 } }, 2)} />)
