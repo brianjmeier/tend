@@ -75,6 +75,16 @@ text) around a lane is fine; its caption is a \`text\` shape at its top-left.
   route; a new node lands beside the nodes that stayed; what the source drops is
   removed. Nothing is stored beside the board — the drawing is the only truth,
   and the source is read from it each time.
+- **\`boardMermaid\`** — any Mermaid diagram onto the board. A flowchart
+  becomes native shapes, as \`boardFlowchart\` draws it; every other type —
+  sequence, ER, class, state, gantt, pie, mindmap and the rest — becomes one
+  diagram shape that keeps its source, drawn by Mermaid on the person's
+  screen. A flowchart the native reader cannot keep whole goes in as a
+  diagram, and the answer's \`because\` says why. You read a diagram as its
+  source with \`board.read\`, and edit it by rewriting that source:
+  \`board.patch\` \`set {id, fields: {source}}\`. The board image shows a
+  diagram only as a labelled box, because the drawing is made on the person's
+  screen; an error shows there, on the shape.
 - **\`boardPlace\`** — one box beside an existing one with a gap, from the
   board's current geometry.
 
@@ -112,7 +122,9 @@ fields, colours, links and file cards. Read the board before changing it,
 preserve the user's shapes, and update an existing diagram instead of adding a
 duplicate one. Never deliver Mermaid, ASCII, SVG/HTML or generated diagram
 images in chat as the visual, including when using other visual skills such as
-show-me: Mermaid is input to \`boardFlowchart\`, not the thing you hand over.
+show-me: any Mermaid goes on the board with \`boardMermaid\` — flowcharts become
+native editable shapes, and every other type one diagram shape that keeps its
+source — never in chat.
 If drawing fails, say so rather than describing the drawing instead. An
 explicit request for another output format overrides this. Drawing does not
 authorize additional work.

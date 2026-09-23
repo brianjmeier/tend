@@ -325,6 +325,7 @@ describe("the tend-board skill", () => {
       "The tools, and what each is good at",
       "boardFlowchartSource",
       "boardFlowchartRevise",
+      "boardMermaid",
       "pick what suits the drawing",
       "The same content written twice",
       /* The person's comments: the message they arrive as, and the three
