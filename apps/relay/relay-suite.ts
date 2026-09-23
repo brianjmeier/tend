@@ -170,6 +170,11 @@ export const runRelaySuite = (
       "a hosts socket that never authenticates is closed at the grace",
       async () => {
         const relay = await relayOn()
+        /* Measured from before the connection exists: the relay's grace
+           starts when it accepts, which is after this instant however late
+           the client's own "open" event is delivered — so a busy machine
+           cannot make the relay look early. */
+        const connecting = Date.now()
         const socket = new WebSocket(`${relay.wsUrl}/hosts`)
         sockets.push(socket)
         const closed = new Promise<{ code: number; reason: string }>((resolve) => {
@@ -178,10 +183,9 @@ export const runRelaySuite = (
           })
         })
         await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
-        const opened = Date.now()
         expect(await closed).toEqual({ code: 4401, reason: "auth first" })
         /* At the grace, not at once: the relay waited for the auth. */
-        expect(Date.now() - opened).toBeGreaterThanOrEqual(facts.authGraceMs / 2)
+        expect(Date.now() - connecting).toBeGreaterThanOrEqual(facts.authGraceMs / 2)
       },
       facts.authGraceMs + 10_000,
     )
