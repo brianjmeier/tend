@@ -22,9 +22,14 @@ import { boardActions } from 'tend/kit'
 export default defineStation({ /* id, title, machine… */ actions: { ...boardActions } })
 ```
 
-- `boardPlace` — one box below or right of an existing box, with a gap.
+- `boardPlace` — one box below or right of an existing box, with a gap, clear
+  of every shape already drawn. Its answer carries `side`: the side of the
+  anchor the box landed on (see [Relative placement](#relative-placement)).
 - `boardFlowchart` — flowchart source drawn as native boxes and arrows, at an
-  origin or against an anchor.
+  origin or against an anchor. Against an anchor its answer carries `side`
+  too; whenever the source said something the drawing does not show (a
+  comment, a styling line, a dotted or thick link) it carries `unsaid`, one
+  line for each.
 - `boardFlowchartSource` / `boardFlowchartRevise` — a flowchart read back as
   source, and the whole source as it should now read patched as the difference.
 
@@ -43,7 +48,11 @@ Mermaid, or changes a board.
 ## Relative placement
 
 `relativePlacement(fullBoard, input)` supports `below` and `rightOf` an existing
-rectangle, ellipse or diamond. The anchor must have finite coordinates and
+rectangle, ellipse or diamond, and answers `{ x, y, w, h, basedOnRevision }` —
+the rectangle and the revision it was read at, nothing else, so it spreads into
+an `add` shape as below. `placeBeside(fullBoard, input)` is the same placement
+with `side` added: `rightOf`, `below`, `leftOf` or `above`, the side of the
+anchor the rectangle landed on. The anchor must have finite coordinates and
 positive width/height. Text, lines, arrows and paths are refused because their
 visual bounds require measurement or routing; the helper does not guess them.
 The new shape's size must also be positive. Gap is an explicit, finite,
@@ -58,6 +67,19 @@ nonnegative number; alignment is required:
 For a plan at `(100, 50)` sized `200 × 100`, placing a `120 × 80` implementation
 box below with gap `30` and center alignment yields `(140, 180)`. A verification
 box to the right with gap `40` and start alignment begins at `(340, 50)`.
+
+That place is taken when it keeps `gap` from every shape on the board — boxes,
+free text, file cards, ink (with half its stroke) and every arrow or line by the
+route the canvas paints. When it does not, each side of the anchor in turn (the
+one asked for, then right, below, left and above) is walked past whatever is in
+its way: out from the anchor, or along the anchor's side either way, but never
+so far along that the rectangle no longer shares any of the anchor's height (on
+the left or right) or width (above or below) — past that it would read as
+beside some other shape. The clear rectangle nearest the place asked for wins;
+on a tie, the one that leaves the whole drawing's longer side shorter, then the
+earlier walk. A walk stops on whole board units, so ink's half stroke does not
+leave fractions in the shapes placed after it. The answer is deterministic, and
+`side` is where the rectangle is, so it can be told as it is.
 
 ```ts
 import { relativePlacement } from 'tend/kit'
@@ -83,7 +105,8 @@ when placing the next shape.
 
 ## Flowcharts
 
-`mermaidFlowchart(source, input)` accepts this deliberately small subset:
+`mermaidFlowchart(source, input)` reads the flowchart Mermaid agents write
+(the reader is `mermaid-reader.ts`):
 
 ```mermaid
 flowchart TD
@@ -93,22 +116,41 @@ flowchart TD
   D --> A
 ```
 
-- Header: exactly `flowchart TD` or `flowchart LR`. A source may hold several
-  diagrams: every further header starts a new one, and the statements under it
-  belong to that diagram. There are no fences, and a statement before the first
-  header refuses.
-- Statements: one node declaration or one directed `-->` edge per line or
-  semicolon. Blank lines are allowed. Edge chains must be separate statements.
-- IDs: a letter followed by up to 23 letters, digits or underscores.
-- Nodes: `A[Rectangle]`, `B{Diamond}` or `C(Ellipse)`. Plain quoted labels,
-  such as `A["Receive request"]`, also work. Every endpoint needs a labeled
-  declaration, inline or elsewhere. Repeating an identical declaration is fine;
-  conflicting declarations refuse.
-- Edges: `A --> B` or `A -->|label| B`. Branches, cycles and self-cycles work.
-  Duplicate directed pairs refuse because their labels would overlap.
-- Labels: 1–120 characters, not all whitespace. No control characters, markup,
-  escapes, or syntax delimiters: brackets, braces, parentheses, angle brackets,
-  pipe, semicolon, backslash or embedded double quotes.
+- Header: `flowchart` or `graph`, with `TD`, `TB` (the same as `TD`), `BT`,
+  `LR` or `RL`, alone on its line; with no direction it is `TD`. `BT` and `RL`
+  run the ranks backwards. A source may hold several diagrams: every further
+  header starts a new one, and the statements under it belong to that diagram.
+  There are no fences, and a statement before the first header refuses.
+- Statements: one per line or semicolon (outside quotes); blank lines are
+  allowed. A statement may chain links, `A --> B --> C`, and join nodes with
+  `&`, `A & B --> C & D` (an edge from each to each).
+- IDs: letters, digits and underscores, with single hyphens between them, such
+  as `step-1`. The shape ID a node makes, `<namespace>:<index>:node:<id>`, must
+  fit the board's 64 characters, so a node ID runs to 64 less that prefix: 55
+  characters under a one-letter namespace, 52 under `risk`. A longer one
+  refuses and says to shorten the namespace or the ID.
+- Nodes: `A[box]`, `A(round)`, `A([stadium])`, `A((circle))`,
+  `A(((double circle)))`, `A[(cylinder)]`, `A[[subroutine]]`, `A{decision}` and
+  `A{{hexagon}}`, drawn as rectangles (box, cylinder, subroutine), ellipses
+  (round, stadium, circles) and diamonds (decision, hexagon). A node named by
+  its bare ID, declared nowhere, is a rectangle labelled with its ID, and every
+  node keeps the place in the source where it is first named. Repeating an
+  identical declaration is fine; conflicting declarations refuse. `A:::name`
+  is read and its class listed in `unsaid`.
+- Links: `-->` and `-->|text|` or `-- text -->` draw an arrow; `---`,
+  `---|text|` and `-- text ---` a line. Dotted (`-.->`, `-. text .->`) and thick
+  (`==>`, `== text ==>`) links draw as plain arrows or lines, and `unsaid` says
+  so. Longer links (`--->`) are the same link. Branches, cycles and
+  self-cycles work; a line from a node to itself refuses. Duplicate edges
+  refuse because their labels would overlap.
+- Labels: 1–120 characters, not all whitespace, without control characters.
+  A quoted label, `A["a [b] {c} | d"]`, holds any character but a quote; an
+  unquoted one plain text with balanced parentheses. Link text follows the same
+  rule, so `A -- "a --> b" --> C` is one link labelled `a --> b`.
+- Read past, and listed in `unsaid`: `%%` comments (directives too) and
+  `style`, `classDef`, `class`, `click`, `linkStyle`, `accTitle` and `accDescr`
+  lines. A node that happens to be called `class` or `style` is still a node
+  when a link follows it.
 - Bounds: 32,768 source characters, 80 nodes, 120 edges, and at most 500 shapes
   after insertion, counted as totals across every diagram in the source. An
   insertion is additions only, so its patch holds at most 80 + 120 = 200 `add`
@@ -116,10 +158,12 @@ flowchart TD
   a patch, and one insertion is never split across calls. The daemon still
   validates its final board size and all ordinary limits.
 
-All other syntax refuses before a patch is returned: scripts/HTML, `click`,
-`style`, classes, directives, comments, subgraphs, alternate arrow forms,
-additional diagram families and advanced Mermaid formatting. Nothing executes
-authored diagram content.
+Everything else refuses before a patch is returned, and each refusal names the
+construct and the spelling that is accepted: `subgraph … end` (BD-37),
+`direction` inside a diagram, bidirectional, circle- and cross-ended links
+(`<-->`, `--o`, `--x`), the invisible link `~~~`, the shapes the board cannot
+draw (`A>flag]`, `A[/lean/]`, `A@{ … }`), other diagram families, and an
+unquoted label holding syntax. Nothing executes authored diagram content.
 
 ```ts
 import { mermaidFlowchart } from 'tend/kit'
@@ -140,8 +184,8 @@ helper does not discover board existence.
 
 Several diagrams in one source are laid out independently and placed as
 separate blocks: the first at `origin`, and each next one after the block
-before it — below a `TD` block, to the right of an `LR` block — with a
-120-pixel gap. The result is still one additions-only patch that refuses
+before it — below a `TD` or `BT` block, to the right of an `LR` or `RL` block —
+with a 120-pixel gap. The result is still one additions-only patch that refuses
 entirely if any diagram in the source is invalid. `plan.extent` is the box the
 whole insertion occupies, which a caller can use to place it relative to
 existing content (see `relativePlacement`).
@@ -164,7 +208,9 @@ from `packages/boards`) until every label fits, so a long label wraps rather
 than widening the diagram and the daemon's re-fit leaves each box as drawn.
 Spacing is 70 pixels. This is a useful
 initial layout, not crossing-minimizing graph layout or guaranteed text
-measurement. The caller chooses an origin clear of existing content. Ordinary
+measurement. A block whose origin is taken moves forward, the way the diagram
+runs, until it keeps the gap from everything on the board (see
+[Collision-aware placement](#collision-aware-placement)). Ordinary
 arrows bind to node IDs and use the board's automatic routing. Self-cycles use
 editable hand-route bends; those bends need adjustment after moving the node.
 As with any board patch, native text fitting and arrow routing may refine the
@@ -181,11 +227,14 @@ notes, links, selections and other content are not targeted by the helper.
 the board, and the drawing stays the only truth.
 
 `flowchartSource(fullBoard, namespace)` spells the shapes inserted under a
-namespace back as source — nodes first, then edges, one header per diagram,
-`TD` or `LR` read from the way most arrows run (or, with no arrows, from the
-way the boxes spread) — and returns beside it `unsaid`, the facts the source has
+namespace back as source — nodes first, then edges (`-->` for an arrow, `---`
+for a line), one header per diagram, `TD`, `LR`, `BT` or `RL` read from the way
+most edges run (or, with no edges, from the way the boxes spread), each label
+bare when it is plain and quoted when it holds syntax — and returns beside it
+`unsaid`, the facts the source has
 no words for: a node's colour or link, an arrow's colour or hand route. It does
-not guess: a label the subset cannot spell, a shape under the namespace the
+not guess: a label no source can spell (empty, past 120 characters, or holding
+a quote), a shape under the namespace the
 helper did not draw, an arrow that does not join two nodes of its diagram, or
 an empty namespace refuses and names the shape.
 
@@ -199,7 +248,7 @@ A new node lands where a fresh layout would put it, shifted by the median offset
 of the nodes that stayed; with none staying, the block keeps its top-left. A
 diagram the source gains lands below everything under the namespace; one it
 loses is removed whole. The result carries `summary` counts and an empty `ops`
-list when nothing differs.
+list when nothing differs, and `unsaid` as `mermaidFlowchart` reports it.
 
 Source blocks pair with the drawing's diagram indices in sorted order, so a
 source that leaves the same gaps as the drawing is unchanged. The *n*-th block
@@ -224,15 +273,18 @@ if (revised.patch.ops.length > 0) await tend.board.patch(revised.patch)
 
 ## Collision-aware placement
 
-Insertion moves each new diagram as a block past occupied boxes. Revision keeps
+Insertion moves each new diagram as a block past occupied space. Revision keeps
 all surviving geometry fixed and moves only new nodes past surviving boxes,
-other diagrams, unrelated boxes, and nodes added earlier in the same plan.
+other diagrams, unrelated shapes, and nodes added earlier in the same plan.
 Placement is deterministic, follows the diagram direction, and leaves a 70-unit
 gap when resolving a collision; a clear requested position stays unchanged. Boxes removed by the revision do not reserve space.
 
-This avoids the rectangles, ellipses and diamonds in the supplied read; free
-text, file cards and ink are not avoided yet. Arrow crossings and label
-collisions still require visual review. Existing overlaps are preserved. The
+Occupied space is everything in the supplied read (BD-31): boxes, free text
+and file cards by the boards package's own bounds, ink by its points and half
+its stroke, and each arrow or line by the route the canvas paints, one leg at a
+time, so an arrow bars the ground it crosses rather than the rectangle around
+it. A block moved past something stops on a whole board unit. Arrow crossings
+and label collisions still require visual review. Existing overlaps are preserved. The
 shape and operation limits are the boards package's own (`BOARD_MAX_SHAPES`,
 `BOARD_MAX_OPS_PER_PATCH`), and a drawing's extent is measured with its
 `boardShapeBounds`.

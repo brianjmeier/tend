@@ -25,16 +25,32 @@ const TIE_PX = 0.5
 
 /** Resolve one placement from a full read. This does not patch or fence a revision.
  *
+ *  The answer is the rectangle and the revision it was read at, nothing
+ *  else, so `const { basedOnRevision, ...geometry } = relativePlacement(…)`
+ *  spreads straight into an `add` shape. `placeBeside` is the same
+ *  placement with the side it landed on. */
+export function relativePlacement(board: BoardReadBoard, input: RelativePlacementInput): {
+  x: number; y: number; w: number; h: number; basedOnRevision: number
+} {
+  const { side: _side, ...placed } = placeBeside(board, input)
+  return placed
+}
+
+/** The placement `relativePlacement` answers, and the side it landed on.
+ *
  *  The place is next to the anchor on the side asked for, `gap` from it and
  *  aligned as asked, when that keeps `gap` from every shape on the board —
  *  boxes, notes, file cards, ink and arrow routes alike (BD-31). When it does
  *  not, each side in turn (the one asked for, then right, below, left and
  *  above) walks past whatever is in its way — out from the anchor, or along
- *  the anchor's side either way — and the clear rectangle nearest the place
- *  asked for wins. On a tie the one that leaves the drawing's longer side
- *  shorter wins, since that is what a Fit shrinks the drawing to show; then
- *  the earlier walk. */
-export function relativePlacement(board: BoardReadBoard, input: RelativePlacementInput): {
+ *  the anchor's side either way, but never so far along that it no longer
+ *  shares any of the anchor's span, since it would then read as beside
+ *  something else — and the clear rectangle nearest the place asked for
+ *  wins. On a tie the one that leaves the drawing's longer side shorter wins,
+ *  since that is what a Fit shrinks the drawing to show; then the earlier
+ *  walk. A walk stops on whole board units, so a half-stroke of ink does not
+ *  leave fractions in everything placed after it. */
+export function placeBeside(board: BoardReadBoard, input: RelativePlacementInput): {
   x: number; y: number; w: number; h: number; side: PlacementSide; basedOnRevision: number
 } {
   if (!("shapes" in board)) throw new Error("Relative placement requires a full board read.")
@@ -79,7 +95,7 @@ export function relativePlacement(board: BoardReadBoard, input: RelativePlacemen
     const away = side === "rightOf" || side === "below" ? 1 : -1
     for (const [axis, sign] of [[out, away], [along, 1], [along, -1]] as const) {
       const rect = walk(beside[side], axis, sign, occupied, input.gap)
-      if (rect === undefined) continue
+      if (rect === undefined || (axis === along && !sharesSpan(rect, bounds, along))) continue
       const distance = Math.hypot(rect.x - asked.x, rect.y - asked.y)
       const longer = longerSide(rect)
       const isNearer = best === undefined || distance < best.distance - TIE_PX ||
@@ -93,8 +109,16 @@ export function relativePlacement(board: BoardReadBoard, input: RelativePlacemen
   return { ...best.rect, side: best.side, basedOnRevision: board.revision }
 }
 
+/** Whether `rect` and the anchor overlap on `axis`: a placement right of
+ *  the anchor still shares some of its height, one below some of its width. */
+function sharesSpan(rect: Rect, anchor: Rect, axis: "x" | "y"): boolean {
+  const size = axis === "x" ? "w" : "h"
+  return rect[axis] < anchor[axis] + anchor[size] && anchor[axis] < rect[axis] + rect[size]
+}
+
 /** Move `start` along one axis, forward (`sign` 1) or back, past each
- *  obstacle it comes within `gap` of, until it keeps `gap` from all of them.
+ *  obstacle it comes within `gap` of, until it keeps `gap` from all of them;
+ *  each move rounds away from what it passes, onto a whole board unit.
  *  Each step passes at least one obstacle for good, so the walk ends; one
  *  that leaves finite coordinates finds nothing that way. */
 function walk(start: Rect, axis: "x" | "y", sign: 1 | -1, occupied: readonly Obstacle[], gap: number): Rect | undefined {
@@ -105,8 +129,8 @@ function walk(start: Rect, axis: "x" | "y", sign: 1 | -1, occupied: readonly Obs
     const hits = blocking(rect, occupied, gap)
     if (hits.length === 0) return rect
     rect[axis] = sign > 0
-      ? Math.max(...hits.map(other => other[axis] + (axis === "x" ? other.w : other.h))) + gap
-      : Math.min(...hits.map(other => other[axis])) - gap - size
+      ? Math.ceil(Math.max(...hits.map(other => other[axis] + (axis === "x" ? other.w : other.h))) + gap)
+      : Math.floor(Math.min(...hits.map(other => other[axis])) - gap - size)
   }
   return undefined
 }

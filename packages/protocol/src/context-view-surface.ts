@@ -339,6 +339,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "boardActions",
     "readDestination",
     "relativePlacement",
+    "placeBeside",
     "mermaidFlowchart",
     "flowchartSource",
     "reviseFlowchart",

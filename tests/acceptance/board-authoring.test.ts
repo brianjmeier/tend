@@ -116,7 +116,9 @@ export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({
     expect(edited.shapes.find((shape: { id: string }) => shape.id === "review:0:edge:0")).toMatchObject({ text: "Check" })
     for (const [name, input] of [
       ["place", { anchor: "missing", relation: "below", newId: "bad", gap: 20, alignment: "center" }],
-      ["diagram", { source: "flowchart TD\nA[Unsafe]\nclick A call()", namespace: "invalid" }],
+      /* Markup in an unquoted label refuses; a `click` line is read past
+         and listed as unsaid (BD-30), so it no longer stands for refusal. */
+      ["diagram", { source: "flowchart TD\nA[<b>Unsafe</b>]", namespace: "invalid" }],
       ["diagram", { source, namespace: "review" }],
     ] as const) {
       expect((await rpc(world, `actions.drawing.${name}`, input)).status).toBe(400)

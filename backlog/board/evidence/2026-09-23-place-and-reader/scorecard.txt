@@ -49,15 +49,32 @@ case                           nodes  edges  cross  shared  through  diag%  lead
 08-file-card-notes             4      3      0      0       0        20     0        0         440x324   12       12       6         5.3    0         0
 09-fanout-join-td              7      10     0      6       0        7      0        0         1200x410  12       9.4      3.1       6.4    0         0
 10-one-long-label              4      3      0      0       0        0      0        0         373x570   12       12       10        3.4    0         0
-11-beside-user-drawing         9      7      0      0       0        29     2        0         860x541   12       12       4.3       5.5    0         0
+11-beside-user-drawing         9      7      0      0       0        29     2        0         1001x540  12       11.3     3.7       5.5    0         0
 12-revised-flowchart           6      7      1      0       0        12     2        0         746x570   12       12       5         5.8    0         0
 13-worker-lifecycle            14     16     0      3       0        9      3        0         420x2010  5.4      7.6      4.5       5.8    0         0
 14-two-diagrams                6      4      0      0       0        25     1        0         1130x250  12       10       3.3       5.5    0         0
 
 What moved: fixture 11 only (regenerated through tend/kit by `bun run board-scorecard:regenerate`).
-  covers 1 -> 0 (the helper's idea box no longer sits on the user's zig-zag)
-  extent 860x540 -> 860x540.6 (the half stroke of the ink; not a gated metric)
+  covers 1 -> 0: the helper's flowchart no longer sits on the user's zig-zag.
+  It stays right of "my idea" and top-aligned with it (y 0, as asked), past the
+  zig-zag's right end by the 60 px gap (x 240 -> 381). The one clear place as
+  near and more compact slid the chart down to y 140.6, wholly below the box and
+  level with the user's "ship friday" ellipse, where it read as beside the wrong
+  shape; placement now never slides so far along a side that it leaves the
+  anchor's span. The "who reviews?" chart is exactly its 60 px below the ellipse
+  (y 290), on whole units.
+  extent 860x540 -> 1001x540, so at Fit it reads smaller on the narrower sheets:
+  px iPad 12 -> 11.3, px phone 4.3 -> 3.7. That is the price of keeping the
+  chart beside the shape it was asked to sit beside; the baseline is re-recorded
+  with it and drawing-scorecard.test.ts records the departure and its reason.
   every other cell of every fixture is unchanged.
+
+Montage: corpus-montage-before-after.png. Before is b7bf63d4's fixtures rendered
+by `bun run board-scorecard:images --fixtures <base fixtures> --out before-b7bf63d4`
+(its PNGs are byte-identical to b7bf63d4's own `:images`), after is
+`:images --before before-b7bf63d4` on this branch. Both halves of a pair are
+drawn at their board's 1:1 scale and carry their scores; a pair too wide for a
+row is stacked, before above after.
 
 Gate: packages/boards/src/drawing-scorecard.test.ts 'no fixture scores worse than its baseline on any metric'
 (covers is lower-is-better) passes, and the covers target is an assertion on all 14 fixtures.

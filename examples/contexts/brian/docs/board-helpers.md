@@ -38,12 +38,13 @@ a line; `[box]`, `(round)`, `([stadium])`, `((circle))`, `[(cylinder)]`,
 `{decision}` and `{{hexagon}}` nodes, drawn as rectangles, ellipses and
 diamonds; quoted labels holding any characters, and unquoted ones with balanced
 parentheses; a target named by bare ID, labelled with its ID; and IDs with
-hyphens up to 64 characters. `%%` comments and `style`, `classDef`, `class`,
-`click` and `linkStyle` lines are read past and listed in the answer's
-`unsaid`. Subgraphs refuse, and every refusal names the construct and the
+hyphens, as long as the shape ID they make fits (below). `%%` comments and
+`style`, `classDef`, `class`, `click` and `linkStyle` lines are read past and
+listed in the answer's `unsaid`. Subgraphs refuse, and every refusal names the construct and the
 spelling that is accepted. Limits: 80 nodes, 120 edges, 32,768 source
 characters, 120 characters per label, 64-character shape IDs, and 500 total
-board shapes. IDs use the namespace, such as `review1:0:node:A`.
+board shapes. IDs use the namespace, such as `review1:0:node:A`, so a node ID
+runs to 64 characters less that prefix: 55 under a one-letter namespace.
 
 ## Several diagrams in one source
 

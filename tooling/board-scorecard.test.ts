@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { BASELINE_FILE, FIXTURE_DIR, baselineText, caption, loadCorpus, montageScale, montageSvg, scoreCorpus, table } from "./board-scorecard"
+import { BASELINE_FILE, FIXTURE_DIR, baselineText, beforeCell, caption, loadCorpus, montageScale, montageSvg, scoreCorpus, table } from "./board-scorecard"
 import { REGENERATED, fixtureText } from "./board-scorecard-corpus"
 
 test("the baseline it writes is the one committed beside the scorecard", () => {
@@ -43,12 +43,22 @@ test("a montage packs groups into rows no wider than its width, never splitting 
   expect(width).toBe(16 + 900 + 16 + 900 + 16)
 })
 
-test("a group wider than the montage takes its own row and widens it", () => {
-  const cell = { caption: ["04"], image: { data: "AAAA", width: 2048, height: 265 }, scale: 1 }
-  const { svg, width } = montageSvg([[cell, cell]], "t")
-  expect(width).toBe(16 + 2048 + 16 + 2048 + 16)
-  const [before, after] = drawn(svg)
-  expect(after!.x - before!.x).toBe(2048 + 16)
+test("a pair too wide for a row is stacked, before above after, and the montage keeps its width", () => {
+  const wide = { caption: ["04"], image: { data: "AAAA", width: 2048, height: 265 }, scale: 1 }
+  const small = { caption: ["02"], image: { data: "AAAA", width: 400, height: 300 }, scale: 1 }
+  const { svg, width } = montageSvg([[wide, wide], [small]], "t")
+  expect(width).toBe(16 + 2048 + 16)
+  const [before, after, next] = drawn(svg)
+  expect(after!.x).toBe(before!.x)
+  expect(after!.y).toBeGreaterThan(before!.y + 265)
+  /* The next group starts a row of its own below the pair, not beside its after. */
+  expect(next!.x).toBe(before!.x)
+  expect(next!.y).toBeGreaterThan(after!.y + 265)
+})
+
+test("a single image wider than the montage takes its own row and widens it", () => {
+  const cell = { caption: ["x"], image: { data: "AAAA", width: 3000, height: 100 }, scale: 1 }
+  expect(montageSvg([[cell]], "t").width).toBe(16 + 3000 + 16)
 })
 
 test("a narrow image's cell stays wide enough for its caption", () => {
@@ -60,9 +70,20 @@ test("a narrow image's cell stays wide enough for its caption", () => {
 test("an image's montage scale is its board's 1:1, never enlarged", () => {
   expect(montageScale({ width: 936, height: 856 }, { width: 468, height: 428 })).toBe(0.5)
   expect(montageScale({ width: 2048, height: 265 }, { width: 2458, height: 318 })).toBe(1)
-  /* Without the board (an earlier run's PNG): 2x, unless at the image cap. */
-  expect(montageScale({ width: 936, height: 856 })).toBe(0.5)
-  expect(montageScale({ width: 484, height: 2048 })).toBe(1)
+})
+
+test("a before image is drawn at its own board's scale, with its scores, so a pair compares like for like", () => {
+  /* 09 at the image cap: a 1200-wide board rendered 2048 wide. Before and
+     after both come out 1200 montage pixels wide, not 2048 beside 1200. */
+  const image = { data: "AAAA", width: 2048, height: 752 }
+  const record = { board: { width: 1200, height: 440 }, caption: ["cross 0 · …", "covers 1 · …"] }
+  const before = beforeCell("09", image, record)
+  expect(before.image.width * before.scale).toBe(1200)
+  expect(before.image.width * before.scale).toBe(image.width * montageScale(image, record.board))
+  expect(before.caption).toEqual(["09 · before", "cross 0 · …", "covers 1 · …"])
+  /* Without a record, a small board's 2x render is still known; a capped one is not. */
+  expect(beforeCell("02", { data: "AAAA", width: 936, height: 856 }, undefined).scale).toBe(0.5)
+  expect(() => beforeCell("13", { data: "AAAA", width: 484, height: 2048 }, undefined)).toThrow("image cap")
 })
 
 test("a caption carries every counted defect and the phone read", () => {

@@ -130,9 +130,10 @@ subgraph refuses, and every refusal names the spelling to use instead.
 Exactly one of \`x\`/\`y\` or \`anchor\`/\`relation\`/\`gap\` is required,
 and giving both refuses. Its totals across every diagram in the source are at
 most 80 nodes, 120 edges and 32,768 source characters, with labels of 1–120
-characters, node IDs of up to 64 letters, digits, underscores and single
-hyphens, a namespace starting with a letter and running to 24 characters, shape
-IDs of up to 64 characters, and a board of at most 500 shapes. Shape IDs are \`<namespace>:<index>:node:<id>\` and
+characters, node IDs of letters, digits, underscores and single hyphens, a
+namespace starting with a letter and running to 24 characters, shape IDs of up
+to 64 characters (so the namespace and a node ID share what the prefix
+leaves), and a board of at most 500 shapes. Shape IDs are \`<namespace>:<index>:node:<id>\` and
 \`<namespace>:<index>:edge:<n>\`, where the index is the diagram's position in
 the source and the first diagram is \`0\`. Choose an
 unused namespace; collisions, duplicate directed edges and any invalid diagram

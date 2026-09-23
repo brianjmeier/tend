@@ -10,17 +10,23 @@
  *   bun run board-scorecard:images              # .cache/board-scorecard/<fixture>.png and montage.png
  *   bun run board-scorecard:images --before <dir>
  *                                               # montage.png pairs <dir>/<fixture>.png (before) with this tree's (after)
+ *   bun run board-scorecard:images --fixtures <dir> --out <dir>
+ *                                               # the same images for another set of fixtures, such as the base's
  *   bun run board-scorecard:regenerate          # rewrite the fixtures `board-scorecard-corpus.ts` draws through tend/kit
  *
- * For a before/after montage, run `:images` on the base, copy its directory
- * aside, and run `:images --before <copy>` on the branch. BD-23 itself moves
+ * For a before/after montage, run `:images` on the base (or `:images
+ * --fixtures` over the base's fixtures, when only the fixtures moved) into a
+ * directory named for the base, and run `:images --before <that directory>`
+ * on the branch. `:images` writes `scorecard.json` beside its PNGs — each
+ * board's size and caption — so the before is drawn at the same board scale
+ * as the after, and carries its scores. BD-23 itself moves
  * no drawing, so its proof is the corpus montage and table committed under
  * `backlog/board/evidence/2026-09-23-scorecard/`; each layout ticket after it files its
  * before/after pair beside its own evidence.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { gunzipSync } from "node:zlib"
-import { join, resolve } from "node:path"
+import { basename, join, resolve } from "node:path"
 import { Resvg } from "@resvg/resvg-wasm"
 import { boardToImage } from "../apps/daemon/src/boards/board-image"
 import { boardImageAssets } from "../apps/daemon/src/boards/board-image-assets.macro" with { type: "macro" }
@@ -84,18 +90,32 @@ const IMAGE_CAP = 2048
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 
 /** Montage pixels per image pixel: the board at 1:1, so a label reads at
- *  the size it does on the canvas, never enlarged past the PNG. Without the
- *  board (an earlier run's PNG) the render is taken as 2x unless it hit
- *  the cap. */
-export const montageScale = (image: { width: number; height: number }, board?: { width: number; height: number }): number =>
-  board !== undefined ? Math.min(1, board.width / image.width)
-    : Math.max(image.width, image.height) >= IMAGE_CAP ? 1 : 0.5
+ *  the size it does on the canvas, never enlarged past the PNG. */
+export const montageScale = (image: { width: number; height: number }, board: { width: number; height: number }): number =>
+  Math.min(1, board.width / image.width)
+
+/** What `:images` records beside each PNG: the board it drew, and its caption. */
+export type ImageRecord = { board: { width: number; height: number }; caption: string[] }
+export const IMAGE_RECORDS = "scorecard.json"
+
+/** An earlier run's PNG as the before half of a pair: at its board's scale
+ *  and with its scores, from the record that run wrote. A PNG with no record
+ *  is taken as the 2x render of a small board; one at the image cap cannot
+ *  be, since its board could be any size past it, so it refuses. */
+export const beforeCell = (name: string, image: MontageImage, record: ImageRecord | undefined): MontageCell => {
+  if (record !== undefined) return { caption: [`${name} · before`, ...record.caption], image, scale: montageScale(image, record.board) }
+  if (Math.max(image.width, image.height) >= IMAGE_CAP) {
+    throw new Error(`${name}.png is at the ${IMAGE_CAP}px image cap and has no ${IMAGE_RECORDS} entry to give its board's size; render the before with this tool's :images`)
+  }
+  return { caption: [`${name} · before`], image, scale: 0.5 }
+}
 
 /** Captioned PNGs as one SVG. Each group (a fixture, or its before/after
- *  pair) stays on one row; groups fill rows up to the montage's width, and
- *  a group wider than that takes a row of its own. Every image keeps its
- *  own scale and aspect, so a tall or wide fixture is as legible as a
- *  compact one. */
+ *  pair) stays on one row; groups fill rows up to the montage's width. A
+ *  pair too wide for a row is stacked instead, before above after, each on
+ *  a row of its own, and a single image wider than the montage widens it.
+ *  Every image keeps its own scale and aspect, so a tall or wide fixture is
+ *  as legible as a compact one. */
 export const montageSvg = (groups: readonly (readonly MontageCell[])[], title: string): { svg: string; width: number; height: number } => {
   const captionHeight = CAPTION_LINES * LINE + 4
   const sized = groups.map((group) => group.map((cell) => {
@@ -105,10 +125,18 @@ export const montageSvg = (groups: readonly (readonly MontageCell[])[], title: s
   type Sized = (typeof sized)[number]
   const span = (cells: Sized) => cells.reduce((sum, { width }) => sum + width + GAP, 0)
   const rows: Sized[] = []
+  /** Whether the last row may take another group: not once a stacked pair has used it. */
+  let isOpen = false
   for (const group of sized) {
     const current = rows.at(-1)
-    if (current !== undefined && GAP + span(current) + span(group) <= MONTAGE_WIDTH) current.push(...group)
-    else rows.push([...group])
+    if (group.length > 1 && GAP + span(group) > MONTAGE_WIDTH) {
+      for (const cell of group) rows.push([cell])
+      isOpen = false
+    } else if (isOpen && current !== undefined && GAP + span(current) + span(group) <= MONTAGE_WIDTH) current.push(...group)
+    else {
+      rows.push([...group])
+      isOpen = true
+    }
   }
   const width = Math.max(MIN_CELL_WIDTH + 2 * GAP, ...rows.map((cells) => GAP + span(cells)))
   const body: string[] = [`<text x="${GAP}" y="24" font-size="16" font-weight="bold" fill="#000">${escape(title)}</text>`]
@@ -146,27 +174,36 @@ const pngSize = (png: Uint8Array): { width: number; height: number } => {
   return { width: view.getUint32(16), height: view.getUint32(20) }
 }
 
-export const writeImages = async (out: string, before?: string): Promise<string[]> => {
+export const writeImages = async (out: string, before?: string, fixtures = FIXTURE_DIR): Promise<string[]> => {
   mkdirSync(out, { recursive: true })
-  const corpus = loadCorpus()
+  const corpus = loadCorpus(fixtures)
   const scores = scoreCorpus(corpus)
   const written: string[] = []
   const groups: MontageCell[][] = []
+  const records: Record<string, ImageRecord> = {}
+  const earlierRecords = before === undefined || !existsSync(join(before, IMAGE_RECORDS)) ? {}
+    : JSON.parse(readFileSync(join(before, IMAGE_RECORDS), "utf8")) as Record<string, ImageRecord>
   for (const { name, board } of corpus) {
     const laid = scorecardLayout(board)
     const image = await boardToImage(laid)
     const file = join(out, `${name}.png`)
     writeFileSync(file, Buffer.from(image.data, "base64"))
     written.push(file)
-    const after = { caption: [before === undefined ? name : `${name} · after`, ...caption(scores[name]!)], image, scale: montageScale(image, boardToSvg(laid)) }
+    const { width, height } = boardToSvg(laid)
+    records[name] = { board: { width, height }, caption: caption(scores[name]!) }
+    const after = { caption: [before === undefined ? name : `${name} · after`, ...records[name].caption], image, scale: montageScale(image, { width, height }) }
     const earlier = before === undefined ? undefined : join(before, `${name}.png`)
     if (earlier !== undefined && existsSync(earlier)) {
       const png = readFileSync(earlier)
-      const size = pngSize(png)
-      groups.push([{ caption: [`${name} · before`], image: { data: png.toString("base64"), ...size }, scale: montageScale(size) }, after])
+      groups.push([beforeCell(name, { data: png.toString("base64"), ...pngSize(png) }, earlierRecords[name]), after])
     } else groups.push([after])
   }
-  const montage = montageSvg(groups, before === undefined ? "Drawing scorecard corpus" : `Drawing scorecard: before (${before}) / after (this tree)`)
+  const recordFile = join(out, IMAGE_RECORDS)
+  writeFileSync(recordFile, `${JSON.stringify(records, null, 2)}\n`)
+  written.push(recordFile)
+  /* The before's directory by name only: the montage is committed, and an
+     absolute path would carry this machine's layout into it. */
+  const montage = montageSvg(groups, before === undefined ? "Drawing scorecard corpus" : `Drawing scorecard: before (${basename(before)}) / after (this tree)`)
   const file = join(out, "montage.png")
   writeFileSync(file, rasterise(montage.svg))
   written.push(file)
@@ -180,10 +217,17 @@ if (import.meta.main) {
     writeFileSync(BASELINE_FILE, baselineText(scoreCorpus(loadCorpus())))
     console.log(`wrote ${BASELINE_FILE}`)
   } else if (mode === "images") {
-    const flag = rest.indexOf("--before")
-    const before = flag === -1 ? undefined : rest[flag + 1]
-    if (flag !== -1 && before === undefined) throw new Error("--before needs a directory of <fixture>.png")
-    for (const file of await writeImages(IMAGE_DIR, before === undefined ? undefined : resolve(before))) console.log(file)
+    const option = (name: string, needs: string): string | undefined => {
+      const flag = rest.indexOf(name)
+      if (flag === -1) return undefined
+      const value = rest[flag + 1]
+      if (value === undefined) throw new Error(`${name} needs ${needs}`)
+      return resolve(value)
+    }
+    const before = option("--before", "a directory of <fixture>.png")
+    const fixtures = option("--fixtures", "a directory of <fixture>.json") ?? FIXTURE_DIR
+    const out = option("--out", "a directory to write to") ?? IMAGE_DIR
+    for (const file of await writeImages(out, before, fixtures)) console.log(file)
   } else if (mode === "regenerate") {
     for (const file of await regenerate(FIXTURE_DIR)) console.log(`wrote ${file}`)
   } else throw new Error(`unknown mode ${mode}: table, baseline, images or regenerate`)

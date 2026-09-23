@@ -9,7 +9,7 @@
 import type { BoardReadBoard } from "../../../tend/src/handle";
 import type { InferActionInput } from "../../../tend/src/action-schema";
 import type { ActionProps, Tend } from "../../../tend/src/index";
-import { relativePlacement, type PlacementSide, type RelativePlacementInput } from "./relative-placement";
+import { placeBeside, type PlacementSide, type RelativePlacementInput } from "./relative-placement";
 import { mermaidFlowchart } from "./mermaid-flowchart";
 import { flowchartSource, reviseFlowchart } from "./flowchart-revision";
 
@@ -93,7 +93,7 @@ function originOf(
 	/* Measured from an origin of (0,0), so its x/y are how far the drawing reaches
 	   back past the origin — a self-cycle bends above and right of its own box. */
 	const measured = measure();
-	const placed = relativePlacement(board, {
+	const placed = placeBeside(board, {
 		anchor: input.anchor!,
 		relation: input.relation!,
 		gap: input.gap!,
@@ -115,7 +115,7 @@ export const boardActions = {
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof placementInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
 			if (board.shapes.some((shape) => shape.id === input.id)) throw new Error("The new shape ID already exists.");
-			const { basedOnRevision, side, ...geometry } = relativePlacement(board, { ...input, alignment: input.alignment ?? "start", size: { w: input.w, h: input.h } });
+			const { basedOnRevision, side, ...geometry } = placeBeside(board, { ...input, alignment: input.alignment ?? "start", size: { w: input.w, h: input.h } });
 			const result = await tend.board.patch({ ...target, ops: [{ op: "add", shape: { id: input.id, kind: input.kind, text: input.text, ...geometry } }] });
 			return { basedOnRevision, side, result };
 		},

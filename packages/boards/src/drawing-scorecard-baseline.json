@@ -229,13 +229,13 @@
     "leaders": 2,
     "labelOverlaps": 0,
     "extent": {
-      "w": 860,
-      "h": 540.625
+      "w": 1001,
+      "h": 540
     },
     "labelPx": {
       "desk": 12,
-      "ipadPortrait": 12,
-      "phone": 4.3
+      "ipadPortrait": 11.3,
+      "phone": 3.7
     },
     "textFillPct": 5.5,
     "misranks": 0,

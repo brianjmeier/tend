@@ -476,8 +476,12 @@ const asAuditRow = (score: DrawingScore, px: { pxDesk: number; pxIpadP: number; 
  *   - fixture 12: scored as the layout pass re-routes it (below), which
  *     moves its crossings, shared runs, diagonals and leaders;
  *   - fixture 11: drawn again by BD-31, its first diagram clear of the
- *     user's ink (covers 1 → 0, a column the audit did not have), which
- *     adds the ink's half stroke to its height.
+ *     user's ink (covers 1 → 0, a column the audit did not have). It
+ *     stays right of the user's box and top-aligned with it, as asked, by
+ *     going past the zig-zag's right end, so the drawing is 141 px wider
+ *     and reads smaller at Fit on the narrower sheets. The one clear place
+ *     as near and more compact slid below the box, level with the user's
+ *     ellipse, where it read as beside the wrong shape.
  *  The tickets citing the audit's numbers (BD-23, BD-28's "15 shared
  *  segments", BD-29's "25–39 %", BD-33's px) read against this table. */
 const DEPARTURES: Record<string, Partial<Record<keyof AuditRow, [number | string, number | string]>>> = {
@@ -488,7 +492,7 @@ const DEPARTURES: Record<string, Partial<Record<keyof AuditRow, [number | string
   "06-comparison-options": { shared: [4, 1], diagPct: [26, 10] },
   "08-file-card-notes": { diagPct: [38, 20], pxPhone: [8.5, 6] },
   "09-fanout-join-td": { shared: [15, 6], diagPct: [26, 7], pxDesk: [6.4, 12] },
-  "11-beside-user-drawing": { extent: ["860x540", "860x541"], pxDesk: [8.9, 12] },
+  "11-beside-user-drawing": { extent: ["860x540", "1001x540"], pxDesk: [8.9, 12], pxIpadP: [12, 11.3], pxPhone: [4.3, 3.7] },
   "12-revised-flowchart": { crossings: [2, 1], shared: [1, 0], diagPct: [32, 12], leaders: [1, 2], pxDesk: [10.3, 12] },
   "13-worker-lifecycle": { shared: [6, 3], diagPct: [30, 9], pxDesk: [4.9, 5.4], pxIpadP: [4.3, 7.6], pxPhone: [3.7, 4.5] },
   "14-two-diagrams": { pxDesk: [6.8, 12] },

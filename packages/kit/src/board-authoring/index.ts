@@ -10,7 +10,9 @@ export {
   readDestination,
 } from "./board-actions"
 export {
+  placeBeside,
   relativePlacement,
+  type PlacementSide,
   type RelativePlacementInput,
 } from "./relative-placement"
 export {

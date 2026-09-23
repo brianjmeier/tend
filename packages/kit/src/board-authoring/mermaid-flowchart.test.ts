@@ -4,7 +4,7 @@ import { BOARD_MAX_SHAPES, decodeBoardShape } from "../../../boards/src/board-ge
 import { boardArrowRoute, boardDrawingBounds } from "../../../boards/src/board-fit"
 import { boxTextLines, fitBoxToText } from "../../../boards/src/board-text"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
-import { mermaidFlowchart } from "./mermaid-flowchart"
+import { isVertical, mermaidFlowchart } from "./mermaid-flowchart"
 import { readFlowchart } from "./mermaid-reader"
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]
@@ -294,6 +294,16 @@ test("an insertion at an occupied origin clears notes, file cards, ink and arrow
   }
 })
 
+test("a block moved past ink lands on whole units, not on the ink's half stroke", () => {
+  const board = { revision: 1, shapes: [{ id: "ink", kind: "path", points: [{ x: 120, y: 210 }, { x: 200, y: 260 }] }] as Shape[] }
+  for (const direction of ["TD", "LR"] as const) {
+    const plan = mermaidFlowchart(`flowchart ${direction}\nA[One] --> B[Two]`, { ...options(), board })
+    const boxes = plan.patch.ops.flatMap(op => op.op === "add" && "w" in op.shape ? [op.shape] : [])
+    /* Past the ink (its far edge at 260.625 or 200.625) by the gap, rounded up. */
+    expect(isVertical(direction) ? boxes[0]!.y : boxes[0]!.x).toBe(isVertical(direction) ? 331 : 271)
+  }
+})
+
 /* ————— BD-30: the Mermaid agents actually write ————— */
 
 /** The audit's 24 idioms (`agent-drawings/parse.ts`), each with what it
@@ -365,13 +375,31 @@ test("chains, & groups and link text combine as Mermaid combines them", () => {
   A[a] & B[b] -->|both| C[c] -. maybe .-> D([d]) --- E
   C == go ==> F{f}`, options())
   expect(drawnAs(plan)).toEqual({
-    boxes: ["A:rect:a", "B:rect:b", "C:rect:c", "D:ellipse:d", "F:diamond:f", "E:rect:E"],
+    boxes: ["A:rect:a", "B:rect:b", "C:rect:c", "D:ellipse:d", "E:rect:E", "F:diamond:f"],
     edges: ["A-->C|both", "B-->C|both", "C-->D|maybe", "D---E", "C-->F|go"],
   })
   expect(plan.unsaid).toEqual([
     "not drawn: C --> D is dotted; it is drawn as a plain arrow",
     "not drawn: C --> F is thick; it is drawn as a plain arrow",
   ])
+})
+
+test("a bare-ID node keeps its place in the source, as Mermaid ranks it", () => {
+  const at = (source: string) => Object.fromEntries(mermaidFlowchart(source, options()).patch.ops
+    .flatMap(op => op.op === "add" && op.shape.kind === "rect" ? [[op.shape.text, op.shape.x]] : []))
+  const bare = at(`flowchart TD\n A[a] --> B & C[c]`)
+  const declared = at(`flowchart TD\n A[a] --> B[B] & C[c]`)
+  expect(bare).toEqual(declared)
+  expect(bare.B!).toBeLessThan(bare.c!)
+})
+
+test("quoted link text may hold a link, and a node named like a styling keyword is still a node", () => {
+  expect(drawnAs(mermaidFlowchart(`flowchart TD\n A -- "a --> b" --> C`, options())))
+    .toEqual({ boxes: ["A:rect:A", "C:rect:C"], edges: ["A-->C|a --> b"] })
+  for (const spacing of [" ", "  ", "\t"]) {
+    expect(drawnAs(mermaidFlowchart(`flowchart TD\n class${spacing}--> B`, options())))
+      .toEqual({ boxes: ["class:rect:class", "B:rect:B"], edges: ["class-->B"] })
+  }
 })
 
 test("quoted labels hold any character; styling, click and comment lines are read past and listed", () => {

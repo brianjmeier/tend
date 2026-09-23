@@ -81,8 +81,9 @@ export function vacantExtent<T extends Extent>(desired: T, occupied: readonly Ob
     const collisions = blocking(placed, occupied)
     if (collisions.length === 0) return placed
     // Each step passes at least one obstacle; later steps cannot hit it again.
-    if (isVertical(direction)) placed.y = Math.max(...collisions.map(other => other.y + other.h + BOX_GAP))
-    else placed.x = Math.max(...collisions.map(other => other.x + other.w + BOX_GAP))
+    // It stops on a whole unit, so ink's half stroke leaves no fractions.
+    if (isVertical(direction)) placed.y = Math.ceil(Math.max(...collisions.map(other => other.y + other.h + BOX_GAP)))
+    else placed.x = Math.ceil(Math.max(...collisions.map(other => other.x + other.w + BOX_GAP)))
   }
   return refuse("no finite collision-free placement.")
 }

@@ -30,7 +30,7 @@ export type Unsaid = string[]
 const DIRECTIONS: Record<string, Direction> = { TD: "TD", TB: "TD", LR: "LR", RL: "RL", BT: "BT" }
 const DIRECTION_SPELLING = "flowchart TD, TB, BT, LR or RL (graph works too)"
 /** Styling, behaviour and accessibility lines: read past, never drawn. */
-const IGNORED_LINE = /^(?:(?:style|classDef|class|click|linkStyle)\s+(?![-=&])|(?:accTitle|accDescr)\s*[:{])/
+const IGNORED_LINE = /^(?:(?:style|classDef|class|click|linkStyle)\s+(?![\s\-=&<~])|(?:accTitle|accDescr)\s*[:{])/
 
 type Section = { direction: Direction; statements: string[] }
 
@@ -141,11 +141,11 @@ const checked = (text: string, statement: string): string => {
 type Link = { line: boolean; text?: string; style?: "dotted" | "thick" }
 
 /** Links with their text inside, `-- text -->`; the text may not hold a
- *  quote unless all of it is quoted. */
+ *  quote unless all of it is quoted, and quoted text may hold a link. */
 const TEXT_LINKS = [
-  { pattern: /--(?![->])\s*(.*?)\s*(-{2,}>|-{3,})/y, style: undefined },
-  { pattern: /-\.(?![-.])\s*(.*?)\s*(\.-+>|\.-+)/y, style: "dotted" },
-  { pattern: /==(?![=>])\s*(.*?)\s*(={2,}>|={3,})/y, style: "thick" },
+  { pattern: /--(?![->])\s*("[^"]*"|.*?)\s*(-{2,}>|-{3,})/y, style: undefined },
+  { pattern: /-\.(?![-.])\s*("[^"]*"|.*?)\s*(\.-+>|\.-+)/y, style: "dotted" },
+  { pattern: /==(?![=>])\s*("[^"]*"|.*?)\s*(={2,}>|={3,})/y, style: "thick" },
 ] as const
 const PLAIN_LINKS = [
   { pattern: /-{2,}>/y, line: false, style: undefined },
@@ -201,6 +201,9 @@ function readLink(reader: Reader, after: string): Link {
 
 type Parsed = {
   nodes: Map<string, Node>
+  /** Every ID in the order the source first names it, declared or bare —
+   *  the order Mermaid gives its nodes, and so the order they are ranked in. */
+  order: string[]
   referenced: string[]
   edges: Edge[]
   pairs: Set<string>
@@ -235,12 +238,16 @@ function readNode(reader: Reader, parsed: Parsed, budget: Budget, unsaid: Unsaid
       refuse(`conflicting declaration for ${id} in "${reader.statement}"; give ${id} one label and shape.`)
     }
     if (previous === undefined) {
-      if (!parsed.referenced.includes(id) && ++budget.nodes > 80) refuse("at most 80 nodes are supported.")
+      if (!parsed.referenced.includes(id)) {
+        if (++budget.nodes > 80) refuse("at most 80 nodes are supported.")
+        parsed.order.push(id)
+      }
       parsed.nodes.set(id, node)
     }
   } else if (!parsed.nodes.has(id) && !parsed.referenced.includes(id)) {
     if (++budget.nodes > 80) refuse("at most 80 nodes are supported.")
     parsed.referenced.push(id)
+    parsed.order.push(id)
   }
   const className = /^:::([A-Za-z0-9_-]+)/.exec(reader.rest)
   if (className !== null) {
@@ -266,7 +273,7 @@ const spellEdge = (edge: Edge): string => `${edge.from} ${edge.line ? "---" : "-
 
 /** One diagram's statements; the budget spans the whole source, so the totals are its totals. */
 function parseSection(section: Section, budget: Budget, unsaid: Unsaid): Graph {
-  const parsed: Parsed = { nodes: new Map(), referenced: [], edges: [], pairs: new Set() }
+  const parsed: Parsed = { nodes: new Map(), order: [], referenced: [], edges: [], pairs: new Set() }
   for (const statement of section.statements) {
     if (IGNORED_LINE.test(statement)) {
       unsaid.push(`not drawn: ${statement}`)
@@ -292,10 +299,10 @@ function parseSection(section: Section, budget: Budget, unsaid: Unsaid): Graph {
       group = next
     }
   }
+  if (parsed.order.length === 0) refuse("declare at least one labeled node.")
   /* A node named only by its ID is labelled with its ID. */
-  for (const id of parsed.referenced) if (!parsed.nodes.has(id)) parsed.nodes.set(id, { id, text: id, kind: "rect" })
-  if (parsed.nodes.size === 0) refuse("declare at least one labeled node.")
-  return { direction: section.direction, nodes: [...parsed.nodes.values()], edges: parsed.edges }
+  const nodes = parsed.order.map((id): Node => parsed.nodes.get(id) ?? { id, text: id, kind: "rect" })
+  return { direction: section.direction, nodes, edges: parsed.edges }
 }
 
 /** Every diagram in the source, or a refusal, with what the source said
