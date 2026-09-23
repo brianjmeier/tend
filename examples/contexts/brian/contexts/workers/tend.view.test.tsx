@@ -12,11 +12,12 @@
 
 import { openMenu, setScreenWidth } from "../../testing/test-dom"
 
-import { afterEach, describe, expect, jest, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
 import { sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
+import { TipDelayContext } from "../../../../../packages/kit/src/tip"
 
 import WorkersView, { Desk, present, conversation } from "./tend.view"
 import type { WorkerRegion } from "./context"
@@ -1066,10 +1067,14 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     const asks = asking("w-scope", "Previews V2 Prototyping Reuse", "Two scopes fit THE-4335 — dashboard-only, or shared with the notifications worker?", { requestId: "r1", kind: "select", options: ["dashboard-only", "shared with the notifications worker"] }, "reading the ticket")
     const a = answering()
     const opened: Array<{ key: string; how: string | undefined }> = []
+    /* Tips stand as the pointer rests: the delay is injected (kit tip.tsx),
+       and its default is proven once, in the kit's tip.test.tsx. */
     const view = render(
-      <TendViewProvider runtime={runtime}>
-        <WorkersView draw={regionOf([asks])} sessions={[asks]} frame={null} dispatch={a.dispatch} stage={stageOf(opened, [])} />
-      </TendViewProvider>,
+      <TipDelayContext.Provider value={0}>
+        <TendViewProvider runtime={runtime}>
+          <WorkersView draw={regionOf([asks])} sessions={[asks]} frame={null} dispatch={a.dispatch} stage={stageOf(opened, [])} />
+        </TendViewProvider>
+      </TipDelayContext.Provider>,
     )
     const row = rowOf(view, "Previews V2 Prototyping Reuse")
     /* The ask, not the hand, is the second line — in ink. */
@@ -1084,15 +1089,12 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(hand.nextElementSibling).toBe(lead)
     const presses = within(lead).getAllByRole("button")
     expect(presses.map((press) => press.textContent)).toEqual(["dashboard-only", "shared with the…"])
-    jest.useFakeTimers()
     await act(async () => {
       fireEvent.pointerEnter(presses[1]!, { pointerType: "mouse" })
       fireEvent.mouseEnter(presses[1]!)
       fireEvent.mouseMove(presses[1]!)
-      jest.advanceTimersByTime(400)
     })
     expect([...document.body.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent)).toContain("shared with the notifications worker")
-    jest.useRealTimers()
     expect(presses[0]!.querySelector("svg")).not.toBeNull()
     /* Pressing an option answers that request with that option, through the
        context's `answer`; the row is busy while it is in flight and did

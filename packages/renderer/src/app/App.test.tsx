@@ -18,6 +18,8 @@ import {
 } from "@testing-library/react"
 
 import { TendApp } from "./App"
+import { TimersContext } from "../../../kit/src/clock"
+import { manualClock } from "../../../kit/test-support/manual-timers"
 import {
   readBoardPreferences,
   reloadBoardPreferences,
@@ -82,7 +84,7 @@ const gatheredTreeLeftAs = (ids: readonly string[]) => {
 /** Render with every context the client currently holds placed as tabs of
     one tile: the standing most region-level tests read the screen
     through. Tests of placement itself seed by hand instead. */
-const renderBoard = (client: ReturnType<typeof createFakeTendClient>) => {
+const renderBoard = (client: ReturnType<typeof createFakeTendClient>, wrap: (app: React.ReactElement) => React.ReactElement = (app) => app) => {
   const state = client.getState()
   /* Only a fresh memory gets the gathered default: a test that seeded a
      tree of its own keeps it. */
@@ -93,7 +95,18 @@ const renderBoard = (client: ReturnType<typeof createFakeTendClient>) => {
   ) {
     gatheredTreeLeftAs(state.snapshot.contexts.map((context) => context.id))
   }
-  return render(<TendApp client={client} />)
+  return render(wrap(<TendApp client={client} />))
+}
+
+/** The board on a clock the test steps (kit clock.ts): a region's reload
+ *  backoff — 250, 500, 1000 ms, then settled — runs on it, so a test that
+ *  waits the retries out advances the clock rather than the wall. */
+const renderBoardOnClock = (client: ReturnType<typeof createFakeTendClient>) => {
+  const clock = manualClock()
+  const view = renderBoard(client, (app) => <TimersContext.Provider value={clock.timers}>{app}</TimersContext.Provider>)
+  /* Past every backoff there is: the longest is 5 s. */
+  const passBackoff = () => act(async () => clock.advance(5_000))
+  return { view, clock, passBackoff }
 }
 
 /** A whole verbs port from the overrides a test cares about. */
@@ -1302,7 +1315,7 @@ describe("explicit reload", () => {
       },
       reloadContext: async () => ({ fingerprint: "revision-b", revision: 2 }),
     })
-    const view = renderBoard(client)
+    const { view, passBackoff } = renderBoardOnClock(client)
     await waitFor(() =>
       expect(view.getByText(/no longer serves this view bundle/)).toBeDefined(),
     )
@@ -1319,19 +1332,15 @@ describe("explicit reload", () => {
           snapshot: { revision, contexts: [stalled] },
         }),
       )
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 700))
-      })
+      await passBackoff()
     }
 
-    await waitFor(
-      () =>
-        expect(
-          regionOf(view, "reviewers")
-            .querySelector("[data-region-interior]")!
-            .hasAttribute("inert"),
-        ).toBe(false),
-      { timeout: 4_000 },
+    await waitFor(() =>
+      expect(
+        regionOf(view, "reviewers")
+          .querySelector("[data-region-interior]")!
+          .hasAttribute("inert"),
+      ).toBe(false),
     )
   })
 
@@ -2054,7 +2063,7 @@ describe("explicit reload", () => {
         return { fingerprint: `bounded-${mode}-b`, revision: 2 }
       },
     })
-    const view = renderBoard(client)
+    const { view, passBackoff } = renderBoardOnClock(client)
     await waitFor(() => expect(view.getByText("old bounded view")).toBeDefined())
 
     reloadAll(view)
@@ -2072,14 +2081,17 @@ describe("explicit reload", () => {
         .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(true)
-    await waitFor(
-      () =>
-        expect(
-          regionOf(view, newContext.id)
-            .querySelector("[data-region-interior]")!
-            .hasAttribute("inert"),
-        ).toBe(false),
-      { timeout: 2_000 },
+    /* Three attempts, each after its backoff; the third failure settles. */
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      await waitFor(() => expect(replacementFetches).toBe(attempt))
+      await passBackoff()
+    }
+    await waitFor(() =>
+      expect(
+        regionOf(view, newContext.id)
+          .querySelector("[data-region-interior]")!
+          .hasAttribute("inert"),
+      ).toBe(false),
     )
     expect(replacementFetches).toBe(3)
     expect(viewFailureOf()).toEqual(failure)

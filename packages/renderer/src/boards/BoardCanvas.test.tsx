@@ -8,11 +8,12 @@
 import "../../test-support/test-dom"
 import { setCoarsePointer, setScreenWidth } from "../../test-support/test-dom"
 
-import { afterEach, describe, expect, jest, test } from "bun:test"
-import { act, cleanup, createEvent, fireEvent, render, within } from "@testing-library/react"
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { TOOL_TITLE } from "../../../kit/src/board"
 import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/src/board-card"
+import { TipDelayContext } from "../../../kit/src/tip"
 import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession } from "../../../protocol/src/client"
@@ -25,9 +26,6 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 afterEach(cleanup)
-afterEach(() => {
-  jest.useRealTimers()
-})
 
 const tipTexts = () => [...document.body.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent)
 
@@ -1037,18 +1035,17 @@ describe("the Board", () => {
 
   test("⌘Z undoes the hand's last stroke as one patch and ⌘⇧Z redoes it; the row's pair says the same", async () => {
     const it = world()
-    const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
+    /* Tips stand as the pointer rests: the delay is injected (kit tip.tsx),
+       and its default is proven once, in tip.test.tsx. */
+    const view = render(<TipDelayContext.Provider value={0}><BoardCanvas client={it.client} session={session({ plan: board })} /></TipDelayContext.Provider>)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const undo = view.getByRole("button", { name: "Undo" }) as HTMLButtonElement
     expect(undo.disabled).toBe(true)
     /* A disabled press refuses the pointer, so its reason stands on focus. */
-    jest.useFakeTimers()
     await act(async () => {
       fireEvent.focus(undo)
-      jest.advanceTimersByTime(400)
     })
     expect(tipTexts()).toContain("Nothing to undo")
-    jest.useRealTimers()
     fireEvent.click(view.getByRole("button", { name: "Delete" }))
     expect(it.patches[0]?.ops).toEqual([{ op: "remove", id: "deliver" }])
     /* Painted gone at once; ⌘Z brings it back at its index, painted at once. */

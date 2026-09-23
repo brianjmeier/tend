@@ -11,7 +11,7 @@
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
-import { afterEach, describe, expect, jest, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
 
 import { TendApp } from "../app/App"
@@ -26,6 +26,7 @@ import {
   type TendSessionVerbsPort,
 } from "../../../protocol/src/client"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
+import { TipDelayContext } from "../../../kit/src/tip"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -34,7 +35,6 @@ afterEach(() => {
   reloadBoardPreferences()
   setScreenWidth(1440)
   delete document.documentElement.dataset.shell
-  jest.useRealTimers()
 })
 
 const session = (id: string, displayName: string): TendBoardSession => ({
@@ -104,7 +104,8 @@ const wordsChat = (text: string): TendChatPort => ({
   agentInfo: async () => ({ commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: ["low", "high"] } }),
 })
 
-const mount = () => render(<TendApp client={createFakeTendClient(world())} />)
+/* Tips use the injected zero delay; the default is proved in tip.test.tsx. */
+const mount = () => render(<TipDelayContext.Provider value={0}><TendApp client={createFakeTendClient(world())} /></TipDelayContext.Provider>)
 /* A session port that records every move and answers nothing else. */
 const movingSessions = (moved: [string, string][]): TendSessionVerbsPort => ({
   kill: async () => {},
@@ -142,7 +143,6 @@ const hover = async (element: Element) => {
     fireEvent.pointerEnter(element, { pointerType: "mouse" })
     fireEvent.mouseEnter(element)
     fireEvent.mouseMove(element)
-    jest.advanceTimersByTime(400)
   })
 }
 
@@ -161,7 +161,6 @@ describe("the phone (390px)", () => {
     /* No strip on the phone: the header is the bar, with the trail. */
     expect(view.container.querySelector("[data-pane-strip]")).toBeNull()
     expect(header(view).textContent).toContain("Extract Sprint")
-    jest.useFakeTimers()
     await hover(back(view))
     expect(tipTexts()).toContain("Home · ⌘[")
     expect((forward(view) as HTMLButtonElement).disabled).toBe(true)
@@ -461,7 +460,6 @@ describe("the pane's trail (G21)", () => {
     fireEvent.click(view.getAllByRole("button", { name: /^Assess Deadline/ })[0]!)
     /* The trail: a session replaced the session before it — the trail keeps both. */
     expect(stripBack().disabled).toBe(false)
-    jest.useFakeTimers()
     await hover(stripBack())
     expect(tipTexts()).toContain("Extract Sprint · ⌘[")
     fireEvent.click(stripBack())

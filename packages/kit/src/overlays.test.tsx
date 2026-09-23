@@ -9,9 +9,11 @@
 import "../../renderer/test-support/test-dom"
 import { openMenu, setScreenWidth } from "../../renderer/test-support/test-dom"
 
-import { afterEach, describe, expect, jest, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
+import { manualClock } from "../test-support/manual-timers"
+import { TimersContext } from "./clock"
 import { ContextMenu, MenuButton, Suggestion, menuGroups, type MenuEntry } from "./index"
 import { SUGGESTION_LEAVE_MS } from "./overlays"
 
@@ -19,19 +21,25 @@ const realMatchMedia = window.matchMedia
 
 afterEach(() => {
   cleanup()
-  jest.useRealTimers()
   window.matchMedia = realMatchMedia
   setScreenWidth(1440)
 })
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
-const suggestionOf = (onPress: () => void, onDismiss: () => void) =>
-  render(
-    <Suggestion action={{ label: "Draft all", icon: "git", onPress }} onDismiss={onDismiss}>
-      Draft the 2 PRs stacked on #3394 too?
-    </Suggestion>,
+/** A suggestion on a clock the test steps (kit clock.ts): its ttl and its
+ *  slide out are the product's numbers on the injected timers. */
+const suggestionOf = (onPress: () => void, onDismiss: () => void) => {
+  const clock = manualClock()
+  const view = render(
+    <TimersContext.Provider value={clock.timers}>
+      <Suggestion action={{ label: "Draft all", icon: "git", onPress }} onDismiss={onDismiss}>
+        Draft the 2 PRs stacked on #3394 too?
+      </Suggestion>
+    </TimersContext.Provider>,
   )
+  return Object.assign(view, { pass: (ms: number) => act(() => clock.advance(ms)) })
+}
 
 const reducedMotion = () => {
   window.matchMedia = ((query: string) => ({
@@ -48,7 +56,6 @@ const reducedMotion = () => {
 
 describe("a suggestion", () => {
   test("says the sentence and offers the one press with its glyph; the press runs it at once and the card leaves, the x leaves the same way", () => {
-    jest.useFakeTimers()
     let pressed = 0
     let dismissed = 0
     const view = suggestionOf(() => { pressed += 1 }, () => { dismissed += 1 })
@@ -59,41 +66,41 @@ describe("a suggestion", () => {
     fireEvent.click(press)
     expect([pressed, dismissed]).toEqual([1, 0])
     expect(status.getAttribute("data-phase")).toBe("leaving")
-    act(() => { jest.advanceTimersByTime(SUGGESTION_LEAVE_MS) })
+    view.pass(SUGGESTION_LEAVE_MS)
     expect([pressed, dismissed]).toEqual([1, 1])
     cleanup()
     const again = suggestionOf(() => { pressed += 1 }, () => { dismissed += 1 })
     fireEvent.click(again.getByRole("button", { name: "Dismiss" }))
     expect(again.getByRole("status").getAttribute("data-phase")).toBe("leaving")
     expect([pressed, dismissed]).toEqual([1, 1])
-    act(() => { jest.advanceTimersByTime(SUGGESTION_LEAVE_MS) })
+    again.pass(SUGGESTION_LEAVE_MS)
     expect([pressed, dismissed]).toEqual([1, 2])
   })
 
   test("leaves by itself once its ttl has run, and not a moment before — the slide out is the last slice of the stand", () => {
-    jest.useFakeTimers()
     let dismissed = 0
     const view = suggestionOf(() => {}, () => { dismissed += 1 })
-    act(() => { jest.advanceTimersByTime(8_000 - SUGGESTION_LEAVE_MS) })
+    view.pass(8_000 - SUGGESTION_LEAVE_MS - 1)
+    expect(view.getByRole("status").getAttribute("data-phase")).toBe("standing")
+    view.pass(1)
     expect(view.getByRole("status").getAttribute("data-phase")).toBe("leaving")
-    act(() => { jest.advanceTimersByTime(SUGGESTION_LEAVE_MS - 1) })
+    view.pass(SUGGESTION_LEAVE_MS - 1)
     expect(dismissed).toBe(0)
-    act(() => { jest.advanceTimersByTime(1) })
+    view.pass(1)
     expect(dismissed).toBe(1)
   })
 
   test("stays while the pointer is over it, and the clock starts over once the pointer leaves", () => {
-    jest.useFakeTimers()
     let dismissed = 0
     const view = suggestionOf(() => {}, () => { dismissed += 1 })
-    act(() => { jest.advanceTimersByTime(5_000) })
+    view.pass(5_000)
     fireEvent.mouseEnter(view.getByRole("status"))
-    act(() => { jest.advanceTimersByTime(20_000) })
+    view.pass(20_000)
     expect(dismissed).toBe(0)
     fireEvent.mouseLeave(view.getByRole("status"))
-    act(() => { jest.advanceTimersByTime(7_999) })
+    view.pass(7_999)
     expect(dismissed).toBe(0)
-    act(() => { jest.advanceTimersByTime(1) })
+    view.pass(1)
     expect(dismissed).toBe(1)
   })
 

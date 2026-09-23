@@ -8,6 +8,7 @@
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
+import { useTimers } from "./clock"
 import { Icon, ToolGlyph, type ToolName } from "./icons"
 import { Menu, type MenuItem } from "./overlays"
 import { FOCUS_RING, IconButton, StateDot } from "./primitives"
@@ -246,7 +247,9 @@ export function ToolStrip({
   const shown = shownTools === undefined ? TOOLS : TOOLS.filter(([tool]) => shownTools.includes(tool))
   const [more, setMore] = useState(false)
   const [alt, setAlt] = useState<ToolName | null>(null)
-  const hold = useRef<number | null>(null)
+  /* The hold runs on the kit's timers (clock.ts). */
+  const timers = useTimers()
+  const hold = useRef<unknown>(null)
   const fired = useRef(false)
   /* The ⋯ sheet closes on its scrim and on Esc (ledger 285 #25); a press
      inside the sheet is the sheet's own (use-dismiss). */
@@ -271,7 +274,7 @@ export function ToolStrip({
       { label: "Redo", disabled: !canRedo, onSelect: () => { onRedo?.(); setMore(false) } },
     ]
     const releaseHold = () => {
-      if (hold.current !== null) window.clearTimeout(hold.current)
+      if (hold.current !== null) timers.clearTimeout(hold.current)
       hold.current = null
     }
     return (
@@ -302,7 +305,7 @@ export function ToolStrip({
                 )}
                 onPointerDown={() => {
                   if (behind === undefined) return
-                  hold.current = window.setTimeout(() => {
+                  hold.current = timers.setTimeout(() => {
                     hold.current = null
                     fired.current = true
                     if (behind.length === 1) pressTool(behind[0]!)

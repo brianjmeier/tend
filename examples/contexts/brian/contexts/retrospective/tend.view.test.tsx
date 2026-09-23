@@ -15,17 +15,18 @@
 
 import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
-import { afterEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
+import { TipDelayContext } from "../../../../../packages/kit/src/tip";
 
 import RetrospectiveView, { Desk as FindingDesk } from "./region";
 import { Desk, present } from "./tend.view";
 import type { DrawnRun, RetrospectiveDraw } from "./view";
 
-afterEach(() => { cleanup(); setScreenWidth(1440); jest.useRealTimers(); });
+afterEach(() => { cleanup(); setScreenWidth(1440); });
 
 const NOW = "2026-09-15T10:00:00.000Z";
 
@@ -77,10 +78,14 @@ const slotOf = () => {
 const mount = (drawn: RetrospectiveDraw | null) => {
 	const happened: Happened[] = [];
 	const slot = slotOf();
+	/* Tips stand as the pointer rests: the delay is injected (kit tip.tsx),
+	   and its default is proven once, in the kit's tip.test.tsx. */
 	const view = render(
-		<TendViewProvider runtime={{ ...runtimeOf(drawn), titleActions: slot }}>
-			<RetrospectiveView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); return {}; }} stage={stageOf(happened)} />
-		</TendViewProvider>,
+		<TipDelayContext.Provider value={0}>
+			<TendViewProvider runtime={{ ...runtimeOf(drawn), titleActions: slot }}>
+				<RetrospectiveView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); return {}; }} stage={stageOf(happened)} />
+			</TendViewProvider>
+		</TipDelayContext.Provider>,
 	);
 	return { view, happened, slot };
 };
@@ -185,14 +190,12 @@ describe("the Retrospective page", () => {
 		expect(lines[1]!.querySelector("[data-state]")?.getAttribute("data-state")).toBe("working");
 		expect(lines[1]!.textContent).toContain("Discussing");
 		expect(lines[0]!.textContent).toBe("HighQ2#5190The bump broke the relay handshakeReverted in #5203 a day later");
-		jest.useFakeTimers();
 		const tipTexts = () => [...document.body.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent);
 		const hover = async (element: Element) => {
 			await act(async () => {
 				fireEvent.pointerEnter(element, { pointerType: "mouse" });
 				fireEvent.mouseEnter(element);
 				fireEvent.mouseMove(element);
-				jest.advanceTimersByTime(400);
 			});
 		};
 		await hover(within(lines[0]!).getByText("Q2"));

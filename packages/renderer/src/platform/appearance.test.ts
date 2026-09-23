@@ -1,5 +1,5 @@
 import "../../test-support/test-dom"
-import { afterEach, expect, spyOn, test } from "bun:test"
+import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, renderHook } from "@testing-library/react"
 import { resolveAppearance, useResolvedAppearance, type TendAppearancePreference } from "./appearance"
 
@@ -22,7 +22,10 @@ test("System follows media changes, explicit choices detach, and unmount dispose
     addEventListener: (_type: string, listener: () => void) => { listeners.add(listener) },
     removeEventListener: (_type: string, listener: () => void) => { listeners.delete(listener) },
   } as unknown as MediaQueryList
-  const matchMedia = spyOn(window, "matchMedia").mockImplementation(() => query)
+  /* The window answers this test's own list, in the hook's own realm; the
+     screen's answer is put back after. */
+  const realMatchMedia = window.matchMedia
+  window.matchMedia = (() => query) as typeof window.matchMedia
   const change = (dark: boolean) => act(() => {
     matches = dark
     for (const listener of listeners) listener()
@@ -53,6 +56,6 @@ test("System follows media changes, explicit choices detach, and unmount dispose
     expect(listeners.size).toBe(0)
   } finally {
     cleanup()
-    matchMedia.mockRestore()
+    window.matchMedia = realMatchMedia
   }
 })

@@ -1,6 +1,8 @@
-import { useRef, useState } from "react"
+import { useRef, useState, type ReactElement } from "react"
 import { Segmented } from "./primitives"
-import { LOADER_SIZES } from "./loader"
+import { LOADER_SIZES, WAIT_DELAY_MS } from "./loader"
+import { manualClock } from "../test-support/manual-timers"
+import { TimersContext } from "./clock"
 /**
  * The kit, tested the way a screen meets it: render a piece, press it,
  * read what it says. Behaviour and the state language — never a snapshot.
@@ -116,8 +118,10 @@ describe("presses", () => {
     expect(button.getAttribute("title")).toBe("Nothing to watch")
   })
 
-  test("a busy press keeps its word, says aria-busy, and reserves the S leaf's footprint in the icon's slot from the first frame (TDA-28, Loaders rows 09/12)", async () => {
-    const view = render(<Press busy>Watch…</Press>)
+  test("a busy press keeps its word, says aria-busy, and reserves the S leaf's footprint in the icon's slot from the first frame (TDA-28, Loaders rows 09/12)", () => {
+    const clock = manualClock()
+    const on = (element: ReactElement) => <TimersContext.Provider value={clock.timers}>{element}</TimersContext.Provider>
+    const view = render(on(<Press busy>Watch…</Press>))
     const button = view.getByRole("button", { name: "Watch…" })
     expect(button.getAttribute("aria-busy")).toBe("true")
     /* Not disabled by the leaf — that is the caller's truth. */
@@ -130,12 +134,12 @@ describe("presses", () => {
     expect((held.firstElementChild as HTMLElement).style.width).toBe(`${LOADER_SIZES.sm.box}px`)
     /* …and the S leaf that then appears wears the same footprint, so the
        word never moves; the press stays 28px, the box is 20. */
-    await new Promise((resolve) => setTimeout(resolve, 350))
+    act(() => clock.advance(WAIT_DELAY_MS))
     const leaf = button.querySelector("[data-loader]") as HTMLElement
     expect(leaf.getAttribute("data-loader")).toBe("sm")
     expect(leaf.className).toContain("-mx-[3px]")
     expect(LOADER_SIZES.sm.box).toBeLessThan(28)
-    view.rerender(<Press>Watch</Press>)
+    view.rerender(on(<Press>Watch</Press>))
     expect(view.getByRole("button", { name: "Watch" }).getAttribute("aria-busy")).toBeNull()
   })
 
@@ -942,7 +946,14 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
   })
 })
 
-const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+/** A surface on a clock the test steps: the hold's 450 ms is the product's
+ *  number, run on the injected timers (clock.ts). */
+const onClock = (element: ReactElement) => {
+  const clock = manualClock()
+  const on = (next: ReactElement) => <TimersContext.Provider value={clock.timers}>{next}</TimersContext.Provider>
+  const view = render(on(element))
+  return Object.assign(view, { on, hold: (ms: number) => act(() => clock.advance(ms)) })
+}
 
 describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
   afterEach(() => setScreenWidth(1440))
@@ -1015,7 +1026,7 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
 
   test("the phone's strip: seven tools and a ⋯ sheet with the rest; a long press on rect offers diamond / ellipse, on arrow the line", async () => {
     const picked: string[] = []
-    const view = render(<ToolStrip companion="phone" active="select" onPick={(tool) => picked.push(tool)} />)
+    const view = onClock(<ToolStrip companion="phone" active="select" onPick={(tool) => picked.push(tool)} />)
     const strip = view.getByRole("toolbar", { name: "Tools" })
     for (const tool of PHONE_STRIP_TOOLS) expect(within(strip).getByRole("button", { name: TOOL_TITLE[tool] })).toBeDefined()
     expect(within(strip).queryByRole("button", { name: TOOL_TITLE.diamond })).toBeNull()
@@ -1025,7 +1036,9 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     expect(picked).toEqual(["eraser"])
 
     fireEvent.pointerDown(within(strip).getByRole("button", { name: TOOL_TITLE.rect }))
-    await settle(LONG_PRESS_MS + 40)
+    view.hold(LONG_PRESS_MS - 1)
+    expect(view.queryByRole("group", { name: `${TOOL_TITLE.rect} shapes` })).toBeNull()
+    view.hold(1)
     const shapes = view.getByRole("group", { name: `${TOOL_TITLE.rect} shapes` })
     expect(within(shapes).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([TOOL_TITLE.diamond, TOOL_TITLE.ellipse])
     fireEvent.click(within(shapes).getByRole("button", { name: TOOL_TITLE.ellipse }))
@@ -1033,17 +1046,17 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
 
     /* One shape behind arrow: the hold picks it outright, no group. */
     fireEvent.pointerDown(within(strip).getByRole("button", { name: TOOL_TITLE.arrow }))
-    await settle(LONG_PRESS_MS + 40)
+    view.hold(LONG_PRESS_MS)
     expect(picked).toEqual(["eraser", "ellipse", "line"])
     expect(view.queryByRole("group", { name: `${TOOL_TITLE.arrow} shapes` })).toBeNull()
   })
 
   test("a sidebar row's long press (450ms) is the row's menu, and its click tail never opens; a short press opens", async () => {
     const ran: string[] = []
-    const view = render(<SidebarRow name="Extract Sprint" state="settled" phone onOpen={() => ran.push("open")} onLongPress={() => ran.push("long")} />)
+    const view = onClock(<SidebarRow name="Extract Sprint" state="settled" phone onOpen={() => ran.push("open")} onLongPress={() => ran.push("long")} />)
     const row = view.getByRole("button", { name: /^Extract Sprint/ })
     fireEvent.pointerDown(row)
-    await settle(LONG_PRESS_MS + 40)
+    view.hold(LONG_PRESS_MS)
     fireEvent.pointerUp(row)
     fireEvent.click(row)
     expect(ran).toEqual(["long"])
@@ -1254,7 +1267,7 @@ describe("a phone's worker row (ledger 268 a)", () => {
   test("the row is dot · name · word · age · chevron — no ⋯ in the line; a long press is the row's menu and its click tail never opens; a short press opens", async () => {
     setScreenWidth(390)
     const ran: string[] = []
-    const view = render(
+    const view = onClock(
       <Row name="Extract Sprint" state="working" word="working" age="23h" chips={["monorepo"]} hand="reading" onOpen={() => ran.push("open")} onMore={(event) => ran.push(`more ${event.clientX},${event.clientY}`)} onRename={() => {}} />,
     )
     const row = view.getByRole("button", { name: /Extract Sprint/ })
@@ -1267,7 +1280,7 @@ describe("a phone's worker row (ledger 268 a)", () => {
     expect(row.lastElementChild?.querySelector("svg.lucide-chevron-right")).not.toBeNull()
     expect(row.querySelector("svg.lucide-ellipsis")).toBeNull()
     fireEvent.pointerDown(row, { clientX: 40, clientY: 80 })
-    await settle(LONG_PRESS_MS + 40)
+    view.hold(LONG_PRESS_MS)
     fireEvent.pointerUp(row)
     fireEvent.click(row)
     expect(ran).toEqual(["more 40,80"])

@@ -9,6 +9,7 @@ import { createPortal } from "react-dom"
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
 
 import { cx } from "./cx"
+import { useTimers } from "./clock"
 import { useOverlayFocus } from "./use-dismiss"
 import { Icon, type IconName } from "./icons"
 import { Loader } from "./loader"
@@ -821,27 +822,29 @@ export function Suggestion({
   readonly ttl?: number
 }) {
   const animated = useMotion()
+  /* The stand and the slide out run on the kit's timers (clock.ts). */
+  const timers = useTimers()
   const [isLeaving, setLeaving] = useState(false)
   const [isHovered, setHovered] = useState(false)
   /* Each time the pointer leaves, the stand starts over — a new drain. */
   const [stand, setStand] = useState(0)
   const dismiss = useRef(onDismiss)
   dismiss.current = onDismiss
-  const leaving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const leaving = useRef<unknown>(undefined)
   const leaveMs = animated ? SUGGESTION_LEAVE_MS : 0
   const drainMs = Math.max(0, ttl - leaveMs)
 
   const leave = useCallback(() => {
     if (leaveMs === 0) { dismiss.current(); return }
     setLeaving(true)
-    leaving.current = setTimeout(() => dismiss.current(), leaveMs)
-  }, [leaveMs])
-  useEffect(() => () => clearTimeout(leaving.current), [])
+    leaving.current = timers.setTimeout(() => dismiss.current(), leaveMs)
+  }, [leaveMs, timers])
+  useEffect(() => () => timers.clearTimeout(leaving.current), [timers])
   useEffect(() => {
     if (isHovered || isLeaving) return
-    const timer = setTimeout(leave, drainMs)
-    return () => clearTimeout(timer)
-  }, [isHovered, isLeaving, drainMs, leave, stand])
+    const timer = timers.setTimeout(leave, drainMs)
+    return () => timers.clearTimeout(timer)
+  }, [isHovered, isLeaving, drainMs, leave, stand, timers])
 
   return (
     <div

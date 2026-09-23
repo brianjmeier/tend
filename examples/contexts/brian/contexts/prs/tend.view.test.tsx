@@ -16,10 +16,12 @@
 
 import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
-import { afterEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
 
 import { sessionKey, TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
+import { TimersContext } from "../../../../../packages/kit/src/clock";
+import { manualClock } from "../../../../../packages/kit/test-support/manual-timers";
 
 import PrsView, { screenOf } from "./region";
 import { Desk } from "./tend.view";
@@ -497,7 +499,6 @@ const draftSwitchOf = (view: ReturnType<typeof render>, number: number) => withi
 const hasOfferGone = (view: ReturnType<typeof render>) => view.queryByRole("status") === null;
 
 describe("drafting the base of a stack", () => {
-	afterEach(() => jest.useRealTimers());
 
 	test("offers to draft the PRs stacked on it, bottom-right, with Draft all and its glyph; the press drafts each of them in the stack's order and the offer goes", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
@@ -520,11 +521,22 @@ describe("drafting the base of a stack", () => {
 	});
 
 	test("the offer leaves by itself after eight seconds, and x dismisses it sooner", () => {
-		jest.useFakeTimers();
-		const view = pageOf(stackOf("acme/stack-clock"));
+		/* The offer's stand runs on the kit's timers (clock.ts): a clock the
+		   test steps, stood over the page. */
+		const clock = manualClock();
+		const drawn = stackOf("acme/stack-clock");
+		const view = render(
+			<TimersContext.Provider value={clock.timers}>
+				<TendViewProvider runtime={{ ...prsRuntime, context: { ...prsRuntime.context, draw: drawn } as unknown as TendViewRuntime["context"] }}>
+					<PrsView draw={drawn} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
+				</TendViewProvider>
+			</TimersContext.Provider>,
+		);
 		fireEvent.click(draftSwitchOf(view, 3394));
 		expect(view.getByRole("status").textContent).toContain("stacked on #3394");
-		act(() => { jest.advanceTimersByTime(8_000) });
+		act(() => { clock.advance(7_999) });
+		expect(view.getByRole("status").textContent).toContain("stacked on #3394");
+		act(() => { clock.advance(1) });
 		expect(view.queryByRole("status")).toBeNull();
 	});
 

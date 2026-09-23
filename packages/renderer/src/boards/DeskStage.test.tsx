@@ -1,13 +1,16 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession } from "../../../protocol/src/client"
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { boardsFor, conversationFor, DeskStage, DESK_LOADING_WORDS } from "./DeskStage"
 import { TendViewProvider } from "../../../kit/src/index"
+import { TimersContext } from "../../../kit/src/clock"
+import { WAIT_DELAY_MS } from "../../../kit/src/loader"
+import { manualClock } from "../../../kit/test-support/manual-timers"
 import { noStage } from "../contexts/RegionView"
 
 afterEach(cleanup)
@@ -88,8 +91,18 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
     })
     return { client, pending }
   }
-  const mount = (client: ReturnType<typeof held>["client"], context: TendBoardStation) =>
-    render(<DeskStage client={client} context={context} contexts={[context]} staged="pr:3075" stage={noStage} active />)
+  /** The desk on a clock the test steps: the wait's 300 ms delay is the
+   *  product's number, run on the injected timers (kit clock.ts). */
+  const mount = (client: ReturnType<typeof held>["client"], context: TendBoardStation) => {
+    const clock = manualClock()
+    const on = (next: TendBoardStation) => (
+      <TimersContext.Provider value={clock.timers}>
+        <DeskStage client={client} context={next} contexts={[next]} staged="pr:3075" stage={noStage} active />
+      </TimersContext.Provider>
+    )
+    const view = render(on(context))
+    return Object.assign(view, { on, pass: (ms: number) => act(() => clock.advance(ms)) })
+  }
 
   test("while the view loads the desk prints the word at once in one status with the S leaf, and a view that changes underneath shows the wait again, never the old desk", async () => {
     const { client, pending } = held()
@@ -108,13 +121,13 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
     expect(wait.getAttribute("data-wait")).toBe("hidden")
     expect(wait.getAttribute("aria-hidden")).toBe("true")
     expect(accessibleText(wait)).toBe("")
-    await new Promise((resolve) => setTimeout(resolve, 350))
+    view.pass(WAIT_DELAY_MS)
     expect(status.querySelector("[data-loader]")?.getAttribute("data-loader")).toBe("sm")
     expect(status.querySelector("[data-loader]")?.closest("[aria-hidden='true']")).not.toBeNull()
     expect(accessibleText(status)).toBe(DESK_LOADING_WORDS)
     expect(pending.has("/v1/views/prs/desk-fp-1")).toBe(true)
 
-    view.rerender(<DeskStage client={client} context={withView("/v1/views/prs/desk-fp-2")} contexts={[prs]} staged="pr:3075" stage={noStage} active />)
+    view.rerender(view.on(withView("/v1/views/prs/desk-fp-2")))
     expect(accessibleText(view.getByRole("status"))).toBe(DESK_LOADING_WORDS)
     expect(view.container.querySelector("[data-desk-boards]")).toBeNull()
   })
@@ -124,7 +137,8 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
     const view = mount(client, withView("/v1/views/prs/desk-fp-3"))
     expect(accessibleText(view.getByRole("status"))).toBe(DESK_LOADING_WORDS)
     pending.get("/v1/views/prs/desk-fp-3")!.reject(new Error("The view bundle is unavailable."))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    /* The refusal reaches the desk through promises alone. */
+    await act(async () => {})
     expect(view.getAllByRole("status")).toHaveLength(1)
     expect(view.getByRole("status").textContent).toBe("This context’s desk failed — The view bundle is unavailable.")
     expect(view.container.querySelector("[data-wait]")).toBeNull()
@@ -176,7 +190,8 @@ describe("the desk's board surface", () => {
     /* A conversation that has a board, and a context's own board, are left as they are. */
     render(<Boards address={{ session: "sess-hand" }} />)
     render(<Boards address={{ context: "prs" }} boardId="pr:3075" />)
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    /* A board's ask, if any, goes out through promises alone. */
+    await act(async () => {})
     expect(patches).toHaveLength(1)
   })
 

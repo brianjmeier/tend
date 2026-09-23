@@ -30,6 +30,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 
 import { cx } from "./cx"
+import { useTimers } from "./clock"
 import { REST, SETTLE_MS, SETTLE_OVERSHOOT } from "../motion/leaf-loader"
 import { reducedMotionIsRequested, subscribeReducedMotion } from "./screen"
 
@@ -249,13 +250,16 @@ export type WaitOptions = {
  */
 export const useWait = (busy: boolean, { immediate = false }: WaitOptions = {}): WaitPhase => {
   const showsAtOnce = busy && immediate
+  /* The timers the delay and the stay run on: the window's, or the ones a
+     test stands over the tree (clock.ts). */
+  const timers = useTimers()
   const [phase, setPhase] = useState<WaitPhase>(showsAtOnce ? "waiting" : "hidden")
   /* When the leaf was first shown: the minimum stay counts from here. An
      immediate wait is shown from its first render, so it is stamped there. */
-  const shownAt = useRef<number>(showsAtOnce ? Date.now() : 0)
+  const shownAt = useRef<number>(showsAtOnce ? timers.now() : 0)
   useEffect(() => {
     const show = () => {
-      shownAt.current = Date.now()
+      shownAt.current = timers.now()
       setPhase("waiting")
     }
     if (busy) {
@@ -269,8 +273,8 @@ export const useWait = (busy: boolean, { immediate = false }: WaitOptions = {}):
         show()
         return
       }
-      const timer = window.setTimeout(show, WAIT_DELAY_MS)
-      return () => window.clearTimeout(timer)
+      const timer = timers.setTimeout(show, WAIT_DELAY_MS)
+      return () => timers.clearTimeout(timer)
     }
     if (phase === "hidden") return
     /* Done. In motion the leaf settles (the settle runs at least as long
@@ -280,10 +284,10 @@ export const useWait = (busy: boolean, { immediate = false }: WaitOptions = {}):
       setPhase("settling")
       return
     }
-    const remaining = Math.max(0, WAIT_MINIMUM_MS - (Date.now() - shownAt.current))
-    const timer = window.setTimeout(() => setPhase("hidden"), phase === "settling" ? Math.max(remaining, SETTLE_MS) : remaining)
-    return () => window.clearTimeout(timer)
-  }, [busy, immediate, phase])
+    const remaining = Math.max(0, WAIT_MINIMUM_MS - (timers.now() - shownAt.current))
+    const timer = timers.setTimeout(() => setPhase("hidden"), phase === "settling" ? Math.max(remaining, SETTLE_MS) : remaining)
+    return () => timers.clearTimeout(timer)
+  }, [busy, immediate, phase, timers])
   return phase
 }
 

@@ -39,6 +39,7 @@ import { DefaultContextView } from "../shell/DefaultContextView"
 import { useNow } from "../shell/clock"
 import { HeaderState, TendViewProvider, type DeskProps, type HeaderStateAction, type RegionProps, type RegionStage, type SessionAffordances } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
+import { useTimers } from "../../../kit/src/clock"
 import { publishContextViewRuntime } from "./tend-view-runtime"
 import { openIsolatedViewChannel, viewPayloadFits } from "./isolated-view-bridge"
 import { useReportViewFailure, VIEW_FAILURE_WORD, type ViewFailureKind } from "./view-failures"
@@ -383,6 +384,9 @@ function OrdinaryRegionView({
     nextDelayMs: 250,
   })
   const [reloadRetryAttempt, setReloadRetryAttempt] = useState(0)
+  /* The backoff's timers: the window's, or the ones a test stands over
+     the tree (kit clock.ts). */
+  const timers = useTimers()
   /* The person's own hand on a failure: a Retry running, a Reload's
      refusal, a crash re-rendered, a failure settled into the default
      interior. All keyed by href, so a replaced bundle's failure and its
@@ -455,12 +459,12 @@ function OrdinaryRegionView({
     }
     const delayMs = retry.nextDelayMs
     retry.nextDelayMs = Math.min(delayMs * 2, 5_000)
-    const handle = setTimeout(() => {
+    const handle = timers.setTimeout(() => {
       failedAttempt.current = null
       setReloadRetryAttempt((attempt) => attempt + 1)
     }, delayMs)
-    return () => clearTimeout(handle)
-  }, [failure, href, onPresentationSettled])
+    return () => timers.clearTimeout(handle)
+  }, [failure, href, onPresentationSettled, timers])
 
   const settledFingerprint =
     context.view !== null &&

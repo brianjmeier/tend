@@ -10,6 +10,7 @@ import { createPortal } from "react-dom"
 
 import { DropLine, Grip, type GripProps } from "./carry"
 import { cx } from "./cx"
+import { useTimers } from "./clock"
 import { Icon, type IconName } from "./icons"
 import { useScreen } from "./screen"
 import {
@@ -1103,9 +1104,11 @@ function useLongPress(
   onLongPress: ((event: PointerEvent<HTMLElement>) => void) | undefined,
   also?: (event: PointerEvent<HTMLElement>) => void,
 ) {
-  const held = useRef<{ readonly timer: number; fired: boolean } | null>(null)
+  /* The hold runs on the kit's timers (clock.ts). */
+  const timers = useTimers()
+  const held = useRef<{ readonly timer: unknown; fired: boolean } | null>(null)
   const release = () => {
-    if (held.current !== null) window.clearTimeout(held.current.timer)
+    if (held.current !== null) timers.clearTimeout(held.current.timer)
     held.current = null
   }
   return {
@@ -1119,7 +1122,7 @@ function useLongPress(
         also?.(event)
         if (onLongPress === undefined) return
         release()
-        const timer = window.setTimeout(() => {
+        const timer = timers.setTimeout(() => {
           if (held.current !== null) held.current.fired = true
           onLongPress(event)
         }, LONG_PRESS_MS)
