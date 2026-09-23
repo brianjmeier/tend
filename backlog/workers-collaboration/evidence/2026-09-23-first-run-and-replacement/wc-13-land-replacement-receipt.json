@@ -1,0 +1,34 @@
+{
+    "requestId": "replace-029b35dd-c579-4cfc-bdb1-0a1e410ddd12",
+    "contextId": "workers",
+    "sourceDigest": "f96336d70d613d1df4f8bf07a480b2831cce905f77e4530661a699de3249ba5a",
+    "destinationName": "workers",
+    "activation": {
+        "machine": "local",
+        "fingerprint": "4500386919781003112",
+        "revision": 18
+    },
+    "viewStatus": "built",
+    "change": {
+        "at": "2026-09-23T11:41:55.673Z",
+        "requestId": "replace-029b35dd-c579-4cfc-bdb1-0a1e410ddd12",
+        "contextId": "workers",
+        "from": "c247f3dd04af383dcce4e164afdf2de36038fde3c9ad33044262dd9398cd180c",
+        "to": "f96336d70d613d1df4f8bf07a480b2831cce905f77e4530661a699de3249ba5a",
+        "files": {
+            "added": [],
+            "changed": [
+                "README.md"
+            ],
+            "removed": [],
+            "omitted": 0
+        },
+        "author": {
+            "kind": "session",
+            "id": "sess-a9ac79db-7868",
+            "machine": "local"
+        },
+        "subject": "Note in the README that a Worker can land a replacement",
+        "body": "Why: WC-13 live proof, a one-line README change.\nTested: landReplacement returns its receipt."
+    }
+}

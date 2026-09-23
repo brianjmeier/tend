@@ -1,0 +1,56 @@
+# WC-13 live proof: a Worker lands a one-line README replacement of workers
+# Branch claude/first-run-and-replacement-bugs @ 601385a3, bun 1.4.2, daemon 0.0.1-alpha.46 from source.
+# World: runbook section 3 with TEND_WORKERS=customized (contexts/workers holds the shipped
+# tree, settings.ts beside settings.json, login tend-dev, repository tend-dev/sandbox).
+# The Worker is a real Workers session (delegate, interactive) on the fake pi. The fake pi
+# cannot call tools, so each call below is the Worker's own tool call made through
+# `tend action` with that session's TEND_SOCKET and TEND_SESSION_TOKEN (read from its pi
+# process). The daemon sees caller kind "agent", session sess-a9ac79db-7868. The person's
+# Yes was pressed in the UI (wc-13-01, wc-13-02).
+
+$ tend action workers contextSource --input '{"contextId":"workers"}'
+{"contextId":"workers","destinationName":"workers","sourceDigest":"c247f3dd04af383dcce4e164afdf2de36038fde3c9ad33044262dd9398cd180c","directory":"<scratchpad>/rsw/xdg/state/tend/context-drafts/sess-a9ac79db-7868/workers","files":161}
+
+$ printf '\nA Worker can land a replacement of this context (WC-13).\n' >> <draft>/README.md
+$ tend action workers replaceContext --input '{"contextId":"workers","message":{"subject":"Note in the README that a Worker can land a replacement","body":"Why: WC-13 live proof, a one-line README change.\nTested: landReplacement returns its receipt."}}'
+{"askId":"ask:029b35dd-c579-4cfc-bdb1-0a1e410ddd12","contextId":"workers","directory":"<scratchpad>/rsw/xdg/state/tend/context-drafts/sess-a9ac79db-7868/workers","files":161,"from":"c247f3dd04af","to":"f96336d70d61","subject":"Note in the README that a Worker can land a replacement","next":"End your turn. When the person's answer arrives as mail, call landReplacement with this askId."}
+
+# The person presses Yes on the ask on the Worker's row (UI).
+
+$ tend action workers landReplacement --input '{"askId":"ask:029b35dd-c579-4cfc-bdb1-0a1e410ddd12"}'   # 2026-09-23T11:41:51Z, 5.3 s, exit 0
+{"requestId":"replace-029b35dd-c579-4cfc-bdb1-0a1e410ddd12","contextId":"workers","sourceDigest":"f96336d70d613d1df4f8bf07a480b2831cce905f77e4530661a699de3249ba5a","destinationName":"workers","activation":{"machine":"local","fingerprint":"4500386919781003112","revision":18},"viewStatus":"built","change":{"at":"2026-09-23T11:41:55.673Z","requestId":"replace-029b35dd-c579-4cfc-bdb1-0a1e410ddd12","contextId":"workers","from":"c247f3dd04af383dcce4e164afdf2de36038fde3c9ad33044262dd9398cd180c","to":"f96336d70d613d1df4f8bf07a480b2831cce905f77e4530661a699de3249ba5a","files":{"added":[],"changed":["README.md"],"removed":[],"omitted":0},"author":{"kind":"session","id":"sess-a9ac79db-7868","machine":"local"},"subject":"Note in the README that a Worker can land a replacement","body":"Why: WC-13 live proof, a one-line README change.\nTested: landReplacement returns its receipt."}}
+
+# The receipt above is the landReplacement output verbatim (also saved beside this file as
+# wc-13-land-replacement-receipt.json). It names README.md as the only changed file, the new
+# source digest f96336d70d61..., and the Worker's session as author.
+
+# Cross-checks read from the world's durable state after landing (daemon stopped cleanly at 11:42:38Z):
+
+# state/context-changes/workers.json: recent has 1 entry, equal to the receipt's change
+{"at": "2026-09-23T11:41:55.673Z", "requestId": "replace-029b35dd-c579-4cfc-bdb1-0a1e410ddd12", "contextId": "workers", "from": "c247f3dd04af383dcce4e164afdf2de36038fde3c9ad33044262dd9398cd180c", "to": "f96336d70d613d1df4f8bf07a480b2831cce905f77e4530661a699de3249ba5a", "files": {"added": [], "changed": ["README.md"], "removed": [], "omitted": 0}, "author": {"kind": "session", "id": "sess-a9ac79db-7868", "machine": "local"}, "subject": "Note in the README that a Worker can land a replacement", "body": "Why: WC-13 live proof, a one-line README change.\nTested: landReplacement returns its receipt."}
+# reading.sourceDigest = f96336d70d613d1df4f8bf07a480b2831cce905f77e4530661a699de3249ba5a
+
+# xdg/state/tend/context-replacements.json: the staged replacement row, landed (manifest omitted)
+{"askId": "ask:029b35dd-c579-4cfc-bdb1-0a1e410ddd12", "sessionId": "sess-a9ac79db-7868", "contextId": "workers", "destinationName": "workers", "directory": "<scratchpad>/rsw/xdg/state/tend/context-drafts/sess-a9ac79db-7868/workers", "expectedSourceDigest": "c247f3dd04af383dcce4e164afdf2de36038fde3c9ad33044262dd9398cd180c", "sourceDigest": "f96336d70d613d1df4f8bf07a480b2831cce905f77e4530661a699de3249ba5a", "message": {"subject": "Note in the README that a Worker can land a replacement", "body": "Why: WC-13 live proof, a one-line README change.\nTested: landReplacement returns its receipt."}, "stagedAt": "2026-09-23T11:41:10.355Z", "landed": {"requestId": "replace-029b35dd-c579-4cfc-bdb1-0a1e410ddd12", "sourceDigest": "f96336d70d613d1df4f8bf07a480b2831cce905f77e4530661a699de3249ba5a", "author": {"kind": "session", "id": "sess-a9ac79db-7868", "machine": "local"}}}
+
+# The running workers README (home/.config/tend/contexts/workers/README.md, the world's sandbox HOME)
+$ tail -1 README.md
+A Worker can land a replacement of this context (WC-13).
+$ sha256sum README.md
+302893a8276b77244ac021a90c94b4df82de24b38c36a760b7a08b6d3f0f7dc1
+# equals README.md sha256 in the landed digest's manifest: 302893a8276b77244ac021a90c94b4df82de24b38c36a760b7a08b6d3f0f7dc1
+
+# Snapshot after landing: workers "Workers" actions=[delegate,folders,newFolder] frame=null
+
+# daemon.log (whole file; no "ambiguous" or "refused" line)
+2026-09-23T11:37:52.247Z info  Tend daemon 0.0.1-alpha.46 starting: pid 5078, machine local, socket <scratchpad>/rsw/state/tend.sock
+2026-09-23T11:37:54.796Z info  Tend daemon ready.
+2026-09-23T11:38:01.725Z info  Context types installed at <scratchpad>/rsw/home/.config/tend/types.
+2026-09-23T11:42:38.451Z info  SIGTERM received; draining.
+2026-09-23T11:42:38.489Z info  Tend daemon exiting 0.
+
+# Screenshots show the person's side only: wc-13-01 is the Worker's row under "Needs you"
+# with the replacement ask and its Yes/No; wc-13-02 is the same row under "Done", settled,
+# after Yes; wc-13-03 is the page a minute later, the row still settled but now titled by the
+# "[tend mail]" coordination message the Worker received. None of them shows the receipt,
+# the README change or the new digest; those are recorded in the text above.
