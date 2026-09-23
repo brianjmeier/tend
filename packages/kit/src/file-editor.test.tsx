@@ -35,7 +35,7 @@ import { buildContextViewModule } from "../../../apps/daemon/src/contexts/contex
 import { publishContextViewRuntime } from "../../renderer/src/contexts/tend-view-runtime"
 import { setScreenWidth } from "../../renderer/test-support/test-dom"
 import { installEditMenu, type EditMenuItem } from "./edit-menu"
-import { FileEditor, type FileEditorStatus } from "./file-editor"
+import { bubblePlace, FileEditor, type FileEditorStatus } from "./file-editor"
 import { draftKey, memoryDraftStore, type CompletionReply, type CompletionRequest, type DraftStore, type FileEditorResource, type FileEditorShare, type FileEditorTransport, type SaveOutcome, type SavedFile } from "./file-editor-model"
 import * as tendKit from "./index"
 
@@ -406,6 +406,60 @@ describe("sharing a selection", () => {
     fireEvent.click(within(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement).getByText(/lines 1–2/))
     expect(shares[1]!.provenance).toEqual({ kind: "unsaved", version: 2, baseRevision: "abcdef1234", stored: true })
     expect(shares[1]!.text).toBe("scope = 1\n// 😀")
+  })
+})
+
+/* DK-03: the bubble hangs at the selection and covers none of the selected
+   text. happy-dom paints nothing, so the rule is proved on the arithmetic
+   with the lines as CodeMirror would have painted them: a 600px box at the
+   viewport's top, 20px lines. */
+describe("the bubble's place", () => {
+  const box = { top: 0, bottom: 600, left: 0, height: 600 }
+  const line = (top: number) => ({ top, bottom: top + 20 })
+  const headAt = (top: number) => ({ ...line(top), left: 120 })
+
+  test("a selection of many lines that ended LOW gets the bubble over its FIRST line — not over the head, which is inside it", () => {
+    const place = bubblePlace({ box, head: headAt(400), first: line(200), last: line(400), pointerY: 415 })
+    /* `bottom: 406` clears the first line's top at 200 by the gap; hung at
+       the head it would have been `bottom: 206`, sitting on lines 200–400. */
+    expect(place).toEqual({ x: 120, y: 406, above: true })
+  })
+
+  test("one made upward, ending HIGH, gets the bubble under its LAST line", () => {
+    const place = bubblePlace({ box, head: headAt(100), first: line(100), last: line(300), pointerY: 110 })
+    expect(place).toEqual({ x: 120, y: 326, above: false })
+  })
+
+  test("a single line is its own first and last, so the head's own side is taken as before", () => {
+    expect(bubblePlace({ box, head: headAt(100), first: line(100), last: line(100), pointerY: 110 })).toEqual({ x: 120, y: 126, above: false })
+    expect(bubblePlace({ box, head: headAt(500), first: line(500), last: line(500), pointerY: 510 })).toEqual({ x: 120, y: 106, above: true })
+  })
+
+  test("a side without room gives way: a first line at the box's top edge, or scrolled off it, puts the bubble under the last", () => {
+    /* Ended low, but the first line is at the top: nothing fits over it. */
+    expect(bubblePlace({ box, head: headAt(400), first: line(10), last: line(400), pointerY: 415 })).toEqual({ x: 120, y: 426, above: false })
+    /* Ended low, and the first line is not painted at all. */
+    expect(bubblePlace({ box, head: headAt(400), first: null, last: line(400), pointerY: 415 })).toEqual({ x: 120, y: 426, above: false })
+    /* Ended high, but the last line is past the box's foot: over the first. */
+    expect(bubblePlace({ box, head: headAt(100), first: line(100), last: line(590), pointerY: 110 })).toEqual({ x: 120, y: 506, above: true })
+    expect(bubblePlace({ box, head: headAt(100), first: line(100), last: null, pointerY: 110 })).toEqual({ x: 120, y: 506, above: true })
+  })
+
+  test("when the selection fills the box every place covers something, and the bubble sits at the box's edge on the pointer's side", () => {
+    expect(bubblePlace({ box, head: headAt(560), first: line(10), last: line(570), pointerY: 570 })).toEqual({ x: 120, y: 6, above: true })
+    expect(bubblePlace({ box, head: headAt(10), first: line(10), last: line(570), pointerY: 20 })).toEqual({ x: 120, y: 6, above: false })
+  })
+
+  test("without a pointer the head's own bottom says which half it ended in", () => {
+    expect(bubblePlace({ box, head: headAt(400), first: line(200), last: line(400) })).toEqual({ x: 120, y: 406, above: true })
+    expect(bubblePlace({ box, head: headAt(100), first: line(100), last: line(300) })).toEqual({ x: 120, y: 326, above: false })
+  })
+
+  test("no place is known for a head off the box or a box that has not painted", () => {
+    expect(bubblePlace({ box, head: headAt(-40), first: line(-40), last: line(-40) })).toBeNull()
+    expect(bubblePlace({ box, head: headAt(620), first: line(600), last: line(620) })).toBeNull()
+    expect(bubblePlace({ box, head: null, first: null, last: null })).toBeNull()
+    expect(bubblePlace({ box: { ...box, height: 0, bottom: 0 }, head: headAt(0), first: line(0), last: line(0) })).toBeNull()
   })
 })
 

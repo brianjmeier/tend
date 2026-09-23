@@ -8,10 +8,12 @@
  * source under the §9 deal: copy it, change the shape.
  *
  * Header: file · path · saved word · LSP word · Save · Discard/Reload.
- * Body: the editor; a status line it is described by; the selection line
- * (name · lines a–b · saved/unsaved) with Share. Companion: an optional
- * region that stays beside the editor from 900px of container width and
- * under it below that — never a tab that hides one behind the other.
+ * Body: the editor, with the selection's bubble hanging at the lines it
+ * names (DK-03 — the Share strip that stood under the code is gone); a
+ * status line it is described by, carrying the caret's `Ln n, Col m`.
+ * Companion: an optional region that stays beside the editor from 900px
+ * of container width and under it below that — never a tab that hides one
+ * behind the other.
  */
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
@@ -419,33 +421,82 @@ const changedLines = (doc: EditorState, was: readonly string[]): readonly number
 
 type BubbleAnchor = { readonly x: number; readonly y: number; readonly above: boolean }
 
-/** Where a finished selection ended, in the editor box's own coordinates:
- *  the bubble hangs from it and must cover none of the selected text, so it
- *  sits under a selection that ended high in the box and over one that
- *  ended low.
+/** A painted line's vertical extent, in viewport coordinates. */
+type LineEdges = { readonly top: number; readonly bottom: number }
+
+/** What the bubble's place is decided from — the box, and three lines of
+ *  the selection as CodeMirror painted them: its first, its last, and the
+ *  head, which is the end the pointer let go at. A line that is not
+ *  painted (scrolled out of the viewport) is `null`. */
+export type BubbleGeometry = {
+  readonly box: { readonly top: number; readonly bottom: number; readonly left: number; readonly height: number }
+  readonly head: (LineEdges & { readonly left: number }) | null
+  readonly first: LineEdges | null
+  readonly last: LineEdges | null
+  readonly pointerY?: number | undefined
+}
+
+/** The room a bubble needs on one side of the selection: its own height
+ *  plus the gap it hangs at. A side with less than this is not a place —
+ *  the bubble would be clipped by the box, or sit on the lines. */
+const BUBBLE_ROOM_PX = 48
+/** How far from the selection's line the bubble hangs. */
+const BUBBLE_GAP_PX = 6
+
+/** Where the bubble hangs, in the editor box's own coordinates. It covers
+ *  none of the selected text (DK-03), so it clears the selection's WHOLE
+ *  height: over its first line or under its last, never at the head — for
+ *  a selection of many lines the head is inside it, and a bubble hung
+ *  there sat on the lines it named.
  *
- *  `null` is "no place known" — an empty selection, or a view that has not
- *  painted and so has no geometry to read. A selection is a fact; where it
- *  is on screen is a measurement, and the bubble is never withheld for want
- *  of one: the caller hangs it at the box's own corner instead. */
-const anchorFor = (view: EditorView, pointerY?: number): BubbleAnchor | null => {
-  const selection = view.state.selection.main
-  if (selection.empty) return null
-  const box = view.dom.getBoundingClientRect()
-  const head = view.coordsAtPos(selection.head) ?? view.coordsAtPos(selection.to)
+ *  Which side is the pointer's: a selection that ended low in the box gets
+ *  the bubble over it, one that ended high gets it under. A side without
+ *  room — the first line at the box's top edge, the last one scrolled
+ *  off, a line not painted at all — gives way to the other. When neither
+ *  has room the selection fills the box, every place covers something,
+ *  and the bubble sits at the box's edge on the pointer's side.
+ *
+ *  `null` is "no place known": the head is off the box — scrolled away, or
+ *  a reveal measured before its own scroll has landed — or nothing is
+ *  painted. The caller hangs the bubble at the box's corner then, and the
+ *  next scroll measures again. */
+export const bubblePlace = ({ box, head, first, last, pointerY }: BubbleGeometry): BubbleAnchor | null => {
   if (head === null || box.height === 0) return null
-  /* The lines can be off the box — scrolled away, or a reveal measured
-     before its own scroll has landed. There is nowhere to hang a bubble
-     then; the caller puts it at the corner and the next scroll measures
-     again. */
   if (head.bottom < box.top || head.top > box.bottom) return null
   const endedAt = pointerY ?? head.bottom
   const low = endedAt - box.top > box.height / 2
-  return {
-    x: Math.round(head.left - box.left),
-    y: low ? Math.round(box.bottom - head.top + 6) : Math.round(head.bottom - box.top + 6),
-    above: low,
+  const x = Math.round(head.left - box.left)
+  const roomOver = first === null ? 0 : first.top - box.top
+  const roomUnder = last === null ? 0 : box.bottom - last.bottom
+  const over = first === null ? null : { x, y: Math.round(box.bottom - first.top + BUBBLE_GAP_PX), above: true }
+  const under = last === null ? null : { x, y: Math.round(last.bottom - box.top + BUBBLE_GAP_PX), above: false }
+  const overFits = roomOver >= BUBBLE_ROOM_PX ? over : null
+  const underFits = roomUnder >= BUBBLE_ROOM_PX ? under : null
+  return (low ? (overFits ?? underFits) : (underFits ?? overFits)) ?? { x, y: BUBBLE_GAP_PX, above: low }
+}
+
+/** `bubblePlace`, read off a painted view: the head is where the selection
+ *  ended (or its end, for a selection made without a head in view), and
+ *  the first and last lines are the selection's two ends as whole line
+ *  BLOCKS — a line and the widgets that ride with it, so a bubble clearing
+ *  the first cued line clears the lens line standing over it too. A
+ *  selection is a fact; where it is on screen is a measurement, and the
+ *  bubble is never withheld for want of one. */
+const anchorFor = (view: EditorView, pointerY?: number): BubbleAnchor | null => {
+  const selection = view.state.selection.main
+  if (selection.empty) return null
+  const block = (pos: number): LineEdges => {
+    const line = view.lineBlockAt(pos)
+    const top = view.documentTop + line.top
+    return { top, bottom: top + line.height }
   }
+  return bubblePlace({
+    box: view.dom.getBoundingClientRect(),
+    head: view.coordsAtPos(selection.head) ?? view.coordsAtPos(selection.to),
+    first: block(selection.from),
+    last: block(selection.to),
+    pointerY,
+  })
 }
 
 /* ————— the component ————— */
@@ -761,6 +812,11 @@ export function FileEditor({
             </Press>
           </header>
           )}
+          {/* The bubble's containing block is the editor's own box — the
+              one `anchorFor` measures — so its place is the selection's,
+              whatever stands beside the editor (a tree, in the desk) or
+              under it (the status row). */}
+          <div className="relative flex min-h-0 flex-1 flex-col" data-file-editor-stage="">
           <CodeMirrorHost
             key={draftKey(owner, shown)}
             controller={controller}
@@ -844,6 +900,7 @@ export function FileEditor({
               </span>
             </div>
           )}
+          </div>
           <div id={statusId} role="status" aria-live="polite" className={cx("flex min-h-6 flex-none items-center gap-2 border-t border-line px-3 py-1 text-meta", refusal !== null || words.line?.tone === "red" ? "text-red" : "text-muted")} data-file-editor-status="">
             <span className="min-w-0 flex-1 truncate">{refusal ?? words.line?.text}</span>
             {/* Where the caret stands, as an editor says it. The Share strip
@@ -1032,8 +1089,11 @@ function CodeMirrorHost({
         /* A selection made without the pointer — the keyboard, the lens
            line, a reveal — gets a bubble too: it hangs at the head. */
         /* Read in CodeMirror's own measure phase: `coordsAtPos` inside the
-           update listener forces a reflow on every selection change. */
-        if (update.selectionSet && !pressing.current) update.view.requestMeasure({ read: (measured) => latest.current.onAnchor(anchorFor(measured)) })
+           update listener forces a reflow on every selection change. The
+           editor's box changing — a divider dragged, a region tucked beside
+           it — re-wraps the lines and moves the selection with them, so the
+           bubble is hung again from where the lines now are. */
+        if ((update.selectionSet || update.geometryChanged) && !pressing.current) update.view.requestMeasure({ read: (measured) => latest.current.onAnchor(anchorFor(measured)) })
       }),
     ]
     return EditorState.create({ doc: text, extensions })

@@ -127,10 +127,17 @@ position on every keystroke — tests read the sentence through the row's first 
   `focus.ts · lines 127–130 · saved d5965a5 / rides with your next message`, and the bubble has
   stayed at its lines.
 
-**Both shots show the file tree stacked above the editor.** That is [DK-10](./10-classes-that-never-compile.md),
+~~**Both shots show the file tree stacked above the editor.** That is [DK-10](./10-classes-that-never-compile.md),
 opened from this round: the desk's `@min-[480px]/files:*` classes are written inside an array
 literal, and the context-view style compiler drops every class between a `[` and its `]`. Nothing
-in this ticket causes or fixes it; re-shoot when DK-10 lands.
+in this ticket causes or fixes it; re-shoot when DK-10 lands.~~ **Re-shot 2026-09-23**, after DK-10
+(the tree stands beside the editor) and after the bubble's placement was fixed: the 2026-09-22
+proof found both frames with the bubble *on* the selected lines — `anchorFor` hung it from the
+head line, which for a selection of many lines is inside the selection. It now clears the
+selection's whole height (over its first line block, lens line included, or under its last), is
+measured against the editor's own box rather than the region's (its x was off by the file tree's
+width), and is hung again when the editor's box changes (a divider dragged re-wraps the lines).
+The rule is `bubblePlace` in `file-editor.tsx`, tested on its own; the frames show it standing.
 
 2026-09-10 — **Review pass (`/simplify`, four agents).** What it changed, beyond tidying:
 
