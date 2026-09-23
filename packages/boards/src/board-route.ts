@@ -34,9 +34,11 @@ export const BOARD_ROUTE_MARGIN_PX = 16
 /** What a corner costs, in pixels of detour. High enough that a route
  *  prefers a longer straight run to an extra pair of bends. */
 export const BOARD_ROUTE_BEND_COST = 30
-/** What crossing another arrow costs. Dearer than a bend: a route goes
- *  round when it can, and over only when going round is dearer still. */
-export const BOARD_ROUTE_CROSSING_COST = 40
+/** What crossing another arrow costs: dearer than two bends, so a route
+ *  goes round when it can — a few pixels and a corner more — and over only
+ *  when going round is dearer still. At 40, three crossings through the
+ *  middle of a drawing undercut a clear way round by 4 px (BD-26). */
+export const BOARD_ROUTE_CROSSING_COST = 80
 /** The grid bound. Boards are unbounded, so the search runs on the sparse
  *  grid of the obstacles' own edges; past this many coordinates on a side
  *  the arrow stays straight rather than stalling a patch. */

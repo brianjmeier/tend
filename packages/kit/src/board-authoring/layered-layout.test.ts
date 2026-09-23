@@ -63,6 +63,35 @@ test("barycenter sweeps untangle a crossing the source order draws", () => {
   expect(x("a") < x("b")).toBe(x("x") < x("y"))
 })
 
+test("a long edge is ordered like any other: its dummy slots count its crossings", () => {
+  /* b → d skips c's rank. Through its slot beside c, d is drawn on b's
+     side of e; without the slot, d and e tie under c, keep source order,
+     and b → d crosses c → e. */
+  const layout = layeredLayout({ ids: ["a", "b", "c", "d", "e"], edges: edges("a>c", "c>d", "c>e", "b>d"), size: square, vertical: true, reversed: false, gaps })
+  const x = (id: string) => layout.at.get(id)!.x
+  expect(layout.rank.get("d")).toBe(2)
+  expect(x("a") < x("b")).toBe(true)
+  expect(x("e") < x("d")).toBe(true)
+})
+
+test("a loop back does not pull a parent off its only child", () => {
+  /* d → a closes the cycle; turned round, it passes a dummy beside b and c
+     that aims where they do. The chain still runs straight, and the edge
+     passing by takes the slack. */
+  const ids = ["a", "b", "c", "d"]
+  const layout = layeredLayout({ ids, edges: edges("a>b", "b>c", "c>d", "d>a", "b>a", "c>a"), size: square, vertical: true, reversed: false, gaps })
+  const centre = (id: string) => layout.at.get(id)!.x + 20
+  expect(ids.map(centre)).toEqual(ids.map(() => centre("a")))
+})
+
+test("a long forward edge does not pull a parent off its only child either", () => {
+  /* a → d skips b and c: its dummies share their ranks and aim at a and d. */
+  const ids = ["a", "b", "c", "d"]
+  const layout = layeredLayout({ ids, edges: edges("a>b", "b>c", "c>d", "a>d"), size: square, vertical: true, reversed: false, gaps })
+  const centre = (id: string) => layout.at.get(id)!.x + 20
+  expect(centre("b")).toBe(centre("c"))
+})
+
 test("a 40-node diagram lays out within the fixed iteration budget", () => {
   /* Four ranks of ten, every node wired to three in the next: crossings a
      barycenter cannot remove, so the budget, not a zero, stops it. */

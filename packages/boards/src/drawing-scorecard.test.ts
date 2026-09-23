@@ -323,7 +323,7 @@ const helperIn = (names: readonly string[], ticket: string) => Object.fromEntrie
 const TARGETS: Record<string, Target> = {
   shared: {
     says: "shares no collinear segment", meets: (s) => s.shared === 0, reads: wholeBoard,
-    todo: helperIn(["13-worker-lifecycle"], "BD-28"),
+    todo: {},
   },
   through: {
     says: "runs no arrow through a box", meets: (s) => s.through === 0, reads: wholeBoard,
@@ -331,7 +331,10 @@ const TARGETS: Record<string, Target> = {
   },
   leaders: {
     says: "keeps every edge label on its arrow", meets: (s) => s.leaders === 0, reads: wholeBoard,
-    todo: helperIn(["06-comparison-options", "11-beside-user-drawing"], "BD-27"),
+    /* 12's and 13's loops back run their long shafts beside the spine, and
+       the placer, which moves a label only along its shaft's midpoint
+       line, pushes their labels off it. */
+    todo: helperIn(["06-comparison-options", "12-revised-flowchart", "13-worker-lifecycle"], "BD-27"),
   },
   labelOverlaps: {
     says: "prints no label over another", meets: (s) => s.labelOverlaps === 0, reads: wholeBoard,
@@ -532,6 +535,23 @@ describe("reconciliation with the audit", () => {
       return JSON.stringify(scorecardLayout(frozen)) !== JSON.stringify(frozen)
     })
     expect(moved).toEqual([])
+  })
+
+  test("BD-25: every helper fixture covers less area than the audit drew it, and grows wider only where a rank gained a box", () => {
+    /* "Every extent shrinks" read as area: sized to their own labels, the
+       boxes and gaps shrink, but BD-24 puts both SIGTERM claims (01) side by
+       side on one rank, and 11's first diagram steps past the user's
+       zig-zag (BD-31), so those two drawings are wider than the audit's. */
+    const wider: string[] = []
+    for (const [name, origin] of Object.entries(CORPUS)) {
+      if (origin.by === "hand") continue
+      const [w, h] = AUDIT[name]!.extent.split("x").map(Number) as [number, number]
+      const now = scored.get(name)!.extent
+      expect({ name, smaller: now.w * now.h < w * h }).toEqual({ name, smaller: true })
+      if (Math.round(now.w) > w) wider.push(name)
+      expect({ name, lower: Math.round(now.h) <= h }).toEqual({ name, lower: true })
+    }
+    expect(wider).toEqual(["01-guidance-sigterm-flowchart", "11-beside-user-drawing"])
   })
 
   test("the committed baseline departs from scorecard.txt in exactly the recorded cells", () => {

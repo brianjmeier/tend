@@ -117,22 +117,36 @@ function crossingsBetween(upper: readonly string[], lower: readonly string[], do
   return crossings
 }
 
+/** How hard a slot pulls toward its target. A dummy's pull only counts where
+ *  no node's does: a node always wins a tie with an edge passing by, and the
+ *  edge takes the slack (BD-26: a parent sits over its child). */
+type Pull = { node: number; dummy: number }
+
 /** Positions for one rank, in order, as near their targets as the
  *  separations allow: least squares under order constraints, solved exactly
- *  by pooling adjacent violators. */
-function settle(targets: readonly number[], weights: readonly number[], separations: readonly number[]): number[] {
+ *  by pooling adjacent violators. The nodes' pull is weighed first, and the
+ *  dummies' only in a block that holds no node: the limit of a dummy weight
+ *  that tends to zero. */
+function settle(targets: readonly number[], pulls: readonly Pull[], separations: readonly number[]): number[] {
   const offset = [0]
   for (const separation of separations) offset.push(offset[offset.length - 1]! + separation)
-  const blocks: { weight: number; mean: number; count: number }[] = []
+  type Block = { node: number; nodeSum: number; dummy: number; dummySum: number; count: number }
+  const mean = (block: Block) => block.node > 0 ? block.nodeSum / block.node : block.dummySum / block.dummy
+  const blocks: Block[] = []
   targets.forEach((target, index) => {
-    blocks.push({ weight: weights[index]!, mean: target - offset[index]!, count: 1 })
-    while (blocks.length > 1 && blocks[blocks.length - 2]!.mean > blocks[blocks.length - 1]!.mean) {
+    const { node, dummy } = pulls[index]!
+    const at = target - offset[index]!
+    blocks.push({ node, nodeSum: node * at, dummy, dummySum: dummy * at, count: 1 })
+    while (blocks.length > 1 && mean(blocks[blocks.length - 2]!) > mean(blocks[blocks.length - 1]!)) {
       const last = blocks.pop()!, before = blocks.pop()!
-      const weight = before.weight + last.weight
-      blocks.push({ weight, mean: (before.mean * before.weight + last.mean * last.weight) / weight, count: before.count + last.count })
+      blocks.push({
+        node: before.node + last.node, nodeSum: before.nodeSum + last.nodeSum,
+        dummy: before.dummy + last.dummy, dummySum: before.dummySum + last.dummySum,
+        count: before.count + last.count,
+      })
     }
   })
-  return blocks.flatMap(block => Array.from({ length: block.count }, () => block.mean)).map((y, index) => y + offset[index]!)
+  return blocks.flatMap(block => Array.from({ length: block.count }, () => mean(block))).map((y, index) => y + offset[index]!)
 }
 
 /** One component, laid out along the lane axis; centres, relative to 0. */
@@ -196,7 +210,7 @@ function layoutComponent(component: readonly string[], edges: readonly LayerEdge
   const separations = order.map(slots => slots.slice(1).map((id, index) => (sizeOf.get(slots[index]!)! + sizeOf.get(id)!) / 2 + gap))
   const centre = new Map<string, number>()
   order.forEach((slots, level) => {
-    const packed = settle(slots.map(() => 0), slots.map(() => 1), separations[level]!)
+    const packed = settle(slots.map(() => 0), slots.map(() => ({ node: 1, dummy: 0 })), separations[level]!)
     slots.forEach((id, index) => centre.set(id, packed[index]!))
   })
   let coordinatePasses = 0
@@ -218,10 +232,13 @@ function layoutComponent(component: readonly string[], edges: readonly LayerEdge
         const right = Math.max(...around.map(other => centre.get(other)! + sizeOf.get(other)! / 2))
         return (left + right) / 2
       })
-      /* A slot with neighbours pulls harder than one without; a dummy
-         hardest, so a long edge runs straight. */
-      const weights = slots.map(id => (neighbours.get(id) ?? []).length === 0 ? 0.25 : isDummy.has(id) ? 2 : 1)
-      settle(targets, weights, separations[level]!).forEach((at, index) => centre.set(slots[index]!, at))
+      /* A node with neighbours pulls harder than one without. A dummy pulls
+         only against other dummies, so a node sits over its child even when
+         an edge passing by aims there too; a long edge still runs straight
+         wherever no node is in its way. */
+      const pulls = slots.map((id): Pull => isDummy.has(id) ? { node: 0, dummy: 1 }
+        : { node: (neighbours.get(id) ?? []).length === 0 ? 0.25 : 1, dummy: 0 })
+      settle(targets, pulls, separations[level]!).forEach((at, index) => centre.set(slots[index]!, at))
     }
   }
   for (const id of isDummy) centre.delete(id)

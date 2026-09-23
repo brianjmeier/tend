@@ -5,7 +5,7 @@
    "id": "life:0:node:spawn",
    "kind": "ellipse",
    "text": "spawn worker",
-   "x": 39,
+   "x": 78,
    "y": 0,
    "w": 117,
    "h": 44
@@ -14,7 +14,7 @@
    "id": "life:0:node:brief",
    "kind": "rect",
    "text": "write brief",
-   "x": 50,
+   "x": 89,
    "y": 100,
    "w": 96,
    "h": 44
@@ -23,7 +23,7 @@
    "id": "life:0:node:clone",
    "kind": "rect",
    "text": "clone workspace",
-   "x": 37,
+   "x": 76,
    "y": 200,
    "w": 121,
    "h": 44
@@ -32,7 +32,7 @@
    "id": "life:0:node:run",
    "kind": "rect",
    "text": "run agent",
-   "x": 50,
+   "x": 89,
    "y": 300,
    "w": 96,
    "h": 44
@@ -41,7 +41,7 @@
    "id": "life:0:node:ask",
    "kind": "diamond",
    "text": "needs input?",
-   "x": 27,
+   "x": 66,
    "y": 400,
    "w": 142,
    "h": 44
@@ -50,7 +50,7 @@
    "id": "life:0:node:wait",
    "kind": "rect",
    "text": "wait for Brian",
-   "x": 144,
+   "x": 152,
    "y": 500,
    "w": 114,
    "h": 44
@@ -59,7 +59,7 @@
    "id": "life:0:node:test",
    "kind": "rect",
    "text": "run tests",
-   "x": 0,
+   "x": 8,
    "y": 500,
    "w": 96,
    "h": 44
@@ -68,7 +68,7 @@
    "id": "life:0:node:green",
    "kind": "diamond",
    "text": "green?",
-   "x": 173,
+   "x": 8,
    "y": 600,
    "w": 96,
    "h": 44
@@ -77,7 +77,7 @@
    "id": "life:0:node:pr",
    "kind": "rect",
    "text": "open PR",
-   "x": 173,
+   "x": 8,
    "y": 700,
    "w": 96,
    "h": 44
@@ -86,7 +86,7 @@
    "id": "life:0:node:review",
    "kind": "rect",
    "text": "critic review",
-   "x": 167,
+   "x": 2,
    "y": 800,
    "w": 107,
    "h": 44
@@ -95,7 +95,7 @@
    "id": "life:0:node:ok",
    "kind": "diamond",
    "text": "approved?",
-   "x": 233,
+   "x": 0,
    "y": 900,
    "w": 111,
    "h": 44
@@ -104,7 +104,7 @@
    "id": "life:0:node:land",
    "kind": "rect",
    "text": "land PR",
-   "x": 241,
+   "x": 8,
    "y": 1000,
    "w": 96,
    "h": 44
@@ -113,7 +113,7 @@
    "id": "life:0:node:retire",
    "kind": "rect",
    "text": "retire worker",
-   "x": 235,
+   "x": 2,
    "y": 1100,
    "w": 107,
    "h": 44
@@ -122,7 +122,7 @@
    "id": "life:0:node:done",
    "kind": "ellipse",
    "text": "done",
-   "x": 241,
+   "x": 8,
    "y": 1200,
    "w": 96,
    "h": 44
@@ -171,15 +171,19 @@
    "route": "auto",
    "points": [
     {
-     "x": 201,
+     "x": 209,
      "y": 484
     },
     {
-     "x": 201,
+     "x": 224,
+     "y": 484
+    },
+    {
+     "x": 224,
      "y": 322
     },
     {
-     "x": 162,
+     "x": 201,
      "y": 322
     }
    ]
@@ -208,15 +212,15 @@
    "text": "no",
    "points": [
     {
-     "x": 285,
+     "x": -8,
      "y": 622
     },
     {
-     "x": 285,
+     "x": -8,
      "y": 322
     },
     {
-     "x": 162,
+     "x": 73,
      "y": 322
     }
    ]
@@ -252,19 +256,15 @@
    "text": "no",
    "points": [
     {
-     "x": 288.5,
-     "y": 884
+     "x": -16,
+     "y": 922
     },
     {
-     "x": 290,
-     "y": 884
-    },
-    {
-     "x": 290,
+     "x": -16,
      "y": 322
     },
     {
-     "x": 162,
+     "x": 73,
      "y": 322
     }
    ]

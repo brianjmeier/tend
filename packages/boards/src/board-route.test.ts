@@ -133,6 +133,17 @@ describe("routeArrow", () => {
     expect(crossed.some((point) => point.y > 90)).toBe(true)
   })
 
+  test("a route goes 60 px further round rather than cross an arrow", () => {
+    /* c sits a little high: the corridor below is 30 px nearer on each
+       side, but an arrow lies across it. Crossing an arrow reads worse than
+       a slightly longer way round (BD-26: fixture 05's loop back). */
+    const high = rect("c", 200, -45, 60, 120)
+    const arrow = auto("a", "b")
+    const across = { id: "cut", kind: "line" as const, from: { x: 230, y: 60 }, to: { x: 230, y: 300 } }
+    const route = routeArrow(arrow, [a, b, high, across, arrow])!
+    expect(route.every((point) => point.y <= 30)).toBe(true)
+  })
+
   test("a free point is the arrow's own end, never a waypoint", () => {
     const middle = rect("c", 200, -20, 100, 100)
     const start = { x: 0, y: 30 }

@@ -567,8 +567,45 @@ test("fixture 09's root sits centred over its fan, and the join centred under it
   expect(fan.map(box => box.text)).toEqual([...fan].sort((p, q) => p.x - q.x).map(box => box.text))
 })
 
-test("an edge that skips ranks is routed clear of every box", () => {
-  /* The shortcut runs past review and merge; its slot keeps them aside. */
+const WORKER_LIFECYCLE = `flowchart TD
+  spawn(spawn worker) --> brief[write brief]
+  brief --> clone[clone workspace]
+  clone --> run[run agent]
+  run --> ask{needs input?}
+  ask -->|yes| wait[wait for Brian]
+  wait --> run
+  ask -->|no| test[run tests]
+  test --> green{green?}
+  green -->|no| run
+  green -->|yes| pr[open PR]
+  pr --> review[critic review]
+  review --> ok{approved?}
+  ok -->|no| run
+  ok -->|yes| land[land PR]
+  land --> retire[retire worker]
+  retire --> done(done)`
+
+test("a parent with one child sits on its axis, though a loop back passes beside them (fixtures 05 and 13)", () => {
+  /* Loops back to "run agent" and "tend daemon" pass the ranks between as
+     dummies aiming where the spine does; the spine still runs straight. */
+  const offAxis = (source: string, pairs: [string, string][]) => {
+    const boxes = boxesOf(source)
+    const centre = (id: string) => boxes.get(id)!.x + boxes.get(id)!.w / 2
+    return pairs.map(([parent, child]) => ({ parent, child, dx: centre(child) - centre(parent) }))
+  }
+  const lifecycle: [string, string][] = [["spawn", "brief"], ["brief", "clone"], ["clone", "run"], ["test", "green"],
+    ["pr", "review"], ["review", "ok"], ["land", "retire"], ["retire", "done"]]
+  /* To the pixel: a box's odd width leaves its centre on a half. */
+  const onAxis = (rows: { parent: string; child: string; dx: number }[]) => rows.map(row => ({ ...row, dx: Math.abs(row.dx) <= 0.5 ? 0 : row.dx }))
+  expect(onAxis(offAxis(WORKER_LIFECYCLE, lifecycle))).toEqual(lifecycle.map(([parent, child]) => ({ parent, child, dx: 0 })))
+  expect(onAxis(offAxis(ARCHITECTURE_TD, [["zellij", "agents"]]))).toEqual([{ parent: "zellij", child: "agents", dx: 0 }])
+})
+
+test("no edge is routed through a box (fixture 05, and an edge that skips ranks)", () => {
+  /* A guard, not the dummy slots' proof: the router steers round boxes on
+     its own, so this held before the layered layout too. What the slots
+     change is order and room; "a long edge is ordered like any other"
+     (layered-layout.test.ts) fails without them. */
   const score = drawnAndScored("flowchart TD\n start[start] --> review[review] --> merge[merge] --> done[done]\n start --> done\n review --> side[side]")
   expect(score.through).toBe(0)
   expect(drawnAndScored(ARCHITECTURE_TD).through).toBe(0)

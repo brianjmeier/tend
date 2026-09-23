@@ -201,14 +201,24 @@ replaced and no silent numeric suffix is chosen. Reuse a namespace to reproduce
 a plan against the same read, or choose a fresh namespace for a second insertion.
 This is not a Mermaid-to-board resynchronization tool.
 
-Layout uses breadth-first ranks and separate sibling lanes. Disconnected
-components follow earlier ones; cycles terminate without unrolling. Boxes share
-one cell: 160 × 90 at least, grown by the board's own text fit (`fitBoxToText`
-from `packages/boards`) until every label fits, so a long label wraps rather
-than widening the diagram and the daemon's re-fit leaves each box as drawn.
-Spacing is 70 pixels. This is a useful
-initial layout, not crossing-minimizing graph layout or guaranteed text
-measurement. A block whose origin is taken moves forward, the way the diagram
+Layout is layered (`packages/kit/src/board-authoring/layered-layout.ts`).
+A depth-first search in source order marks the edges that close a cycle; every
+source starts on the first rank, and every other node sits one rank past the
+furthest node it is reached from, so a join sits below all its parents. An edge
+that skips ranks passes a slot in each rank it crosses. Up to eight barycenter
+sweeps order each rank to reduce crossings, and four passes centre each node
+over the nodes it joins, ending with parents centred over their children; an
+edge passing by never pulls a node off its child. LR, BT and RL are the same
+layout transposed or reversed, and the same source always gives the same
+geometry. Disconnected components are laid out side by side as their own
+blocks. Each box is sized to its own label on one line, up to the board's
+320-pixel text wrap width, with extra room inside a diamond or an ellipse; it
+is at least 96 × 44, then grown by the board's own text fit (`fitBoxToText`
+from `packages/boards`), so the daemon's re-fit leaves each box as drawn. The
+boxes of one rank share one height. Ranks are 56 pixels apart, neighbours in a
+rank 48, and components 96. Labels reserve no space in the layout, and text
+measurement is the board's character estimate, not real glyph widths.
+A block whose origin is taken moves forward, the way the diagram
 runs, until it keeps the gap from everything on the board (see
 [Collision-aware placement](#collision-aware-placement)). Ordinary
 arrows bind to node IDs and use the board's automatic routing. Self-cycles use
