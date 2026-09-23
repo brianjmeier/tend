@@ -443,3 +443,65 @@ test("node IDs run to 64 characters with hyphens; the shape ID they make must st
   const forty = `step-${"c".repeat(35)}`
   expect(drawnAs(mermaidFlowchart(`flowchart TD\n ${forty}[x]`, { ...options(), namespace: "n" })).boxes).toEqual([`${forty}:rect:x`])
 })
+
+/* ————— BD-24: every source starts on the first rank ————— */
+
+type Placed = { id: string; x: number; y: number; w: number; h: number; text?: string }
+const boxesOf = (source: string): Map<string, Placed> => new Map(mermaidFlowchart(source, { ...options(), namespace: "f" }).patch.ops
+  .flatMap(op => op.op === "add" && "w" in op.shape && op.shape.kind !== "file" ? [[String(op.shape.id).split(":node:")[1]!, op.shape as Placed]] : []))
+/** Each box's rank, read off the drawing: its place among the distinct rows (TD) or columns (LR). */
+const drawnRanks = (source: string, axis: "y" | "x" = "y"): Record<string, number> => {
+  const boxes = boxesOf(source)
+  const centre = (box: Placed) => axis === "y" ? box.y + box.h / 2 : box.x + box.w / 2
+  const rows = [...new Set([...boxes.values()].map(centre))].sort((a, b) => a - b)
+  return Object.fromEntries([...boxes].map(([id, box]) => [id, rows.indexOf(centre(box))]))
+}
+
+const SIGTERM = `flowchart TD
+  tests[tests: restarts] --> why{who handles it?}
+  logs[logs: stays up] --> why
+  why -->|because| sup[supervisor swallows it]
+  sup --> fix[trap in the unit]
+  fix --> ok(restarts)`
+
+test("the SIGTERM example puts both claims on rank 0 and the question on rank 1", () => {
+  expect(drawnRanks(SIGTERM)).toEqual({ tests: 0, why: 1, logs: 0, sup: 2, fix: 3, ok: 4 })
+  /* Across, the same: an LR drawing reads left to right from both claims. */
+  expect(drawnRanks(SIGTERM.replace("TD", "LR"), "x")).toEqual({ tests: 0, why: 1, logs: 0, sup: 2, fix: 3, ok: 4 })
+})
+
+test("a join sits below all of its parents (fixture 09, and a join a shortcut reaches early)", () => {
+  const fanout = boxesOf(`flowchart TD
+  plan[plan the release] --> a[update docs]
+  plan --> b[bump versions]
+  plan --> c[run the suite]
+  plan --> d[build the app]
+  plan --> e[write notes]
+  a --> ship(ship)
+  b --> ship
+  c --> ship
+  d --> ship
+  e --> ship`)
+  const ship = fanout.get("ship")!
+  for (const parent of ["a", "b", "c", "d", "e"]) expect({ parent, above: fanout.get(parent)!.y + fanout.get(parent)!.h < ship.y }).toEqual({ parent, above: true })
+  /* A breadth-first rank put "done" beside "review", one step from the start. */
+  const shortcut = boxesOf("flowchart TD\n start[start] --> review[review] --> merge[merge] --> done[done]\n start --> done")
+  expect(shortcut.get("done")!.y).toBeGreaterThan(shortcut.get("merge")!.y + shortcut.get("merge")!.h)
+})
+
+test("the decision loop (fixture 03) and a self-loop still lay out", () => {
+  expect(drawnRanks(diagram)).toEqual({ A: 0, B: 1, C: 2, D: 2 })
+  const loop = mermaidFlowchart("flowchart TD\n A[Loop] --> A\n A --> B[Next]", options())
+  const arrows = loop.patch.ops.flatMap(op => op.op === "add" && op.shape.kind === "arrow" ? [op.shape] : [])
+  expect(arrows.map(arrow => [arrow.route, arrow.points?.length ?? 0])).toEqual([["hand", 3], ["auto", 0]])
+  expect(drawnRanks("flowchart TD\n A[Loop] --> A\n A --> B[Next]")).toEqual({ A: 0, B: 1 })
+})
+
+test("a disconnected component is laid out as its own block beside the first", () => {
+  const boxes = boxesOf("flowchart TD\n a[a] --> b[b]\n x[x] --> y[y]\n a --> c[c]")
+  const first = ["a", "b", "c"].map(id => boxes.get(id)!)
+  const second = ["x", "y"].map(id => boxes.get(id)!)
+  /* The second block starts right of everything in the first, on rank 0. */
+  expect(Math.min(...second.map(box => box.x))).toBeGreaterThan(Math.max(...first.map(box => box.x + box.w)))
+  expect(boxes.get("x")!.y).toBe(boxes.get("a")!.y)
+})

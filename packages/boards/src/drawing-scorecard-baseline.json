@@ -5,20 +5,20 @@
     "crossings": 0,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 0,
+    "diagonalPct": 20,
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 160,
-      "h": 890
+      "w": 390,
+      "h": 730
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 10.3
+      "phone": 9.5
     },
     "textFillPct": 9.5,
-    "misranks": 1,
+    "misranks": 0,
     "covers": 0
   },
   "02-guidance-sigterm-patch": {
@@ -68,37 +68,37 @@
   "04-architecture-lr": {
     "nodes": 12,
     "edges": 13,
-    "crossings": 1,
+    "crossings": 3,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 29,
+    "diagonalPct": 24,
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 2000,
+      "w": 1770,
       "h": 250
     },
     "labelPx": {
-      "desk": 8.2,
-      "ipadPortrait": 5.7,
-      "phone": 1.9
+      "desk": 9.2,
+      "ipadPortrait": 6.4,
+      "phone": 2.1
     },
     "textFillPct": 7.3,
-    "misranks": 1,
+    "misranks": 0,
     "covers": 0
   },
   "05-architecture-td": {
     "nodes": 10,
     "edges": 12,
     "crossings": 3,
-    "shared": 2,
+    "shared": 1,
     "through": 0,
-    "diagonalPct": 9,
+    "diagonalPct": 14,
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
       "w": 620,
-      "h": 890
+      "h": 730
     },
     "labelPx": {
       "desk": 12,
@@ -106,7 +106,7 @@
       "phone": 5.8
     },
     "textFillPct": 7.3,
-    "misranks": 1,
+    "misranks": 0,
     "covers": 0
   },
   "06-comparison-options": {
@@ -225,17 +225,17 @@
     "crossings": 0,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 29,
-    "leaders": 2,
+    "diagonalPct": 9,
+    "leaders": 1,
     "labelOverlaps": 0,
     "extent": {
-      "w": 1001,
+      "w": 1231,
       "h": 540
     },
     "labelPx": {
       "desk": 12,
-      "ipadPortrait": 11.3,
-      "phone": 3.7
+      "ipadPortrait": 9.2,
+      "phone": 3
     },
     "textFillPct": 5.5,
     "misranks": 0,
@@ -244,20 +244,20 @@
   "12-revised-flowchart": {
     "nodes": 6,
     "edges": 7,
-    "crossings": 1,
+    "crossings": 2,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 6,
-    "leaders": 2,
+    "diagonalPct": 15,
+    "leaders": 3,
     "labelOverlaps": 0,
     "extent": {
-      "w": 620,
-      "h": 570
+      "w": 390,
+      "h": 730
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 6
+      "phone": 9.5
     },
     "textFillPct": 6.6,
     "misranks": 0,

@@ -23,8 +23,8 @@
    "id": "sig:0:node:logs",
    "kind": "rect",
    "text": "logs: stays up",
-   "x": 0,
-   "y": 800,
+   "x": 230,
+   "y": 0,
    "w": 160,
    "h": 90
   },
@@ -67,17 +67,7 @@
    "kind": "arrow",
    "from": "sig:0:node:logs",
    "to": "sig:0:node:why",
-   "route": "auto",
-   "points": [
-    {
-     "x": 176,
-     "y": 845
-    },
-    {
-     "x": 176,
-     "y": 205
-    }
-   ]
+   "route": "auto"
   },
   {
    "id": "sig:0:edge:2",

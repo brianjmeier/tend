@@ -5,7 +5,7 @@
    "id": "arch:0:node:agent",
    "kind": "rect",
    "text": "agent tool call",
-   "x": 1610,
+   "x": 0,
    "y": 0,
    "w": 160,
    "h": 90
@@ -14,7 +14,7 @@
    "id": "arch:0:node:cli",
    "kind": "rect",
    "text": "tend CLI",
-   "x": 1840,
+   "x": 230,
    "y": 0,
    "w": 160,
    "h": 90
@@ -24,7 +24,7 @@
    "kind": "rect",
    "text": "pen on canvas",
    "x": 0,
-   "y": 0,
+   "y": 160,
    "w": 160,
    "h": 90
   },
@@ -33,7 +33,7 @@
    "kind": "rect",
    "text": "optimistic overlay",
    "x": 230,
-   "y": 0,
+   "y": 160,
    "w": 160,
    "h": 90
   },
@@ -105,7 +105,7 @@
    "kind": "rect",
    "text": "canvas",
    "x": 1610,
-   "y": 160,
+   "y": 0,
    "w": 160,
    "h": 90
   },
@@ -128,25 +128,7 @@
    "kind": "arrow",
    "from": "arch:0:node:cli",
    "to": "arch:0:node:rpc",
-   "route": "auto",
-   "points": [
-    {
-     "x": 1824,
-     "y": 45
-    },
-    {
-     "x": 1824,
-     "y": -16
-    },
-    {
-     "x": 636,
-     "y": -16
-    },
-    {
-     "x": 636,
-     "y": 45
-    }
-   ]
+   "route": "auto"
   },
   {
    "id": "arch:0:edge:3",
@@ -216,7 +198,25 @@
    "kind": "arrow",
    "from": "arch:0:node:image",
    "to": "arch:0:node:agent",
-   "route": "auto"
+   "route": "auto",
+   "points": [
+    {
+     "x": 1364,
+     "y": 205
+    },
+    {
+     "x": 1364,
+     "y": 144
+    },
+    {
+     "x": 176,
+     "y": 144
+    },
+    {
+     "x": 176,
+     "y": 45
+    }
+   ]
   }
  ]
 }

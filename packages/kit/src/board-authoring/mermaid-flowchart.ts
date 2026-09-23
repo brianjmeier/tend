@@ -4,6 +4,7 @@ import { boardShapeBounds } from "../../../boards/src/board-layout"
 import { fitBoxToText } from "../../../boards/src/board-text"
 import { blocking, occupiedBy, type Obstacle } from "./occupied-space"
 import { readFlowchart, type Direction, type Graph } from "./mermaid-reader"
+import { componentsOf, rankNodes } from "./layered-layout"
 
 export type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 type Arrow = Extract<Shape, { kind: "arrow" }>
@@ -31,37 +32,6 @@ const refuse = (detail: string): never => { throw new Error(`Flowchart: ${detail
 const isFinitePlace = (...values: number[]): boolean => values.every(Number.isFinite)
 /** A namespace: a letter, then up to 23 letters, digits or underscores. */
 export const identifier = /^[A-Za-z][A-Za-z0-9_]{0,23}$/
-
-/** Breadth-first ranks, which terminate on cycles; a component starts after the one before it. */
-function ranksOf(graph: Graph): Map<string, number> {
-  const successors = new Map<string, string[]>()
-  for (const edge of graph.edges) successors.set(edge.from, [...(successors.get(edge.from) ?? []), edge.to])
-  const rank = new Map<string, number>()
-  let depth = 0
-  const spread = (seed: string) => {
-    rank.set(seed, depth)
-    const queue = [seed]
-    for (let index = 0; index < queue.length; index++) {
-      const from = queue[index]!
-      const level = rank.get(from)!
-      depth = Math.max(depth, level + 1)
-      for (const to of successors.get(from) ?? []) {
-        const isUnranked = !rank.has(to)
-        if (isUnranked) {
-          rank.set(to, level + 1)
-          queue.push(to)
-        }
-      }
-    }
-  }
-  const incoming = new Set(graph.edges.map(edge => edge.to))
-  const roots = graph.nodes.filter(node => !incoming.has(node.id))
-  for (const node of [...roots, ...graph.nodes]) {
-    const isRanked = rank.has(node.id)
-    if (!isRanked) spread(node.id)
-  }
-  return rank
-}
 
 /** The smallest box a node is drawn in; a label that does not fit grows it
  *  by the board's own rule (`fitBoxToText`), never by a metric of its own. */
@@ -100,26 +70,35 @@ function cellOf(graph: Graph): { w: number; h: number } {
 }
 
 /** Siblings share a rank and occupy separate lanes; ranks run down a TD
- *  diagram, up a BT one, and across an LR one, backwards across an RL one. */
+ *  diagram, up a BT one, and across an LR one, backwards across an RL one.
+ *  Each connected component takes lanes of its own, after the one before. */
 export function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) => string, reserve: (id: string) => string): Map<string, Box> {
-  const rank = ranksOf(graph)
+  const ids = graph.nodes.map(node => node.id)
+  const { rank } = rankNodes(ids, graph.edges)
   const cell = cellOf(graph)
   const isDown = isVertical(graph.direction)
   const isReversed = graph.direction === "BT" || graph.direction === "RL"
   const last = Math.max(0, ...rank.values())
-  const lanes = new Map<number, number>()
+  const byId = new Map(graph.nodes.map(node => [node.id, node]))
   const placed = new Map<string, Box>()
-  for (const node of graph.nodes) {
-    const ranked = rank.get(node.id)!
-    const lane = lanes.get(ranked) ?? 0
-    lanes.set(ranked, lane + 1)
-    const level = isReversed ? last - ranked : ranked
-    const x = origin.x + (isDown ? lane : level) * (cell.w + BOX_GAP)
-    const y = origin.y + (isDown ? level : lane) * (cell.h + BOX_GAP)
-    if (!isFinitePlace(x, y, x + cell.w, y + cell.h)) refuse("layout coordinates overflow.")
-    placed.set(node.id, { id: reserve(nodeId(node.id)), kind: node.kind, text: node.text, x, y, w: cell.w, h: cell.h })
+  let firstLane = 0
+  for (const component of componentsOf(ids, graph.edges)) {
+    const lanes = new Map<number, number>()
+    for (const id of component) {
+      const node = byId.get(id)!
+      const ranked = rank.get(id)!
+      const lane = firstLane + (lanes.get(ranked) ?? 0)
+      lanes.set(ranked, (lanes.get(ranked) ?? 0) + 1)
+      const level = isReversed ? last - ranked : ranked
+      const x = origin.x + (isDown ? lane : level) * (cell.w + BOX_GAP)
+      const y = origin.y + (isDown ? level : lane) * (cell.h + BOX_GAP)
+      if (!isFinitePlace(x, y, x + cell.w, y + cell.h)) refuse("layout coordinates overflow.")
+      placed.set(id, { id: reserve(nodeId(id)), kind: node.kind, text: node.text, x, y, w: cell.w, h: cell.h })
+    }
+    firstLane += Math.max(...lanes.values())
   }
-  return placed
+  /* Shapes go out in source order, whatever order the components took. */
+  return new Map(ids.map(id => [id, placed.get(id)!]))
 }
 
 export const selfLoopPoints = (box: Box): Point[] => [

@@ -74,7 +74,7 @@
    "id": "risk:0:node:s",
    "kind": "rect",
    "text": "ship friday",
-   "x": 841,
+   "x": 1071,
    "y": 0,
    "w": 160,
    "h": 90
@@ -84,7 +84,7 @@
    "kind": "rect",
    "text": "flag it",
    "x": 841,
-   "y": 160,
+   "y": 0,
    "w": 160,
    "h": 90
   },
@@ -101,7 +101,25 @@
    "from": "risk:0:node:r",
    "to": "risk:0:node:s",
    "route": "auto",
-   "text": "no"
+   "text": "no",
+   "points": [
+    {
+     "x": 787,
+     "y": 45
+    },
+    {
+     "x": 787,
+     "y": -16
+    },
+    {
+     "x": 1055,
+     "y": -16
+    },
+    {
+     "x": 1055,
+     "y": 45
+    }
+   ]
   },
   {
    "id": "risk:0:edge:2",

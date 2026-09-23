@@ -339,14 +339,20 @@ const TARGETS: Record<string, Target> = {
   },
   misranks: {
     says: "starts every source on the first rank", meets: (s) => s.misranks === 0, reads: wholeBoard,
-    todo: helperIn(["01-guidance-sigterm-flowchart", "04-architecture-lr", "05-architecture-td"], "BD-24"),
+    todo: {},
   },
   /* Helper output: on a mixed board, the helper's arrows alone (fixture
      11's user arrow is straight down; its helper's "yes" and "human" edges
      are the diagonals). */
   diagonal: {
     says: "draws no diagonal segment in its helper output", meets: (s) => s.diagonalPct === 0, reads: helperPart,
-    todo: helperIn(["03-flowchart-decision-loop", "04-architecture-lr", "05-architecture-td", "06-comparison-options", "09-fanout-join-td", "11-beside-user-drawing", "12-revised-flowchart", "13-worker-lifecycle", "14-two-diagrams"], "BD-29"),
+    todo: {
+      /* BD-24 ranks "logs" beside "tests" but still packs each rank from
+         the left, so logs' arrow into the question is diagonal until BD-26
+         centres the question under both. */
+      ...helperIn(["01-guidance-sigterm-flowchart"], "BD-26"),
+      ...helperIn(["03-flowchart-decision-loop", "04-architecture-lr", "05-architecture-td", "06-comparison-options", "09-fanout-join-td", "11-beside-user-drawing", "12-revised-flowchart", "13-worker-lifecycle", "14-two-diagrams"], "BD-29"),
+    },
   },
   /* BD-33's acceptance criteria own this target outright. A hand-placed
      board is its author's frozen geometry, which no ticket lays out again,
@@ -355,7 +361,7 @@ const TARGETS: Record<string, Target> = {
   phonePx: {
     says: "reads at 9 px or more at Fit on a phone", meets: (s) => s.labelPx.phone >= 9,
     reads: (name) => { const score = scored.get(name)!; return CORPUS[name]!.by !== "hand" && score.nodes <= 12 ? score : undefined },
-    todo: helperIn(["04-architecture-lr", "05-architecture-td", "09-fanout-join-td", "11-beside-user-drawing", "12-revised-flowchart", "14-two-diagrams"], "BD-33"),
+    todo: helperIn(["04-architecture-lr", "05-architecture-td", "09-fanout-join-td", "11-beside-user-drawing", "14-two-diagrams"], "BD-33"),
   },
   textFill: {
     says: "fills 15 % or more of its helper-drawn boxes with text", meets: (s) => s.textFillPct >= 15, reads: helperPart,
