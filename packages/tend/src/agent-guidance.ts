@@ -112,8 +112,9 @@ tool: \`{"command": "actions.<station>.boardPlace", "input": {...}}\`, or
   lists it, any request to put something beside, below, under, next to or to
   the right of a shape is this call: give the new box's \`id\`, \`kind\`,
   \`text\`, \`w\` and \`h\`, the \`anchor\` shape's id, the \`relation\`
-  (\`below\` or \`rightOf\`), a \`gap\` and an \`alignment\`, and let it work out
-  the place rather than working out x and y yourself for a raw
+  (\`below\` or \`rightOf\`) and a \`gap\` — an \`alignment\` only when the
+  start edges should not line up — and let it work out the place
+  rather than working out x and y yourself for a raw
   \`board.patch\`. When your catalogue does not list it, place the box with
   \`board.patch\`: read the board first and put it clear of the anchor and of
   everything else, with a gap. Above or to the left of a shape is always

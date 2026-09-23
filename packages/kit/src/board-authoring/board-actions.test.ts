@@ -94,6 +94,19 @@ test("a self-cycle anchored below a box keeps its bends clear of the anchor", as
 	expect(answer.origin.y).toBeGreaterThan(plan.y + plan.h + 10);
 });
 
+test("boardPlace aligns at the start when no alignment is given, as boardFlowchart does", async () => {
+	const { tend, ctx, patches } = fixture();
+	const place = (input: object) => boardActions.boardPlace.run(tend, input as never, ctx);
+	await place({ board: "sheet", id: "under", kind: "rect", text: "Under", anchor: "plan", relation: "below", gap: 20, w: 120, h: 60 });
+	await place({ board: "sheet", id: "beside", kind: "rect", text: "Beside", anchor: "plan", relation: "rightOf", gap: 20, w: 120, h: 60 });
+	await place({ board: "sheet", id: "centred", kind: "rect", text: "Centred", anchor: "plan", relation: "below", gap: 20, alignment: "center", w: 120, h: 60 });
+	expect(patches.map((patch) => patch.ops[0])).toEqual([
+		{ op: "add", shape: { id: "under", kind: "rect", text: "Under", x: plan.x, y: plan.y + plan.h + 20, w: 120, h: 60 } },
+		{ op: "add", shape: { id: "beside", kind: "rect", text: "Beside", x: plan.x + plan.w + 20, y: plan.y, w: 120, h: 60 } },
+		{ op: "add", shape: { id: "centred", kind: "rect", text: "Centred", x: plan.x + (plan.w - 120) / 2, y: plan.y + plan.h + 20, w: 120, h: 60 } },
+	]);
+});
+
 test("an agent may not draw on another session's board", async () => {
 	const { flowchart } = fixture();
 	await expect(flowchart({ board: "sheet", session: "session-2", source: "flowchart TD\nA[One]", namespace: "ns", x: 0, y: 0 }))

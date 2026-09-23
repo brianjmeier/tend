@@ -7,7 +7,8 @@ action edits another context's board.
 
 - `boardPlace`: add a rectangle, ellipse or diamond below or right of an existing
   box. Supply `board`, new `id`, `kind`, `text`, `anchor`, `relation` (`below` or
-  `rightOf`), `gap`, `alignment` (`start`, `center`, `end`), `w`, and `h`.
+  `rightOf`), `gap`, `w`, and `h`, and optionally `alignment` (`start`, the
+  default, `center` or `end`).
 - `boardFlowchart`: insert one or more Mermaid flowcharts as native editable
   shapes. Supply `board`, `source`, a fresh `namespace`, and either the origin
   `x`, `y` or an `anchor` with a `relation` (`below` or `rightOf`), a `gap` and

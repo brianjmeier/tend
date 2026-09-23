@@ -26,7 +26,7 @@ const placementInput = {
 	anchor: { type: "string", description: "Existing rectangle, ellipse or diamond ID." },
 	relation: { type: "string", enum: ["below", "rightOf"] },
 	gap: { type: "number" },
-	alignment: { type: "string", enum: ["start", "center", "end"] },
+	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the box lines up with the anchor; start by default." },
 	w: { type: "number" },
 	h: { type: "number" },
 } as const;
@@ -111,7 +111,7 @@ export const boardActions = {
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof placementInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
 			if (board.shapes.some((shape) => shape.id === input.id)) throw new Error("The new shape ID already exists.");
-			const { basedOnRevision, ...geometry } = relativePlacement(board, { ...input, size: { w: input.w, h: input.h } });
+			const { basedOnRevision, ...geometry } = relativePlacement(board, { ...input, alignment: input.alignment ?? "start", size: { w: input.w, h: input.h } });
 			const result = await tend.board.patch({ ...target, ops: [{ op: "add", shape: { id: input.id, kind: input.kind, text: input.text, ...geometry } }] });
 			return { basedOnRevision, result };
 		},
