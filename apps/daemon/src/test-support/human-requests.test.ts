@@ -14,6 +14,14 @@ import { openStateWriter } from "../state/state-writer"
 import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 
+type DrawnRequest = { id: string; requesterId: string; question: string; response?: string }
+/** The fixture station's own draw, as the board stream carries it. */
+const requestsOn = (board: TendBoardSnapshot): DrawnRequest[] => {
+  const draw = board.contexts.find((context) => context.id === "human-requests")?.draw as { requests?: DrawnRequest[] } | undefined
+  if (draw?.requests === undefined) throw new Error("The request station drew no requests.")
+  return draw.requests
+}
+
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => {
   for (const close of cleanups.splice(0).reverse()) await close()
@@ -129,10 +137,12 @@ describe("authored human request composition", () => {
       const request = { requestId: "request-1", question: scenario.question, ...("options" in scenario ? { options: scenario.options } : {}), invocationId: "registration" }
       const pending = { requestId: "request-1", version: 1, status: "pending" }
       expect(await world.rpc(`actions.human-requests.${scenario.action}`, request, agent.token)).toEqual({ status: 200, body: pending })
-      const visible = await world.snapshot()
-      expect(visible.inbox?.items).toEqual(expect.arrayContaining([expect.objectContaining({
-        title: scenario.question, kind: "needs", target: { kind: "desk", contextId: "human-requests", key: "request-1" },
-      })]))
+      // The person sees the request on the station's own draw — the one
+      // thing the board carries for it.
+      expect(requestsOn(await world.snapshot())).toEqual([expect.objectContaining({
+        id: "request-1", requesterId: agent.id, question: scenario.question,
+      })])
+      expect(requestsOn(await world.snapshot())[0]).not.toHaveProperty("response")
       const reply = { requestId: "request-1", version: 1, response: scenario.answer }
       expect((await world.rpc("actions.human-requests.reply", reply, agent.token)).status).toBe(400)
       const accepted = { requestId: "request-1", version: 1, status: "answered", response: scenario.answer }
@@ -142,7 +152,7 @@ describe("authored human request composition", () => {
       // A transport retry replays its original pending answer; a fresh result
       // invocation above reads the same logical request's later settlement.
       expect(await world.rpc(`actions.human-requests.${scenario.action}`, request, agent.token)).toEqual({ status: 200, body: pending })
-      expect((await world.snapshot()).inbox?.items.some((item) => item.title === scenario.question)).toBe(false)
+      expect(requestsOn(await world.snapshot())).toEqual([expect.objectContaining({ id: "request-1", response: scenario.answer })])
     })
   }
 

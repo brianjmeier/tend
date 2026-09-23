@@ -14,6 +14,15 @@ import { openStateWriter } from "../state/state-writer"
 import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 
+/** The pending revisions on the station's own draw, as the board stream
+ *  carries it — where the person sees an open request. */
+const pendingOn = (board: TendBoardSnapshot): unknown[] => {
+  const draw = board.contexts.find((context) => context.id === "human-request-settlement")?.draw as
+    { requests?: Array<{ status: string }> } | undefined
+  if (draw?.requests === undefined) throw new Error("The settlement station drew no requests.")
+  return draw.requests.filter((record) => record.status === "pending")
+}
+
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => {
   for (const close of cleanups.splice(0).reverse()) await close()
@@ -398,7 +407,7 @@ describe("authored human request settlement", () => {
     const retry = inputs[winner]!
     expect(await world.act(retry.name, { ...retry.input, invocationId: "fresh-retry" }, retry.token)).toEqual({ status: 200, body: accepted })
     expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining(accepted as object)])
-    expect((await world.snapshot()).inbox?.items.filter((item) => item.kind === "needs")).toEqual([])
+    expect(pendingOn(await world.snapshot())).toEqual([])
   })
 
   test("withdrawal survives reopening and later replies cannot change it", async () => {
@@ -446,7 +455,7 @@ describe("authored human request settlement", () => {
     await world.restart()
     expect(await world.act("result", { requestId: request.requestId, version: 1 }, owner.token)).toEqual({ status: 200, body: { ...pending, status: "expired" } })
     expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ status: "expired" })])
-    expect((await world.snapshot()).inbox?.items.filter((item) => item.kind === "needs")).toEqual([])
+    expect(pendingOn(await world.snapshot())).toEqual([])
   })
 
   test("author identity and version validity govern every mutation", async () => {

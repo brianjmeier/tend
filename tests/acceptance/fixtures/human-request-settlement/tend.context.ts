@@ -144,10 +144,6 @@ export default defineStation<Draw>({
     alive: async (id) => stopped === undefined || !(JSON.parse(await readFile(stopped, "utf8")) as string[]).includes(id),
     kill: async () => {}, attach: () => ({ argv: ["fixture"] }),
   } }),
-  inbox: (draw) => draw.requests.filter((record) => record.status === "pending").map((record) => ({
-    id: `${record.requestId}:${record.version}`, kind: "needs", title: record.question, what: "Supply context",
-    at: new Date(record.expiresAt).toISOString(), target: { kind: "desk", key: record.requestId },
-  })),
   loop: { every: "60m", run: (tend) => transact(tend, () => {}) },
   actions: {
     request: {

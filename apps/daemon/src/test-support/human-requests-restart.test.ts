@@ -87,7 +87,12 @@ test("a pending request survives reload and separate daemon processes, then reco
     } finally { await reader.cancel() }
   }
 
-  const visible = async (question: string) => (await snapshot()).inbox?.items.some((item) => item.title === question) ?? false
+  // Pending on the station's own draw: the board is where the person sees it.
+  const visible = async (question: string) => {
+    const draw = (await snapshot()).contexts.find((context) => context.id === "human-requests")?.draw as
+      { requests?: Array<{ question: string; response?: string }> } | undefined
+    return draw?.requests?.some((record) => record.question === question && record.response === undefined) ?? false
+  }
   const expectVisible = async (question: string, expected: boolean) => {
     for (let attempt = 0; attempt < 100; attempt++) {
       if (await visible(question) === expected) return

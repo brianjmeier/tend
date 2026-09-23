@@ -87,11 +87,6 @@ const terminal: Terminal = {
 }
 export default defineStation<Draw>({
   id: "human-requests", title: "Human request proof", machine: local({ terminal }),
-  inbox: (draw) => draw.requests.filter((record) => record.response === undefined).map((record) => ({
-    id: record.id, kind: "needs", title: record.question,
-    what: record.meaning === "choice" ? "Choose one option" : "Supply context",
-    at: record.createdAt, target: { kind: "desk", key: record.id },
-  })),
   loop: {
     every: "60m",
     run: (tend) => serial(async () => { await tend.draw({ requests: await read() }) }),
