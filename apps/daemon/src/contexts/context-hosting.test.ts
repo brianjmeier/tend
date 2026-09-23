@@ -46,6 +46,7 @@ import {
 } from "../machines/remote-contexts"
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { createSessionHost } from "../sessions/session-host"
+import { createSessionBoards } from "../sessions/session-boards"
 import { createInstallationView } from "../bootstrap/installation-view"
 import { projectSnapshot, type ContextRecord, type SessionRecord } from "../state/state-document"
 import {
@@ -380,6 +381,8 @@ const writeContextDirectory = async (
 
 const contextsOf = (writer: StateWriter): ContextRecord[] =>
   writer.current().contexts
+
+const boardRect = (id: string) => ({ id, kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: id })
 
 const sessionsOf = (writer: StateWriter, contextId: string) =>
   contextsOf(writer).find((context) => context.id === contextId)?.sessions ?? []
@@ -5235,6 +5238,46 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
     expect(contextsOf(writer)[0].draw).toEqual({ mark: "v1" })
+  })
+
+  test("a station's board survives reconciliation unchanged, as a session's does", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(contextsRoot, "workers", staticContextSource("workers", "Workers"))
+    await host.tick()
+    await createSessionBoards({ writer }).patch(
+      { context: "workers", board: "plan", ops: [{ op: "add", shape: boardRect("parser") }] },
+      { kind: "user" },
+    )
+    const drawn = contextsOf(writer).find((context) => context.id === "workers")?.boards
+    expect(drawn?.plan?.shapes).toEqual([boardRect("parser")])
+    const revision = writer.current().revision
+
+    await host.tick()
+
+    expect(contextsOf(writer).find((context) => context.id === "workers")?.boards).toEqual(drawn)
+    /* Nothing changed, so the pass publishes nothing. */
+    expect(writer.current().revision).toBe(revision)
+  })
+
+  test("a station's board survives a daemon restart from the state document", async () => {
+    const world = await openWorld()
+    await writeContextDirectory(world.contextsRoot, "workers", staticContextSource("workers", "Workers"))
+    await world.host.tick()
+    await createSessionBoards({ writer: world.writer }).patch(
+      { context: "workers", board: "plan", ops: [{ op: "add", shape: boardRect("parser") }] },
+      { kind: "user" },
+    )
+    const drawn = contextsOf(world.writer).find((context) => context.id === "workers")?.boards
+    expect(drawn?.plan?.shapes).toEqual([boardRect("parser")])
+    await closeWorld(world.host, world.writer)
+
+    const restarted = await restartWorld({
+      contextsRoot: world.contextsRoot,
+      stateDirectory: world.stateDirectory,
+    })
+    await restarted.host.tick()
+
+    expect(contextsOf(restarted.writer).find((context) => context.id === "workers")?.boards).toEqual(drawn)
   })
 
   test("the board hears what each definition declares, and a released pin hands the context back", async () => {

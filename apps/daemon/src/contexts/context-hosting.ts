@@ -1840,6 +1840,11 @@ export const startContextHosting = (options: {
               conditions: [...preserved, ...entry.conditions],
               sessions: record?.sessions ?? [],
               ...(entry.ownerSessionId === undefined ? {} : { ownerSessionId: entry.ownerSessionId }),
+              /* The station's own boards are the record's, like its draw and
+                 its sessions' boards: no pass or reload erases a drawing.
+                 Last, where board.patch leaves them, so a pass over a
+                 freshly drawn board finds nothing changed. */
+              ...(record?.boards === undefined ? {} : { boards: record.boards }),
             }
           })
           /* Records nothing on disk speaks for anymore: sessions keep them
