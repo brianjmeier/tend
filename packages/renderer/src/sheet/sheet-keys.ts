@@ -3,7 +3,8 @@
  * — ⌘A all, Delete, ⌘D duplicate, ⌘Z / ⌘⇧Z, space+drag hand, the bare tool
  * letters (V H S R D O A L P T E) and C for the colour well. A bare letter
  * fires only while focus is outside an editable field (h3 key scope); the
- * ⌘ chords the sheet owns fire whenever the sheet is on stage. Pure: an
+ * ⌘ chords the sheet owns fire whenever the sheet is on stage; N is the
+ * Comment tool. Pure: an
  * event's facts in, a command out — the canvas runs it.
  */
 
@@ -47,6 +48,7 @@ export const TOOL_LETTER: Readonly<Record<Tool, string>> = {
   path: "P",
   text: "T",
   eraser: "E",
+  comment: "N",
 }
 
 /** The kit's glyph name for a pen tool (the pen says path, the strip pencil). */
@@ -62,6 +64,7 @@ export const TOOL_GLYPH: Readonly<Record<Tool, ToolName>> = {
   path: "pencil",
   text: "text",
   eraser: "eraser",
+  comment: "comment",
 }
 
 const NUDGE: Readonly<Record<string, readonly [number, number]>> = {

@@ -26,6 +26,8 @@ import {
   simplifyPath,
   snapAngle,
   squareBox,
+  TOOL_KEYS,
+  TOOLS,
   type PenWorld,
 } from "./pen"
 
@@ -114,6 +116,14 @@ describe("the pen", () => {
       select: ["s-new001"],
     })
     expect(squareBox({ x: 100, y: 100 }, { x: 40, y: 90 })).toEqual({ x: 40, y: 40, w: 60, h: 60 })
+  })
+
+  test("the comment tool draws nothing: on the sheet it pans, so the canvas can pick the shape under the press itself", () => {
+    expect(TOOL_KEYS.comment).toEqual(["n"])
+    expect(TOOLS).toContain("comment")
+    const w = world()
+    expect(penDown("comment", w, { at: { x: 30, y: 40 }, shift: false })).toEqual({ kind: "pan", from: { x: 30, y: 40 } })
+    expect(gesture("comment", w, [{ x: 30, y: 40 }, { x: 90, y: 40 }])).toEqual({ kind: "none" })
   })
 
   test("the text tool places with a click and adds nothing until the editor commits", () => {

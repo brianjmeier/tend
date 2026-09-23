@@ -37,14 +37,25 @@
  * (`selectedBy`), and a selection the agent made wears its own dashed
  * outline and hand-voice label rather than the accent the person's wears.
  *
+ * The person's comments (D1–D3) ride the same snapshot: `board.comments`
+ * holds every draft, sent and resolved comment, and the canvas draws a pin
+ * for each at the point it was made — on the shape as it stands now, on
+ * the element inside an HTML page — under every tool. The Comment tool (N)
+ * turns a press on a shape, or a tap on an element, into a composer beside
+ * the pin; the panel beside the sheet lists the batch and sends it to one
+ * session as one message. Every verb is `board.comments.*`, every answer
+ * is the next snapshot; nothing about a comment lives on this device.
+ *
  * Print voice throughout: thin firm strokes over the sheet's own dot grid,
  * mono facts, the hand only where the agent speaks. An empty board is
  * empty. Everything here is utilities over the design system's tokens —
  * there is no stylesheet behind this file.
  */
 
-import { HtmlShape, type HtmlElementTarget } from "./HtmlShape"
-import { BoardComments, type CommentTarget, type BoardComment } from "./BoardComments"
+import { HtmlShape, type HtmlElementTarget, type HtmlFrame, type HtmlPointerFacts, type HtmlWheelFacts } from "./HtmlShape"
+import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
+import { PIN_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
+import type { BoardComment, BoardCommentTarget } from "../../../boards/src/board-comments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
@@ -57,7 +68,6 @@ import {
   IslandVerb,
   Menu,
   Presence,
-  Press,
   SWATCHES,
   Toast,
   PHONE_STRIP_BOTTOM,
@@ -247,6 +257,7 @@ const TOOL_OF_GLYPH: Readonly<Record<ToolName, Tool>> = {
   pencil: "path",
   text: "text",
   eraser: "eraser",
+  comment: "comment",
 }
 
 type Camera = { readonly x: number; readonly y: number; readonly scale: number }
@@ -1011,9 +1022,7 @@ const shapeOfCard = (card: CarriedCard, at: { x: number; y: number }, box: { w: 
 })
 
 const Shape = ({
-  picking = false,
-  onPickElement,
-  selectedElement,
+  html,
   editing = false,
   shape,
   byId,
@@ -1029,9 +1038,8 @@ const Shape = ({
   scale = 1,
   pointer = "cursor-pointer",
 }: {
-  readonly selectedElement?: string
-  readonly picking?: boolean
-  readonly onPickElement?: (target: HtmlElementTarget, at: { x: number; y: number }) => void
+  /** An HTML page's hooks — absent on a preview, which is never pressed. */
+  readonly html?: HtmlHooks
   readonly editing?: boolean
   readonly shape: BoardShape
   readonly byId: ReadonlyMap<string, BoardShape>
@@ -1180,10 +1188,16 @@ const Shape = ({
       )
     }
     case "html":
+      /* The page is read like a page (D4): its document takes the pointer
+         and the wheel, scrolls itself, and hands every press back to the
+         sheet as the box's own — so the box is selected and moved from
+         anywhere on it. A preview's page is inert. */
       return <g {...common}>
         <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="fill-surface" />
-        <foreignObject x={shape.x} y={shape.y} width={shape.w} height={shape.h} style={{ pointerEvents: picking ? "auto" : "none" }}>
-          <HtmlShape html={shape.html} title={shape.id} picking={picking} selectedSelector={selectedElement} {...(onPickElement ? { onPick: onPickElement } : {})} />
+        <foreignObject x={shape.x} y={shape.y} width={shape.w} height={shape.h} style={{ pointerEvents: html === undefined ? "none" : "auto" }}>
+          {html === undefined
+            ? <HtmlShape html={shape.html} title={shape.id} picking={false} />
+            : <HtmlShape html={shape.html} title={shape.id} picking={html.picking} {...(html.picked === undefined ? {} : { picked: html.picked })} onPick={html.onPick} forward={html.forward} forwardWheel={html.forwardWheel} onScroll={html.onScroll} onFrame={html.onFrame} />}
         </foreignObject>
         {selected ? <SelectionRing box={shape} pad={pad} presence={presence} /> : null}
       </g>
@@ -1260,6 +1274,25 @@ const CURSOR_OF: Record<string, string> = {
   smart: "cursor-crosshair",
   text: "cursor-text",
   eraser: "cursor-cell",
+  comment: "cursor-crosshair",
+}
+
+/** What the sheet is doing about a comment: writing a new one on a
+ *  target, or looking at one the board holds. */
+type NewCommentTarget = { shape: string; element?: HtmlElementTarget; at: BoardPoint }
+type Composer =
+  | { readonly kind: "new"; readonly target: NewCommentTarget }
+  | { readonly kind: "open"; readonly id: string }
+
+/** What an HTML shape's document is told and asked (HtmlShape). */
+type HtmlHooks = {
+  readonly picking: boolean
+  readonly picked?: string
+  readonly onPick: (element: HtmlElementTarget, at: { x: number; y: number }) => void
+  readonly forward: (facts: HtmlPointerFacts) => void
+  readonly forwardWheel: (facts: HtmlWheelFacts) => void
+  readonly onScroll: () => void
+  readonly onFrame: (frame: HtmlFrame | undefined) => void
 }
 
 /** The first word of a name, the way a hand signs: "pi", "rank". */
@@ -1370,9 +1403,6 @@ export function BoardCanvas({
      same snapshot; the patch carries the matching owner. */
   const address: BoardAddress =
     addressed ?? (session === undefined ? { session: "" } : { session: session.id })
-  const [commentMode, setCommentMode] = useState(false)
-  const [draftComments, setDraftComments] = useState<BoardComment[]>([])
-  const [commentTarget, setCommentTarget] = useState<CommentTarget>()
   const selector = selectorOf(address)
   const holder =
     "session" in address ? session?.conversation : contexts.find((candidate) => candidate.id === address.context)
@@ -1384,8 +1414,27 @@ export function BoardCanvas({
   const ids = wanted === undefined ? Object.keys(boards) : [wanted, ...Object.keys(boards)]
   const [chosen, setChosen] = useState<string | undefined>(initialBoardId)
   const activeId = chosen !== undefined && (boards[chosen] !== undefined || chosen === wanted) ? chosen : ids[0]
+  /* The comments' chrome: the composer (a new one on its target, or one
+     the board holds), the panel's filter, the verb in flight and what the
+     daemon last said. Another board is another conversation. */
+  const [composer, setComposer] = useState<Composer>()
+  const [showResolved, setShowResolved] = useState(false)
+  const [commentBusy, setCommentBusy] = useState(false)
+  const [commentError, setCommentError] = useState<string>()
+  const [sendWord, setSendWord] = useState<string>()
+  const [recipientChoice, setRecipientChoice] = useState<string>()
+  const [commentList, setCommentList] = useState(false)
+  /* The HTML pages' loaded documents, by shape: where an element stands
+     now, for the pins; a tick when one scrolls or loads, so they move. */
+  const htmlFrames = useRef(new Map<string, HtmlFrame>())
+  const [htmlTick, setHtmlTick] = useState(0)
   const commentBoardKey = JSON.stringify([address, activeId])
-  useEffect(() => { setCommentTarget(undefined) }, [commentBoardKey])
+  useEffect(() => {
+    setComposer(undefined)
+    setCommentError(undefined)
+    setSendWord(undefined)
+    setCommentList(false)
+  }, [commentBoardKey])
   const stored = activeId === undefined ? undefined : (boards[activeId] ?? (activeId === wanted ? EMPTY_BOARD : undefined))
   /* Presence is a conversation's: a context board announces no hand yet. */
   const ownFace = useBoardPresence({
@@ -1685,6 +1734,15 @@ export function BoardCanvas({
   const pickTool = (next: Tool) => {
     setTool(next)
     if (DRAWING_TOOLS.has(next) && selection.size > 0) select([])
+    /* N with one shape selected: the composer opens on it — the keyboard's
+       way to a comment — and the selection goes, as the island would sit
+       over the pin. */
+    if (next === "comment" && selection.size > 0) {
+      const only = selection.size === 1 ? shapes.find((shape) => selection.has(shape.id)) : undefined
+      const box = only === undefined ? undefined : extentOf(world, new Set([only.id]))
+      if (only !== undefined && box !== undefined) setComposer({ kind: "new", target: { shape: only.id, at: { x: box.x + box.w, y: box.y } } })
+      select([])
+    }
   }
   const undo = () => {
     if (activeId === undefined || board === undefined) return
@@ -1822,10 +1880,6 @@ export function BoardCanvas({
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return
-      if (commentMode) {
-        if (event.key === "Escape") { event.preventDefault(); setCommentMode(false) }
-        return
-      }
       const target = event.target
       const editable =
         target instanceof HTMLElement &&
@@ -2034,11 +2088,21 @@ export function BoardCanvas({
     input.style.height = `${Math.max(editorPlace.height, input.scrollHeight)}px`
   })
 
+  /** The sheet keeps the pointer for the gesture. A pointer forwarded from
+   *  an HTML page's document is not the sheet's to capture (the browser
+   *  never saw it here) — its moves and its release are forwarded too. */
+  const capture = (event: React.PointerEvent<SVGSVGElement>) => {
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+    } catch {
+      /* Forwarded: the page's document keeps it. */
+    }
+  }
   const startPan = (event: React.PointerEvent<SVGSVGElement>) => {
     pan.current = { x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y, moved: false }
     setPanning(true)
     holdGesture({ kind: "pan", from: toBoard(event) })
-    event.currentTarget.setPointerCapture?.(event.pointerId)
+    capture(event)
   }
   const toSheet = (event: { clientX: number; clientY: number }): { x: number; y: number } => {
     const rect = svg.current?.getBoundingClientRect()
@@ -2060,7 +2124,9 @@ export function BoardCanvas({
     if (penDownId.current !== null) return true
     touches.current.set(event.pointerId, toSheet(event))
     if (touches.current.size < 2) {
-      if (!penSeen.current) return false
+      /* The Comment tool reads every pointer the same way: a finger's
+         press is the sheet's to open a composer with. */
+      if (!penSeen.current || tool === "comment") return false
       /* Pen-first: one finger is a hand on empty sheet, a pick on a shape. */
       const at = toBoard(event)
       const under = hitShape(world.shapes, at, world.ends)
@@ -2071,7 +2137,7 @@ export function BoardCanvas({
       }
       fingerTool.current = "select"
       holdGesture(penDown("select", world, { at, shift: false }))
-      event.currentTarget.setPointerCapture?.(event.pointerId)
+      capture(event)
       return true
     }
     if (pinch.current === null) {
@@ -2082,7 +2148,7 @@ export function BoardCanvas({
       holdGesture(IDLE)
       pinch.current = { camera, a: first[1], b: second[1], ids: [first[0], second[0]] }
     }
-    event.currentTarget.setPointerCapture?.(event.pointerId)
+    capture(event)
     return true
   }
   const touchMove = (event: React.PointerEvent<SVGSVGElement>): boolean => {
@@ -2125,6 +2191,19 @@ export function BoardCanvas({
       return
     }
     if (event.button !== 0) return
+    /* The Comment tool: a press on a shape opens the composer on it, at the
+       point pressed — a mouse, a finger or a pencil alike; the bare sheet
+       pans, so the drawing can still be moved under the hand. */
+    if (tool === "comment") {
+      const at = toBoard(event)
+      const under = hitShape(world.shapes, at, world.ends)
+      if (under === undefined) {
+        startPan(event)
+        return
+      }
+      setComposer({ kind: "new", target: { shape: under.id, at } })
+      return
+    }
     /* A press on a linked card is the card's (its click opens the
        session), never a pick or a drag of the shape under it — a gone
        card's click only selects (h4). A FILE card stays an ordinary shape
@@ -2158,7 +2237,21 @@ export function BoardCanvas({
       return
     }
     holdGesture(next)
-    event.currentTarget.setPointerCapture?.(event.pointerId)
+    capture(event)
+  }
+  /* An HTML page's document hands its pointer and its unusable wheel to
+     the sheet as the sheet's own events, so the gesture above runs as if
+     the press had landed on the box. */
+  const forwardPointer = (facts: HtmlPointerFacts) => {
+    const element = svg.current
+    if (element === null) return
+    const { type, ...init } = facts
+    element.dispatchEvent(new window.PointerEvent(type, { ...init, bubbles: true, cancelable: true, isPrimary: true }))
+  }
+  const forwardWheel = (facts: HtmlWheelFacts) => {
+    const element = svg.current
+    if (element === null) return
+    element.dispatchEvent(new window.WheelEvent("wheel", { ...facts, bubbles: true, cancelable: true }))
   }
   const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
     if (event.pointerType === "pen") {
@@ -2398,6 +2491,143 @@ export function BoardCanvas({
     { label: "200%", onSelect: () => { setZoomMenu(false); moveCamera((held) => ({ ...held, scale: 2 })) } },
   ]
 
+  /* ——— the comments (D1–D3) ——— */
+  /* Every comment the board holds, numbered by its place on the board. */
+  const comments: readonly BoardComment[] = board?.comments ?? []
+  const numbered = comments.map((comment, index) => ({ comment, number: index + 1 }))
+  const drafts = numbered.filter((entry) => entry.comment.state === "draft")
+  const commenting = tool === "comment"
+  const phone = companion === "phone"
+  const stripBottom = phone ? toolStripBottom ?? PHONE_STRIP_BOTTOM : 12
+  /* The panel stands in a band of its own at the sheet's right, and the
+     drawing narrows to make room rather than being covered by it — on a
+     sheet wide enough. A narrower sheet (the iPad beside its chat, the
+     phone) keeps its drawing whole: the batch rides a bar above the strip
+     and the list opens as a sheet. */
+  const reserve = commenting && !phone && board !== undefined ? panelReserveOf(sheetRoom().width) : 0
+  const docked = reserve > 0
+  const bar = commenting && board !== undefined && !docked
+  const barBottom = stripBottom + (phone ? 60 : touchUi ? 56 : 50)
+  const composerRoom = () => {
+    const room = sheetRoom()
+    return { width: Math.max(0, room.width - reserve), height: room.height }
+  }
+  /* What the open composer is about, on the sheet: never laid over. */
+  const composerAvoid = (target: BoardCommentTarget): { left: number; right: number; top: number; bottom: number } | undefined => {
+    const box = extentOf({ ...world, shapes: paintedShapes, ends: (line) => arrowEnds(line, paintedById) }, new Set([target.shape]))
+    if (box === undefined) return undefined
+    const corner = toScreen({ x: box.x, y: box.y })
+    const far = toScreen({ x: box.x + box.w, y: box.y + box.h })
+    const dy = svgTop()
+    return { left: corner.left, right: far.left, top: corner.top + dy, bottom: far.top + dy }
+  }
+  const sessionName = (id: string): string =>
+    resolveSession?.(id)?.displayName ??
+    names.current.get(id) ??
+    contexts.flatMap((context) => context.sessions).find((held) => held.id === id)?.displayName ??
+    id
+  const commentNames: CommentNames = {
+    session: sessionName,
+    context: (id) => contexts.find((context) => context.id === id)?.title ?? id,
+  }
+  /* The svg's offset inside the sheet: the pins and the composer are laid
+     over the sheet, the camera speaks for the svg. */
+  const svgTop = () =>
+    sheet.current === null || svg.current === null ? 0 : svg.current.getBoundingClientRect().top - sheet.current.getBoundingClientRect().top
+  /* A pin's place on the sheet now: on the shape as it stands, on the
+     element the page still shows (the tick re-reads it after a scroll). */
+  void htmlTick
+  const pinPlace = (target: BoardCommentTarget) => {
+    const now = paintedById.get(target.shape)
+    const frame = htmlFrames.current.get(target.shape)
+    const anchor = pinAnchor(target, now, frame === undefined ? undefined : frame.locate)
+    const screen = toScreen(anchor.at)
+    return { left: screen.left, top: screen.top + svgTop(), removed: anchor.removed, now }
+  }
+  const pins: PinView[] = board === undefined ? [] : spreadPins(
+    numbered
+      .filter((entry) => showResolved || entry.comment.state !== "resolved" || (composer?.kind === "open" && composer.id === entry.comment.id))
+      .map(({ comment, number }) => {
+        const place = pinPlace(comment.target)
+        /* A pin whose anchor is on the sheet stands whole on it: one at
+           the very edge steps in by its own width rather than being cut. */
+        const edge = sheetRoom().width - reserve
+        const left = place.left <= edge && place.left > edge - PIN_PX ? edge - PIN_PX : place.left
+        return { id: comment.id, number, left, top: place.top, state: comment.state, replies: comment.replies?.length ?? 0, label: targetLabel(comment.target, place.now), removed: place.removed }
+      }),
+  )
+  const openComment = composer?.kind === "open" ? numbered.find((entry) => entry.comment.id === composer.id) : undefined
+  const composerView = (() => {
+    if (composer === undefined || board === undefined) return undefined
+    if (composer.kind === "new") {
+      const place = pinPlace(composer.target)
+      return { number: comments.length + 1, label: targetLabel(composer.target, place.now), detail: targetDetail(composer.target, place.now), anchor: { left: place.left, top: place.top }, avoid: composerAvoid(composer.target), key: `new:${composer.target.shape}:${composer.target.element?.selector ?? ""}` }
+    }
+    if (openComment === undefined) return undefined
+    const pin = pins.find((held) => held.id === openComment.comment.id)
+    const place = pinPlace(openComment.comment.target)
+    return { number: openComment.number, label: targetLabel(openComment.comment.target, place.now), detail: targetDetail(openComment.comment.target, place.now), anchor: { left: pin?.left ?? place.left, top: pin?.top ?? place.top }, avoid: composerAvoid(openComment.comment.target), key: openComment.comment.id }
+  })()
+  /* Who the batch goes to: a session's board goes to that session; a
+     context's board to a session hosted there or linked on it — the
+     daemon refuses anyone else, so nobody else is offered. */
+  const recipientOptions: readonly { id: string; name: string }[] = (() => {
+    if ("session" in address) return [{ id: address.session, name: sessionName(address.session) }]
+    const hosted = contexts.find((context) => context.id === address.context)?.sessions.filter((held) => held.conversation !== undefined) ?? []
+    const linked = shapes.flatMap((shape) => (shape.link === undefined ? [] : [shape.link.session]))
+    return [...new Set([...hosted.map((held) => held.id), ...linked])].map((id) => ({ id, name: sessionName(id) }))
+  })()
+  const recipientTo = "session" in address ? address.session : recipientChoice ?? (recipientOptions.length === 1 ? recipientOptions[0]!.id : undefined)
+  /* One verb at a time; the daemon's sentence stays until the next one. */
+  const runComment = (work: () => Promise<void>) => {
+    if (activeId === undefined || commentBusy) return
+    setCommentBusy(true)
+    setCommentError(undefined)
+    work()
+      .catch((error: unknown) => setCommentError(error instanceof Error && error.message.length > 0 ? error.message : "refused"))
+      .finally(() => setCommentBusy(false))
+  }
+  const commentAddress = () => ({ ...selector, board: activeId ?? "" })
+  const addDraft = (target: NewCommentTarget, body: string) =>
+    runComment(() => client.boardComments.draft({ ...commentAddress(), target, body }).then(() => setComposer(undefined)))
+  const rewriteDraft = (id: string, body: string) =>
+    runComment(() => client.boardComments.draft({ ...commentAddress(), comment: id, body }).then(() => setComposer(undefined)))
+  const deleteComment = (id: string) =>
+    runComment(() => client.boardComments.delete({ ...commentAddress(), comment: id }).then(() => setComposer((held) => (held?.kind === "open" && held.id === id ? undefined : held))))
+  const resolveComment = (id: string, resolved: boolean) =>
+    runComment(() => client.boardComments.resolve({ ...commentAddress(), comment: id, resolved }))
+  const sendDrafts = () => {
+    const to = recipientTo
+    if (to === undefined) return
+    setSendWord(undefined)
+    runComment(() => client.boardComments.send({ ...commentAddress(), to }).then((answer) => setSendWord(`Sent ${answer.sent.length} to ${sessionName(to)}`)))
+  }
+  const closeComments = () => {
+    setComposer(undefined)
+    setCommentList(false)
+    setTool("select")
+  }
+  const htmlHooksOf = (shape: BoardShape): HtmlHooks => ({
+    picking: commenting,
+    ...(composer?.kind === "new" && composer.target.shape === shape.id && composer.target.element !== undefined ? { picked: composer.target.element.selector } : {}),
+    onPick: (element, at) => {
+      if (!isResizable(shape)) return
+      setComposer({ kind: "new", target: { shape: shape.id, element, at: { x: shape.x + at.x, y: shape.y + at.y } } })
+    },
+    forward: forwardPointer,
+    forwardWheel,
+    onScroll: () => setHtmlTick((held) => held + 1),
+    onFrame: (frame) => {
+      if (frame === undefined) htmlFrames.current.delete(shape.id)
+      else htmlFrames.current.set(shape.id, frame)
+      setHtmlTick((held) => held + 1)
+    },
+  })
+  /* A moving or resizing page keeps its document mounted: the preview's
+     geometry is drawn on the real shape, never on a copy. */
+  const previewById = new Map(preview.map((shape) => [shape.id.replace(/^preview-/, ""), shape]))
+  const panelRows = numbered.map(({ comment, number }) => ({ comment, number, label: targetLabel(comment.target, paintedById.get(comment.target.shape)) }))
+
   return (
     <section
       className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
@@ -2411,7 +2641,7 @@ export function BoardCanvas({
         ref={sheet}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface bg-[radial-gradient(circle,var(--color-line-strong)_0.8px,transparent_0.9px)] bg-[length:22px_22px]"
       >
-        <div className="relative flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1" style={{ paddingRight: reserve }}>
           <svg
             ref={svg}
             className={`block min-h-0 w-full flex-1 touch-none select-none ${CURSOR_OF[cursorKey] ?? "cursor-default"}`}
@@ -2419,12 +2649,7 @@ export function BoardCanvas({
             aria-label={board?.name ?? activeId ?? "empty"}
             data-board={activeId}
             viewBox={cameraViewport}
-            onPointerDown={(event) => {
-              if (!commentMode) { onPointerDown(event); return }
-              const id = (event.target as Element).closest("[data-shape]")?.getAttribute("data-shape")
-              const shape = shapes.find((candidate) => candidate.id === id)
-              if (shape) setCommentTarget({ shape: shape.id, kind: shape.kind, revision: board?.revision ?? 0, at: toBoard(event) })
-            }}
+            onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             /* The browser taking the touch back (a system gesture): the
@@ -2439,7 +2664,7 @@ export function BoardCanvas({
               holdGesture(IDLE)
             }}
             onPointerLeave={hidePenDot}
-            onDoubleClick={commentMode ? undefined : onDoubleClick}
+            onDoubleClick={onDoubleClick}
             /* A card carried in from a desk (DK-04). */
             onDragOver={onDragOver}
             onDragLeave={() => setCarried(null)}
@@ -2459,19 +2684,19 @@ export function BoardCanvas({
                 strokeDasharray="6 4"
               />
             )}
-            {paintedShapes.map((shape) => {
-              if (previewed.has(shape.id)) return null
+            {paintedShapes.map((held) => {
+              const moving = previewed.has(held.id) ? previewById.get(held.id) : undefined
+              if (previewed.has(held.id) && (held.kind !== "html" || moving === undefined)) return null
+              const shape = moving === undefined ? held : { ...moving, id: held.id }
               const glance = glanceFor(shape)
               return (
                 <Shape
                   key={shape.id}
                   shape={shape}
-                  picking={commentMode}
-                  selectedElement={commentMode && commentTarget?.shape === shape.id ? commentTarget.element?.selector : undefined}
-                  onPickElement={(element, at) => { if (shape.kind === "html") setCommentTarget({ shape: shape.id, kind: shape.kind, revision: board?.revision ?? 0, element, at: { x: shape.x + at.x, y: shape.y + at.y } }) }}
+                  {...(shape.kind === "html" ? { html: htmlHooksOf(shape) } : {})}
                   byId={paintedById}
                   editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
-                  selected={commentMode ? commentTarget?.shape === shape.id && !commentTarget.element : selection.has(shape.id)}
+                  selected={moving === undefined && selection.has(shape.id)}
                   presence={agentSelection !== undefined}
                   scale={camera.scale}
                   pointer={shapePointer}
@@ -2488,20 +2713,7 @@ export function BoardCanvas({
                 />
               )
             })}
-            {draftComments.map((comment, index) => {
-              const shape = paintedById.get(comment.target.shape)
-              const box = shape && extentOf({ ...world, shapes: paintedShapes, ends: (line) => arrowEnds(line, paintedById) }, new Set([shape.id]))
-              if (!box) return null
-              const offset = draftComments.slice(0, index).filter((entry) => entry.target.shape === shape.id).length * 22 / camera.scale
-              return <g key={comment.id} role="button" aria-label={`Comment ${index + 1} on ${shape.id}`} tabIndex={0}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => { setCommentMode(true); setCommentTarget(comment.target) }}
-                onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); setCommentMode(true); setCommentTarget(comment.target) } }}
-                transform={`translate(${box.x + box.w + offset}, ${box.y}) scale(${1 / camera.scale})`} className="cursor-pointer">
-                <circle r={9} className="fill-accent" /><text textAnchor="middle" dominantBaseline="central" className="fill-paper text-meta">{index + 1}</text>
-              </g>
-            })}
-            {preview.map((shape) => (
+            {preview.filter((shape) => shape.kind !== "html").map((shape) => (
               <Shape key={shape.id} shape={shape} byId={byId} selected={false} preview scale={camera.scale} />
             ))}
             {marquee === undefined ? null : (
@@ -2564,22 +2776,61 @@ export function BoardCanvas({
           />
         </div>
 
-        {board === undefined ? null : <>
-          <div className="absolute left-3 top-12 z-[6] rounded-card bg-surface shadow-pop">
-            <Press kind="ghost" size="sm" className={commentMode ? "text-ink" : undefined} onClick={() => setCommentMode((held) => !held)}>Comments{draftComments.length ? ` · ${draftComments.length}` : ""}</Press>
-          </div>
-          <BoardComments key={commentBoardKey} open={commentMode}
-            storageKey={`tend.board-comments.v1:${commentBoardKey}`} board={`${"session" in address ? `session ${address.session}` : `context ${address.context}`} / ${activeId ?? ""}`}
-            target={commentTarget} onTarget={setCommentTarget} onDrafts={setDraftComments}
-            position={commentTarget?.at === undefined ? { left: 14, top: 96 } : {
-              left: Math.max(12, Math.min(canvasViewport.width - 316, toScreen(commentTarget.at).left + 18)),
-              top: Math.max(88, Math.min(canvasViewport.height - 280, toScreen(commentTarget.at).top + 18)),
+        {/* ——— the comments' chrome (D1–D3): the pins under every tool, the
+            composer beside the one open, the batch panel while the Comment
+            tool is on — the phone's bar and sheets in its stead. ——— */}
+        {board === undefined ? null : (
+          <CommentPins pins={pins} reserve={reserve} {...(composer?.kind === "open" ? { open: composer.id } : {})} onOpen={(id) => setComposer({ kind: "open", id })} />
+        )}
+        {composer === undefined || composerView === undefined ? null : (
+          <CommentComposer
+            key={composerView.key}
+            place={phone ? { kind: "sheet" } : { kind: "beside", anchor: composerView.anchor, room: composerRoom(), ...(composerView.avoid === undefined ? {} : { avoid: composerView.avoid }) }}
+            number={composerView.number}
+            label={composerView.label}
+            detail={composerView.detail}
+            {...(openComment === undefined ? {} : { comment: openComment.comment })}
+            names={commentNames}
+            busy={commentBusy}
+            {...(commentError === undefined ? {} : { error: commentError })}
+            onAdd={(body) => { if (composer.kind === "new") addDraft(composer.target, body) }}
+            onRewrite={(body) => { if (composer.kind === "open") rewriteDraft(composer.id, body) }}
+            onDelete={() => { if (composer.kind === "open") deleteComment(composer.id) }}
+            onResolve={(resolved) => { if (composer.kind === "open") resolveComment(composer.id, resolved) }}
+            onClose={() => setComposer(undefined)}
+          />
+        )}
+        {board !== undefined && commenting && (docked || commentList) ? (
+          <CommentPanel
+            layout={docked ? "side" : "sheet"}
+            rows={panelRows}
+            showResolved={showResolved}
+            onShowResolved={setShowResolved}
+            recipient={{
+              ...(recipientTo === undefined ? {} : { to: recipientTo }),
+              options: recipientOptions,
+              ...("session" in address ? {} : { onChoose: (id: string) => setRecipientChoice(id === "" ? undefined : id) }),
             }}
-            shapes={shapes.map((shape) => ({ shape: shape.id, kind: shape.kind, revision: board.revision }))}
-            recipients={contexts.flatMap((context) => context.sessions).filter((candidate) => candidate.conversation !== undefined)}
-            {...("session" in address ? { owner: address.session } : {})}
-            send={(id, body) => client.sessions.send(id, body)} onClose={() => setCommentMode(false)} />
-        </>}
+            names={commentNames}
+            sending={commentBusy}
+            {...(sendWord === undefined ? {} : { sent: sendWord })}
+            {...(commentError === undefined || composer !== undefined ? {} : { error: commentError })}
+            onSend={sendDrafts}
+            onOpen={(id) => { setCommentList(false); setComposer({ kind: "open", id }) }}
+            onDelete={deleteComment}
+            onClose={docked ? closeComments : () => setCommentList(false)}
+          />
+        ) : null}
+        {bar && (composer === undefined || !phone) && !commentList ? (
+          <CommentBar
+            drafts={drafts.length}
+            {...(recipientTo === undefined ? {} : { toName: sessionName(recipientTo) })}
+            sending={commentBusy}
+            bottom={barBottom}
+            onSend={sendDrafts}
+            onList={() => setCommentList(true)}
+          />
+        ) : null}
         {/* ——— the islands (h4) ——— */}
         {/* Boards: name pills · + (top-left); double-click renames; the
             pill's ⋯ archives; carried to the window's edge it detaches. */}
@@ -2621,7 +2872,7 @@ export function BoardCanvas({
           </div>
         ) : null}
         {/* The other hands stand under the zoom pill, never on it. */}
-        {viewer !== undefined && chips ? (
+        {viewer !== undefined && chips && !docked ? (
           <BoardViewerChips
             viewers={otherHands}
             self={ownFace ?? viewer}
@@ -2631,7 +2882,7 @@ export function BoardCanvas({
 
         {/* The selection island: N selected · swatches · S M L · B · the
             link verbs by the box's state · Duplicate · Delete. */}
-        {commentMode || islandPlace === undefined || editor !== undefined ? null : (
+        {commenting || islandPlace === undefined || editor !== undefined ? null : (
           <div ref={islandRef} className="absolute z-[4]" style={{ left: islandPlace.left, top: islandPlace.top }} data-island="">
             <Island className={(islandWrapped.current = islandPlace.narrow) ? "h-auto max-w-[calc(100vw-16px)] flex-wrap justify-center gap-y-1 py-1" : undefined}>
               <span className="text-meta text-muted">{islandModel.count} selected</span>
@@ -2724,7 +2975,8 @@ export function BoardCanvas({
         {board === undefined ? null : (
           <ToolStrip
             active={TOOL_GLYPH[tool]}
-            {...(companion === "phone" ? { tools: PHONE_TOOLS.map((candidate) => TOOL_GLYPH[candidate]), bottom: toolStripBottom ?? PHONE_STRIP_BOTTOM } : {})}
+            badges={{ comment: drafts.length }}
+            {...(companion === "phone" ? { tools: PHONE_TOOLS.map((candidate) => TOOL_GLYPH[candidate]), bottom: stripBottom } : {})}
             touch={touchUi}
             keys={keys && !touchUi}
             redo={companion !== "phone"}

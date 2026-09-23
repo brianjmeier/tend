@@ -15,6 +15,9 @@ describe("the sheet's keys", () => {
     expect(sheetCommandOf({ key: "P" }, false)).toEqual({ kind: "tool", tool: "path" })
     expect(sheetCommandOf({ key: "v" }, false)).toEqual({ kind: "tool", tool: "select" })
     expect(sheetCommandOf({ key: "c" }, false)).toEqual({ kind: "colour" })
+    /* N is the Comment tool — the one letter the strip had free. */
+    expect(sheetCommandOf({ key: "n" }, false)).toEqual({ kind: "tool", tool: "comment" })
+    expect(sheetCommandOf({ key: "N" }, false)).toEqual({ kind: "tool", tool: "comment" })
     expect(sheetCommandOf({ key: " " }, false)).toEqual({ kind: "space", down: true })
     expect(sheetCommandOf({ key: "Enter" }, false)).toEqual({ kind: "edit-text" })
     expect(sheetCommandOf({ key: "ArrowLeft", shiftKey: true }, false)).toEqual({ kind: "nudge", dx: -10, dy: 0 })

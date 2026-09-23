@@ -159,6 +159,7 @@ export const TOOLS: ReadonlyArray<readonly [ToolName, string]> = [
   ["pencil", "P"],
   ["text", "T"],
   ["eraser", "E"],
+  ["comment", "N"],
 ]
 
 export const TOOL_TITLE: Readonly<Record<ToolName, string>> = {
@@ -173,12 +174,15 @@ export const TOOL_TITLE: Readonly<Record<ToolName, string>> = {
   pencil: "Pencil",
   text: "Text",
   eraser: "Eraser",
+  comment: "Comment",
 }
 
 /** The phone's strip (page 3 M5): seven tools and a ⋯; the ⋯ sheet holds
- *  the rest (diamond · ellipse · line · eraser · colour · undo · redo). */
+ *  the rest (diamond · ellipse · line · eraser · comment · colour · undo ·
+ *  redo). Eight 44px cells are all 390px holds, so Comment rides the sheet
+ *  there; a pin on the board opens its thread from any tool. */
 export const PHONE_STRIP_TOOLS: readonly ToolName[] = ["select", "hand", "smart", "rect", "arrow", "pencil", "text"]
-export const PHONE_STRIP_MORE: readonly ToolName[] = ["diamond", "ellipse", "line", "eraser"]
+export const PHONE_STRIP_MORE: readonly ToolName[] = ["diamond", "ellipse", "line", "eraser", "comment"]
 /** Long-press on the phone's rect / arrow: the shapes behind them (h7). */
 const LONG_PRESS_ALT: Partial<Record<ToolName, readonly ToolName[]>> = { rect: ["diamond", "ellipse"], arrow: ["line"] }
 const LONG_PRESS_MS = 450
@@ -202,8 +206,12 @@ export function ToolStrip({
   bottom = 12,
   redo = true,
   companion,
+  badges,
 }: {
   readonly active: ToolName
+  /** A count a tool wears at its corner (the Comment tool's unsent
+   *  drafts); absent or 0 draws nothing. */
+  readonly badges?: Partial<Record<ToolName, number>>
   /** The phone's strip has no redo (slice 5). */
   readonly redo?: boolean
   /** The touch companion the strip serves, as a mark for the harness. */
@@ -247,9 +255,15 @@ export function ToolStrip({
     setAlt(null)
     setMore(false)
   }
+  const badgeOf = (tool: ToolName): number => badges?.[tool] ?? 0
   if (phone) {
+    /* A ⋯ row's fact: whether the tool is on, and what waits on it. */
+    const factOf = (tool: ToolName): string | undefined => {
+      const words = [...(tool === active ? ["on"] : []), ...(badgeOf(tool) > 0 ? [`${badgeOf(tool)} draft${badgeOf(tool) === 1 ? "" : "s"}`] : [])]
+      return words.length === 0 ? undefined : words.join(" · ")
+    }
     const moreItems: readonly MenuItem[] = [
-      ...PHONE_STRIP_MORE.map((tool) => ({ label: TOOL_TITLE[tool], onSelect: () => pressTool(tool), ...(tool === active ? { fact: "on" } : {}) })),
+      ...PHONE_STRIP_MORE.map((tool) => { const fact = factOf(tool); return { label: TOOL_TITLE[tool], onSelect: () => pressTool(tool), ...(fact === undefined ? {} : { fact }) } }),
       { label: `Colour · ${colour}`, choice: { value: colour, options: SWATCHES.map((name) => ({ value: name, label: name })), onChoose: (value: string) => { onPickColour?.(value as SwatchName); setMore(false) } } },
       { label: "Undo", disabled: !canUndo, onSelect: () => { onUndo?.(); setMore(false) } },
       { label: "Redo", disabled: !canRedo, onSelect: () => { onRedo?.(); setMore(false) } },
@@ -342,7 +356,7 @@ export function ToolStrip({
           title={keys ? `${TOOL_TITLE[tool]} · ${key}` : TOOL_TITLE[tool]}
           aria-pressed={tool === active}
           className={cx(
-            "flex cursor-pointer flex-col items-center justify-center gap-px rounded-tab border-0",
+            "relative flex cursor-pointer flex-col items-center justify-center gap-px rounded-tab border-0",
             cell,
             tool === active ? "bg-selected text-ink" : "bg-transparent text-muted hover:bg-hover",
             FOCUS_RING,
@@ -352,6 +366,9 @@ export function ToolStrip({
           <span className="flex h-5 w-5 shrink-0 items-center justify-center"><ToolGlyph name={tool} /></span>
           {keys ? (
             <span className="font-mono text-[9px] leading-none text-faint">{key}</span>
+          ) : null}
+          {badgeOf(tool) > 0 ? (
+            <span data-badge="" aria-hidden="true" className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent px-1 text-center font-mono text-[9px] leading-4 text-accent-foreground">{badgeOf(tool)}</span>
           ) : null}
         </button>
       ))}

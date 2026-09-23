@@ -187,6 +187,8 @@ const TOOL_GLYPHS = {
       <path d="m5 11 9 9" />
     </>
   ),
+  /* A comment: the speech bubble a pin wears on the sheet. */
+  comment: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
 } as const
 
 export type ToolName = keyof typeof TOOL_GLYPHS

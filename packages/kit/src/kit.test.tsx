@@ -980,6 +980,36 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     expect(ran).toBe(0)
   })
 
+  test("the desktop strip ends in the Comment tool with its key N; a badge on it counts the drafts, and the phone's ⋯ sheet offers it too", () => {
+    const picked: string[] = []
+    const view = render(<ToolStrip active="select" badges={{ comment: 2 }} onPick={(tool) => picked.push(tool)} />)
+    const strip = view.getByRole("toolbar", { name: "Tools" })
+    const tools = within(strip).getAllByRole("button").map((button) => button.getAttribute("aria-label"))
+    /* Comment stands last among the tools, before the colour well. */
+    expect(tools.indexOf(TOOL_TITLE.comment)).toBe(tools.indexOf(TOOL_TITLE.eraser) + 1)
+    expect(tools.indexOf(TOOL_TITLE.comment)).toBeLessThan(tools.findIndex((name) => name?.startsWith("Colour")))
+    const comment = within(strip).getByRole("button", { name: TOOL_TITLE.comment })
+    expect(comment.getAttribute("title")).toBe("Comment · N")
+    expect(comment.querySelector("[data-badge]")?.textContent).toBe("2")
+    expect(within(strip).getByRole("button", { name: TOOL_TITLE.rect }).querySelector("[data-badge]")).toBeNull()
+    fireEvent.click(comment)
+    expect(picked).toEqual(["comment"])
+    view.rerender(<ToolStrip active="comment" badges={{}} onPick={() => {}} />)
+    expect(within(strip).getByRole("button", { name: TOOL_TITLE.comment }).getAttribute("aria-pressed")).toBe("true")
+    expect(strip.querySelector("[data-badge]")).toBeNull()
+
+    cleanup()
+    const phone = render(<ToolStrip companion="phone" active="comment" badges={{ comment: 3 }} onPick={(tool) => picked.push(tool)} />)
+    const phoneStrip = phone.getByRole("toolbar", { name: "Tools" })
+    expect(within(phoneStrip).queryByRole("button", { name: TOOL_TITLE.comment })).toBeNull()
+    fireEvent.click(within(phoneStrip).getByRole("button", { name: "More tools" }))
+    const row = phone.getByRole("menuitem", { name: /Comment/ })
+    /* The row says the tool is on and how many drafts wait. */
+    expect(row.textContent).toContain("on · 3 drafts")
+    fireEvent.click(row)
+    expect(picked).toEqual(["comment", "comment"])
+  })
+
   test("the phone's strip: seven tools and a ⋯ sheet with the rest; a long press on rect offers diamond / ellipse, on arrow the line", async () => {
     const picked: string[] = []
     const view = render(<ToolStrip companion="phone" active="select" onPick={(tool) => picked.push(tool)} />)

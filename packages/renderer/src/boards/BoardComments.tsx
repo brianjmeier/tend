@@ -1,138 +1,422 @@
-import { useEffect, useRef, useState } from "react"
-import { Press, IconButton, FOCUS_RING } from "../../../kit/src/primitives"
+/**
+ * Comments on the board, drawn: the pins, the composer, the batch panel.
+ *
+ * A pin stands on the sheet for every comment the board holds — a draft
+ * (the person's own, unsent), a sent one (the thread is open), a resolved
+ * one (behind the panel's filter) — at the point it was made, on the
+ * shape or the element it is about, at any zoom and under any tool; its
+ * number is the comment's place on the board. The composer opens BESIDE
+ * its pin (never over what it is about; a bottom sheet on the phone): a
+ * new draft's words, a draft's rewrite, or a sent comment's thread with
+ * the agent's replies under it and Resolve / Reopen / Delete. The panel
+ * lists the batch — the drafts with Send to one session, then the sent
+ * ones, the resolved ones when asked.
+ *
+ * Presentational: every verb is the canvas's (it holds the address and the
+ * client), every place is computed by board-comment-layout.ts, and the
+ * comments themselves come off the snapshot — drafts included, so a draft
+ * started on the iPad is on the desk. Nothing here is stored on the
+ * device. Tokens throughout; no colour of its own.
+ */
+
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+
+import type { BoardComment, BoardCommentState } from "../../../boards/src/board-comments"
 import { Icon } from "../../../kit/src/icons"
-import type { HtmlElementTarget } from "./HtmlShape"
+import { FOCUS_RING, IconButton, Press } from "../../../kit/src/primitives"
+import { useDismiss } from "../../../kit/src/use-dismiss"
+import { Switch } from "../../../kit/src/view"
+import { ageWord, authorWord, PIN_PX, placeBeside } from "./board-comment-layout"
 
-export type CommentTarget = { shape: string; kind: string; revision: number; at?: { x: number; y: number }; element?: HtmlElementTarget }
-export type BoardComment = { id: string; target: CommentTarget; body: string }
-export function commentMessage(board: string, comments: readonly BoardComment[]): string {
-  return `Board comments for ${JSON.stringify(board)}\n\n${comments.map((comment, index) =>
-    `${index + 1}. Shape ${JSON.stringify(comment.target.shape)} (${comment.target.kind}), board revision ${comment.target.revision}${comment.target.element ? `\nElement: ${comment.target.element.selector}\nText: ${JSON.stringify(comment.target.element.text)}` : ""}\n${comment.body}`
-  ).join("\n\n")}`
+export type CommentNames = { session: (id: string) => string; context: (id: string) => string }
+
+/** A pin as the canvas placed it, in the sheet's own pixels. */
+export type PinView = {
+  id: string
+  /** The comment's place on the board, 1-based. */
+  number: number
+  left: number
+  top: number
+  state: BoardCommentState
+  replies: number
+  label: string
+  removed: boolean
 }
 
-function readDrafts(key: string): BoardComment[] {
-  try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]")
-    if (!Array.isArray(value)) return []
-    return value.filter((c): c is BoardComment => typeof c?.id === "string" && typeof c?.body === "string" &&
-      typeof c?.target?.shape === "string" && typeof c?.target?.kind === "string" && Number.isFinite(c?.target?.revision) &&
-      (c.target.element === undefined || (typeof c.target.element?.selector === "string" && typeof c.target.element?.text === "string")))
-  } catch { return [] }
+const PIN_LOOK: Readonly<Record<BoardCommentState, string>> = {
+  draft: "border border-dashed border-accent bg-surface text-accent-text",
+  sent: "border border-solid border-accent bg-accent text-accent-foreground",
+  resolved: "border border-solid border-line-strong bg-surface text-muted",
 }
 
-export function BoardComments({ storageKey, board, open, target, onTarget, recipients, owner, send, onClose, shapes, onDrafts, position }: {
-  open: boolean; storageKey: string; board: string; target: CommentTarget | undefined; onTarget: (target: CommentTarget | undefined) => void
-  recipients: readonly { id: string; displayName: string }[]; owner?: string
-  position?: { left: number; top: number }
-  shapes?: readonly CommentTarget[]; onDrafts?: (comments: BoardComment[]) => void
-  send: (id: string, body: string) => Promise<void>; onClose: () => void
+/* ——— the pins ——— */
+
+/** The room the panel takes at the sheet's right while it stands: the
+ *  drawing narrows by this much rather than being covered — on a sheet
+ *  wide enough to give it (two and a half panels' worth, so the drawing
+ *  keeps at least its own width and a half). A narrower sheet — the
+ *  iPad's beside its chat, the phone — keeps its drawing whole: the
+ *  batch rides a bar above the strip and the list opens as a sheet. */
+export const PANEL_RESERVE_PX = 312
+export const panelReserveOf = (sheetWidth: number): number => (sheetWidth >= PANEL_RESERVE_PX * 2.5 ? PANEL_RESERVE_PX : 0)
+
+export function CommentPins({ pins, open, reserve = 0, onOpen }: {
+  readonly pins: readonly PinView[]
+  /** The comment whose composer stands open — its pin is pressed. */
+  readonly open?: string
+  /** Room kept at the right (the panel's): pins never draw under it. */
+  readonly reserve?: number
+  readonly onOpen: (id: string) => void
 }) {
-  const [comments, setComments] = useState(() => readDrafts(storageKey))
-  const [body, setBody] = useState("")
-  const editor = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => { if (open && target) editor.current?.focus() }, [open, target])
-  const [recipient, setRecipient] = useState(owner ?? "")
-  const [sending, setSending] = useState(false)
-  const [error, setError] = useState<string>()
-  const [status, setStatus] = useState("")
-  const busy = useRef(false)
-  useEffect(() => {
-    try { window.localStorage.setItem(storageKey, JSON.stringify(comments)) }
-    catch { setError("Comments could not be saved on this device. Keep this board open until you send them.") }
-  }, [comments, storageKey])
-  useEffect(() => { onDrafts?.(comments) }, [comments, onDrafts])
-  const submit = async () => {
-    if (busy.current || !recipient || !comments.length || body.trim()) return
-    const message = commentMessage(board, comments)
-    if (new TextEncoder().encode(message).byteLength > 16384) { setError("These comments exceed the message limit. Shorten or remove comments before sending."); return }
-    busy.current = true; setSending(true); setError(undefined); setStatus("")
-    try {
-      await send(recipient, message)
-      // A board can close while mail commits. Clear the delivered ids in
-      // storage too, so reopening it cannot offer the same batch again.
-      const delivered = new Set(comments.map((comment) => comment.id))
-      const remaining = readDrafts(storageKey).filter((comment) => !delivered.has(comment.id))
-      try { window.localStorage.setItem(storageKey, JSON.stringify(remaining)) }
-      catch { setError("Comments were sent, but their local drafts could not be cleared.") }
-      setComments(remaining)
-      setStatus("Comments sent")
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Comments could not be sent. Your drafts are kept.") }
-    finally { busy.current = false; setSending(false) }
-  }
-  const addComment = () => {
-    if (!target || !body.trim() || sending) return
-    setComments((held) => [...held, { id: `comment-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`, target, body: body.trim() }])
-    setBody("")
-    onTarget(undefined)
-    setStatus("")
-  }
-  const targetLabel = (value: CommentTarget) => value.element?.text || value.shape
-  const selectClass = `h-8 w-full cursor-pointer appearance-none rounded-press border border-solid border-line-strong bg-surface py-1 pl-2 pr-7 font-sans text-ui text-ink ${FOCUS_RING}`
-  return <aside hidden={!open} aria-label="Board comments" className={`${open ? "block" : "hidden"} pointer-events-none absolute inset-0 z-[7] text-ink`}
-    onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape") { if (target) onTarget(undefined); else onClose() } }}
-    onPointerDown={(event) => event.stopPropagation()}>
-    {target ? <section aria-label="New comment" style={position ?? { left: 14, top: 96 }}
-      className="pointer-events-auto absolute flex w-[304px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-pane bg-surface shadow-pop">
-      <div className="flex items-center gap-2 px-3 pt-2">
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-wash font-mono text-fact text-accent-text">{comments.length + 1}</span>
-        <span title={target.element?.selector ?? target.shape} className="min-w-0 flex-1 truncate text-meta text-muted">{targetLabel(target)}</span>
-        <IconButton name="x" label="Cancel comment" size={14} box={24} onClick={() => onTarget(undefined)} />
-      </div>
-      <textarea ref={editor} aria-label="Comment" placeholder="Leave a comment…" value={body}
-        onChange={(event) => setBody(event.target.value)} disabled={sending} maxLength={8000} rows={3}
-        className={`m-0 box-border block min-h-[88px] w-full resize-none border-0 bg-transparent px-3 py-3 font-sans text-ui leading-relaxed text-ink outline-none placeholder:text-muted ${FOCUS_RING}`}
-        onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); addComment() } }} />
-      <div className="flex items-center justify-between gap-3 border-x-0 border-b-0 border-t border-solid border-line px-3 py-2">
-        <span className="text-fact text-muted">Draft · not sent</span>
-        <Press size="sm" kind="ghost" icon="plus" disabled={!body.trim() || sending} onClick={addComment}>Add comment</Press>
-      </div>
-    </section> : null}
+  if (pins.length === 0) return null
+  return (
+    <div data-comment-pins="" className="pointer-events-none absolute inset-y-0 left-0 z-[3] overflow-hidden" style={{ right: reserve }}>
+      {pins.map((pin) => (
+        <button
+          key={pin.id}
+          type="button"
+          data-comment-pin={pin.id}
+          data-state={pin.state}
+          aria-label={`Comment ${pin.number}${pin.state === "draft" ? " (draft)" : pin.state === "resolved" ? " (resolved)" : ""}: ${pin.label}`}
+          aria-pressed={open === pin.id}
+          title={pin.removed ? `${pin.label} — the shape was removed` : pin.label}
+          className={`pointer-events-auto absolute flex cursor-pointer items-center justify-center rounded-full rounded-bl-[3px] p-0 font-mono text-fact shadow-card ${PIN_LOOK[pin.state]} ${open === pin.id ? "ring-2 ring-accent ring-offset-1 ring-offset-surface" : ""} ${FOCUS_RING}`}
+          style={{ left: pin.left, top: pin.top - PIN_PX, width: PIN_PX, height: PIN_PX }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => onOpen(pin.id)}
+        >
+          {pin.state === "resolved" ? <Icon name="check" size={12} stroke={2.2} /> : pin.number}
+          {pin.replies > 0 ? (
+            <span data-replies={pin.replies} aria-hidden="true" className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-green px-0.5 font-mono text-[8px] leading-none text-accent-foreground ring-2 ring-surface">{pin.replies}</span>
+          ) : null}
+        </button>
+      ))}
+    </div>
+  )
+}
 
-    {target && comments.length > 0 ? <div className="pointer-events-auto absolute bottom-[64px] right-3 rounded-card bg-surface shadow-pop">
-      <Press kind="ghost" size="sm" onClick={() => onTarget(undefined)}>{comments.length} draft{comments.length === 1 ? "" : "s"} · Review</Press>
-    </div> : null}
-    <section aria-label="Comment batch" className={`${target ? "hidden" : "flex"} pointer-events-auto absolute bottom-[64px] right-3 max-h-[calc(100%-150px)] w-[304px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-pane bg-surface shadow-pop`}>
-      <div className="flex shrink-0 items-center gap-2 px-3 py-2">
-        <span className="flex-1 text-ui font-medium">Comments</span>
-        {comments.length ? <span className="rounded-chip bg-hover px-1.5 py-0.5 font-mono text-fact text-muted">{comments.length} draft{comments.length === 1 ? "" : "s"}</span> : null}
-        <IconButton name="x" label="Close comments" size={14} box={24} onClick={onClose} />
-      </div>
-      <div className="min-h-0 overflow-y-auto px-3">
-        {comments.length === 0 ? <p className="m-0 pb-3 pt-1 text-ui leading-relaxed text-muted">Click a shape or an HTML element<br />to leave a comment.</p> : null}
-        <ol className="m-0 flex list-none flex-col gap-3 p-0 pb-3">{comments.map((comment, index) => <li key={comment.id} className="group flex items-start gap-2">
-          <button type="button" aria-label={`Comment ${index + 1} on ${comment.target.shape}`} onClick={() => onTarget(comment.target)}
-            className={`mt-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-accent-wash p-0 font-mono text-fact text-accent-text hover:bg-selected ${FOCUS_RING}`}>{index + 1}</button>
-          <div className="min-w-0 flex-1">
-            <p title={comment.target.element?.selector} className="m-0 truncate text-fact text-muted">{targetLabel(comment.target)}</p>
-            <p className="m-0 mt-1 whitespace-pre-wrap break-words text-ui leading-relaxed">{comment.body}</p>
+/* ——— the composer ——— */
+
+/** Beside its anchor on the sheet, or the phone's bottom sheet. */
+export type ComposerPlace =
+  | {
+      readonly kind: "beside"
+      readonly anchor: { readonly left: number; readonly top: number }
+      readonly room: { readonly width: number; readonly height: number }
+      /** What the comment is about, on the sheet — never laid over. */
+      readonly avoid?: { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number }
+    }
+  | { readonly kind: "sheet" }
+
+const COMPOSER_GUESS = { width: 304, height: 200 }
+
+const Number_ = ({ number, state }: { readonly number: number; readonly state: BoardCommentState }) => (
+  <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full rounded-bl-[2px] font-mono text-fact ${PIN_LOOK[state]}`}>
+    {state === "resolved" ? <Icon name="check" size={11} stroke={2.2} /> : number}
+  </span>
+)
+
+export function CommentComposer({ place, number, label, detail, comment, names, now = Date.now(), busy = false, error, onAdd, onRewrite, onDelete, onResolve, onClose }: {
+  readonly place: ComposerPlace
+  /** The comment's number on the board; a new one's is the next. */
+  readonly number: number
+  /** What it is about: the element's words, or the shape's. */
+  readonly label: string
+  /** The finer name: the selector, or the shape's id and kind. */
+  readonly detail: string
+  /** Absent: a new draft is being written. */
+  readonly comment?: BoardComment
+  readonly names: CommentNames
+  readonly now?: number
+  readonly busy?: boolean
+  /** The daemon's sentence, when it refused. */
+  readonly error?: string
+  readonly onAdd: (body: string) => void
+  readonly onRewrite: (body: string) => void
+  readonly onDelete: () => void
+  readonly onResolve: (resolved: boolean) => void
+  readonly onClose: () => void
+}) {
+  const root = useRef<HTMLElement | null>(null)
+  const editor = useRef<HTMLTextAreaElement | null>(null)
+  const [body, setBody] = useState(comment?.state === "draft" ? comment.body : "")
+  const [size, setSize] = useState(COMPOSER_GUESS)
+  const editing = comment === undefined || comment.state === "draft"
+  useEffect(() => {
+    if (editing) editor.current?.focus()
+  }, [editing, comment?.id])
+  useLayoutEffect(() => {
+    const rect = root.current?.getBoundingClientRect()
+    if (rect === undefined || rect.width === 0 || rect.height === 0) return
+    if (rect.width !== size.width || rect.height !== size.height) setSize({ width: rect.width, height: rect.height })
+  })
+  /* A press outside the composer closes it — a pin is not outside, it
+     opens its own — and so does Esc. */
+  useDismiss(
+    true,
+    (target) => target instanceof Node && ((root.current?.contains(target) ?? false) || (target instanceof Element && target.closest("[data-comment-pin]") !== null)),
+    onClose,
+  )
+  const words = body.trim()
+  const commit = () => {
+    if (words.length === 0 || busy) return
+    if (comment === undefined) onAdd(words)
+    else if (words !== comment.body) onRewrite(words)
+    else onClose()
+  }
+  const state: BoardCommentState = comment?.state ?? "draft"
+  const at = place.kind === "beside" ? placeBeside(place.anchor, size, place.room, place.avoid) : undefined
+  const box = place.kind === "beside"
+    ? "absolute z-[7] w-[304px] max-w-[calc(100%-16px)] rounded-pane"
+    : "fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] max-h-[calc(100dvh-56px)] rounded-t-[16px] pb-[calc(12px+env(safe-area-inset-bottom))]"
+  const meta: ReactNode = comment === undefined || comment.state === "draft"
+    ? <span className="text-fact text-muted">Draft · not sent</span>
+    : <span className="text-fact text-muted">
+        sent to {comment.to === undefined ? "?" : names.session(comment.to)} · {comment.sentAt === undefined ? "" : ageWord(comment.sentAt, now)}
+        {comment.state === "resolved" && comment.resolvedBy !== undefined ? ` · resolved by ${authorWord(comment.resolvedBy, names)}${comment.resolvedAt === undefined ? "" : ` ${ageWord(comment.resolvedAt, now)}`}` : ""}
+      </span>
+  return (
+    <>
+      {place.kind === "sheet" ? <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[var(--z-menu)] bg-scrim" /> : null}
+      <section
+        ref={root}
+        role="dialog"
+        aria-label={comment === undefined ? "New comment" : `Comment ${number}`}
+        data-comment-composer={comment?.id ?? "new"}
+        className={`${box} flex flex-col overflow-hidden bg-surface text-ink shadow-pop`}
+        style={at}
+        onKeyDown={(event) => {
+          event.stopPropagation()
+          if (event.key === "Escape") onClose()
+        }}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        {place.kind === "sheet" ? <span aria-hidden="true" className="mx-auto mb-1 mt-[6px] block h-1 w-9 rounded-[2px] bg-line-strong" /> : null}
+        <div className="flex items-center gap-2 px-3 pt-2">
+          <Number_ number={number} state={state} />
+          <span title={detail} className="min-w-0 flex-1 truncate text-meta text-muted">{label}</span>
+          <IconButton name="x" label="Close comment" size={14} box={24} onClick={onClose} />
+        </div>
+        {editing ? (
+          <textarea
+            ref={editor}
+            aria-label="Comment"
+            placeholder="Leave a comment…"
+            value={body}
+            disabled={busy}
+            maxLength={4000}
+            rows={3}
+            onChange={(event) => setBody(event.target.value)}
+            className={`m-0 box-border block min-h-[84px] w-full resize-none border-0 bg-transparent px-3 py-2 font-sans text-ui leading-relaxed text-ink outline-none placeholder:text-muted ${FOCUS_RING}`}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                event.preventDefault()
+                commit()
+              }
+            }}
+          />
+        ) : (
+          <div className="min-h-0 overflow-y-auto px-3 py-2">
+            <p className="m-0 whitespace-pre-wrap break-words text-ui leading-relaxed">{comment.body}</p>
+            {(comment.replies ?? []).length > 0 ? (
+              <ol aria-label="Replies" className="m-0 mt-2 flex list-none flex-col gap-2 border-x-0 border-b-0 border-t border-solid border-line p-0 pt-2">
+                {(comment.replies ?? []).map((reply, index) => (
+                  <li key={index} data-reply="" className="flex flex-col gap-0.5">
+                    <span className="text-fact text-muted"><span className="font-medium text-ink">{authorWord(reply.author, names)}</span> · {ageWord(reply.at, now)}</span>
+                    <p className="m-0 whitespace-pre-wrap break-words text-ui leading-relaxed">{reply.body}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : null}
           </div>
-          <IconButton name="x" label={`Remove comment ${index + 1}`} size={12} box={24} tone="faint" disabled={sending}
-            onClick={() => setComments((held) => held.filter((entry) => entry.id !== comment.id))} />
-        </li>)}</ol>
-        {shapes ? <details className="pb-3 text-meta text-muted">
-          <summary className={`cursor-pointer rounded-chip ${FOCUS_RING}`}>Choose a shape</summary>
-          <div className="relative mt-2">
-            <select aria-label="Comment on shape" value={target?.shape ?? ""} onChange={(event) => onTarget(shapes.find((shape) => shape.shape === event.target.value))} className={selectClass}>
-              <option value="">Pick a shape</option>{shapes.map((shape) => <option key={shape.shape} value={shape.shape}>{shape.shape} · {shape.kind}</option>)}
-            </select><Icon name="chevron_d" size={12} className="pointer-events-none absolute right-2 top-2.5" />
-          </div>
-        </details> : null}
-      </div>
-      <div className="flex shrink-0 flex-col gap-2 border-x-0 border-b-0 border-t border-solid border-line p-3">
-        {owner ? <span className="flex items-center gap-1.5 text-meta text-muted"><Icon name="send" size={12} />To {recipients.find((entry) => entry.id === owner)?.displayName ?? owner}</span> : <div className="relative">
-          <select aria-label="Comment recipient" value={recipient} disabled={sending} onChange={(event) => setRecipient(event.target.value)} className={selectClass}>
-            <option value="">Choose an agent</option>{recipients.map((entry) => <option key={entry.id} value={entry.id}>{entry.displayName}</option>)}
-          </select><Icon name="chevron_d" size={12} className="pointer-events-none absolute right-2 top-2.5 text-muted" />
-        </div>}
-        <Press kind="primary" size="sm" icon="send" busy={sending} label={`Send comments (${comments.length})`}
-          disabled={sending || !recipient || !comments.length || !!body.trim()} onClick={() => void submit()} className="self-end justify-center">
-          {sending ? "Sending…" : "Send comments"}
-        </Press>
-        <p className="m-0 text-fact text-muted">{body.trim() ? "Add your comment to the batch first." : "All comments sent together."}</p>
-        {error ? <p role="alert" className="m-0 text-meta text-red">{error}</p> : null}
-        {status ? <p role="status" className="m-0 flex items-center gap-1.5 text-meta text-green"><Icon name="check" size={12} />{status}</p> : null}
-      </div>
+        )}
+        <div className="flex items-center justify-between gap-2 border-x-0 border-b-0 border-t border-solid border-line px-3 py-2">
+          {meta}
+          <span className="flex items-center gap-1">
+            {comment === undefined ? (
+              <Press size="sm" kind="primary" icon="plus" disabled={words.length === 0 || busy} busy={busy} onClick={commit} title="⌘↩">Add</Press>
+            ) : comment.state === "draft" ? (
+              <>
+                <IconButton name="trash" label="Delete draft" size={14} box={24} tone="faint" disabled={busy} onClick={onDelete} />
+                <Press size="sm" kind="primary" disabled={words.length === 0 || busy} busy={busy} onClick={commit} title="⌘↩">Save</Press>
+              </>
+            ) : (
+              <>
+                <IconButton name="trash" label="Delete comment" size={14} box={24} tone="faint" disabled={busy} onClick={onDelete} />
+                {comment.state === "resolved"
+                  ? <Press size="sm" kind="quiet" disabled={busy} busy={busy} onClick={() => onResolve(false)}>Reopen</Press>
+                  : <Press size="sm" kind="primary" icon="check" disabled={busy} busy={busy} onClick={() => onResolve(true)}>Resolve</Press>}
+              </>
+            )}
+          </span>
+        </div>
+        {error === undefined ? null : <p role="alert" className="m-0 px-3 pb-2 text-meta text-red">{error}</p>}
+      </section>
+    </>
+  )
+}
+
+/* ——— the batch panel ——— */
+
+export type PanelRow = { readonly comment: BoardComment; readonly number: number; readonly label: string }
+
+/** Who the batch goes to: fixed (a session's own board goes to its
+ *  session) or chosen among the sessions that may draw on the board. */
+export type Recipient = {
+  readonly to?: string
+  readonly options: readonly { readonly id: string; readonly name: string }[]
+  readonly onChoose?: (id: string) => void
+}
+
+export function CommentPanel({ layout, rows, showResolved, onShowResolved, recipient, names, sending = false, sent, error, onSend, onOpen, onDelete, onClose }: {
+  /** The desktop's side panel, or the phone's bottom sheet. */
+  readonly layout: "side" | "sheet"
+  readonly rows: readonly PanelRow[]
+  readonly showResolved: boolean
+  readonly onShowResolved: (on: boolean) => void
+  readonly recipient: Recipient
+  readonly names: CommentNames
+  readonly sending?: boolean
+  /** The last send's word, once it landed. */
+  readonly sent?: string
+  readonly error?: string
+  readonly onSend: () => void
+  readonly onOpen: (id: string) => void
+  readonly onDelete: (id: string) => void
+  readonly onClose: () => void
+}) {
+  const drafts = rows.filter((row) => row.comment.state === "draft")
+  const open = rows.filter((row) => row.comment.state === "sent")
+  const resolved = rows.filter((row) => row.comment.state === "resolved")
+  const chosen = recipient.to ?? ""
+  const toName = chosen === "" ? undefined : names.session(chosen)
+  const box = layout === "side"
+    ? "absolute bottom-3 right-3 top-[52px] z-[6] w-[300px] max-w-[calc(100%-24px)] rounded-pane"
+    : "fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] rounded-t-[16px] pb-[calc(8px+env(safe-area-inset-bottom))]"
+  const Row = ({ row }: { readonly row: PanelRow }) => (
+    <li className="group flex items-start gap-2 py-1">
+      <button
+        type="button"
+        data-panel-comment={row.comment.id}
+        aria-label={`Open comment ${row.number}: ${row.label}`}
+        className={`m-0 flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-chip border-0 bg-transparent p-0 text-left hover:bg-hover ${FOCUS_RING}`}
+        onClick={() => onOpen(row.comment.id)}
+      >
+        <span className="mt-0.5"><Number_ number={row.number} state={row.comment.state} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-fact text-muted">
+            {row.label}
+            {row.comment.state !== "draft" && (row.comment.replies?.length ?? 0) > 0 ? ` · ${row.comment.replies!.length} repl${row.comment.replies!.length === 1 ? "y" : "ies"}` : ""}
+          </span>
+          <span className="block truncate text-ui leading-relaxed text-ink">{row.comment.body}</span>
+        </span>
+      </button>
+      {row.comment.state === "draft" ? (
+        <IconButton name="x" label={`Remove draft ${row.number}`} size={12} box={24} tone="faint" disabled={sending} onClick={() => onDelete(row.comment.id)} />
+      ) : null}
+    </li>
+  )
+  const Group = ({ title, count, children }: { readonly title: string; readonly count: number; readonly children: ReactNode }) => (
+    <section aria-label={title} className="flex flex-col">
+      <h3 className="m-0 flex items-center gap-1.5 pb-0.5 pt-2 text-eyebrow uppercase text-muted">{title}<span className="font-mono text-fact text-faint">{count}</span></h3>
+      {children}
     </section>
-  </aside>
+  )
+  return (
+    <>
+      {layout === "sheet" ? <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[var(--z-menu)] bg-scrim" /> : null}
+      <aside
+        aria-label="Board comments"
+        data-comment-panel={layout}
+        className={`${box} flex ${layout === "sheet" ? "max-h-[calc(100dvh-56px)]" : ""} flex-col overflow-hidden bg-surface text-ink shadow-pop`}
+        onKeyDown={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        {layout === "sheet" ? <span aria-hidden="true" className="mx-auto mb-1 mt-[6px] block h-1 w-9 rounded-[2px] bg-line-strong" /> : null}
+        <div className="flex shrink-0 items-center gap-2 px-3 py-2">
+          <span className="flex-1 text-ui font-medium">Comments</span>
+          <Switch label="Show resolved" on={showResolved} onFlip={onShowResolved} />
+          <IconButton name="x" label="Close comments" size={14} box={24} onClick={onClose} />
+        </div>
+        <div className="min-h-0 overflow-y-auto px-3 pb-2">
+          {rows.length === 0 ? (
+            <p className="m-0 pb-2 text-ui leading-relaxed text-muted">Press a shape, or an element inside a page, to leave a comment. Drafts stay yours until you send them.</p>
+          ) : null}
+          {drafts.length > 0 ? (
+            <Group title="Drafts" count={drafts.length}>
+              <ol className="m-0 flex list-none flex-col p-0">{drafts.map((row) => <Row key={row.comment.id} row={row} />)}</ol>
+            </Group>
+          ) : null}
+          {open.length > 0 ? (
+            <Group title="Sent" count={open.length}>
+              <ol className="m-0 flex list-none flex-col p-0">{open.map((row) => <Row key={row.comment.id} row={row} />)}</ol>
+            </Group>
+          ) : null}
+          {resolved.length > 0 ? (
+            showResolved ? (
+              <Group title="Resolved" count={resolved.length}>
+                <ol className="m-0 flex list-none flex-col p-0">{resolved.map((row) => <Row key={row.comment.id} row={row} />)}</ol>
+              </Group>
+            ) : (
+              <p data-resolved-hidden={resolved.length} className="m-0 pt-2 text-fact text-muted">{resolved.length} resolved, hidden</p>
+            )
+          ) : null}
+        </div>
+        <div className="flex shrink-0 flex-col gap-2 border-x-0 border-b-0 border-t border-solid border-line px-3 py-2">
+          {recipient.onChoose === undefined || recipient.options.length <= 1 ? (
+            <span className="flex items-center gap-1.5 text-meta text-muted"><Icon name="send" size={12} />{toName === undefined ? "No session can take these comments." : `To ${toName}`}</span>
+          ) : (
+            <label className="flex items-center gap-2 text-meta text-muted">
+              <span className="shrink-0">To</span>
+              <span className="relative min-w-0 flex-1">
+                <select
+                  aria-label="Comment recipient"
+                  value={chosen}
+                  disabled={sending}
+                  onChange={(event) => recipient.onChoose?.(event.target.value)}
+                  className={`h-7 w-full cursor-pointer appearance-none rounded-press border border-solid border-line-strong bg-surface py-0 pl-2 pr-7 font-sans text-ui text-ink ${FOCUS_RING}`}
+                >
+                  <option value="">Choose a session</option>
+                  {recipient.options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+                </select>
+                <Icon name="chevron_d" size={12} className="pointer-events-none absolute right-2 top-2 text-muted" />
+              </span>
+            </label>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-fact text-muted">{drafts.length === 0 ? "Nothing to send." : "All drafts go in one message."}</span>
+            <Press kind="primary" size="sm" icon="send" busy={sending} label={`Send comments (${drafts.length})`} disabled={sending || chosen === "" || drafts.length === 0} onClick={onSend}>
+              {sending ? "Sending…" : `Send${drafts.length > 0 ? ` ${drafts.length}` : ""}`}
+            </Press>
+          </div>
+          {error === undefined ? null : <p role="alert" className="m-0 text-meta text-red">{error}</p>}
+          {sent === undefined || error !== undefined ? null : <p role="status" className="m-0 flex items-center gap-1.5 text-meta text-green"><Icon name="check" size={12} />{sent}</p>}
+        </div>
+      </aside>
+    </>
+  )
+}
+
+/* ——— the phone's bar ——— */
+
+/** The phone has no room for a side panel: while the Comment tool is on,
+ *  a bar above the strip counts the drafts and sends them, and opens the
+ *  list as a sheet. */
+export function CommentBar({ drafts, toName, sending = false, bottom, onSend, onList }: {
+  readonly drafts: number
+  readonly toName?: string
+  readonly sending?: boolean
+  readonly bottom: number
+  readonly onSend: () => void
+  readonly onList: () => void
+}) {
+  return (
+    <div data-comment-bar="" className="absolute inset-x-3 z-[6] flex h-11 items-center gap-2 rounded-card bg-surface px-3 shadow-pop" style={{ bottom }}>
+      <button type="button" aria-label="Comment list" className={`m-0 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-chip border-0 bg-transparent p-0 text-left text-ui text-ink ${FOCUS_RING}`} onClick={onList}>
+        <Icon name="list" size={14} className="text-muted" />
+        <span className="truncate">{drafts === 0 ? "No drafts" : `${drafts} draft${drafts === 1 ? "" : "s"}`}{toName === undefined ? "" : ` · to ${toName}`}</span>
+      </button>
+      <Press kind="primary" size="sm" icon="send" busy={sending} label={`Send comments (${drafts})`} disabled={sending || drafts === 0 || toName === undefined} onClick={onSend}>Send</Press>
+    </div>
+  )
 }

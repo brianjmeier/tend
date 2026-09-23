@@ -12,8 +12,10 @@
  *
  * The tools and their keys are Excalidraw's, where they fit: select (V/1),
  * hand (H), rect (R/2), diamond (D/3), ellipse (O/4), arrow (A/5), line
- * (L/6), pencil (P/7), text (T/8), smart pencil (S/9), eraser (E). Shift
- * constrains a box to a square and a line to 45°.
+ * (L/6), pencil (P/7), text (T/8), smart pencil (S/9), eraser (E), and
+ * comment (N) — the one tool that draws nothing: the canvas picks the shape
+ * under its press itself, and on the bare sheet it pans. Shift constrains a
+ * box to a square and a line to 45°.
  *
  * Everything is in board units (the camera is the canvas's business), so a
  * test drives a gesture with plain numbers and reads the op it produces.
@@ -45,6 +47,7 @@ export type Tool =
   | "smart"
   | "text"
   | "eraser"
+  | "comment"
 
 export const TOOLS: readonly Tool[] = [
   "select",
@@ -58,6 +61,7 @@ export const TOOLS: readonly Tool[] = [
   "path",
   "text",
   "eraser",
+  "comment",
 ]
 
 /** Each tool's keys: a letter and, for the drawing tools, Excalidraw's
@@ -74,6 +78,7 @@ export const TOOL_KEYS: Record<Tool, readonly string[]> = {
   smart: ["s", "9"],
   text: ["t", "8"],
   eraser: ["e"],
+  comment: ["n"],
 }
 
 /** A click without a drag: the box a rect, diamond or ellipse gets. */
@@ -752,6 +757,9 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
   const { at } = press
   switch (tool) {
     case "hand":
+    /* The comment tool is the canvas's: a press on a shape opens the
+       composer before the pen is asked; the bare sheet pans. */
+    case "comment":
       return { kind: "pan", from: at }
     case "rect":
     case "ellipse":

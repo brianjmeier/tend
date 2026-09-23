@@ -728,8 +728,8 @@ describe("the Board", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ scratch: { revision: 1, shapes: [] } })} />)
     const tools = view.getByRole("toolbar", { name: "Tools" })
-    /* Eleven tools, the colour, then the undo/redo pair. */
-    expect(tools.querySelectorAll("button")).toHaveLength(14)
+    /* Twelve tools (Comment last), the colour, then the undo/redo pair. */
+    expect(tools.querySelectorAll("button")).toHaveLength(15)
     expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("aria-pressed")).toBe("true")
     expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("false")
     /* The tooltip is data — the name and the key — not a sentence. */
