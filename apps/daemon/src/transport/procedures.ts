@@ -24,7 +24,6 @@ import type {
   StationRow,
 } from "../contexts/context-hosting"
 import type { SessionHost } from "../sessions/session-host"
-import type { InboxHost } from "../sessions/inbox"
 import type { MachineFileStore } from "../machines/machine-files"
 import type {
   HostActivateInput,
@@ -241,8 +240,6 @@ export const buildProcedures = (options: {
   connections?: { rearm(reason: RearmReason): void }
   /** The reading daemon's phone gateway; absent on hosting daemons. */
   gateway?: PhoneGateway
-  /** The inbox feed's host (h6); every daemon carries one. */
-  inbox?: InboxHost
   /** The composer's recents (ledger 59): the reading daemon's own. */
   composer?: { note(model: { provider: string; modelId: string }): Promise<void> }
   /** What `tend diagnose` exports: where the log is and the trace ring (TEL-01). */
@@ -588,34 +585,6 @@ export const buildProcedures = (options: {
       options.sessions.presence.present(input, callerOf(execution)),
     "boards.absent": async (input, execution) => {
       await options.sessions.presence.absent(input, callerOf(execution))
-    },
-    /* The Inbox (h6): the user's feed and its read marks. A person's
-       verbs — an agent has no inbox to read. Local on every daemon: the
-       reading daemon marks every item it shows, remote ones included. */
-    "inbox.list": async (input, execution) => {
-      requireUser(execution)
-      expectOnly(input, "inbox.list", [])
-      if (options.inbox === undefined) {
-        speakably('The procedure "inbox.list" does not exist.')
-      }
-      return options.inbox.list()
-    },
-    "inbox.read": async (input, execution) => {
-      requireUser(execution)
-      const body = expectOnly(input, "inbox.read", ["id"])
-      if (options.inbox === undefined) {
-        speakably('The procedure "inbox.read" does not exist.')
-      }
-      await options.inbox.read(expectString(body.id, "id"))
-      return {}
-    },
-    "inbox.readAll": async (input, execution) => {
-      requireUser(execution)
-      expectOnly(input, "inbox.readAll", [])
-      if (options.inbox === undefined) {
-        speakably('The procedure "inbox.readAll" does not exist.')
-      }
-      return options.inbox.readAll()
     },
     /* The desk a session was left on (DK-08). The user's verb and only the
        user's — an agent does not arrange a person's desk, which is why it

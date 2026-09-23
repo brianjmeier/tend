@@ -334,6 +334,14 @@ describe("defineContext", () => {
     )
   })
 
+  test("the retired inbox projector is refused with its own sentence", () => {
+    expect(() =>
+      defineStation({ ...minimalConfig(), inbox: () => [] } as never),
+    ).toThrow(
+      'defineContext does not know the key "inbox" anymore — Tend has no Inbox; draw what needs the person on the station\'s own board and remove the inbox section.',
+    )
+  })
+
   test("a missing required field is refused, named", () => {
     const { id: _, ...withoutId } = minimalConfig()
     expect(() => defineStation(withoutId as never)).toThrow(/id/)
@@ -633,9 +641,3 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
 })
 
 
-test("an inbox projection is explicit authored code, never data hidden in a draw", () => {
-  const inbox = (draw: { title: string }) => [{ id: "one", kind: "needs" as const, title: draw.title, what: "Choose", at: "2026-09-03T08:00:00Z" }]
-  expect(defineStation({ ...minimalConfig(), inbox }).inbox).toBe(inbox)
-  expect(defineStation(minimalConfig()).inbox).toBeUndefined()
-  expect(() => defineStation({ ...minimalConfig(), inbox: [] } as never)).toThrow("inbox must be a synchronous projection")
-})

@@ -35,7 +35,6 @@ const resolveOwner = (
 
 export const createInstallationView = (options: {
   readonly local: SnapshotSource
-  readonly readMarks?: () => ReadonlySet<string>
 }): InstallationViewController => {
   const snapshots = createSnapshotMerger(options)
   return Object.assign(snapshots, {

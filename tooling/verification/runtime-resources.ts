@@ -133,13 +133,13 @@ async function loadModules(root: string) {
   // All executable owner imports resolve from the manifest's source. The type
   // imports above erase; they do not load today's worktree into a baseline.
   const load = (path: string) => import(pathToFileURL(join(root, "apps/daemon/src", path)).href)
-  const [runtime, ssh, frames, door, seal, client, writer, presence, inbox, projections, files] = await Promise.all([
+  const [runtime, ssh, frames, door, seal, client, writer, presence, projections, files] = await Promise.all([
     load("runtime/daemon-runtime.ts"), load("machines/machine-ssh.ts"), load("transport/answer-frames.ts"),
     load("phone/sealed-door.ts"), load("phone/seal.ts"), load("phone/seal-client.ts"),
-    load("state/state-writer.ts"), load("sessions/board-presence.ts"), load("sessions/inbox.ts"),
+    load("state/state-writer.ts"), load("sessions/board-presence.ts"),
     load("state/daemon-snapshot-projections.ts"), load("machines/machine-files.ts"),
   ])
-  return { runtime, ssh, frames, door, seal, client, writer, presence, inbox, projections, files }
+  return { runtime, ssh, frames, door, seal, client, writer, presence, projections, files }
 }
 
 async function closeServer(server: Server) {
@@ -347,7 +347,6 @@ function contextRecord(cycle: number) {
   return {
     id: "resource-context", title: "Resource context", updatedRevision: 0, draw: null, view: null,
     pendingVersion: null, conditions: [],
-    inboxItems: [{ id: "resource-item", kind: "needs", title: "Resource item", what: "Observe publication", at: "2026-09-06T00:00:00.000Z" }],
     sessions: [{ id: "resource-session", displayName: "Resource session", alive: true, machine: "local", terminal: "fixture", terminalSessionId: null,
       token: "fixture-only", launch: { executable: "fixture" }, card: { context: null, agent: null },
       run: { kind: "conversation", program: "fixture", sessionFile: `/fixture/${cycle}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }, boards: { board: { revision: 1, shapes: [] } } },
@@ -359,7 +358,6 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
   const runtime: DaemonRuntime = modules.runtime.createDaemonRuntime()
   const writerScope = runtime.scope("writer")
   const presenceScope = runtime.scope("sessions")
-  const inboxScope = runtime.scope("merger")
   const fileScope = runtime.scope("services")
   const writer = await modules.writer.openStateWriter({ scope: writerScope, stateDirectory: join(directory, "state") })
   let publications = 0
@@ -374,7 +372,11 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
       return () => { if (stopped) return; stopped = true; stop(); observe.add("subscriptions", -1) }
     },
   }
-  const inbox = modules.inbox.createInboxHost({ scope: inboxScope, writer: trackedWriter, snapshots: modules.projections.createStateSnapshotSource(trackedWriter) })
+  /* The board's own subscriber: every committed document is projected as the
+     snapshot a renderer would read. */
+  const snapshots = modules.projections.createStateSnapshotSource(trackedWriter)
+  let projected: { contexts: Array<{ id: string }> } | undefined
+  const stopSnapshots = snapshots.subscribe((snapshot: { contexts: Array<{ id: string }> }) => { projected = snapshot })
   const presence = modules.presence.createBoardPresence({ scope: presenceScope, writer: trackedWriter, timers: observe.timers, hostname: "fixture" })
   const files = modules.files.createMachineFileStore({ scope: fileScope, machineId: "local", directory: join(directory, "files"), timers: observe.timers,
     availableBytes: async () => 2 ** 40, sessionIds: () => new Set(["resource-session"]) })
@@ -383,8 +385,7 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
     await files.start()
     await presence.present({ session: "resource-session", board: "board", viewer: { kind: "phone", name: "Fixture" } }, { kind: "user" })
     await trackedWriter.writeIfChanged(() => undefined)
-    invariant(inbox.list().items.length === 1, "Inbox failed to project the accepted authored item.")
-    invariant((await inbox.readAll()).read === 1, "Inbox read-all lost its accepted item.")
+    invariant(projected?.contexts.some(context => context.id === "resource-context") === true, "The snapshot never projected the accepted context.")
     const bytes = Buffer.alloc(1024, cycle % 251)
     const file = await files.upload({ machine: "local", name: "fixture.bin", mimeType: "application/octet-stream", sizeBytes: bytes.length, data: bytes.toString("base64") })
     const filePath = await files.claim("resource-session", file)
@@ -393,7 +394,7 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
     await presence.absent({ session: "resource-session", board: "board", viewer: { kind: "phone", name: "Fixture" } }, { kind: "user" })
     const stopping = performance.now()
     await Promise.all([presence.stop(), files.stop()])
-    await inbox.stop()
+    stopSnapshots()
     await writer.close()
     await runtime.dispose()
     const stopMs = performance.now() - stopping
@@ -401,10 +402,10 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
     const saved = JSON.parse(await readFile(join(directory, "state/state-document.json"), "utf8"))
     invariant(saved.revision === writer.current().revision, "Writer acknowledged bytes that were not saved.")
     invariant((await readdir(join(directory, "files"))).length === 0, "Discarded machine-file artifacts remain.")
-    invariant([writerScope, presenceScope, inboxScope, fileScope].every(scope => scope.activeChildren === 0), "Publication scope retained children.")
+    invariant([writerScope, presenceScope, fileScope].every(scope => scope.activeChildren === 0), "Publication scope retained children.")
     observe.drained()
     return { stopMs, publications }
-  } finally { await Promise.all([presence.stop(), files.stop()]); await inbox.stop(); await writer.close(); await runtime.dispose() }
+  } finally { await Promise.all([presence.stop(), files.stop()]); stopSnapshots(); await writer.close(); await runtime.dispose() }
 }
 
 async function sample(observe: Observer) {

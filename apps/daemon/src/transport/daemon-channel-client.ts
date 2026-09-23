@@ -17,7 +17,6 @@ import {
   type WireSession,
   type WireSnapshot,
 } from "../state/state-document"
-import { decodeWireInbox } from "../sessions/inbox"
 import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
@@ -326,11 +325,11 @@ const decodeActions = (value: unknown): WireContext["actions"] => {
 
 const decodeSnapshot = (value: unknown): WireSnapshot => {
   if (!isRecord(value)) refuse()
-  /* The inbox is optional: a hosting daemon projects its own feed for the
-     reading daemon to merge under its read marks. A hosting daemon's
-     composer recents are its own and dropped — the recents are the
-     reader's. */
-  const { inbox, composer: _composer, ...envelope } = value
+  /* A hosting daemon's composer recents are its own and dropped — the
+     recents are the reader's. A hosting daemon built before the Inbox feed
+     was removed still sends its `inbox`; it is dropped unread rather than
+     refusing that daemon's whole snapshot. */
+  const { inbox: _retiredInbox, composer: _composer, ...envelope } = value
   const record = exact(envelope, ["revision", "contexts"])
   if (
     !Number.isSafeInteger(record.revision) ||
@@ -342,9 +341,6 @@ const decodeSnapshot = (value: unknown): WireSnapshot => {
   return {
     revision: record.revision as number,
     contexts: record.contexts.map(decodeContext),
-    ...(inbox === undefined
-      ? {}
-      : { inbox: decodeWireInbox(inbox, "inbox", (detail) => refuse(detail)) }),
   }
 }
 

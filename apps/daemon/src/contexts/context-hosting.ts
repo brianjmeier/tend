@@ -805,7 +805,6 @@ export const startContextHosting = (options: {
       scope: hostingScope,
       contextId: config.id,
       writer,
-      inbox: config.inbox,
       loadContext: options.loadContext === undefined || isOwned ? undefined : (input, lease, actor) => {
         lease.assertLive()
         const active = activationOf(config.id)
@@ -1705,12 +1704,6 @@ export const startContextHosting = (options: {
       const pinActivations = actions.filter(
         ({ state, ready }) => state.restored !== ready,
       )
-      // New controller code owns a new projection. Retain the old opaque draw,
-      // but let its next draw publish fresh rows; kept read history is separate.
-      const resetInbox = new Set(actions.filter(({ state, ready }) =>
-        ready.config.inbox === undefined ||
-        (state.activation !== undefined && state.activation.activationFingerprint !== ready.activationFingerprint),
-      ).map(({ ready }) => ready.config.id))
       const retiring = [...retirements]
       const remoteRetiring =
         remoteHandoff?.activation === undefined
@@ -1773,9 +1766,6 @@ export const startContextHosting = (options: {
                 ? {}
                 : { defaults: record.defaults }),
               draw: record?.draw ?? null,
-              ...(record?.inboxItems === undefined || resetInbox.has(entry.id)
-                ? {}
-                : { inboxItems: record.inboxItems }),
               view: entry.real ? entry.view : null,
               pendingVersion: entry.real ? entry.pendingVersion : null,
               conditions: [...preserved, ...entry.conditions],
@@ -3873,8 +3863,7 @@ export const startContextHosting = (options: {
       return makeTendHandle({
         contextId,
         writer,
-        inbox: activation?.config.inbox,
-        // This invocation must not commit a retired projector after reload.
+        // This invocation must not commit for an activation a reload retired.
         revoked: () => activationOf(contextId) !== activation,
       }).draw(view)
     },

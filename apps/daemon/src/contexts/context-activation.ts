@@ -24,7 +24,6 @@ export const prepareContextActivation = (options: {
   contextId: string
   writer: Parameters<typeof makeTendHandle>[0]["writer"]
   sessionVerbs?: Parameters<typeof makeTendHandle>[0]["sessionVerbs"]
-  inbox?: Parameters<typeof makeTendHandle>[0]["inbox"]
   loadContext?: Parameters<typeof makeTendHandle>[0]["loadContext"]
   readContextSource?: Parameters<typeof makeTendHandle>[0]["readContextSource"]
   readContextHistory?: Parameters<typeof makeTendHandle>[0]["readContextHistory"]
@@ -41,7 +40,6 @@ export const prepareContextActivation = (options: {
     contextId: options.contextId,
     writer: options.writer,
     sessionVerbs: options.sessionVerbs,
-    inbox: options.inbox,
     loadContext: options.loadContext,
     readContextSource: options.readContextSource,
     readContextHistory: options.readContextHistory,

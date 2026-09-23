@@ -136,7 +136,6 @@ describe("projectSnapshot", () => {
     expect(projectSnapshot(emptyStateDocument())).toEqual({
       revision: 0,
       contexts: [],
-      inbox: { items: [], unread: 0 },
     })
   })
 
@@ -173,7 +172,6 @@ describe("projectSnapshot", () => {
           frame: { kind: "loop-failing", detail: "poll: gh timeout" },
         },
       ],
-      inbox: { items: [], unread: 0 },
     })
   })
 })
@@ -993,20 +991,6 @@ test("a session's remembered desk restores as the bytes it was, and a desk bigge
   expect(() => decodeStateDocument(withDesk("x".repeat(SESSION_DESK_MAX_BYTES)))).not.toThrow()
 })
 
-test("explicit inbox projections restore privately and old documents need no projection field", () => {
-  const old = populatedDocument()
-  expect(decodeStateDocument(JSON.parse(JSON.stringify(old))).contexts[0]?.inboxItems).toBeUndefined()
-  const document = populatedDocument()
-  document.contexts[0]!.inboxItems = [{ id: "one", kind: "needs", title: "Question", what: "Choose", at: "2026-09-03T08:00:00Z" }]
-  const restored = decodeStateDocument(JSON.parse(JSON.stringify(document)))
-  expect(restored.contexts[0]?.inboxItems).toEqual(document.contexts[0]?.inboxItems)
-  expect(projectSnapshot(restored).contexts[0]).not.toHaveProperty("inboxItems")
-  expect(projectSnapshot(restored).inbox?.items[0]?.title).toBe("Question")
-  const malformed = JSON.parse(JSON.stringify(document))
-  malformed.contexts[0].inboxItems[0].at = "yesterday"
-  expect(() => decodeStateDocument(malformed)).toThrow("must be a date")
-})
-
 /* Ledger 210 (#12) and 300 (3): the document's decoder is the hostile one —
    a tampered state file must not restore into a board that breaks its own
    invariants. Each of these decoded before: shape-valid and untrue. */
@@ -1088,86 +1072,28 @@ describe("decodeStateDocument invariants", () => {
   })
 })
 /* CFG-04: the fixture is the document the daemon wrote before a row's
-   attention was stored — read marks and kept bodies keyed by id, attention
-   read off the kind at projection time (`needs` and `pr`). It migrates on
-   the version ladder (0 → 1), and the migration is the row's own attention
-   or the shipped default, never a workflow kind's meaning. The strict
-   decoder alone refuses the unversioned file. */
+   attention was stored, when the Inbox feed still kept read marks and
+   copies on the document. The ladder lifts it (`state-document-version`,
+   whose 2 → 3 rung drops the retired feed); the strict decoder alone refuses
+   the unversioned file for what it lacks and for what it still carries. */
 describe("a document written before attention was stored (CFG-04)", () => {
   const legacy = async (): Promise<unknown> =>
     JSON.parse(await readFile(join(import.meta.dir, "fixtures", "inbox-before-attention.json"), "utf8"))
-  const READ_AT = "2026-09-03T11:00:00.000Z"
-  const restore = (raw: unknown): StateDocument =>
-    restoreStateDocument(raw, { now: Date.parse(READ_AT), buildId: "test" }).document
 
-  test("the strict decoder refuses the unversioned file for the facts it lacks", async () => {
-    const raw = (await legacy()) as { invocations: Record<string, unknown> }
-    /* The first fact the decoder meets: the failed launch's hand (PR-03,
-       rung 1 → 2); with that lifted, the kept copies' attention (rung 0 → 1). */
-    expect(() => decodeStateDocument(raw)).toThrow(/invocations\["inv-git"\].failed is missing "caller"/)
-    const { "inv-git": _failed, ...invocations } = raw.invocations
-    expect(() => decodeStateDocument({ ...raw, invocations })).toThrow(/inbox.kept\[".*"\] is missing "needsYou"/)
+  test("the strict decoder refuses the unversioned file for the facts it lacks and the feed it still carries", async () => {
+    const raw = (await legacy()) as { inbox: unknown; invocations: Record<string, unknown> }
+    /* The first fact the decoder meets: the retired Inbox record (rung
+       2 → 3); with that gone, the failed launch's hand (PR-03, rung 1 → 2). */
+    expect(() => decodeStateDocument(raw)).toThrow(/carries an unknown key "inbox"/)
+    const { inbox: _inbox, ...withoutFeed } = raw
+    expect(() => decodeStateDocument(withoutFeed)).toThrow(/invocations\["inv-git"\].failed is missing "caller"/)
   })
 
-  test("restores with every id, read mark and kept copy; legacy kept attention uses the needs-only default", async () => {
-    const raw = (await legacy()) as {
-      inbox: { seen: Record<string, string>; read: Record<string, string>; kept: Record<string, { kind: string }> }
-    }
-    const restored = restore(await legacy())
-    expect(restored.inbox?.seen).toEqual(raw.inbox.seen)
-    expect(restored.inbox?.read).toEqual(raw.inbox.read)
-    expect(Object.keys(restored.inbox?.kept ?? {})).toEqual(Object.keys(raw.inbox.kept))
-    /* The body is the body the old daemon kept, plus the fact it never
-       wrote: a `needs` copy keeps attention; a legacy `pr` copy loses its
-       formerly inferred attention under the needs-only migration default. */
-    for (const [id, body] of Object.entries(raw.inbox.kept)) {
-      expect(body).not.toHaveProperty("needsYou")
-      expect(restored.inbox?.kept[id] as unknown).toEqual({ ...body, needsYou: body.kind === "needs" })
-    }
-    expect(restored.inbox?.kept["ctx:prs:3001"]?.needsYou).toBe(false)
-    expect(restored.inbox?.kept["ctx:prs:3075"]?.needsYou).toBe(false)
-    expect(restored.inbox?.kept["needs:s-ask:2"]?.needsYou).toBe(true)
-    expect(restored.inbox?.kept["ctx:workers:scope-old"]?.needsYou).toBe(true)
-    /* Migrated once: the document it writes back restores as itself. */
+  test("through the ladder it restores whole, without the feed, and writes back as itself", async () => {
+    const restored = restoreStateDocument(await legacy(), { now: Date.parse("2026-09-03T11:00:00.000Z"), buildId: "test" }).document
+    expect(restored).not.toHaveProperty("inbox")
+    for (const context of restored.contexts) expect(context).not.toHaveProperty("inboxItems")
+    expect(Object.keys(restored.invocations)).toEqual(["inv-git"])
     expect(decodeStateDocument(JSON.parse(JSON.stringify(restored)))).toEqual(restored)
-  })
-
-  test("projects the same rows in the same order with the same read marks and unread count; only a pr row that declared no attention changes bucket", async () => {
-    const inbox = projectSnapshot(restore(await legacy())).inbox!
-    /* What the pre-migration daemon projected off this very document, as
-       [id, read, needsYou, unresolved] — attention by kind then. */
-    const before = [
-      ["needs:s-ask:2", true, true, true],
-      ["mail:m:2", false, false, false],
-      ["failed:prs:lane:918dc560", false, false, false],
-      ["ctx:prs:3090", false, true, true],
-      ["ctx:prs:3075", true, true, true],
-      ["ctx:prs:spike", false, false, false],
-      ["ctx:prs:ask-merge", false, true, true],
-      ["ctx:workers:scope-old", true, true, false],
-      ["ctx:prs:3001", true, true, false],
-    ] as const
-    expect(inbox.items.map((item) => [item.id, item.read])).toEqual(before.map(([id, read]) => [id, read]))
-    expect(inbox.unread).toBe(5)
-    expect(inbox.items.map((item) => [item.id, item.read, item.needsYou, item.unresolved])).toEqual([
-      ["needs:s-ask:2", true, true, true],
-      ["mail:m:2", false, false, false],
-      ["failed:prs:lane:918dc560", false, false, false],
-      /* The two live pr rows declared nothing: they leave Needs you. */
-      ["ctx:prs:3090", false, false, false],
-      ["ctx:prs:3075", true, false, false],
-      ["ctx:prs:spike", false, false, false],
-      ["ctx:prs:ask-merge", false, true, true],
-      /* Legacy kept copies remain settled; pr loses its inferred attention. */
-      ["ctx:workers:scope-old", true, true, false],
-      ["ctx:prs:3001", true, false, false],
-    ])
-    expect(inbox.items.find((item) => item.id === "needs:s-ask:2")?.at).toBe(READ_AT)
-  })
-
-  test("a kept copy naming its attention as anything but a boolean refuses", async () => {
-    const raw = (await legacy()) as { inbox: { kept: Record<string, Record<string, unknown>> } }
-    raw.inbox.kept["ctx:prs:3001"]!.needsYou = "yes"
-    expect(() => restore(raw)).toThrow(/kept\["ctx:prs:3001"\].needsYou must be a boolean/)
   })
 })

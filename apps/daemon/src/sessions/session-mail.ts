@@ -231,7 +231,7 @@ export const createSessionMail = (options: {
       from: author,
       body,
       createdAt: now().toISOString(),
-      /* Addressed to the person: the one mail the Inbox lists (rulings 2). */
+      /* Addressed to the person: durable metadata on the message (rulings 2). */
       ...(decoded.to === "user" ? { to: { kind: "user" as const } } : {}),
     }
     await writer.write((document: StateDocument) => {

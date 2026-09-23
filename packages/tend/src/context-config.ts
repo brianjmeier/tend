@@ -3,7 +3,7 @@
  * gate that refuses a config before it activates.
  */
 
-import { isIconName, type IconName, type InboxKind } from "../../protocol/src/wire-vocabulary"
+import { isIconName, type IconName } from "../../protocol/src/wire-vocabulary"
 import { isRequiredNode, validateInputSchema, type ActionInputSchema } from "./action-schema"
 import type { StationProps, SessionRef, Tend } from "./handle"
 import { isMachineDeclaration, type MachineDeclaration } from "./machines"
@@ -115,36 +115,6 @@ export type SessionLifecycleSection<Region, Card> = {
   ): Promise<void> | void
 }
 
-/** One authored notification. Declare `unresolved` for attention; absent,
- * `needs` is the shipped default. `pr` remains accepted vocabulary without
- * implying attention. */
-export type StationInboxItem = {
-  id: string
-  kind: InboxKind
-  title: string
-  what: string
-  at: string
-  source?: string
-  /** Whether the row still calls for the person (D-06): the Inbox's Needs
-   *  you lists unresolved rows whether or not they were read. Absent, the
-   *  only `needs` defaults to open; every other kind defaults to false. A row
-   *  that has settled (answered, expired, withdrawn) says `false`; a row of
-   *  any kind that wants an answer says `true`. */
-  unresolved?: boolean
-  /** The row's Reply: a user-only action of this context, with what to
-   *  send it. The Inbox offers the verb only while the row is unresolved;
-   *  the action decides what the reply means and validates the request
-   *  and its version — a stale reply is the action's to refuse. Absent,
-   *  the row's target is where the person answers. */
-  reply?: { action: string; input?: unknown }
-  target?:
-    | { kind: "session"; id: string }
-    | { kind: "page" }
-    /** Another context's desk when `context` is named; this context's
-     *  otherwise. */
-    | { kind: "desk"; key: string; context?: string }
-}
-
 export type StationConfig<Region = unknown, Card = unknown> = {
   /** Identity is declared, not located (§11). */
   id: string
@@ -163,10 +133,6 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  evaluation with the admitted values; its answer replaces `machine`. */
   machineOf?: (settings: Readonly<Record<string, unknown>>) => MachineDeclaration
   loop?: LoopSection<Region, Card>
-  /** Explicit synchronous projection of normalized immutable draw data.
-   * Rows commit with draw. Replacing context code clears its old rows until
-   * the new activation draws; read items retain the usual seven-day history. */
-  inbox?: (draw: Region) => readonly StationInboxItem[]
   actions?: Record<string, ActionSection<Region, Card>>
   arrival?: ArrivalSection<Region, Card>
   sessionLifecycle?: SessionLifecycleSection<Region, Card>
@@ -199,7 +165,6 @@ const CONFIG_KEYS = [
   "settings",
   "machineOf",
   "loop",
-  "inbox",
   "actions",
   "arrival",
   "sessionLifecycle",
@@ -326,6 +291,13 @@ export const defineStation = <Region = unknown, Card = unknown>(
       'defineContext does not know the key "commands" anymore — context commands became actions; rename the section to "actions".',
     )
   }
+  /* The Inbox is gone, and its projector with it: a station that still
+     declares one hears where its rows belong rather than a bare unknown key. */
+  if (Object.hasOwn(config, "inbox")) {
+    speakably(
+      'defineContext does not know the key "inbox" anymore — Tend has no Inbox; draw what needs the person on the station\'s own board and remove the inbox section.',
+    )
+  }
   refuseUnknownKeys(config, CONFIG_KEYS, "defineContext")
   if (typeof config.id !== "string" || !wellFormedName.test(config.id)) {
     speakably(
@@ -339,9 +311,6 @@ export const defineStation = <Region = unknown, Card = unknown>(
     speakably(
       `icon must be one of the kit's icon names — got ${JSON.stringify(config.icon)}.`,
     )
-  }
-  if (config.inbox !== undefined && typeof config.inbox !== "function") {
-    speakably("inbox must be a synchronous projection: (draw) => items.")
   }
   if (!isMachineDeclaration(config.machine)) {
     speakably("machine must be written explicitly: local({...}) or ssh({...}).")
@@ -383,4 +352,3 @@ export const defineContext = defineStation
 
 export type ContextConfig<R = unknown, C = unknown> = StationConfig<R, C>
 
-export type ContextInboxItem = StationInboxItem

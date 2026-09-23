@@ -5974,31 +5974,6 @@ export default defineContext({
 })
 
 
-test("authored inbox rows survive restart and refresh only with the new controller's draw", async () => {
-  const world = await openWorld()
-  const source = (title: string) => staticContextSource("work", "Work").replace(
-    "machine: local({ terminal }),",
-    `machine: local({ terminal }),
-     inbox: () => [{ id: "one", kind: "needs", title: ${JSON.stringify(title)}, what: "Choose", at: "2026-09-03T08:00:00Z" }],`,
-  )
-  const directory = await writeContextDirectory(world.contextsRoot, "work", source("First"))
-  await world.host.tick()
-  await world.host.drawContext("work", { arbitrary: true })
-  expect(world.writer.current().contexts[0]?.inboxItems?.[0]?.title).toBe("First")
-  await closeWorld(world.host, world.writer)
-  const restarted = await restartWorld(world)
-  await restarted.host.tick()
-  expect(restarted.writer.current().contexts[0]?.inboxItems?.[0]?.title).toBe("First")
-  await writeFile(join(directory, "tend.context.ts"), source("Second"))
-  await restarted.host.tick()
-  const fingerprint = restarted.writer.current().contexts[0]!.pendingVersion!.fingerprint
-  await restarted.host.reload("work", fingerprint)
-  expect(restarted.writer.current().contexts[0]?.inboxItems).toBeUndefined()
-  expect(restarted.writer.current().contexts[0]?.draw).toEqual({ arbitrary: true })
-  await restarted.host.drawContext("work", { arbitrary: true })
-  expect(restarted.writer.current().contexts[0]?.inboxItems?.[0]?.title).toBe("Second")
-})
-
 describe("session-owned contexts", () => {
   const fakeTerminalSource = `
 const terminal: Terminal = {

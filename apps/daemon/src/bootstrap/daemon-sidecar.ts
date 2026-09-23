@@ -14,7 +14,6 @@ import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime
 import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
-import { createInboxHost } from "../sessions/inbox"
 import { noteRecentModel } from "../sessions/composer-recents"
 import { dirname, join } from "node:path"
 import { realpath } from "node:fs/promises"
@@ -513,13 +512,6 @@ const boot = bootDaemonWithRollback({
           })
         : undefined
 
-    /* The inbox host records first sightings behind every commit and
-       answers the three verbs off the snapshot this daemon shows. */
-    const inbox = createInboxHost({
-      scope: runtime.scope("merger"),
-      writer,
-      snapshots: snapshotProjections.desktop,
-    })
     const composer = {
       note: (model: { provider: string; modelId: string }) =>
         writer.writeIfChanged((document) => noteRecentModel(document, model)).then(() => undefined),
@@ -540,7 +532,6 @@ const boot = bootDaemonWithRollback({
         return contextLoads.source(input)
       },
       readContextHistory,
-      inbox,
       composer,
       machineFiles,
       drawContext: (contextId, view) => hosting.drawContext(contextId, view),

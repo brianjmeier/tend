@@ -25,7 +25,6 @@ import {
 } from "node:util/types"
 
 import type { StateDocument } from "../state/state-document"
-import { decodeContextInboxItems } from "./inbox"
 import type { StateWriter } from "../state/state-writer"
 import type {
   BoardPatchAnswer,
@@ -41,7 +40,6 @@ import type {
   ConversationRespondInput,
   ConversationSpawnDetails,
   ConversationTranscriptReader,
-  StationConfig,
   StationHostInput,
   StationHostReceipt,
   StationLoadInput,
@@ -306,7 +304,6 @@ export const makeTendHandle = (options: {
    *  refuse rather than paint over the version that replaced it. */
   revoked?: () => boolean
   managedWork?: ManagedWorkScope
-  inbox?: StationConfig["inbox"]
   /** The station's admitted settings; an undeclared station reads `{}`. */
   settings?: Readonly<Record<string, unknown>>
   /** `actor` is who this handle runs for when an action invoked it (§6): the
@@ -346,36 +343,17 @@ export const makeTendHandle = (options: {
   const drawRegion = async (view: unknown): Promise<void> => {
     assertLive()
     const carried = view === null ? null : paint(view, "draw")
-    // The projector is authored code: invoke it outside the writer, with
-    // immutable normalized paint, then recheck the activation at commit.
-    const freeze = (value: unknown): void => {
-      if (typeof value !== "object" || value === null || Object.isFrozen(value)) return
-      Object.freeze(value)
-      for (const child of Object.values(value)) freeze(child)
-    }
-    let inboxItems: StateDocument["contexts"][number]["inboxItems"]
-    if (options.inbox !== undefined) {
-      freeze(carried)
-      inboxItems = decodeContextInboxItems(
-        options.inbox(carried),
-        `The context "${contextId}" inbox projection`,
-        (message) => { throw new Error(message) },
-      )
-    }
     await writer.writeIfChanged((document: StateDocument) => {
       lease.assertLive()
       if (!document.contexts.some((context) => context.id === contextId)) {
         throw new Error(`The context "${contextId}" is not on the board.`)
       }
       const current = document.contexts.find((context) => context.id === contextId)!
-      if (sameJsonPaint(current.draw, carried) && sameJsonPaint(current.inboxItems, inboxItems)) return undefined
+      if (sameJsonPaint(current.draw, carried)) return undefined
       return {
         ...document,
-        contexts: document.contexts.map((context) => {
-          if (context.id !== contextId) return context
-          const { inboxItems: _previousItems, ...rest } = context
-          return { ...rest, draw: carried, ...(inboxItems === undefined ? {} : { inboxItems }) }
-        }),
+        contexts: document.contexts.map((context) =>
+          context.id === contextId ? { ...context, draw: carried } : context),
       }
     })
   }

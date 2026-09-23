@@ -75,7 +75,7 @@ describe("version 0 → 1: the oldest supported document", () => {
     const restored = restore(unversioned(documentOf([])))
     expect(restored.schemaVersion).toBe(0)
     expect(restored.writtenBy).toBeUndefined()
-    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1])
+    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2])
   })
 
   test("a record from before the clocks is stamped with its first sighting; a stamped one is left alone", () => {
@@ -108,29 +108,11 @@ describe("version 0 → 1: the oldest supported document", () => {
     expect(restore(raw).document.contexts[0]!.updatedRevision).toBe(0)
   })
 
-  test("a kept inbox copy without stored attention bears its kind's default: needs asks, everything else is news", () => {
-    const stamp = "2026-09-03T11:00:00.000Z"
-    const copy = (id: string, kind: string) => ({
-      id, kind, title: id, what: "w", source: "S", contextId: "c", at: stamp, target: { kind: "page", contextId: "c" },
-    })
-    const raw = {
-      ...unversioned(documentOf([])),
-      inbox: {
-        seen: {},
-        read: { a: stamp, b: stamp, c: stamp },
-        kept: { a: copy("a", "needs"), b: copy("b", "pr"), c: { ...copy("c", "pr"), needsYou: true } },
-      },
-    }
-    const kept = restore(raw).document.inbox!.kept
-    expect([kept.a!.needsYou, kept.b!.needsYou, kept.c!.needsYou]).toEqual([true, false, true])
-  })
-
   test("a rung meets a shape it does not know without hiding it from the decoder", () => {
     const { archived: _absent, ...withoutArchive } = unversioned(documentOf([]))
     expect(() => restore(withoutArchive)).toThrow(/is missing "archived"/)
     expect(() => restore({ ...unversioned(documentOf([])), contexts: "nope" })).toThrow(/contexts must be an array/)
     expect(() => restore({ ...unversioned(documentOf([])), contexts: [7] })).toThrow(/contexts\[0\] must be an object/)
-    expect(() => restore({ ...unversioned(documentOf([])), inbox: { seen: {}, read: {}, kept: { x: 1 } } })).toThrow(/kept\["x"\] must be an object/)
   })
 
   test("what a rung lifts encodes as a current file that restores as itself, with no rung to climb", () => {
@@ -159,7 +141,7 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
         ok: { outcome: "result", result: { sessionId: "s" } },
       }),
     )
-    expect(restored.migrations.map((step) => step.from)).toEqual([1])
+    expect(restored.migrations.map((step) => step.from)).toEqual([1, 2])
     expect(restored.document.invocations).toEqual({
       old: { outcome: "error", message: "GitHub rate limit hit — resting 4m, until 20:04 UTC.", failed: { ...failed, caller: "user" } },
       agent: { outcome: "error", message: "no", failed: { ...failed, caller: "agent" } },
@@ -169,8 +151,72 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
   })
 
   test("a current file that names a hand the decoder does not know is refused for what it is", () => {
-    const raw = { ...versioned({ odd: { outcome: "error", message: "no", failed: { ...failed, caller: "context" } } }), schemaVersion: 2 }
+    const raw = { ...versioned({ odd: { outcome: "error", message: "no", failed: { ...failed, caller: "context" } } }), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION }
     expect(() => restore(raw)).toThrow(/failed.caller must be "user", "device", or "agent"/)
+  })
+})
+
+describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
+  const stamp = "2026-09-13T11:00:00.000Z"
+  const row = { id: "ask", kind: "needs", title: "Question", what: "Choose", at: stamp }
+  /* The document as a version-2 build wrote it while the feed existed: the
+     one user's record and a context's projected rows. */
+  const withFeed = (): Record<string, unknown> => {
+    const file = JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)) as Record<string, unknown>
+    const [context] = file.contexts as Record<string, unknown>[]
+    return {
+      ...file,
+      schemaVersion: 2,
+      contexts: [{ ...context, inboxItems: [row] }],
+      inbox: {
+        seen: { ask: stamp },
+        read: { ask: stamp },
+        kept: { ask: { ...row, source: "Workers", contextId: "workers", target: { kind: "page", contextId: "workers" }, needsYou: true } },
+      },
+    }
+  }
+
+  test("the record and every context's rows are dropped; everything else restores exactly", () => {
+    const restored = restore(withFeed())
+    expect(restored.migrations.map((step) => step.from)).toEqual([2])
+    expect(restored.document).not.toHaveProperty("inbox")
+    expect(restored.document.contexts[0]).not.toHaveProperty("inboxItems")
+    expect(restored.document).toEqual(documentOf([]))
+  })
+
+  test("a document that never carried the feed passes the rung unchanged", () => {
+    const raw = { ...JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)), schemaVersion: 2 }
+    expect(restore(raw).document).toEqual(documentOf([]))
+  })
+
+  test("what the rung lifts writes as a current file that restores as itself", () => {
+    const once = restore(withFeed()).document
+    const again = restore(JSON.parse(encodeStateDocumentFile(once, BUILD)))
+    expect(again.migrations).toEqual([])
+    expect(again.document).toEqual(once)
+  })
+
+  test("a current file that still carries the feed is refused for what it is, never silently dropped", () => {
+    expect(() => restore({ ...withFeed(), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/"inbox"/)
+    const { inbox: _inbox, ...rowsOnly } = withFeed()
+    expect(() => restore({ ...rowsOnly, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/"inboxItems"/)
+  })
+
+  test("a shape the rung does not know is left for the decoder", () => {
+    expect(() => restore({ ...withFeed(), contexts: "nope" })).toThrow(/contexts must be an array/)
+    expect(() => restore({ ...withFeed(), contexts: [7] })).toThrow(/contexts\[0\] must be an object/)
+  })
+
+  test("the pre-attention document (CFG-04's fixture) climbs every rung and restores without the feed", async () => {
+    const raw = JSON.parse(await readFile(join(import.meta.dir, "fixtures", "inbox-before-attention.json"), "utf8")) as Record<string, unknown>
+    expect(raw).toHaveProperty("inbox")
+    expect((raw.contexts as Record<string, unknown>[]).some((context) => Object.hasOwn(context, "inboxItems"))).toBe(true)
+    const restored = restore(raw)
+    expect(restored.schemaVersion).toBe(0)
+    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2])
+    expect(restored.document).not.toHaveProperty("inbox")
+    expect(restored.document.contexts.map((context) => context.id)).toEqual((raw.contexts as Array<{ id: string }>).map((context) => context.id))
+    for (const context of restored.document.contexts) expect(context).not.toHaveProperty("inboxItems")
   })
 })
 
@@ -241,11 +287,13 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
     const restored = restoreStateDocument(raw, { now: NOW, buildId: "0.0.1-alpha.17" })
     expect(restored.schemaVersion).toBe(0)
     expect(restored.writtenBy).toBe("0.0.1-alpha.16")
-    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1])
+    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2])
     expect(restored.document).not.toHaveProperty("writerBuild")
     expect(restored.document.revision).toBe(42)
     expect(restored.document.contexts[0]!.sessions[0]).toMatchObject({ id: "sess-1", createdAt: "2026-09-09T10:00:00.000Z" })
-    const { writerBuild: _stamp, ...document } = raw
+    /* Its empty Inbox record goes with the 2 → 3 rung; the rest is whole. */
+    expect(raw).toHaveProperty("inbox")
+    const { writerBuild: _stamp, inbox: _inbox, ...document } = raw
     expect(restored.document).toEqual(document as unknown as StateDocument)
   })
 

@@ -26,16 +26,11 @@
  */
 
 import { relateBuilds } from "../../../../packages/protocol/src/build-version"
-import {
-  isBuildIdentity,
-  isInboxKind,
-  isRecord,
-} from "../../../../packages/protocol/src/wire-vocabulary"
-import { declaredAttentionOf } from "../sessions/inbox"
+import { isBuildIdentity, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeStateDocument, type StateDocument } from "./state-document"
 
 /** The shape this build writes and reads without migration. */
-export const STATE_DOCUMENT_SCHEMA_VERSION = 2
+export const STATE_DOCUMENT_SCHEMA_VERSION = 3
 
 /** The envelope keys the file carries beside the document. */
 export const STATE_DOCUMENT_ENVELOPE_KEYS = Object.freeze(["schemaVersion", "buildId"] as const)
@@ -81,22 +76,22 @@ const mapArray = (value: unknown, map: (entry: unknown) => unknown): unknown =>
 /** The key the last unversioned build (CS-04, #101) stamped its build on. */
 const WRITER_BUILD_KEY = "writerBuild"
 
-/** Version 0 → 1: the three facts older daemons backfilled at the decoder
- *  or at boot, moved here so they happen once, by version, and the one
- *  fact that moved off the document.
+/** Version 0 → 1: the facts older daemons backfilled at the decoder or at
+ *  boot, moved here so they happen once, by version, and the one fact that
+ *  moved off the document.
  *  - a context written before recency existed carries `updatedRevision` 0;
  *  - a session written before the clocks (ledger 18 a) is stamped with its
  *    first sighting — the honest instant this daemon can vouch for — and a
  *    creation without activity takes its creation as its last move;
- *  - a kept inbox copy written before attention was stored (CFG-04) bears
- *    the attention its kind stood in for then: `needs` asks, all else is
- *    news;
  *  - the `writerBuild` stamp (#101) leaves the document: it is the
  *    envelope's `buildId`, read by `restoreStateDocument` before the rung
- *    runs, so the strict decoder never meets it. */
+ *    runs, so the strict decoder never meets it.
+ *  This rung also lifted a kept Inbox copy's attention (CFG-04); the 2 → 3
+ *  rung now drops the whole Inbox record, so that lift has nothing left to
+ *  feed and is gone. */
 const migrateV0ToV1: StateDocumentMigration = {
   from: 0,
-  summary: "context recency stamps, session clocks, kept inbox attention, writer build into the envelope",
+  summary: "context recency stamps, session clocks, writer build into the envelope",
   apply: (raw, clock) => {
     const stamp = new Date(clock.now).toISOString()
     const stampSession = (session: unknown): unknown => {
@@ -119,17 +114,6 @@ const migrateV0ToV1: StateDocumentMigration = {
     const archived = mapArray(raw.archived, (entry) =>
       isRecord(entry) ? { ...entry, session: stampSession(entry.session) } : entry,
     )
-    const inbox = (() => {
-      if (!isRecord(raw.inbox) || !isRecord(raw.inbox.kept)) return raw.inbox
-      const kept: Record<string, unknown> = {}
-      for (const [id, item] of Object.entries(raw.inbox.kept)) {
-        kept[id] =
-          isRecord(item) && item.needsYou === undefined && isInboxKind(item.kind)
-            ? { ...item, needsYou: declaredAttentionOf({ kind: item.kind }) }
-            : item
-      }
-      return { ...raw.inbox, kept }
-    })()
     /* A key the file did not carry stays absent, so the decoder names it
        as missing rather than as the wrong shape. */
     const { [WRITER_BUILD_KEY]: _stamp, ...rest } = raw
@@ -137,15 +121,13 @@ const migrateV0ToV1: StateDocumentMigration = {
       ...rest,
       ...(raw.contexts === undefined ? {} : { contexts }),
       ...(raw.archived === undefined ? {} : { archived }),
-      ...(raw.inbox === undefined ? {} : { inbox }),
     }
   },
 }
 
 /** Version 1 → 2: a failed launch names whose hand it was (PR-03). A record
- *  written before the caller was stored is the user's — every hand the
- *  inbox listed then was treated as one, so old data keeps reading as it
- *  did. Only the `failed` records of refused actions carry it; a rung that
+ *  written before the caller was stored is the user's — every such hand was
+ *  treated as one then, so old data keeps reading as it did. Only the `failed` records of refused actions carry it; a rung that
  *  meets any other shape leaves it for the decoder. */
 const migrateV1ToV2: StateDocumentMigration = {
   from: 1,
@@ -163,11 +145,33 @@ const migrateV1ToV2: StateDocumentMigration = {
   },
 }
 
+/** Version 2 → 3: the Inbox feed is gone (its page went in #173, its
+ *  daemon feed after). A document written while it existed carries the one
+ *  user's Inbox record — first sightings, read marks, kept copies — as
+ *  `inbox`, and each context's projected rows as `inboxItems`. Nothing reads
+ *  either any more, so the rung drops both and everything else is left
+ *  exactly as it was. A shape the rung does not know is left for the
+ *  decoder to refuse. */
+const migrateV2ToV3: StateDocumentMigration = {
+  from: 2,
+  summary: "the retired Inbox feed leaves the document",
+  apply: (raw) => {
+    const { inbox: _inbox, ...rest } = raw
+    const contexts = mapArray(raw.contexts, (context) => {
+      if (!isRecord(context)) return context
+      const { inboxItems: _items, ...kept } = context
+      return kept
+    })
+    return { ...rest, ...(raw.contexts === undefined ? {} : { contexts }) }
+  },
+}
+
 /** The ladder, one rung per version, in order; `STATE_DOCUMENT_SCHEMA_VERSION`
  *  is its length. */
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze([
   migrateV0ToV1,
   migrateV1ToV2,
+  migrateV2ToV3,
 ])
 
 export type RestoredStateDocument = {

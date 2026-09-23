@@ -12,7 +12,7 @@ export type LifeState =
   /** A shell whose attachment failed (page 5 G8): red, the word 'lost'. */
   | "lost"
 
-/** Every dot: the lifecycle plus `unread`, which only Inbox rows may wear (h1). */
+/** Every dot: the lifecycle plus `unread`, new activity not yet looked at (h1). */
 
 /** Optional `present` export of a context view. Only the author reads draw. */
 export type ContextPresenter<Draw = unknown> = (props: {

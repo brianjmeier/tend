@@ -577,9 +577,9 @@ export const summarizeConversation = (
     status === "exited" || hand === undefined || hand.trim() === ""
       ? undefined
       : hand.slice(0, GLANCE_LINE_MAX)
-  /* What the child is asking, so a card and an inbox row can print the
-     question itself instead of whatever else was on the glance (ledger
-     127). Only while it is waiting: a gone child asks nothing. */
+  /* What the child is asking, so a card can print the question itself
+     instead of whatever else was on the glance (ledger 127). Only while it
+     is waiting: a gone child asks nothing. */
   const question =
     status === "exited" ? undefined : questionOf(state.pendingRequests)
   const ask = status === "exited" ? undefined : askOf(state.pendingRequests)

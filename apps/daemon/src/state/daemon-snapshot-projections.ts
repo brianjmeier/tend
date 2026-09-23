@@ -69,12 +69,7 @@ export const createDaemonSnapshotProjections = (options: {
   const local = createStateSnapshotSource(options.documents)
   const mergedSnapshots =
     options.machineId === "local"
-      ? createInstallationView({
-          local,
-          /* The reader's read marks reach every merged item (inbox.ts). */
-          readMarks: () =>
-            new Set(Object.keys(options.documents.current().inbox?.read ?? {})),
-        })
+      ? createInstallationView({ local })
       : undefined
 
   /* Phone routes serve this daemon's local views, pinned only where this

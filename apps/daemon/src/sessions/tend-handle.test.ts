@@ -685,57 +685,6 @@ describe("the mail reads on the handle", () => {
 })
 
 
-describe("explicit authored inbox projection", () => {
-  const setup = async () => {
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-inbox-projector-")) })
-    await writer.write((document) => ({ ...document, contexts: [bareContext("work")] }))
-    return writer
-  }
-  const row = { id: "notification", kind: "needs" as const, title: "Question", what: "Choose", at: "2026-09-03T08:00:00Z" }
-
-  test("a draw commits its explicit rows atomically and copies an immutable projector input", async () => {
-    const writer = await setup()
-    let received: unknown
-    const handle = makeTendHandle({ contextId: "work", writer, inbox: (draw: unknown) => {
-      received = draw
-      expect(Object.isFrozen(draw)).toBe(true)
-      expect(Object.isFrozen((draw as { nested: object }).nested)).toBe(true)
-      return [row]
-    } } as Parameters<typeof makeTendHandle>[0])
-    const draw = { nested: { value: 1 } }
-    await handle.draw(draw)
-    expect(received).not.toBe(draw)
-    expect(Object.isFrozen(draw)).toBe(false)
-    expect(writer.current().contexts[0]).toMatchObject({ draw, inboxItems: [row] })
-    await writer.close()
-  })
-
-  test("changed rows commit even when opaque draw is unchanged", async () => {
-    const writer = await setup()
-    let title = "First"
-    const handle = makeTendHandle({ contextId: "work", writer, inbox: () => [{ ...row, title }] } as Parameters<typeof makeTendHandle>[0])
-    await handle.draw(null)
-    const revision = writer.current().revision
-    title = "Second"
-    await handle.draw(null)
-    expect(writer.current().revision).toBe(revision + 1)
-    expect(writer.current().contexts[0]).toMatchObject({ inboxItems: [{ ...row, title: "Second" }] })
-    await writer.close()
-  })
-
-  test("invalid and throwing projectors leave both draw and rows unchanged", async () => {
-    const writer = await setup()
-    for (const inbox of [() => [{ ...row, at: "yesterday" }], () => { throw new Error("Author projection failed") }]) {
-      const handle = makeTendHandle({ contextId: "work", writer, inbox } as Parameters<typeof makeTendHandle>[0])
-      const before = writer.current()
-      await expect(handle.draw({ changed: true })).rejects.toThrow()
-      expect(writer.current()).toBe(before)
-    }
-    await writer.close()
-  })
-})
-
-
 test("a drawing-only handle refuses managed work without starting an unowned resource", async () => {
   const writer = await openSeededWriter()
   try {

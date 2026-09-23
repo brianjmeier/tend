@@ -43,8 +43,7 @@ export type SessionMessage = {
   body: string
   createdAt: string
   /** Who the message is for. Absent = the session itself; `{ kind: "user" }`
-   *  addresses the person. The addressee remains durable message metadata;
-   *  it does not imply a native Inbox presentation. */
+   *  addresses the person. The addressee remains durable message metadata. */
   to?: MessageAddressee
 }
 

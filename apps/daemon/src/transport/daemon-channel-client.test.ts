@@ -628,6 +628,27 @@ test("the strict remote stream opens once, ignores old revisions, and delivers c
   expect(closed).toBe(1)
 })
 
+test("an older remote daemon's retired Inbox feed is dropped unread, never a refused snapshot", async () => {
+  const seen: unknown[] = []
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async () =>
+      ndjson([
+        envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
+        envelope(1, { type: "status", status: "ready" }),
+        envelope(2, {
+          type: "snapshot",
+          /* What a daemon built before the feed was removed still sends —
+             any shape, since nothing reads it any more. */
+          snapshot: { revision: 3, contexts: [], inbox: { items: [{ id: "ask", kind: "needs" }], unread: 1 } },
+        }),
+      ]),
+  })
+  await client.readSnapshots({ onOpen: () => {}, onSnapshot: (snapshot) => { seen.push(snapshot) }, onClosed: () => {} })
+  expect(seen).toEqual([{ revision: 3, contexts: [] }])
+})
+
 test("a context's defaults ride the wire exactly, and a stray key inside them refuses the stream", async () => {
   const context = (defaults: unknown) => ({
     id: "workers",

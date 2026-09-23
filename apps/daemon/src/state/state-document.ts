@@ -39,7 +39,6 @@ import {
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeConversationAsk, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import type { MessageAuthor, SessionMessage } from "../../../../packages/tend/src/index"
-import type { StationInboxItem } from "../../../../packages/tend/src/index"
 import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
 import {
@@ -52,13 +51,6 @@ import {
   decodeBoardViewers,
   type BoardViewersRecord,
 } from "../../../../packages/boards/src/board-hands"
-import {
-  decodeInboxRecord,
-  decodeContextInboxItems,
-  projectInbox,
-  type InboxRecord,
-  type WireInbox,
-} from "../sessions/inbox"
 
 // ---------------------------------------------------------------------------
 // The document
@@ -276,8 +268,6 @@ export type ContextRecord = {
   actions?: ContextActionFacts[]
   /** The context's region draw — opaque. */
   draw: unknown
-  /** Materialized authored inbox projection; the draw remains opaque. */
-  inboxItems?: readonly StationInboxItem[]
   view: { href: string; fingerprint: string } | null
   /** A passing whole code/view version waiting for explicit reload. */
   pendingVersion: { fingerprint: string } | null
@@ -319,8 +309,7 @@ export type StoredInvocationAnswer =
        *  another machine). Absent on every plain refusal. */
       code?: string
       /** A refused ACTION keeps what was asked, when, and by whose hand
-       *  (ledger 190, PR-03): the inbox lists it as a failed launch and
-       *  Retry re-dispatches it. Absent on every other refusal. */
+       *  (ledger 190, PR-03). Absent on every other refusal. */
       failed?: FailedLaunch
     }
 
@@ -339,13 +328,6 @@ export type StateDocument = {
   invocations: Record<string, StoredInvocationAnswer>
   /** Answers held past the ordinary replay window until their owner acks. */
   retainedInvocations: string[]
-  /** The one user's inbox state (h6): first sightings, read marks, kept
-   *  bodies. Absent = nothing seen or read, so every document written
-   *  before the inbox existed restores unchanged. A kept body written
-   *  before a row's attention was stored (CFG-04) gains it on the
-   *  migration ladder (`state-document-version.ts`, 0 → 1) — same id and
-   *  read mark, with needs-only attention by default — never here. */
-  inbox?: InboxRecord
   /** The one user's composer state (ledger 59): the models chosen last,
    *  newest first, at most five — read by every renderer's model menu. */
   composer?: ComposerRecord
@@ -459,10 +441,6 @@ export type WireSnapshot = {
    *  keeps no ledger, so its snapshot never carries one — and the hostile
    *  decoder between daemons refuses the key precisely for that reason. */
   machinePins?: WireMachinePin[]
-  /** The inbox feed (h6): every daemon projects its own; the reading daemon
-   *  merges the remote ones under its read marks. Optional only for a
-   *  snapshot built by hand — the projection always carries it. */
-  inbox?: WireInbox
   /** The reading daemon's own composer state (recents); a remote daemon's
    *  is dropped at the merge — the recents are the reader's. */
   composer?: ComposerRecord
@@ -571,7 +549,6 @@ export const sameVisibleContext = (
 export const projectSnapshot = (document: StateDocument): WireSnapshot => ({
   revision: document.revision,
   contexts: document.contexts.map(projectContext),
-  inbox: projectInbox(document),
   ...(document.composer === undefined
     ? {}
     : { composer: cloneComposer(document.composer) }),
@@ -1146,7 +1123,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards", "icon", "actions", "inboxItems", "ownerSessionId"],
+    ["updatedRevision", "defaults", "boards", "icon", "actions", "ownerSessionId"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1175,9 +1152,6 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) }
       : {}),
     draw: record.draw,
-    ...(Object.hasOwn(record, "inboxItems")
-      ? { inboxItems: decodeContextInboxItems(record.inboxItems, `${where}.inboxItems`, refuse) }
-      : {}),
     view: decodeView(record.view, `${where}.view`),
     pendingVersion: decodePendingVersion(
       record.pendingVersion,
@@ -1233,12 +1207,12 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     refuse("the state document must be an object")
   }
   const record = value
-  /* `inbox` is optional exactly like a session's `mail`: a document written
-     before the feed existed restores with nothing seen or read. */
+  /* A document written while the Inbox feed existed carries `inbox`; the
+     ladder's 2 → 3 rung drops it before this decoder, which refuses it. */
   expectKeys(
     record,
     ["revision", "contexts", "archived", "invocations", "retainedInvocations"],
-    ["inbox", "composer"],
+    ["composer"],
     "the state document",
   )
   if (
@@ -1304,9 +1278,6 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     archived,
     invocations,
     retainedInvocations,
-    ...(Object.hasOwn(record, "inbox")
-      ? { inbox: decodeInboxRecord(record.inbox, "inbox", refuse) }
-      : {}),
     ...(Object.hasOwn(record, "composer")
       ? { composer: decodeComposer(record.composer, "composer") }
       : {}),

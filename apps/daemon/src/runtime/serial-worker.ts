@@ -1,8 +1,8 @@
 /**
  * One serial worker: steps run one at a time, in admission order, on a
- * fiber the owning scope holds. The five hand-rolled Effect Queue loops
- * (durable document, inbox, machine files, remote ownership, remote hosting,
- * the phone gateway's transitions) were this shape; this is their one home.
+ * fiber the owning scope holds. The hand-rolled Effect Queue loops (durable
+ * document, machine files, remote ownership, remote hosting, the phone
+ * gateway's transitions) were this shape; this is their one home.
  *
  * Admission is synchronous and closes with the scope: `enqueue` refuses the
  * moment the scope begins closing, and the fiber drains what was admitted

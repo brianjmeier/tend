@@ -11,10 +11,8 @@ import {
   defineStation,
   local,
   type ContextConfig,
-  type ContextInboxItem,
   type ContextProps,
   type StationConfig,
-  type StationInboxItem,
   type Tend,
   type Terminal,
 } from "./index"
@@ -44,13 +42,6 @@ describe("the alpha aliases", () => {
 
   test("the pre-rename types keep their station shapes", () => {
     const config: ContextConfig = defineContext(minimalConfig())
-    const item: ContextInboxItem = {
-      id: "row",
-      kind: "needs",
-      title: "Row",
-      what: "Needs an answer",
-      at: "2026-09-20T00:00:00.000Z",
-    }
     const props: ContextProps = {
       machine: "local",
       id: "alias-pin",
@@ -58,9 +49,7 @@ describe("the alpha aliases", () => {
       sessions: [],
     }
     const stationConfig: StationConfig = config
-    const stationItem: StationInboxItem = item
     expect(stationConfig.id).toBe("alias-pin")
-    expect(stationItem.kind).toBe("needs")
     expect(props.sessions).toEqual([])
   })
 

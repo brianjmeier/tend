@@ -944,8 +944,7 @@ export const startDaemonServer = async (options: {
       trace?.answered(answer, false)
       /* A refused action from a caller that stamps no invocation (the
          desktop, the phone) is a failed launch all the same (ledger 190):
-         kept under a minted id, with the caller's kind (PR-03), so the
-         inbox lists it with its Retry. */
+         kept under a minted id, with the caller's kind (PR-03). */
       if (answer.outcome === "error" && ACTION_PROCEDURE.test(name)) {
         await storeAnswer(crypto.randomUUID(), { ...answer, failed: failedLaunchOf(name, input, caller) }, false)
       }
@@ -1052,8 +1051,7 @@ export const startDaemonServer = async (options: {
         ),
       )
       /* A refused ACTION keeps what was asked, when, and by whose hand
-         (ledger 190, PR-03): the inbox lists it as a failed launch and its
-         Retry re-dispatches. */
+         (ledger 190, PR-03). */
       if (answer.outcome === "error" && ACTION_PROCEDURE.test(name)) {
         answer = { ...answer, failed: failedLaunchOf(name, input, caller) }
       }
