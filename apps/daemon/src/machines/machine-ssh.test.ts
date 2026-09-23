@@ -2170,13 +2170,18 @@ describe("one supervised SSH master per machine", () => {
   test("a replacement master reinstalls a fresh forward without another caller", async () => {
     const runtimeDirectory = await mkdtemp("/tmp/tend-forward-reconnect-")
     const local = join(runtimeDirectory, "channel.sock")
-    const reservation = join(runtimeDirectory, "inode-reservation")
     const exits: Array<(exitCode: number) => void> = []
     const calls: string[][] = []
     const spawns: string[][] = []
     const states: string[] = []
     let installs = 0
     let readyPublications = 0
+    /* The socket each install created, as it stood right after it. The
+       filesystem may hand a freed inode straight back, so "a different
+       inode" is no proof of a fresh forward; "the one the second install
+       created, on a path it found empty" is. */
+    const created = new Map<number, bigint>()
+    const readyAgain = Promise.withResolvers<void>()
     const transport: SshProcessRunner = {
       run: async (argv) => {
         calls.push([...argv])
@@ -2195,10 +2200,8 @@ describe("one supervised SSH master per machine", () => {
             () => false,
           )
           if (!occupied) {
-            if (installs === 2) {
-              await writeFile(reservation, "reserve old inode")
-            }
             await leaveRefusingUnixSocket(socketPath)
+            created.set(installs, (await lstat(socketPath, { bigint: true })).ino)
           }
         }
         return { exitCode: 0, stdout: "", stderr: "" }
@@ -2220,22 +2223,23 @@ describe("one supervised SSH master per machine", () => {
       onState: (_id, state) => {
         states.push(state)
         if (state === "ready") readyPublications += 1
+        if (readyPublications === 2) readyAgain.resolve()
       },
     })
     const connection = await pool.connection("dev-brian")
     try {
       await connection.ensureMaster()
       await connection.forward(local, "/tmp/tend-daemon-501/tend.sock")
-      const firstInode = (await lstat(local)).ino
+      expect(created.has(1)).toBe(true)
       expect(calls.filter((argv) => argv.includes("forward"))).toHaveLength(1)
 
       exits[0]!(255)
-      for (let turn = 0; turn < 100 && readyPublications < 2; turn += 1) {
-        await Bun.sleep(2)
-      }
+      await readyAgain.promise
       expect(spawns).toHaveLength(2)
       expect(calls.filter((argv) => argv.includes("forward"))).toHaveLength(2)
-      expect((await lstat(local)).ino).not.toBe(firstInode)
+      /* The replacement found the old forward gone and made the one that stands. */
+      expect(created.has(2)).toBe(true)
+      expect((await lstat(local, { bigint: true })).ino).toBe(created.get(2)!)
       expect(states).toEqual([
         "reconnecting",
         "ready",
