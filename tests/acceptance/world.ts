@@ -16,6 +16,8 @@ import { buildProcedures, makeActionProcedureResolver } from "../../apps/daemon/
 import { createDaemonChannelClient } from "../../apps/daemon/src/transport/daemon-channel-client"
 import { createInstallationView } from "../../apps/daemon/src/bootstrap/installation-view"
 import { collectContextTransferSnapshot } from "../../apps/daemon/src/contexts/context-discovery"
+import type { ContextDiscoveryWorker } from "../../apps/daemon/src/contexts/context-discovery-worker-protocol"
+import { inProcessDiscoveryWorker } from "../../apps/daemon/src/test-support/in-process-discovery-worker"
 import { createMachineFileStore } from "../../apps/daemon/src/machines/machine-files"
 import { createRemoteContextCoordinator } from "../../apps/daemon/src/machines/remote-contexts"
 import { createRemoteProcedureRouter } from "../../apps/daemon/src/machines/remote-routing"
@@ -43,6 +45,10 @@ export type WorldDependencies = {
   gitExecutable: string
   scenarioRunner: string
   startServer: typeof startDaemonServer
+  /** Who answers discovery jobs. The world's scenarios are about workflows,
+   *  not the worker's process boundary, so it answers in-process by default;
+   *  real-daemon suites keep the disposable child. */
+  discoveryWorker: ContextDiscoveryWorker
   peer?: WorldPeer
 }
 export type World = {
@@ -65,25 +71,25 @@ export const closeWorlds = async (): Promise<void> => {
   }
   if (failures.length) throw new AggregateError(failures, "Acceptance world cleanup failed.")
 }
-const runGit = async (executable: string, args: string[], cwd: string): Promise<void> => {
-  const child = Bun.spawn([executable, ...args], { cwd, stdin: "ignore", stdout: "ignore", stderr: "pipe" })
+/** The fixture repository every world starts from: `main` holding README.md
+ *  and `feature/pr-101` adding CHANGE.md on top, in a bare repository. It is
+ *  written as one `git fast-import` stream — two git runs rather than eight,
+ *  two of them full commits, per world. */
+const FIXTURE_HISTORY = [
+  "commit refs/heads/main", "committer Fixture <fixture@example.invalid> 1700000000 +0000", "data 4", "main",
+  "M 100644 inline README.md", "data 19", "fixture repository", "",
+  `commit refs/heads/${FIXTURE_BRANCH}`, "committer Fixture <fixture@example.invalid> 1700000001 +0000", "data 2", "PR",
+  "from refs/heads/main", "M 100644 inline CHANGE.md", "data 17", "the pull request", "", "",
+].join("\n")
+const runGit = async (executable: string, args: string[], stdin?: string): Promise<void> => {
+  const child = Bun.spawn([executable, ...args], { stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin), stdout: "ignore", stderr: "pipe" })
   const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
   if (exitCode !== 0) throw new Error(stderr)
 }
 const prepareRepository = async (root: string, executable: string): Promise<string> => {
-  const source = join(root, "source"), repository = join(root, "monorepo.git")
-  await mkdir(source)
-  const git = (args: string[]) => runGit(executable, args, source)
-  await git(["init", "-q", "-b", "main", "."])
-  await writeFile(join(source, "README.md"), "fixture repository\n")
-  await git(["add", "."])
-  await git(["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "main"])
-  await git(["checkout", "-qb", FIXTURE_BRANCH])
-  await writeFile(join(source, "CHANGE.md"), "the pull request\n")
-  await git(["add", "."])
-  await git(["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "PR"])
-  await git(["checkout", "-q", "main"])
-  await git(["clone", "-q", "--bare", source, repository])
+  const repository = join(root, "monorepo.git")
+  await runGit(executable, ["init", "-q", "--bare", "-b", "main", repository])
+  await runGit(executable, ["-C", repository, "fast-import", "--quiet"], FIXTURE_HISTORY)
   return repository
 }
 type Booted = Pick<World, "runtime" | "writer" | "host" | "server" | "sessions" | "conversations">
@@ -120,7 +126,7 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
       : await openSourcePublicationAuthority({ runtime, stateDirectory: world.stateDirectory, machineId: "local" })
     const remoteContexts = peer === undefined || merger === undefined || authority === undefined ? undefined
       : createRemoteContextCoordinator({ runtime, stateDirectory: world.stateDirectory, merger, issuePublication: authority.issue,
-        collectSnapshot: (directory) => collectContextTransferSnapshot(directory, runtime),
+        collectSnapshot: (directory) => collectContextTransferSnapshot(directory, runtime, world.dependencies.discoveryWorker),
         gateway: {
           resolve: async (host) => {
             if (host !== peer.host) throw new Error(`No peer answers to the ssh alias "${host}".`)
@@ -133,6 +139,7 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
     let loads!: ReturnType<typeof createContextLoadService>
     const host = startContextHosting({
       runtime,
+      discoveryWorker: world.dependencies.discoveryWorker,
       contextsRoot: world.contextsRoot,
       stateDirectory: world.stateDirectory,
       writer,
@@ -144,7 +151,7 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
     })
     runtime.own(() => host.stop())
     sessions.wireHosting(host)
-    loads = createContextLoadService({ runtime, stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot, hosting: host,
+    loads = createContextLoadService({ runtime, discoveryWorker: world.dependencies.discoveryWorker, stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot, hosting: host,
       ...(authority === undefined ? {} : { verifyPublication: authority.verify, remoteExecution: true }) })
     await loads.restoreReservations()
     await host.reconcileBeforeServing()
@@ -184,7 +191,7 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
 
 export const openWorld = async (overrides: Partial<WorldDependencies> = {}): Promise<World> => {
   const dependencies: WorldDependencies = { runtimeExecutable: process.execPath, gitExecutable: Bun.which("git")!,
-    scenarioRunner: join(HERE, "fixtures/lifecycle/scenario-runner.ts"), startServer: startDaemonServer, ...overrides }
+    scenarioRunner: join(HERE, "fixtures/lifecycle/scenario-runner.ts"), startServer: startDaemonServer, discoveryWorker: inProcessDiscoveryWorker, ...overrides }
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-acceptance-")))
   try {
     const contextsRoot = join(root, "contexts"), stateDirectory = join(root, "state"), stateHome = join(root, "state-home"), home = join(root, "home"), socketPath = join(root, "tend.sock")
