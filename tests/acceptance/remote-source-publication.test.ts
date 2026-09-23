@@ -127,6 +127,18 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     return { status: response.status, text, value: text ? JSON.parse(text) : undefined }
   }
   const publication = { requestId: "offline-request", write: true, destinationName: "not-known-at-deployment" }
+  /* The relay polls the devbox's custody every 50 ms. A publish that lands
+     while custody is held is told "Publication custody is busy; retry the
+     same request." (500) — the product's transient answer — and retries it,
+     as the loops below do for every 500; any other answer is the finding. */
+  const answered = async (input: Record<string, unknown>, invocationId: string) => {
+    let answer = await rpc("actions.author.publish", { ...input, invocationId })
+    for (let attempt = 0; answer.status === 500 && answer.text.includes("Publication custody is busy") && attempt < 200; attempt++) {
+      await Bun.sleep(25)
+      answer = await rpc("actions.author.publish", { ...input, invocationId: `${invocationId}-${attempt}` })
+    }
+    return answer
+  }
   try {
     let devbox = await startRemote(), mac = await startMac()
     await mac.stop()
@@ -157,7 +169,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect(receipt.activation).toEqual({ machine: peer, fingerprint: activated.fingerprint, revision: activated.activatedRevision })
     expect(await readFile(lostAck, "utf8")).toBe("settled")
     expect((await rpc("actions.published-child.version", {})).value).toEqual({ version: "captured-before-offline", calls: 1 })
-    const replayWithoutActivation = await rpc("actions.author.publish", { ...publication, write: false, invocationId: "replay-without-activation" })
+    const replayWithoutActivation = await answered({ ...publication, write: false }, "replay-without-activation")
     expect(replayWithoutActivation.status, replayWithoutActivation.text).toBe(200)
     expect(replayWithoutActivation.value).toEqual(receipt)
     expect((await rpc("actions.published-child.version", {})).value).toEqual({ version: "captured-before-offline", calls: 2 })
@@ -169,10 +181,10 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     }
     expect(bothRestarted.status, bothRestarted.text).toBe(200)
     expect(bothRestarted.value).toEqual(receipt)
-    const changed = await rpc("actions.author.publish", { ...publication, write: false, destinationName: "different", invocationId: "changed-input" })
-    expect(changed.status).toBe(400); expect(changed.text).toContain("different input")
+    const changed = await answered({ ...publication, write: false, destinationName: "different" }, "changed-input")
+    expect(changed.status, changed.text).toBe(400); expect(changed.text).toContain("different input")
     await mkdir(authoring); await writeFile(join(authoring, "tend.context.ts"), childSource.replace("captured-before-offline", "changed-after-intent"))
-    const changedBytes = await rpc("actions.author.publish", { ...publication, requestId: "new-changed-source", write: false, invocationId: "changed-source" })
+    const changedBytes = await answered({ ...publication, requestId: "new-changed-source", write: false }, "changed-source")
     expect(changedBytes.status, changedBytes.text).toBe(400); expect(changedBytes.text).toContain("expected")
     expect((await readdir(join(remoteState, "source-publications"))).filter(name => name.startsWith("request-"))).toHaveLength(1)
     const replace = async (previous: StationLoadReceipt, requestId: string, version: string, local = false) => {
@@ -280,7 +292,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect(restartedGeneration.value).toEqual({ version: `generation-${generationCount}`, calls: 1 })
     expect((await rpc("sessions.attach", { id: liveSession!.value.id }, {}, macSocket)).status).toBe(200)
     expect((await rpc("sessions.archived", {}, {}, macSocket)).value.sessions.some((session: { id: string }) => session.id === archivedSession!.value.id)).toBe(true)
-    expect((await rpc("actions.author.publish", { ...returnedRemote.input, write: false, invocationId: "post-generations-replay" })).value).toEqual(returnedRemote.receipt)
+    expect((await answered({ ...returnedRemote.input, write: false }, "post-generations-replay")).value).toEqual(returnedRemote.receipt)
   } catch (error) {
     /* The body's failure is the finding; a daemon that also refused to stop
        is reported beside it, never instead of it. */
