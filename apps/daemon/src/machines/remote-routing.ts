@@ -28,6 +28,7 @@ import type { InstallationView } from "../bootstrap/installation-view"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { messageOf } from "../../../../packages/protocol/src/errors"
+import { decodeCredentialListing, type CredentialListing } from "../../../../packages/protocol/src/credentials-wire"
 
 export type RemoteRoutingPort = {
   activate(
@@ -976,6 +977,31 @@ export const createRemoteProcedureRouter = (options: {
         tools.push(...discovered)
       }
       return { tools }
+    }
+  }
+
+  const localCredentials = options.local["credentials.list"]
+  if (localCredentials !== undefined) {
+    procedures["credentials.list"] = async (input, execution) => {
+      const here = decodeCredentialListing(await localCredentials(input, execution))
+      if (execution?.caller?.kind === "agent") return here
+      const machineIds = options.remote.machineIds().sort((left, right) => left.localeCompare(right))
+      const answers = await settleInOrder(
+        machineIds.map(async (machineId): Promise<CredentialListing> => {
+          try {
+            const answer = decodeCredentialListing(
+              await callRemote({ machineId, client: options.remote.clientForMachine(machineId) }, "credentials.list", input, execution),
+            )
+            return { hosts: answer.hosts.map((host) => ({ ...host, local: false })), unreachable: answer.unreachable }
+          } catch (error) {
+            return { hosts: [], unreachable: [{ machineId, detail: messageOf(error) }] }
+          }
+        }),
+      )
+      return {
+        hosts: [...here.hosts, ...answers.flatMap((answer) => answer.hosts)],
+        unreachable: [...here.unreachable, ...answers.flatMap((answer) => answer.unreachable)],
+      }
     }
   }
 

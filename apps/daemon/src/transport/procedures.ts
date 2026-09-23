@@ -687,7 +687,10 @@ export const buildProcedures = (options: {
         speakably("credentials.list takes no input.")
       }
       if (!options.credentials) throw new Error("Credentials are unavailable on this daemon.")
-      return { machine: options.credentials.machine, credentials: await options.credentials.list() }
+      return {
+        hosts: [{ machine: options.credentials.machine, local: true, credentials: await options.credentials.list() }],
+        unreachable: [],
+      }
     },
     "credentials.enter": async (input, execution) => {
       requireUser(execution)

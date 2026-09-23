@@ -171,6 +171,8 @@ const world = (options?: {
       "boards.archived",
       "boards.present",
       "boards.absent",
+      "credentials.list",
+      "credentials.enter",
     ].map((name) => [
       name,
       async (input: unknown) => {
@@ -182,6 +184,12 @@ const world = (options?: {
           return { deleted: 1, skipped: 0 }
         }
         if (name === "tools") return { tools: [] }
+        if (name === "credentials.list") {
+          return {
+            hosts: [{ machine: "local", local: true, credentials: [{ name: "JEV_KEY", entered: true, stations: [{ id: "jev", writable: false }] }] }],
+            unreachable: [],
+          }
+        }
         return { local: name }
       },
     ]),
@@ -2261,4 +2269,67 @@ test("machines.upload forwards under a deadline sized to its body", async () => 
   })
   expect(remoteCalls.find(({ name }) => name === "machines.upload")?.deadlineMs).toBe(uploadDeadlineMs(sizeBytes))
   expect(uploadDeadlineMs(sizeBytes)).toBe(60_000 + 6 * 2_000)
+})
+
+test("credentials.list names every host's credentials and whether each is entered; only names and a yes/no cross the link", async () => {
+  const { routed, remoteCalls } = world({
+    remoteRpc: async (name) => {
+      if (name !== "credentials.list") return { remote: name }
+      return {
+        hosts: [{
+          machine: "brian@dev.internal",
+          local: true,
+          value: "smuggled-host",
+          credentials: [{ name: "GOOGLE_REFRESH_TOKEN", entered: true, value: "ya29.secret", stations: [{ id: "day", writable: true, value: "x" }] }],
+        }],
+        unreachable: [],
+      }
+    },
+  })
+
+  const listed = await routed.procedures["credentials.list"]!({})
+
+  expect(listed).toEqual({
+    hosts: [
+      { machine: "local", local: true, credentials: [{ name: "JEV_KEY", entered: true, stations: [{ id: "jev", writable: false }] }] },
+      { machine: "brian@dev.internal", local: false, credentials: [{ name: "GOOGLE_REFRESH_TOKEN", entered: true, stations: [{ id: "day", writable: true }] }] },
+    ],
+    unreachable: [],
+  })
+  expect(JSON.stringify(listed)).not.toContain("secret")
+  expect(JSON.stringify(listed)).not.toContain("smuggled")
+  expect(remoteCalls.map(({ name }) => name)).toEqual(["credentials.list"])
+})
+
+test("credentials.enter never crosses the machine link: the value stays on the host that is asked", async () => {
+  const { routed, remoteCalls, localCalls } = world()
+
+  await routed.procedures["credentials.enter"]!({ name: "GOOGLE_REFRESH_TOKEN", value: "ya29.secret" })
+
+  expect(remoteCalls).toEqual([])
+  expect(localCalls).toEqual([{ name: "credentials.enter", input: { name: "GOOGLE_REFRESH_TOKEN", value: "ya29.secret" } }])
+})
+
+test("credentials.list names a host it cannot reach beside the hosts it can (h8)", async () => {
+  const machineId = "brian@dev.internal"
+  const { routed } = world({
+    remoteRpc: async (name) => {
+      if (name === "credentials.list") throw new MachineUnavailable({ machineId })
+      return { remote: name }
+    },
+  })
+
+  await expect(routed.procedures["credentials.list"]!({})).resolves.toEqual({
+    hosts: [{ machine: "local", local: true, credentials: [{ name: "JEV_KEY", entered: true, stations: [{ id: "jev", writable: false }] }] }],
+    unreachable: [{ machineId, detail: `The machine "${machineId}" is unreachable.` }],
+  })
+})
+
+test("credentials.list from an agent stays local, where the user-only procedure refuses it", async () => {
+  const { routed, remoteCalls } = world()
+  const agent = { caller: { kind: "agent" as const, sessionId: "s-1", contextId: "workers", token: "t" } }
+
+  await routed.procedures["credentials.list"]!({}, agent)
+
+  expect(remoteCalls).toEqual([])
 })

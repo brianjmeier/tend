@@ -779,7 +779,10 @@ describe("the hosting procedures", () => {
     })
     const agent = { caller: { kind: "agent" as const, sessionId: "s-1", contextId: "workers", token: "t" } }
 
-    expect(await procedures["credentials.list"]({})).toEqual({ machine: "brian@dev-brian", credentials: rows })
+    expect(await procedures["credentials.list"]({})).toEqual({
+      hosts: [{ machine: "brian@dev-brian", local: true, credentials: rows }],
+      unreachable: [],
+    })
     expect(await procedures["credentials.enter"]({ name: "LINEAR_API_KEY", value: "lin_api_secret" })).toEqual({})
     expect(entered).toEqual([{ name: "LINEAR_API_KEY", value: "lin_api_secret" }])
 
