@@ -197,6 +197,30 @@ const agentReply = (page, comment, body) =>
   await context.close()
 }
 
+/* ——— the desk's board beside its chat: a sheet too narrow for the band ——— */
+{
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 })
+  const scene = await openScene(context, `${base}/visual.html?state=html-comments&layout=s2board`, "desktop-narrow")
+  const { page } = scene
+  await page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Comment" }).click()
+  await page.locator("[data-comment-bar]").waitFor()
+  await pause(page, 300)
+  await shot(page, "12b-desktop-narrow-bar")
+  /* The list opens where the bar stood, inside the sheet — never over the
+     chat or the sidebar. */
+  await page.getByRole("button", { name: "Comment list" }).click()
+  const panel = page.getByRole("complementary", { name: "Board comments" })
+  await panel.waitFor()
+  await pause(page, 400)
+  const sheet = await page.locator("[data-sheet]").boundingBox()
+  const list = await panel.boundingBox()
+  const inside = list.x >= sheet.x && list.x + list.width <= sheet.x + sheet.width && list.y + list.height <= sheet.y + sheet.height
+  console.log("  narrow desk: sheet x", Math.round(sheet.x), "to", Math.round(sheet.x + sheet.width), "— list x", Math.round(list.x), "to", Math.round(list.x + list.width), "y", Math.round(list.y), "to", Math.round(list.y + list.height), inside ? "(inside the sheet)" : "(OVER THE CHAT)")
+  await shot(page, "12c-desktop-narrow-list")
+  await scene.close()
+  await context.close()
+}
+
 /* ——— the desk in the dark: the seeded board and a thread ——— */
 {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, recordVideo: { dir: out, size: { width: 960, height: 667 } } })
@@ -220,7 +244,9 @@ const agentReply = (page, comment, body) =>
   const thread = await page.getByRole("dialog", { name: "Comment 2" }).boundingBox()
   const reply = await page.getByRole("dialog", { name: "Comment 2" }).getByRole("button", { name: "Reply", exact: true }).boundingBox()
   const viewport = page.viewportSize()
-  console.log("  long thread: composer", Math.round(thread.y), "to", Math.round(thread.y + thread.height), "of", viewport.height, "— Reply button at", Math.round(reply.y + reply.height), reply.y + reply.height <= viewport.height ? "(on the sheet)" : "(OFF THE SHEET)")
+  const calm = await page.locator("[data-shape='calm']").boundingBox()
+  const clear = thread.x >= calm.x + calm.width || thread.x + thread.width <= calm.x || thread.y >= calm.y + calm.height || thread.y + thread.height <= calm.y
+  console.log("  long thread: composer", Math.round(thread.y), "to", Math.round(thread.y + thread.height), "of", viewport.height, "— Reply button at", Math.round(reply.y + reply.height), reply.y + reply.height <= viewport.height ? "(on the sheet)" : "(OFF THE SHEET)", "— the box it is about at x", Math.round(calm.x), "to", Math.round(calm.x + calm.width), clear ? "(beside it)" : "(LAID OVER IT)")
   await shot(page, "14b-desktop-dark-long-thread")
   await page.getByRole("button", { name: "Close comment", exact: true }).click()
   const frame = page.frameLocator("iframe[title='HTML landing']")
@@ -333,7 +359,21 @@ const agentReply = (page, comment, body) =>
   await page.locator("[data-comment-pin]").nth(1).waitFor()
   await pause(page, 400)
   /* The iPad's sheet beside its chat has no room for the panel: the batch
-     rides the bar above the strip. */
+     rides the bar above the strip, and the list opens where the bar
+     stood, inside the sheet — never over the chat. */
+  await page.getByRole("button", { name: "Comment list" }).tap()
+  const list = page.getByRole("complementary", { name: "Board comments" })
+  await list.waitFor()
+  await pause(page, 400)
+  {
+    const sheet = await page.locator("[data-sheet]").boundingBox()
+    const box = await list.boundingBox()
+    const inside = box.x >= sheet.x && box.x + box.width <= sheet.x + sheet.width
+    console.log("  iPad list: sheet x", Math.round(sheet.x), "to", Math.round(sheet.x + sheet.width), "— list x", Math.round(box.x), "to", Math.round(box.x + box.width), inside ? "(inside the sheet)" : "(OVER THE CHAT)")
+  }
+  await shot(page, "19b-ipad-list-afloat")
+  await page.getByRole("button", { name: "Close comments" }).tap()
+  await page.locator("[data-comment-bar]").waitFor()
   await page.getByRole("button", { name: "Send comments (2)" }).click()
   await page.locator("[data-comment-pin][data-state='sent']").nth(1).waitFor()
   await pause(page, 500)

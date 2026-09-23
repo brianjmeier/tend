@@ -13,7 +13,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import type { BoardComment } from "../../../boards/src/board-comments"
-import { CommentBar, CommentComposer, CommentPanel, CommentPins, PANEL_RESERVE_PX, panelReserveOf, PIN_SMALL_PX, type PinView } from "./BoardComments"
+import { CommentBar, CommentComposer, CommentPanel, CommentPins, COMPOSER_MAX_PX, PANEL_FLOAT_PX, PANEL_RESERVE_PX, panelReserveOf, PIN_SMALL_PX, type PinView } from "./BoardComments"
 import { PIN_PX } from "./board-comment-layout"
 
 afterEach(cleanup)
@@ -231,6 +231,43 @@ describe("the composer", () => {
     expect(it.added).toHaveLength(4)
   })
 
+  test("a draft rewritten by another hand while it stands open here takes the field, and nothing goes out for words this hand never wrote; once typed in, the field is this hand's and its words go out", () => {
+    const { it, props } = verbs()
+    const view = render(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={draft} {...props} />)
+    const editor = view.getByLabelText("Comment") as HTMLTextAreaElement
+    expect(editor.value).toBe("Make this heading shorter.")
+    /* The iPad rewrites the draft; the desk's field follows. */
+    const fromTheIpad = { ...draft, body: "Make this heading shorter, and warmer." }
+    view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={fromTheIpad} {...props} />)
+    expect(editor.value).toBe("Make this heading shorter, and warmer.")
+    /* Save with nothing typed only closes; closing hands nothing back:
+       the iPad's words are never reverted by a hand that wrote none. */
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    expect(it.rewritten).toEqual([])
+    expect(it.closed).toBe(1)
+    view.rerender(<></>)
+    expect(it.rewritten).toEqual([])
+    /* Typed in here, the field is this hand's: another hand's rewrite no
+       longer takes it, and the words go out as the composer goes. */
+    view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={fromTheIpad} {...props} />)
+    fireEvent.change(view.getByLabelText("Comment"), { target: { value: "Make it one line." } })
+    view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={{ ...draft, body: "Two lines at most." }} {...props} />)
+    expect((view.getByLabelText("Comment") as HTMLTextAreaElement).value).toBe("Make it one line.")
+    view.rerender(<></>)
+    expect(it.rewritten).toEqual(["Make it one line."])
+    /* This hand's Save landed (the draft reads as the field does): the
+       field is the draft's again, and follows the next hand's rewrite. */
+    view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={draft} {...props} />)
+    fireEvent.change(view.getByLabelText("Comment"), { target: { value: "Landed." } })
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    expect(it.rewritten).toEqual(["Make it one line.", "Landed."])
+    view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={{ ...draft, body: "Landed." }} {...props} />)
+    view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={{ ...draft, body: "Landed, then warmed." }} {...props} />)
+    expect((view.getByLabelText("Comment") as HTMLTextAreaElement).value).toBe("Landed, then warmed.")
+    view.rerender(<></>)
+    expect(it.rewritten).toEqual(["Make it one line.", "Landed."])
+  })
+
   test("a thread's answer, written and not sent, is handed back as it is written and stands in the field when the thread opens again; sent, it is forgotten", () => {
     const { it, props } = verbs()
     const remembered: string[] = []
@@ -253,7 +290,13 @@ describe("the composer", () => {
     const long: BoardComment = { ...sent, replies: Array.from({ length: 12 }, (_, index) => ({ author: { session: "sess-plan" } as const, body: `Reply ${index + 1}, at some length so the thread runs long.`, at: ago(1) })) }
     const view = render(<CommentComposer place={beside} number={2} label="Rename it" detail="note · rect" comment={long} {...props} />)
     const dialog = view.getByRole("dialog", { name: "Comment 2" })
-    expect(dialog.style.maxHeight).toBe(`${600 - 16}px`)
+    /* Never as tall as the sheet: a composer that tall could only be laid
+       over what it is about. The room's height when that is less. */
+    expect(dialog.style.maxHeight).toBe(`${COMPOSER_MAX_PX}px`)
+    expect(COMPOSER_MAX_PX).toBeLessThan(600 - 16)
+    view.rerender(<CommentComposer place={{ ...beside, room: { width: 1000, height: 300 } }} number={2} label="Rename it" detail="note · rect" comment={long} {...props} />)
+    expect(dialog.style.maxHeight).toBe(`${300 - 16}px`)
+    view.rerender(<CommentComposer place={beside} number={2} label="Rename it" detail="note · rect" comment={long} {...props} />)
     expect(dialog.className).toContain("min-h-0")
     expect(dialog.className).toContain("overflow-hidden")
     /* The thread is what scrolls, and what gives way; the field and the
@@ -415,5 +458,24 @@ describe("the panel", () => {
     const sheet = render(<CommentPanel layout="sheet" {...props} recipient={{ to: "sess-plan", options: [] }} />)
     expect(sheet.getByRole("complementary", { name: "Board comments" }).className).toContain("fixed")
     expect(document.querySelector("[data-scrim]")).not.toBeNull()
+  })
+
+  test("a sheet too narrow for the band, on the desk or the iPad: the list stands afloat inside the sheet where the bar stood — never over the chat or the sidebar, under no scrim", () => {
+    const { props } = verbs()
+    const view = render(<CommentPanel layout="float" bottom={62} {...props} recipient={{ to: "sess-plan", options: [] }} />)
+    const panel = view.getByRole("complementary", { name: "Board comments" })
+    expect(panel.getAttribute("data-comment-panel")).toBe("float")
+    expect(panel.className).toContain("absolute")
+    expect(panel.className).not.toContain("fixed")
+    expect(panel.className).not.toContain("inset-x-0")
+    expect(panel.className).toContain("right-3")
+    expect(panel.style.bottom).toBe("62px")
+    expect(panel.style.width).toBe(`${PANEL_FLOAT_PX}px`)
+    expect(panel.className).toContain("max-w-[calc(100%-24px)]")
+    /* Never up into the tabs. */
+    expect(panel.style.maxHeight).toBe("calc(100% - 122px)")
+    expect(document.querySelector("[data-scrim]")).toBeNull()
+    /* The Send button is in the list's own foot, beside its rows. */
+    expect(within(panel).getByRole("button", { name: "Send comments (1)" })).not.toBeNull()
   })
 })

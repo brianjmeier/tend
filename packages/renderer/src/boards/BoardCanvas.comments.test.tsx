@@ -518,6 +518,35 @@ describe("an HTML page on the board (D4)", () => {
   })
 })
 
+describe("on a sheet too narrow for the band", () => {
+  test("the desk's board beside its chat, the iPad's: the batch rides the bar, and the list opens afloat inside the sheet — never a window-wide sheet over the chat", () => {
+    const it = world()
+    const { view } = open(it)
+    /* The sheet, 720px wide (the desk's board beside a 300px chat). */
+    const sheet = view.container.querySelector("[data-sheet] > div") as HTMLElement
+    sheet.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 720, height: 1000, right: 720, bottom: 1000, toJSON: () => ({}) }) as DOMRect
+    fireEvent.keyDown(window, { key: "n" })
+    expect(pressed(view, "Comment")).toBe("true")
+    expect(view.queryByRole("complementary", { name: "Board comments" })).toBeNull()
+    expect((view.container.querySelector("[data-comment-pins]") as HTMLElement).style.right).toBe("0px")
+    const bar = view.container.querySelector("[data-comment-bar]") as HTMLElement
+    expect(bar.textContent).toContain("1 draft")
+    fireEvent.click(view.getByRole("button", { name: "Comment list" }))
+    const panel = view.getByRole("complementary", { name: "Board comments" })
+    expect(panel.getAttribute("data-comment-panel")).toBe("float")
+    expect(panel.className).toContain("absolute")
+    expect(panel.className).not.toContain("fixed")
+    expect(panel.style.bottom).toBe(bar.style.bottom)
+    expect(document.querySelector("[data-scrim]")).toBeNull()
+    /* The list took the bar's place; closing it brings the bar back. */
+    expect(view.container.querySelector("[data-comment-bar]")).toBeNull()
+    fireEvent.click(within(panel).getByRole("button", { name: "Close comments" }))
+    expect(view.queryByRole("complementary", { name: "Board comments" })).toBeNull()
+    expect(view.container.querySelector("[data-comment-bar]")).not.toBeNull()
+    expect(pressed(view, "Comment")).toBe("true")
+  })
+})
+
 describe("on the phone", () => {
   test("the Comment tool stands in the strip, one tap away; the batch is a bar above the strip; the composer is a bottom sheet; pins take a finger's hit zone", () => {
     const it = world()

@@ -2540,9 +2540,11 @@ export function BoardCanvas({
   const stripBottom = phone ? toolStripBottom ?? PHONE_STRIP_BOTTOM : 12
   /* The panel stands in a band of its own at the sheet's right, and the
      drawing narrows to make room rather than being covered by it — on a
-     sheet wide enough. A narrower sheet (the iPad beside its chat, the
-     phone) keeps its drawing whole: the batch rides a bar above the strip
-     and the list opens as a sheet. */
+     sheet wide enough. A narrower sheet (the desk's board beside its
+     chat, the iPad's, the phone) keeps its drawing whole: the batch rides
+     a bar above the strip and the list opens where the bar stood — inside
+     the sheet, never over the chat or the sidebar; the phone's is a
+     bottom sheet. */
   const reserve = commenting && !phone && board !== undefined ? panelReserveOf(sheetRoom().width) : 0
   const docked = reserve > 0
   const bar = commenting && board !== undefined && !docked
@@ -2890,7 +2892,8 @@ export function BoardCanvas({
         )}
         {board !== undefined && commenting && (docked || commentList) ? (
           <CommentPanel
-            layout={docked ? "side" : "sheet"}
+            layout={docked ? "side" : phone ? "sheet" : "float"}
+            bottom={barBottom}
             rows={panelRows}
             showResolved={showResolved}
             onShowResolved={setShowResolved}

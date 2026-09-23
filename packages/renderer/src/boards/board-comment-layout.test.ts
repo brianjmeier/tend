@@ -123,6 +123,16 @@ describe("the composer's place", () => {
     /* Of the places around a heading that spans its page, the nearest to
        the pin: just under the heading, not far off to the page's left. */
     expect(placeBeside({ left: 700, top: 120 }, size, room, { left: 400, right: 900, top: 100, bottom: 140 })).toEqual({ left: 700 + PIN_PX - 304, top: 140 + 12 })
+    /* A tall thread on a box in the middle of the sheet — no room above
+       or below it, none to its left for a pin at its right edge — stands
+       to the right of the box, never over it. */
+    const tall = { width: 304, height: 440 }
+    const box = { left: 296, right: 472, top: 290, bottom: 374 }
+    const placed = placeBeside({ left: 380, top: 340 }, tall, { width: 1000, height: 700 }, box)
+    expect(placed).toEqual({ left: 472 + 12, top: 700 - 440 - 8 })
+    expect(placed.left >= box.right || placed.left + tall.width <= box.left || placed.top >= box.bottom || placed.top + tall.height <= box.top).toBe(true)
+    /* The same box near the sheet's right edge: to its left. */
+    expect(placeBeside({ left: 780, top: 340 }, tall, { width: 1000, height: 700 }, { left: 696, right: 872, top: 290, bottom: 374 })).toEqual({ left: 696 - 12 - 304, top: 700 - 440 - 8 })
     /* The top and the bottom keep the margin. */
     expect(placeBeside({ left: 100, top: 10 }, size, room).top).toBe(8)
     expect(placeBeside({ left: 100, top: 590 }, size, room).top).toBe(600 - 200 - 8)

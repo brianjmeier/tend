@@ -169,8 +169,12 @@ export type ComposerPlace =
 const COMPOSER_GUESS = { width: 304, height: 200 }
 /** The composer keeps this much from the sheet's edges … */
 const COMPOSER_MARGIN_PX = 8
-/** … and is never bounded below this, whatever the room. */
+/** … is never bounded below this, whatever the room … */
 const COMPOSER_MIN_PX = 120
+/** … and never grows past this beside its pin: a long thread scrolls
+ *  inside it, so there is always room beside what it is about (a composer
+ *  as tall as the sheet could only ever be laid over it). */
+export const COMPOSER_MAX_PX = 440
 
 const Number_ = ({ number, state }: { readonly number: number; readonly state: BoardCommentState }) => (
   <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full rounded-bl-[2px] font-mono text-fact ${PIN_LOOK[state]}`}>
@@ -220,22 +224,36 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   useEffect(() => {
     if (error !== undefined) handedOut.current = undefined
   }, [error])
+  /* Whether the field holds this hand's own typing: a draft's words are
+     only ever handed out once they were touched here, and until they are,
+     a rewrite from another hand (the same draft on the iPad) takes the
+     field — never the other way round. */
+  const touched = useRef(false)
   const latest = useRef({ words: "", busy, comment, onAdd, onRewrite })
   latest.current = { words: body.trim(), busy, comment, onAdd, onRewrite }
+  const remoteBody = comment?.state === "draft" ? comment.body : undefined
+  useEffect(() => {
+    if (remoteBody === undefined) return
+    if (!touched.current) setBody(remoteBody)
+    /* This hand's Save landed: the field is the draft's again. */
+    else if (remoteBody === latest.current.words) touched.current = false
+  }, [remoteBody])
   /* As the composer goes, whatever was written and not yet handed out
      goes out: a new comment's words as a draft, a draft's rewrite as its
      rewrite — never lost to the press that closed it. Not while a verb is
-     in flight: its words land on their own. */
+     in flight: its words land on their own. And never a draft's words
+     this hand did not write: a field left untouched hands nothing back. */
   useEffect(
     () => () => {
       const held = latest.current
       if (held.busy || held.words.length === 0 || held.words === handedOut.current) return
       if (held.comment === undefined) held.onAdd(held.words)
-      else if (held.comment.state === "draft" && held.words !== held.comment.body) held.onRewrite(held.words)
+      else if (held.comment.state === "draft" && touched.current && held.words !== held.comment.body) held.onRewrite(held.words)
     },
     [],
   )
   const write = (value: string) => {
+    touched.current = true
     setBody(value)
     if (answering) onUnsent?.(value)
   }
@@ -272,7 +290,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
     } else if (comment === undefined) {
       handedOut.current = words
       onAdd(words)
-    } else if (words !== comment.body) {
+    } else if (touched.current && words !== comment.body) {
       handedOut.current = words
       onRewrite(words)
     } else onClose()
@@ -285,7 +303,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   /* Beside its pin the composer is bounded by the room, less the margin
      at either edge: a long thread scrolls inside it, its Reply field and
      buttons always on the sheet. */
-  const bound = place.kind === "beside" ? { ...at, maxHeight: Math.max(COMPOSER_MIN_PX, place.room.height - 2 * COMPOSER_MARGIN_PX) } : undefined
+  const bound = place.kind === "beside" ? { ...at, maxHeight: Math.max(COMPOSER_MIN_PX, Math.min(COMPOSER_MAX_PX, place.room.height - 2 * COMPOSER_MARGIN_PX)) } : undefined
   const meta: ReactNode = comment === undefined || comment.state === "draft"
     ? <span className="text-fact text-muted">Draft · not sent</span>
     : <span className="text-fact text-muted">
@@ -460,9 +478,17 @@ const PanelGroup = ({ title, count, children }: { readonly title: string; readon
   </section>
 )
 
-export function CommentPanel({ layout, rows, showResolved, onShowResolved, recipient, names, sending = false, sent, error, excluded = EMPTY_SET, onExclude, onSend, onOpen, onDelete, onClose }: {
-  /** The desktop's side panel, or the phone's bottom sheet. */
-  readonly layout: "side" | "sheet"
+/** The list's width on a sheet too narrow for the side panel's band. */
+export const PANEL_FLOAT_PX = 360
+
+export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowResolved, recipient, names, sending = false, sent, error, excluded = EMPTY_SET, onExclude, onSend, onOpen, onDelete, onClose }: {
+  /** The wide sheet's side panel; a narrower sheet's list, afloat inside
+   *  the sheet where its bar stood (the desk's board beside its chat, the
+   *  iPad's) — never over the chat or the sidebar; the phone's bottom
+   *  sheet over the whole window. */
+  readonly layout: "side" | "float" | "sheet"
+  /** Afloat: its distance from the sheet's bottom (the bar's). */
+  readonly bottom?: number
   readonly rows: readonly PanelRow[]
   readonly showResolved: boolean
   readonly onShowResolved: (on: boolean) => void
@@ -491,7 +517,12 @@ export function CommentPanel({ layout, rows, showResolved, onShowResolved, recip
   const toName = chosen === "" ? undefined : names.session(chosen)
   const box = layout === "side"
     ? "absolute bottom-3 right-3 top-[52px] z-[6] w-[300px] max-w-[calc(100%-24px)] rounded-pane"
-    : "fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] rounded-t-[16px] pb-[calc(8px+env(safe-area-inset-bottom))]"
+    : layout === "float"
+      ? "absolute right-3 z-[6] max-w-[calc(100%-24px)] rounded-pane"
+      : "fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] rounded-t-[16px] pb-[calc(8px+env(safe-area-inset-bottom))]"
+  /* Afloat, the list stands where the bar stood and never reaches the
+     tabs at the sheet's top. */
+  const bound = layout === "float" ? { width: PANEL_FLOAT_PX, bottom, maxHeight: `calc(100% - ${bottom + 60}px)` } : undefined
   const list = (group: readonly PanelRow[]) => (
     <ol className="m-0 flex list-none flex-col p-0">
       {group.map((row) => <PanelRowView key={row.comment.id} row={row} held={excluded.has(row.comment.id)} sending={sending} {...(onExclude === undefined ? {} : { onExclude })} onOpen={onOpen} onDelete={onDelete} />)}
@@ -504,6 +535,7 @@ export function CommentPanel({ layout, rows, showResolved, onShowResolved, recip
         aria-label="Board comments"
         data-comment-panel={layout}
         className={`${box} flex ${layout === "sheet" ? "max-h-[calc(100dvh-56px)]" : ""} flex-col overflow-hidden bg-surface text-ink shadow-pop`}
+        style={bound}
         onKeyDown={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
       >
@@ -564,11 +596,12 @@ export function CommentPanel({ layout, rows, showResolved, onShowResolved, recip
   )
 }
 
-/* ——— the phone's bar ——— */
+/* ——— the narrow sheet's bar ——— */
 
-/** The phone has no room for a side panel: while the Comment tool is on,
- *  a bar above the strip counts the drafts and sends them, and opens the
- *  list as a sheet. */
+/** A sheet too narrow for the side panel's band (the desk's board beside
+ *  its chat, the iPad's, the phone) has no room for it: while the Comment
+ *  tool is on, a bar above the strip counts the drafts and sends them,
+ *  and opens the list — afloat in the bar's place, or the phone's sheet. */
 export function CommentBar({ drafts, toName, sending = false, bottom, onSend, onList }: {
   readonly drafts: number
   readonly toName?: string

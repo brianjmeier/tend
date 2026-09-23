@@ -200,7 +200,24 @@ export function sanitizeHtml(source: string): Document {
  *  body's and root's own attributes carried over; what a previous fill
  *  put there goes first, so a page rewritten by its agent is whole. */
 export function fillHtmlDocument(doc: Document, source: string): void {
-  const parsed = sanitizeHtml(source)
+  placeHtmlDocument(doc, sanitizeHtml(source))
+}
+
+/** An attribute carried from the parsed root or body onto the shell's.
+ *  The HTML parser keeps names the DOM refuses — `<body =x>` is an
+ *  attribute named `=x` by the tokenizer, and `setAttribute` throws on it
+ *  — so a name the DOM will not take is dropped, and the page stands. */
+const carryAttribute = (to: Element, attr: Attr): void => {
+  if (attr.name.startsWith("data-tend-") || attr.name === "style") return
+  try {
+    setAttribute(to, attr.name, attr.value)
+  } catch {
+    /* Not a name this DOM takes: the page is whole without it. */
+  }
+}
+
+/** The sanitizer's document placed into the shell. */
+export function placeHtmlDocument(doc: Document, parsed: Document): void {
   const root = rootOf(doc)
   const head = builtin<HTMLElement | null>(doc, "head")
   const body = builtin<HTMLElement | null>(doc, "body")
@@ -220,9 +237,7 @@ export function fillHtmlDocument(doc: Document, source: string): void {
   const parsedBody = builtin<HTMLElement | null>(parsed, "body")
   for (const [from, to] of [[parsedRoot, root], [parsedBody, body]] as const) {
     if (from === null) continue
-    for (const attr of attributesOf(from)) {
-      if (!attr.name.startsWith("data-tend-") && attr.name !== "style") setAttribute(to, attr.name, attr.value)
-    }
+    for (const attr of attributesOf(from)) carryAttribute(to, attr)
   }
   for (const [from, to] of [[parsedHead, head], [parsedBody, body]] as const) {
     if (from === null) continue
@@ -615,7 +630,14 @@ export function HtmlShape({ html, title, picking, picked, onPick, forward, forwa
     const element = frame.current
     const doc = element?.contentDocument ?? null
     if (element === null || !isHtmlShell(doc)) return
-    fillHtmlDocument(doc, shown.current)
+    /* A page the fill cannot finish leaves a blank shape — never one the
+       sheet cannot select, move or comment on, and never an error out of
+       an effect that would take the whole app down with it. */
+    try {
+      fillHtmlDocument(doc, shown.current)
+    } catch {
+      /* The shell stands, empty; the listeners go in below all the same. */
+    }
     const origin = () => {
       const rect = element.getBoundingClientRect()
       const width = element.clientWidth || rect.width || 1
@@ -653,6 +675,8 @@ export function HtmlShape({ html, title, picking, picked, onPick, forward, forwa
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-appearance"] })
     return () => observer.disconnect()
   }, [])
-  return <iframe ref={frame} title={`HTML ${title}`} sandbox="allow-same-origin" srcDoc={HTML_SHELL} onLoad={install}
+  /* Out of the Tab order: the frame has nothing to focus, and a frame
+     holding the focus would swallow every key the sheet listens for. */
+  return <iframe ref={frame} title={`HTML ${title}`} sandbox="allow-same-origin" srcDoc={HTML_SHELL} onLoad={install} tabIndex={-1}
     className="h-full w-full border-0 bg-transparent" />
 }

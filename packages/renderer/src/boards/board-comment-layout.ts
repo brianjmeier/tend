@@ -135,11 +135,12 @@ const reach = (point: { left: number; top: number }, place: { left: number; top:
 /** The composer beside its anchor: to the right of the pin when that lays
  *  it over nothing it is about (`avoid`: the element's box on the sheet,
  *  or the shape's); else the nearest of the places around what it is
- *  about — to its left, above it, below it — that the sheet has room for,
- *  so a pin inside an element never has its composer laid over the
- *  element, and a pin in a wide heading has its composer just under the
- *  heading rather than far off to the left; failing all, to the left of
- *  the pin. Never off the sheet in either axis. */
+ *  about — to its left, to its right, above it, below it — that the sheet
+ *  has room for, so a pin inside an element never has its composer laid
+ *  over the element, a pin in a wide heading has its composer just under
+ *  the heading rather than far off to the left, and a tall thread on a
+ *  box in the middle of the sheet stands beside the box; failing all, to
+ *  the left of the pin. Never off the sheet in either axis. */
 export const placeBeside = (
   anchor: { left: number; top: number },
   size: { width: number; height: number },
@@ -157,9 +158,10 @@ export const placeBeside = (
   const across = clamp(anchor.left + PIN_PX - size.width, margin, Math.max(margin, room.width - size.width - margin))
   const candidates = [
     { left: avoid.left - gap - size.width, top: level },
+    { left: avoid.right + gap, top: level },
     { left: across, top: avoid.top - gap - size.height },
     { left: across, top: avoid.bottom + gap },
-  ].filter((place) => place.left >= margin && place.top >= margin && place.top + size.height <= room.height - margin)
+  ].filter((place) => place.left >= margin && place.left + size.width <= room.width - margin && place.top >= margin && place.top + size.height <= room.height - margin)
   let best: { left: number; top: number } | undefined
   for (const place of candidates) {
     if (best === undefined || reach(anchor, place, size) < reach(anchor, best, size)) best = place

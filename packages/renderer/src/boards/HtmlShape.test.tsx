@@ -26,6 +26,8 @@ import {
   installHtmlDocument,
   isHtmlShell,
   markHtmlDocument,
+  placeHtmlDocument,
+  sanitizeHtml,
   scrollDocumentBy,
   wheelStaysInside,
   type HtmlHandlers,
@@ -175,6 +177,35 @@ describe("the document", () => {
     heading.dispatchEvent(pointer("pointerdown", { clientX: 10, clientY: 5, buttons: 1 }))
     heading.dispatchEvent(pointer("pointerup", { clientX: 10, clientY: 5, buttons: 0 }))
     expect(it.picks).toHaveLength(2)
+  })
+
+  test("an attribute name the parser keeps and the DOM refuses (`<body =x>`) is dropped: the page is filled, its other attributes carried, and the sheet's listeners still land", () => {
+    /* A real tokenizer makes `<body =x>` an attribute named `=x`, a name
+       no `setAttribute` takes. This DOM's parser drops the `=`, so the
+       attribute is planted on the sanitizer's own document the way the
+       tokenizer would leave it. */
+    const parsed = sanitizeHtml('<html lang="en"><body class="hero"><h1 id="title">Kept</h1></body></html>')
+    parsed.body.setAttributeNode(parsed.createAttribute("=x"))
+    parsed.documentElement.setAttributeNode(parsed.createAttribute('"y"'))
+    expect(() => document.createElement("div").setAttribute("=x", "")).toThrow()
+    const doc = new window.DOMParser().parseFromString(HTML_SHELL, "text/html")
+    expect(() => placeHtmlDocument(doc, parsed)).not.toThrow()
+    expect(doc.querySelector("#title")?.textContent).toBe("Kept")
+    expect(doc.body.className).toBe("hero")
+    expect(doc.documentElement.getAttribute("lang")).toBe("en")
+    expect(doc.body.hasAttribute("=x")).toBe(false)
+    expect(isHtmlShell(doc)).toBe(true)
+    /* And the sheet is told of a press on it, as on any page. */
+    const it = install(false, undefined, doc)
+    doc.querySelector("#title")!.dispatchEvent(pointer("pointerdown", { clientX: 10, clientY: 5, buttons: 1 }))
+    expect(it.forwarded.map((facts) => facts.type)).toEqual(["pointerdown"])
+    it.remove()
+  })
+
+  test("the frame is out of the Tab order: it has nothing to focus, and focused it would swallow the sheet's keys", () => {
+    const view = render(<HtmlShape html={PAGE} title="landing" picking={false} />)
+    const frame = view.container.querySelector("iframe") as HTMLIFrameElement
+    expect(frame.getAttribute("tabindex")).toBe("-1")
   })
 
   test("the tokens land on the root as --tend-* variables", () => {
