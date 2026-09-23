@@ -658,6 +658,9 @@ export const startContextHosting = (options: {
   /** Who answers discovery jobs — fingerprints and builds. Absent, each job
    *  runs in a disposable Bun child (`context-discovery-worker-client.ts`). */
   discoveryWorker?: ContextDiscoveryWorker
+  /** Opens the adapter hosting reads its own source trees through (the
+   *  sync's owner reading, `inspectSource`); absent, the real one. */
+  openSourceFilesystem?: () => ContextSourceFilesystem
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
   const hostingScope = options.runtime.scope("hosting")
@@ -3005,7 +3008,7 @@ export const startContextHosting = (options: {
      use, closed with the hosting. The sync pass reads through it without
      admission — it already holds the admission tail. */
   let sourceFilesystem: ContextSourceFilesystem | undefined
-  const sourceFilesystemOf = (): ContextSourceFilesystem => (sourceFilesystem ??= openContextSourceFilesystem())
+  const sourceFilesystemOf = (): ContextSourceFilesystem => (sourceFilesystem ??= (options.openSourceFilesystem ?? openContextSourceFilesystem)())
   hostingScope.own(() => { sourceFilesystem?.close(); sourceFilesystem = undefined })
   const readSourceTree = (root: string, directoryName: string): ContextSourceInspection => {
     const canonicalRoot = realpathSync(root)

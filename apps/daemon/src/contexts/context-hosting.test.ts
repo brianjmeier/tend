@@ -9,7 +9,7 @@ afterRuntime(async () => {
   expect(error).toBeInstanceOf(AggregateError)
   expect(error.errors).toContain(expectedRuntimeCleanupFailure)
 })
-import { afterEach, describe, expect, spyOn, test, setDefaultTimeout } from "bun:test"
+import { afterEach, describe, expect, test, setDefaultTimeout } from "bun:test"
 
 /* Discovery rides a worker process per call; a loaded machine can blow
    the default 5s per-test bound without anything being wrong. */
@@ -43,7 +43,7 @@ import type { Procedure } from "../transport/daemon-server"
 import { collectContextTransferSnapshot, makeDirectoryFingerprinter } from "./context-discovery"
 import { createContextLoadService } from "./context-load"
 import { startLoopHost } from "./loop-host"
-import * as sourceFilesystemModule from "./context-source-filesystem"
+import { openContextSourceFilesystem, type ContextSourceFilesystem } from "./context-source-filesystem"
 import { contextChangeLimits, createContextChangeLog, decodeShippedContextHistory, type ContextChangeLog } from "./context-change-log"
 import type { StationChange, StationChangeAuthor, StationLoadInput } from "../../../../packages/tend/src/index"
 import {
@@ -129,7 +129,7 @@ const openWorld = async (
   return { contextsRoot, nativeStationsRoot, stateDirectory, writer, host, sessions }
 }
 
-const openGatedWorld = async (remoteContexts?: Parameters<typeof startContextHosting>[0]["remoteContexts"], changes?: ContextChangeLog) => {
+const openGatedWorld = async (remoteContexts?: Parameters<typeof startContextHosting>[0]["remoteContexts"], changes?: ContextChangeLog, openSourceFilesystem?: () => ContextSourceFilesystem) => {
   const root = await mkdtemp(join(tmpdir(), "tend-hosting-queued-"))
   const contextsRoot = join(root, "contexts")
   const stateDirectory = join(root, "state")
@@ -169,6 +169,7 @@ const openGatedWorld = async (remoteContexts?: Parameters<typeof startContextHos
     pollIntervalMs: 0,
     remoteContexts,
     changes,
+    openSourceFilesystem,
   })
   running.push({ host, writer })
   return {
@@ -482,18 +483,18 @@ test("remote transfer preparation failure keeps a local activation until a valid
 
 test("the sync carries the owner's reading of a publishable tree and none for a tree with a symlink inside; inspectSource says which; an unchanged tree is read once across ticks, a changed one again", async () => {
   const shipped: Array<{ directoryName: string; source?: { destinationName: string; sourceDigest: string; manifest: { files: readonly { path: string }[] } } }> = []
-  const openReal = sourceFilesystemModule.openContextSourceFilesystem
+  /* The real adapter, counting whole-tree readings. */
   let treeReads = 0
-  const counting = spyOn(sourceFilesystemModule, "openContextSourceFilesystem").mockImplementation(() => {
-    const real = openReal()
+  const countingFilesystem = (): ContextSourceFilesystem => {
+    const real = openContextSourceFilesystem()
     return { ...real, inspectTree: (directory) => { treeReads += 1; return real.inspectTree(directory) } }
-  })
+  }
   const world = await openGatedWorld({
     ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
     syncContext: async input => { shipped.push({ directoryName: input.directoryName, ...(input.source ? { source: input.source } : {}) }) },
     releaseContext: async () => {}, removeContext: async () => true,
     setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
-  })
+  }, undefined, countingFilesystem)
   await writeContextDirectory(world.contextsRoot, "plain", sshContextSource("plain", "Plain", "isolated"))
   const linked = await writeContextDirectory(world.contextsRoot, "linked", sshContextSource("linked", "Linked", "isolated"))
   await mkdir(join(world.contextsRoot, "..", "lib"))
@@ -518,7 +519,6 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
   await world.host.tick()
   expect(treeReads).toBeGreaterThan(readsAfterFirstTick)
   expect(shipped.find(s => s.directoryName === "plain")?.source?.sourceDigest).not.toBe(firstDigest)
-  counting.mockRestore()
 })
 
 test("the sync carries the context's change log bounded to what a hosting daemon accepts: a log past the wire cap ships its newest entries and its first, decodable on the other side", async () => {
@@ -5440,7 +5440,7 @@ describe("native stations from the shipped root", () => {
     )
     await world.host.tick()
 
-    const filesystem = sourceFilesystemModule.openContextSourceFilesystem()
+    const filesystem = openContextSourceFilesystem()
     const parent = filesystem.openRoot(realpathSync(world.contextsRoot))
     const expectedParentIdentity = filesystem.identity(parent)
     parent.close()
