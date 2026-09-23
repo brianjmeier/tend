@@ -22,11 +22,11 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   // Once a walk has begun, every failure is the check's failure: a directory
   // that vanishes between its listing and its own readdir must not leave the
   // rest of the tree unvisited behind a clean exit.
-  const walk = async (directory: string, into: string[]): Promise<void> => {
-    for (const entry of await files.readdir(directory, { withFileTypes: true })) {
+  const visit = async (directory: string, entries: readonly Dirent[], into: string[]): Promise<void> => {
+    for (const entry of entries) {
       if (skipped(entry.name)) continue
       const path = resolve(directory, entry.name)
-      if (entry.isDirectory()) await walk(path, into)
+      if (entry.isDirectory()) await visit(path, await files.readdir(path, { withFileTypes: true }), into)
       else if (isSource(entry.name, path)) into.push(path)
     }
   }
@@ -41,12 +41,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
       throw error
     }
-    for (const entry of entries) {
-      if (skipped(entry.name)) continue
-      const path = resolve(directory, entry.name)
-      if (entry.isDirectory()) await walk(path, into)
-      else if (isSource(entry.name, path)) into.push(path)
-    }
+    await visit(directory, entries, into)
     return true
   }
   // Authored contexts and tooling answer only for the runtime boundary: Effect

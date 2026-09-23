@@ -473,6 +473,7 @@ export const startRemoteHostingController = (options: {
   const maximumFiles = options.maximumFiles ?? DEFAULT_MAXIMUM_HOSTED_FILES
   const maximumBytes = Math.min(options.maximumBytes ?? DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_BYTES)
   const filesystem: HostedFilesystem = { ...nodeFilesystem, ...options.filesystem }
+  const decode = options.decode ?? bufferDecoder
   const writeManifestAtomically = (directory: string, manifest: HostManifest) =>
     persistManifest(filesystem, directory, manifest, options.syncManifestDirectory)
   const uid = options.uid ?? process.getuid?.() ?? 0
@@ -891,7 +892,7 @@ export const startRemoteHostingController = (options: {
           const bytes = decodeBase64(
             file?.contents,
             maximumBytes - decodedBytes,
-            options.decode ?? bufferDecoder,
+            decode,
           )
           decodedBytes += bytes.byteLength
           const parts = decodePath(file?.path)
