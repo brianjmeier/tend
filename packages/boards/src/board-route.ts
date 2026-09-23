@@ -304,14 +304,33 @@ const axisAligned = (a: BoardPoint, b: BoardPoint): "h" | "v" | undefined =>
 const overlapLength = (a0: number, a1: number, b0: number, b1: number): number =>
   Math.min(Math.max(a0, a1), Math.max(b0, b1)) - Math.max(Math.min(a0, a1), Math.min(b0, b1))
 
-/** Does a run along a–b lie within `within` of the parallel run c–d, and
- *  overlap it by more than a pixel? */
+/** How steep a shaft may be and still run along an axis: one pixel across
+ *  in four along. A straight arrow between two boxes a pixel out of line is
+ *  as much a rail as a level one. */
+const NEAR_PARALLEL = 0.25
+
+/** Does the axis-aligned run a–b lie within `within` of c–d — parallel to it
+ *  or nearly — for more than a pixel along it? Called for every rail on
+ *  every grid step, so it rejects on plain arithmetic first. */
 const runsAlong = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint, within: number): boolean => {
-  const first = axisAligned(a, b)
-  if (first === undefined || first !== axisAligned(c, d)) return false
-  return first === "h"
-    ? Math.abs(a.y - c.y) < within && overlapLength(a.x, b.x, c.x, d.x) > 1
-    : Math.abs(a.x - c.x) < within && overlapLength(a.y, b.y, c.y, d.y) > 1
+  const horizontal = Math.abs(a.y - b.y) <= EPS
+  if (!horizontal && Math.abs(a.x - b.x) > EPS) return false
+  // Along and across the run, for a, b, c and d.
+  const a0 = horizontal ? a.x : a.y, b0 = horizontal ? b.x : b.y, c0 = horizontal ? c.x : c.y, d0 = horizontal ? d.x : d.y
+  const line = horizontal ? a.y : a.x, c1 = horizontal ? c.y : c.x, d1 = horizontal ? d.y : d.x
+  if (Math.min(c1, d1) >= line + within || Math.max(c1, d1) <= line - within) return false
+  const run = d0 - c0
+  const drift = d1 - c1
+  if (Math.abs(run) <= EPS || Math.abs(drift) > Math.abs(run) * NEAR_PARALLEL) return false
+  // The stretch of c–d over a–b's span, and within `within` across of it.
+  const low = Math.max(Math.min(a0, b0), Math.min(c0, d0))
+  const high = Math.min(Math.max(a0, b0), Math.max(c0, d0))
+  if (high - low <= 1) return false
+  const slope = drift / run
+  const offset = c1 + slope * (low - c0) - line
+  if (Math.abs(slope) <= EPS) return Math.abs(offset) < within
+  const t0 = low + (-within - offset) / slope, t1 = low + (within - offset) / slope
+  return Math.min(high, Math.max(t0, t1)) - Math.max(low, Math.min(t0, t1)) > 1
 }
 
 type Setting = {
@@ -610,7 +629,10 @@ const turnOf = (full: readonly BoardPoint[], side: Side, far: BoardPoint): Turn 
 /** The order along a side that keeps the ends on it from crossing: those
  *  that turn toward the low end first; of two that turn the same way, the
  *  one that runs further out before turning wraps the other, so it sits
- *  on the far side of the turn. */
+ *  on the far side of the turn. A straight shaft counts as turning at
+ *  once: ranking it by how far out it runs crossed more arrows on 300
+ *  random boards, since a routed end's reach is only what its first
+ *  search found, and its second search from the new port can turn sooner. */
 const sideOrder = (a: SideUse, b: SideUse): number => {
   if (a.turn !== b.turn) return a.turn - b.turn
   if (a.turn > 0 && a.reach !== b.reach) return b.reach - a.reach
@@ -637,8 +659,14 @@ const straightContact = (box: Box, toward: BoardPoint): { side: Side; along: num
 
 /** Each side's ports, spread along it in proportion to the arrows that use
  *  it and ordered by the angle to where each goes, so none cross at the box.
- *  A straight shaft keeps its own place and takes its turn in the order. */
-const spreadPorts = (working: readonly Working[], straight: readonly { setting: Setting }[]): Map<Working, { start?: Port; end?: Port }> => {
+ *  A straight shaft keeps its own place and takes its turn in the order: it
+ *  cannot move, so the routed ends either side of it are spread between it
+ *  and its neighbours, never onto it. */
+const spreadPorts = (
+  working: readonly Working[],
+  straight: readonly { index: number; setting: Setting }[],
+  pairs: ReadonlyMap<number, readonly BoardPoint[]>,
+): Map<Working, { start?: Port; end?: Port }> => {
   const uses = new Map<string, { box: Box; side: Side; members: SideUse[] }>()
   const useOf = (box: Box, side: Side) => {
     const key = sideKey(box.id, side)
@@ -664,35 +692,58 @@ const spreadPorts = (working: readonly Working[], straight: readonly { setting: 
       })
     }
   }
-  for (const { setting } of straight) {
-    for (const [terminal, other] of [[setting.start, setting.end], [setting.end, setting.start]] as const) {
+  for (const { index, setting } of straight) {
+    const offset = pairs.get(index)
+    for (const [terminal, other, at] of [[setting.start, setting.end, offset?.[0]], [setting.end, setting.start, offset?.at(-1)]] as const) {
       if (terminal.box === undefined) continue
       const contact = straightContact(terminal.box, other.center)
       if (contact === undefined) continue
-      const entry = uses.get(sideKey(terminal.box.id, contact.side))
-      const member: SideUse = {
-        kind: "straight", along: contact.along, reach: 0,
-        turn: Math.sign(Math.round(alongOf(contact.side, other.center) - contact.along)),
-      }
-      if (entry === undefined) useOf(terminal.box, contact.side).members.push(member)
-      else entry.members.push(member)
+      // An offset pair leaves where its own shaft does, not the centres' line.
+      const along = at === undefined ? contact.along : alongOf(contact.side, at)
+      useOf(terminal.box, contact.side).members.push({
+        kind: "straight", along, reach: 0,
+        turn: Math.sign(Math.round(alongOf(contact.side, other.center) - along)),
+      })
     }
   }
   const moved = new Map<Working, { start?: Port; end?: Port }>()
   for (const { box, side, members } of uses.values()) {
     if (members.length < 2 || !members.some((member) => member.kind === "routed")) continue
+    const [low, high] = sideSpan(box.rect, side)
     const order = members
       .map((member, at) => ({ member, at }))
       .sort((a, b) => sideOrder(a.member, b.member) || a.at - b.at)
-    const [low, high] = sideSpan(box.rect, side)
-    order.forEach(({ member }, slot) => {
-      if (member.kind !== "routed") return
-      const along = Math.round(low + ((high - low) * (slot + 1)) / (order.length + 1))
+      .map(({ member }) => member)
+    // The straight ends cut the side into gaps; each routed end is spread
+    // over the gap its place in the order puts it in.
+    const fixed = order.flatMap((member) => (member.kind === "straight" ? [Math.max(low, Math.min(high, member.along))] : [])).sort((a, b) => a - b)
+    const bounds = [low, ...fixed, high]
+    const gaps: Extract<SideUse, { kind: "routed" }>[][] = bounds.slice(1).map(() => [])
+    let gap = 0
+    for (const member of order) {
+      if (member.kind === "straight") gap += 1
+      else gaps[gap]!.push(member)
+    }
+    const spacing = (at: number, count: number) => (bounds[at + 1]! - bounds[at]!) / (count + 1)
+    // A gap too narrow for its ends a channel apart hands the end nearest a
+    // neighbour to it, when the neighbour has room: a crossing at the box
+    // reads better than two ends on one point.
+    for (let pass = 0; pass < members.length; pass += 1) {
+      const at = gaps.findIndex((ends, index) => ends.length > 0 && spacing(index, ends.length) < BOARD_ROUTE_CHANNEL_PX)
+      if (at < 0) break
+      const room = (index: number) => (index < 0 || index >= gaps.length ? -1 : spacing(index, gaps[index]!.length + 1))
+      const to = room(at - 1) >= room(at + 1) ? at - 1 : at + 1
+      if (room(to) < BOARD_ROUTE_CHANNEL_PX) break
+      if (to < at) gaps[to]!.push(gaps[at]!.shift()!)
+      else gaps[to]!.unshift(gaps[at]!.pop()!)
+    }
+    gaps.forEach((ends, at) => ends.forEach((member, slot) => {
+      const along = Math.round(bounds[at]! + spacing(at, ends.length) * (slot + 1))
       if (Math.abs(along - member.along) <= 0.5) return
       const entry = moved.get(member.working) ?? {}
       entry[member.end] = portAt(box, side, along)
       moved.set(member.working, entry)
-    })
+    }))
   }
   return moved
 }
@@ -739,15 +790,19 @@ const runsOfWorking = (item: Working, order: number): Run[] => {
   return out
 }
 
-/** Fixed runs: arrows the router does not move, which a channel keeps clear of. */
+/** Fixed runs: arrows the router does not move, which a channel keeps clear
+ *  of. A shaft that drifts less than half a channel across its length is a
+ *  run too, at its middle: set a channel from that, a route stays more than
+ *  half a channel from all of it. */
 const fixedRuns = (segments: readonly Segment[], order: number): Run[] =>
   segments.flatMap(({ a, b }) => {
-    const axis = axisAligned(a, b)
-    if (axis === undefined) return []
-    const vertical = axis === "v"
+    const dx = Math.abs(b.x - a.x), dy = Math.abs(b.y - a.y)
+    const vertical = dy > dx
+    if ((vertical ? dx : dy) >= BOARD_ROUTE_CHANNEL_PX / 2 - EPS) return []
     const along = (p: BoardPoint) => (vertical ? p.y : p.x)
+    const across = (p: BoardPoint) => (vertical ? p.x : p.y)
     return [{
-      working: undefined, at: -1, vertical, lateral: vertical ? a.x : a.y,
+      working: undefined, at: -1, vertical, lateral: (across(a) + across(b)) / 2,
       low: Math.min(along(a), along(b)), high: Math.max(along(a), along(b)), turnLow: 0, turnHigh: 0, order,
     }]
   })
@@ -823,8 +878,9 @@ const moveRun = (run: Run, to: number, boxes: readonly Rect[]): boolean => {
   return true
 }
 
-/** Parallel runs of different arrows closer than a channel apart are set a
- *  channel apart, in the order that keeps them from crossing. */
+/** Parallel runs of different arrows closer than a channel apart, side by
+ *  side or end to end within two channels, are set a channel apart, in the
+ *  order that keeps them from crossing. */
 const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: readonly (Rect & { id: string })[]): void => {
   for (let round = 0; round < 3; round += 1) {
     const runs = [
@@ -844,7 +900,9 @@ const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: re
         if (r.vertical !== s.vertical || (r.working === s.working && r.working !== undefined)) continue
         if (r.working === undefined && s.working === undefined) continue
         if (Math.abs(r.lateral - s.lateral) >= BOARD_ROUTE_CHANNEL_PX - EPS) continue
-        if (Math.min(r.high, s.high) - Math.max(r.low, s.low) <= 1) continue
+        // Runs that overlap, or meet end to end on one line: two legs a
+        // few pixels apart on one line read as one trunk.
+        if (Math.min(r.high, s.high) - Math.max(r.low, s.low) <= -2 * BOARD_ROUTE_CHANNEL_PX) continue
         parent[find(i)] = find(j)
         any = true
       }
@@ -1017,7 +1075,8 @@ export const routeBoard = (board: BoardRecord, stats?: BoardRouteStats): BoardRe
     working.push({ ...item, found })
   }
 
-  const moved = spreadPorts(working, straight)
+  const pairs = offsetPairs(straight)
+  const moved = spreadPorts(working, straight, pairs)
   for (const item of working) {
     const ports = moved.get(item)
     if (ports === undefined) continue
@@ -1038,7 +1097,7 @@ export const routeBoard = (board: BoardRecord, stats?: BoardRouteStats): BoardRe
   nudge(working, fixed, boxes)
 
   for (const item of working) result.set(item.index, waypointsOf(item.arrow, item.found))
-  for (const [index, points] of offsetPairs(straight)) result.set(index, points)
+  for (const [index, points] of pairs) result.set(index, points)
 
   const next = [...shapes]
   let changed = false

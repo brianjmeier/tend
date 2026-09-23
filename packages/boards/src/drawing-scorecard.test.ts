@@ -420,11 +420,14 @@ const TARGETS: Record<string, Target> = {
   },
   strays: {
     says: "keeps every edge label plainly its own arrow's", meets: (s) => s.strays === 0, reads: wholeBoard,
-    /* 13's two loops back into "run agent" climb in adjacent channels 8 px
-       apart for 280 px and turn in 14 px apart: every place on green?'s
-       "no" shaft is as near approved?'s, so a reader can take its label
-       for either. BD-27 places it on its own shaft, clear of the other,
-       and no nearer; parting the loops further is the layout's. */
+    /* 13's two loops back into "run agent" climb 8 px apart all the way
+       from green? to "run agent": every place on green?'s "no" shaft, or
+       beside it, is within 20 px of approved?'s loop. BD-27 now sets that
+       "no" beside its own shaft at green?, on the side away from the other
+       loop, so the drawing pairs it with its diamond; the metric still
+       counts it. Meeting it takes the loops parted by a label's width,
+       which no ticket covers yet, so BD-27 stays open on this cell until
+       Brian files that ticket or accepts it. */
     todo: helperIn(["13-worker-lifecycle"], "BD-27"),
   },
   labelOverlaps: {

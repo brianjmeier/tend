@@ -595,10 +595,7 @@ describe("the pen", () => {
   test("connector labels remain selectable away from the shaft and move with their connector", () => {
     for (const kind of ["arrow", "line"] as const) {
       const connector: Extract<BoardShape, { kind: "arrow" | "line" }> = { id: "labelled", kind, from: { x: 0, y: 100 }, to: { x: 200, y: 100 }, text: "Review\nthis change" }
-      /* The box covers all of the shaft a two-line label could sit on, so
-         the label steps off it on a leader (BD-27 keeps a label on its
-         shaft whenever it fits there). */
-      const obstacle: BoardShape = { id: "obstacle", kind: "rect", x: 20, y: 50, w: 160, h: 100 }
+      const obstacle: BoardShape = { id: "obstacle", kind: "rect", x: 60, y: 50, w: 80, h: 100 }
       const held: PenWorld = { shapes: [obstacle, connector], selection: new Set([connector.id]), ends: () => ({ from: { x: 0, y: 100 }, to: { x: 200, y: 100 } }) }
       const ends = held.ends(connector)!
       const label = boardArrowLabel(connector, routeMidpoint(renderedArrowRoute(connector, ends.from, ends.to)), held.shapes)

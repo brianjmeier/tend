@@ -391,7 +391,22 @@ export const boardArrowEnds = (shape: BoardLineShape, byId: ReadonlyMap<string, 
   const to = resolve(shape.to)
   if (from === undefined || to === undefined) return undefined
   const route = shape.kind === "arrow" ? (shape.points ?? []) : []
-  return { from: edgeToward(from, route[0] ?? to.center), to: edgeToward(to, route.at(-1) ?? from.center) }
+  return { from: endAt(from, route[0], to.center), to: endAt(to, route.at(-1), from.center) }
+}
+
+/** How close to its outline a route's end point must lie to be where the end
+ *  is painted: stored points are rounded, so a router's point on an ellipse
+ *  or a diamond sits a hair inside or outside it. */
+const ON_OUTLINE_PX = 0.5
+
+/** Where an end is painted: on the outline toward the route's nearest
+ *  point, or at that point itself when the route already put it on the
+ *  outline. Clipping it again would leave a sliver a thousandth of a pixel
+ *  long, pointing anywhere, for the head to follow. */
+const endAt = (place: Place, nearest: BoardPoint | undefined, otherCenter: BoardPoint): BoardPoint => {
+  if (nearest === undefined) return edgeToward(place, otherCenter)
+  const edge = edgeToward(place, nearest)
+  return place.box !== undefined && Math.hypot(edge.x - nearest.x, edge.y - nearest.y) <= ON_OUTLINE_PX ? { x: nearest.x, y: nearest.y } : edge
 }
 
 /** The painted route: clipped ends, then the arrow's own waypoints. */

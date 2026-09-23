@@ -128,6 +128,60 @@ test("no two labels overlap in fixture 06, and no leader passes through a box in
   }
 })
 
+test("a branch's label sits at its own diamond, nearer it than any other decision, in every fixture", () => {
+  /* 13's two "no" loops: approved?'s label used to land 240 px up beside
+     green?, where green?'s own "no" leaves, and green?'s 300 px up at
+     "run agent", between the two loops. */
+  const gap = (p: BoardPoint, b: { x0: number; y0: number; x1: number; y1: number }) =>
+    Math.hypot(Math.max(0, b.x0 - p.x, p.x - b.x1), Math.max(0, b.y0 - p.y, p.y - b.y1))
+  for (const [name, board] of Object.entries(CORPUS)) {
+    const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
+    const diamonds = board.shapes.filter((shape) => shape.kind === "diamond")
+    for (const { shape, label } of labelsOf(board)) {
+      const source = typeof shape.from === "string" ? byId.get(shape.from) : undefined
+      if (source?.kind !== "diamond") continue
+      const own = gap(label, boardShapeBounds(source)!)
+      expect({ name, arrow: shape.id, near: own <= 40 }).toEqual({ name, arrow: shape.id, near: true })
+      for (const other of diamonds) {
+        if (other.id === source.id) continue
+        expect({ name, arrow: shape.id, other: other.id, nearer: own < gap(label, boardShapeBounds(other)!) })
+          .toEqual({ name, arrow: shape.id, other: other.id, nearer: true })
+      }
+    }
+  }
+})
+
+test("no two labels in any fixture sit closer than an em, so none reads as one phrase with its neighbour", () => {
+  /* 12's "yes", "unsure" and "no" sat in one row 9 and 6 px apart and read
+     as "yes unsure no". */
+  for (const [name, board] of Object.entries(CORPUS)) {
+    const placed = labelsOf(board).map(({ shape, label }) => ({ id: shape.id, rect: rectOf(label) }))
+    placed.forEach(({ id, rect: a }, index) => {
+      for (const { id: other, rect: b } of placed.slice(index + 1)) {
+        const apart = Math.max(b.x0 - a.x1, a.x0 - b.x1, b.y0 - a.y1, a.y0 - b.y1)
+        expect({ name, id, other, em: apart >= 12 }).toEqual({ name, id, other, em: true })
+      }
+    })
+  }
+})
+
+test("a label on its shaft never hangs over its arrow's end; one longer than its arrow sits over the whole of it", () => {
+  /* A box covers the middle of the shaft. The two-line label is wider than
+     either clear stretch, and used to sit centred on the free tail, half
+     of it past the arrow's end. */
+  for (const kind of ["arrow", "line"] as const) {
+    const connector: Line = { id: "c", kind, from: { x: 0, y: 100 }, to: { x: 200, y: 100 }, text: "Review\nthis change" }
+    const shapes: BoardShape[] = [{ id: "box", kind: "rect", x: 60, y: 50, w: 80, h: 100 }, connector]
+    const label = boardArrowLabel(connector, { x: 100, y: 100 }, shapes)
+    const rect = rectOf(label)
+    for (const end of [connector.from, connector.to] as BoardPoint[]) {
+      expect({ kind, end, covered: end.x > rect.x0 && end.x < rect.x1 && end.y > rect.y0 && end.y < rect.y1 }).toEqual({ kind, end, covered: false })
+    }
+  }
+  const short: Line = { id: "s", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 40, y: 0 }, text: "a label much wider than its arrow" }
+  expect(boardArrowLabel(short, { x: 20, y: 0 }, [short])).toMatchObject({ x: 20, y: 0, leader: undefined })
+})
+
 test("a label is kept clear of another arrow's shaft, not of the box around the shaft", () => {
   /* A long diagonal's bounding box covers the whole short arrow; its shaft
      passes far from the short arrow's middle. */

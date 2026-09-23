@@ -31,3 +31,17 @@ after:
 06-comparison-options every label, fresh shapes: 0.32 ms per frame
 12-revised-flowchart every label, fresh shapes: 0.43 ms per frame
 13-worker-lifecycle every label, fresh shapes: 0.74 ms per frame
+
+# After the review fixes (the commit on top of 2cb1e60a), interleaved with 2cb1e60a on this
+# container, same board and frames:
+before the fixes (2cb1e60a): drag frame over 15 rounds of 20: median 5.6 ms, min 4.8 ms, max 11.8 ms
+after the fixes:            drag frame over 15 rounds of 20: median 5.4 ms, min 4.6 ms, max 13.0 ms
+before the fixes (2cb1e60a): drag frame over 15 rounds of 20: median 5.7 ms, min 4.8 ms, max 16.0 ms
+after the fixes:            drag frame over 15 rounds of 20: median 6.1 ms, min 4.4 ms, max 11.9 ms
+before the fixes (2cb1e60a): drag frame over 15 rounds of 20: median 6.7 ms, min 4.7 ms, max 11.2 ms
+after the fixes:            drag frame over 15 rounds of 20: median 5.7 ms, min 4.4 ms, max 19.5 ms
+router work, after the fixes: {"searches":14,"expansions":252}
+label placer, after the fixes:
+06-comparison-options every label, fresh shapes: 0.40 ms per frame
+12-revised-flowchart every label, fresh shapes: 0.23 ms per frame
+13-worker-lifecycle every label, fresh shapes: 0.78 ms per frame

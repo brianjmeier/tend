@@ -140,8 +140,12 @@ export type BoardArrowLabel = {
   leader: { from: BoardPoint; to: BoardPoint } | undefined
 }
 
-/** How far a label keeps from another arrow's shaft, and another label. */
+/** How far a label keeps from another arrow's shaft. */
 const LABEL_CLEAR_PX = 4
+/** How far a label keeps from another label: an em of 12 px text, so two
+ *  labels side by side never read as one phrase, nor one above the other
+ *  as two lines of one label. */
+const LABEL_APART_PX = 12
 /** A label is plainly its own arrow's when every other arrow runs at least
  *  this much further from its centre than its own does (the scorecard's
  *  stray margin). */
@@ -152,6 +156,12 @@ const LABEL_ALONG = [0.5, 0.35, 0.65] as const
 const LABEL_STEP_PX = 6
 /** How far a label may step off its shaft, at most. */
 const LABEL_REACH_PX = 96
+/** How far a label set beside its shaft, rather than on it, keeps its edge
+ *  from the stroke: close enough to read as the shaft's, with no leader. */
+const LABEL_BESIDE_PX = 3
+/** How far from the diamond a branch's label looks for a place at the
+ *  diamond, on its shaft or beside it, before it tries half-way. */
+const LABEL_AT_SOURCE_PX = 48
 
 const segmentDistance = (p: BoardPoint, a: BoardPoint, b: BoardPoint): number => {
   const dx = b.x - a.x, dy = b.y - a.y
@@ -277,14 +287,15 @@ const boundsOfLabel = (label: { x: number; y: number; width: number; height: num
   ({ x0: label.x - label.width / 2, y0: label.y - label.height / 2, x1: label.x + label.width / 2, y1: label.y + label.height / 2 })
 
 const labelsMeet = (a: BoardBounds, b: BoardBounds): boolean =>
-  a.x0 < b.x1 + LABEL_CLEAR_PX && b.x0 < a.x1 + LABEL_CLEAR_PX && a.y0 < b.y1 + LABEL_CLEAR_PX && b.y0 < a.y1 + LABEL_CLEAR_PX
+  a.x0 < b.x1 + LABEL_APART_PX && b.x0 < a.x1 + LABEL_APART_PX && a.y0 < b.y1 + LABEL_APART_PX && b.y0 < a.y1 + LABEL_APART_PX
 
-/** One label's place: along its own shaft first (half-way, a third either
- *  side, then near the source when it leaves a diamond, then anywhere along
- *  it), clear of every box, every other shaft and every label placed before
- *  it; only when none is clear does it step sideways, and then only where
- *  its leader crosses no box. When nothing is clear it stays on its shaft,
- *  half-way, where the knockout behind its words keeps them legible.
+/** One label's place: along its own shaft first (at the diamond, on the
+ *  shaft or just beside it, when it leaves one; then half-way, a third
+ *  either side, then anywhere along it), clear of every box, every other
+ *  shaft and every label placed before it; only when none is clear does it
+ *  step sideways, and then only where its leader crosses no box. When
+ *  nothing is clear it stays on its shaft, half-way, where the knockout
+ *  behind its words keeps them legible.
  *  `onShaftOnly` answers nothing rather than step off; `ignoring` names
  *  placed labels to see through. */
 const placeLabel = ({ arrow, route, leavesDiamond }: Placing, scene: LabelScene, onShaftOnly = false, ignoring?: ReadonlySet<string>): Placed | undefined => {
@@ -299,8 +310,12 @@ const placeLabel = ({ arrow, route, leavesDiamond }: Placing, scene: LabelScene,
   const nearest = (p: BoardPoint, segments: readonly Segment[]) => Math.min(Infinity, ...segments.map(([a, b]) => segmentDistance(p, a, b)))
   const placed = [...scene.placed].flatMap(([id, bounds]) => (id === arrow.id || ignoring?.has(id) ? [] : [bounds]))
 
+  // A label never covers its own arrow's tail or head — unless it is
+  // longer than the arrow, when it sits over the whole of it.
+  const ends = routeLength(route) > Math.max(width, height) ? [route[0], route.at(-1)].filter((end): end is BoardPoint => end !== undefined) : []
   const clear = (c: BoardPoint, strict: boolean): boolean => {
     const bounds = boundsAt(c)
+    if (ends.some((end) => insideBounds(end, bounds))) return false
     if (scene.boxes.some((box) => labelMeets(bounds, box))) return false
     if (placed.some((other) => labelsMeet(bounds, other))) return false
     if (others.some((s) => boxGap(s, bounds) < LABEL_CLEAR_PX && segmentToBounds(s.a, s.b, bounds) < LABEL_CLEAR_PX)) return false
@@ -312,17 +327,36 @@ const placeLabel = ({ arrow, route, leavesDiamond }: Placing, scene: LabelScene,
 
   const length = routeLength(route)
   const distances: number[] = LABEL_ALONG.map((t) => t * length)
-  if (leavesDiamond) distances.push(Math.min(length / 2, Math.max(width, height) / 2 + BOARD_TEXT_GAP * 2))
   const swept: number[] = []
   for (let d = 0; d <= length; d += LABEL_STEP_PX) swept.push(d)
   swept.sort((a, b) => Math.abs(a - length / 2) - Math.abs(b - length / 2))
   const along = [...distances, ...swept].map((d) => alongRoute(route, d))
+  // A branch out of a diamond is read at the diamond: its label is tried
+  // there first, so it is never taken for another decision's. Where the
+  // diamond's branches crowd its shaft, it sits just beside the shaft
+  // instead: after a place on the shaft that is plainly its own, but before
+  // one that is not, anywhere else along it.
+  const atSource: BoardPoint[] = []
+  const besideSource: BoardPoint[] = []
+  if (leavesDiamond) {
+    const first = Math.min(length / 2, Math.max(width, height) / 2 + BOARD_TEXT_GAP * 2)
+    for (let d = first; d <= Math.min(length / 2, first + LABEL_AT_SOURCE_PX); d += LABEL_STEP_PX) {
+      const { at: point, direction } = alongRoute(route, d)
+      const normal = { x: -direction.y, y: direction.x }
+      const off = (Math.abs(normal.x) * width + Math.abs(normal.y) * height) / 2 + LABEL_BESIDE_PX
+      atSource.push(point)
+      for (const sign of [1, -1]) besideSource.push({ x: point.x + normal.x * off * sign, y: point.y + normal.y * off * sign })
+    }
+  }
+  const onShaft = along.map(({ at: point }) => point)
 
   const at = (c: BoardPoint, leader: BoardArrowLabel["leader"]): Placed =>
     ({ x: c.x, y: c.y, width, height, lines, leader, onShaft: leader === undefined })
-  for (const strict of [true, false]) {
-    const on = along.find(({ at: point }) => clear(point, strict))
-    if (on !== undefined) return at(on.at, undefined)
+  for (const [strict, order] of [[true, [atSource, onShaft, besideSource]], [false, [atSource, besideSource, onShaft]]] as const) {
+    for (const points of order) {
+      const point = points.find((candidate) => clear(candidate, strict))
+      if (point !== undefined) return at(point, undefined)
+    }
   }
   if (onShaftOnly) return undefined
   // Sideways, square to the shaft, nearest first (from the preferred places

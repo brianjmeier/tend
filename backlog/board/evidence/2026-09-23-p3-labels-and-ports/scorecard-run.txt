@@ -35,10 +35,9 @@ case                           nodes  edges  cross  shared  through  diag%  lead
 [exit 0]
 
 $ bun test packages/boards tooling/board-scorecard.test.ts
-
- 265 pass
+ 274 pass
  17 todo
  0 fail
- 1430 expect() calls
-Ran 282 tests across 8 files. [903.00ms]
+ 1916 expect() calls
+Ran 291 tests across 8 files. [906.00ms]
 [exit 0]
