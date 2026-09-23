@@ -1,0 +1,39 @@
+{
+  "profile": "ipad-land",
+  "ok": true,
+  "facts": {
+    "visual.tsx mounts": 1,
+    "tool on open": "smart",
+    "selected after a finger tap on intake": [
+      "intake"
+    ],
+    "timing finger drag": "inputs 23 · to paint p50 25.1 ms p95 45.8 ms max 71.8 ms · long tasks 1 (74 ms, worst 74 ms)",
+    "intake before the finger drag": {
+      "x": 40,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "intake after an 80 px finger drag": {
+      "x": 134.11764526367188,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": "true"
+    },
+    "timing pen stroke": "inputs 81 · to paint p50 5.8 ms p95 27.7 ms max 47.5 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "shapes before and after the pen stroke": [
+      12,
+      13
+    ]
+  },
+  "failures": [],
+  "video": "/home/user/wt-board-d1/.cache/board-proof/smoke/ipad-land.webm",
+  "shots": [
+    "/home/user/wt-board-d1/.cache/board-proof/smoke/ipad-land--01-board-open.png",
+    "/home/user/wt-board-d1/.cache/board-proof/smoke/ipad-land--02-finger-picked.png",
+    "/home/user/wt-board-d1/.cache/board-proof/smoke/ipad-land--03-finger-dragged.png",
+    "/home/user/wt-board-d1/.cache/board-proof/smoke/ipad-land--04-pen-stroke.png"
+  ]
+}

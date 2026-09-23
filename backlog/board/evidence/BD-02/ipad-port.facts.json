@@ -1,0 +1,39 @@
+{
+  "profile": "ipad-port",
+  "ok": true,
+  "facts": {
+    "visual.tsx mounts": 1,
+    "tool on open": "smart",
+    "selected after a finger tap on intake": [
+      "intake"
+    ],
+    "timing finger drag": "inputs 23 · to paint p50 24.8 ms p95 32.4 ms max 32.4 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "intake before the finger drag": {
+      "x": 40,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "intake after an 80 px finger drag": {
+      "x": 133.95973205566406,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": "true"
+    },
+    "timing pen stroke": "inputs 81 · to paint p50 5 ms p95 22.2 ms max 42.6 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "shapes before and after the pen stroke": [
+      12,
+      13
+    ]
+  },
+  "failures": [],
+  "video": "/home/user/wt-board-d1/.cache/board-proof/smoke/ipad-port.webm",
+  "shots": [
+    "/home/user/wt-board-d1/.cache/board-proof/smoke/ipad-port--01-board-open.png",
+    "/home/user/wt-board-d1/.cache/board-proof/smoke/ipad-port--02-finger-picked.png",
+    "/home/user/wt-board-d1/.cache/board-proof/smoke/ipad-port--03-finger-dragged.png",
+    "/home/user/wt-board-d1/.cache/board-proof/smoke/ipad-port--04-pen-stroke.png"
+  ]
+}
