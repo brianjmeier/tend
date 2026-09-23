@@ -1106,15 +1106,17 @@ const resumeOf = (memo: CodexMemo): CodexResume | undefined =>
 
 /** The events a moved thread identity earns: `resume` when the id or the
  *  rollout changed, and the description that now wears the thread's facts. */
-const threadMoved = (before: CodexMemo, after: CodexMemo, commandId?: string): ConversationEvent[] => {
+/** The resume, when the thread or its rollout moved. */
+const resumeMoved = (before: CodexMemo, after: CodexMemo): ConversationEvent[] => {
   const was = resumeOf(before)
   const now = resumeOf(after)
-  const moved = now !== undefined && (was?.threadId !== now.threadId || was?.rollout !== now.rollout)
-  return [
-    ...(moved ? [{ kind: "resume" as const, resume: now }] : []),
-    { kind: "described", program: descriptionOf(after), ...(commandId === undefined ? {} : { commandId }) },
-  ]
+  return now !== undefined && (was?.threadId !== now.threadId || was?.rollout !== now.rollout) ? [{ kind: "resume", resume: now }] : []
 }
+
+const threadMoved = (before: CodexMemo, after: CodexMemo, commandId?: string): ConversationEvent[] => [
+  ...resumeMoved(before, after),
+  { kind: "described", program: descriptionOf(after), ...(commandId === undefined ? {} : { commandId }) },
+]
 
 const effortsOfModel = (memo: CodexMemo, model: string | undefined): readonly string[] | undefined => {
   const listed = (memo.facts.models ?? []).find(candidate => candidate.value === model || candidate.model === model)
@@ -1191,9 +1193,8 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
       const thread = isRecord(result.thread) ? result.thread : {}
       const next = threadFactsFromAnswer(memo, thread, result)
       const waiting = memo.describeWaiting
-      const moved = threadMoved(memo, next, waiting)
       return {
-        events: waiting === undefined ? moved.filter(event => event.kind !== "described") : [...moved, { kind: "accepted" as const, commandId: waiting }],
+        events: waiting === undefined ? resumeMoved(memo, next) : [...threadMoved(memo, next, waiting), { kind: "accepted" as const, commandId: waiting }],
         memo: { ...next, describeWaiting: undefined },
       }
     }
