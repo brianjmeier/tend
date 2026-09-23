@@ -261,10 +261,13 @@ describe("remote host.sync + host.activate", () => {
     ).rejects.toThrow("The hosted context transfer was refused.")
   }, 30_000)
 
-  test("sync refuses a transfer one byte past its inclusive aggregate byte bound, before decoding it", async () => {
+  test("sync refuses a transfer one byte past its inclusive aggregate byte bound, in either order, and writes nothing", async () => {
     /* A three-byte bound: one three-byte file fills it exactly; a second
-       file's one byte is past it. The remaining budget is checked from the
-       encoded length, so the overflowing file is refused undecoded. */
+       file's one byte is past it, whichever comes first. The controller
+       checks the remaining budget from the encoded length, before it
+       decodes; that ordering is not observable from outside and is not
+       asserted here — the refusal, the inclusive bound and the empty
+       contexts root are. */
     const { controller, machineId, contextsRoot } = await openWorld(undefined, undefined, 3)
     const filling = { path: "tend.context.ts", contents: "AAAA" }
     const overflowing = { path: "one-too-many.bin", contents: "AA==" }
