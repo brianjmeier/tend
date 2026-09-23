@@ -1,6 +1,6 @@
 # Day station — build handoff
 
-Status: ready-for-human (the questions below), then ready-for-agent
+Status: ready-for-agent
 Created: 2026-09-23
 Design: https://claude.ai/artifact/AvpvQoEwHqjS9qgETZfQGe (v41)
 Ruling record: `~/.claude/projects/-Users-brianmeier-dev-tend/memory/tend-day-station-review-20260921.md`
@@ -45,18 +45,20 @@ for you. Everything a double does is journalled, and **Catch up** is where you r
 11. **Day and its doubles run on `dev-brian`**, beside Workers. Nothing crosses machines, so no
     grant is ever forwarded. Google OAuth and its refresh token live there too.
 
-## Answer these before the slice that needs them
+## Brian's answers (2026-09-23) — all eight settled
 
-| # | Question | Needed by | Leaning on the page |
-|---|---|---|---|
-| Q1 | What does a **budget** measure — wall clock from the block's start, agent turn time, or tokens? Who sets it, and what happens at zero beyond one mail? | slice 1 | wall clock, set by the block's length, a report at zero |
-| Q2 | The corner prompt's countdown | slice 3 | 18s |
-| Q3 | Can a **meeting** be dragged in Day, or only your own blocks? | slice 1 | only your own — moving a meeting moves it for other people |
-| Q4 | Does every hand-cut block write to Google, or only ones you mark? | slice 3 | every one; Day owns one calendar and writes only that |
-| Q5 | Two-way conflict: a Day block edited in the calendar app between syncs | slice 3 | the calendar wins (it is the copy you looked at last) |
-| Q6 | The opt-in word beside `access` for a delegable action | slice 4 | `delegable: true` |
-| Q7 | Is `in review` attention? | slice 2 | no — unless the review is yours, and then it wears `needs you` |
-| Q8 | Does the no-wake guarantee stay, given `sessions.send` revives? | slice 2 | withdraw it, or ask core for a send that refuses |
+| # | Question | Ruling |
+|---|---|---|
+| Q1 | What does a block's budget measure? | **No budget at all.** A block has a start and an end; boundary mail says the block is ending. `budgetLeftMin` is gone from `DayFacts`, and the headline no longer repeats the end — the row already shows the span. |
+| Q2 | The meeting-start countdown | **18 seconds.** |
+| Q3 | Can a meeting be dragged? | **Yes, with a confirmation** that names the cost — "Move Product sync to 14:00? 4 people are invited." — then Day writes it back to the calendar it came from. The only press on the page that asks before acting, because it is the only one whose consequences land on other people. |
+| Q4 | Which hand-cut blocks reach Google? | **All of them**, into Day's own calendar (`Tend · Day`). |
+| Q5 | Conflict between the calendar app and Day | **The calendar app wins** for Day's own events, and the edit it overrode is written to **Log** so nothing disappears without a line. |
+| Q6 | The opt-in word | **`delegable: true`**, beside `access`. |
+| Q7 | Is `in review` attention? | **Only if the review is yours** — then it wears `needs you` like anything else. |
+| Q8 | The no-wake guarantee | **Withdrawn.** `sessions.send` revives what it delivers to (`packages/tend/src/handle.ts:450`); Day skips resting recipients as a courtesy, not a guarantee, and the page says so. |
+
+Nothing is blocked on Brian. The remaining work is design reconciliation (below) and build.
 
 ## Fix the design before you build from it
 
