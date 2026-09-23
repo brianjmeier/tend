@@ -130,3 +130,33 @@ export const applyOpsLocally = (
   const routed = geometry ? routeBoard(layoutBoardText(fitted)) : fitted
   return { ...routed, revision: held.revision + 1 }
 }
+
+/** A patch the hand sent and the snapshot has not answered: painted from
+ *  its ops until the board's revision reaches the one it will carry. */
+export type PendingPatch = { readonly board: string; readonly revision: number; readonly ops: readonly BoardOp[] }
+
+/** The board as painted: the stored one with every unanswered patch on it
+ *  applied in order (answered ones — the store's revision caught up —
+ *  fall away on their own). Derived once per (stored, pending) pair: asked
+ *  again with the same two, the painter answers the very same object and
+ *  applies nothing, so a pointermove's render never fits or routes a
+ *  board that did not change (BD-05). `apply` is the applier, for a test
+ *  that counts. */
+export const boardPainter = (
+  apply: (board: BoardRecord | undefined, ops: readonly BoardOp[]) => BoardRecord | undefined = applyOpsLocally,
+): ((stored: BoardRecord | undefined, pending: readonly PendingPatch[], board: string | undefined) => BoardRecord | undefined) => {
+  let last:
+    | { readonly stored: BoardRecord | undefined; readonly pending: readonly PendingPatch[]; readonly board: string | undefined; readonly painted: BoardRecord | undefined }
+    | undefined
+  return (stored, pending, board) => {
+    if (last !== undefined && last.stored === stored && last.pending === pending && last.board === board) return last.painted
+    const painted =
+      stored === undefined
+        ? undefined
+        : (pending
+            .filter((entry) => entry.board === board && entry.revision > stored.revision)
+            .reduce<BoardRecord | undefined>((held, entry) => apply(held, entry.ops), stored) ?? stored)
+    last = { stored, pending, board, painted }
+    return painted
+  }
+}

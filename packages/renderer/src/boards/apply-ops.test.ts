@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { BoardPoint, BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { BOARD_ROUTE_MARGIN_PX } from "../../../boards/src/board-route"
-import { applyOpsLocally } from "./apply-ops"
+import { applyOpsLocally, boardPainter, type PendingPatch } from "./apply-ops"
 
 const box = (id: string, x: number, y: number, text?: string): BoardShape => ({
   id,
@@ -109,5 +109,47 @@ describe("the board's ops, applied locally", () => {
     expect(arrowOf(next, "held").route).toBe("hand")
     expect(arrowOf(next, "held").points).toBeUndefined()
     expect(arrowOf(next, "loose").route).toBeUndefined()
+  })
+})
+
+/* The painted board — the stored one with every unanswered patch on it — is
+   derived once per (stored, pending) pair. A pointermove's render asks
+   again with the same two and is handed the very same object, so nothing
+   is applied, fitted or routed on a paint (BD-05). */
+describe("the painted board", () => {
+  const stored: BoardRecord = { revision: 1, shapes: [box("a", 0, 0), box("between", 200, 0), box("b", 400, 0)] }
+  const moved: PendingPatch = { board: "plan", revision: 2, ops: [{ op: "set", id: "between", fields: { y: 600 } }] }
+
+  test("asked again with the same stored board and pending patches, it is the identical object and nothing is applied", () => {
+    let applied = 0
+    const paint = boardPainter((board, ops) => {
+      applied += 1
+      return applyOpsLocally(board, ops)
+    })
+    const first = paint(stored, [moved], "plan")
+    expect(shapeOf(first, "between")).toMatchObject({ y: 600 })
+    expect(applied).toBe(1)
+    const pending = [moved]
+    const again = paint(stored, pending, "plan")
+    for (let render = 0; render < 50; render += 1) expect(paint(stored, pending, "plan")).toBe(again)
+    expect(applied).toBe(2)
+  })
+
+  test("a patch the snapshot answered falls away: the stored board is painted as it is", () => {
+    let applied = 0
+    const paint = boardPainter((board, ops) => {
+      applied += 1
+      return applyOpsLocally(board, ops)
+    })
+    const pending = [moved]
+    const answered = { ...paint(stored, pending, "plan")!, revision: 2 }
+    expect(paint(answered, pending, "plan")).toBe(answered)
+    expect(applied).toBe(1)
+  })
+
+  test("another board's patches, and a board that is not there, paint nothing of this one", () => {
+    const paint = boardPainter()
+    expect(paint(stored, [{ ...moved, board: "scratch" }], "plan")).toBe(stored)
+    expect(paint(undefined, [moved], "plan")).toBeUndefined()
   })
 })
