@@ -374,9 +374,12 @@ export const spawnPiRpc = async (
   }
 
   // LF alone delimits lines; a corrupt line stops parsing and retires its child.
+  /* Each chunk is searched and measured once: the unfinished line's bytes
+     are counted as they arrive, never re-measured whole, so a line near the
+     bound costs its length rather than its length squared. */
   const stdout = pump("stdout", async reader => {
     const decoder = new TextDecoder()
-    let buffered = "", corrupt = false
+    let buffered = "", bufferedBytes = 0, corrupt = false
     const corrupted = () => {
       corrupt = true
       stderrChunks.push("[tend] a stream line exceeded 32 MiB; killing pi")
@@ -385,17 +388,23 @@ export const spawnPiRpc = async (
     read: for (;;) {
       const { done, value } = await reader.read()
       if (done) break
-      buffered += decoder.decode(value, { stream: true })
-      let newline = buffered.indexOf("\n")
+      const text = decoder.decode(value, { stream: true })
+      let start = 0
+      let newline = text.indexOf("\n")
       while (newline !== -1) {
-        let line = buffered.slice(0, newline)
-        buffered = buffered.slice(newline + 1)
+        let line = buffered + text.slice(start, newline)
+        buffered = ""
+        bufferedBytes = 0
         if (line.endsWith("\r")) line = line.slice(0, -1)
         if (Buffer.byteLength(line) > MAX_STREAM_LINE_BYTES) { corrupted(); break read }
         if (line !== "") receive(line)
-        newline = buffered.indexOf("\n")
+        start = newline + 1
+        newline = text.indexOf("\n", start)
       }
-      if (Buffer.byteLength(buffered) > MAX_STREAM_LINE_BYTES) { corrupted(); break }
+      const rest = start === 0 ? text : text.slice(start)
+      buffered += rest
+      bufferedBytes += Buffer.byteLength(rest)
+      if (bufferedBytes > MAX_STREAM_LINE_BYTES) { corrupted(); break }
     }
     if (!corrupt) {
       buffered += decoder.decode()
