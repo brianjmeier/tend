@@ -115,7 +115,11 @@ scenario to one finding, and name what it measures in `about`.
 - `pen-probe` — BD-42: without `?probe=pen` nothing stands over the sheet;
   with it the probe's summary (pointermove Hz plain and coalesced, the
   predicted and hover APIs, pressure and tilt, fingertip and palm contacts,
-  dblclick, the chrome's pinch and rubber-band) fills in from the
-  five-minute script played with the drivers and stays on screen for the
-  shot (desk and iPad landscape). The numbers are the emulation's; Brian's
-  device runs are BD-52.
+  dblclick, the chrome's pinch, a WebKit gesture, rubber-band and the
+  viewport's fall) fills in from the five-minute script played with the
+  drivers — the fingertip tap and the double-tap witnessed as the contact
+  and the dblclick each added — and stays on screen for the shot (desk and
+  iPad landscape). The band is checked whole and clear of the tool strip at
+  the profile's size and at 1194×760 (the 11-inch iPad in Safari's
+  landscape chrome), and shot under the dark appearance. The numbers are
+  the emulation's; Brian's device runs are BD-52.

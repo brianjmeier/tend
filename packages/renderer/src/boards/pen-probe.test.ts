@@ -9,7 +9,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { PROBE_SCRIPT, PROBE_START, probeFromSearch, probeStep, probeSummary, RUN_GAP_MS, summarizeProbe, type ProbeSample } from "./pen-probe"
+import { PROBE_SCRIPT, PROBE_START, probeFromSearch, probeStep, probeSummary, RUN_GAP_MS, scrollSample, summarizeProbe, type ProbeSample } from "./pen-probe"
 
 type Pointer = Extract<ProbeSample, { kind: "pointer" }>
 
@@ -64,7 +64,7 @@ describe("the Pencil probe's summary", () => {
       palm: null,
       taps: 0,
       doubleClicks: 0,
-      chrome: { pinched: false, maxScale: 1, rubberBanded: false, maxOverscroll: 0, scrolled: false, viewportShrank: 0 },
+      chrome: { pinched: false, maxScale: 1, gesture: { seen: false, maxScale: 1 }, rubberBanded: false, maxOverscroll: 0, scrolled: false, viewportShrank: null },
     })
   })
 
@@ -157,23 +157,62 @@ describe("the Pencil probe's summary", () => {
     expect(summarizeProbe(sixty).frameHz).toBe(60)
   })
 
-  test("the chrome: a visual viewport whose scale left 1, or a WebKit gesture, is a pinch; a scroll past the document's edge is a rubber-band; a viewport that shrank says how far", () => {
+  test("the chrome: a visual viewport whose scale left 1 is a pinch, and its height while pinched is no keyboard; a scroll past the edge is a rubber-band", () => {
     const still = summarizeProbe([{ kind: "viewport", t: 0, scale: 1, width: 1366, height: 1024 }, { kind: "scroll", t: 10, x: 0, y: 0, overX: 0, overY: 0 }])
-    expect(still.chrome).toEqual({ pinched: false, maxScale: 1, rubberBanded: false, maxOverscroll: 0, scrolled: false, viewportShrank: 0 })
+    expect(still.chrome).toEqual({ pinched: false, maxScale: 1, gesture: { seen: false, maxScale: 1 }, rubberBanded: false, maxOverscroll: 0, scrolled: false, viewportShrank: 0 })
     const pinched = summarizeProbe([{ kind: "viewport", t: 0, scale: 1, width: 1366, height: 1024 }, { kind: "viewport", t: 50, scale: 1.37, width: 997, height: 747 }])
     expect(pinched.chrome.pinched).toBe(true)
     expect(pinched.chrome.maxScale).toBe(1.37)
-    expect(pinched.chrome.viewportShrank).toBe(277)
-    const gestured = summarizeProbe([{ kind: "gesture", t: 0, scale: 1.2 }])
-    expect(gestured.chrome.pinched).toBe(true)
-    expect(gestured.chrome.maxScale).toBe(1.2)
-    expect(summarizeProbe([{ kind: "gesture", t: 0, scale: 1 }]).chrome.pinched).toBe(false)
+    /* The pinch shrank the visual viewport by 1/1.37; that is not a keyboard. */
+    expect(pinched.chrome.viewportShrank).toBe(0)
     const banded = summarizeProbe([{ kind: "scroll", t: 0, x: 0, y: -32, overX: 0, overY: -32 }, { kind: "scroll", t: 20, x: 0, y: 0, overX: 0, overY: 0 }])
     expect(banded.chrome.rubberBanded).toBe(true)
     expect(banded.chrome.maxOverscroll).toBe(32)
     expect(banded.chrome.scrolled).toBe(true)
     const scrolled = summarizeProbe([{ kind: "scroll", t: 0, x: 0, y: 12, overX: 0, overY: 0 }])
     expect(scrolled.chrome).toMatchObject({ rubberBanded: false, scrolled: true })
+  })
+
+  test("a WebKit gesture is the fingers' pinch, printed on its own line: it does not say the chrome zoomed, since the page may have cancelled it", () => {
+    const cancelled = summarizeProbe([{ kind: "viewport", t: 0, scale: 1, width: 1194, height: 760 }, { kind: "gesture", t: 10, scale: 1.8 }, { kind: "gesture", t: 20, scale: 1.4 }])
+    expect(cancelled.chrome.pinched).toBe(false)
+    expect(cancelled.chrome.maxScale).toBe(1)
+    expect(cancelled.chrome.gesture).toEqual({ seen: true, maxScale: 1.8 })
+    expect(summarizeProbe([{ kind: "gesture", t: 0, scale: 1 }]).chrome.gesture).toEqual({ seen: false, maxScale: 1 })
+    /* Both: the fingers pinched and the chrome zoomed on it. */
+    const zoomed = summarizeProbe([{ kind: "gesture", t: 0, scale: 1.8 }, { kind: "viewport", t: 5, scale: 1.8, width: 663, height: 422 }])
+    expect(zoomed.chrome).toMatchObject({ pinched: true, maxScale: 1.8, gesture: { seen: true, maxScale: 1.8 } })
+  })
+
+  test("the viewport's fall is measured from its height at the mount, unzoomed only: a pinch and then a keyboard reads the keyboard", () => {
+    const mounted: ProbeSample = { kind: "viewport", t: 0, scale: 1, width: 1194, height: 760 }
+    const pinch: ProbeSample[] = [
+      { kind: "viewport", t: 100, scale: 2.5, width: 478, height: 304 },
+      { kind: "viewport", t: 200, scale: 1, width: 1194, height: 760 },
+    ]
+    const keyboard: ProbeSample = { kind: "viewport", t: 300, scale: 1, width: 1194, height: 440 }
+    expect(summarizeProbe([mounted, ...pinch]).chrome.viewportShrank).toBe(0)
+    expect(summarizeProbe([mounted, ...pinch, keyboard]).chrome.viewportShrank).toBe(320)
+    expect(summarizeProbe([mounted, keyboard, ...pinch]).chrome.viewportShrank).toBe(320)
+    /* The first sample is the baseline, so a keyboard already open when the probe mounts is not counted. */
+    expect(summarizeProbe([keyboard]).chrome.viewportShrank).toBe(0)
+    /* A scale within a hundredth of 1 is unzoomed. */
+    expect(summarizeProbe([mounted, { kind: "viewport", t: 50, scale: 1.005, width: 1188, height: 440 }]).chrome.viewportShrank).toBe(320)
+    expect(summarizeProbe([]).chrome.viewportShrank).toBeNull()
+  })
+
+  test("a scroll sample measures the scroller against its own edges: the document, or an element such as the mobile page's root", () => {
+    const root = { scrollLeft: 0, scrollTop: 0, scrollWidth: 1194, scrollHeight: 1400, clientWidth: 1194, clientHeight: 760 }
+    expect(scrollSample(10, root)).toEqual({ kind: "scroll", t: 10, x: 0, y: 0, overX: 0, overY: 0 })
+    expect(scrollSample(20, { ...root, scrollTop: 300 })).toEqual({ kind: "scroll", t: 20, x: 0, y: 300, overX: 0, overY: 0 })
+    /* Past the top and past the bottom: a rubber-band, by how far. */
+    expect(scrollSample(30, { ...root, scrollTop: -48 })).toMatchObject({ y: -48, overY: -48 })
+    expect(scrollSample(40, { ...root, scrollTop: 700 })).toMatchObject({ y: 700, overY: 60 })
+    expect(scrollSample(50, { ...root, scrollLeft: -9 })).toMatchObject({ x: -9, overX: -9 })
+    /* A scroller with nothing to scroll: any offset is past its edge. */
+    expect(scrollSample(60, { ...root, scrollHeight: 760, scrollTop: 5 })).toMatchObject({ overY: 5 })
+    const banded = summarizeProbe([scrollSample(0, { ...root, scrollTop: -48 }), scrollSample(1, root)])
+    expect(banded.chrome).toMatchObject({ rubberBanded: true, maxOverscroll: 48, scrolled: true })
   })
 
   test("the fold is the reduction: stepping the samples one by one summarises as the whole recording does", () => {

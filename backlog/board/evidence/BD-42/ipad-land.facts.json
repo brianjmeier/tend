@@ -15,30 +15,60 @@
       "palm": "2 × 2 px · 2 contacts",
       "dblclick": "no · 0 dblclicks · 2 touch taps",
       "pinched": "no · scale 1.00",
+      "gesture": "not seen",
       "rubber-band": "no · 0 px",
       "viewport": "0 px"
     },
     "probe pointer-types": "pen, touch",
-    "probe moves-pen": "34.6 Hz · coalesced 34.6 Hz · 79 moves",
-    "probe moves-touch": "34.6 Hz · coalesced 34.6 Hz · 8 moves",
+    "probe moves-pen": "22.6 Hz · coalesced 22.6 Hz · 79 moves",
     "probe frame-hz": "59.9 Hz",
     "probe coalesced": "present",
-    "probe predicted": "present · 15 moves carried some, 1 at most",
-    "probe pressure": "0.20 … 1.00",
+    "probe predicted": "present · 19 moves carried some, 1 at most",
+    "probe pressure": "0.20 … 0.90",
     "probe tilt": "x 30 … 30° · y 10 … 10°",
-    "probe hover": "yes · 56.4 Hz · coalesced 56.4 Hz · 40 moves",
+    "probe hover": "yes · 60.5 Hz · coalesced 60.5 Hz · 40 moves",
     "probe fingertip": "2 × 2 px",
-    "probe palm": "80 × 80 px · 9 contacts",
-    "probe dblclick": "yes · 2 dblclicks · 9 touch taps",
-    "probe pinched": "yes · scale 5.00",
+    "probe palm": "80 × 80 px · 7 contacts",
+    "probe dblclick": "yes · 1 dblclick · 7 touch taps",
+    "probe pinched": "no · scale 1.00",
+    "probe gesture": "not seen",
     "probe rubber-band": "no · 0 px",
-    "probe viewport": "746 px"
+    "probe viewport": "0 px",
+    "dblclicks across the double-tap": {
+      "before": 0,
+      "after": 1
+    },
+    "contacts across the fingertip tap": {
+      "before": 4,
+      "after": 5
+    },
+    "probe band at 1366×1024": {
+      "top": 154,
+      "bottom": 682,
+      "width": 655
+    },
+    "probe band at 1194×760": {
+      "top": 154,
+      "bottom": 629,
+      "width": 742
+    },
+    "probe band background": {
+      "light": "rgb(255, 255, 255)",
+      "dark": "rgb(52, 52, 57)"
+    },
+    "probe pinched after the chrome's pinch": "yes · scale 5.00",
+    "probe viewport across the chrome's pinch": {
+      "before": "264 px",
+      "after": "264 px"
+    }
   },
   "failures": [],
   "video": "ipad-land.webm",
   "shots": [
     "ipad-land--01-without-probe.png",
     "ipad-land--02-probe.png",
-    "ipad-land--03-after-the-script.png"
+    "ipad-land--03-short-viewport.png",
+    "ipad-land--04-probe-dark.png",
+    "ipad-land--05-after-the-script.png"
   ]
 }

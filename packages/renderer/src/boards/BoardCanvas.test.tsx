@@ -1988,10 +1988,10 @@ describe("the Pencil probe (BD-42)", () => {
     expect(probeLine(it.view, "palm")).toBe("40 × 52 px · 3 contacts")
     expect(probeLine(it.view, "dblclick")).toBe("yes · 1 dblclick · 3 touch taps")
     expect(probeLine(it.view, "pinched")).toBe("no · scale 1.00")
+    expect(probeLine(it.view, "gesture")).toBe("not seen")
     expect(probeLine(it.view, "rubber-band")).toBe("no · 0 px")
-    /* Off the sheet, nothing is heard any more. */
-    it.view.unmount()
-    fireEvent.pointerDown(document.body, { ...pen, clientX: 1, clientY: 1 })
-    expect(document.querySelector("[data-pen-probe]")).toBeNull()
+    /* This DOM has no visual viewport; the line says so rather than printing a fall of 0. */
+    expect(probeLine(it.view, "viewport")).toBe("no visualViewport")
+    /* That the probe hears nothing once unmounted is PenProbe.test.tsx's, through its sample seam. */
   })
 })

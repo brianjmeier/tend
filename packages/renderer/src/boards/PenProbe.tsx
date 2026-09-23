@@ -1,24 +1,33 @@
 /**
- * The Pencil probe's face (BD-42): a card over the sheet's corner that
- * prints what the window has received since the page opened, and the
- * five-minute script that fills it in. It listens on the window in the
- * capture phase, passively, and takes no input of its own (`pointer-events:
- * none`), so the board beneath sees every event exactly as it would without
- * the probe; the fold and the summary are `pen-probe.ts`. It is shown only
- * under `?probe=pen`, and nothing it gathers leaves the page.
+ * The Pencil probe's face (BD-42): a band across the top of the sheet,
+ * under the islands and clear of the tool strip, that prints what the
+ * window has received since the page opened, and the five-minute script
+ * that fills it in. It listens on the window in the capture phase,
+ * passively, and takes no input of its own (`pointer-events: none`), so the
+ * board beneath sees every event exactly as it would without the probe; the
+ * fold and the summary are `pen-probe.ts`. It is shown only under
+ * `?probe=pen`, and nothing it gathers leaves the page.
  *
  * The summary is reprinted on each discrete event (a press, a lift, a
  * dblclick, a viewport change) and every fifteenth animation frame while
  * moves stream in, never per move, so the printing does not distort the
  * rate it prints.
+ *
+ * The band is bounded: it stands below the boards island and the zoom pill
+ * and stops above the strip, so on a short iPad in Safari's chrome the
+ * tools the script presses stay in view; the summary and the script run in
+ * columns where the sheet is wide enough.
  */
 
 import { useEffect, useRef, useState } from "react"
 
-import { pointerSample, PROBE_SCRIPT, PROBE_START, probeStep, probeSummary, type ApiPresence, type Contact, type MoveRate, type ProbeSample, type ProbeSummary, type Range } from "./pen-probe"
+import { pointerSample, PROBE_SCRIPT, PROBE_START, probeStep, probeSummary, scrollSample, type ApiPresence, type Contact, type MoveRate, type ProbeSample, type ProbeSummary, type Range } from "./pen-probe"
 
 /** Where the frames come from: the animation frame, unless a test plays them by hand. Returns the stop. */
 export type ProbeFrames = (onFrame: (t: number) => void) => () => void
+
+/** What the probe reads of the visual viewport: its scale and size, and its `resize` and `scroll`. */
+export type ProbeViewport = Pick<VisualViewport, "scale" | "width" | "height" | "addEventListener" | "removeEventListener">
 
 const animationFrames: ProbeFrames = (onFrame) => {
   let handle = 0
@@ -60,20 +69,31 @@ const linesOf = (summary: ProbeSummary): readonly Line[] => {
     { key: "palm", label: "palm", value: `${contact(summary.palm)} · ${summary.contacts} contact${summary.contacts === 1 ? "" : "s"}` },
     { key: "dblclick", label: "dblclick", value: `${yesNo(summary.doubleClicks > 0)} · ${summary.doubleClicks} dblclick${summary.doubleClicks === 1 ? "" : "s"} · ${summary.taps} touch tap${summary.taps === 1 ? "" : "s"}` },
     { key: "pinched", label: "pinched", value: `${yesNo(summary.chrome.pinched)} · scale ${summary.chrome.maxScale.toFixed(2)}` },
+    { key: "gesture", label: "gesture", value: summary.chrome.gesture.seen ? `yes · scale ${summary.chrome.gesture.maxScale.toFixed(2)}` : "not seen" },
     { key: "rubber-band", label: "rubber-band", value: `${yesNo(summary.chrome.rubberBanded)} · ${summary.chrome.maxOverscroll} px${summary.chrome.scrolled ? " · scrolled" : ""}` },
-    { key: "viewport", label: "viewport shrank", value: `${summary.chrome.viewportShrank} px` },
+    { key: "viewport", label: "viewport shrank", value: summary.chrome.viewportShrank === null ? "no visualViewport" : `${summary.chrome.viewportShrank} px` },
   ]
 }
 
-const overscroll = (at: number, max: number): number => (at < 0 ? at : at > max ? at - max : 0)
-
-export const PenProbe = ({ frames = animationFrames }: { readonly frames?: ProbeFrames }) => {
+export const PenProbe = ({
+  frames = animationFrames,
+  viewport = window.visualViewport ?? null,
+  onSample,
+}: {
+  /** Test seam: the animation frames, played by hand. */
+  readonly frames?: ProbeFrames
+  /** The page's visual viewport; null where the browser has none. A test hands in its own. */
+  readonly viewport?: ProbeViewport | null
+  /** Test seam: told each sample the probe takes, so a test can see what it heard — and, once unmounted, that it hears nothing. */
+  readonly onSample?: (sample: ProbeSample) => void
+}) => {
   const state = useRef(PROBE_START)
   const [summary, setSummary] = useState(() => probeSummary(PROBE_START))
 
   useEffect(() => {
     const take = (sample: ProbeSample): void => {
       state.current = probeStep(state.current, sample)
+      onSample?.(sample)
     }
     const print = (): void => setSummary(probeSummary(state.current))
     const onPointer = (event: Event): void => {
@@ -84,17 +104,32 @@ export const PenProbe = ({ frames = animationFrames }: { readonly frames?: Probe
       take({ kind: "dblclick", t: event.timeStamp })
       print()
     }
+    /* Whatever scrolled: the document, measured as the window against its
+       scrolling element, or an element of the page (the mobile page's root
+       is the scroller there), whose scroll event bubbles to nothing. */
     const onScroll = (event: Event): void => {
-      const scrolling = document.scrollingElement
-      const maxX = Math.max(0, (scrolling?.scrollWidth ?? 0) - window.innerWidth)
-      const maxY = Math.max(0, (scrolling?.scrollHeight ?? 0) - window.innerHeight)
-      take({ kind: "scroll", t: event.timeStamp, x: window.scrollX, y: window.scrollY, overX: overscroll(window.scrollX, maxX), overY: overscroll(window.scrollY, maxY) })
+      const target = event.target
+      if (target instanceof Element) take(scrollSample(event.timeStamp, target))
+      else {
+        const scrolling = document.scrollingElement
+        take(
+          scrollSample(event.timeStamp, {
+            scrollLeft: window.scrollX,
+            scrollTop: window.scrollY,
+            scrollWidth: scrolling?.scrollWidth ?? 0,
+            scrollHeight: scrolling?.scrollHeight ?? 0,
+            clientWidth: window.innerWidth,
+            clientHeight: window.innerHeight,
+          }),
+        )
+      }
       print()
     }
-    const viewport = window.visualViewport
+    const viewportSample = (t: number): ProbeSample | null => (viewport === null ? null : { kind: "viewport", t, scale: viewport.scale, width: viewport.width, height: viewport.height })
     const onViewport = (event: Event): void => {
-      if (viewport === null || viewport === undefined) return
-      take({ kind: "viewport", t: event.timeStamp, scale: viewport.scale, width: viewport.width, height: viewport.height })
+      const sample = viewportSample(event.timeStamp)
+      if (sample === null) return
+      take(sample)
       print()
     }
     const onGesture = (event: Event): void => {
@@ -104,11 +139,17 @@ export const PenProbe = ({ frames = animationFrames }: { readonly frames?: Probe
     const capture: AddEventListenerOptions = { capture: true, passive: true }
     for (const type of POINTER_TYPES) window.addEventListener(type, onPointer, capture)
     window.addEventListener("dblclick", onDoubleClick, capture)
-    window.addEventListener("scroll", onScroll, { passive: true })
+    window.addEventListener("scroll", onScroll, capture)
     viewport?.addEventListener("resize", onViewport)
     viewport?.addEventListener("scroll", onViewport)
     /* WebKit's own pinch events, where they exist; nowhere else fires them. */
     window.addEventListener("gesturechange", onGesture, capture)
+    /* The viewport as it stands now: the height a keyboard is measured against. */
+    const atMount = viewportSample(performance.now())
+    if (atMount !== null) {
+      take(atMount)
+      print()
+    }
     let counted = 0
     const stopFrames = frames((t) => {
       take({ kind: "frame", t })
@@ -118,35 +159,35 @@ export const PenProbe = ({ frames = animationFrames }: { readonly frames?: Probe
     return () => {
       for (const type of POINTER_TYPES) window.removeEventListener(type, onPointer, capture)
       window.removeEventListener("dblclick", onDoubleClick, capture)
-      window.removeEventListener("scroll", onScroll)
+      window.removeEventListener("scroll", onScroll, capture)
       viewport?.removeEventListener("resize", onViewport)
       viewport?.removeEventListener("scroll", onViewport)
       window.removeEventListener("gesturechange", onGesture, capture)
       stopFrames()
     }
-  }, [frames])
+  }, [frames, viewport, onSample])
 
   return (
     <aside
       data-pen-probe=""
       aria-label="Pencil probe"
-      className="pointer-events-none absolute right-[10px] top-[10px] z-[7] flex w-[440px] max-w-[calc(100%-20px)] flex-col gap-3 rounded-pane border border-line bg-card p-4 text-ink shadow-pop"
+      className="pointer-events-none absolute right-[10px] top-[64px] z-[7] flex max-h-[calc(100%-148px)] w-[calc(100%-20px)] max-w-[960px] flex-col gap-2 overflow-hidden rounded-pane border border-line bg-card p-3 text-ink shadow-pop"
     >
       <header className="flex items-baseline justify-between gap-2">
         <span className="text-eyebrow uppercase text-muted">Pencil probe</span>
         <span className="type-mono-fact text-muted">?probe=pen · nothing leaves this page</span>
       </header>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 font-mono text-touch">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-x-4 gap-y-[2px] font-mono text-meta">
         {linesOf(summary).map((line) => (
-          <div key={line.key} className="contents">
+          <div key={line.key} className="grid grid-cols-[9.5rem_minmax(0,1fr)] gap-x-2">
             <dt className="text-muted">{line.label}</dt>
-            <dd data-probe={line.key} className="break-words">
+            <dd data-probe={line.key} className="m-0 break-words">
               {line.value}
             </dd>
           </div>
         ))}
       </dl>
-      <ol className="flex list-decimal flex-col gap-1 pl-5 text-ui text-ink">
+      <ol className="grid list-decimal grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-x-6 gap-y-[2px] pl-5 text-meta text-ink">
         {PROBE_SCRIPT.map((line) => (
           <li key={line.step}>
             {line.step} <span className="text-muted">→ {line.shows}</span>

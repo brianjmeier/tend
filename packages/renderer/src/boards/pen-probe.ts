@@ -8,6 +8,14 @@
  * two taps make a dblclick, or whether the page's chrome pinches and
  * rubber-bands. The probe answers each from the events the window receives.
  *
+ * The chrome's lines keep apart what the browser did from what the fingers
+ * did: "pinched" is the visual viewport's own scale, so a two-finger pinch
+ * the page cancels (the mobile page holds `gesturestart`, and its viewport
+ * meta pins the scale) reads "no"; a WebKit `gesturechange` is printed on
+ * its own line, zoomed or not. The viewport's fall is measured from its
+ * height at the probe's mount, and only while unzoomed, so it reads the
+ * keyboard and not a pinch.
+ *
  * Pure here: the samples a recording holds (one per pointer event, dblclick,
  * animation frame, visual-viewport change, scroll and WebKit gesture), the
  * fold over them, and the summary the fold yields. `PenProbe.tsx` gathers
@@ -52,7 +60,7 @@ export type ProbeSample =
   | { readonly kind: "frame"; readonly t: number }
   /** The visual viewport as `resize` or `scroll` reported it: its pinch scale and its size. */
   | { readonly kind: "viewport"; readonly t: number; readonly scale: number; readonly width: number; readonly height: number }
-  /** The window scrolled: where to, and how far past the document's edges (a rubber-band). */
+  /** The window or a scrolling element scrolled: where to, and how far past its edges (a rubber-band). */
   | { readonly kind: "scroll"; readonly t: number; readonly x: number; readonly y: number; readonly overX: number; readonly overY: number }
   /** A WebKit `gesturechange`: the pinch's scale. */
   | { readonly kind: "gesture"; readonly t: number; readonly scale: number }
@@ -93,16 +101,23 @@ export type ProbeSummary = {
   readonly taps: number
   readonly doubleClicks: number
   readonly chrome: {
-    /** The visual viewport's scale left 1, or a WebKit gesture said so. */
+    /** The visual viewport's scale left 1: the chrome itself zoomed. A
+     *  two-finger pinch the page cancelled leaves this false. */
     readonly pinched: boolean
+    /** The visual viewport's widest scale. */
     readonly maxScale: number
-    /** The window scrolled past the document's edge. */
+    /** A WebKit `gesturechange` arrived with a scale other than 1: a
+     *  two-finger pinch, whether or not the chrome zoomed on it. */
+    readonly gesture: { readonly seen: boolean; readonly maxScale: number }
+    /** The window, or a scrolling element, scrolled past its edge. */
     readonly rubberBanded: boolean
     readonly maxOverscroll: number
-    /** The window scrolled at all. */
+    /** The window, or a scrolling element, scrolled at all. */
     readonly scrolled: boolean
-    /** How far the visual viewport's height fell, px: a keyboard, when it is large. */
-    readonly viewportShrank: number
+    /** How far the visual viewport's height fell from its height at the
+     *  probe's mount, px, counted only while unzoomed: the keyboard, when
+     *  it is large. Null where the page has no visual viewport. */
+    readonly viewportShrank: number | null
   }
 }
 
@@ -112,6 +127,8 @@ export const RUN_GAP_MS = 250
 const FRAMES_KEPT = 121
 /** A frame interval longer than this is a stall, not the screen's rate. */
 const FRAME_STALL_MS = 100
+/** A visual viewport whose scale is within this of 1 is unzoomed: its height then measures the keyboard, not a pinch. */
+export const UNZOOMED_WITHIN = 0.01
 
 type Rate = {
   readonly moves: number
@@ -147,6 +164,7 @@ export type ProbeState = {
   readonly doubleClicks: number
   readonly maxScale: number
   readonly gestured: boolean
+  readonly gestureScale: number
   readonly maxOverscroll: number
   readonly scrolled: boolean
   readonly viewportHeight: Range | null
@@ -172,6 +190,7 @@ export const PROBE_START: ProbeState = {
   doubleClicks: 0,
   maxScale: 1,
   gestured: false,
+  gestureScale: 1,
   maxOverscroll: 0,
   scrolled: false,
   viewportHeight: null,
@@ -269,8 +288,12 @@ export const probeStep = (state: ProbeState, sample: ProbeSample): ProbeState =>
       return { ...state, doubleClicks: state.doubleClicks + 1 }
     case "frame":
       return { ...state, frames: state.frames.length < FRAMES_KEPT ? [...state.frames, sample.t] : [...state.frames.slice(1), sample.t] }
-    case "viewport":
-      return { ...state, maxScale: Math.max(state.maxScale, sample.scale), viewportHeight: widen(state.viewportHeight, sample.height) }
+    case "viewport": {
+      /* A pinch shrinks the visual viewport too (by 1/scale); only an
+         unzoomed height says how much the keyboard took. */
+      const unzoomed = Math.abs(sample.scale - 1) <= UNZOOMED_WITHIN
+      return { ...state, maxScale: Math.max(state.maxScale, sample.scale), viewportHeight: unzoomed ? widen(state.viewportHeight, sample.height) : state.viewportHeight }
+    }
     case "scroll": {
       const over = Math.max(Math.abs(sample.overX), Math.abs(sample.overY))
       return {
@@ -280,7 +303,9 @@ export const probeStep = (state: ProbeState, sample: ProbeSample): ProbeState =>
       }
     }
     case "gesture":
-      return { ...state, gestured: state.gestured || Math.abs(sample.scale - 1) > 0.001, maxScale: Math.max(state.maxScale, sample.scale) }
+      /* The fingers' pinch, kept apart from the chrome's zoom: WebKit fires
+         it for a pinch the page cancels too. */
+      return { ...state, gestured: state.gestured || Math.abs(sample.scale - 1) > 0.001, gestureScale: Math.max(state.gestureScale, sample.scale) }
   }
 }
 
@@ -323,12 +348,13 @@ export const probeSummary = (state: ProbeState): ProbeSummary => {
     taps: state.taps,
     doubleClicks: state.doubleClicks,
     chrome: {
-      pinched: state.gestured || state.maxScale > 1.001,
+      pinched: state.maxScale > 1.001,
       maxScale: Math.round(state.maxScale * 100) / 100,
+      gesture: { seen: state.gestured, maxScale: Math.round(state.gestureScale * 100) / 100 },
       rubberBanded: state.maxOverscroll > 0,
       maxOverscroll: Math.round(state.maxOverscroll),
       scrolled: state.scrolled,
-      viewportShrank: state.viewportHeight === null ? 0 : Math.round(state.viewportHeight.max - state.viewportHeight.min),
+      viewportShrank: state.viewportHeight === null ? null : Math.round(state.viewportHeight.max - state.viewportHeight.min),
     },
   }
 }
@@ -359,6 +385,27 @@ export const pointerSample = (event: PointerEvent): ProbeSample => {
   }
 }
 
+/** What scrolls: the document (the window's offset against the scrolling
+ *  element's size) or an element of the page, such as the mobile page's
+ *  root, whose scroll events never reach the window without capture. */
+export type Scroller = {
+  readonly scrollLeft: number
+  readonly scrollTop: number
+  readonly scrollWidth: number
+  readonly scrollHeight: number
+  readonly clientWidth: number
+  readonly clientHeight: number
+}
+
+const overscroll = (at: number, max: number): number => (at < 0 ? at : at > max ? at - max : 0)
+
+/** A scroll as a sample: where the scroller is, and how far past its edges. */
+export const scrollSample = (t: number, scroller: Scroller): ProbeSample => {
+  const maxX = Math.max(0, scroller.scrollWidth - scroller.clientWidth)
+  const maxY = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+  return { kind: "scroll", t, x: scroller.scrollLeft, y: scroller.scrollTop, overX: overscroll(scroller.scrollLeft, maxX), overY: overscroll(scroller.scrollTop, maxY) }
+}
+
 /** The five-minute script BD-52 runs on the device, printed on the page: each step and the line it fills in. */
 export const PROBE_SCRIPT: readonly { readonly step: string; readonly shows: string }[] = [
   { step: "Handwriting: in Pencil, write a line with the Pencil, slowly and then fast.", shows: "pen moves, coalesced and predicted events, pressure and tilt" },
@@ -366,5 +413,5 @@ export const PROBE_SCRIPT: readonly { readonly step: string; readonly shows: str
   { step: "A fingertip tap: tap a box with one fingertip.", shows: "fingertip contact" },
   { step: "Hover: hold the Pencil just above the sheet and move it about.", shows: "hover" },
   { step: "A double-tap edit: double-tap a box with a fingertip; note whether the editor and the keyboard appear.", shows: "taps, dblclick, viewport shrank" },
-  { step: "A pinch on the chrome: pinch on the sidebar or the strip, then drag the page up and down.", shows: "pinched, rubber-band" },
+  { step: "A pinch on the chrome: pinch on the sidebar or the strip, then drag the page up and down.", shows: "pinched, gesture, rubber-band" },
 ]

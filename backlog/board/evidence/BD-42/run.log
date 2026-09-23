@@ -1,17 +1,16 @@
 harness http://127.0.0.1:5173/ (vite dev)
-pen-probe: BD-42: without ?probe=pen nothing stands over the sheet; with it the probe's summary fills in from the emulated pen, finger and mouse and stays on screen
+pen-probe: BD-42: without ?probe=pen nothing stands over the sheet; with it the probe's summary fills in from the emulated pen, finger and mouse, stays whole and clear of the strip at the profile's size, at a short viewport and in the dark, and stays on screen
 pen-probe on desk (1440×1000, mouse)
   ok   without ?probe=pen nothing stands over the sheet
   shot without-probe
   ok   with ?probe=pen the probe's summary stands over the sheet
   ok   the board holds the same shapes with the probe on
-  probe lines before the script: {"pointer-types":"mouse","moves-none":"— (write with the Pencil)","frame-hz":"59.9 Hz","coalesced":"present","predicted":"present · 0 moves carried some, 0 at most","pressure":"—","tilt":"—","hover":"not seen","fingertip":"—","palm":"— · 0 contacts","dblclick":"no · 0 dblclicks · 0 touch taps","pinched":"no · scale 1.00","rubber-band":"no · 0 px","viewport":"0 px"}
-  shot probe
+  probe lines before the script: {"pointer-types":"mouse","moves-none":"— (write with the Pencil)","frame-hz":"59.9 Hz","coalesced":"present","predicted":"present · 0 moves carried some, 0 at most","pressure":"—","tilt":"—","hover":"not seen","fingertip":"—","palm":"— · 0 contacts","dblclick":"no · 0 dblclicks · 0 touch taps","pinched":"no · scale 1.00","gesture":"not seen","rubber-band":"no · 0 px","viewport":"0 px"}
   probe pointer-types: mouse
-  probe moves-mouse: 25.0 Hz · coalesced 25.0 Hz · 80 moves
+  probe moves-mouse: 25.1 Hz · coalesced 25.1 Hz · 80 moves
   probe frame-hz: 59.9 Hz
   probe coalesced: present
-  probe predicted: present · 2 moves carried some, 1 at most
+  probe predicted: present · 11 moves carried some, 1 at most
   probe pressure: —
   probe tilt: —
   probe hover: not seen
@@ -19,54 +18,85 @@ pen-probe on desk (1440×1000, mouse)
   probe palm: — · 0 contacts
   probe dblclick: yes · 1 dblclick · 0 touch taps
   probe pinched: no · scale 1.00
+  probe gesture: not seen
   probe rubber-band: no · 0 px
   probe viewport: 0 px
   ok   the summary stays on screen
   ok   the animation frame's rate filled in
   ok   Chromium's getCoalescedEvents was found
-  ok   the double-tap fired the browser's dblclick
-  ok   nothing pinched under a mouse
+  dblclicks across the double-tap: {"before":0,"after":1}
+  ok   the double-click fired one dblclick
+  ok   Chromium fires no WebKit gesturechange
+  ok   nothing has pinched before the chrome is pinched
   ok   the page received a mouse
   ok   the mouse's moves have a rate
   ok   a mouse in the air is not a hovering pen
+  probe band at 1440×1000: {"top":154,"bottom":629,"width":700}
+  ok   the band stands inside the sheet at 1440×1000
+  ok   the band stops above the tool strip at 1440×1000
+  ok   the whole summary and script are in view at 1440×1000
+  shot probe
+  probe band background: {"light":"rgb(255, 255, 255)","dark":"rgb(52, 52, 57)"}
+  ok   the band's colours swap under the dark appearance
+  shot probe-dark
   shot after-the-script
 pen-probe on ipad-land (1366×1024, touch and pen)
   ok   without ?probe=pen nothing stands over the sheet
   shot without-probe
   ok   with ?probe=pen the probe's summary stands over the sheet
   ok   the board holds the same shapes with the probe on
-  probe lines before the script: {"pointer-types":"touch","moves-none":"— (write with the Pencil)","frame-hz":"59.9 Hz","coalesced":"no move yet","predicted":"no move yet","pressure":"—","tilt":"—","hover":"not seen","fingertip":"2 × 2 px","palm":"2 × 2 px · 2 contacts","dblclick":"no · 0 dblclicks · 2 touch taps","pinched":"no · scale 1.00","rubber-band":"no · 0 px","viewport":"0 px"}
-  shot probe
+  probe lines before the script: {"pointer-types":"touch","moves-none":"— (write with the Pencil)","frame-hz":"59.9 Hz","coalesced":"no move yet","predicted":"no move yet","pressure":"—","tilt":"—","hover":"not seen","fingertip":"2 × 2 px","palm":"2 × 2 px · 2 contacts","dblclick":"no · 0 dblclicks · 2 touch taps","pinched":"no · scale 1.00","gesture":"not seen","rubber-band":"no · 0 px","viewport":"0 px"}
   probe pointer-types: pen, touch
-  probe moves-pen: 34.6 Hz · coalesced 34.6 Hz · 79 moves
-  probe moves-touch: 34.6 Hz · coalesced 34.6 Hz · 8 moves
+  probe moves-pen: 22.6 Hz · coalesced 22.6 Hz · 79 moves
   probe frame-hz: 59.9 Hz
   probe coalesced: present
-  probe predicted: present · 15 moves carried some, 1 at most
-  probe pressure: 0.20 … 1.00
+  probe predicted: present · 19 moves carried some, 1 at most
+  probe pressure: 0.20 … 0.90
   probe tilt: x 30 … 30° · y 10 … 10°
-  probe hover: yes · 56.4 Hz · coalesced 56.4 Hz · 40 moves
+  probe hover: yes · 60.5 Hz · coalesced 60.5 Hz · 40 moves
   probe fingertip: 2 × 2 px
-  probe palm: 80 × 80 px · 9 contacts
-  probe dblclick: yes · 2 dblclicks · 9 touch taps
-  probe pinched: yes · scale 5.00
+  probe palm: 80 × 80 px · 7 contacts
+  probe dblclick: yes · 1 dblclick · 7 touch taps
+  probe pinched: no · scale 1.00
+  probe gesture: not seen
   probe rubber-band: no · 0 px
-  probe viewport: 746 px
+  probe viewport: 0 px
   ok   the summary stays on screen
   ok   the animation frame's rate filled in
   ok   Chromium's getCoalescedEvents was found
-  ok   the double-tap fired the browser's dblclick
-  ok   the pinch on the chrome zoomed the page (the visual viewport's scale left 1)
+  dblclicks across the double-tap: {"before":0,"after":1}
+  ok   the two fingertip taps fired one dblclick of the browser's own
+  ok   Chromium fires no WebKit gesturechange
+  ok   nothing has pinched before the chrome is pinched
   ok   the page received pen and touch pointers
   ok   the pen's moves have a rate, plain and coalesced
   ok   the pressure range filled in
   ok   the tilt filled in as 30/10
   ok   the hovering pen filled in
-  ok   the fingertip's contact filled in
-  ok   the palm's contact filled in
+  contacts across the fingertip tap: {"before":4,"after":5}
+  ok   the fingertip tap was counted as one contact
+  ok   the fingertip reads as the driver's 2 × 2 px contact
+  ok   the palm reads as the 40 px radius the script rested
+  probe band at 1366×1024: {"top":154,"bottom":682,"width":655}
+  ok   the band stands inside the sheet at 1366×1024
+  ok   the band stops above the tool strip at 1366×1024
+  ok   the whole summary and script are in view at 1366×1024
+  shot probe
+  probe band at 1194×760: {"top":154,"bottom":629,"width":742}
+  ok   the band stands inside the sheet at 1194×760
+  ok   the band stops above the tool strip at 1194×760
+  ok   the whole summary and script are in view at 1194×760
+  shot short-viewport
+  probe band background: {"light":"rgb(255, 255, 255)","dark":"rgb(52, 52, 57)"}
+  ok   the band's colours swap under the dark appearance
+  shot probe-dark
+  probe pinched after the chrome's pinch: yes · scale 5.00
+  probe viewport across the chrome's pinch: {"before":"264 px","after":"264 px"}
+  ok   the pinch on the chrome zoomed the page (the visual viewport's scale left 1)
+  ok   the pinch's smaller viewport is not counted as a keyboard: the line reads as before it
   shot after-the-script
 
-PASS pen-probe on desk: /home/user/wt-bd42/.cache/board-proof/pen-probe/desk.webm, 3 screenshots
-PASS pen-probe on ipad-land: /home/user/wt-bd42/.cache/board-proof/pen-probe/ipad-land.webm, 3 screenshots
+PASS pen-probe on desk: /home/user/wt-bd42/.cache/board-proof/pen-probe/desk.webm, 4 screenshots
+PASS pen-probe on ipad-land: /home/user/wt-bd42/.cache/board-proof/pen-probe/ipad-land.webm, 5 screenshots
 output: /home/user/wt-bd42/.cache/board-proof/pen-probe
 exit 0
