@@ -105,3 +105,16 @@ and `walking-skeleton` (1) — contention, to watch. Core is now 75 % of the
 wall clock; the next second comes from splitting core or from its own
 remaining real-tree suites. CI runs the shards on every pull request
 (`.github/workflows/tests.yml`).
+
+2026-09-23, landing pass (#230 at `4f120119`, main `e35a31b0` merged in).
+Each target alone, the same sandbox, main then the branch: core 494.8 →
+164.6 s, contexts 958.8 → 161.3 s, machines 265.1 → 62.1 s, ui 61.1 →
+38.5 s, examples 48.5 → 35.4 s, gate 37.5 → 62.8 s (two more files).
+Longest shard plus the whole gate: 996 s → 227 s (3.8 min). Three
+consecutive `bun run test` runs: 194.6, 209.0 and 190.1 s, each with only
+the eight sandbox failures that main has too, and the two contention
+tests Brian named (file-editor, walking-skeleton) passing every time.
+Four more fixes came out of the runs: two fixture races that main also has,
+and a 20 s workload budget for the real-script provision suites. They are
+listed in `.scratch/rel-02/2026-09-23-removed-tests.md` §6. Evidence is in
+`backlog/releases/evidence/2026-09-23-rel02-fast-suite/`.
