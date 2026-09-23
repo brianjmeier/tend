@@ -19,11 +19,13 @@ afterEach(async () => {
 const temporary = async () => {
   const path = await mkdtemp(join(tmpdir(), "tend-captured-build-")); roots.push(path); return path
 }
-const captured = (source: Record<string, string>): CapturedContextSource => {
-  const bytes = Object.entries(source).map(([path, contents]) => ({ path, bytes: Buffer.from(contents) }))
-  const files = bytes.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
-  return { manifest: createContextSourceManifest(bytes), files, sourceDigest: digestEncodedContextTransferFiles(files) }
-}
+const encoded = (files: Array<{ path: string; contents: string }>): CapturedContextSource => ({
+  manifest: createContextSourceManifest(files.map(file => ({ path: file.path, bytes: Buffer.from(file.contents, "base64") }))),
+  files,
+  sourceDigest: digestEncodedContextTransferFiles(files),
+})
+const captured = (source: Record<string, string>): CapturedContextSource =>
+  encoded(Object.entries(source).map(([path, contents]) => ({ path, contents: Buffer.from(contents).toString("base64") })))
 const controller = `
 import { defineContext, local } from "tend"
 import { title } from "./lib"
@@ -97,9 +99,7 @@ test("the shipped Workers tree builds captured to the same station it builds fro
   const directory = join(import.meta.dir, "../../../../examples/contexts/brian/contexts/workers")
   const snapshot = await collectContextTransferSnapshotInProcess(directory)
   expect(snapshot.files.map(file => file.path)).toEqual(expect.arrayContaining(["settings.ts", "settings.json", "tend.context.ts"]))
-  const files = snapshot.files.map(file => ({ path: file.path, contents: file.contents }))
-  const manifest = createContextSourceManifest(files.map(file => ({ path: file.path, bytes: Buffer.from(file.contents, "base64") })))
-  const source = { manifest, files, sourceDigest: digestEncodedContextTransferFiles(files) }
+  const source = encoded(snapshot.files.map(file => ({ path: file.path, contents: file.contents })))
   const inProcess = await buildCapturedContextSourceInProcess(source, await temporary())
   expect(inProcess.view.status).toBe("built")
   const fromCapture = (await prepareCapturedContextSource({ runtime, source, stateDirectory: await temporary() })).config

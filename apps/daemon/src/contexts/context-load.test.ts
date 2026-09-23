@@ -191,8 +191,7 @@ test("a replacement whose station pairs settings.ts with its settings.json lands
   expect(await owner.hosting.invokeAction("loaded", "version", {})).toBe("local replacement")
 
   await pairedStation(setup.source, "remote replacement")
-  const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(setup.source)
-  const capture = filesystem.inspectTree(directory).source; directory.close(); filesystem.close()
+  const capture = await captureDirectory(setup.source)
   /* A Worker on the devbox stamps its own change, as WC-07's literal case did. */
   const published = { ...setup.input, requestId: "published-replacement",
     change: { ...change, author: { kind: "session" as const, id: "worker-1", machine: "brian@dev.internal" } },
@@ -225,8 +224,7 @@ test("the shipped Workers takes a one-line README replacement, locally and publi
   expect(local.sourceDigest).not.toBe(original.sourceDigest)
 
   await appendFile(join(source, "README.md"), "\nA line the devbox Worker staged.\n")
-  const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(source)
-  const capture = filesystem.inspectTree(directory).source; directory.close(); filesystem.close()
+  const capture = await captureDirectory(source)
   const published = { ...created, requestId: "workers-devbox-readme",
     change: { ...change, author: { kind: "session" as const, id: "worker-1", machine: "brian@dev.internal" } },
     source: { machine: "brian@dev.internal", directory: "/remote/workers", expectedManifest: capture.manifest },
