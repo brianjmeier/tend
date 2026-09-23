@@ -85,6 +85,43 @@ Against the two daemons after the turn:
 - On main, the same turn left two boards: the person's `b-9gf0vw` with its
   one box, and the accidental `Board 1` with everything the agent drew.
 
+## A wanted board: the first stroke starts it, and a drop does not strand it (Fable, D-04)
+
+The renderer fix for open question 1: `BoardCanvas` now decides `create`
+from the snapshot and what is in flight, not from a `pending` list that was
+never pruned, and a refused start is sent once more as a plain stroke (two
+hands starting one board) before the start's own refusal is shown. Both
+cases have behavior tests in `packages/renderer/src/boards/BoardCanvas.test.tsx`
+that failed before the fix.
+
+Live, on this branch's isolated daemon and the desktop renderer, with a
+throwaway station whose desk opens one board of a conversation by id before
+it is drawn ([`fable-sketch-view.tsx.txt`](fable-sketch-view.tsx.txt); steps
+in [`fable-steps.mjs.txt`](fable-steps.mjs.txt), the run's log in
+[`fable-drive.log`](fable-drive.log)):
+
+| | |
+|---|---|
+| ![the wanted board, empty](fable-01-wanted-board-empty.png) | ![the first stroke started it](fable-02-first-stroke-started-it.png) |
+| `b-sketch` stands in the strip and on the sheet, empty; `board.read` holds only the desk's own "Board 1". | The first rectangle: one `board.patch` with `create`, and `board.read` now holds `b-sketch` at revision 1 with the rectangle. |
+| ![archived, wanted again](fable-03-archived-wanted-again.png) | ![the next stroke asks to start it again](fable-04-drop-then-draw-daemons-answer.png) |
+| Archive from the pill: one `drop`, and the sheet stands empty under the same id again. | The next stroke sends `create` again. A dropped conversation board is closed in history by the daemon's design, so the person hears that sentence — not the old "holds no board … pass one of those ids" that the stale `pending` produced. |
+
+Video: [`fable-wanted-board.webm`](fable-wanted-board.webm).
+
+The case the unit test covers with a context board (a desk's own
+`pr:3075`, which a drop does not close in history, so the next stroke starts
+it again) could not be shown live: **a context's boards vanish within about
+two seconds of any patch, on this branch and on plain `origin/main`
+(`e35a31b0`) alike.** Over the socket, `board.patch { context, board,
+create }` answers `{}` and `board.read` shows the board for 0.7–2 s, then
+refuses `holds no board`. The context reconciliation in
+`apps/daemon/src/contexts/context-hosting.ts` rebuilds each context record
+preserving `draw`, `sessions`, `defaults` and `conditions`, but not
+`boards`; the persisted state document never holds a `boards` key for a
+context. Session boards are unaffected. That is a daemon defect outside this
+branch's change, to be ticketed and fixed on its own.
+
 ## Local CI at `9e9a97bc` (bun 1.4.2, one job at a time, shared machine)
 
 | Job | Pass | Fail | Skip | Failures |
@@ -97,4 +134,13 @@ Against the two daemons after the turn:
 | gate | 26 | 15 | 2 | macOS `/private/tmp` cases: the failing set is identical on main. |
 | fault harness | 28 | 0 | 2 | |
 | streaming performance | 8 | 0 | 0 | |
+| check-types, check-deps | pass | | | |
+
+### Fable's verification of the renderer fix (bun 1.4.2, load average ~15 on 4 cores)
+
+| Job | Pass | Fail | Skip | Failures |
+|---|---|---|---|---|
+| `BoardCanvas.test.tsx` | 66 | 0 | 0 | The two new tests fail before the fix (the stroke after a drop carries no `create`; a refused start is not retried) and pass after. |
+| `board-delta.test.ts` | 7 | 0 | 0 | |
+| ui shard | 1925 | 3 | 0 | `tend-view-runtime`, three 5 s timeouts under load. The same three time out on a fresh `origin/main` worktree (`e35a31b0`) run alone, in the same minute. |
 | check-types, check-deps | pass | | | |

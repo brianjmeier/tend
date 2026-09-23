@@ -15,7 +15,7 @@ import { TOOL_TITLE } from "../../../kit/src/board"
 import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/src/board-card"
 import { standKit } from "../../../kit/test-support/render-on-clock"
 import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
-import type { BoardPatchInput } from "../../../tend/src/index"
+import type { BoardOp, BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession } from "../../../protocol/src/client"
 import { TOOL_GLYPH, TOOL_LETTER } from "../sheet/sheet-keys"
 import { routeArrow, routeBoard } from "../../../boards/src/board-route"
@@ -836,6 +836,110 @@ describe("the Board", () => {
     expect(it.patches[0]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "rect" } })
     /* The stroke rides ahead of the snapshot on the empty sheet. */
     expect(svg.querySelector('[data-shape]')).not.toBeNull()
+  })
+
+  /** A rectangle drawn on the wanted sheet, the way the two tests below draw one. */
+  const drawRect = (view: ReturnType<typeof render>, svg: Element) => {
+    fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
+    fireEvent.pointerDown(svg, { clientX: 120, clientY: 80, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 60, clientY: 30, pointerId: 1 })
+    fireEvent.pointerUp(svg, { clientX: 20, clientY: 10, pointerId: 1 })
+  }
+
+  test("a wanted board dropped while the sheet stays up is started again by the next stroke, and its old strokes do not haunt the empty sheet", async () => {
+    const it = world()
+    const empty: TendBoardStation = { ...prs, boards: {} }
+    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const svg = view.getByRole("img", { name: "pr:3075" })
+    drawRect(view, svg)
+    /* A second stroke before the snapshot answers draws on the board the
+       first one is starting; it does not start it again. */
+    drawRect(view, svg)
+    await Promise.resolve()
+    /* Three patches: the first rect, the first one's selection let go as
+       the tool is picked again, the second rect. Only the first starts. */
+    expect(it.patches).toHaveLength(3)
+    expect(it.patches[0]).toMatchObject({ board: "pr:3075", create: true })
+    expect(it.patches[1]).toMatchObject({ board: "pr:3075", ops: [{ op: "select", ids: [] }] })
+    expect(it.patches[1]).not.toHaveProperty("create")
+    expect(it.patches[2]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "rect" } })
+    expect(it.patches[2]).not.toHaveProperty("create")
+    /* The snapshot carries the board; the hand archives it from the pill. */
+    const drawn = it.patches.flatMap((sent) => sent.ops).find((op) => op.op === "add")
+    const rect = (drawn as Extract<BoardOp, { op: "add" }>).shape
+    view.rerender(
+      <BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[{ ...prs, boards: { "pr:3075": { revision: 3, shapes: [rect] } } }]} initialBoardId="pr:3075" />,
+    )
+    expect(it.patches).toHaveLength(3)
+    fireEvent.contextMenu(view.getByRole("tab", { name: "pr:3075" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Archive" }))
+    await Promise.resolve()
+    expect(it.patches[3]).toMatchObject({ board: "pr:3075", ops: [{ op: "drop" }] })
+    expect(it.patches[3]).not.toHaveProperty("create")
+    /* The snapshot lets the board go: the wanted sheet stands empty again,
+       and nothing the hand sent before the drop is painted on it. */
+    view.rerender(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    expect(view.getByRole("tab", { name: "pr:3075" }).getAttribute("aria-selected")).toBe("true")
+    expect(view.getByRole("img", { name: "pr:3075" }).querySelector("[data-shape]")).toBeNull()
+    /* The next stroke starts the board again. */
+    drawRect(view, view.getByRole("img", { name: "pr:3075" }))
+    await Promise.resolve()
+    expect(it.patches).toHaveLength(5)
+    expect(it.patches[4]).toMatchObject({ board: "pr:3075", create: true })
+    expect(it.patches[4]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "rect" } })
+    expect(view.queryByRole("status")).toBeNull()
+  })
+
+  test("two hands starting the same wanted board: the second's refused start lands as a plain stroke, and the sentence is the start's when that is refused too", async () => {
+    /* The daemon already holds the board another hand started first: a
+       `create` refuses, a plain patch on it lands. */
+    const raced: BoardPatchInput[] = []
+    const racedClient = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: (input) => {
+        raced.push(input)
+        return input.create === true
+          ? Promise.reject(new Error('The context "prs" already holds a board "pr:3075"; leave out "create" to draw on it, or choose a new id.'))
+          : Promise.resolve()
+      },
+    })
+    const empty: TendBoardStation = { ...prs, boards: {} }
+    const view = render(<BoardCanvas client={racedClient} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const svg = view.getByRole("img", { name: "pr:3075" })
+    drawRect(view, svg)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(raced).toHaveLength(2)
+    expect(raced[0]).toMatchObject({ board: "pr:3075", create: true })
+    expect(raced[1]).not.toHaveProperty("create")
+    expect(raced[1]?.ops).toEqual(raced[0]?.ops)
+    /* No sentence: the stroke landed, and it stays on the sheet. */
+    await Promise.resolve()
+    expect(view.queryByRole("status")).toBeNull()
+    expect(svg.querySelector("[data-shape]")).not.toBeNull()
+    cleanup()
+
+    /* Refused twice — the shelf is full — the person hears why the start
+       was refused, not the plain stroke's "holds no board". */
+    const full: BoardPatchInput[] = []
+    const fullClient = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: (input) => {
+        full.push(input)
+        return Promise.reject(
+          new Error(
+            input.create === true
+              ? 'The context "prs" already holds 8 boards; drop one before drawing a new one.'
+              : 'The context "prs" holds no board "pr:3075" and no boards yet; send "create": true to start one.',
+          ),
+        )
+      },
+    })
+    const again = render(<BoardCanvas client={fullClient} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const sheet = again.getByRole("img", { name: "pr:3075" })
+    drawRect(again, sheet)
+    expect((await again.findByRole("status")).textContent).toBe('The context "prs" already holds 8 boards; drop one before drawing a new one.')
+    expect(full).toHaveLength(2)
+    /* The refusal drops the pending paint. */
+    expect(sheet.querySelector("[data-shape]")).toBeNull()
   })
 
   test("the board opens in Select, V pressed (BD-04); a rectangle is one add and Escape returns to select", async () => {

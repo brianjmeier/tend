@@ -174,13 +174,12 @@ export const splitBoardDelta = (
 /** A board line's label for the person: its name when the line carries one
  *  (`board b-pgx7v8 "Board 1" @3`), else what stands before the revision —
  *  the id, or a name as older messages spelled it (`board Board 1 @3`). */
+const BOARD_HEAD = /^board (?:\S+ ("(?:[^"\\]|\\.)*")|(.+)) @(\d+)( unchanged)?$/
 const boardHeadOf = (line: string): { label: string; revision: string; unchanged: boolean } | null => {
-  const named = /^board \S+ ("(?:[^"\\]|\\.)*") @(\d+)( unchanged)?$/.exec(line)
-  if (named !== null) {
-    return { label: JSON.parse(named[1]!) as string, revision: named[2]!, unchanged: named[3] !== undefined }
-  }
-  const plain = /^board (.+) @(\d+)( unchanged)?$/.exec(line)
-  return plain === null ? null : { label: plain[1]!, revision: plain[2]!, unchanged: plain[3] !== undefined }
+  const head = BOARD_HEAD.exec(line)
+  if (head === null) return null
+  const [, quoted, plain, revision, unchanged] = head
+  return { label: quoted === undefined ? plain! : (JSON.parse(quoted) as string), revision: revision!, unchanged: unchanged !== undefined }
 }
 
 /** "pipeline @2 · 3 changes" — one clause per board line. The row that

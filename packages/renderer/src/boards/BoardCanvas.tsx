@@ -302,6 +302,8 @@ export { newBoardId, nextBoardName, selectorOf, startBoard } from "./board-comma
 /** A board asked for by id before its first stroke: empty, revision 0, so
  *  the sheet draws and the first patch creates it (with `create`). */
 const EMPTY_BOARD: BoardRecord = { revision: 0, shapes: [] }
+/** A holder with no boards yet: one value across renders. */
+const NO_BOARDS: Readonly<Record<string, BoardRecord>> = {}
 
 /* The state word lives with the glance now; the canvas still exports it. */
 export { sessionStateWord }
@@ -1609,7 +1611,7 @@ export function BoardCanvas({
   const selector = selectorOf(address)
   const holder =
     "session" in address ? session?.conversation : contexts.find((candidate) => candidate.id === address.context)
-  const boards: Readonly<Record<string, BoardRecord>> = holder?.boards ?? {}
+  const boards: Readonly<Record<string, BoardRecord>> = holder?.boards ?? NO_BOARDS
   /* A board the caller asked for by id that is not drawn yet (a desk's own
      `pr:3075`) stands in the strip and on the sheet, empty, until the first
      stroke creates it. */
@@ -1694,6 +1696,21 @@ export function BoardCanvas({
   const [color, setColor] = useState<BoardColor>("ink")
   const [gesture, setGesture] = useState<Gesture>(IDLE)
   const [pending, setPending] = useState<readonly PendingPatch[]>([])
+  /* The snapshot answers the hand: an entry the board's revision has
+     reached falls away, and a board the snapshot no longer holds takes its
+     entries with it — so the next stroke on its id starts it again. */
+  const lastBoards = useRef(boards)
+  useEffect(() => {
+    const before = lastBoards.current
+    lastBoards.current = boards
+    setPending((held) => {
+      const kept = held.filter((entry) => {
+        const stored = boards[entry.board]
+        return stored === undefined ? before[entry.board] === undefined : entry.revision > stored.revision
+      })
+      return kept.length === held.length ? held : kept
+    })
+  }, [boards])
   const [panning, setPanning] = useState(false)
   /* The hand's own strokes on each board, with their inverses — renderer
      state, for as long as the session is on stage. */
@@ -1963,11 +1980,21 @@ export function BoardCanvas({
     const revision = Math.max(standing?.revision ?? 0, ...inFlight.map((entry) => entry.revision)) + 1
     const entry: PendingPatch = { board: onBoard, revision, ops: sent }
     setPending((held) => [...held, entry])
+    const request = { ...selector, board: onBoard, ops: sent }
     /* The first stroke on a wanted board that is not drawn yet starts it;
-       every later patch names a board that exists. */
-    const create = standing === undefined && inFlight.length === 0
-    client
-      .patchBoard({ ...selector, board: onBoard, ...(create ? { create } : {}), ops: sent })
+       every later patch names a board that exists, or one a stroke of ours
+       is starting. A refused start is sent once more as a plain stroke —
+       another hand may have started the board since — and the start's
+       refusal stands when that is refused too. */
+    const starting = standing === undefined && inFlight.length === 0
+    const answer = starting
+      ? client.patchBoard({ ...request, create: true }).catch((refusal: unknown) =>
+          client.patchBoard(request).catch(() => {
+            throw refusal
+          }),
+        )
+      : client.patchBoard(request)
+    answer
       .then(() => {
         if (ops.some((op) => op.op === "drop")) {
           onDropped?.(onBoard)

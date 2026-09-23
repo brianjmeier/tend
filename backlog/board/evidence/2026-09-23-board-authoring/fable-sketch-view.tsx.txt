@@ -1,0 +1,26 @@
+import { EmptyState, Press, Refusal, RegionActions, useControls, type DeskProps, type RegionProps } from "tend/kit"
+
+/** One verb — New conversation. The conversations stand in the sidebar. */
+export default function SketchView({ sessions, dispatch }: RegionProps) {
+  const controls = useControls(dispatch)
+  const open = controls.state("new-conversation")
+  return (
+    <>
+      <RegionActions>
+        <Press kind="primary" size="sm" icon="plus" busy={open.busy === true} disabled={open.busy === true} onClick={() => controls.run("new-conversation", "new-conversation", {})}>
+          New conversation
+        </Press>
+      </RegionActions>
+      <EmptyState icon="terminal">{sessions.length === 0 ? "No conversations" : `${sessions.length} conversation(s) in the sidebar`}</EmptyState>
+      <Refusal text={open.failure} />
+    </>
+  )
+}
+
+/** A conversation's desk is one board of its own, `b-sketch`, named
+ *  before it is drawn: the first stroke starts it. */
+export function Desk({ staged, Boards }: DeskProps) {
+  const session = staged.startsWith("session:") ? staged.slice("session:".length) : undefined
+  if (Boards === undefined || session === undefined) return <EmptyState icon="terminal">Open a conversation.</EmptyState>
+  return <Boards address={{ session }} boardId="b-sketch" />
+}
