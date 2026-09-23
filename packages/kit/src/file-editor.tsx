@@ -466,13 +466,9 @@ export const bubblePlace = ({ box, head, first, last, pointerY }: BubbleGeometry
   const endedAt = pointerY ?? head.bottom
   const low = endedAt - box.top > box.height / 2
   const x = Math.round(head.left - box.left)
-  const roomOver = first === null ? 0 : first.top - box.top
-  const roomUnder = last === null ? 0 : box.bottom - last.bottom
-  const over = first === null ? null : { x, y: Math.round(box.bottom - first.top + BUBBLE_GAP_PX), above: true }
-  const under = last === null ? null : { x, y: Math.round(last.bottom - box.top + BUBBLE_GAP_PX), above: false }
-  const overFits = roomOver >= BUBBLE_ROOM_PX ? over : null
-  const underFits = roomUnder >= BUBBLE_ROOM_PX ? under : null
-  return (low ? (overFits ?? underFits) : (underFits ?? overFits)) ?? { x, y: BUBBLE_GAP_PX, above: low }
+  const over = first !== null && first.top - box.top >= BUBBLE_ROOM_PX ? { x, y: Math.round(box.bottom - first.top + BUBBLE_GAP_PX), above: true } : null
+  const under = last !== null && box.bottom - last.bottom >= BUBBLE_ROOM_PX ? { x, y: Math.round(last.bottom - box.top + BUBBLE_GAP_PX), above: false } : null
+  return (low ? (over ?? under) : (under ?? over)) ?? { x, y: BUBBLE_GAP_PX, above: low }
 }
 
 /** The slice of an `EditorView` the bubble's place is read from — named so

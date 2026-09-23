@@ -722,10 +722,10 @@ function SessionDesk({
      still one press from having it back — with the focus in its composer.
      The composer is the shell's: the desk reaches for the field it renders
      rather than owning focus, after the row has placed it. */
-  const compose = useCallback(() => {
+  const compose = () => {
     openRegion("chat")
     window.setTimeout(() => deskRef.current?.querySelector<HTMLTextAreaElement>("[data-desk-chat] textarea")?.focus(), 0)
-  }, [standing.open])
+  }
   /* And from the rest of the window — the sidebar, a strip, no focus at
      all — the same answer, by the desk that last held the focus among the
      desks on screen: one behind another tab of its pane (`active` false)
