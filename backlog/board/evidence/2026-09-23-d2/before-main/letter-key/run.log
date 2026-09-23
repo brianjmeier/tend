@@ -1,0 +1,33 @@
+harness http://127.0.0.1:5174/ (given)
+letter-key: with a box selected, R switches to the Rectangle tool and no keypress replaces the box's label
+letter-key on desk (1440×1000, mouse)
+  ok   the board holds rank
+  selected after a click on rank: ["rank"]
+  ok   the click selected rank alone
+  rank's label before R: rank
+by project
+  shot rank-selected
+  after R: tool: select
+  after R: editor value (null when no editor is open): null
+  ok   R opened no editor over rank's text
+  FAIL R picked the Rectangle tool
+  shot r-pressed
+  rank's label after Enter: null
+  FAIL Enter rewrote nothing: rank's label stands
+  FAIL no editor is open after Enter
+  shapes added by the drag: []
+  FAIL the drag added one shape
+  the drawn shape's geometry: null
+  FAIL the drawn shape is the 160×80 rectangle the drag described
+  rank's label after the rectangle: rank
+by project
+  ok   rank keeps its label
+  shot rectangle-drawn
+
+FAIL letter-key on desk: /home/user/wt-board-d2/.cache/board-proof/letter-key/desk.webm, 3 screenshots
+  - R picked the Rectangle tool
+  - Enter rewrote nothing: rank's label stands
+  - no editor is open after Enter
+  - the drag added one shape
+  - the drawn shape is the 160×80 rectangle the drag described
+output: /home/user/wt-board-d2/.cache/board-proof/letter-key

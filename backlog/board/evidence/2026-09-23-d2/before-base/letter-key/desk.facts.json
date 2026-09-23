@@ -1,0 +1,30 @@
+{
+  "profile": "desk",
+  "ok": false,
+  "facts": {
+    "selected after a click on rank": [
+      "rank"
+    ],
+    "rank's label before R": "rank\nby project",
+    "after R: tool": "select",
+    "after R: editor value (null when no editor is open)": "r",
+    "rank's label after Enter": "r",
+    "shapes added by the drag": [],
+    "the drawn shape's geometry": null,
+    "rank's label after the rectangle": "r"
+  },
+  "failures": [
+    "R opened no editor over rank's text",
+    "R picked the Rectangle tool",
+    "Enter rewrote nothing: rank's label stands",
+    "the drag added one shape",
+    "the drawn shape is the 160×80 rectangle the drag described",
+    "rank keeps its label"
+  ],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-rank-selected.png",
+    "desk--02-r-pressed.png",
+    "desk--03-rectangle-drawn.png"
+  ]
+}

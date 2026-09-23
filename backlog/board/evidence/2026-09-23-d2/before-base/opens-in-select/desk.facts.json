@@ -1,0 +1,26 @@
+{
+  "profile": "desk",
+  "ok": false,
+  "facts": {
+    "tool on open": "smart",
+    "the strip's Select (V) aria-pressed on open": "false",
+    "selected after a click on intake, in the tool the board opened in": [
+      "rank"
+    ],
+    "selected after a still click on rank in Pencil": [],
+    "editor after a double-click on rank in Pencil": null
+  },
+  "failures": [
+    "the board opened in Select",
+    "the strip shows V pressed",
+    "the click picked intake",
+    "a still click in Pencil picked rank",
+    "the double-click in Pencil opened rank's editor holding its text"
+  ],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-open-in-select.png",
+    "desk--02-click-picks-with-handles.png",
+    "desk--03-pencil-dblclick-editor.png"
+  ]
+}

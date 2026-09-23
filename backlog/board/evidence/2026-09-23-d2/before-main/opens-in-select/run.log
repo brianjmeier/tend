@@ -1,0 +1,95 @@
+harness http://127.0.0.1:5174/ (given)
+opens-in-select: the board opens in Select; a still mouse or finger press picks and a double-click edits in any tool, while the pen in Pencil always inks
+opens-in-select on desk (1440×1000, mouse)
+  tool on open: smart
+  FAIL the board opened in Select
+  the strip's Select (V) aria-pressed on open: false
+  FAIL the strip shows V pressed
+  shot open-in-select
+  ok   the board holds intake and rank
+  selected after a click on intake, in the tool the board opened in: ["rank"]
+  FAIL the click picked intake
+  ok   intake wears its corner handles
+  shot click-picks-with-handles
+  selected after a still click on rank in Pencil: []
+  FAIL a still click in Pencil picked rank
+  ok   the still click drew nothing
+  editor after a double-click on rank in Pencil: null
+  FAIL the double-click in Pencil opened rank's editor holding its text
+  shot pencil-dblclick-editor
+  ok   Escape closed the editor
+  ok   the double-click drew nothing
+opens-in-select on ipad-land (1366×1024, touch and pen)
+  tool on open: smart
+  FAIL the board opened in Select
+  the strip's Select (V) aria-pressed on open: false
+  FAIL the strip shows V pressed
+  shot open-in-select
+  ok   the board holds intake
+  selected after a finger tap on intake, in the tool the board opened in: ["rank"]
+  FAIL a finger tap picked intake
+  shot finger-tap-picks
+  ok   the board holds rank
+  pointers finger drag: {"events":22,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the drag reached the page as touch pointer events
+  rank before and after an 80 px finger drag: [{"x":300,"y":60,"w":160,"h":56,"selected":"true"},{"x":300,"y":60,"w":160,"h":56,"selected":"true"}]
+  FAIL the finger drag moved rank 80 screen px (94.1 board units) right, and drew nothing
+  FAIL the finger drag drew nothing
+  shot finger-drag-moves
+  pointers pen taps: {"events":6,"pointerTypes":["pen"],"pressure":{"min":0.6,"max":0.6},"tilts":["30/10"],"widestContact":1}
+  ok   the taps reached the page as pen pointer events
+  shapes added by two pen taps on rank and one beside it: []
+  FAIL three dots of ink were added
+  selected after the pen taps: []
+  ok   rank was not selected by the pen's taps
+  editor after the pen's double-tap: null
+  ok   the pen's double-tap opened no editor
+  shot pen-dots-stay-ink
+opens-in-select on ipad-port (1024×1366, touch and pen)
+  tool on open: smart
+  FAIL the board opened in Select
+  the strip's Select (V) aria-pressed on open: false
+  FAIL the strip shows V pressed
+  shot open-in-select
+  ok   the board holds intake
+  selected after a finger tap on intake, in the tool the board opened in: ["rank"]
+  FAIL a finger tap picked intake
+  shot finger-tap-picks
+  ok   the board holds rank
+  pointers finger drag: {"events":22,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the drag reached the page as touch pointer events
+  rank before and after an 80 px finger drag: [{"x":300,"y":60,"w":160,"h":56,"selected":"true"},{"x":300,"y":60,"w":160,"h":56,"selected":"true"}]
+  FAIL the finger drag moved rank 80 screen px (94.0 board units) right, and drew nothing
+  FAIL the finger drag drew nothing
+  shot finger-drag-moves
+  pointers pen taps: {"events":6,"pointerTypes":["pen"],"pressure":{"min":0.6,"max":0.6},"tilts":["30/10"],"widestContact":1}
+  ok   the taps reached the page as pen pointer events
+  shapes added by two pen taps on rank and one beside it: []
+  FAIL three dots of ink were added
+  selected after the pen taps: []
+  ok   rank was not selected by the pen's taps
+  editor after the pen's double-tap: null
+  ok   the pen's double-tap opened no editor
+  shot pen-dots-stay-ink
+
+FAIL opens-in-select on desk: /home/user/wt-board-d2/.cache/board-proof/opens-in-select/desk.webm, 3 screenshots
+  - the board opened in Select
+  - the strip shows V pressed
+  - the click picked intake
+  - a still click in Pencil picked rank
+  - the double-click in Pencil opened rank's editor holding its text
+FAIL opens-in-select on ipad-land: /home/user/wt-board-d2/.cache/board-proof/opens-in-select/ipad-land.webm, 4 screenshots
+  - the board opened in Select
+  - the strip shows V pressed
+  - a finger tap picked intake
+  - the finger drag moved rank 80 screen px (94.1 board units) right, and drew nothing
+  - the finger drag drew nothing
+  - three dots of ink were added
+FAIL opens-in-select on ipad-port: /home/user/wt-board-d2/.cache/board-proof/opens-in-select/ipad-port.webm, 4 screenshots
+  - the board opened in Select
+  - the strip shows V pressed
+  - a finger tap picked intake
+  - the finger drag moved rank 80 screen px (94.0 board units) right, and drew nothing
+  - the finger drag drew nothing
+  - three dots of ink were added
+output: /home/user/wt-board-d2/.cache/board-proof/opens-in-select
