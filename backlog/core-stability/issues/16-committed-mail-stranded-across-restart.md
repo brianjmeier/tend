@@ -12,7 +12,7 @@ Success: [Scoped completion proof and evidence gate](../../success.md#ticket-com
 ## Problem
 
 Delivery seeds its per-session watermark at boot from each mailbox's *current* revision:
-`apps/daemon/src/sessions/mail-delivery.ts:136` sets `handed.set(session.id, session.mail?.revision ?? 0)`
+`apps/daemon/src/sessions/mail-delivery.ts:139` sets `handed.set(session.id, session.mail?.revision ?? 0)`
 for every session on the board and in the archive. A message that committed to the mailbox
 but had not been handed to the agent when the daemon stopped is therefore behind the boot
 watermark, and is never delivered — the sender sees a durable commit and the recipient hears
