@@ -319,8 +319,16 @@ const decodeUploadedFile = (value: unknown): TendUploadedFile => {
 const stationOrigins = ["native", "written"] as const
 const isStationOrigin = (value: unknown): value is TendStation["origin"] =>
   stationOrigins.some((origin) => origin === value)
-const settingKinds = ["text", "list", "machine", "switch"] as const
 type TendSettingField = NonNullable<TendStation["settings"]>["schema"][string]
+/* Every kind the SDK declares, checked against its union: a kind added to
+   `setting` without its admission here fails to compile, rather than
+   failing the whole station list at runtime (Workers declares switches). */
+const settingKinds = Object.keys({
+  text: true,
+  list: true,
+  machine: true,
+  switch: true,
+} satisfies Record<TendSettingField["kind"], true>)
 type TendStationSettings = NonNullable<TendStation["settings"]>
 const decodeSettingField = (value: unknown): TendSettingField => {
   if (

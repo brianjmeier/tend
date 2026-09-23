@@ -267,6 +267,24 @@ describe("the user's hand on stations", () => {
     ])
   })
 
+  test("admits a switch setting — the shipped Workers declares two, and one refused field used to fail the whole list", async () => {
+    const settings = {
+      schema: {
+        repositories: { kind: "list" as const, title: "Repositories" },
+        tunnels: { kind: "switch" as const, title: "Port forwarding", default: false },
+      },
+      values: { repositories: [], tunnels: false },
+      file: "/contexts/workers/settings.json",
+    }
+    const ports = wireVerbs(async () => ({
+      stations: [{ name: "workers", origin: "native", contextId: "workers", title: "Workers", settings }],
+    }))
+
+    expect(await ports.listStations()).toEqual([
+      { name: "workers", origin: "native", contextId: "workers", title: "Workers", settings },
+    ])
+  })
+
   test("refuses a station whose settings field has no known kind", async () => {
     const ports = wireVerbs(async () => ({
       stations: [
