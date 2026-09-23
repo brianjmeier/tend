@@ -101,7 +101,7 @@ scenario to one finding, and name what it measures in `about`.
   corner; so does "rank", and a two-box group by its SE corner (desk).
 - `opens-in-select` — BD-04: the board opens in Select with V pressed; a
   click picks a box and shows its handles, a still click in Pencil picks
-  and lands in Select, and a double-click in Pencil opens its editor
+  and keeps Pencil, and a double-click in Pencil opens its editor
   (desk); a finger tap picks and a finger drag moves (iPads); two pen taps
   on "rank" (the second witnessed as the browser's dblclick) and one on the
   bare sheet above it, in Pencil, are three dots of ink, "rank" is not

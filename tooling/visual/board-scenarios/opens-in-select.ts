@@ -1,6 +1,6 @@
 /** opens-in-select (BD-04): the board opens in Select, with V pressed in
  *  the strip. On the desk a click picks a box and shows its handles, a
- *  still click in Pencil picks too and lands in Select, and a double-click
+ *  still click in Pencil picks too and keeps Pencil, and a double-click
  *  in Pencil opens the box's editor. On the iPads a finger tap picks and a
  *  finger drag moves; then, in Pencil, two pen taps on "rank" (the second
  *  the browser's double-click, witnessed as a dblclick the page received)
@@ -33,16 +33,15 @@ const withMouse = async ({ board, mouse, page, keys, fact, check, shot, settle }
   fact("selected after a still click on rank in Pencil", await board.selectedIds())
   check((await board.selectedIds()).join() === "rank", "a still click in Pencil picked rank")
   check((await board.shapeIds()).length === idsBefore, "the still click drew nothing")
-  /* A drawing tool holds no selection: the pick lands in Select, where
-     rank's handles work rather than decorate. */
+  /* The pick is a pick, not a tool change: Pencil stays, so the next
+     drag inks as it did before the click. */
   const toolAfterPick = await board.currentTool()
   fact("tool after the still click in Pencil", toolAfterPick)
-  check(toolAfterPick === "select", "the pick in Pencil landed in Select")
+  check(toolAfterPick === "path", "the still click in Pencil kept Pencil")
   check((await board.handleBox("se")) !== null, "rank wears its corner handles")
   await shot("pencil-still-click-picks")
   /* The label is read first: while the editor is open, the draft stands in its place. */
   const label = await board.label("rank")
-  await board.tool("Pencil")
   await page.mouse.dblclick(centreOf(rank).x, centreOf(rank).y)
   await settle(300)
   const editor = await board.editor()
@@ -141,7 +140,7 @@ const onBareSheet = async (board: Proof["board"], at: Point): Promise<boolean> =
 
 const opensInSelect: Scenario = {
   name: "opens-in-select",
-  about: "the board opens in Select; a still mouse or finger press picks (and lands in Select) and a double-click edits in any tool, while the pen in Pencil always inks",
+  about: "the board opens in Select; a still mouse or finger press picks (the tool staying) and a double-click edits in any tool, while the pen in Pencil always inks",
   profiles: ["desk", "ipad-land", "ipad-port"],
   run: async (proof) => {
     const { board, page, fact, check, shot, profile } = proof

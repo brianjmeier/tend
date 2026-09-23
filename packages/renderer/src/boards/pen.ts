@@ -11,9 +11,8 @@
  * applies what comes back.
  *
  * A still press on a shape picks it in every drawing tool, with a mouse or
- * a finger, and the canvas lands in Select, where the pick's handles work;
- * the pen in an ink tool (pencil, smart, eraser) always inks, so its still
- * press is a dot (BD-04).
+ * a finger, and the tool stays what it was; the pen in an ink tool
+ * (pencil, smart, eraser) always inks, so its still press is a dot (BD-04).
  *
  * The tools and their keys are Excalidraw's, where they fit: select (V/1),
  * hand (H), rect (R/2), diamond (D/3), ellipse (O/4), arrow (A/5), line
@@ -905,8 +904,8 @@ export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift
 
 /** A still press on a shape: it becomes the selection. Under the select
  *  tool, a shape already the one selected has nothing to say; a drawing
- *  tool holds no selection of its own, so its pick is always said, and
- *  the canvas lands in Select where the picked shape's handles work. */
+ *  tool holds no selection of its own (picking the tool clears it), so
+ *  its pick is always said. */
 const pickOf = (tool: Tool, world: PenWorld, id: string): PenEffect =>
   tool === "select" && world.selection.size === 1 && world.selection.has(id) ? { kind: "none" } : { kind: "select", ids: [id] }
 

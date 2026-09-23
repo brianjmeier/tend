@@ -1032,25 +1032,33 @@ describe("the Board", () => {
     expect(it.patches).toHaveLength(2)
   })
 
-  test("a still press on a box in Smart draw or Pencil picks it and lands in Select, with working handles; a double-click opens its editor; two pen taps in an ink tool open nothing, a palm beside the pen changing nothing (BD-04)", async () => {
-    for (const toolName of ["Smart draw", "Pencil"]) {
+  test("a still press on a box in Smart draw or Pencil picks it and keeps the tool; V then resizes the pick by its handles; a double-click opens its editor; two pen taps in an ink tool open nothing, a palm beside the pen changing nothing (BD-04)", async () => {
+    for (const [toolName, toolId] of [
+      ["Smart draw", "smart"],
+      ["Pencil", "path"],
+    ] as const) {
       const it = world()
       const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: [] } })} />)
       const toolOn = () => view.container.querySelector("[data-sheet]")?.getAttribute("data-tool")
       fireEvent.click(view.getByRole("button", { name: toolName }))
       const svg = view.getByRole("img", { name: "rollout" })
       /* The fitted camera puts intake's centre at (313, 59) on screen. A
-         mouse's still press there picks intake — and, since a drawing tool
-         holds no selection, lands in Select, where the pick's handles work
-         rather than decorate. */
+         mouse's still press there picks intake and adds nothing — and the
+         tool stays: the ticket asks for a pick, not a tool change, and a
+         pick that landed in Select would turn the next drag on a shape
+         into a move where ink was meant. */
       press(svg, { x: 313, y: 59 })
       expect(it.patches[0]?.ops).toEqual([{ op: "select", ids: ["intake"] }])
+      expect(toolOn()).toBe(toolId)
+      expect(view.getByRole("button", { name: toolName }).getAttribute("aria-pressed")).toBe("true")
+      /* V keeps the pick and lands where its handles work. */
+      fireEvent.keyDown(window, { key: "v" })
       expect(toolOn()).toBe("select")
-      expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("true")
+      expect(it.patches).toHaveLength(1)
       const handle = view.container.querySelector('[data-handle="se"]')
       expect(handle).not.toBeNull()
       /* A drag of intake's SE handle, by 60 × 20 screen px, resizes intake
-         by that much in board units instead of drawing over it. */
+         by that much in board units. */
       const camera = fitCamera(board.shapes, { width: 800, height: 600 })
       const se = { x: 100 * camera.scale + camera.x, y: 40 * camera.scale + camera.y }
       fireEvent.pointerDown(handle!, { clientX: se.x, clientY: se.y, button: 0, pointerId: 2 })

@@ -10,7 +10,7 @@
     "selected after a still click on rank in Pencil": [
       "rank"
     ],
-    "tool after the still click in Pencil": "select",
+    "tool after the still click in Pencil": "path",
     "editor after a double-click on rank in Pencil": "rank\nby project"
   },
   "failures": [],

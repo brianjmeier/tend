@@ -1,5 +1,5 @@
 harness http://127.0.0.1:5173/ (vite dev)
-opens-in-select: the board opens in Select; a still mouse or finger press picks (and lands in Select) and a double-click edits in any tool, while the pen in Pencil always inks
+opens-in-select: the board opens in Select; a still mouse or finger press picks (the tool staying) and a double-click edits in any tool, while the pen in Pencil always inks
 opens-in-select on desk (1440×1000, mouse)
   tool on open: select
   ok   the board opened in Select
@@ -14,8 +14,8 @@ opens-in-select on desk (1440×1000, mouse)
   selected after a still click on rank in Pencil: ["rank"]
   ok   a still click in Pencil picked rank
   ok   the still click drew nothing
-  tool after the still click in Pencil: select
-  ok   the pick in Pencil landed in Select
+  tool after the still click in Pencil: path
+  ok   the still click in Pencil kept Pencil
   ok   rank wears its corner handles
   shot pencil-still-click-picks
   editor after a double-click on rank in Pencil: rank
@@ -45,7 +45,7 @@ opens-in-select on ipad-land (1366×1024, touch and pen)
   pointers pen taps: {"events":6,"doubleClicks":1,"pointerTypes":["pen"],"pressure":{"min":1,"max":1},"tilts":["30/10"],"widestContact":1}
   ok   the taps reached the page as pen pointer events
   ok   the second tap on rank fired the browser's dblclick
-  shapes added by two pen taps on rank and one above it: ["s-pfzvfr","s-z3onwh","s-163xiz"]
+  shapes added by two pen taps on rank and one above it: ["s-buokqk","s-dnav43","s-blmq38"]
   ok   three dots of ink were added
   the dots' stroke widths (board units): [2.5,2.5,2.5]
   ok   each dot is a path of the pen's width
@@ -80,7 +80,7 @@ opens-in-select on ipad-port (1024×1366, touch and pen)
   pointers pen taps: {"events":6,"doubleClicks":1,"pointerTypes":["pen"],"pressure":{"min":1,"max":1},"tilts":["30/10"],"widestContact":1}
   ok   the taps reached the page as pen pointer events
   ok   the second tap on rank fired the browser's dblclick
-  shapes added by two pen taps on rank and one above it: ["s-eerc8b","s-g0gm02","s-tiitwn"]
+  shapes added by two pen taps on rank and one above it: ["s-1c6efa","s-mefcck","s-6u2k8d"]
   ok   three dots of ink were added
   the dots' stroke widths (board units): [2.5,2.5,2.5]
   ok   each dot is a path of the pen's width

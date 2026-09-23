@@ -2364,11 +2364,11 @@ export function BoardCanvas({
         return
       }
       case "select":
+        /* The pick leaves the tool where it is: BD-04 asks for a pick, not
+           a tool change. A finger's tap before any pen is seen, or a
+           mouse's still click, in Pencil would otherwise land in Select
+           and turn the next press on a shape into a move. */
         select(effect.ids)
-        /* A drawing tool holds no selection: a still press that picked in
-           one lands in Select, where the pick's handles and moves work
-           (BD-04) — as a drawn box or line does. */
-        if (DRAWING_TOOLS.has(held)) setTool("select")
         return
       case "edit":
         setEditor({ kind: "place", id: newShapeId(), at: effect.at, value: "" })

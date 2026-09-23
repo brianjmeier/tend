@@ -36,10 +36,10 @@ run.log` (or `before-main/`) and `after/<scenario>/run.log`.
 - `opens-in-select/`: `tool on open: select`, the strip's Select
   `aria-pressed="true"` on every profile. Desk: a click picks intake and
   its handles appear; in Pencil a still click picks rank, adds nothing and
-  lands in Select (`tool after the still click in Pencil: select`, rank's
-  handles drawn — `desk--03`), so the handles it shows are ones that work;
-  back in Pencil a double-click opens rank's editor holding `rank\nby
-  project`. iPads: a finger tap picks intake; a finger drag moves rank 94
+  keeps Pencil (`tool after the still click in Pencil: path`, rank's
+  handles drawn — `desk--03`): the pick is a pick, not a tool change, so
+  the next drag still inks; a double-click opens rank's editor holding
+  `rank\nby project`. iPads: a finger tap picks intake; a finger drag moves rank 94
   board units (80 screen px) and adds nothing; in Pencil two pen taps on
   rank and one on the bare sheet just above it (the scenario checks the
   point is inside no shape's box) add three paths, rank stays unselected
