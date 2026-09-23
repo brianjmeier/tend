@@ -152,19 +152,19 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
 // The review-claim protocol agreed with Alan (2026-09-14): an agent about to review leaves a comment carrying a marker; a claim is for one head, and a dead agent's claim decays after a day. The claimer's review landing at that head closes it — ours carries the close marker in its own body — and a close comment withdraws a claim no review followed.
 //   <!-- tend:claim head=<40-hex> -->   <!-- prra:close head=<40-hex> -->
 export const CLAIM_TTL_MS = 24 * 3_600_000
-const MARKER = /<!--\s*([a-z0-9_-]+):(claim|close)\s+head=([0-9a-f]{40})\s*-->/i
+const MARKER = /<!--\s*([a-z0-9_-]+):(claim|close|held)\s+head=([0-9a-f]{40})\s*-->/i
 export const claimMarker = (agent: string, head: Head) => `<!-- ${agent}:claim head=${head} -->`
 export const closeMarker = (agent: string, head: Head) => `<!-- ${agent}:close head=${head} -->`
 // A review held for a person, and every answer to an ask while it waits, carries this marker: the last one is when the author was last told.
 export const heldMarker = (agent: string, head: Head) => `<!-- ${agent}:held head=${head} -->`
-const HELD = /<!--\s*[a-z0-9_-]+:held\s+head=[0-9a-f]{40}\s*-->/i
+const isHeldNotice = (body: string) => MARKER.exec(body)?.[2] === "held"
 
 type Comment = { author: { login: string }; body: string; createdAt: string }
 type LatestReview = PullNode["latestReviews"]["nodes"][number]
 const claimOf = (comments: Comment[], head: Head, now: number, reviews: LatestReview[]): Claim | null => {
   const claim = comments.reduce<Claim | null>((standing, comment) => {
     const marker = MARKER.exec(comment.body)
-    if (marker === null || marker[3]!.toLowerCase() !== head.toLowerCase()) return standing
+    if (marker === null || marker[2] === "held" || marker[3]!.toLowerCase() !== head.toLowerCase()) return standing
     if (marker[2] === "close") return standing !== null && standing.agent === marker[1] ? null : standing
     const createdAt = Date.parse(comment.createdAt)
     return { agent: marker[1]!, by: comment.author.login, createdAt, ageMs: now - createdAt }
@@ -183,7 +183,7 @@ const isRereviewAskOf = (author: string, me: string, myLastReviewedAt: string) =
 }
 
 const isRereviewAskedSinceHeld = (comments: Comment[], author: string, me: string) => {
-  const lastHeld = comments.filter((comment) => comment.author.login === me && HELD.test(comment.body)).at(-1)
+  const lastHeld = comments.filter((comment) => comment.author.login === me && isHeldNotice(comment.body)).at(-1)
   return lastHeld !== undefined && comments.some(isRereviewAskOf(author, me, lastHeld.createdAt))
 }
 

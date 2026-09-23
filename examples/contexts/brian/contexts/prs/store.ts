@@ -2,8 +2,8 @@
 
 import { quietly } from "./lib/errors"
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
-import { fixBrief, rereviewBrief, reviewForAuthor } from "./briefs"
-import { lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
+import { fixBrief, reviewForAuthor } from "./briefs"
+import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { EMPTY_MEMORY, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
@@ -170,7 +170,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
       const route = routeOf(pr, io.settings.me)
       if (!route.isPublic) throw new Error(`#${n}'s review is a self-review; it stays inside Tend and is never posted`)
-      if (draft.head !== pr.gh.head) return core.write(n, remember(pr.memory, await startReviewer(route, pr, io, rereviewBrief(pr, draft), wokenWhicheverLane), route.lane))
+      if (draft.head !== pr.gh.head) return core.write(n, remember(pr.memory, await startReviewer(route, pr, io, briefOf(route, pr, io.settings.me), wokenWhicheverLane), route.lane))
       await route.land(pr, draft, io)
       await core.write(n, presses.postDone(core.memoryOf(n), draft.head, route.lane))
       core.quicken()

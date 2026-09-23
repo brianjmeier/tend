@@ -54,16 +54,15 @@ export const isNotSelfReviewedAtHead = rule("isNotSelfReviewedAtHead", "self-rev
   pr.memory.pressed || (pr.memory.handled["self-review"] !== pr.gh.head && pr.memory.handled.review !== pr.gh.head))
 /** A draft is self-reviewed once handed over — a session stands on it — or when he presses Review on it. */
 export const isHandedOverOrPressed = rule("isHandedOverOrPressed", "no worker", (pr) => pr.memory.pressed || Object.keys(pr.memory.sessions).length > 0)
-/** A held self-review's draft at this head waits on the author; a draft of an older head rides the re-review the moved head restarts. */
-export const hasNoDraftAtHead  = rule("hasNoDraftAtHead",  "self-review waits on the author", (pr) => pr.memory.draft === null || pr.memory.draft.head !== pr.gh.head)
+const isDraftAtHead = (pr: PullRequest) => pr.memory.draft !== null && pr.memory.draft.head === pr.gh.head
+/** A held review's draft at this head waits on a person; a draft of an older head rides the re-review the moved head restarts. */
+export const hasNoDraftAtHead  = rule("hasNoDraftAtHead",  "a draft waits at this head", (pr) => !isDraftAtHead(pr))
+export const hasDraftAtHead    = rule("hasDraftAtHead",    "no draft at this head",      isDraftAtHead)
 export const isNotClaimedByAnother = rule("isNotClaimedByAnother", "another agent is on it", (pr, me) => pr.memory.pressed || !isClaimedByAnother(pr, me))
 export const isOurHead            = rule("isOurHead",            "not our push",          isOurHeadCommit)
 export const isReviewBotBehind    = rule("isReviewBotBehind",    "review bot is current",  (pr) => pr.gh.reviewBotReviewedAt !== pr.gh.head)
 export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just now",       (pr) => pr.gh.headAgeMs >= NUDGE_AFTER_MS)
 export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => !pr.gh.hasNudgedThisHead && pr.memory.acted.nudge !== pr.gh.head)
-/** A held review of someone else's PR at this head waits on a person; one of an older head rides the re-review the moved head starts. */
-export const hasNoHeldReviewAtHead = rule("hasNoHeldReviewAtHead", "review waits on a person", (pr) => pr.memory.draft === null || pr.memory.draft.head !== pr.gh.head)
-export const hasDraftAtHead        = rule("hasDraftAtHead",        "no draft at this head",    (pr) => pr.memory.draft !== null && pr.memory.draft.head === pr.gh.head)
 export const isRereviewAskedSinceHeld = rule("isRereviewAskedSinceHeld", "not asked since held", (pr) => pr.gh.isRereviewAskedSinceHeld)
 export const isParentNotOwingFix = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !doesOweFix.holds(pr.parent, me))
 

@@ -1,6 +1,6 @@
 // lanes.ts — a lane is a name, a switch, a list of rules and one way to start a worker; a worker's report settles as its own word on landing. Imports facts, memory, rules, briefs, lib/lanes.
 
-import { lines, fixBrief, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, selfReviewBrief } from "./briefs"
+import { lines, fixBrief, REVIEW_LANDING, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, selfReviewBrief } from "./briefs"
 import { claimMarker, closeMarker, heldMarker, short } from "./facts"
 import type { Head } from "./facts"
 import type { Settings } from "./lib/prs-settings"
@@ -8,7 +8,7 @@ import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneO
 import { failedWhyOf } from "./lib/lanes/memory"
 import type { Filed } from "./lib/lanes/store"
 import type { LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
-import { doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoHeldReviewAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isDraft, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
+import { doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isDraft, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
 
 export type { Settings }
 
@@ -38,9 +38,11 @@ const claimComment = (pr: PullRequest, me: string) => lines([
   `🤖 Automated review by ${NAME} (running as @${me}) started at head ${short(pr.gh.head)} — the verdict lands as a review; this claim expires after 24h.`,
 ])
 const closeComment = (head: Head, why: string) => lines([closeMarker(AGENT, head), `🤖 ${NAME}'s review of head ${short(head)} ${why}.`])
-const withdrawClaim = async (pr: PullRequest, io: Io, head: Head, why: string) => {
-  try { await io.github.comment(pr.gh.number, closeComment(head, why)) } catch { /* the claim decays */ }
+/** A comment whose loss costs nothing lasting: a claim decays, a held draft stands on the desk either way. */
+const commentBestEffort = async (pr: PullRequest, io: Io, body: string) => {
+  try { await io.github.comment(pr.gh.number, body) } catch { /* nothing waits on it */ }
 }
+const withdrawClaim = (pr: PullRequest, io: Io, head: Head, why: string) => commentBestEffort(pr, io, closeComment(head, why))
 /** A review of ours under its claim: announced before the start unless our claim already stands, withdrawn if the start fails. */
 const underClaim = async (pr: PullRequest, io: Io, start: () => Promise<Outcome>): Promise<Outcome> => {
   const isClaimedNow = !isClaimedByUs(pr, io.settings.me)
@@ -56,19 +58,17 @@ export const postReview = async (pr: PullRequest, review: Review, io: Io): Promi
   await io.github.post(pr.gh.number, closing(review), review.head, review.verdict)
 }
 // A held review tells the author by a plain comment, never a review: the ball stays with us, the claim stands, the verdict stays unsaid. A hold again after new commits says so, so we never repeat ourselves verbatim.
-export const heldComment = (review: Review, me: string, since: Head | null = null) => lines([
+const heldComment = (review: Review, me: string, since: Head | null) => lines([
   heldMarker(AGENT, review.head),
   since === null
     ? `🤖 ${NAME} (running as @${me}) has reviewed head ${short(review.head)}, but the review is not posted automatically — @${me} reads it first: ${review.why}`
     : `🤖 ${NAME} (running as @${me}) has reviewed the new commits since ${short(since)} up to head ${short(review.head)}, and the review is still held for @${me} to read first: ${review.why}`,
   `Nothing is needed from you yet. If it is blocking you, ping @${me}.`,
 ])
-const heldBeforeAt = (pr: PullRequest, review: Review): Head | null => {
+const tellHeld = (pr: PullRequest, review: Review, io: Io) => {
   const earlier = pr.memory.draft
-  return earlier === null || earlier.head === review.head ? null : earlier.head
-}
-const tellHeld = async (pr: PullRequest, review: Review, io: Io) => {
-  try { await io.github.comment(pr.gh.number, heldComment(review, io.settings.me, heldBeforeAt(pr, review))) } catch { /* the draft stands on the desk either way */ }
+  const since = earlier === null || earlier.head === review.head ? null : earlier.head
+  return commentBestEffort(pr, io, heldComment(review, io.settings.me, since))
 }
 
 /** Where a review of ours is heard. Someone else's PR hears it on GitHub: a claim announces it, a land posts it, a hold tells the author by plain comment and waits for Post, a give-up closes the claim. A draft of mine hears it inside Tend alone: a land marks the draft ready and stays on the desk, and every word — held or landed — goes back to its author on its own (`returnsToAuthor`, the store's afterSettle): nothing waits for a person's click, nothing else reaches GitHub. */
@@ -77,6 +77,9 @@ export type ReviewRoute = {
   isPublic: boolean
   returnsToAuthor: boolean
   launch: (settings: Settings) => { model?: string; thinkingLevel?: string }
+  /** The brief of a fresh review; a draft of an older head rides back in as `rereviewBrief` with `landing`. */
+  brief: (pr: PullRequest, me: string) => string
+  landing: string
   /** Lands the review and answers what the desk keeps of it. */
   land: (pr: PullRequest, review: Review, io: Io) => Promise<Review | null>
   /** Tells whoever hears this route that the review is held for a person. */
@@ -87,6 +90,8 @@ const onGitHub: ReviewRoute = {
   isPublic: true,
   returnsToAuthor: false,
   launch: () => ({}),
+  brief: reviewBrief,
+  landing: REVIEW_LANDING,
   land: async (pr, review, io) => { await postReview(pr, review, io); return null },
   hold: tellHeld,
 }
@@ -96,6 +101,8 @@ const inTend: ReviewRoute = {
   isPublic: false,
   returnsToAuthor: true,
   launch: (settings) => ({ model: settings.selfReview?.model, thinkingLevel: settings.selfReview?.thinkingLevel }),
+  brief: selfReviewBrief,
+  landing: SELF_REVIEW_LANDING,
   land: async (pr, review, io) => {
     if (pr.gh.isDraft && review.head === pr.gh.head && io.github.setDraft !== undefined) await io.github.setDraft(pr.gh.number, false)
     return review
@@ -104,6 +111,9 @@ const inTend: ReviewRoute = {
 }
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
 export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isMine.holds(pr, me) ? inTend : onGitHub)
+
+/** One review brief for both routes and the Post press: a draft of an older head is re-reviewed on the diff since, else the review starts afresh. */
+export const briefOf = (route: ReviewRoute, pr: PullRequest, me: string) => (pr.memory.draft === null ? route.brief(pr, me) : rereviewBrief(pr, pr.memory.draft, route.landing))
 
 export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => {
   const start = () => startWorker(pr, route.lane, io, brief, handoff, route.launch(io.settings))
@@ -122,7 +132,8 @@ export const giveUpComment = (pr: PullRequest, outcome: Outcome): string => {
 // GitHub's reasons come first in every lane, the switch last: the row's headline is the leading refusal. A snapshot older than Tend's last act on the PR answers nothing yet.
 const mine = [isCaughtUp, isMine, isOpen]
 const theirs = [isCaughtUp, isNotMine, isOpen]
-const unclaimed = [isNotMuted, isNotBusy, hasNoOpenQuestion, hasNoDraft]
+const idle = [isNotMuted, isNotBusy, hasNoOpenQuestion]
+const unclaimed = [...idle, hasNoDraft]
 
 export const fixLane: Lane = {
   name: "fix",
@@ -132,27 +143,21 @@ export const fixLane: Lane = {
   work: (pr, io, handoff) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me), handoff),
 }
 
-/** A held review of an older head rides back in as a re-review of the diff since — the brief Post gives it — else the review starts afresh. */
-const reviewBriefOf = (pr: PullRequest, me: string) => (pr.memory.draft === null ? reviewBrief(pr, me) : rereviewBrief(pr, pr.memory.draft))
-
 export const reviewLane: Lane = {
   name: "review",
   switch: "reviewing",
   needsWorker: true,
-  rules: [...theirs, isProviderUp, isNotMuted, isNotBusy, hasNoOpenQuestion, hasNoHeldReviewAtHead, isNotAdr, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
-  work: (pr, io, handoff) => startReviewer(onGitHub, pr, io, reviewBriefOf(pr, io.settings.me), handoff),
+  rules: [...theirs, isProviderUp, ...idle, hasNoDraftAtHead, isNotAdr, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
+  work: (pr, io, handoff) => startReviewer(onGitHub, pr, io, briefOf(onGitHub, pr, io.settings.me), handoff),
 }
-
-/** The lane's `hasNoDraftAtHead` lets only a draft of an older head stand: that one rides back in as a re-review, else the review starts afresh. */
-const selfReviewBriefOf = (pr: PullRequest, me: string) => (pr.memory.draft === null ? selfReviewBrief(pr, me) : rereviewBrief(pr, pr.memory.draft, SELF_REVIEW_LANDING))
 
 // Armed by the handoff (a session stands on it) or his Review press: a draft Brian writes by hand has no worker and stands on Your drafts for that press. The self-reviewer's session is always its own — never the author's handed over (`fresh`).
 export const selfReviewLane: Lane = {
   name: "self-review",
   switch: null,
   needsWorker: true,
-  rules: [isCaughtUp, isProviderUp, isMine, isDraft, isHandedOverOrPressed, isNotMuted, isNotBusy, hasNoOpenQuestion, hasNoDraftAtHead, isNotSelfReviewedAtHead, isNotGivenUp],
-  work: (pr, io) => startReviewer(inTend, pr, io, selfReviewBriefOf(pr, io.settings.me), fresh()),
+  rules: [isCaughtUp, isProviderUp, isMine, isDraft, isHandedOverOrPressed, ...idle, hasNoDraftAtHead, isNotSelfReviewedAtHead, isNotGivenUp],
+  work: (pr, io) => startReviewer(inTend, pr, io, briefOf(inTend, pr, io.settings.me), fresh()),
 }
 
 export const cleanupLane: Lane = {
@@ -178,7 +183,7 @@ export const nudgeLane: Lane = {
   },
 }
 
-export const heldReplyComment = (head: Head, me: string) => lines([
+const heldReplyComment = (head: Head, me: string) => lines([
   heldMarker(AGENT, head),
   `🤖 ${NAME} (running as @${me}) won't re-review yet: its review of head ${short(head)} is still waiting for @${me} to read it, and nothing more is posted until then.`,
 ])
@@ -190,7 +195,7 @@ export const heldReplyLane: Lane = {
   needsWorker: false,
   rules: [...theirs, hasDraftAtHead, isRereviewAskedSinceHeld],
   work: async (pr, io) => {
-    await io.github.comment(pr.gh.number, heldReplyComment(pr.memory.draft?.head ?? pr.gh.head, io.settings.me))
+    await io.github.comment(pr.gh.number, heldReplyComment(pr.gh.head, io.settings.me))
     return { kind: "acted" }
   },
 }
