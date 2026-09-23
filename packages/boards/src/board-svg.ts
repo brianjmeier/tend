@@ -179,16 +179,19 @@ const textBlock = (
   y: number,
   lines: readonly string[],
   anchor: "middle" | "start",
-  style: { fill?: string; size?: keyof typeof TEXT_SIZE_PX; bold?: boolean; px?: number; lineHeight?: number } = {},
+  style: { fill?: string; size?: keyof typeof TEXT_SIZE_PX; bold?: boolean; px?: number; lineHeight?: number; halo?: boolean } = {},
 ): string => {
   const px = style.px ?? TEXT_SIZE_PX[style.size ?? "s"]
   const lineHeight = style.lineHeight ?? BOARD_TEXT_LINE_OF(px)
   const top = y - ((lines.length - 1) * lineHeight) / 2
   const weight = style.bold === true ? ' font-weight="600"' : ""
+  // An arrow's label wears the paper behind it, as on the canvas: the
+  // knockout that keeps words on a shaft legible (BD-27).
+  const halo = style.halo === true ? ' stroke="#fff" stroke-width="4" stroke-linejoin="round" paint-order="stroke"' : ""
   return lines
     .map(
       (line, index) =>
-        `<text x="${round(x)}" y="${round(top + index * lineHeight)}" text-anchor="${anchor}" xml:space="preserve" style="white-space:pre;tab-size:4" dominant-baseline="middle" ${FONT_FAMILY} font-size="${px}"${weight} fill="${style.fill ?? "#000"}">${escape(line)}</text>`,
+        `<text x="${round(x)}" y="${round(top + index * lineHeight)}" text-anchor="${anchor}" xml:space="preserve" style="white-space:pre;tab-size:4" dominant-baseline="middle" ${FONT_FAMILY} font-size="${px}"${weight}${halo} fill="${style.fill ?? "#000"}">${escape(line)}</text>`,
     )
     .join("")
 }
@@ -324,6 +327,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
           bodies.push(
             textBlock(label.x, label.y, label.lines, "middle", {
               fill: inkOf(shape),
+              halo: true,
             }),
           )
         }

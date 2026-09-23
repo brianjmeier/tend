@@ -131,8 +131,8 @@
     "shared": 0,
     "through": 0,
     "diagonalPct": 100,
-    "leaders": 2,
-    "strays": 2,
+    "leaders": 0,
+    "strays": 0,
     "labelOverlaps": 0,
     "extent": {
       "w": 361,
@@ -281,8 +281,8 @@
     "shared": 0,
     "through": 0,
     "diagonalPct": 20,
-    "leaders": 1,
-    "strays": 1,
+    "leaders": 0,
+    "strays": 0,
     "labelOverlaps": 0,
     "extent": {
       "w": 287,
@@ -306,8 +306,8 @@
     "shared": 0,
     "through": 0,
     "diagonalPct": 9,
-    "leaders": 2,
-    "strays": 2,
+    "leaders": 0,
+    "strays": 1,
     "labelOverlaps": 0,
     "extent": {
       "w": 266,

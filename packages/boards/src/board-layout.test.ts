@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test"
-import type { BoardRecord, BoardShape } from "./board-geometry"
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { boardArrowRoute, routeMidpoint, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 import { BOARD_TEXT_GAP, boardArrowLabel, boardShapeBounds, createBoundsIndex, layoutBoardText, type BoardBounds } from "./board-layout"
 import { textShapeLines } from "./board-text"
 
@@ -49,7 +51,118 @@ test("a long arrow label clears the boxes at both ends of a narrow gap", () => {
   ]
   const label = boardArrowLabel({ id: "arrow", kind: "arrow", from: "supervisor", to: "runner", text: "spawns per message" }, { x: 877.5, y: 785 }, shapes)
   expect(label.y + label.height / 2).toBeLessThanOrEqual(739)
-  expect(label.x).toBe(877.5)
+  /* It steps square off its shaft, through the gap, on a leader. */
+  expect(Math.abs(label.x - 877.5)).toBeLessThan(1)
+  expect(label.leader).toBeDefined()
+})
+
+/* ————— BD-27: edge labels stay on their arrow and clear of each other ————— */
+
+type Line = Extract<BoardShape, { kind: "arrow" | "line" }>
+const HERE = import.meta.dir
+const load = (path: string): BoardRecord => JSON.parse(readFileSync(join(HERE, path), "utf8")) as BoardRecord
+/** The fixtures the audit drew (frozen at BD-23), and the corpus as it is drawn today. */
+const AUDIT = Object.fromEntries(readdirSync(join(HERE, "board-layout-fixtures")).map((file) => [file.slice("audit-".length, -".json".length), load(`board-layout-fixtures/${file}`)]))
+const CORPUS = Object.fromEntries(readdirSync(join(HERE, "drawing-scorecard-fixtures")).filter((file) => file.endsWith(".json"))
+  .map((file) => [file.slice(0, -".json".length), load(`drawing-scorecard-fixtures/${file}`)]))
+
+const toSegment = (p: BoardPoint, a: BoardPoint, b: BoardPoint) => {
+  const dx = b.x - a.x, dy = b.y - a.y
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+}
+const toRoute = (p: BoardPoint, route: readonly BoardPoint[]) =>
+  Math.min(...route.slice(1).map((b, index) => toSegment(p, route[index]!, b)))
+
+/** Every labelled arrow's label as the canvas asks for it: its painted
+ *  route's midpoint, and a fresh array of the board's shapes. */
+const labelsOf = (board: BoardRecord) => {
+  const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
+  return board.shapes.flatMap((shape) => {
+    if ((shape.kind !== "arrow" && shape.kind !== "line") || !shape.text) return []
+    const route = boardArrowRoute(shape, byId)!
+    return [{ shape, route, label: boardArrowLabel(shape, routeMidpoint(route), [...byId.values()]) }]
+  })
+}
+const labelOf = (board: BoardRecord, text: string, from?: string) =>
+  labelsOf(board).find(({ shape }) => shape.text === text && (from === undefined || shape.from === from))!
+
+const rectOf = (label: { x: number; y: number; width: number; height: number }) =>
+  ({ x0: label.x - label.width / 2, y0: label.y - label.height / 2, x1: label.x + label.width / 2, y1: label.y + label.height / 2 })
+
+test("fixture 14's \"no\" and fixture 03's \"yes\" sit within 12 px of their own routes, as the audit drew them and as drawn today", () => {
+  /* The audit measured 14's "no" 138 px from its shaft (placed at y −13
+     for a midpoint at 125) and 03's "yes" 138 px below it, under Publish:
+     every other arrow's route counted as its bounding boxes. */
+  for (const board of [AUDIT["14-two-diagrams"]!, CORPUS["14-two-diagrams"]!]) {
+    const { label, route } = labelOf(board, "no")
+    expect(toRoute(label, route)).toBeLessThanOrEqual(12)
+  }
+  for (const board of [AUDIT["03-flowchart-decision-loop"]!, CORPUS["03-flowchart-decision-loop"]!]) {
+    const { label, route } = labelOf(board, "yes")
+    expect(toRoute(label, route)).toBeLessThanOrEqual(12)
+  }
+})
+
+test("no two labels overlap in fixture 06, and no leader passes through a box in any fixture", () => {
+  for (const board of [AUDIT["06-comparison-options"]!, CORPUS["06-comparison-options"]!]) {
+    const rects = labelsOf(board).map(({ label }) => rectOf(label))
+    rects.forEach((a, index) => {
+      for (const b of rects.slice(index + 1)) expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1).toBe(false)
+    })
+  }
+  for (const [name, board] of [...Object.entries(AUDIT).map(([name, board]) => [`audit ${name}`, board] as const), ...Object.entries(CORPUS)]) {
+    const boxes = board.shapes.filter((shape) => shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file")
+    for (const { shape, label } of labelsOf(board)) {
+      if (label.leader === undefined) continue
+      const { from, to } = label.leader
+      for (const box of boxes) {
+        const b = boardShapeBounds(box)!
+        for (let step = 1; step < 20; step += 1) {
+          const p = { x: from.x + ((to.x - from.x) * step) / 20, y: from.y + ((to.y - from.y) * step) / 20 }
+          expect({ name, arrow: shape.id, box: box.id, inside: p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1 })
+            .toEqual({ name, arrow: shape.id, box: box.id, inside: false })
+        }
+      }
+    }
+  }
+})
+
+test("a label is kept clear of another arrow's shaft, not of the box around the shaft", () => {
+  /* A long diagonal's bounding box covers the whole short arrow; its shaft
+     passes far from the short arrow's middle. */
+  const shapes: BoardShape[] = [
+    { id: "long", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 400, y: 400 } },
+    { id: "short", kind: "arrow", from: { x: 250, y: 100 }, to: { x: 350, y: 100 }, text: "yes" },
+  ]
+  const label = boardArrowLabel(shapes[1] as Line, { x: 300, y: 100 }, shapes)
+  expect({ x: label.x, y: label.y, leader: label.leader }).toEqual({ x: 300, y: 100, leader: undefined })
+})
+
+test("each placed label is an obstacle for the next, so two labels at one midpoint part along their shafts", () => {
+  /* Two arrows crossing at their midpoints: the second label moves along
+     its own shaft, never over the first, and neither steps off. */
+  const shapes: BoardShape[] = [
+    { id: "down", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 300, y: 300 }, text: "portable" },
+    { id: "up", kind: "arrow", from: { x: 0, y: 300 }, to: { x: 300, y: 0 }, text: "native" },
+  ]
+  const [first, second] = shapes.map((shape) => boardArrowLabel(shape as Line, { x: 150, y: 150 }, shapes))
+  const [a, b] = [rectOf(first!), rectOf(second!)]
+  expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1).toBe(false)
+  expect(first!.leader).toBeUndefined()
+  expect(second!.leader).toBeUndefined()
+  expect(toRoute(second!, [{ x: 0, y: 300 }, { x: 300, y: 0 }])).toBeLessThan(1)
+})
+
+test("when nothing is clear, a label stays half-way along its shaft rather than lead through a box", () => {
+  /* The shaft runs inside a box it does not bind: every place along it is
+     inside the box, and a leader out would cross it. */
+  const shapes: BoardShape[] = [
+    { id: "room", kind: "rect", x: -50, y: -50, w: 300, h: 100 },
+    { id: "e", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 200, y: 0 }, text: "inside" },
+  ]
+  const label = boardArrowLabel(shapes[1] as Line, { x: 100, y: 0 }, shapes)
+  expect({ x: label.x, y: label.y, leader: label.leader }).toEqual({ x: 100, y: 0, leader: undefined })
 })
 
 /* An arrow's label is placed against every other shape on the board, so it

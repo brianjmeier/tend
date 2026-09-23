@@ -109,20 +109,22 @@ describe("the scorer counts each defect once", () => {
   })
 
   test("an edge label that is not plainly its own arrow's counts one stray", () => {
-    /* The placer lifts "yes" off its shaft, clear of the box in its way,
-       and it lands beside the arrow running above. */
-    const lifted = [rect("a", 0, 0), rect("mid", 200, 0), rect("b", 400, 0), arrow("e", "a", "b", { text: "yes" })]
-    const above = arrow("above", { x: 150, y: -30 }, { x: 350, y: -30 })
-    const below = arrow("below", { x: 150, y: 80 }, { x: 350, y: 80 })
+    /* "yes" is wider than the 30 px gap its shaft crosses, so the placer
+       lifts it off the shaft through the gap, and the nearest clear place
+       is beside the arrow running above. */
+    const lifted = [rect("a", 0, 0), rect("b", 130, 0), arrow("e", "a", "b", { text: "yes" })]
+    const above = arrow("above", { x: 50, y: -30 }, { x: 200, y: -30 })
+    const below = arrow("below", { x: 50, y: 80 }, { x: 200, y: 80 })
     const score = scoreDrawing(board([...lifted, above, below]))
     expect(score.leaders).toBe(1)
     expect(score.strays).toBe(1)
     /* On its own shaft, with the nearest other arrow well clear, it is its arrow's. */
     const plain = [rect("a", 0, 0), rect("b", 400, 0), arrow("e", "a", "b", { text: "yes" })]
-    expect(scoreDrawing(board([...plain, above, below])).strays).toBe(0)
+    const wide = [arrow("above", { x: 150, y: -30 }, { x: 350, y: -30 }), arrow("below", { x: 150, y: 80 }, { x: 350, y: 80 })]
+    expect(scoreDrawing(board([...plain, ...wide])).strays).toBe(0)
     /* Fixture 13's two loops back: a parallel shaft 12 px away makes the
        label either arrow's, even sitting on its own. */
-    expect(scoreDrawing(board([...plain, arrow("beside", { x: 150, y: 37 }, { x: 350, y: 37 })])).strays).toBe(1)
+    expect(scoreDrawing(board([...plain, arrow("beside", { x: 50, y: 37 }, { x: 450, y: 37 })])).strays).toBe(1)
   })
 
   test("an arrow through a box it does not bind counts once; its own ends do not", () => {
@@ -147,8 +149,9 @@ describe("the scorer counts each defect once", () => {
   })
 
   test("a label pushed off its shaft by a box counts one leader", () => {
+    /* The gap between a and b is narrower than "yes", so it steps off. */
     const score = scoreDrawing(board([
-      rect("a", 0, 0), rect("mid", 200, 0), rect("b", 400, 0),
+      rect("a", 0, 0), rect("b", 130, 0),
       arrow("e", "a", "b", { text: "yes" }),
     ]))
     expect(score.leaders).toBe(1)
@@ -157,13 +160,16 @@ describe("the scorer counts each defect once", () => {
   })
 
   test("two labels printed over each other count one overlap", () => {
-    /* A pair in opposite directions: each label steps off the other's shaft
-       to the same spot. */
+    /* A pair on one shaft inside a box: neither label has a clear place,
+       and a leader out of the box would cross it, so both stay half-way
+       along the shaft, one over the other. */
     const score = scoreDrawing(board([
+      rect("room", -50, -50, 300, 100),
       arrow("go", { x: 0, y: 0 }, { x: 200, y: 0 }, { text: "go" }),
       arrow("back", { x: 200, y: 0 }, { x: 0, y: 0 }, { text: "back" }),
     ]))
     expect(score.labelOverlaps).toBe(1)
+    expect(score.leaders).toBe(0)
   })
 
   test("the diagonal share counts slanted segments, not the rounded corners of an elbow", () => {
@@ -408,18 +414,18 @@ const TARGETS: Record<string, Target> = {
   },
   leaders: {
     says: "keeps every edge label on its arrow", meets: (s) => s.leaders === 0, reads: wholeBoard,
-    /* 12's and 13's loops back run their long shafts beside the spine, and
-       the placer, which moves a label only along its shaft's midpoint
-       line, pushes their labels off it. */
-    todo: helperIn(["06-comparison-options", "12-revised-flowchart", "13-worker-lifecycle"], "BD-27"),
+    /* BD-27: a label tries places along its own shaft before any step
+       sideways, against the other shafts themselves, not their boxes. */
+    todo: {},
   },
   strays: {
     says: "keeps every edge label plainly its own arrow's", meets: (s) => s.strays === 0, reads: wholeBoard,
-    /* 06's four options fan from one apex, and the placer stacks two of
-       their labels in one column beside other options' shafts; 13's two
-       "no" labels sit between two parallel loops 12 px apart, and 12's
-       "unsure" is lifted beside Publish → Notify. */
-    todo: helperIn(["06-comparison-options", "12-revised-flowchart", "13-worker-lifecycle"], "BD-27"),
+    /* 13's two loops back into "run agent" climb in adjacent channels 8 px
+       apart for 280 px and turn in 14 px apart: every place on green?'s
+       "no" shaft is as near approved?'s, so a reader can take its label
+       for either. BD-27 places it on its own shaft, clear of the other,
+       and no nearer; parting the loops further is the layout's. */
+    todo: helperIn(["13-worker-lifecycle"], "BD-27"),
   },
   labelOverlaps: {
     says: "prints no label over another", meets: (s) => s.labelOverlaps === 0, reads: wholeBoard,
@@ -584,15 +590,16 @@ describe("baseline", () => {
     }
   })
 
-  /* BD-28 is measured from the baseline it started on (2ef42816, frozen
-     beside this file as drawing-scorecard-before-ports.json). No two arrows
-     share a run or land where another leaves (shared 2 → 0, clashes
-     5 → 0). Three diagonal shares rise with no new diagonal segment: each
-     fixture draws exactly the diagonals it drew before (03 2, 12 3, 13 2),
-     and its loops back lose a jog or two (03 7 → 6 segments, 12 16 → 15,
-     13 26 → 22), so the same diagonals are a larger share of fewer
-     segments. They are BD-29 todos already, and its elbow route takes them
-     to 0. */
+  /* BD-27 and BD-28 are measured from the baseline they started on
+     (2ef42816, frozen beside this file as drawing-scorecard-before-ports.json).
+     Every label now stays on its own shaft (leaders 5 → 0, strays 5 → 1),
+     and no two arrows share a run or land where another leaves (shared
+     2 → 0, clashes 5 → 0). Three diagonal shares rise with no new diagonal
+     segment: each fixture draws exactly the diagonals it drew before (03
+     2, 12 3, 13 2), and its loops back lose a jog or two (03 7 → 6
+     segments, 12 16 → 15, 13 26 → 22), so the same diagonals are a larger
+     share of fewer segments. They are BD-29 todos already, and its elbow
+     route takes them to 0. */
   const BEFORE_PORTS = JSON.parse(readFileSync(join(import.meta.dir, "drawing-scorecard-before-ports.json"), "utf8")) as Record<string, DrawingScore>
   const WORSE_THAN_BEFORE_PORTS: Record<string, string> = {
     "03-flowchart-decision-loop diagonalPct: 29 → 33": "BD-29",
@@ -600,14 +607,20 @@ describe("baseline", () => {
     "13-worker-lifecycle diagonalPct: 8 → 9": "BD-29",
   }
 
-  test("measured from the baseline before BD-28, shared runs and clashes improve, and only the recorded diagonal shares are worse", () => {
+  test("measured from the baseline before BD-27 and BD-28, labels, shared runs and clashes improve, and only the recorded diagonal shares are worse", () => {
     const { worse, better } = movedFrom(BEFORE_PORTS)
     expect(better).toEqual([
       "04-architecture-lr clashes: 1 → 0",
       "05-architecture-td shared: 1 → 0",
       "05-architecture-td clashes: 2 → 0",
+      "06-comparison-options leaders: 2 → 0",
+      "06-comparison-options strays: 2 → 0",
       "09-fanout-join-td clashes: 2 → 0",
+      "12-revised-flowchart leaders: 1 → 0",
+      "12-revised-flowchart strays: 1 → 0",
       "13-worker-lifecycle shared: 1 → 0",
+      "13-worker-lifecycle leaders: 2 → 0",
+      "13-worker-lifecycle strays: 2 → 1",
     ])
     expect(worse).toEqual(Object.keys(WORSE_THAN_BEFORE_PORTS))
     for (const [cell, ticket] of Object.entries(WORSE_THAN_BEFORE_PORTS)) {

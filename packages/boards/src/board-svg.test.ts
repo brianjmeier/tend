@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test"
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 
-import type { BoardRecord } from "./board-geometry"
-import { BOARD_LABEL_CHAR_PX } from "./board-text"
+import { boardArrowRoute, routeMidpoint, type BoardRecord } from "./board-geometry"
+import { boardArrowLabel } from "./board-layout"
+import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF } from "./board-text"
 import { boardToSvg } from "./board-svg"
 
 /**
@@ -209,4 +212,35 @@ describe("boardToSvg", () => {
     expect(narrowHead!.startsWith("…")).toBe(true)
     expect(narrowHead!.endsWith("lines 1–2")).toBe(true)
   })
+})
+
+/* BD-27: the image prints each edge label where the canvas does. Both ask
+   `boardArrowLabel`; the canvas with its painted route's midpoint and a
+   fresh array of the shapes it holds, the image with the board's own. The
+   rects match now; the glyphs inside them match once BD-34 gives both
+   renderers one font. */
+test("the canvas and the image place every edge label at the same rect, over the paper", () => {
+  const dir = join(import.meta.dir, "drawing-scorecard-fixtures")
+  const at = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
+  let labels = 0
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".json"))) {
+    const drawn = JSON.parse(readFileSync(join(dir, file), "utf8")) as BoardRecord
+    const byId = new Map(drawn.shapes.map((shape) => [shape.id, shape]))
+    /* The canvas's call (BoardCanvas's arrow render). */
+    const canvas = drawn.shapes.flatMap((shape) => {
+      if ((shape.kind !== "arrow" && shape.kind !== "line") || !shape.text) return []
+      const route = boardArrowRoute(shape, byId)!
+      const label = boardArrowLabel(shape, routeMidpoint(route), [...byId.values()])
+      const top = label.y - ((label.lines.length - 1) * BOARD_TEXT_LINE_OF(12)) / 2
+      return label.lines.map((line, index) => ({ x: at(label.x), y: at(top + index * BOARD_TEXT_LINE_OF(12)), line, width: label.width }))
+    })
+    /* The image's printed labels: the text that wears the paper's halo. */
+    const image = [...boardToSvg(drawn).svg.matchAll(/<text x="([^"]*)" y="([^"]*)"[^>]*stroke="#fff"[^>]*>([^<]*)<\/text>/g)]
+      .map((match) => ({ x: match[1]!, y: match[2]!, line: match[3]! }))
+    expect({ file, image }).toEqual({ file, image: canvas.map(({ x, y, line }) => ({ x, y, line })) })
+    /* Both measure the rect's width the same way: 7 px a column. */
+    for (const { line, width } of canvas) expect(line.length * BOARD_LABEL_CHAR_PX).toBeLessThanOrEqual(width)
+    labels += canvas.length
+  }
+  expect(labels).toBeGreaterThan(20)
 })
