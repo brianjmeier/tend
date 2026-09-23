@@ -12,13 +12,11 @@ No test was skipped or disabled, and no test carries a budget above Bun's
 touched (the relay grace case in section 3, context-hosting in section 5)
 are withdrawn in section 7, where each case was made cheap instead.
 
-**Open blocker (REL-02 is not done):** this branch still raises one wait.
-Kit `tip.test.tsx` waits for its tooltip with a `waitFor` budget of 1.9 s
-(`TIP_DELAY_MS + 1_500`), above testing-library's 1 s default, and the
-branch added it (main used fake timers there, which are banned). The test
-is frontend code, so under D-04 the fix is Fable's (7.5). Until Fable's
-change lands, the branch breaks Brian's no-raised-timeout rule and its PR
-must say so as an open blocker, not as done.
+The one wait this branch had raised — kit `tip.test.tsx`'s `waitFor`
+budget of 1.9 s (`TIP_DELAY_MS + 1_500`), above testing-library's 1 s
+default, added in place of main's banned fake timers — is withdrawn: the
+Tip's delay now runs on the kit's injected timers, and the test steps that
+clock (7.5). No `waitFor` budget remains in the file.
 
 Several tests run less volume against a smaller injected bound (section
 3). Entries 1, 2 and 7 are the removed or narrowed assertions.
@@ -525,16 +523,26 @@ active pair unchanged. The GC script is captured from one deploy per file
   mac daemon exits. The case's 900 s budget, main's, was sized for the
   opt-in 260-generation run; the default run (about 40 s alone) is now
   bounded at 180 s, and only the opt-in run keeps 900 s.
-- **Open blocker, not changed here (frontend, D-04):** kit `tip.test.tsx`
-  still waits with `waitFor(…, { timeout: TIP_DELAY_MS + 1_500, interval: 20 })`,
-  1.9 s against testing-library's 1 s default. This branch added that
-  budget (main used `jest.useFakeTimers` + `advanceTimersByTime(400)`,
-  which is banned), so the branch raises a timeout until it is fixed, and
-  its PR is blocked on it. That is Fable's to change:
-  either wait for the popup with no budget of its own (a MutationObserver
-  on `document.body`, bounded by the case's 5 s), or prove the 400 ms
-  default through `TipDelayContext`'s default value and prove a short
-  stood delay on the real clock.
+- **kit `tip.test.tsx` "waits its delay on hover …" (a 1.9 s `waitFor`
+  budget, `TIP_DELAY_MS + 1_500`) → "waits its delay on the kit's clock,
+  then stands with its role and its words".** The budget is gone, and
+  with it the real wait. Main used `jest.useFakeTimers` +
+  `advanceTimersByTime(400)` (banned); the branch had replaced that with
+  a real-clock `waitFor` above testing-library's 1 s default. Now the
+  delay is the Tip's own timer on the kit's injected timers (`clock.ts`,
+  the seam UI-1 stood): the tooltip library's trigger gets `delay={0}`
+  and reports the pointer's rest at once, and the Tip arms `TIP_DELAY_MS`
+  on `useTimers()` before it opens (`Tooltip.Root` is controlled). The
+  test renders on `renderOnClock`'s manual clock and asserts: nothing at
+  rest, one armed timer of exactly `TIP_DELAY_MS` (pinned at 400), still
+  nothing at 399 ms, the words with `role="tooltip"` at 400 ms. A new
+  case proves the pointer leaving before the delay disarms it (no timer
+  armed, nothing at 800 ms): the library reports every leave, open or
+  not, so no tip stands on nothing. The stood-delay case (none: the words
+  as the pointer rests) is unchanged — a delay of none arms no timer. A
+  focus or imperative open stands at once, as the library had it; only
+  the hover reason waits. The file runs in about 0.4 s with no `act`
+  warnings.
 
 ### 7.6 Two races found by the verification runs (nothing removed)
 
