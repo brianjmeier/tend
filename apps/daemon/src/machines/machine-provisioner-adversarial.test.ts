@@ -263,6 +263,21 @@ const captureProvisionScripts = async (
   return fake
 }
 
+/** Whether `parent` came to wait in a `flock` child — found in /proc by
+ *  its parent pid — before it exited. */
+const flockWaitingUnder = async (parent: { pid: number; exitCode: number | null }): Promise<boolean> => {
+  for (;;) {
+    if (parent.exitCode !== null) return false
+    for (const entry of await readdir("/proc")) {
+      if (!/^\d+$/.test(entry)) continue
+      const line = await readFile(`/proc/${entry}/stat`, "utf8").catch(() => "")
+      const fields = /^\d+ \((.*)\) \S+ (\d+)/.exec(line)
+      if (fields?.[1] === "flock" && Number(fields[2]) === parent.pid) return true
+    }
+    await Bun.sleep(5)
+  }
+}
+
 const waitForPath = async (path: string): Promise<void> => {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     if (await Bun.file(path).exists()) return
@@ -2871,11 +2886,15 @@ esac
 `,
           { mode: 0o700 },
         )
+        /* The script's grace polls run on this clock: `sleep` returns at
+           once, so a grace is its twenty (then ten) polls, not seconds.
+           A pathless live holder instead parks the first poll until the
+           test has looked. */
         await writeFile(
           join(fakeBin, "sleep"),
           `#!/bin/sh
 if [ "$TEND_TEST_SIGNAL_MODE" != pathless-live ]; then
-  exec /bin/sleep "$@"
+  exit 0
 fi
 : > "$TEND_TEST_GRACE_ENTERED"
 while [ ! -e "$TEND_TEST_GRACE_RELEASE" ]; do
@@ -2953,12 +2972,15 @@ done
           }
         }
         if (signalMode === "kill-success") {
-          await Bun.sleep(2_250)
+          /* The grace has run out: the script now waits on the gate a
+             shared holder keeps. While its flock is parked there, KILL
+             has not been sent. */
+          const parked = await flockWaitingUnder(child)
           const signals = (await Bun.file(signalLog).exists())
             ? await Bun.file(signalLog).text()
             : ""
           killWaitedForShared =
-            child.exitCode === null && signals === "-TERM\n"
+            parked && child.exitCode === null && signals === "-TERM\n"
           await writeFile(sharedRelease, "release\n")
           await sharedGate?.exited
         }
