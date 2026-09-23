@@ -4273,6 +4273,9 @@ ${startScript}`,
         }
       }
     },
+    /* Two real GC script runs after a full captured deploy: a workload
+       budget, as the file's other real-script cases carry. */
+    20_000,
   )
 
   test("crash recovery validates exact generations before mutation and GC never unlinks the active pair", async () => {

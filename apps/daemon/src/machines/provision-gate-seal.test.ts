@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, setDefaultTimeout, test } from "bun:test"
 import {
   chmod,
   link,
@@ -28,6 +28,15 @@ import {
   SEAL_LEGACY_PROVISION_GATE,
 } from "./provision-gate-seal"
 import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
+
+/* The Linux cases here run the real provision shell scripts: each forks and
+   execs a few hundred processes (stat, cmp, flock, sync; the post-seal case
+   alone is ~600 execs) through a blocking spawnSync. Alone they take 1-2.5 s;
+   beside the other four shards of `bun run test` on a 4-CPU machine the same
+   work passed Bun's 5 s default. The budget is for that workload — nothing
+   here waits on a clock — and a spawnSync that ran past it could not be
+   interrupted anyway, so the default only turned slow into failed. */
+setDefaultTimeout(20_000)
 
 const waitForPath = async (path: string): Promise<void> => {
   for (let attempt = 0; attempt < 200; attempt += 1) {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { expect, test } from "bun:test"
+import { expect, setDefaultTimeout, test } from "bun:test"
 import {
   chmod,
   lstat,
@@ -27,6 +27,15 @@ import {
   RESTORE_PREVIOUS_ACTIVE_GENERATION,
   WRITE_ACTIVE_MANIFEST_TEMP,
 } from "./provision-activation-filesystem"
+
+/* The Linux cases here run the real provision shell scripts: each forks and
+   execs a few hundred processes (stat, cmp, flock, sync; the post-seal case
+   alone is ~600 execs) through a blocking spawnSync. Alone they take 1-2.5 s;
+   beside the other four shards of `bun run test` on a 4-CPU machine the same
+   work passed Bun's 5 s default. The budget is for that workload — nothing
+   here waits on a clock — and a spawnSync that ran past it could not be
+   interrupted anyway, so the default only turned slow into failed. */
+setDefaultTimeout(20_000)
 
 type Generation = Readonly<{
   runtime: string
