@@ -50,14 +50,14 @@ export const baselineText = (scores: Record<string, DrawingScore>): string => `$
 /** Two lines of the scores that matter to a reader of the montage. */
 export const caption = (score: DrawingScore): string[] => [
   `cross ${score.crossings} · shared ${score.shared} · through ${score.through} · diag ${score.diagonalPct}% · misranks ${score.misranks}`,
-  `leaders ${score.leaders} · overlaps ${score.labelOverlaps} · phone ${score.labelPx.phone}px · fill ${score.textFillPct}%`,
+  `leaders ${score.leaders} · overlaps ${score.labelOverlaps} · covers ${score.covers} · phone ${score.labelPx.phone}px · fill ${score.textFillPct}%`,
 ]
 
 export const table = (scores: Record<string, DrawingScore>): string => {
-  const header = ["case", "nodes", "edges", "cross", "shared", "through", "diag%", "leaders", "overlaps", "extent", "px desk", "px iPad", "px phone", "fill%", "misranks"]
+  const header = ["case", "nodes", "edges", "cross", "shared", "through", "diag%", "leaders", "overlaps", "extent", "px desk", "px iPad", "px phone", "fill%", "misranks", "covers"]
   const rows = Object.entries(scores).map(([name, s]) => [
     name, s.nodes, s.edges, s.crossings, s.shared, s.through, s.diagonalPct, s.leaders, s.labelOverlaps,
-    `${Math.round(s.extent.w)}x${Math.round(s.extent.h)}`, s.labelPx.desk, s.labelPx.ipadPortrait, s.labelPx.phone, s.textFillPct, s.misranks,
+    `${Math.round(s.extent.w)}x${Math.round(s.extent.h)}`, s.labelPx.desk, s.labelPx.ipadPortrait, s.labelPx.phone, s.textFillPct, s.misranks, s.covers,
   ].map(String))
   const widths = header.map((title, column) => Math.max(title.length, ...rows.map((row) => row[column]!.length)))
   const line = (cells: string[]) => cells.map((cell, column) => cell.padEnd(widths[column]!)).join("  ").trimEnd()

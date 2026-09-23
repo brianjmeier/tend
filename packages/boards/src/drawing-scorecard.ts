@@ -18,14 +18,18 @@
  *  - extent: the boxes' span;
  *  - label px at Fit: 12 px scaled by the canvas's Fit on each sheet;
  *  - text fill: box-label ink over box area;
- *  - misranks: source nodes that do not start on their diagram's first rank.
+ *  - misranks: source nodes that do not start on their diagram's first rank;
+ *  - covers: pairs where a box, file card or note is drawn over an earlier
+ *    box, card, note or ink stroke it does not sit inside (later shapes
+ *    paint on top, so the earlier one is hidden); ink drawn over a shape is
+ *    the author's own mark, a circle round a box, and never covers.
  *
  * Score a board as a person would see it: `scorecardLayout` first, the same
  * pass `applyBoardPatch` runs, so a router or label-placer change shows in the
  * score without regenerating anything.
  */
 import { renderedArrowRoute, routeMidpoint, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
-import { boardArrowEnds, boardFitCamera, type BoardArrowEnds, type BoardLineShape, type BoardSheet } from "./board-fit"
+import { boardArrowEnds, boardDrawingBounds, boardFitCamera, type BoardArrowEnds, type BoardLineShape, type BoardSheet } from "./board-fit"
 import { boardArrowLabel, boardShapeBounds, layoutBoardText, type BoardBounds } from "./board-layout"
 import { routeBoard } from "./board-route"
 import { BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, boardTextColumns, boxTextLines } from "./board-text"
@@ -51,6 +55,7 @@ export type DrawingScore = {
   labelPx: Record<DrawingSheetName, number>
   textFillPct: number
   misranks: number
+  covers: number
 }
 
 type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "file" }>
@@ -234,6 +239,27 @@ const countMisranks = (boxes: readonly BoxShape[], arrows: readonly BoardLineSha
   return misranks
 }
 
+/** Shapes drawn over an earlier shape they do not sit inside, counted per
+ *  pair, by footprint: a box or card its bounds, a note its text, ink its
+ *  points. Lines run between shapes by design; `through` counts theirs. */
+const countCovers = (shapes: readonly BoardShape[]): number => {
+  const footprints = shapes.flatMap((shape) => {
+    if (shape.kind === "arrow" || shape.kind === "line") return []
+    const bounds = boardDrawingBounds([shape])
+    return bounds === undefined ? [] : [{ shape, bounds }]
+  })
+  let covers = 0
+  footprints.forEach(({ shape, bounds: b }, index) => {
+    if (shape.kind === "path") return
+    for (const { bounds: e } of footprints.slice(0, index)) {
+      const overlaps = b.x < e.x + e.w && e.x < b.x + b.w && b.y < e.y + e.h && e.y < b.y + b.h
+      const inside = b.x >= e.x && b.y >= e.y && b.x + b.w <= e.x + e.w && b.y + b.h <= e.y + e.h
+      if (overlaps && !inside) covers += 1
+    }
+  })
+  return covers
+}
+
 /** One board's scorecard. Pure: the board is read, never changed. */
 export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINTED): DrawingScore => {
   const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
@@ -301,5 +327,6 @@ export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINT
     labelPx,
     textFillPct: area === 0 ? 0 : round1((100 * ink) / area),
     misranks: countMisranks(boxes, lines),
+    covers: countCovers(board.shapes),
   }
 }

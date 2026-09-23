@@ -186,6 +186,25 @@ describe("the scorer counts each defect once", () => {
     expect(score.edges).toBe(1)
   })
 
+  test("a box, card or note drawn over an earlier shape covers it; one written inside an earlier box does not", () => {
+    const scribble: BoardShape = { id: "ink", kind: "path", points: [{ x: 210, y: 60 }, { x: 260, y: 20 }, { x: 320, y: 70 }] }
+    // The audit's fixture 11: the helper's box lands on the user's scribble.
+    expect(scoreDrawing(board([scribble, rect("idea", 240, 0, 160, 90)])).covers).toBe(1)
+    // A box that swallows the scribble whole hides it all the same.
+    expect(scoreDrawing(board([scribble, rect("idea", 200, 0, 160, 90)])).covers).toBe(1)
+    // Two boxes overlapping, a note over a box's edge, a card over a box.
+    expect(scoreDrawing(board([rect("a", 0, 0), rect("b", 50, 25)])).covers).toBe(1)
+    expect(scoreDrawing(board([rect("a", 0, 0), { id: "t", kind: "text", x: 80, y: 25, text: "a long note here" }])).covers).toBe(1)
+    expect(scoreDrawing(board([rect("a", 0, 0),
+      { id: "card", kind: "file", x: 50, y: 25, w: 200, h: 64, source: { machine: "m", root: "r", path: "p.ts" } }])).covers).toBe(1)
+    // Clear of each other, a note inside a frame, ink round a box, and an arrow between boxes: none.
+    expect(scoreDrawing(board([
+      rect("frame", 0, 0, 400, 200), { id: "caption", kind: "text", x: 10, y: 20, text: "group" }, rect("in", 50, 50),
+      { id: "circle", kind: "path", points: [{ x: 440, y: -10 }, { x: 620, y: -10 }, { x: 620, y: 70 }, { x: 440, y: 70 }] },
+      rect("b", 460, 0), arrow("e", "in", "b"),
+    ])).covers).toBe(0)
+  })
+
   test("scoring is pure: the same board scores the same, and the board is untouched", () => {
     const input = board([rect("a", 0, 0), rect("b", 300, 0), arrow("e", "a", "b", { text: "x" })])
     const before = JSON.stringify(input)
@@ -313,6 +332,10 @@ const TARGETS: Record<string, Target> = {
     says: "fills 15 % or more of its helper-drawn boxes with text", meets: (s) => s.textFillPct >= 15, reads: helperPart,
     todo: helperIn([...helperScored.keys()], "BD-25"),
   },
+  covers: {
+    says: "draws nothing over an earlier shape", meets: (s) => s.covers === 0, reads: wholeBoard,
+    todo: helperIn(["11-beside-user-drawing"], "BD-31"),
+  },
 }
 
 describe("targets", () => {
@@ -351,7 +374,7 @@ const BASELINE_FILE = join(import.meta.dir, "drawing-scorecard-baseline.json")
 const baseline = JSON.parse(readFileSync(BASELINE_FILE, "utf8")) as Record<string, DrawingScore>
 
 /** Which way is better, per metric. */
-const lowerIsBetter = ["crossings", "shared", "through", "diagonalPct", "leaders", "labelOverlaps", "misranks"] as const
+const lowerIsBetter = ["crossings", "shared", "through", "diagonalPct", "leaders", "labelOverlaps", "misranks", "covers"] as const
 
 describe("baseline", () => {
   test("no fixture scores worse than its baseline on any metric", () => {

@@ -18,7 +18,8 @@
       "phone": 10.3
     },
     "textFillPct": 6.4,
-    "misranks": 1
+    "misranks": 1,
+    "covers": 0
   },
   "02-guidance-sigterm-patch": {
     "nodes": 4,
@@ -39,7 +40,8 @@
       "phone": 8.9
     },
     "textFillPct": 17.3,
-    "misranks": 0
+    "misranks": 0,
+    "covers": 0
   },
   "03-flowchart-decision-loop": {
     "nodes": 4,
@@ -60,7 +62,8 @@
       "phone": 8.9
     },
     "textFillPct": 4.9,
-    "misranks": 0
+    "misranks": 0,
+    "covers": 0
   },
   "04-architecture-lr": {
     "nodes": 12,
@@ -81,7 +84,8 @@
       "phone": 1.6
     },
     "textFillPct": 5.8,
-    "misranks": 1
+    "misranks": 1,
+    "covers": 0
   },
   "05-architecture-td": {
     "nodes": 10,
@@ -102,7 +106,8 @@
       "phone": 5.5
     },
     "textFillPct": 6.7,
-    "misranks": 1
+    "misranks": 1,
+    "covers": 0
   },
   "06-comparison-options": {
     "nodes": 5,
@@ -123,7 +128,8 @@
       "phone": 8.5
     },
     "textFillPct": 5.8,
-    "misranks": 0
+    "misranks": 0,
+    "covers": 0
   },
   "07-comparison-two-columns": {
     "nodes": 8,
@@ -144,7 +150,8 @@
       "phone": 7.8
     },
     "textFillPct": 14.1,
-    "misranks": 0
+    "misranks": 0,
+    "covers": 0
   },
   "08-file-card-notes": {
     "nodes": 4,
@@ -165,7 +172,8 @@
       "phone": 6
     },
     "textFillPct": 5.3,
-    "misranks": 0
+    "misranks": 0,
+    "covers": 0
   },
   "09-fanout-join-td": {
     "nodes": 7,
@@ -186,7 +194,8 @@
       "phone": 3.1
     },
     "textFillPct": 6.4,
-    "misranks": 0
+    "misranks": 0,
+    "covers": 0
   },
   "10-one-long-label": {
     "nodes": 4,
@@ -207,7 +216,8 @@
       "phone": 10
     },
     "textFillPct": 3.4,
-    "misranks": 0
+    "misranks": 0,
+    "covers": 0
   },
   "11-beside-user-drawing": {
     "nodes": 9,
@@ -228,7 +238,8 @@
       "phone": 4.3
     },
     "textFillPct": 5.5,
-    "misranks": 0
+    "misranks": 0,
+    "covers": 1
   },
   "12-revised-flowchart": {
     "nodes": 6,
@@ -249,7 +260,8 @@
       "phone": 5
     },
     "textFillPct": 5.8,
-    "misranks": 0
+    "misranks": 0,
+    "covers": 0
   },
   "13-worker-lifecycle": {
     "nodes": 14,
@@ -270,7 +282,8 @@
       "phone": 4.5
     },
     "textFillPct": 5.8,
-    "misranks": 0
+    "misranks": 0,
+    "covers": 0
   },
   "14-two-diagrams": {
     "nodes": 6,
@@ -291,6 +304,7 @@
       "phone": 3.3
     },
     "textFillPct": 5.5,
-    "misranks": 0
+    "misranks": 0,
+    "covers": 0
   }
 }

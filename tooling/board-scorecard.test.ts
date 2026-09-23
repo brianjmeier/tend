@@ -65,5 +65,5 @@ test("an image's montage scale is its board's 1:1, never enlarged", () => {
 
 test("a caption carries every counted defect and the phone read", () => {
   const [score] = Object.values(scoreCorpus(loadCorpus().filter(({ name }) => name === "09-fanout-join-td")))
-  expect(caption(score!).join(" ")).toBe("cross 0 · shared 6 · through 0 · diag 7% · misranks 0 leaders 0 · overlaps 0 · phone 3.1px · fill 6.4%")
+  expect(caption(score!).join(" ")).toBe("cross 0 · shared 6 · through 0 · diag 7% · misranks 0 leaders 0 · overlaps 0 · covers 0 · phone 3.1px · fill 6.4%")
 })
