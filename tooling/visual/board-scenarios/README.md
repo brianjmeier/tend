@@ -93,3 +93,6 @@ scenario to one finding, and name what it measures in `about`.
 - `letter-key` — BD-03's audit finding: with "rank" selected, R picks the
   Rectangle tool and opens no editor, Enter rewrites nothing, and a drag
   draws one rectangle while "rank" keeps its label (desk).
+- `shift-resize` — BD-07's audit finding: "intake" grown to 228×103 by its
+  SE handle, then shift-dragged by its NE handle, keeps its ratio and its SW
+  corner; so does "rank", and a two-box group by its SE corner (desk).

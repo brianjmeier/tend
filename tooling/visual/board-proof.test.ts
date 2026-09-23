@@ -16,6 +16,7 @@ import { installPointerMarkerInPage, installPointerWitnessInPage, summarizePoint
 import { fingerOf, type TouchEventType, type TouchPoint } from "./board-proof/proof"
 import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPage, type FrameSource } from "./board-proof/timing"
 import letterKey from "./board-scenarios/letter-key"
+import shiftResize from "./board-scenarios/shift-resize"
 import smoke from "./board-scenarios/smoke"
 
 describe("the arguments", () => {
@@ -384,5 +385,6 @@ describe("a scenario file", () => {
   test("smoke has that shape and plays on all three profiles; the ported audit scenarios play where their finding was", () => {
     expect(scenarioOf("smoke", { default: smoke })).toMatchObject({ name: "smoke", profiles: ["desk", "ipad-land", "ipad-port"] })
     expect(scenarioOf("letter-key", { default: letterKey })).toMatchObject({ name: "letter-key", profiles: ["desk"] })
+    expect(scenarioOf("shift-resize", { default: shiftResize })).toMatchObject({ name: "shift-resize", profiles: ["desk"] })
   })
 })

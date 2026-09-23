@@ -15,7 +15,8 @@
  * (L/6), pencil (P/7), text (T/8), smart pencil (S/9), eraser (E), and
  * comment (N) — the one tool that draws nothing: the canvas picks the shape
  * under its press itself, and on the bare sheet it pans. Shift constrains a
- * box to a square and a line to 45°.
+ * new box to a square and a line to 45°, and holds a resized box or group
+ * to its own ratio.
  *
  * Everything is in board units (the camera is the canvas's business), so a
  * test drives a gesture with plain numbers and reads the op it produces.
@@ -427,11 +428,34 @@ export const cornersOf = (box: Box): Record<Corner, BoardPoint> => ({
   se: { x: box.x + box.w, y: box.y + box.h },
 })
 
+const OPPOSITE: Readonly<Record<Corner, Corner>> = { nw: "se", ne: "sw", sw: "ne", se: "nw" }
+
+/** The way a corner grows from its opposite: NE is +x and −y. */
+const GROWS: Readonly<Record<Corner, BoardPoint>> = { nw: { x: -1, y: -1 }, ne: { x: 1, y: -1 }, sw: { x: -1, y: 1 }, se: { x: 1, y: 1 } }
+
 /** A box with one corner dragged to a point, the opposite corner held. */
 export const resizeBox = (box: Box, corner: Corner, to: BoardPoint): Box => {
   const corners = cornersOf(box)
-  const opposite: Record<Corner, Corner> = { nw: "se", ne: "sw", sw: "ne", se: "nw" }
-  return normalizeBox(corners[opposite[corner]], to)
+  return normalizeBox(corners[OPPOSITE[corner]], to)
+}
+
+/** Shift on a resize or a group scale: the box keeps its own ratio,
+ *  anchored at the corner opposite the dragged one. The axis whose
+ *  change is the larger, relative to the side it changes, drives; the
+ *  other follows the ratio. A drag pulled through the anchor flips the
+ *  box, as without shift; a box with no area has no ratio to keep. */
+export const keepAspect = (box: Box, corner: Corner, to: BoardPoint): Box => {
+  const anchor = cornersOf(box)[OPPOSITE[corner]]
+  if (box.w === 0 || box.h === 0) return normalizeBox(anchor, to)
+  const dx = to.x - anchor.x
+  const dy = to.y - anchor.y
+  const ratio = box.w / box.h
+  const byX = Math.abs(dx) / box.w >= Math.abs(dy) / box.h
+  const w = byX ? Math.abs(dx) : Math.abs(dy) * ratio
+  const h = byX ? Math.abs(dx) / ratio : Math.abs(dy)
+  const sx = dx === 0 ? GROWS[corner].x : Math.sign(dx)
+  const sy = dy === 0 ? GROWS[corner].y : Math.sign(dy)
+  return { x: sx > 0 ? anchor.x : anchor.x - w, y: sy > 0 ? anchor.y : anchor.y - h, w, h }
 }
 
 /** The points on an arrow that are the hand's own. An auto-routed arrow's
@@ -928,8 +952,7 @@ export const penUp = (
       return ops.length === 0 ? { kind: "none" } : { kind: "patch", ops }
     }
     case "resize": {
-      const box = resizeBox(gesture.box, gesture.corner, at)
-      const fields = gesture.shift ? squareResize(gesture, at) : box
+      const fields = gesture.shift ? keepAspect(gesture.box, gesture.corner, at) : resizeBox(gesture.box, gesture.corner, at)
       return { kind: "patch", ops: [{ op: "set", id: gesture.id, fields }] }
     }
     case "waypoint": {
@@ -947,25 +970,11 @@ export const penUp = (
       return { kind: "select", ids: marqueeHits(world, normalizeBox(gesture.from, at)) }
     }
     case "group": {
-      const to = gesture.shift ? squareResizeBox(gesture.box, gesture.corner, at) : resizeBox(gesture.box, gesture.corner, at)
+      const to = gesture.shift ? keepAspect(gesture.box, gesture.corner, at) : resizeBox(gesture.box, gesture.corner, at)
       const ops = scaleOps(world, new Set(gesture.ids), gesture.box, to)
       return ops.length === 0 ? { kind: "none" } : { kind: "patch", ops }
     }
   }
-}
-
-/** Shift on a group resize: the box stays square from the held corner. */
-const squareResizeBox = (box: Box, corner: Corner, to: BoardPoint): Box => {
-  const corners = cornersOf(box)
-  const opposite: Record<Corner, Corner> = { nw: "se", ne: "sw", sw: "ne", se: "nw" }
-  return squareBox(corners[opposite[corner]], to)
-}
-
-/** Shift on a resize: the box stays square from the held corner. */
-const squareResize = (gesture: Extract<Gesture, { kind: "resize" }>, to: BoardPoint): Box => {
-  const corners = cornersOf(gesture.box)
-  const opposite: Record<Corner, Corner> = { nw: "se", ne: "sw", sw: "ne", se: "nw" }
-  return squareBox(corners[opposite[gesture.corner]], to)
 }
 
 /** The preview a gesture paints while it stands: the shape as it would be
@@ -1006,11 +1015,11 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
     case "resize": {
       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
       if (shape === undefined || !isResizable(shape)) return []
-      const box = gesture.shift ? squareResize(gesture, gesture.to) : resizeBox(gesture.box, gesture.corner, gesture.to)
+      const box = gesture.shift ? keepAspect(gesture.box, gesture.corner, gesture.to) : resizeBox(gesture.box, gesture.corner, gesture.to)
       return [{ ...shape, ...box, id: "preview" }]
     }
     case "group": {
-      const to = gesture.shift ? squareResizeBox(gesture.box, gesture.corner, gesture.to) : resizeBox(gesture.box, gesture.corner, gesture.to)
+      const to = gesture.shift ? keepAspect(gesture.box, gesture.corner, gesture.to) : resizeBox(gesture.box, gesture.corner, gesture.to)
       const ops = scaleOps(world, new Set(gesture.ids), gesture.box, to)
       return ops.flatMap((op) => {
         const shape = world.shapes.find((candidate) => op.op === "set" && candidate.id === op.id)

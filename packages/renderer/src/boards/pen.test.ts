@@ -685,4 +685,58 @@ describe("the pen", () => {
     expect(resizeBox({ x: 0, y: 0, w: 100, h: 40 }, "nw", { x: 150, y: 60 })).toEqual({ x: 100, y: 40, w: 50, h: 20 })
     expect(penUp("select", IDLE, w, { x: 0, y: 0 })).toEqual({ kind: "none" })
   })
+
+  test("shift while resizing keeps the box's own ratio, anchored at the opposite corner; the axis that changed more drives (BD-07)", () => {
+    /* The audit's box: 228×103. Its NE handle dragged +40,−10 with shift
+       made a 268×268 square that swallowed its neighbour. */
+    const wide: BoardShape = { id: "wide", kind: "rect", x: 100, y: 200, w: 228, h: 103 }
+    const w: PenWorld = { shapes: [wide], selection: new Set(["wide"]), ends: () => undefined }
+    const ne = { x: 328, y: 200 }
+    let held = penDown("select", w, { at: ne, shift: true, handle: { id: "wide", corner: "ne" } })
+    held = penMove(held, w, { x: 368, y: 190 }, true)
+    const up = penUp("select", held, w, { x: 368, y: 190 })
+    const set = up.kind === "patch" ? up.ops[0] : undefined
+    expect(set?.op).toBe("set")
+    const box = (set?.op === "set" ? set.fields : {}) as { x: number; y: number; w: number; h: number }
+    expect(box.w / box.h).toBeCloseTo(228 / 103, 2)
+    expect(Math.abs(box.w / box.h - 2.21)).toBeLessThanOrEqual(0.01)
+    /* The x drive: 40/228 is the larger change, so the width is the drag's 268 and the height follows. */
+    expect(box.w).toBeCloseTo(268, 6)
+    expect(box.h).toBeCloseTo(268 * (103 / 228), 6)
+    /* The SW corner has not moved. */
+    expect(box.x).toBe(100)
+    expect(box.y + box.h).toBeCloseTo(303, 6)
+    /* The preview shows the same box while the drag stands. */
+    expect(previewOf(held, w)[0]).toMatchObject({ id: "preview", x: 100, w: box.w, h: box.h })
+    /* The y drive from the SE corner: −10 on 228 wide is less than +30 on 103 tall, so the height leads. */
+    let tall = penDown("select", w, { at: { x: 328, y: 303 }, shift: true, handle: { id: "wide", corner: "se" } })
+    tall = penMove(tall, w, { x: 318, y: 333 }, true)
+    expect(penUp("select", tall, w, { x: 318, y: 333 })).toEqual({
+      kind: "patch",
+      ops: [{ op: "set", id: "wide", fields: { x: 100, y: 200, w: 133 * (228 / 103), h: 133 } }],
+    })
+    /* Shift pressed mid-drag applies from there; released, the corner goes free again. */
+    let late = penDown("select", w, { at: ne, shift: false, handle: { id: "wide", corner: "ne" } })
+    late = penMove(late, w, { x: 368, y: 190 }, true)
+    expect(previewOf(late, w)[0]).toMatchObject({ w: 268, h: 268 * (103 / 228) })
+    late = penMove(late, w, { x: 368, y: 190 }, false)
+    expect(previewOf(late, w)[0]).toMatchObject({ w: 268, h: 113 })
+  })
+
+  test("shift on a group's corner keeps the selection bounds' ratio (BD-07)", () => {
+    /* a (0..100 × 0..40) and b (200..280 × 0..40): bounds 280×40. */
+    const w = world(["a", "b"])
+    let held = penDown("select", w, { at: { x: 280, y: 40 }, shift: true, group: "se" })
+    expect(held.kind).toBe("group")
+    /* +140 on 280 wide outweighs +10 on 40 tall: both scale by 1.5. */
+    held = penMove(held, w, { x: 420, y: 50 }, true)
+    expect(penUp("select", held, w, { x: 420, y: 50 })).toEqual({
+      kind: "patch",
+      ops: [
+        { op: "set", id: "a", fields: { x: 0, y: 0, w: 150, h: 60 } },
+        { op: "set", id: "b", fields: { x: 300, y: 0, w: 120, h: 60 } },
+      ],
+    })
+    expect(previewOf(held, w).map((shape) => shape.id)).toEqual(["preview-a", "preview-b"])
+  })
 })
