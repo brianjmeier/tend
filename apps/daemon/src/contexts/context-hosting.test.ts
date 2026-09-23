@@ -6260,12 +6260,14 @@ export default defineContext({
     expect(contextsOf(world.writer).map(({ id }) => id)).toEqual(["owner"])
   })
 
-  test("one session owns at most its bound of contexts, sixteen by default", async () => {
-    /* The daemon's bound is pinned; the refusal is reached at a bound of two
-       stood over the host, so the case activates three trees, not
-       seventeen. */
+  test("one session owns at most its bound of contexts, sixteen by default, which a caller may only reduce", async () => {
+    /* The daemon's bound is pinned, and no caller can raise it; the refusal
+       is reached at a bound of two stood over the host, so the case
+       activates three trees, not seventeen. */
     expect(OWNED_CONTEXTS_PER_OWNER).toBe(16)
     const world = await openOwnerWorld({ ownedContextsPerOwner: 2 })
+    expect(() => startHosting({ contextsRoot: world.contextsRoot, stateDirectory: world.stateDirectory, writer: world.writer, ownedContextsPerOwner: OWNED_CONTEXTS_PER_OWNER + 1 }))
+      .toThrow("The owned-context bound may only reduce the daemon's.")
     for (let index = 0; index < 2; index += 1) {
       await world.activate(await writeTree(`wf-${index}`, "x"), `wf-${index}`)
     }

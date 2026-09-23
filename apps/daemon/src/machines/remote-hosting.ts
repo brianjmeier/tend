@@ -125,11 +125,19 @@ const stagedDirectory = /^[0-9a-f]{64}$/
 const transferDigestValue = /^[0-9a-f]{64}$/
 /** How many files one hosted transfer may carry, inclusive; sync and
  *  activation share it. A test injects a small bound to prove the edge
- *  without writing thousands of files. */
+ *  without writing thousands of files; it can never raise this one. */
 export const DEFAULT_MAXIMUM_HOSTED_FILES = 4_096
 /** How many decoded bytes one hosted transfer may carry, inclusive. A test
  *  injects a smaller bound; it can never raise this one. */
 export const DEFAULT_MAXIMUM_HOSTED_BYTES = 64 * 1024 * 1024
+/** A bound handed in over a product one: it may only reduce it. */
+const reducedBound = (selected: number | undefined, product: number): number => {
+  if (selected === undefined) return product
+  if (!Number.isSafeInteger(selected) || selected < 1 || selected > product) {
+    throw new Error("A hosted transfer bound may only reduce the product's.")
+  }
+  return selected
+}
 /* The manifest carries the owner's reading of the source: one path (≤ 512
    bytes), one digest and one length per transferred file, so its bound is
    the transfer's file bound, not a fixed page. */
@@ -460,18 +468,18 @@ export const startRemoteHostingController = (options: {
   changes?: ContextChangeLog
   acceptPublication?: (provision: PublicationProvision, expected: HostActivateInput) => Promise<void>
   /** The inclusive file bound a transfer may carry; the production default
-   *  unless a test hands in a smaller one. */
+   *  unless a test hands in a smaller one. A larger one is refused. */
   maximumFiles?: number
   /** The inclusive decoded-byte bound a transfer may carry; 64 MiB unless a
-   *  test hands in a smaller one. */
+   *  test hands in a smaller one. A larger one is refused. */
   maximumBytes?: number
   /** Interposition on the controller's own open, rename and listing calls. */
   filesystem?: Partial<HostedFilesystem>
   /** The base64 decoder; Node's Buffer unless a test hands in a counting one. */
   decode?: HostedDecoder
 }): RemoteHostingController => {
-  const maximumFiles = options.maximumFiles ?? DEFAULT_MAXIMUM_HOSTED_FILES
-  const maximumBytes = Math.min(options.maximumBytes ?? DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_BYTES)
+  const maximumFiles = reducedBound(options.maximumFiles, DEFAULT_MAXIMUM_HOSTED_FILES)
+  const maximumBytes = reducedBound(options.maximumBytes, DEFAULT_MAXIMUM_HOSTED_BYTES)
   const filesystem: HostedFilesystem = { ...nodeFilesystem, ...options.filesystem }
   const decode = options.decode ?? bufferDecoder
   const writeManifestAtomically = (directory: string, manifest: HostManifest) =>

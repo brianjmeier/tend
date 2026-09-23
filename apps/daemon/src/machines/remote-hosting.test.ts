@@ -199,10 +199,15 @@ describe("remote host.sync + host.activate", () => {
     expect(writer.current().revision).toBe(first.revision)
   })
 
-  test("sync and activation share the same inclusive file bound, 4,096 by default", async () => {
+  test("sync and activation share the same inclusive file bound, 4,096 by default, which a caller may only reduce", async () => {
     expect(DEFAULT_MAXIMUM_HOSTED_FILES).toBe(4_096)
     const maximumFiles = 8
-    const { controller, machineId } = await openWorld(undefined, maximumFiles)
+    const { controller, machineId, stateDirectory, contextsRoot, host, writer } = await openWorld(undefined, maximumFiles)
+    /* Neither transfer bound can be raised past the product's. */
+    for (const raised of [{ maximumFiles: DEFAULT_MAXIMUM_HOSTED_FILES + 1 }, { maximumBytes: DEFAULT_MAXIMUM_HOSTED_BYTES + 1 }]) {
+      expect(() => startRemoteHostingController({ runtime, stateDirectory, contextsRoot, machineId, hosting: host, writer, ...raised }))
+        .toThrow("A hosted transfer bound may only reduce the product's.")
+    }
     const files = [
       {
         path: "tend.context.ts",
@@ -244,7 +249,7 @@ describe("remote host.sync + host.activate", () => {
         files: overBoundFiles,
       }),
     ).rejects.toThrow("The hosted context transfer was refused.")
-  }, 30_000)
+  })
 
   test("sync refuses a transfer one byte past its inclusive aggregate byte bound, 64 MiB by default, before decoding past it, in either order, and writes nothing", async () => {
     expect(DEFAULT_MAXIMUM_HOSTED_BYTES).toBe(64 * 1024 * 1024)

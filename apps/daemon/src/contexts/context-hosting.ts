@@ -662,9 +662,14 @@ export const startContextHosting = (options: {
    *  sync's owner reading, `inspectSource`); absent, the real one. */
   openSourceFilesystem?: () => ContextSourceFilesystem
   /** How many contexts one session may own; absent, the daemon's bound,
-   *  OWNED_CONTEXTS_PER_OWNER. A test stands a smaller one to reach it. */
+   *  OWNED_CONTEXTS_PER_OWNER. A test stands a smaller one to reach it; a
+   *  larger one is refused. */
   ownedContextsPerOwner?: number
 }): ContextHost => {
+  const ownedContextsPerOwner = options.ownedContextsPerOwner ?? OWNED_CONTEXTS_PER_OWNER
+  if (!Number.isSafeInteger(ownedContextsPerOwner) || ownedContextsPerOwner < 1 || ownedContextsPerOwner > OWNED_CONTEXTS_PER_OWNER) {
+    throw new Error("The owned-context bound may only reduce the daemon's.")
+  }
   const { contextsRoot, stateDirectory, writer } = options
   const hostingScope = options.runtime.scope("hosting")
   const discovery = { runtime: options.runtime, worker: options.discoveryWorker }
@@ -675,7 +680,6 @@ export const startContextHosting = (options: {
   const credentialBackend = options.credentials ?? openCredentialFiles(credentialsDirectoryOf(stateDirectory))
   const timers = options.timers ?? realTimers
   const pollIntervalMs = options.pollIntervalMs ?? 500
-  const ownedContextsPerOwner = options.ownedContextsPerOwner ?? OWNED_CONTEXTS_PER_OWNER
   const directories = new Map<string, DirectoryState>()
   type PublicationReservation = {
     readonly owner: SourcePublicationOwner
