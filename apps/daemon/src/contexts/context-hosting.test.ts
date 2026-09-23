@@ -9,11 +9,7 @@ afterRuntime(async () => {
   expect(error).toBeInstanceOf(AggregateError)
   expect(error.errors).toContain(expectedRuntimeCleanupFailure)
 })
-import { afterEach, describe, expect, test, setDefaultTimeout } from "bun:test"
-
-/* Discovery rides a worker process per call; a loaded machine can blow
-   the default 5s per-test bound without anything being wrong. */
-setDefaultTimeout(30_000)
+import { afterEach, describe, expect, test } from "bun:test"
 import {
   chmod,
   mkdir,
@@ -6270,7 +6266,9 @@ export default defineContext({
     await expect(world.activate(await writeTree("wf-16", "x"), "wf-16"))
       .rejects.toThrow(`the session "${world.session}" already owns 16 contexts`)
     expect(contextsOf(world.writer)).toHaveLength(17)
-  }, 180_000)
+    /* Seventeen activations in sequence, discovery in-process: about 1.8 s
+       alone at load 6; a loaded parallel run slows that 2-3x. */
+  }, 15_000)
 
   test("the owner's session archived retires what it owned and drops the record; its sessions stand under context-unavailable", async () => {
     const world = await openOwnerWorld()
