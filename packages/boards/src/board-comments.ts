@@ -156,6 +156,9 @@ export const decodeBoardCommentElement = (value: unknown, where: string, refuse:
   if (selector.length > BOARD_COMMENT_MAX_SELECTOR_CHARS) {
     refuse(`${where}.selector must be at most ${BOARD_COMMENT_MAX_SELECTOR_CHARS} characters`)
   }
+  /* A selector that ends in a combinator names nothing (`html > `): no
+     document could find its element, so no comment is made on it. */
+  if (/[>+~]\s*$/.test(selector)) refuse(`${where}.selector must not end in a combinator`)
   const text = value.text
   if (typeof text !== "string") refuse(`${where}.text must be a string`)
   if (text.length > BOARD_COMMENT_MAX_QUOTE_CHARS) {

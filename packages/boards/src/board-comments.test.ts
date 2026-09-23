@@ -92,6 +92,10 @@ describe("board comments ride the board record", () => {
     expect(() => decode(board([{ ...draft, body: "x".repeat(BOARD_COMMENT_MAX_CHARS + 1) }]))).toThrow(`${BOARD_COMMENT_MAX_CHARS}`)
     const element = (selector: string, text: string) => ({ ...draft, target: { ...draft.target, element: { selector, text } } })
     expect(() => decode(board([element("x".repeat(BOARD_COMMENT_MAX_SELECTOR_CHARS + 1), "")]))).toThrow("selector")
+    /* A selector ending in a combinator names nothing: refused, and said. */
+    expect(() => decode(board([element("html > ", "")]))).toThrow("must not end in a combinator")
+    expect(() => decode(board([element("html >", "")]))).toThrow("combinator")
+    expect(decode(board([element("html", "")])).comments![0]!.target.element?.selector).toBe("html")
     expect(() => decode(board([element("#title", "x".repeat(BOARD_COMMENT_MAX_QUOTE_CHARS + 1))]))).toThrow("text")
     const thread = Array.from({ length: BOARD_COMMENT_MAX_REPLIES + 1 }, () => sent.replies![0]!)
     expect(() => decode(board([{ ...sent, replies: thread }]))).toThrow(`${BOARD_COMMENT_MAX_REPLIES}`)

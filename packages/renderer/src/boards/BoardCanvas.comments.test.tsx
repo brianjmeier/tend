@@ -211,6 +211,34 @@ describe("writing a comment", () => {
     expect(again.view.getByRole("dialog", { name: "New comment" })).toBeDefined()
   })
 
+  test("words half typed are never lost: a press on the sheet, or on another shape, while writing puts them down as a draft on what they were about", async () => {
+    const it = world()
+    const { view, svg } = open(it, drawing([]))
+    fireEvent.click(view.getByRole("button", { name: "Comment" }))
+    fireEvent.pointerDown(svg, { clientX: 110, clientY: 250, button: 0, pointerId: 1 })
+    fireEvent.pointerUp(svg, { clientX: 110, clientY: 250, pointerId: 1 })
+    fireEvent.change(view.getByRole("textbox", { name: "Comment" }), { target: { value: "A thought, half" } })
+    /* A mis-tap on the bare sheet: the composer closes and the words are a draft. */
+    fireEvent.pointerDown(svg, { clientX: 700, clientY: 600, button: 0, pointerId: 1 })
+    fireEvent.pointerUp(svg, { clientX: 700, clientY: 600, pointerId: 1 })
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", target: { shape: "note", at: { x: 110, y: 250 }, box: { x: 100, y: 200, w: 200, h: 100 } }, body: "A thought, half" }])
+    /* Another shape pressed while writing: the first words go down on the
+       first shape, and the composer opens on the second. */
+    fireEvent.pointerDown(svg, { clientX: 120, clientY: 260, button: 0, pointerId: 1 })
+    fireEvent.pointerUp(svg, { clientX: 120, clientY: 260, pointerId: 1 })
+    fireEvent.change(view.getByRole("textbox", { name: "Comment" }), { target: { value: "Second thought" } })
+    fireEvent.pointerDown(svg, { clientX: 500, clientY: 100, button: 0, pointerId: 1 })
+    fireEvent.pointerUp(svg, { clientX: 500, clientY: 100, pointerId: 1 })
+    await waitFor(() => expect(it.calls.drafts).toHaveLength(2))
+    expect(it.calls.drafts[1]).toMatchObject({ target: { shape: "note", at: { x: 120, y: 260 } }, body: "Second thought" })
+    expect(view.getByRole("dialog", { name: "New comment" }).textContent).toContain("page")
+    /* An empty composer leaves nothing behind. */
+    fireEvent.keyDown(view.getByRole("textbox", { name: "Comment" }), { key: "Escape" })
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    expect(it.calls.drafts).toHaveLength(2)
+  })
+
   test("a press on the bare sheet under the Comment tool pans the drawing and opens nothing", () => {
     const it = world()
     const { view, svg } = open(it)
@@ -377,6 +405,19 @@ describe("answering in a thread", () => {
     expect(box.value).toBe("Still there?")
   })
 
+  test("an answer half written is back in the field when the thread is opened again, after another pin was looked at", async () => {
+    const it = world()
+    const { view } = open(it)
+    fireEvent.click(pinsOf(view)[1]!)
+    fireEvent.change(view.getByRole("textbox", { name: "Reply" }), { target: { value: "Keep the kicker" } })
+    fireEvent.click(pinsOf(view)[0]!)
+    expect(view.getByRole("dialog", { name: "Comment 1" })).toBeDefined()
+    fireEvent.click(pinsOf(view)[1]!)
+    expect((view.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement).value).toBe("Keep the kicker")
+    expect(it.calls.replies).toEqual([])
+    expect(it.calls.drafts).toEqual([])
+  })
+
   test("a draft has no thread to answer, and a resolved comment is reopened before it is answered", () => {
     const it = world()
     const { view } = open(it, drawing(), {})
@@ -453,6 +494,23 @@ describe("an HTML page on the board (D4)", () => {
     await waitFor(() => expect(doc.querySelector("[data-tend-picked]")).toBeNull())
     fireEvent.keyDown(window, { key: "Escape" })
     expect(doc.documentElement.hasAttribute("data-tend-picking")).toBe(false)
+    /* A tap on the page itself — the room below short content, which
+       lands on its root or body — is a comment on the page at that point,
+       not on an element named `html` quoting the stylesheet. */
+    fireEvent.click(view.getByRole("button", { name: "Comment" }))
+    const below = (type: string) => doc.body.dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: type === "pointerdown" ? 1 : 0, clientX: 300, clientY: 380 }))
+    act(() => {
+      below("pointerdown")
+      below("pointerup")
+    })
+    const onPage = view.getByRole("dialog", { name: "New comment" })
+    expect(onPage.textContent).toContain("page")
+    expect(onPage.textContent).not.toContain("html{")
+    fireEvent.change(within(onPage).getByRole("textbox", { name: "Comment" }), { target: { value: "More room below." } })
+    fireEvent.click(within(onPage).getByRole("button", { name: "Add" }))
+    expect(it.calls.drafts[1]).toEqual({ session: "sess-plan", board: "plan", target: { shape: "page", at: { x: 750, y: 430 }, box: { x: 450, y: 50, w: 600, h: 400 } }, body: "More room below." })
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    fireEvent.keyDown(window, { key: "Escape" })
     /* A wheel the page could not use reaches the sheet and pans it. */
     svg.dispatchEvent(new window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 0, deltaY: 40, clientX: 500, clientY: 100 }))
     await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))

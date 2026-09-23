@@ -1284,15 +1284,18 @@ const CURSOR_OF: Record<string, string> = {
  *  against, which may be a move still in flight — so the daemon keeps the
  *  point's place on the shape as committed. */
 type NewCommentTarget = { shape: string; element?: HtmlElementTarget; at: BoardPoint; box?: ShapeBox }
+/** The board the composer opened on rides with it: its words go out to
+ *  that board even when they go out as the composer leaves a board that
+ *  has since changed under it. */
 type Composer =
-  | { readonly kind: "new"; readonly target: NewCommentTarget }
-  | { readonly kind: "open"; readonly id: string }
+  | { readonly kind: "new"; readonly target: NewCommentTarget; readonly board: string }
+  | { readonly kind: "open"; readonly id: string; readonly board: string }
 
 /** What an HTML shape's document is told and asked (HtmlShape). */
 type HtmlHooks = {
   readonly picking: boolean
   readonly picked?: string
-  readonly onPick: (element: HtmlElementTarget, at: { x: number; y: number }) => void
+  readonly onPick: (element: HtmlElementTarget | undefined, at: { x: number; y: number }) => void
   readonly forward: (facts: HtmlPointerFacts) => void
   readonly forwardWheel: (facts: HtmlWheelFacts) => void
   readonly onScroll: () => void
@@ -1435,6 +1438,9 @@ export function BoardCanvas({
      from, or the sheet — as the kit's menus return to their invoker. */
   const composerOpener = useRef<string | undefined>(undefined)
   const composerStood = useRef(false)
+  /* A thread's answer written and not sent, by comment: back in the field
+     when the thread is opened again, so a press elsewhere never loses it. */
+  const unsentAnswers = useRef(new Map<string, string>())
   /* The HTML pages' loaded documents, by shape: where an element stands
      now, for the pins; a tick when one scrolls or loads, so they move. */
   const htmlFrames = useRef(new Map<string, HtmlFrame>())
@@ -1767,7 +1773,7 @@ export function BoardCanvas({
       const painted = boxOf(only)
       if (only !== undefined && box !== undefined) {
         composerOpener.current = undefined
-        setComposer({ kind: "new", target: { shape: only.id, at: { x: box.x + box.w, y: box.y }, ...(painted === undefined ? {} : { box: painted }) } })
+        setComposer({ kind: "new", target: { shape: only.id, at: { x: box.x + box.w, y: box.y }, ...(painted === undefined ? {} : { box: painted }) }, board: activeId ?? "" })
       }
       select([])
     }
@@ -2234,7 +2240,7 @@ export function BoardCanvas({
       }
       const painted = boxOf(under)
       composerOpener.current = undefined
-      setComposer({ kind: "new", target: { shape: under.id, at, ...(painted === undefined ? {} : { box: painted }) } })
+      setComposer({ kind: "new", target: { shape: under.id, at, ...(painted === undefined ? {} : { box: painted }) }, board: activeId ?? "" })
       return
     }
     /* A press on a linked card is the card's (its click opens the
@@ -2642,11 +2648,11 @@ export function BoardCanvas({
       .catch((error: unknown) => setCommentError(error instanceof Error && error.message.length > 0 ? error.message : "refused"))
       .finally(() => setCommentBusy(false))
   }
-  const commentAddress = () => ({ ...selector, board: activeId ?? "" })
-  const addDraft = (target: NewCommentTarget, body: string) =>
-    runComment(() => client.boardComments.draft({ ...commentAddress(), target, body }).then(() => setComposer(undefined)))
-  const rewriteDraft = (id: string, body: string) =>
-    runComment(() => client.boardComments.draft({ ...commentAddress(), comment: id, body }).then(() => setComposer(undefined)))
+  const commentAddress = (board = activeId ?? "") => ({ ...selector, board })
+  const addDraft = (target: NewCommentTarget, body: string, board?: string) =>
+    runComment(() => client.boardComments.draft({ ...commentAddress(board), target, body }).then(() => setComposer((held) => (held?.kind === "new" && held.target === target ? undefined : held))))
+  const rewriteDraft = (id: string, body: string, board?: string) =>
+    runComment(() => client.boardComments.draft({ ...commentAddress(board), comment: id, body }).then(() => setComposer((held) => (held?.kind === "open" && held.id === id ? undefined : held))))
   const deleteComment = (id: string) =>
     runComment(() => client.boardComments.delete({ ...commentAddress(), comment: id }).then(() => setComposer((held) => (held?.kind === "open" && held.id === id ? undefined : held))))
   const replyComment = (id: string, body: string, landed: () => void) =>
@@ -2671,7 +2677,7 @@ export function BoardCanvas({
     })
   const openPin = (id: string) => {
     composerOpener.current = id
-    setComposer({ kind: "open", id })
+    setComposer({ kind: "open", id, board: activeId ?? "" })
   }
   const closeComments = () => {
     setComposer(undefined)
@@ -2681,10 +2687,12 @@ export function BoardCanvas({
   const htmlHooksOf = (shape: BoardShape): HtmlHooks => ({
     picking: commenting,
     ...(composer?.kind === "new" && composer.target.shape === shape.id && composer.target.element !== undefined ? { picked: composer.target.element.selector } : {}),
+    /* An element picked, or the page itself (its root or body): a comment
+       on the shape at the point, and no element. */
     onPick: (element, at) => {
       if (!isResizable(shape)) return
       composerOpener.current = undefined
-      setComposer({ kind: "new", target: { shape: shape.id, element, at: { x: shape.x + at.x, y: shape.y + at.y }, box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h } } })
+      setComposer({ kind: "new", target: { shape: shape.id, ...(element === undefined ? {} : { element }), at: { x: shape.x + at.x, y: shape.y + at.y }, box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h } }, board: activeId ?? "" })
     },
     forward: forwardPointer,
     forwardWheel,
@@ -2866,8 +2874,14 @@ export function BoardCanvas({
             names={commentNames}
             busy={commentBusy}
             {...(commentError === undefined ? {} : { error: commentError })}
-            onAdd={(body) => { if (composer.kind === "new") addDraft(composer.target, body) }}
-            onRewrite={(body) => { if (composer.kind === "open") rewriteDraft(composer.id, body) }}
+            {...(openComment === undefined ? {} : { unsent: unsentAnswers.current.get(openComment.comment.id) ?? "" })}
+            onUnsent={(words) => {
+              if (composer.kind !== "open") return
+              if (words.length === 0) unsentAnswers.current.delete(composer.id)
+              else unsentAnswers.current.set(composer.id, words)
+            }}
+            onAdd={(body) => { if (composer.kind === "new") addDraft(composer.target, body, composer.board) }}
+            onRewrite={(body) => { if (composer.kind === "open") rewriteDraft(composer.id, body, composer.board) }}
             onDelete={() => { if (composer.kind === "open") deleteComment(composer.id) }}
             onReply={(body, landed) => { if (composer.kind === "open") replyComment(composer.id, body, landed) }}
             onResolve={(resolved) => { if (composer.kind === "open") resolveComment(composer.id, resolved) }}

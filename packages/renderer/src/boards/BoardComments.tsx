@@ -18,6 +18,14 @@
  * each pin takes a 44px hit zone, and over a shape too small to share the
  * room it draws as a dot.
  *
+ * Words are never lost: as a composer goes — a press outside it, another
+ * pin or element picked, the tool put down, the sheet leaving — a new
+ * comment's words go out as a draft and a draft's rewrite as its rewrite
+ * (unless Add or Save sent them already), and a thread's unsent answer is
+ * handed back to the canvas to be remembered until the thread is opened
+ * again. A thread never grows past the sheet: the composer is bounded by
+ * the room it is given and its replies scroll inside it.
+ *
  * Presentational: every verb is the canvas's (it holds the address and the
  * client), every place is computed by board-comment-layout.ts, and the
  * comments themselves come off the snapshot — drafts included, so a draft
@@ -159,6 +167,10 @@ export type ComposerPlace =
   | { readonly kind: "sheet" }
 
 const COMPOSER_GUESS = { width: 304, height: 200 }
+/** The composer keeps this much from the sheet's edges … */
+const COMPOSER_MARGIN_PX = 8
+/** … and is never bounded below this, whatever the room. */
+const COMPOSER_MIN_PX = 120
 
 const Number_ = ({ number, state }: { readonly number: number; readonly state: BoardCommentState }) => (
   <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full rounded-bl-[2px] font-mono text-fact ${PIN_LOOK[state]}`}>
@@ -166,7 +178,7 @@ const Number_ = ({ number, state }: { readonly number: number; readonly state: B
   </span>
 )
 
-export function CommentComposer({ place, number, label, detail, comment, names, now = Date.now(), busy = false, error, onAdd, onRewrite, onReply, onDelete, onResolve, onClose }: {
+export function CommentComposer({ place, number, label, detail, comment, names, now = Date.now(), busy = false, error, unsent, onUnsent, onAdd, onRewrite, onReply, onDelete, onResolve, onClose }: {
   readonly place: ComposerPlace
   /** The comment's number on the board; a new one's is the next. */
   readonly number: number
@@ -181,6 +193,11 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   readonly busy?: boolean
   /** The daemon's sentence, when it refused. */
   readonly error?: string
+  /** A thread's answer written earlier and not sent: back in the field. */
+  readonly unsent?: string
+  /** The thread's answer as it is written (and "" once sent), for the
+   *  canvas to remember across the composer's comings and goings. */
+  readonly onUnsent?: (words: string) => void
   readonly onAdd: (body: string) => void
   readonly onRewrite: (body: string) => void
   /** The person's answer in a sent comment's thread; `landed` once the
@@ -192,11 +209,36 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
 }) {
   const root = useRef<HTMLElement | null>(null)
   const editor = useRef<HTMLTextAreaElement | null>(null)
-  const [body, setBody] = useState(comment?.state === "draft" ? comment.body : "")
+  const [body, setBody] = useState(comment?.state === "draft" ? comment.body : comment?.state === "sent" ? unsent ?? "" : "")
   const [size, setSize] = useState(COMPOSER_GUESS)
   const editing = comment === undefined || comment.state === "draft"
   /* An open thread is answered here; a resolved one is reopened first. */
   const answering = comment?.state === "sent"
+  /* The words handed out by Add or Save: never handed out twice. A
+     refusal hands them back, so they go out again rather than nowhere. */
+  const handedOut = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (error !== undefined) handedOut.current = undefined
+  }, [error])
+  const latest = useRef({ words: "", busy, comment, onAdd, onRewrite })
+  latest.current = { words: body.trim(), busy, comment, onAdd, onRewrite }
+  /* As the composer goes, whatever was written and not yet handed out
+     goes out: a new comment's words as a draft, a draft's rewrite as its
+     rewrite — never lost to the press that closed it. Not while a verb is
+     in flight: its words land on their own. */
+  useEffect(
+    () => () => {
+      const held = latest.current
+      if (held.busy || held.words.length === 0 || held.words === handedOut.current) return
+      if (held.comment === undefined) held.onAdd(held.words)
+      else if (held.comment.state === "draft" && held.words !== held.comment.body) held.onRewrite(held.words)
+    },
+    [],
+  )
+  const write = (value: string) => {
+    setBody(value)
+    if (answering) onUnsent?.(value)
+  }
   useEffect(() => {
     if (editing) editor.current?.focus()
   }, [editing, comment?.id])
@@ -225,16 +267,25 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   const words = body.trim()
   const commit = () => {
     if (words.length === 0 || busy) return
-    if (answering) onReply(words, () => setBody(""))
-    else if (comment === undefined) onAdd(words)
-    else if (words !== comment.body) onRewrite(words)
-    else onClose()
+    if (answering) {
+      onReply(words, () => write(""))
+    } else if (comment === undefined) {
+      handedOut.current = words
+      onAdd(words)
+    } else if (words !== comment.body) {
+      handedOut.current = words
+      onRewrite(words)
+    } else onClose()
   }
   const state: BoardCommentState = comment?.state ?? "draft"
   const at = place.kind === "beside" ? placeBeside(place.anchor, size, place.room, place.avoid) : undefined
   const box = place.kind === "beside"
-    ? "absolute z-[7] w-[304px] max-w-[calc(100%-16px)] rounded-pane"
+    ? "absolute z-[7] min-h-0 w-[304px] max-w-[calc(100%-16px)] rounded-pane"
     : "fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] max-h-[calc(100dvh-56px)] rounded-t-[16px] pb-[calc(12px+env(safe-area-inset-bottom))]"
+  /* Beside its pin the composer is bounded by the room, less the margin
+     at either edge: a long thread scrolls inside it, its Reply field and
+     buttons always on the sheet. */
+  const bound = place.kind === "beside" ? { ...at, maxHeight: Math.max(COMPOSER_MIN_PX, place.room.height - 2 * COMPOSER_MARGIN_PX) } : undefined
   const meta: ReactNode = comment === undefined || comment.state === "draft"
     ? <span className="text-fact text-muted">Draft · not sent</span>
     : <span className="text-fact text-muted">
@@ -250,7 +301,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
         aria-label={comment === undefined ? "New comment" : `Comment ${number}`}
         data-comment-composer={comment?.id ?? "new"}
         className={`${box} flex flex-col overflow-hidden bg-surface text-ink shadow-pop`}
-        style={at}
+        style={bound}
         onKeyDown={(event) => {
           event.stopPropagation()
           if (event.key === "Escape") onClose()
@@ -258,7 +309,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
         onPointerDown={(event) => event.stopPropagation()}
       >
         {place.kind === "sheet" ? <span aria-hidden="true" className="mx-auto mb-1 mt-[6px] block h-1 w-9 rounded-[2px] bg-line-strong" /> : null}
-        <div className="flex items-center gap-2 px-3 pt-2">
+        <div className="flex shrink-0 items-center gap-2 px-3 pt-2">
           <Number_ number={number} state={state} />
           <span title={detail} className="min-w-0 flex-1 truncate text-meta text-muted">{label}</span>
           <IconButton name="x" label="Close comment" size={14} box={24} onClick={onClose} />
@@ -272,7 +323,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
             disabled={busy}
             maxLength={4000}
             rows={3}
-            onChange={(event) => setBody(event.target.value)}
+            onChange={(event) => write(event.target.value)}
             className={`m-0 box-border block min-h-[84px] w-full resize-none border-0 bg-transparent px-3 py-2 font-sans text-ui leading-relaxed text-ink outline-none placeholder:text-muted ${FOCUS_RING}`}
             onKeyDown={(event) => {
               if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -282,7 +333,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
             }}
           />
         ) : (
-          <div className="min-h-0 overflow-y-auto px-3 py-2">
+          <div data-thread="" className="min-h-0 flex-auto overflow-y-auto px-3 py-2">
             <p className="m-0 whitespace-pre-wrap break-words text-ui leading-relaxed">{comment.body}</p>
             {(comment.replies ?? []).length > 0 ? (
               <ol aria-label="Replies" className="m-0 mt-2 flex list-none flex-col gap-2 border-x-0 border-b-0 border-t border-solid border-line p-0 pt-2">
@@ -304,7 +355,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
             disabled={busy}
             maxLength={4000}
             rows={2}
-            onChange={(event) => setBody(event.target.value)}
+            onChange={(event) => write(event.target.value)}
             className={`m-0 box-border block min-h-[56px] w-full shrink-0 resize-none border-x-0 border-b-0 border-t border-solid border-line bg-transparent px-3 py-2 font-sans text-ui leading-relaxed text-ink outline-none placeholder:text-muted ${FOCUS_RING}`}
             onKeyDown={(event) => {
               if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -314,7 +365,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
             }}
           />
         ) : null}
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-x-0 border-b-0 border-t border-solid border-line px-3 py-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-x-0 border-b-0 border-t border-solid border-line px-3 py-2">
           {meta}
           <span className="ml-auto flex items-center gap-1">
             {comment === undefined ? (
@@ -357,6 +408,58 @@ export type Recipient = {
   readonly onChoose?: (id: string) => void
 }
 
+/** One comment in the panel. A component of the module, not of the
+ *  panel's render: React keeps the row's elements — and the keyboard's
+ *  focus on them — across every re-render (a reply landing, a tick of
+ *  presence, the row's own checkbox). */
+const PanelRowView = ({ row, held, sending, onExclude, onOpen, onDelete }: {
+  readonly row: PanelRow
+  readonly held: boolean
+  readonly sending: boolean
+  readonly onExclude?: (id: string, held: boolean) => void
+  readonly onOpen: (id: string) => void
+  readonly onDelete: (id: string) => void
+}) => (
+  <li className="group flex items-start gap-2 py-1">
+    {row.comment.state === "draft" ? (
+      <input
+        type="checkbox"
+        aria-label={`Send draft ${row.number}`}
+        className={`m-0 mt-1 size-4 shrink-0 cursor-pointer accent-accent ${FOCUS_RING}`}
+        checked={!held}
+        disabled={sending}
+        onChange={(event) => onExclude?.(row.comment.id, !event.target.checked)}
+      />
+    ) : null}
+    <button
+      type="button"
+      data-panel-comment={row.comment.id}
+      aria-label={`Open comment ${row.number}: ${row.label}`}
+      className={`m-0 flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-chip border-0 bg-transparent p-0 text-left hover:bg-hover ${FOCUS_RING}`}
+      onClick={() => onOpen(row.comment.id)}
+    >
+      <span className="mt-0.5"><Number_ number={row.number} state={row.comment.state} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-fact text-muted">
+          {row.label}
+          {row.comment.state !== "draft" && (row.comment.replies?.length ?? 0) > 0 ? ` · ${row.comment.replies!.length} repl${row.comment.replies!.length === 1 ? "y" : "ies"}` : ""}
+        </span>
+        <span className="block truncate text-ui leading-relaxed text-ink">{row.comment.body}</span>
+      </span>
+    </button>
+    {row.comment.state === "draft" ? (
+      <IconButton name="x" label={`Remove draft ${row.number}`} size={12} box={24} tone="faint" disabled={sending} onClick={() => onDelete(row.comment.id)} />
+    ) : null}
+  </li>
+)
+
+const PanelGroup = ({ title, count, children }: { readonly title: string; readonly count: number; readonly children: ReactNode }) => (
+  <section aria-label={title} className="flex flex-col">
+    <h3 className="m-0 flex items-center gap-1.5 pb-0.5 pt-2 text-eyebrow uppercase text-muted">{title}<span className="font-mono text-fact text-faint">{count}</span></h3>
+    {children}
+  </section>
+)
+
 export function CommentPanel({ layout, rows, showResolved, onShowResolved, recipient, names, sending = false, sent, error, excluded = EMPTY_SET, onExclude, onSend, onOpen, onDelete, onClose }: {
   /** The desktop's side panel, or the phone's bottom sheet. */
   readonly layout: "side" | "sheet"
@@ -389,44 +492,10 @@ export function CommentPanel({ layout, rows, showResolved, onShowResolved, recip
   const box = layout === "side"
     ? "absolute bottom-3 right-3 top-[52px] z-[6] w-[300px] max-w-[calc(100%-24px)] rounded-pane"
     : "fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] rounded-t-[16px] pb-[calc(8px+env(safe-area-inset-bottom))]"
-  const Row = ({ row }: { readonly row: PanelRow }) => (
-    <li className="group flex items-start gap-2 py-1">
-      {row.comment.state === "draft" ? (
-        <input
-          type="checkbox"
-          aria-label={`Send draft ${row.number}`}
-          className={`m-0 mt-1 size-4 shrink-0 cursor-pointer accent-accent ${FOCUS_RING}`}
-          checked={!excluded.has(row.comment.id)}
-          disabled={sending}
-          onChange={(event) => onExclude?.(row.comment.id, !event.target.checked)}
-        />
-      ) : null}
-      <button
-        type="button"
-        data-panel-comment={row.comment.id}
-        aria-label={`Open comment ${row.number}: ${row.label}`}
-        className={`m-0 flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-chip border-0 bg-transparent p-0 text-left hover:bg-hover ${FOCUS_RING}`}
-        onClick={() => onOpen(row.comment.id)}
-      >
-        <span className="mt-0.5"><Number_ number={row.number} state={row.comment.state} /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-fact text-muted">
-            {row.label}
-            {row.comment.state !== "draft" && (row.comment.replies?.length ?? 0) > 0 ? ` · ${row.comment.replies!.length} repl${row.comment.replies!.length === 1 ? "y" : "ies"}` : ""}
-          </span>
-          <span className="block truncate text-ui leading-relaxed text-ink">{row.comment.body}</span>
-        </span>
-      </button>
-      {row.comment.state === "draft" ? (
-        <IconButton name="x" label={`Remove draft ${row.number}`} size={12} box={24} tone="faint" disabled={sending} onClick={() => onDelete(row.comment.id)} />
-      ) : null}
-    </li>
-  )
-  const Group = ({ title, count, children }: { readonly title: string; readonly count: number; readonly children: ReactNode }) => (
-    <section aria-label={title} className="flex flex-col">
-      <h3 className="m-0 flex items-center gap-1.5 pb-0.5 pt-2 text-eyebrow uppercase text-muted">{title}<span className="font-mono text-fact text-faint">{count}</span></h3>
-      {children}
-    </section>
+  const list = (group: readonly PanelRow[]) => (
+    <ol className="m-0 flex list-none flex-col p-0">
+      {group.map((row) => <PanelRowView key={row.comment.id} row={row} held={excluded.has(row.comment.id)} sending={sending} {...(onExclude === undefined ? {} : { onExclude })} onOpen={onOpen} onDelete={onDelete} />)}
+    </ol>
   )
   return (
     <>
@@ -448,21 +517,11 @@ export function CommentPanel({ layout, rows, showResolved, onShowResolved, recip
           {rows.length === 0 ? (
             <p className="m-0 pb-2 text-ui leading-relaxed text-muted">Press a shape, or an element inside a page, to leave a comment. Drafts stay yours until you send them.</p>
           ) : null}
-          {drafts.length > 0 ? (
-            <Group title="Drafts" count={drafts.length}>
-              <ol className="m-0 flex list-none flex-col p-0">{drafts.map((row) => <Row key={row.comment.id} row={row} />)}</ol>
-            </Group>
-          ) : null}
-          {open.length > 0 ? (
-            <Group title="Sent" count={open.length}>
-              <ol className="m-0 flex list-none flex-col p-0">{open.map((row) => <Row key={row.comment.id} row={row} />)}</ol>
-            </Group>
-          ) : null}
+          {drafts.length > 0 ? <PanelGroup title="Drafts" count={drafts.length}>{list(drafts)}</PanelGroup> : null}
+          {open.length > 0 ? <PanelGroup title="Sent" count={open.length}>{list(open)}</PanelGroup> : null}
           {resolved.length > 0 ? (
             showResolved ? (
-              <Group title="Resolved" count={resolved.length}>
-                <ol className="m-0 flex list-none flex-col p-0">{resolved.map((row) => <Row key={row.comment.id} row={row} />)}</ol>
-              </Group>
+              <PanelGroup title="Resolved" count={resolved.length}>{list(resolved)}</PanelGroup>
             ) : (
               <p data-resolved-hidden={resolved.length} className="m-0 pt-2 text-fact text-muted">{resolved.length} resolved, hidden</p>
             )

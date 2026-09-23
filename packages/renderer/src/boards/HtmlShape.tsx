@@ -23,9 +23,20 @@
  * CSS variables on its root: no white behind a page in the dark, no cursor
  * imposed while nobody is commenting. The listeners are installed by the
  * parent; authored code never runs.
+ *
+ * The frame's document is Tend's own shell (the policy and the defaults,
+ * loaded before any authored node exists); the authored markup is parsed
+ * once, stripped, and its nodes IMPORTED into the shell as they are —
+ * never serialized and parsed again, since a second parse can turn text
+ * the first held inert (a `<style>` inside MathML) into live elements.
+ * And every builtin of the document and its nodes is read through the
+ * prototype: authored markup can plant own properties on a document
+ * (`<img name="addEventListener">` — a document exposes its named
+ * elements over its own methods) and on a form (its controls by name),
+ * and nothing here trips on one.
  */
 
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useRef } from "react"
 
 /** An element's box inside the document, in the document's own px — the
  *  shape's board units, from the shape's top-left corner. */
@@ -76,8 +87,10 @@ export type HtmlHandlers = {
   origin: () => { left: number; top: number; scale: number }
   forward?: (facts: HtmlPointerFacts) => void
   forwardWheel?: (facts: HtmlWheelFacts) => void
-  /** `at` is the document point pressed, in document px. */
-  onPick?: (target: HtmlElementTarget, at: { x: number; y: number }) => void
+  /** `at` is the document point pressed, in document px; the target is
+   *  absent for a press on the page itself (its root or body: the room
+   *  below short content), a comment on the shape and not an element. */
+  onPick?: (target: HtmlElementTarget | undefined, at: { x: number; y: number }) => void
   onScroll?: () => void
 }
 
@@ -98,8 +111,46 @@ const DEFAULT_STYLE = [
   "[data-tend-picked]{outline:2px solid var(--tend-accent);outline-offset:1px;background-color:var(--tend-accent-wash)}",
 ].join("")
 
-/** Keep authored HTML in a scriptless document with no network or
- *  navigation. The parent installs the handlers; authored code never runs. */
+/* ——— builtins through the prototype ——— */
+
+/** A builtin of a document or a node, read through its prototype chain and
+ *  never as an own property: a document's named elements (`<img name>`,
+ *  `<form name>`) and a form's named controls stand as own properties over
+ *  the builtins of the same name, and no script runs that could touch a
+ *  prototype. Absent up the chain, undefined. */
+const builtin = <T,>(object: object, name: string): T => {
+  let proto: object | null = Object.getPrototypeOf(object)
+  while (proto !== null) {
+    const held = Object.getOwnPropertyDescriptor(proto, name)
+    if (held !== undefined) return (held.get !== undefined ? held.get.call(object) : held.value) as T
+    proto = Object.getPrototypeOf(proto)
+  }
+  return undefined as T
+}
+const invoke = <T,>(object: object, name: string, ...args: unknown[]): T => {
+  const method = builtin<((...held: unknown[]) => T) | undefined>(object, name)
+  if (typeof method !== "function") throw new TypeError(`${name} is not a builtin here`)
+  return method.apply(object, args)
+}
+const rootOf = (doc: Document): HTMLElement | null => builtin<HTMLElement | null>(doc, "documentElement") ?? null
+const scrollerOf = (doc: Document): Element | null => builtin<Element | null>(doc, "scrollingElement") ?? rootOf(doc)
+const localNameOf = (node: Node): string => builtin<string>(node, "localName") ?? ""
+const nodeTypeOf = (node: Node): number => builtin<number>(node, "nodeType") ?? 0
+const childrenOf = (node: Node): Element[] => [...(builtin<HTMLCollection | undefined>(node, "children") ?? [])]
+const childNodesOf = (node: Node): Node[] => [...(builtin<NodeList | undefined>(node, "childNodes") ?? [])]
+const parentOf = (node: Node): Element | null => builtin<Element | null>(node, "parentElement") ?? null
+const attributesOf = (node: Element): Attr[] => [...(builtin<NamedNodeMap | undefined>(node, "attributes") ?? [])]
+const queryAll = (scope: Document | Element, selector: string): Element[] => [...invoke<NodeListOf<Element>>(scope, "querySelectorAll", selector)]
+const setAttribute = (node: Element, name: string, value: string): void => invoke(node, "setAttribute", name, value)
+const removeAttribute = (node: Element, name: string): void => invoke(node, "removeAttribute", name)
+const hasAttribute = (node: Element, name: string): boolean => invoke<boolean>(node, "hasAttribute", name)
+const listen = (doc: Document, type: string, handler: (event: never) => void, options?: boolean | AddEventListenerOptions): void =>
+  invoke(doc, "addEventListener", type, handler, options)
+const unlisten = (doc: Document, type: string, handler: (event: never) => void, options?: boolean): void =>
+  invoke(doc, "removeEventListener", type, handler, options)
+
+/* ——— the document ——— */
+
 /** The attributes that could take the page somewhere or run something:
  *  every `on*` handler, every navigation target, whatever its namespace
  *  prefix (`xlink:href` is `href` too). */
@@ -116,46 +167,126 @@ const isNavigatingAttribute = (attr: Attr): boolean => {
  *  attribute back after the sanitizer has gone). */
 const REMOVED_ELEMENTS = "script,iframe,frame,object,embed,base,meta,link,template,set,animate,animateMotion,animateTransform,animatemotion,animatetransform"
 
-export function htmlDocument(source: string): string {
-  const doc = new window.DOMParser().parseFromString(source, "text/html")
-  doc.querySelectorAll(REMOVED_ELEMENTS).forEach((node) => node.remove())
-  for (const node of doc.querySelectorAll("*")) {
-    for (const attr of [...node.attributes]) {
-      if (isNavigatingAttribute(attr)) node.removeAttributeNode(attr)
-    }
-  }
-  const policy = doc.createElement("meta")
-  policy.httpEquiv = "Content-Security-Policy"
-  policy.content = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'"
-  const defaults = doc.createElement("style")
-  defaults.textContent = DEFAULT_STYLE
-  doc.head.prepend(policy, defaults)
-  return `<!doctype html>${doc.documentElement.outerHTML}`
+const POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'"
+
+/** The frame's own document: the policy in its head at parse time (so it
+ *  holds), the defaults, an empty body — and nothing authored, ever, in
+ *  its markup. `data-tend-shell` tells it from the frame's first blank
+ *  page; `data-tend-own` keeps the two of ours through every refill. */
+export const HTML_SHELL = `<!doctype html><html data-tend-shell=""><head><meta data-tend-own="" http-equiv="Content-Security-Policy" content="${POLICY}"><style data-tend-own="">${DEFAULT_STYLE}</style></head><body></body></html>`
+
+/** Whether a frame's document is the shell, loaded and ready to fill. */
+export const isHtmlShell = (doc: Document | null): doc is Document => {
+  const root = doc === null ? null : rootOf(doc)
+  return root !== null && hasAttribute(root, "data-tend-shell")
 }
 
-/** The words an element shows, as a comment quotes them. */
-const wordsOf = (element: Element): string => (element.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 300)
+/** Authored HTML parsed once, inert, and stripped of everything that runs,
+ *  loads or navigates. The parse is a DOMParser's: its scripts never run
+ *  and nothing in it loads. */
+export function sanitizeHtml(source: string): Document {
+  const doc = new window.DOMParser().parseFromString(source, "text/html")
+  for (const node of queryAll(doc, REMOVED_ELEMENTS)) invoke(node, "remove")
+  for (const node of queryAll(doc, "*")) {
+    for (const attr of attributesOf(node)) {
+      if (isNavigatingAttribute(attr)) invoke(node, "removeAttributeNode", attr)
+    }
+  }
+  return doc
+}
+
+/** The authored document put into the shell: its head's and body's nodes
+ *  imported as the sanitizer left them (never through markup again), the
+ *  body's and root's own attributes carried over; what a previous fill
+ *  put there goes first, so a page rewritten by its agent is whole. */
+export function fillHtmlDocument(doc: Document, source: string): void {
+  const parsed = sanitizeHtml(source)
+  const root = rootOf(doc)
+  const head = builtin<HTMLElement | null>(doc, "head")
+  const body = builtin<HTMLElement | null>(doc, "body")
+  if (root === null || head === null || body === null) return
+  for (const node of childNodesOf(head)) {
+    if (nodeTypeOf(node) === 1 && hasAttribute(node as Element, "data-tend-own")) continue
+    invoke(node, "remove")
+  }
+  for (const node of childNodesOf(body)) invoke(node, "remove")
+  for (const holder of [root, body]) {
+    for (const attr of attributesOf(holder)) {
+      if (!attr.name.startsWith("data-tend-") && attr.name !== "style") invoke(holder, "removeAttributeNode", attr)
+    }
+  }
+  const parsedRoot = rootOf(parsed)
+  const parsedHead = builtin<HTMLElement | null>(parsed, "head")
+  const parsedBody = builtin<HTMLElement | null>(parsed, "body")
+  for (const [from, to] of [[parsedRoot, root], [parsedBody, body]] as const) {
+    if (from === null) continue
+    for (const attr of attributesOf(from)) {
+      if (!attr.name.startsWith("data-tend-") && attr.name !== "style") setAttribute(to, attr.name, attr.value)
+    }
+  }
+  for (const [from, to] of [[parsedHead, head], [parsedBody, body]] as const) {
+    if (from === null) continue
+    for (const node of childNodesOf(from)) invoke(to, "appendChild", invoke<Node>(doc, "importNode", node, true))
+  }
+}
+
+/** What never counts as words shown: a stylesheet, a script's leftovers,
+ *  a template's content, the head. */
+const SILENT_ELEMENTS = new Set(["style", "script", "template", "noscript", "head", "title"])
+
+/** The words an element shows, as a comment quotes them: its text, less
+ *  what no reader sees. */
+const wordsOf = (element: Element): string => {
+  const parts: string[] = []
+  const walk = (node: Node): void => {
+    const type = nodeTypeOf(node)
+    if (type === 3) {
+      parts.push(builtin<string | null>(node, "nodeValue") ?? "")
+      return
+    }
+    if (type !== 1 || SILENT_ELEMENTS.has(localNameOf(node))) return
+    /* One element's words end where the next's begin. */
+    parts.push(" ")
+    for (const child of childNodesOf(node)) walk(child)
+    parts.push(" ")
+  }
+  walk(element)
+  return parts.join("").trim().replace(/\s+/g, " ").slice(0, 300)
+}
 
 const boxOf = (element: Element): HtmlElementBox => {
-  const rect = element.getBoundingClientRect()
+  const rect = invoke<DOMRect>(element, "getBoundingClientRect")
   return { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
 }
 
+/** The page itself, not an element in it: its root, or its body (the
+ *  room below short content lands on one of them). */
+export const isPageItself = (element: Element): boolean => {
+  const name = localNameOf(element)
+  return name === "html" || name === "body"
+}
+
+/** An element named for a comment: by its id when it has one that is its
+ *  own, else by its path from the root — a selector that never ends in a
+ *  combinator (the root itself is `html`) — with the words it showed. */
 export function elementTarget(element: Element): HtmlElementTarget {
   const parts: string[] = []
   let current: Element | null = element
   const text = wordsOf(element)
-  while (current && current.localName !== "html") {
-    const parent: Element | null = current.parentElement
-    if (/^[a-zA-Z][\w-]*$/.test(current.id) && current.ownerDocument.querySelectorAll(`#${current.id}`).length === 1) {
-      parts.unshift(`#${current.id}`)
+  while (current !== null && localNameOf(current) !== "html") {
+    const parent = parentOf(current)
+    const id = builtin<string>(current, "id") ?? ""
+    const owner = builtin<Document | null>(current, "ownerDocument")
+    if (/^[a-zA-Z][\w-]*$/.test(id) && owner !== null && queryAll(owner, `#${id}`).length === 1) {
+      parts.unshift(`#${id}`)
       return { selector: parts.join(" > "), text }
     }
-    const siblings = parent ? [...parent.children].filter((node) => node.localName === current!.localName) : [current]
-    parts.unshift(`${current.localName}:nth-of-type(${siblings.indexOf(current) + 1})`)
+    const name = localNameOf(current)
+    const siblings = parent === null ? [current] : childrenOf(parent).filter((node) => localNameOf(node) === name)
+    parts.unshift(`${name}:nth-of-type(${siblings.indexOf(current) + 1})`)
     current = parent
   }
-  return { selector: `html > ${parts.join(" > ")}`, text }
+  return { selector: parts.length === 0 ? "html" : `html > ${parts.join(" > ")}`, text }
 }
 
 /** Whether a wheel scrolls the document itself (there is room left in the
@@ -176,9 +307,10 @@ export const wheelStaysInside = (
 
 /** The sheet's tokens set on the document's root. */
 export const applyHtmlTokens = (doc: Document, tokens: HtmlTokens): void => {
-  const root = doc.documentElement
+  const root = rootOf(doc)
   if (root === null) return
-  for (const [name, value] of Object.entries(tokens)) root.style.setProperty(`--tend-${name}`, value)
+  const style = builtin<CSSStyleDeclaration>(root, "style")
+  for (const [name, value] of Object.entries(tokens)) style.setProperty(`--tend-${name}`, value)
 }
 
 const readTokens = (): HtmlTokens => {
@@ -197,7 +329,7 @@ const readTokens = (): HtmlTokens => {
 const find = (doc: Document, selector: string | undefined): Element | null => {
   if (selector === undefined) return null
   try {
-    return doc.querySelector(selector)
+    return invoke<Element | null>(doc, "querySelector", selector)
   } catch {
     /* A stale or foreign selector finds nothing. */
     return null
@@ -207,16 +339,16 @@ const find = (doc: Document, selector: string | undefined): Element | null => {
 /** The picking marks on a document: the crosshair while picking, the
  *  picked element's ring. Applied again whenever either changes. */
 export const markHtmlDocument = (doc: Document, marks: { picking: boolean; picked?: string }): void => {
-  const root = doc.documentElement
+  const root = rootOf(doc)
   if (root === null) return
-  if (marks.picking) root.setAttribute("data-tend-picking", "")
-  else root.removeAttribute("data-tend-picking")
-  for (const node of doc.querySelectorAll("[data-tend-picked]")) node.removeAttribute("data-tend-picked")
+  if (marks.picking) setAttribute(root, "data-tend-picking", "")
+  else removeAttribute(root, "data-tend-picking")
+  for (const node of queryAll(doc, "[data-tend-picked]")) removeAttribute(node, "data-tend-picked")
   if (!marks.picking) {
-    for (const node of doc.querySelectorAll("[data-tend-hover]")) node.removeAttribute("data-tend-hover")
+    for (const node of queryAll(doc, "[data-tend-hover]")) removeAttribute(node, "data-tend-hover")
   }
   const picked = marks.picking ? find(doc, marks.picked) : null
-  if (picked !== null) picked.setAttribute("data-tend-picked", "")
+  if (picked !== null) setAttribute(picked, "data-tend-picked", "")
 }
 
 /** A loaded document's locator: an element's box and words by selector. */
@@ -262,9 +394,9 @@ export function installHtmlDocument(doc: Document, read: () => HtmlHandlers): ()
   let pair: { a: number; b: number; d0: number; mid0: { x: number; y: number }; mid: { x: number; y: number }; d: number; mode?: "zoom" | "scroll" } | null = null
   const hover = (next: Element | null) => {
     if (hovered === next) return
-    hovered?.removeAttribute("data-tend-hover")
+    if (hovered !== null) removeAttribute(hovered, "data-tend-hover")
     hovered = next
-    hovered?.setAttribute("data-tend-hover", "")
+    if (hovered !== null) setAttribute(hovered, "data-tend-hover", "")
   }
   const facts = (type: HtmlPointerFacts["type"], event: PointerEvent): HtmlPointerFacts => {
     const origin = read().origin()
@@ -326,7 +458,7 @@ export function installHtmlDocument(doc: Document, read: () => HtmlHandlers): ()
       handlers.forward?.(facts("pointermove", event))
     } else if (pair.mode === "scroll") {
       const delta = { deltaX: pair.mid.x - mid.x, deltaY: pair.mid.y - mid.y }
-      const scroller = doc.scrollingElement ?? doc.documentElement
+      const scroller = scrollerOf(doc)
       const left = scroller === null ? delta : scrollDocumentBy(scroller, delta)
       if (Math.abs(left.deltaX) > 0.5 || Math.abs(left.deltaY) > 0.5) {
         const origin = handlers.origin()
@@ -389,7 +521,9 @@ export function installHtmlDocument(doc: Document, read: () => HtmlHandlers): ()
     press = null
     if (pressed === null || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > PICK_SLOP_PX) return
     hover(null)
-    handlers.onPick?.({ ...elementTarget(pressed.target), box: boxOf(pressed.target) }, { x: event.clientX, y: event.clientY })
+    const at = { x: event.clientX, y: event.clientY }
+    if (isPageItself(pressed.target)) handlers.onPick?.(undefined, at)
+    else handlers.onPick?.({ ...elementTarget(pressed.target), box: boxOf(pressed.target) }, at)
   }
   const cancel = (event: PointerEvent) => {
     press = null
@@ -403,7 +537,7 @@ export function installHtmlDocument(doc: Document, read: () => HtmlHandlers): ()
   }
   const wheel = (event: WheelEvent) => {
     const handlers = read()
-    const scroller = doc.scrollingElement ?? doc.documentElement
+    const scroller = scrollerOf(doc)
     const zoom = event.ctrlKey === true || event.metaKey === true
     if (!zoom && scroller !== null && wheelStaysInside(scroller, event)) return
     event.preventDefault()
@@ -421,26 +555,26 @@ export function installHtmlDocument(doc: Document, read: () => HtmlHandlers): ()
     })
   }
   const scrolled = () => read().onScroll?.()
-  doc.addEventListener("pointerdown", down)
-  doc.addEventListener("pointermove", move)
-  doc.addEventListener("pointerup", up)
-  doc.addEventListener("pointercancel", cancel)
-  doc.addEventListener("pointerleave", leave)
+  listen(doc, "pointerdown", down)
+  listen(doc, "pointermove", move)
+  listen(doc, "pointerup", up)
+  listen(doc, "pointercancel", cancel)
+  listen(doc, "pointerleave", leave)
   /* A click, a middle click, a long press's menu, a drag out: none of
      them takes the page anywhere. */
-  for (const type of SWALLOWED) doc.addEventListener(type, swallow, true)
-  doc.addEventListener("wheel", wheel, { passive: false })
-  doc.addEventListener("scroll", scrolled, { passive: true })
+  for (const type of SWALLOWED) listen(doc, type, swallow, true)
+  listen(doc, "wheel", wheel, { passive: false })
+  listen(doc, "scroll", scrolled, { passive: true })
   return () => {
     hover(null)
-    doc.removeEventListener("pointerdown", down)
-    doc.removeEventListener("pointermove", move)
-    doc.removeEventListener("pointerup", up)
-    doc.removeEventListener("pointercancel", cancel)
-    doc.removeEventListener("pointerleave", leave)
-    for (const type of SWALLOWED) doc.removeEventListener(type, swallow, true)
-    doc.removeEventListener("wheel", wheel)
-    doc.removeEventListener("scroll", scrolled)
+    unlisten(doc, "pointerdown", down)
+    unlisten(doc, "pointermove", move)
+    unlisten(doc, "pointerup", up)
+    unlisten(doc, "pointercancel", cancel)
+    unlisten(doc, "pointerleave", leave)
+    for (const type of SWALLOWED) unlisten(doc, type, swallow, true)
+    unlisten(doc, "wheel", wheel)
+    unlisten(doc, "scroll", scrolled)
   }
 }
 
@@ -449,7 +583,7 @@ export function HtmlShape({ html, title, picking, picked, onPick, forward, forwa
   title: string
   picking: boolean
   picked?: string
-  onPick?: (target: HtmlElementTarget, at: { x: number; y: number }) => void
+  onPick?: (target: HtmlElementTarget | undefined, at: { x: number; y: number }) => void
   forward?: (facts: HtmlPointerFacts) => void
   forwardWheel?: (facts: HtmlWheelFacts) => void
   onScroll?: () => void
@@ -457,7 +591,6 @@ export function HtmlShape({ html, title, picking, picked, onPick, forward, forwa
   onFrame?: (frame: HtmlFrame | undefined) => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
-  const source = useMemo(() => htmlDocument(html), [html])
   /* The latest handlers, read at event time: one installation serves
      every render. */
   const latest = useRef<Omit<HtmlHandlers, "origin">>({ picking })
@@ -472,12 +605,17 @@ export function HtmlShape({ html, title, picking, picked, onPick, forward, forwa
   const frameOf = useRef(onFrame)
   frameOf.current = onFrame
   const uninstall = useRef<(() => void) | undefined>(undefined)
+  const shown = useRef(html)
+  shown.current = html
+  /* The shell loaded (never the frame's first blank page): the authored
+     nodes go in, then the tokens, the marks and the listeners. */
   const install = () => {
     uninstall.current?.()
     uninstall.current = undefined
     const element = frame.current
     const doc = element?.contentDocument ?? null
-    if (element === null || doc === null || doc.documentElement === null) return
+    if (element === null || !isHtmlShell(doc)) return
+    fillHtmlDocument(doc, shown.current)
     const origin = () => {
       const rect = element.getBoundingClientRect()
       const width = element.clientWidth || rect.width || 1
@@ -498,23 +636,23 @@ export function HtmlShape({ html, title, picking, picked, onPick, forward, forwa
       uninstall.current?.()
       uninstall.current = undefined
     }
-    // The document is rebuilt for a new source; the handlers ride the ref.
+    // The document is refilled for a new source; the handlers ride the ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source])
+  }, [html])
   useEffect(() => {
     const doc = frame.current?.contentDocument ?? null
-    if (doc !== null && doc.documentElement !== null) markHtmlDocument(doc, latest.current)
+    if (isHtmlShell(doc)) markHtmlDocument(doc, latest.current)
   }, [picking, picked])
   /* The appearance flips: the tokens inside follow it. */
   useEffect(() => {
     if (typeof MutationObserver === "undefined") return
     const observer = new MutationObserver(() => {
       const doc = frame.current?.contentDocument ?? null
-      if (doc !== null && doc.documentElement !== null) applyHtmlTokens(doc, readTokens())
+      if (isHtmlShell(doc)) applyHtmlTokens(doc, readTokens())
     })
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-appearance"] })
     return () => observer.disconnect()
   }, [])
-  return <iframe ref={frame} title={`HTML ${title}`} sandbox="allow-same-origin" srcDoc={source} onLoad={install}
+  return <iframe ref={frame} title={`HTML ${title}`} sandbox="allow-same-origin" srcDoc={HTML_SHELL} onLoad={install}
     className="h-full w-full border-0 bg-transparent" />
 }

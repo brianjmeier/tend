@@ -212,6 +212,16 @@ const agentReply = (page, comment, body) =>
   await page.getByRole("dialog", { name: "Comment 2" }).waitFor()
   await pause(page, 500)
   await shot(page, "14-desktop-dark-thread")
+  /* A long thread: eleven more replies land while it stands open. The
+     composer is bounded by the sheet — the replies scroll inside it, and
+     the Reply field and its buttons stay on the sheet. */
+  for (let index = 2; index <= 12; index += 1) await agentReply(page, "bc-seed-2", `Reply ${index}: moved it another 8px and checked the kicker's line length again.`)
+  await pause(page, 600)
+  const thread = await page.getByRole("dialog", { name: "Comment 2" }).boundingBox()
+  const reply = await page.getByRole("dialog", { name: "Comment 2" }).getByRole("button", { name: "Reply", exact: true }).boundingBox()
+  const viewport = page.viewportSize()
+  console.log("  long thread: composer", Math.round(thread.y), "to", Math.round(thread.y + thread.height), "of", viewport.height, "— Reply button at", Math.round(reply.y + reply.height), reply.y + reply.height <= viewport.height ? "(on the sheet)" : "(OFF THE SHEET)")
+  await shot(page, "14b-desktop-dark-long-thread")
   await page.getByRole("button", { name: "Close comment", exact: true }).click()
   const frame = page.frameLocator("iframe[title='HTML landing']")
   const lede = await center(frame.locator("#lede"))
@@ -222,6 +232,14 @@ const agentReply = (page, comment, body) =>
   await page.getByRole("textbox", { name: "Comment" }).fill("One sentence here.")
   await pause(page, 500)
   await shot(page, "15-desktop-dark-composer")
+  /* A mis-click on the bare sheet while writing: the composer closes and
+     the words are a draft on the lede — a pin, and a row in the batch. */
+  await page.mouse.click(60, 700)
+  await page.locator("[data-comment-pin][data-state='draft']:not([data-provisional])").last().waitFor()
+  await pause(page, 500)
+  const kept = await page.getByRole("complementary", { name: "Board comments" }).getByRole("region", { name: "Drafts" }).textContent()
+  console.log("  words kept after a mis-click:", kept.includes("One sentence here.") ? "yes — a draft on the lede" : "NO")
+  await shot(page, "15b-desktop-dark-words-kept")
   await pause(page, 400)
   await scene.close()
   await context.close()

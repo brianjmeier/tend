@@ -5,19 +5,26 @@
  * nothing in it navigates); picked under the
  * Comment tool (a still press of a mouse, a finger or a pencil picks the
  * element; only a mouse or a hovering pencil highlights first); told the
- * sheet's tokens, never a white of its own.
+ * sheet's tokens, never a white of its own. Built from the sanitizer's
+ * own nodes, never from markup parsed twice; and read through the
+ * prototype, so a document whose named elements shadow its methods is
+ * still a page.
  */
 
 import "../../test-support/test-dom"
 
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, render, waitFor } from "@testing-library/react"
 
 import {
   applyHtmlTokens,
   elementTarget,
-  htmlDocument,
+  fillHtmlDocument,
+  HTML_SHELL,
+  HtmlShape,
   htmlFrameOf,
   installHtmlDocument,
+  isHtmlShell,
   markHtmlDocument,
   scrollDocumentBy,
   wheelStaysInside,
@@ -26,7 +33,15 @@ import {
   type HtmlWheelFacts,
 } from "./HtmlShape"
 
-const parse = (source: string): Document => new window.DOMParser().parseFromString(htmlDocument(source), "text/html")
+afterEach(cleanup)
+
+/** The frame's shell, loaded, then filled with the authored page — the
+ *  way HtmlShape builds its document. */
+const parse = (source: string): Document => {
+  const doc = new window.DOMParser().parseFromString(HTML_SHELL, "text/html")
+  fillHtmlDocument(doc, source)
+  return doc
+}
 
 const PAGE = '<style>h1{color:red}</style><h1 id="title">Good ideas need room.</h1><p>A shared place.</p><button>Go</button>'
 
@@ -37,10 +52,10 @@ const origin = () => ({ left: 100, top: 50, scale: 2 })
 const pointer = (type: string, init: Record<string, unknown>) =>
   new window.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: 0, ...init })
 
-type Installed = { doc: Document; forwarded: HtmlPointerFacts[]; wheels: HtmlWheelFacts[]; picks: { selector: string; text: string; box?: { x: number; y: number; w: number; h: number }; at: { x: number; y: number } }[]; scrolls: number; handlers: HtmlHandlers; remove: () => void }
+type Pick = { selector?: string; text?: string; box?: { x: number; y: number; w: number; h: number }; at: { x: number; y: number } }
+type Installed = { doc: Document; forwarded: HtmlPointerFacts[]; wheels: HtmlWheelFacts[]; picks: Pick[]; scrolls: number; handlers: HtmlHandlers; remove: () => void }
 
-const install = (picking: boolean, picked?: string): Installed => {
-  const doc = parse(PAGE)
+const install = (picking: boolean, picked?: string, doc: Document = parse(PAGE)): Installed => {
   const it: Installed = {
     doc,
     forwarded: [],
@@ -88,6 +103,78 @@ describe("the document", () => {
     expect(defaults).toContain("html[data-tend-picking] *{cursor:crosshair}")
     /* A finger's drag is the sheet's, not a scroll of the page. */
     expect(defaults).toContain("touch-action:none")
+    /* The frame's own markup holds nothing authored: the page's nodes are
+       imported, never serialized into it. */
+    expect(HTML_SHELL).not.toContain("<h1")
+  })
+
+  test("is built from the sanitizer's own nodes, never from markup parsed twice: text a first parse holds inert stays text in the frame", async () => {
+    /* The shape of the known bypass — a `<style>` opened inside MathML,
+       whose text a serializer would hand a second parser as live
+       elements — followed by a link and an image. */
+    const payload = '<form><math><mtext></form><form><mglyph><style></math><a href="https://evil.example/">x</a><img src="https://evil.example/px.png"></style></mglyph></mtext></math></form><h1 id="title">Kept</h1>'
+    const doc = parse(payload)
+    /* Whatever the first parse made of it, nothing in the frame's tree
+       can navigate: no href, no action, no element the sanitizer never
+       saw. The style's text is the same text, inert. */
+    expect(doc.querySelector("[href],[action],a")).toBeNull()
+    expect(doc.querySelector("style:not([data-tend-own])")?.textContent).toContain('<a href="https://evil.example/">')
+    expect(doc.querySelector("#title")?.textContent).toBe("Kept")
+    /* The rendered shape: its frame's srcdoc is the shell alone, and the
+       loaded document holds the page — filled again when the page is
+       rewritten, on the same document. */
+    const view = render(<HtmlShape html={payload} title="landing" picking={false} />)
+    const frame = view.container.querySelector("iframe") as HTMLIFrameElement
+    expect(frame.getAttribute("srcdoc")).toBe(HTML_SHELL)
+    expect(frame.getAttribute("srcdoc")).not.toContain("evil.example")
+    await waitFor(() => expect(frame.contentDocument?.querySelector("#title")?.textContent).toBe("Kept"))
+    const loaded = frame.contentDocument!
+    expect(isHtmlShell(loaded)).toBe(true)
+    expect(loaded.querySelector("[href],a")).toBeNull()
+    expect(loaded.querySelector('meta[http-equiv="Content-Security-Policy"]')).not.toBeNull()
+    view.rerender(<HtmlShape html='<body class="dark"><h1 id="title">Rewritten</h1></body>' title="landing" picking={false} />)
+    await waitFor(() => expect(frame.contentDocument?.querySelector("#title")?.textContent).toBe("Rewritten"))
+    expect(frame.contentDocument).toBe(loaded)
+    expect(loaded.querySelectorAll("h1")).toHaveLength(1)
+    expect(loaded.body.className).toBe("dark")
+    expect(loaded.querySelectorAll("style[data-tend-own]")).toHaveLength(1)
+  })
+
+  test("a document whose named elements shadow its builtins is still filled, marked, listened to and picked: every builtin is read through the prototype", () => {
+    /* A browser hands `<img name="addEventListener">` out as the
+       document's own `addEventListener` (and a form's controls as the
+       form's own properties); the test DOM does not, so the same own
+       properties are planted the way a browser plants them — the methods,
+       and the getters whose test-DOM counterparts do not themselves read
+       the instance (a browser's prototype getters never do; this DOM's
+       `body` reads `this.documentElement`). */
+    const doc = parse('<img name="addEventListener"><form name="querySelectorAll" id="f"><input name="localName"><input name="parentElement"><input name="id"><input name="attributes"></form><h1 id="title">Good ideas need room.</h1>')
+    const plant = (object: object, names: readonly string[]) => {
+      for (const name of names) Object.defineProperty(object, name, { configurable: true, value: document.createElement("img") })
+    }
+    plant(doc, ["addEventListener", "removeEventListener", "querySelectorAll", "querySelector", "scrollingElement", "importNode", "createElement"])
+    const form = doc.getElementsByTagName("form")[0] as HTMLFormElement
+    plant(form, ["localName", "parentElement", "attributes", "getBoundingClientRect", "setAttribute", "removeAttribute", "children", "childNodes", "ownerDocument"])
+    /* Filled again from the same source: the document is still a page. */
+    fillHtmlDocument(doc, '<img name="addEventListener"><form name="querySelectorAll" id="f"><input name="localName"></form><h1 id="title">Good ideas need room.</h1>')
+    expect(isHtmlShell(doc)).toBe(true)
+    markHtmlDocument(doc, { picking: true, picked: "#title" })
+    const it = install(true, "#title", doc)
+    const heading = [...doc.getElementsByTagName("h1")][0]!
+    expect(heading.hasAttribute("data-tend-picked")).toBe(true)
+    const again = doc.getElementsByTagName("form")[0] as HTMLFormElement
+    /* (`id` is not planted: this DOM's own selector matching reads it on
+       the instance, where a browser's never does.) */
+    plant(again, ["localName", "parentElement", "attributes", "getBoundingClientRect", "setAttribute", "removeAttribute", "children", "childNodes", "ownerDocument"])
+    again.dispatchEvent(pointer("pointerdown", { clientX: 4, clientY: 4, buttons: 1 }))
+    again.dispatchEvent(pointer("pointerup", { clientX: 4, clientY: 4, buttons: 0 }))
+    heading.dispatchEvent(pointer("pointerdown", { clientX: 10, clientY: 5, buttons: 1 }))
+    heading.dispatchEvent(pointer("pointerup", { clientX: 10, clientY: 5, buttons: 0 }))
+    expect(it.picks.map((pick) => pick.selector)).toEqual(["#f", "#title"])
+    it.remove()
+    heading.dispatchEvent(pointer("pointerdown", { clientX: 10, clientY: 5, buttons: 1 }))
+    heading.dispatchEvent(pointer("pointerup", { clientX: 10, clientY: 5, buttons: 0 }))
+    expect(it.picks).toHaveLength(2)
   })
 
   test("the tokens land on the root as --tend-* variables", () => {
@@ -100,13 +187,22 @@ describe("the document", () => {
     expect(root.style.getPropertyValue("--tend-scheme")).toBe("dark")
   })
 
-  test("an element is named by its id when it has one, by its path otherwise, with the words it showed", () => {
+  test("an element is named by its id when it has one, by its path otherwise, with the words it showed — never a stylesheet's, and the root's own selector is whole", () => {
     const doc = parse(PAGE)
     const heading = doc.querySelector("h1")!
     expect(elementTarget(heading)).toEqual({ selector: "#title", text: "Good ideas need room." })
     const paragraph = doc.querySelector("p")!
     expect(elementTarget(paragraph).selector).toBe("html > body:nth-of-type(1) > p:nth-of-type(1)")
     expect(doc.querySelector(elementTarget(paragraph).selector)).toBe(paragraph)
+    /* The root and the body: a selector that ends in no combinator, and
+       the words a reader sees — not the defaults, not the page's own
+       stylesheet, not a title. */
+    const root = elementTarget(doc.documentElement)
+    expect(root.selector).toBe("html")
+    expect(root.text).toBe("Good ideas need room. A shared place. Go")
+    expect(elementTarget(doc.body)).toEqual({ selector: "html > body:nth-of-type(1)", text: "Good ideas need room. A shared place. Go" })
+    const styled = parse('<h1>Hi<style>h1{color:red}</style></h1><template>never</template>')
+    expect(elementTarget(styled.querySelector("h1")!).text).toBe("Hi")
     /* The locator finds by the same selector — the box and the words it
        shows now — and answers nothing for a selector the page no longer
        holds or cannot parse. */
@@ -285,6 +381,14 @@ describe("under the Comment tool", () => {
     heading.dispatchEvent(pointer("pointerdown", { clientX: 10, clientY: 5, buttons: 1 }))
     heading.dispatchEvent(pointer("pointerup", { clientX: 40, clientY: 5, buttons: 0 }))
     expect(it.picks).toHaveLength(3)
+    /* A press on the page itself — the room below short content lands on
+       the root or the body — is a comment on the page, not on an element
+       named `html` quoting its stylesheet. */
+    it.doc.documentElement.dispatchEvent(pointer("pointerdown", { clientX: 200, clientY: 380, buttons: 1 }))
+    it.doc.documentElement.dispatchEvent(pointer("pointerup", { clientX: 200, clientY: 380, buttons: 0 }))
+    it.doc.body.dispatchEvent(pointer("pointerdown", { clientX: 200, clientY: 90, pointerId: 7, pointerType: "touch", buttons: 1 }))
+    it.doc.body.dispatchEvent(pointer("pointerup", { clientX: 200, clientY: 90, pointerId: 7, pointerType: "touch", buttons: 0 }))
+    expect(it.picks.slice(3)).toEqual([{ at: { x: 200, y: 380 } }, { at: { x: 200, y: 90 } }])
   })
 
   test("a mouse or a hovering pencil highlights the element under it; a finger never; the picked element wears its own ring", () => {

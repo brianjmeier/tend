@@ -192,6 +192,87 @@ describe("the composer", () => {
     expect(view.getByRole("alert").textContent).toBe("The board holds no comment bc-3.")
   })
 
+  test("words are never lost: as the composer goes with words not yet handed out, a new comment's go out as a draft and a draft's rewrite as its rewrite; Add's and Save's never go out twice; a refusal hands them back", () => {
+    const { it, props } = verbs()
+    const view = render(<><button type="button">elsewhere</button><CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} /></>)
+    fireEvent.change(view.getByLabelText("Comment"), { target: { value: "A thought, half typed" } })
+    /* A press outside closes it, and the words go out as a draft. */
+    fireEvent.pointerDown(view.getByText("elsewhere"))
+    expect(it.closed).toBe(1)
+    view.rerender(<button type="button">elsewhere</button>)
+    expect(it.added).toEqual(["A thought, half typed"])
+    /* Added by hand, then gone: not added again. */
+    view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} />)
+    fireEvent.change(view.getByLabelText("Comment"), { target: { value: "Whole" } })
+    fireEvent.click(view.getByRole("button", { name: "Add" }))
+    view.rerender(<></>)
+    expect(it.added).toEqual(["A thought, half typed", "Whole"])
+    /* Refused, then gone: the words go out again rather than nowhere. */
+    view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} />)
+    fireEvent.change(view.getByLabelText("Comment"), { target: { value: "Once more" } })
+    fireEvent.click(view.getByRole("button", { name: "Add" }))
+    view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} error="The board already holds 200 comments." />)
+    view.rerender(<></>)
+    expect(it.added).toEqual(["A thought, half typed", "Whole", "Once more", "Once more"])
+    /* Empty words go nowhere; a verb in flight keeps its own words. */
+    view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} />)
+    view.rerender(<></>)
+    view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} busy />)
+    view.rerender(<></>)
+    expect(it.added).toHaveLength(4)
+    /* A draft rewritten, then gone: its rewrite goes out; unchanged, nothing does. */
+    view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={draft} {...props} />)
+    fireEvent.change(view.getByLabelText("Comment"), { target: { value: "Make this heading much shorter." } })
+    view.rerender(<></>)
+    expect(it.rewritten).toEqual(["Make this heading much shorter."])
+    view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={draft} {...props} />)
+    view.rerender(<></>)
+    expect(it.rewritten).toHaveLength(1)
+    expect(it.added).toHaveLength(4)
+  })
+
+  test("a thread's answer, written and not sent, is handed back as it is written and stands in the field when the thread opens again; sent, it is forgotten", () => {
+    const { it, props } = verbs()
+    const remembered: string[] = []
+    const lands = (body: string, landed: () => void) => { it.replied.push(body); landed() }
+    const view = render(<CommentComposer place={beside} number={2} label="Rename it" detail="note · rect" comment={sent} {...props} onReply={lands} onUnsent={(words) => remembered.push(words)} />)
+    fireEvent.change(view.getByLabelText("Reply"), { target: { value: "Keep the kicker" } })
+    expect(remembered).toEqual(["Keep the kicker"])
+    view.rerender(<></>)
+    expect(it.replied).toEqual([])
+    view.rerender(<CommentComposer place={beside} number={2} label="Rename it" detail="note · rect" comment={sent} {...props} onReply={lands} unsent="Keep the kicker" onUnsent={(words) => remembered.push(words)} />)
+    expect((view.getByLabelText("Reply") as HTMLTextAreaElement).value).toBe("Keep the kicker")
+    fireEvent.click(view.getByRole("button", { name: "Reply" }))
+    expect(it.replied).toEqual(["Keep the kicker"])
+    expect(remembered).toEqual(["Keep the kicker", ""])
+    expect((view.getByLabelText("Reply") as HTMLTextAreaElement).value).toBe("")
+  })
+
+  test("beside its pin the composer is bounded by the room, so a long thread scrolls inside it and its Reply field and buttons stay on the sheet", () => {
+    const { props } = verbs()
+    const long: BoardComment = { ...sent, replies: Array.from({ length: 12 }, (_, index) => ({ author: { session: "sess-plan" } as const, body: `Reply ${index + 1}, at some length so the thread runs long.`, at: ago(1) })) }
+    const view = render(<CommentComposer place={beside} number={2} label="Rename it" detail="note · rect" comment={long} {...props} />)
+    const dialog = view.getByRole("dialog", { name: "Comment 2" })
+    expect(dialog.style.maxHeight).toBe(`${600 - 16}px`)
+    expect(dialog.className).toContain("min-h-0")
+    expect(dialog.className).toContain("overflow-hidden")
+    /* The thread is what scrolls, and what gives way; the field and the
+       buttons keep their room. */
+    const thread = dialog.querySelector("[data-thread]") as HTMLElement
+    expect(thread.className).toContain("overflow-y-auto")
+    expect(thread.className).toContain("min-h-0")
+    expect(thread.className).toContain("flex-auto")
+    expect(thread.contains(view.getByRole("list", { name: "Replies" }))).toBe(true)
+    expect(view.getByLabelText("Reply").className).toContain("shrink-0")
+    expect(view.getByRole("button", { name: "Reply" }).closest(".shrink-0")).not.toBeNull()
+    /* A room too small still leaves the composer usable. */
+    view.rerender(<CommentComposer place={{ ...beside, room: { width: 400, height: 100 } }} number={2} label="Rename it" detail="note · rect" comment={long} {...props} />)
+    expect(Number.parseFloat(dialog.style.maxHeight)).toBeGreaterThanOrEqual(120)
+    /* The phone's sheet keeps its own bound. */
+    view.rerender(<CommentComposer place={{ kind: "sheet" }} number={2} label="Rename it" detail="note · rect" comment={long} {...props} />)
+    expect(dialog.className).toContain("max-h-[calc(100dvh-56px)]")
+  })
+
   test("on the phone it is a bottom sheet under a scrim, and a press on the scrim closes it; a press on a pin does not", () => {
     const { it, props } = verbs()
     const view = render(
@@ -270,6 +351,33 @@ describe("the panel", () => {
     expect(within(panel).getByRole("region", { name: "Resolved" }).textContent).toContain("Move it left.")
     fireEvent.click(view.getByRole("button", { name: "Close comments" }))
     expect(it.closed).toBe(1)
+  })
+
+  test("the keyboard's place in the list survives every re-render: a reply landing, a draft unticked — the rows are the same elements", () => {
+    const { it, props } = verbs()
+    const to = { to: "sess-plan", options: [{ id: "sess-plan", name: "Design agent" }] }
+    const view = render(<CommentPanel layout="side" {...props} recipient={to} />)
+    const row = view.getByRole("button", { name: "Open comment 2: Rename it" })
+    row.focus()
+    expect(document.activeElement).toBe(row)
+    /* A reply lands on the stream: the row is re-rendered, not remade. */
+    const replied: BoardComment = { ...sent, replies: [...(sent.replies ?? []), { author: { session: "sess-plan" }, body: "And the kicker.", at: ago(1) }] }
+    view.rerender(<CommentPanel layout="side" {...props} rows={[rows[0]!, { comment: replied, number: 2, label: "Rename it" }, rows[2]!]} recipient={to} />)
+    expect(view.getByRole("button", { name: "Open comment 2: Rename it" })).toBe(row)
+    expect(document.activeElement).toBe(row)
+    expect(row.textContent).toContain("2 replies")
+    /* A draft unticked with Space: the checkbox keeps focus, and the next
+       Space ticks it again. */
+    const tick = view.getByRole("checkbox", { name: "Send draft 1" }) as HTMLInputElement
+    tick.focus()
+    fireEvent.click(tick)
+    expect(it.held).toEqual([["bc-1", true]])
+    view.rerender(<CommentPanel layout="side" {...props} rows={[rows[0]!, { comment: replied, number: 2, label: "Rename it" }, rows[2]!]} excluded={new Set(["bc-1"])} recipient={to} />)
+    expect(view.getByRole("checkbox", { name: "Send draft 1" })).toBe(tick)
+    expect(document.activeElement).toBe(tick)
+    expect(tick.checked).toBe(false)
+    fireEvent.click(tick)
+    expect(it.held).toEqual([["bc-1", true], ["bc-1", false]])
   })
 
   test("a context's board chooses its recipient among the sessions that may draw there; nothing sends until one is chosen; the refusal and the word both print", () => {
