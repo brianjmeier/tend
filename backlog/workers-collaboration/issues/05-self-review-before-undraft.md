@@ -63,7 +63,10 @@ the author saying it is fine.
   the head; a new head restarts the review; the row says `self-review` while
   it runs and `fixing` while the author works.
 - [ ] Brian can read each self-review on the PR's desk and post one himself
-  (the held draft path already exists).
+  (the held draft path already exists). *Superseded by Brian's ruling of
+  2026-09-22 (#286, `contexts/prs/README.md`): a self-review never reaches
+  GitHub but for the undraft, so Post is refused on it and **Send to worker**
+  takes its place.*
 - [ ] The reviewer's model and effort are the parent's to set (decision J on
   the launch page).
 - [ ] The change is made through the replacement flow (`contextSource` →

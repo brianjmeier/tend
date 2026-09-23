@@ -128,7 +128,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     saw the author's reasoning (its own session, never a handoff; the route is
     the `selfReview` setting) with `selfReviewBrief`; a held review's draft at
     an older head rides back in as `rereviewBrief`. Only its `land: true` at
-    the current head marks the PR ready (nothing posted) and lets the ordinary watch begin; a
+    the current head marks the PR ready (nothing posted; the row reads `Ready`) and lets the ordinary watch begin; a
     hold mails the author the findings (the row reads `fixing`), the author's
     pushed head restarts the review there (`self-review` while it runs), and
     Brian reads each review on the PR's desk like any other.
@@ -245,6 +245,7 @@ and `verbs.tsx` (the verbs a row offers and the press that runs one).
 | mine, a change request at an older head and none at this one | Yours | — | `waiting for @x to re-review` · `re-review asked of @x` where the re-request already went out (asking it from the row is a follow-up; no GitHub write here) |
 | mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` (until CI turns red there: the fixer is woken once more, and its `nothing` takes the word off the row) |
 | mine, ready to arm | Yours | Auto merge | `ready — turn auto merge on` |
+| mine, its self-review landed at this head (the PR was marked ready) | Landed | — | `Ready · Approved · clean and small` (until it can be armed or the head moves) |
 | mine, otherwise | Yours | — | the Next |
 | theirs, the reviewer posted at this head | Landed | — | `Reviewed · Approved · one finding, already addressed` / `Reviewed · Changes requested · the migration drops a column` (a landing from before verdicts were kept says the reason alone) |
 | theirs, muted at this head | Muted (collapsed) | Unmute | `muted` |

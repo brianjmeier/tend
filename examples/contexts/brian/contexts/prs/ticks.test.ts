@@ -987,8 +987,25 @@ describe("a draft handed over for babysitting", () => {
 		expect(spoken(tend).at(-1)).toMatchObject({ session: "author-9", words: expect.stringContaining(`Self-review of PR #9 at head ${PUSHED.slice(0, 7)} landed`) });
 		tend.worker("author-9", "resting");
 		await tend.tick();
-		expect(row(tend, 9)).toMatchObject({ plate: "yours" });
+		expect(row(tend, 9)).toMatchObject({ plate: "landed", headline: "Ready · Approved · the findings are addressed", tone: "ok", press: null });
 		expect(commented(tend).map((event) => event.body)).toEqual(["@coderabbitai please review"]);
+	});
+
+	test("a landed self-review reads Ready on the row until the PR can be armed or the head moves: approved and green, Auto merge is the press; a push past it takes the word off", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "clean and small" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		tend.worker("author-9", "resting");
+		await tend.tick();
+		expect(row(tend, 9)).toMatchObject({ plate: "landed", headline: "Ready · Approved · clean and small" });
+		tend.github(9, { isApproved: true });
+		await tend.tick();
+		expect(row(tend, 9)).toMatchObject({ plate: "yours", headline: "ready — turn auto merge on", press: "Auto merge" });
+		tend.github(9, { isApproved: false, head: PUSHED, lastCommitBy: ME });
+		await tend.tick();
+		expect(row(tend, 9)).toMatchObject({ plate: "yours", headline: "waiting for approval" });
 	});
 
 	test("a review landing at an older head posts nothing and never marks the draft ready: the head moved, and the review runs again at the new one", async () => {

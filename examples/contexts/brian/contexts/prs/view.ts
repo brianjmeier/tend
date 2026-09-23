@@ -191,6 +191,8 @@ const landedHeadline = (state: string, pr: PullRequest) => {
 const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
 const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
 const hasReviewLanded: Holds = (pr, me) => !isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
+/** The self-review landed at this head and marked the PR ready: the row says so until the head moves or the PR can be armed. */
+const hasSelfReviewLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "self-review")
 // A verdict given at an older head does not reach this one: my review here was a comment.
 const reviewedAtHeadReason = (pr: PullRequest) => {
   const review = myLastReviewOf(pr.gh)
@@ -244,6 +246,7 @@ export const SITUATIONS: Situation[] = [
   { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       says: saysNext },
   { holds: hasFixLanded, plate: "landed",     press: null,        says: says((pr) => landedHeadline("Pushed", pr), "ok") },
   { holds: canLand,      plate: "yours",      press: "autoMerge", says: saysNext },
+  { holds: hasSelfReviewLanded, plate: "landed", press: null,     says: says((pr) => landedHeadline("Ready", pr), "ok") },
   { holds: isMine.holds, plate: "yours",      press: null,        says: saysNext },
   { holds: hasReviewLanded, plate: "landed",  press: null,        says: says((pr) => landedHeadline("Reviewed", pr), "ok") },
   { holds: isMutedForMe, plate: "later",      press: "unmute",    says: says(() => "muted", "none") },
