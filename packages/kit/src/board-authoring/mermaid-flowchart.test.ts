@@ -6,6 +6,7 @@ import { boxTextLines, fitBoxToText } from "../../../boards/src/board-text"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
 import { isVertical, mermaidFlowchart } from "./mermaid-flowchart"
 import { readFlowchart } from "./mermaid-reader"
+import { scoreDrawing } from "../../../boards/src/drawing-scorecard"
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 const existing = (): BoardReadBoard => ({ revision: 12, shapes: [
@@ -453,8 +454,10 @@ const boxesOf = (source: string): Map<string, Placed> => new Map(mermaidFlowchar
 const drawnRanks = (source: string, axis: "y" | "x" = "y"): Record<string, number> => {
   const boxes = boxesOf(source)
   const centre = (box: Placed) => axis === "y" ? box.y + box.h / 2 : box.x + box.w / 2
-  const rows = [...new Set([...boxes.values()].map(centre))].sort((a, b) => a - b)
-  return Object.fromEntries([...boxes].map(([id, box]) => [id, rows.indexOf(centre(box))]))
+  /* A rank's boxes are centred on one line, to the pixel. */
+  const centres = [...boxes.values()].map(centre).sort((a, b) => a - b)
+  const rows = centres.filter((at, index) => index === 0 || at - centres[index - 1]! > 1)
+  return Object.fromEntries([...boxes].map(([id, box]) => [id, rows.filter(row => row <= centre(box) + 1).length - 1]))
 }
 
 const SIGTERM = `flowchart TD
@@ -504,4 +507,67 @@ test("a disconnected component is laid out as its own block beside the first", (
   /* The second block starts right of everything in the first, on rank 0. */
   expect(Math.min(...second.map(box => box.x))).toBeGreaterThan(Math.max(...first.map(box => box.x + box.w)))
   expect(boxes.get("x")!.y).toBe(boxes.get("a")!.y)
+})
+
+/* ————— BD-26: parents centred over their children, crossings reduced ————— */
+
+/** A source drawn on an empty board by the daemon's own patch law, then scored. */
+const drawnAndScored = (source: string) => {
+  const plan = mermaidFlowchart(source, { ...options(), board: { revision: 0, shapes: [] } })
+  const board = applyBoardPatch(undefined, "b", plan.patch.ops, () => true, { create: true })!.b!
+  return scoreDrawing(board)
+}
+
+const ARCHITECTURE_TD = `flowchart TD
+  ui[desktop app] --> daemon[tend daemon]
+  phone[iPad Safari] --> daemon
+  daemon --> reg[registry]
+  daemon --> ctx[context code]
+  daemon --> boards[session boards]
+  ctx --> zellij[zellij sessions]
+  ctx --> gh[GitHub]
+  boards --> store[state document]
+  reg --> store
+  zellij --> agents[agent programs]
+  agents --> daemon
+  gh --> ctx`
+
+const FANOUT_JOIN = `flowchart TD
+  plan[plan the release] --> a[update docs]
+  plan --> b[bump versions]
+  plan --> c[run the suite]
+  plan --> d[build the app]
+  plan --> e[write notes]
+  a --> ship(ship)
+  b --> ship
+  c --> ship
+  d --> ship
+  e --> ship`
+
+test("fixture 05 draws at most one crossing", () => {
+  expect(drawnAndScored(ARCHITECTURE_TD).crossings).toBeLessThanOrEqual(1)
+})
+
+test("fixture 09's root sits centred over its fan, and the join centred under it", () => {
+  const boxes = boxesOf(FANOUT_JOIN)
+  const fan = ["a", "b", "c", "d", "e"].map(id => boxes.get(id)!)
+  const span = (Math.min(...fan.map(box => box.x)) + Math.max(...fan.map(box => box.x + box.w))) / 2
+  const centre = (box: Placed) => box.x + box.w / 2
+  expect(Math.abs(centre(boxes.get("plan")!) - span)).toBeLessThanOrEqual(1)
+  expect(Math.abs(centre(boxes.get("ship")!) - span)).toBeLessThanOrEqual(1)
+  /* The fan is one row, left to right in source order. */
+  expect(fan.map(box => box.text)).toEqual([...fan].sort((p, q) => p.x - q.x).map(box => box.text))
+})
+
+test("an edge that skips ranks is routed clear of every box", () => {
+  /* The shortcut runs past review and merge; its slot keeps them aside. */
+  const score = drawnAndScored("flowchart TD\n start[start] --> review[review] --> merge[merge] --> done[done]\n start --> done\n review --> side[side]")
+  expect(score.through).toBe(0)
+  expect(drawnAndScored(ARCHITECTURE_TD).through).toBe(0)
+})
+
+test("laying out the same source twice gives identical shapes", () => {
+  for (const source of [ARCHITECTURE_TD, FANOUT_JOIN, SIGTERM, diagram]) {
+    expect(mermaidFlowchart(source, options())).toEqual(mermaidFlowchart(source, options()))
+  }
 })

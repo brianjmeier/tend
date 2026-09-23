@@ -5,7 +5,7 @@
    "id": "review:0:node:A",
    "kind": "rect",
    "text": "Receive request",
-   "x": 0,
+   "x": 92,
    "y": 0,
    "w": 160,
    "h": 90
@@ -14,7 +14,7 @@
    "id": "review:0:node:B",
    "kind": "diamond",
    "text": "Valid?",
-   "x": 0,
+   "x": 92,
    "y": 160,
    "w": 160,
    "h": 90
@@ -76,7 +76,7 @@
      "y": 45
     },
     {
-     "x": 176,
+     "x": 268,
      "y": 45
     }
    ]

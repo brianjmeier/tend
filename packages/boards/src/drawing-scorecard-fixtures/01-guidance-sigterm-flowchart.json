@@ -14,7 +14,7 @@
    "id": "sig:0:node:why",
    "kind": "diamond",
    "text": "who handles it?",
-   "x": 0,
+   "x": 115,
    "y": 160,
    "w": 160,
    "h": 90
@@ -32,7 +32,7 @@
    "id": "sig:0:node:sup",
    "kind": "rect",
    "text": "supervisor swallows it",
-   "x": 0,
+   "x": 115,
    "y": 320,
    "w": 160,
    "h": 90
@@ -41,7 +41,7 @@
    "id": "sig:0:node:fix",
    "kind": "rect",
    "text": "trap in the unit",
-   "x": 0,
+   "x": 115,
    "y": 480,
    "w": 160,
    "h": 90
@@ -50,7 +50,7 @@
    "id": "sig:0:node:ok",
    "kind": "ellipse",
    "text": "restarts",
-   "x": 0,
+   "x": 115,
    "y": 640,
    "w": 160,
    "h": 90

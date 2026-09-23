@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { componentsOf, rankNodes } from "./layered-layout"
+import { COORDINATE_PASSES, ORDER_SWEEPS, componentsOf, layeredLayout, rankNodes } from "./layered-layout"
 
 const edges = (...pairs: string[]) => pairs.map(pair => { const [from, to] = pair.split(">"); return { from: from!, to: to! } })
 const ranks = (ids: string, ...pairs: string[]) => Object.fromEntries(rankNodes(ids.split(" "), edges(...pairs)).rank)
@@ -34,4 +34,54 @@ test("a graph that is all cycle still ranks, from its first node", () => {
 
 test("components are found through edges either way, in source order", () => {
   expect(componentsOf(["a", "x", "b", "y", "z"], edges("a>b", "y>x"))).toEqual([["a", "b"], ["x", "y"], ["z"]])
+})
+
+/* ————— BD-26: the layered layout ————— */
+
+const square = () => ({ w: 40, h: 40 })
+const gaps = { rank: 20, node: 10, component: 30 }
+
+test("LR is the TD layout transposed", () => {
+  const ids = ["a", "b", "c", "d", "e"]
+  const graph = edges("a>b", "a>c", "b>d", "c>d", "a>e")
+  const down = layeredLayout({ ids, edges: graph, size: square, vertical: true, reversed: false, gaps })
+  const across = layeredLayout({ ids, edges: graph, size: square, vertical: false, reversed: false, gaps })
+  expect(Object.fromEntries([...across.at].map(([id, at]) => [id, { x: at.y, y: at.x }]))).toEqual(Object.fromEntries(down.at))
+})
+
+test("BT and RL run the ranks backwards", () => {
+  const ids = ["a", "b"]
+  const up = layeredLayout({ ids, edges: edges("a>b"), size: square, vertical: true, reversed: true, gaps })
+  expect(up.at.get("b")!.y).toBe(0)
+  expect(up.at.get("a")!.y).toBe(40 + 20)
+})
+
+test("barycenter sweeps untangle a crossing the source order draws", () => {
+  /* Written so rank 1 comes out as [y, x] under [a, b]: a → x, b → y cross. */
+  const layout = layeredLayout({ ids: ["a", "b", "y", "x"], edges: edges("a>x", "b>y"), size: square, vertical: true, reversed: false, gaps })
+  const x = (id: string) => layout.at.get(id)!.x
+  expect(x("a") < x("b")).toBe(x("x") < x("y"))
+})
+
+test("a 40-node diagram lays out within the fixed iteration budget", () => {
+  /* Four ranks of ten, every node wired to three in the next: crossings a
+     barycenter cannot remove, so the budget, not a zero, stops it. */
+  const ids = Array.from({ length: 40 }, (_, n) => `n${n}`)
+  const graph = ids.flatMap((id, n) => n >= 30 ? [] : [1, 4, 7].map(step => ({ from: id, to: `n${10 * (Math.floor(n / 10) + 1) + (n + step) % 10}` })))
+  const layout = layeredLayout({ ids, edges: graph, size: square, vertical: true, reversed: false, gaps })
+  const [one, ...others] = layout.iterations
+  /* One component, which the sweep budget stops, not a zero-crossing order. */
+  expect(others).toEqual([])
+  expect(one).toEqual({ orderSweeps: ORDER_SWEEPS, coordinatePasses: COORDINATE_PASSES })
+  expect(ORDER_SWEEPS).toBeLessThanOrEqual(8)
+  expect(COORDINATE_PASSES).toBeLessThanOrEqual(8)
+  expect(layout.at.size).toBe(40)
+})
+
+test("the same graph always gives the same layout", () => {
+  const ids = Array.from({ length: 12 }, (_, n) => `n${n}`)
+  const graph = ids.slice(1).map((id, n) => ({ from: ids[Math.floor(n / 2)]!, to: id }))
+  const once = layeredLayout({ ids, edges: graph, size: square, vertical: true, reversed: false, gaps })
+  const twice = layeredLayout({ ids: [...ids], edges: graph.map(edge => ({ ...edge })), size: square, vertical: true, reversed: false, gaps })
+  expect(twice).toEqual(once)
 })

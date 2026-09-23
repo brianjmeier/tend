@@ -262,30 +262,15 @@ const CORPUS: Record<string, Origin> = {
 
 /** Fixtures `tend/kit` draws differently from the audit (the generator,
  *  `tooling/board-scorecard-corpus.ts`, holds each to what the helpers draw
- *  today), with the ticket that drew them again. They no longer reproduce
- *  the audit's row, so the baseline holds them instead:
- *   - fixture 11 (BD-31): its first diagram clear of the user's ink (covers
- *     1 → 0). It stays right of the user's box and top-aligned with it, as
- *     asked, by going past the zig-zag's right end, so the drawing is 141 px
- *     wider; the one clear place as near and more compact slid below the
- *     box, level with the user's ellipse, where it read as beside the wrong
- *     shape;
- *   - every other helper fixture but 14 (BD-24, pointing the generator at
- *     `tend/kit`): each box is fitted by the boards package's own rule
- *     (WB-07, after the audit), not the audit-time `length × 9 + 40`, so the
- *     boxes are narrower; every rank and lane is as the audit drew it. */
-const REGENERATED: Record<string, string> = {
-  "01-guidance-sigterm-flowchart": "BD-24",
-  "03-flowchart-decision-loop": "BD-24",
-  "04-architecture-lr": "BD-24",
-  "05-architecture-td": "BD-24",
-  "06-comparison-options": "BD-24",
-  "09-fanout-join-td": "BD-24",
-  "10-one-long-label": "BD-24",
-  "11-beside-user-drawing": "BD-31",
-  "12-revised-flowchart": "BD-24",
-  "13-worker-lifecycle": "BD-24",
-}
+ *  today), with the ticket that last drew them again. They no longer
+ *  reproduce the audit's row, so the baseline holds them instead. Every
+ *  helper fixture is drawn by the layered layout: BD-24's ranks, BD-25's
+ *  boxes sized to their own labels with compact gaps, and BD-26's ordering
+ *  and centring. Fixture 11 was first drawn again by BD-31, its first
+ *  diagram clear of the user's ink (covers 1 → 0), right of the user's box
+ *  and top-aligned with it, as asked, past the zig-zag's right end. */
+const REGENERATED: Record<string, string> = Object.fromEntries(
+  Object.entries(CORPUS).filter(([, origin]) => origin.by !== "hand").map(([name]) => [name, "BD-26"]))
 
 const FIXTURES = join(import.meta.dir, "drawing-scorecard-fixtures")
 const fixture = (name: string): BoardRecord => JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")) as BoardRecord
@@ -338,7 +323,7 @@ const helperIn = (names: readonly string[], ticket: string) => Object.fromEntrie
 const TARGETS: Record<string, Target> = {
   shared: {
     says: "shares no collinear segment", meets: (s) => s.shared === 0, reads: wholeBoard,
-    todo: helperIn(["05-architecture-td", "06-comparison-options", "09-fanout-join-td", "13-worker-lifecycle"], "BD-28"),
+    todo: helperIn(["13-worker-lifecycle"], "BD-28"),
   },
   through: {
     says: "runs no arrow through a box", meets: (s) => s.through === 0, reads: wholeBoard,
@@ -346,7 +331,7 @@ const TARGETS: Record<string, Target> = {
   },
   leaders: {
     says: "keeps every edge label on its arrow", meets: (s) => s.leaders === 0, reads: wholeBoard,
-    todo: helperIn(["03-flowchart-decision-loop", "06-comparison-options", "11-beside-user-drawing", "12-revised-flowchart", "13-worker-lifecycle", "14-two-diagrams"], "BD-27"),
+    todo: helperIn(["06-comparison-options"], "BD-27"),
   },
   labelOverlaps: {
     says: "prints no label over another", meets: (s) => s.labelOverlaps === 0, reads: wholeBoard,
@@ -361,13 +346,10 @@ const TARGETS: Record<string, Target> = {
      are the diagonals). */
   diagonal: {
     says: "draws no diagonal segment in its helper output", meets: (s) => s.diagonalPct === 0, reads: helperPart,
-    todo: {
-      /* BD-24 ranks "logs" beside "tests" but still packs each rank from
-         the left, so logs' arrow into the question is diagonal until BD-26
-         centres the question under both. */
-      ...helperIn(["01-guidance-sigterm-flowchart"], "BD-26"),
-      ...helperIn(["03-flowchart-decision-loop", "04-architecture-lr", "05-architecture-td", "06-comparison-options", "09-fanout-join-td", "11-beside-user-drawing", "12-revised-flowchart", "13-worker-lifecycle", "14-two-diagrams"], "BD-29"),
-    },
+    /* A layered layout centres a parent over its children and a join under
+       its parents, so its arrows fan; the router draws a clear fan straight
+       (diagonal) until BD-29's elbow route. */
+    todo: helperIn(["01-guidance-sigterm-flowchart", "03-flowchart-decision-loop", "04-architecture-lr", "05-architecture-td", "06-comparison-options", "09-fanout-join-td", "11-beside-user-drawing", "12-revised-flowchart", "13-worker-lifecycle", "14-two-diagrams"], "BD-29"),
   },
   /* BD-33's acceptance criteria own this target outright. A hand-placed
      board is its author's frozen geometry, which no ticket lays out again,
@@ -376,7 +358,12 @@ const TARGETS: Record<string, Target> = {
   phonePx: {
     says: "reads at 9 px or more at Fit on a phone", meets: (s) => s.labelPx.phone >= 9,
     reads: (name) => { const score = scored.get(name)!; return CORPUS[name]!.by !== "hand" && score.nodes <= 12 ? score : undefined },
-    todo: helperIn(["04-architecture-lr", "05-architecture-td", "09-fanout-join-td", "11-beside-user-drawing", "14-two-diagrams"], "BD-33"),
+    todo: {
+      /* Centred on uniform 160 px cells, the revision is wider than the
+         phone reads at 9 px, until BD-25 sizes each box to its label. */
+      ...helperIn(["12-revised-flowchart"], "BD-25"),
+      ...helperIn(["04-architecture-lr", "05-architecture-td", "09-fanout-join-td", "11-beside-user-drawing", "14-two-diagrams"], "BD-33"),
+    },
   },
   textFill: {
     says: "fills 15 % or more of its helper-drawn boxes with text", meets: (s) => s.textFillPct >= 15, reads: helperPart,
@@ -519,7 +506,6 @@ const asAuditRow = (score: DrawingScore, px: { pxDesk: number; pxIpadP: number; 
  *  "25–39 %", BD-33's px) read against this table and the baseline. */
 const DEPARTURES: Record<string, Partial<Record<keyof AuditRow, [number | string, number | string]>>> = {
   "08-file-card-notes": { diagPct: [38, 20], pxPhone: [8.5, 6] },
-  "14-two-diagrams": { pxDesk: [6.8, 12] },
 }
 
 const isFrozen = (name: string) => REGENERATED[name] === undefined

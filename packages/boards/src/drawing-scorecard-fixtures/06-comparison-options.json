@@ -6,7 +6,7 @@
    "kind": "diamond",
    "text": "which transport?",
    "x": 0,
-   "y": 0,
+   "y": 240,
    "w": 160,
    "h": 90
   },
@@ -55,7 +55,21 @@
    "from": "cmp:0:node:q",
    "to": "cmp:0:node:a",
    "route": "auto",
-   "text": "fast"
+   "text": "fast",
+   "points": [
+    {
+     "x": 80,
+     "y": 224
+    },
+    {
+     "x": 80,
+     "y": 45
+    },
+    {
+     "x": 214,
+     "y": 45
+    }
+   ]
   },
   {
    "id": "cmp:0:edge:1",
@@ -71,21 +85,7 @@
    "from": "cmp:0:node:q",
    "to": "cmp:0:node:c",
    "route": "auto",
-   "text": "native",
-   "points": [
-    {
-     "x": 80,
-     "y": 106
-    },
-    {
-     "x": 80,
-     "y": 365
-    },
-    {
-     "x": 214,
-     "y": 365
-    }
-   ]
+   "text": "native"
   },
   {
    "id": "cmp:0:edge:3",
@@ -97,7 +97,7 @@
    "points": [
     {
      "x": 80,
-     "y": 106
+     "y": 346
     },
     {
      "x": 80,

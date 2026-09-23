@@ -106,8 +106,9 @@ test("a diagram the source gains lands below everything drawn, and one it loses 
   const x = shapeById(grown.after, "flow:1:node:X")
   if (x === undefined || !("y" in x)) throw new Error("expected box")
   const lowest = Math.max(...board.shapes.flatMap(shape => "h" in shape ? [shape.y + shape.h] : []))
+  const leftmost = Math.min(...board.shapes.flatMap(shape => shape.id.startsWith("flow:0:node:") && "x" in shape ? [shape.x] : []))
   expect(x.y).toBe(lowest + 120)
-  expect(x.x).toBe(100)
+  expect(x.x).toBe(leftmost)
   const read = flowchartSource(grown.after, "flow")
   expect(read.source).toContain("flowchart LR\n  X[Read]\n  Y[Write]\n  X --> Y")
   const shrunk = revise(grown.after, source)
@@ -156,13 +157,16 @@ test("the lens refuses to guess: labels it cannot spell, shapes it did not draw,
 
 test("new nodes avoid hand-moved survivors, other diagrams and foreign boxes without moving them", () => {
   const board = drawn()
-  // E would normally land at (100, 580); move a surviving node there.
-  const occupied = applyBoardPatch({ design: board }, "design", [
-    { op: "set", id: "flow:0:node:C", fields: { x: 100, y: 580 } },
-    { op: "add", shape: { id: "foreign", kind: "rect", x: 100, y: 740, w: 300, h: 90 } },
-    { op: "add", shape: { id: "flow:1:node:X", kind: "rect", text: "Stay", x: 100, y: 900, w: 300, h: 90 } },
-  ], () => false)!.design!
   const next = `${source}\n C --> E[Done]\n E --> F[Finish]\nflowchart TD\n X[Stay]`
+  // Where E and F land on a clear board; put a surviving node, a foreign box and another diagram there.
+  const clear = revise(board, next).after
+  const landing = (id: string) => { const box = shapeById(clear, id); if (box === undefined || !("w" in box)) throw new Error("expected box"); return box }
+  const e = landing("flow:0:node:E"), f = landing("flow:0:node:F")
+  const occupied = applyBoardPatch({ design: board }, "design", [
+    { op: "set", id: "flow:0:node:C", fields: { x: e.x, y: e.y } },
+    { op: "add", shape: { id: "foreign", kind: "rect", x: f.x, y: f.y, w: 300, h: 90 } },
+    { op: "add", shape: { id: "flow:1:node:X", kind: "rect", text: "Stay", x: f.x, y: f.y + 160, w: 300, h: 90 } },
+  ], () => false)!.design!
   const { plan, after } = revise(occupied, next)
   const added = after.shapes.filter(shape => shape.id.endsWith(":E") || shape.id.endsWith(":F"))
   for (const node of added) {
@@ -173,14 +177,21 @@ test("new nodes avoid hand-moved survivors, other diagrams and foreign boxes wit
         node.y + node.h <= other.y || other.y + other.h <= node.y).toBe(true)
     }
   }
-  for (const shape of occupied.shapes) expect(shapeById(after, shape.id)).toEqual(shape)
+  /* Every box stays where it was; an auto arrow may be re-routed round the new ones, by the daemon. */
+  for (const shape of occupied.shapes) {
+    const now = shapeById(after, shape.id)
+    if (shape.kind === "arrow" && shape.route === "auto") expect({ ...now, points: undefined }).toEqual({ ...shape, points: undefined })
+    else expect(now).toEqual(shape)
+  }
   expect(reviseFlowchart(next, { destination, board: occupied, namespace: "flow" })).toEqual(plan)
 })
 
 test("a replacement node can reuse the space of a removed node", () => {
   const board = drawn()
   const { after } = revise(board, "flowchart TD\nZ[Replacement]")
-  expect(shapeById(after, "flow:0:node:Z")).toMatchObject({ x: 100, y: 40 })
+  /* The top-left of what was drawn: the leftmost node and the dragged C's top. */
+  const left = Math.min(...board.shapes.flatMap(shape => shape.id.startsWith("flow:0:node:") && "x" in shape ? [shape.x] : []))
+  expect(shapeById(after, "flow:0:node:Z")).toMatchObject({ x: left, y: 40 })
 })
 
 /** Three blocks, so a diagram can be removed from the middle by hand and the

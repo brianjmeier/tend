@@ -5,7 +5,7 @@
     "crossings": 0,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 20,
+    "diagonalPct": 40,
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
@@ -49,8 +49,8 @@
     "crossings": 0,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 14,
-    "leaders": 1,
+    "diagonalPct": 29,
+    "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
       "w": 390,
@@ -68,15 +68,15 @@
   "04-architecture-lr": {
     "nodes": 12,
     "edges": 13,
-    "crossings": 3,
+    "crossings": 1,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 24,
+    "diagonalPct": 50,
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
       "w": 1770,
-      "h": 250
+      "h": 313
     },
     "labelPx": {
       "desk": 9.2,
@@ -90,20 +90,20 @@
   "05-architecture-td": {
     "nodes": 10,
     "edges": 12,
-    "crossings": 3,
-    "shared": 1,
+    "crossings": 0,
+    "shared": 0,
     "through": 0,
-    "diagonalPct": 14,
+    "diagonalPct": 63,
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 620,
+      "w": 821,
       "h": 730
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 5.8
+      "phone": 4.5
     },
     "textFillPct": 7.3,
     "misranks": 0,
@@ -113,10 +113,10 @@
     "nodes": 5,
     "edges": 4,
     "crossings": 0,
-    "shared": 1,
+    "shared": 0,
     "through": 0,
-    "diagonalPct": 10,
-    "leaders": 3,
+    "diagonalPct": 20,
+    "leaders": 2,
     "labelOverlaps": 0,
     "extent": {
       "w": 390,
@@ -179,9 +179,9 @@
     "nodes": 7,
     "edges": 10,
     "crossings": 0,
-    "shared": 6,
+    "shared": 0,
     "through": 0,
-    "diagonalPct": 7,
+    "diagonalPct": 18,
     "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
@@ -225,8 +225,8 @@
     "crossings": 0,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 9,
-    "leaders": 1,
+    "diagonalPct": 30,
+    "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
       "w": 1231,
@@ -244,20 +244,20 @@
   "12-revised-flowchart": {
     "nodes": 6,
     "edges": 7,
-    "crossings": 2,
+    "crossings": 0,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 15,
-    "leaders": 3,
+    "diagonalPct": 31,
+    "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 390,
+      "w": 498,
       "h": 730
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
-      "phone": 9.5
+      "phone": 7.5
     },
     "textFillPct": 6.6,
     "misranks": 0,
@@ -269,17 +269,17 @@
     "crossings": 0,
     "shared": 3,
     "through": 0,
-    "diagonalPct": 9,
-    "leaders": 3,
+    "diagonalPct": 15,
+    "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 390,
+      "w": 514,
       "h": 2010
     },
     "labelPx": {
-      "desk": 5.4,
-      "ipadPortrait": 7.6,
-      "phone": 4.5
+      "desk": 5.5,
+      "ipadPortrait": 7.7,
+      "phone": 4.6
     },
     "textFillPct": 6.4,
     "misranks": 0,
@@ -291,8 +291,8 @@
     "crossings": 0,
     "shared": 0,
     "through": 0,
-    "diagonalPct": 25,
-    "leaders": 1,
+    "diagonalPct": 50,
+    "leaders": 0,
     "labelOverlaps": 0,
     "extent": {
       "w": 1130,

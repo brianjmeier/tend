@@ -5,7 +5,7 @@
    "id": "sys:0:node:ui",
    "kind": "rect",
    "text": "desktop app",
-   "x": 0,
+   "x": 316,
    "y": 0,
    "w": 160,
    "h": 90
@@ -14,7 +14,7 @@
    "id": "sys:0:node:daemon",
    "kind": "rect",
    "text": "tend daemon",
-   "x": 0,
+   "x": 431,
    "y": 160,
    "w": 160,
    "h": 90
@@ -23,7 +23,7 @@
    "id": "sys:0:node:phone",
    "kind": "rect",
    "text": "iPad Safari",
-   "x": 230,
+   "x": 546,
    "y": 0,
    "w": 160,
    "h": 90
@@ -32,7 +32,7 @@
    "id": "sys:0:node:reg",
    "kind": "rect",
    "text": "registry",
-   "x": 0,
+   "x": 431,
    "y": 320,
    "w": 160,
    "h": 90
@@ -41,7 +41,7 @@
    "id": "sys:0:node:ctx",
    "kind": "rect",
    "text": "context code",
-   "x": 230,
+   "x": 201,
    "y": 320,
    "w": 160,
    "h": 90
@@ -50,7 +50,7 @@
    "id": "sys:0:node:boards",
    "kind": "rect",
    "text": "session boards",
-   "x": 460,
+   "x": 661,
    "y": 320,
    "w": 160,
    "h": 90
@@ -59,7 +59,7 @@
    "id": "sys:0:node:zellij",
    "kind": "rect",
    "text": "zellij sessions",
-   "x": 0,
+   "x": 86,
    "y": 480,
    "w": 160,
    "h": 90
@@ -68,7 +68,7 @@
    "id": "sys:0:node:gh",
    "kind": "rect",
    "text": "GitHub",
-   "x": 230,
+   "x": 316,
    "y": 480,
    "w": 160,
    "h": 90
@@ -77,7 +77,7 @@
    "id": "sys:0:node:store",
    "kind": "rect",
    "text": "state document",
-   "x": 460,
+   "x": 546,
    "y": 480,
    "w": 160,
    "h": 90
@@ -124,21 +124,7 @@
    "kind": "arrow",
    "from": "sys:0:node:daemon",
    "to": "sys:0:node:boards",
-   "route": "auto",
-   "points": [
-    {
-     "x": 176,
-     "y": 205
-    },
-    {
-     "x": 444,
-     "y": 205
-    },
-    {
-     "x": 444,
-     "y": 365
-    }
-   ]
+   "route": "auto"
   },
   {
    "id": "sys:0:edge:5",
@@ -166,25 +152,7 @@
    "kind": "arrow",
    "from": "sys:0:node:reg",
    "to": "sys:0:node:store",
-   "route": "auto",
-   "points": [
-    {
-     "x": 176,
-     "y": 365
-    },
-    {
-     "x": 176,
-     "y": 464
-    },
-    {
-     "x": 444,
-     "y": 464
-    },
-    {
-     "x": 444,
-     "y": 525
-    }
-   ]
+   "route": "auto"
   },
   {
    "id": "sys:0:edge:9",
@@ -201,11 +169,19 @@
    "route": "auto",
    "points": [
     {
-     "x": -16,
-     "y": 685
+     "x": 80,
+     "y": 624
     },
     {
-     "x": -16,
+     "x": 70,
+     "y": 624
+    },
+    {
+     "x": 70,
+     "y": 205
+    },
+    {
+     "x": 415,
      "y": 205
     }
    ]

@@ -71,3 +71,193 @@ export function componentsOf(ids: readonly string[], edges: readonly LayerEdge[]
   }
   return [...groups.values()]
 }
+
+/* ————— BD-26: a layered (Sugiyama) layout ————— */
+
+/** Barycenter sweeps that order each rank: at most this many. */
+export const ORDER_SWEEPS = 8
+/** Passes that centre each node over its neighbours: down, up, down, up —
+ *  ending up, so a parent sits centred over its children. */
+export const COORDINATE_PASSES = 4
+
+export type LayeredInput = {
+  ids: readonly string[]
+  edges: readonly LayerEdge[]
+  /** Each node's box, in board axes. */
+  size: (id: string) => { w: number; h: number }
+  /** Ranks run down (TD, BT) or across (LR, RL); BT and RL run backwards. */
+  vertical: boolean
+  reversed: boolean
+  /** Between ranks, between neighbours in a rank, and between components. */
+  gaps: { rank: number; node: number; component: number }
+}
+
+export type LayeredLayout = {
+  /** Each node's top-left, with the drawing's top-left at (0, 0). */
+  at: Map<string, { x: number; y: number }>
+  rank: Map<string, number>
+  /** What the layout spent, per component: never more than the budget. */
+  iterations: { orderSweeps: number; coordinatePasses: number }[]
+}
+
+/** One slot in a rank: a node, or a dummy that carries an edge across it. */
+type Slot = { id: string; dummy: boolean; size: number }
+
+/** Crossings between two adjacent ranks, counted pair by pair. */
+function crossingsBetween(upper: readonly string[], lower: readonly string[], down: ReadonlyMap<string, readonly string[]>): number {
+  const where = new Map(lower.map((id, index) => [id, index]))
+  const pairs = upper.flatMap((id, index) => (down.get(id) ?? []).map(to => [index, where.get(to)!] as const))
+  let crossings = 0
+  for (let a = 0; a < pairs.length; a++) {
+    for (let b = a + 1; b < pairs.length; b++) {
+      const [ua, la] = pairs[a]!, [ub, lb] = pairs[b]!
+      if ((ua - ub) * (la - lb) < 0) crossings++
+    }
+  }
+  return crossings
+}
+
+/** Positions for one rank, in order, as near their targets as the
+ *  separations allow: least squares under order constraints, solved exactly
+ *  by pooling adjacent violators. */
+function settle(targets: readonly number[], weights: readonly number[], separations: readonly number[]): number[] {
+  const offset = [0]
+  for (const separation of separations) offset.push(offset[offset.length - 1]! + separation)
+  const blocks: { weight: number; mean: number; count: number }[] = []
+  targets.forEach((target, index) => {
+    blocks.push({ weight: weights[index]!, mean: target - offset[index]!, count: 1 })
+    while (blocks.length > 1 && blocks[blocks.length - 2]!.mean > blocks[blocks.length - 1]!.mean) {
+      const last = blocks.pop()!, before = blocks.pop()!
+      const weight = before.weight + last.weight
+      blocks.push({ weight, mean: (before.mean * before.weight + last.mean * last.weight) / weight, count: before.count + last.count })
+    }
+  })
+  return blocks.flatMap(block => Array.from({ length: block.count }, () => block.mean)).map((y, index) => y + offset[index]!)
+}
+
+/** One component, laid out along the lane axis; centres, relative to 0. */
+function layoutComponent(component: readonly string[], edges: readonly LayerEdge[], back: ReadonlySet<number>, rank: ReadonlyMap<string, number>,
+  laneSize: (id: string) => number, gap: number): { centre: Map<string, number>; iterations: LayeredLayout["iterations"][number] } {
+  const inComponent = new Set(component)
+  const last = Math.max(...component.map(id => rank.get(id)!))
+  const ranks: Slot[][] = Array.from({ length: last + 1 }, () => [])
+  for (const id of component) ranks[rank.get(id)!]!.push({ id, dummy: false, size: laneSize(id) })
+  const down = new Map<string, string[]>()
+  const up = new Map<string, string[]>()
+  const link = (from: string, to: string) => {
+    down.set(from, [...(down.get(from) ?? []), to])
+    up.set(to, [...(up.get(to) ?? []), from])
+  }
+  /* Every edge runs down the ranks: one closing a cycle is turned round.
+     An edge across several ranks passes a dummy slot in each, so no box
+     sits in its way. */
+  edges.forEach((edge, index) => {
+    if (edge.from === edge.to || !inComponent.has(edge.from)) return
+    const [from, to] = back.has(index) ? [edge.to, edge.from] : [edge.from, edge.to]
+    let previous = from
+    for (let level = rank.get(from)! + 1; level < rank.get(to)!; level++) {
+      const dummy = `\u0000${index}:${level}`
+      ranks[level]!.push({ id: dummy, dummy: true, size: 0 })
+      link(previous, dummy)
+      previous = dummy
+    }
+    link(previous, to)
+  })
+
+  /* Order: barycenter sweeps, down then up, keeping the best order seen. */
+  let order = ranks.map(slots => slots.map(slot => slot.id))
+  const total = (candidate: string[][]) => candidate.slice(1).reduce((sum, lower, index) => sum + crossingsBetween(candidate[index]!, lower, down), 0)
+  let best = order, fewest = total(order), orderSweeps = 0
+  while (orderSweeps < ORDER_SWEEPS && fewest > 0) {
+    const isDown = orderSweeps % 2 === 0
+    order = order.map(slots => [...slots])
+    const levels = isDown ? order.map((_, level) => level).slice(1) : order.map((_, level) => level).slice(0, -1).reverse()
+    for (const level of levels) {
+      const beside = order[isDown ? level - 1 : level + 1]!
+      const where = new Map(beside.map((id, index) => [id, index]))
+      const neighbours = isDown ? up : down
+      const barycenter = new Map(order[level]!.map((id, index) => {
+        const around = (neighbours.get(id) ?? []).map(other => where.get(other)!)
+        return [id, around.length === 0 ? index : around.reduce((sum, at) => sum + at, 0) / around.length] as const
+      }))
+      const current = new Map(order[level]!.map((id, index) => [id, index]))
+      order[level]!.sort((a, b) => barycenter.get(a)! - barycenter.get(b)! || current.get(a)! - current.get(b)!)
+    }
+    orderSweeps++
+    const crossings = total(order)
+    if (crossings < fewest) { best = order; fewest = crossings }
+  }
+  order = best
+
+  /* Coordinates: each rank packed and centred, then passes that pull each
+     slot to the middle of its neighbours' span in the rank before. */
+  const sizeOf = new Map(ranks.flat().map(slot => [slot.id, slot.size]))
+  const isDummy = new Set(ranks.flat().filter(slot => slot.dummy).map(slot => slot.id))
+  const separations = order.map(slots => slots.slice(1).map((id, index) => (sizeOf.get(slots[index]!)! + sizeOf.get(id)!) / 2 + gap))
+  const centre = new Map<string, number>()
+  order.forEach((slots, level) => {
+    const packed = settle(slots.map(() => 0), slots.map(() => 1), separations[level]!)
+    slots.forEach((id, index) => centre.set(id, packed[index]!))
+  })
+  let coordinatePasses = 0
+  for (; coordinatePasses < COORDINATE_PASSES; coordinatePasses++) {
+    const isDown = coordinatePasses % 2 === 0
+    const neighbours = isDown ? up : down
+    const levels = isDown ? order.map((_, level) => level).slice(1) : order.map((_, level) => level).slice(0, -1).reverse()
+    for (const level of levels) {
+      const slots = order[level]!
+      const targets = slots.map(id => {
+        /* A node centres over the nodes it joins; the edges passing by
+           (dummies) only when it joins none, so a loop back does not pull
+           a parent off its child. */
+        const all = neighbours.get(id) ?? []
+        const real = isDummy.has(id) ? all : all.filter(other => !isDummy.has(other))
+        const around = real.length > 0 ? real : all
+        if (around.length === 0) return centre.get(id)!
+        const left = Math.min(...around.map(other => centre.get(other)! - sizeOf.get(other)! / 2))
+        const right = Math.max(...around.map(other => centre.get(other)! + sizeOf.get(other)! / 2))
+        return (left + right) / 2
+      })
+      /* A slot with neighbours pulls harder than one without; a dummy
+         hardest, so a long edge runs straight. */
+      const weights = slots.map(id => (neighbours.get(id) ?? []).length === 0 ? 0.25 : isDummy.has(id) ? 2 : 1)
+      settle(targets, weights, separations[level]!).forEach((at, index) => centre.set(slots[index]!, at))
+    }
+  }
+  for (const id of isDummy) centre.delete(id)
+  return { centre, iterations: { orderSweeps, coordinatePasses } }
+}
+
+/** The whole layout: ranks, then each component ordered and centred, the
+ *  components side by side along the lanes, in source order. */
+export function layeredLayout(input: LayeredInput): LayeredLayout {
+  const { ids, edges, size, vertical, reversed, gaps } = input
+  const { rank, back } = rankNodes(ids, edges)
+  const laneSize = (id: string) => vertical ? size(id).w : size(id).h
+  const rankSize = (id: string) => vertical ? size(id).h : size(id).w
+  const last = Math.max(0, ...rank.values())
+  /* Along the ranks: each rank as deep as its deepest box, its boxes centred in it. */
+  const depth = Array.from({ length: last + 1 }, () => 0)
+  for (const id of ids) depth[rank.get(id)!] = Math.max(depth[rank.get(id)!]!, rankSize(id))
+  const start: number[] = []
+  for (let level = 0, at = 0; level <= last; level++) {
+    const ranked = reversed ? last - level : level
+    start[ranked] = at
+    at += depth[ranked]! + gaps.rank
+  }
+  const at = new Map<string, { x: number; y: number }>()
+  const iterations: LayeredLayout["iterations"] = []
+  let lane = 0
+  for (const component of componentsOf(ids, edges)) {
+    const laid = layoutComponent(component, edges, back, rank, laneSize, gaps.node)
+    iterations.push(laid.iterations)
+    const lead = Math.min(...component.map(id => laid.centre.get(id)! - laneSize(id) / 2))
+    for (const id of component) {
+      const across = Math.round(lane + laid.centre.get(id)! - laneSize(id) / 2 - lead)
+      const along = Math.round(start[rank.get(id)!]! + (depth[rank.get(id)!]! - rankSize(id)) / 2)
+      at.set(id, vertical ? { x: across, y: along } : { x: along, y: across })
+    }
+    lane += Math.max(...component.map(id => laid.centre.get(id)! + laneSize(id) / 2)) - lead + gaps.component
+  }
+  return { at, rank, iterations }
+}

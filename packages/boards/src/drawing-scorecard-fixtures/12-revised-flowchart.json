@@ -5,7 +5,7 @@
    "id": "review:0:node:A",
    "kind": "rect",
    "text": "Receive request",
-   "x": 0,
+   "x": 92,
    "y": 0,
    "w": 160,
    "h": 90
@@ -14,7 +14,7 @@
    "id": "review:0:node:B",
    "kind": "diamond",
    "text": "Valid?",
-   "x": 0,
+   "x": 92,
    "y": 160,
    "w": 160,
    "h": 90
@@ -76,7 +76,7 @@
      "y": 45
     },
     {
-     "x": 176,
+     "x": 268,
      "y": 45
     }
    ]
@@ -85,7 +85,7 @@
    "id": "review:0:node:E",
    "kind": "rect",
    "text": "Notify subscribers",
-   "x": 0,
+   "x": -8,
    "y": 640,
    "w": 160,
    "h": 90
@@ -94,7 +94,7 @@
    "id": "review:0:node:F",
    "kind": "rect",
    "text": "Ask a human",
-   "x": 230,
+   "x": -108,
    "y": 480,
    "w": 160,
    "h": 90
@@ -115,16 +115,16 @@
    "text": "unsure",
    "points": [
     {
-     "x": 176,
+     "x": 76,
      "y": 205
     },
     {
-     "x": 176,
-     "y": 525
+     "x": -28,
+     "y": 205
     },
     {
-     "x": 214,
-     "y": 525
+     "x": -28,
+     "y": 464
     }
    ]
   },

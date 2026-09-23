@@ -4,7 +4,7 @@ import { boardShapeBounds } from "../../../boards/src/board-layout"
 import { fitBoxToText } from "../../../boards/src/board-text"
 import { blocking, occupiedBy, type Obstacle } from "./occupied-space"
 import { readFlowchart, type Direction, type Graph } from "./mermaid-reader"
-import { componentsOf, rankNodes } from "./layered-layout"
+import { layeredLayout } from "./layered-layout"
 
 export type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 type Arrow = Extract<Shape, { kind: "arrow" }>
@@ -36,7 +36,15 @@ export const identifier = /^[A-Za-z][A-Za-z0-9_]{0,23}$/
 /** The smallest box a node is drawn in; a label that does not fit grows it
  *  by the board's own rule (`fitBoxToText`), never by a metric of its own. */
 const BOX_MIN = { w: 160, h: 90 } as const
+/** Space between ranks, between neighbours in a rank, and between
+ *  disconnected parts of one diagram. */
+export const RANK_GAP = 70
+export const NODE_GAP = 70
+export const COMPONENT_GAP = 2 * NODE_GAP
+/** How far new geometry steps past an obstacle it would land on. */
 export const BOX_GAP = 70
+/** How far a self-cycle reaches out of its box. */
+const LOOP_REACH = BOX_GAP
 
 /** Whether ranks run down the page (TD, BT) rather than across it (LR, RL). */
 export const isVertical = (direction: Direction): boolean => direction === "TD" || direction === "BT"
@@ -69,42 +77,31 @@ function cellOf(graph: Graph): { w: number; h: number } {
   }, { ...BOX_MIN })
 }
 
-/** Siblings share a rank and occupy separate lanes; ranks run down a TD
- *  diagram, up a BT one, and across an LR one, backwards across an RL one.
- *  Each connected component takes lanes of its own, after the one before. */
+/** The layered layout (BD-26, `layered-layout.ts`): ranks run down a TD
+ *  diagram, up a BT one, across an LR one and backwards across an RL one;
+ *  each parent sits centred over its children. */
 export function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) => string, reserve: (id: string) => string): Map<string, Box> {
   const ids = graph.nodes.map(node => node.id)
-  const { rank } = rankNodes(ids, graph.edges)
   const cell = cellOf(graph)
-  const isDown = isVertical(graph.direction)
-  const isReversed = graph.direction === "BT" || graph.direction === "RL"
-  const last = Math.max(0, ...rank.values())
-  const byId = new Map(graph.nodes.map(node => [node.id, node]))
-  const placed = new Map<string, Box>()
-  let firstLane = 0
-  for (const component of componentsOf(ids, graph.edges)) {
-    const lanes = new Map<number, number>()
-    for (const id of component) {
-      const node = byId.get(id)!
-      const ranked = rank.get(id)!
-      const lane = firstLane + (lanes.get(ranked) ?? 0)
-      lanes.set(ranked, (lanes.get(ranked) ?? 0) + 1)
-      const level = isReversed ? last - ranked : ranked
-      const x = origin.x + (isDown ? lane : level) * (cell.w + BOX_GAP)
-      const y = origin.y + (isDown ? level : lane) * (cell.h + BOX_GAP)
-      if (!isFinitePlace(x, y, x + cell.w, y + cell.h)) refuse("layout coordinates overflow.")
-      placed.set(id, { id: reserve(nodeId(id)), kind: node.kind, text: node.text, x, y, w: cell.w, h: cell.h })
-    }
-    firstLane += Math.max(...lanes.values())
-  }
-  /* Shapes go out in source order, whatever order the components took. */
-  return new Map(ids.map(id => [id, placed.get(id)!]))
+  const sizes = new Map(graph.nodes.map(node => [node.id, { ...cell }]))
+  const { at } = layeredLayout({
+    ids, edges: graph.edges, size: id => sizes.get(id)!,
+    vertical: isVertical(graph.direction), reversed: graph.direction === "BT" || graph.direction === "RL",
+    gaps: { rank: RANK_GAP, node: NODE_GAP, component: COMPONENT_GAP },
+  })
+  return new Map(graph.nodes.map(node => {
+    const { w, h } = sizes.get(node.id)!
+    const x = origin.x + at.get(node.id)!.x
+    const y = origin.y + at.get(node.id)!.y
+    if (!isFinitePlace(x, y, x + w, y + h)) refuse("layout coordinates overflow.")
+    return [node.id, { id: reserve(nodeId(node.id)), kind: node.kind, text: node.text, x, y, w, h }]
+  }))
 }
 
 export const selfLoopPoints = (box: Box): Point[] => [
-  { x: box.x + box.w + BOX_GAP, y: box.y + box.h / 2 },
-  { x: box.x + box.w + BOX_GAP, y: box.y - BOX_GAP / 2 },
-  { x: box.x + box.w / 2, y: box.y - BOX_GAP / 2 },
+  { x: box.x + box.w + LOOP_REACH, y: box.y + box.h / 2 },
+  { x: box.x + box.w + LOOP_REACH, y: box.y - LOOP_REACH / 2 },
+  { x: box.x + box.w / 2, y: box.y - LOOP_REACH / 2 },
 ]
 
 /** Arrows and lines bind to the box IDs; only a self-cycle carries
