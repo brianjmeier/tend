@@ -224,10 +224,11 @@ export const decodePublicationAuthorityReconciliation = (value: unknown): Public
   if (record.version !== 1 || !Number.isSafeInteger(record.peerRevision) || (record.peerRevision as number) < 1 ||
       !Number.isSafeInteger(record.issuanceCutoff) || (record.issuanceCutoff as number) < 0 || !Array.isArray(record.issued) || record.issued.length > 256) return invalid()
   const issued = Object.freeze(record.issued.map(decodeDescriptor))
-  if (new Set(issued.map(item => item.grantId)).size !== issued.length) return invalid()
+  const issuedIds = new Set(issued.map(item => item.grantId))
+  if (issuedIds.size !== issued.length) return invalid()
   const protectedGrantIds = boundedIds(record.protectedGrantIds), inventoryDigest = publicationDigest(record.inventoryDigest)
   if (inventoryDigest !== publicationHash(issued) || issued.some(item => item.issuanceOrdinal > (record.issuanceCutoff as number)) ||
-      protectedGrantIds.some(id => !issued.some(item => item.grantId === id))) return invalid()
+      protectedGrantIds.some(id => !issuedIds.has(id))) return invalid()
   return Object.freeze({ version: 1, peerRevision: record.peerRevision as number, issuanceCutoff: record.issuanceCutoff as number, inventoryDigest, issued, protectedGrantIds })
 }
 export const decodePublicationAuthorityProof = (value: unknown): PublicationAuthorityProof => {
@@ -235,8 +236,9 @@ export const decodePublicationAuthorityProof = (value: unknown): PublicationAuth
   const request = decodePublicationAuthorityReconciliation({ version: record.version, peerRevision: record.peerRevision, issuanceCutoff: record.issuanceCutoff,
     inventoryDigest: record.inventoryDigest, issued: record.issued, protectedGrantIds: record.protectedGrantIds })
   const retainedGrantIds = boundedIds(record.retainedGrantIds), proofDigest = publicationDigest(record.proofDigest)
-  if (retainedGrantIds.some(id => !request.issued.some(item => item.grantId === id)) ||
-      request.protectedGrantIds.some(id => !retainedGrantIds.includes(id)) || proofDigest !== publicationHash({ ...request, retainedGrantIds })) return invalid()
+  const issuedIds = new Set(request.issued.map(item => item.grantId)), retained = new Set(retainedGrantIds)
+  if (retainedGrantIds.some(id => !issuedIds.has(id)) ||
+      request.protectedGrantIds.some(id => !retained.has(id)) || proofDigest !== publicationHash({ ...request, retainedGrantIds })) return invalid()
   return Object.freeze({ ...request, retainedGrantIds, proofDigest })
 }
 export const publicationAuthorityProofReply = (raw: unknown): PublicationAuthorityProofReply => {

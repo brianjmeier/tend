@@ -785,8 +785,10 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
       if (options.machineId === "local") return refused("the configuration owner proves nothing"); const request = decodePublicationAuthorityReconciliation(raw)
       const ownerId = ownerIdentifier(authenticated.ownerId); if (authenticated.peerMachineId !== options.machineId) return refused("the proof names another machine"); const peer = peerFor(ownerId, options.machineId, credential === undefined ? undefined : publicationDigest(credential)); if (!peer) return refused("the owner is not a registered peer")
       const ownedReceived = record.received.filter(item => item.grant.ownerId === ownerId && item.grant.peerMachineId === peer.machineId && item.credential === peer.credential)
-      const matching = ownedReceived.filter(item => request.issued.some(descriptor => descriptor.grantId === item.grant.grantId && descriptor.provisionDigest === publicationHash(item)))
-      if (ownedReceived.some(item => request.issued.some(descriptor => descriptor.grantId === item.grant.grantId && descriptor.provisionDigest !== publicationHash(item)))) return refused("a received grant differs from the owner's inventory")
+      /* Grant ids are unique within a decoded request, so each received grant meets at most its one descriptor. */
+      const descriptorOf = new Map(request.issued.map(descriptor => [descriptor.grantId, descriptor]))
+      const matching = ownedReceived.filter(item => descriptorOf.get(item.grant.grantId)?.provisionDigest === publicationHash(item))
+      if (ownedReceived.some(item => { const descriptor = descriptorOf.get(item.grant.grantId); return descriptor !== undefined && descriptor.provisionDigest !== publicationHash(item) })) return refused("a received grant differs from the owner's inventory")
       if (request.peerRevision < peer.revision) return refused("the proof request's revision is behind the peer's")
       if (request.peerRevision === peer.revision) {
         if (!peer.lastProof) return refused("the peer has no last proof to replay")
@@ -794,18 +796,19 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
         return decodePublicationAuthorityProof({ ...request, retainedGrantIds: peer.lastProof.retainedGrantIds, proofDigest: peer.lastProof.proofDigest })
       }
       if (request.peerRevision !== peer.revision + 1 || request.issuanceCutoff < peer.retirementFloor || matching.some(item => item.grant.ownerId !== ownerId || item.grant.peerMachineId !== options.machineId || item.credential !== peer.credential) ||
-          matching.some(item => { const descriptor = request.issued.find(candidate => candidate.grantId === item.grant.grantId)!; return descriptor.issuanceOrdinal !== (item.issuanceOrdinal ?? 0) })) return refused("the proof request's revision, cutoff or inventory disagree with the peer")
+          matching.some(item => descriptorOf.get(item.grant.grantId)!.issuanceOrdinal !== (item.issuanceOrdinal ?? 0))) return refused("the proof request's revision, cutoff or inventory disagree with the peer")
       const protectedWithinCutoff = remotelyProtected.map(id => {
         const provision = record.received.find(item => item.grant.ownerId === ownerId && item.grant.peerMachineId === peer.machineId && item.credential === peer.credential && item.grant.grantId === id)
         if (!provision) return refused("a protected grant was never received")
         return (provision.issuanceOrdinal ?? 0) <= request.issuanceCutoff ? id : undefined
       }).filter((id): id is string => id !== undefined)
       const retainedGrantIds = [...new Set([...request.protectedGrantIds, ...protectedWithinCutoff])].sort()
-      if (retainedGrantIds.some(id => !request.issued.some(item => item.grantId === id))) return refused("a retained grant is not in the owner's inventory")
+      if (retainedGrantIds.some(id => !descriptorOf.has(id))) return refused("a retained grant is not in the owner's inventory")
       const proof = decodePublicationAuthorityProof({ ...request, retainedGrantIds, proofDigest: publicationHash({ ...request, retainedGrantIds }) })
-      const retained = request.issued.filter(item => retainedGrantIds.includes(item.grantId))
+      const retainedIds = new Set(retainedGrantIds)
+      const retained = request.issued.filter(item => retainedIds.has(item.grantId))
       const received = record.received.filter(item => item.grant.ownerId !== ownerId || item.credential !== peer.credential ||
-        retainedGrantIds.includes(item.grant.grantId) || (item.issuanceOrdinal ?? 0) > request.issuanceCutoff)
+        retainedIds.has(item.grant.grantId) || (item.issuanceOrdinal ?? 0) > request.issuanceCutoff)
       const lastProof = { requestDigest: publicationHash(request), proofDigest: proof.proofDigest, retainedGrantIds: proof.retainedGrantIds }
       const updated = { ...peer, retirementFloor: Math.max(peer.retirementFloor, request.issuanceCutoff), retained, revision: request.peerRevision, lastProof }
       await persist({ ...record, received, peers: record.peers.map(item => item.ownerId === ownerId && item.machineId === peer.machineId && item.credential === peer.credential ? updated : item) }, false,
