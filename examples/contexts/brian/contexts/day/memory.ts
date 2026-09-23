@@ -1,10 +1,11 @@
-// memory.ts — what Day keeps: the blocks Brian cut, the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one. Every time in it is an instant; a planning day is a key, never a time. Imports lib/decode, north and time. No Tend import; nothing here reaches node.
+// memory.ts — what Day keeps: the blocks Brian cut, each with its name, the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one. Every time in it is an instant; a planning day is a key, never a time. Imports block, lib/decode, north and time. No Tend import; nothing here reaches node.
 
+import { decodeName, encodeName, type Block } from "./block"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import { decodeApproval, decodeNorth, encodeApproval, encodeNorth, type North, type NorthApproval } from "./north"
 import { isPlanningDay, writtenOf, type Instant, type PlanningDay } from "./time"
 
-export type Block = { id: string; title: string; start: Instant; end: Instant }
+export type { Block } from "./block"
 export type LogLine = { at: Instant; what: string }
 export type State = { blocks: Block[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[] }
 
@@ -13,14 +14,14 @@ export const STATE = { name: "day.json" }
 
 type Written<T> = { [K in keyof T]: T[K] extends Instant ? string : T[K] }
 
-const TITLE_AT_MOST = 200
+const ID_AT_MOST = 200
 
 export const hasRunOn = (state: State, rule: string, day: PlanningDay): boolean => state.ran[rule] === day
 
 export const ranOn = (state: State, rule: string, day: PlanningDay): State => ({ ...state, ran: { ...state.ran, [rule]: day } })
 
 export const encodeState = (state: State) => ({
-  blocks: state.blocks.map((block): Written<Block> => ({ ...block, start: writtenOf(block.start), end: writtenOf(block.end) })),
+  blocks: state.blocks.map((block): Written<Block> => ({ ...block, name: encodeName(block.name), start: writtenOf(block.start), end: writtenOf(block.end) })),
   log: state.log.map((line): Written<LogLine> => ({ ...line, at: writtenOf(line.at) })),
   ran: { ...state.ran },
   norths: state.norths.map(encodeNorth),
@@ -28,13 +29,13 @@ export const encodeState = (state: State) => ({
 })
 
 const isBlock = (value: unknown): value is Written<Block> =>
-  isRecord(value) && boundedLine(value.id, TITLE_AT_MOST) && boundedLine(value.title, TITLE_AT_MOST) && isTimestamp(value.start) && isTimestamp(value.end) && Date.parse(value.end) > Date.parse(value.start)
+  isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isString(value.reason) && isTimestamp(value.start) && isTimestamp(value.end) && Date.parse(value.end) > Date.parse(value.start)
 
 const isLogLine = (value: unknown): value is Written<LogLine> => isRecord(value) && isTimestamp(value.at) && isString(value.what)
 
 const blockOf = (value: unknown): Block => {
   if (!isBlock(value)) throw new Error(`A block in ${STATE.name} is not one: its edges must be UTC instants and its end after its start.`)
-  return { id: value.id, title: value.title, start: Date.parse(value.start), end: Date.parse(value.end) }
+  return { id: value.id, name: decodeName(value.name), start: Date.parse(value.start), end: Date.parse(value.end), reason: value.reason }
 }
 
 const logLineOf = (value: unknown): LogLine => {

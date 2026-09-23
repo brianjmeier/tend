@@ -4,7 +4,8 @@
  * blocks positioned on the clock, the workers' lane stacked in the
  * comparator's order with each row's own span, the foot group for work
  * never placed on the clock, the now-line across both lanes, the legend,
- * and the first-run empty day.
+ * cutting a block by hand with + or a drag across empty time, and the
+ * first-run empty day.
  */
 
 import "./lib/test-dom"
@@ -252,6 +253,101 @@ describe("the rail and the lanes", () => {
   test("the keyboard legend stands at the foot", () => {
     const { view } = mount(draw)
     expect(q(view, "[data-legend]").textContent).toBe("↑↓ move · ↵ open ⌥↵ open beside · P park · L later · T take over · ⌘⇧W wrap up")
+  })
+})
+
+describe("cutting a block by hand", () => {
+  const plusOf = (view: ReturnType<typeof render>): HTMLButtonElement => q(view, '[data-lane-head="you"] button[aria-label="Cut a block"]') as HTMLButtonElement
+  const fieldOf = (view: ReturnType<typeof render>): HTMLInputElement => q(view, '[data-draft] input[aria-label="Name the block"]') as HTMLInputElement
+  const hour = 64
+  const HALF_PAST_ELEVEN = utc("2026-09-21T14:30:00Z")
+
+  test("+ on my lane drafts an hour at the first empty time from now, in place, asking for nothing but a name", () => {
+    const { view } = mount(draw)
+    fireEvent.click(plusOf(view))
+    const draft = laneOf(view, "you").querySelector("[data-draft]") as HTMLElement
+    expect([draft.style.top, draft.style.height]).toEqual([`${2.5 * hour}px`, `${hour}px`])
+    expect(draft.textContent).toContain("11:30 – 12:30")
+    const field = fieldOf(view)
+    expect(document.activeElement).toBe(field)
+    expect(field.placeholder).toBe("A ticket, a project or a line of text")
+    expect(draft.querySelectorAll("input")).toHaveLength(1)
+    expect(view.queryAllByRole("dialog")).toHaveLength(0)
+  })
+
+  test("↵ cuts the block with its name where it was drafted", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(plusOf(view))
+    fireEvent.input(fieldOf(view), { target: { value: "THE-4410" } })
+    fireEvent.keyDown(fieldOf(view), { key: "Enter" })
+    expect(dispatched).toEqual([{ action: "cut", input: { start: HALF_PAST_ELEVEN, end: HALF_PAST_ELEVEN + 3_600_000, name: "THE-4410" } }])
+    expect(view.container.querySelector("[data-draft]")).toBeNull()
+  })
+
+  test("↵ with no name cuts nothing; esc, or leaving the field, takes the draft away", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(plusOf(view))
+    fireEvent.input(fieldOf(view), { target: { value: "   " } })
+    fireEvent.keyDown(fieldOf(view), { key: "Enter" })
+    expect(view.container.querySelector("[data-draft]")).not.toBeNull()
+    fireEvent.keyDown(fieldOf(view), { key: "Escape" })
+    expect(view.container.querySelector("[data-draft]")).toBeNull()
+    fireEvent.click(plusOf(view))
+    fireEvent.blur(fieldOf(view))
+    expect(view.container.querySelector("[data-draft]")).toBeNull()
+    expect(dispatched).toEqual([])
+  })
+
+  test("a drag across empty time drafts the block from where it started to where it was dropped, to the quarter hour", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.pointerDown(laneOf(view, "you"), { button: 0, clientY: 3 * hour + 2, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientY: 3.75 * hour - 3 })
+    const draft = laneOf(view, "you").querySelector("[data-draft]") as HTMLElement
+    expect(draft.textContent).toContain("12:00 – 12:45")
+    fireEvent.pointerUp(window, {})
+    expect([draft.style.top, draft.style.height]).toEqual([`${3 * hour}px`, `${0.75 * hour}px`])
+    fireEvent.input(fieldOf(view), { target: { value: "Close the loop" } })
+    fireEvent.keyDown(fieldOf(view), { key: "Enter" })
+    expect(dispatched).toEqual([{ action: "cut", input: { start: utc("2026-09-21T15:00:00Z"), end: utc("2026-09-21T15:45:00Z"), name: "Close the loop" } }])
+  })
+
+  test("a drag stops at the block after the empty time it started in", () => {
+    const { view } = mount(draw)
+    fireEvent.pointerDown(laneOf(view, "you"), { button: 0, clientY: 3 * hour, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientY: 6 * hour })
+    fireEvent.pointerUp(window, {})
+    expect(q(view, "[data-draft]").textContent).toContain("12:00 – 13:00")
+  })
+
+  test("a click on empty time only selects: nothing is drafted and nothing dispatched", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.pointerDown(laneOf(view, "you"), { button: 0, clientY: 3 * hour, pointerId: 1 })
+    fireEvent.pointerUp(window, {})
+    fireEvent.click(laneOf(view, "you"))
+    expect(view.container.querySelector("[data-draft]")).toBeNull()
+    expect(dispatched).toEqual([])
+  })
+
+  test("a drag that starts on a block cuts nothing", () => {
+    const { view } = mount(draw)
+    fireEvent.pointerDown(q(view, '[data-block="b-loop"] [data-hand]'), { button: 0, clientY: 4.5 * hour, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientY: 7 * hour })
+    fireEvent.pointerUp(window, {})
+    expect(view.container.querySelector("[data-draft]")).toBeNull()
+  })
+
+  test("with no empty time left in the day, + is disabled and says why", () => {
+    const { view } = mount({ ...draw, day: { ...draw.day, now: utc("2026-09-21T19:50:00Z"), nowLabel: "16:50" } })
+    expect(plusOf(view).disabled).toBe(true)
+  })
+
+  test("on a bare day the dashed span is empty time too: a drag across it drafts a block and the span steps aside", () => {
+    const { view } = mount({ ...draw, blocks: [], workers: [] })
+    fireEvent.pointerDown(q(view, "[data-empty-span]"), { button: 0, clientY: 2 * hour, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientY: 4 * hour })
+    fireEvent.pointerUp(window, {})
+    expect(q(view, "[data-draft]").textContent).toContain("11:00 – 13:00")
+    expect(view.container.querySelector("[data-empty-span]")).toBeNull()
   })
 })
 

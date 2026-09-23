@@ -1,15 +1,24 @@
-import { useState, type ReactNode } from "react";
-import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type MenuEntry, Press, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, TimeBand, useControls } from "tend/kit";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type MenuEntry, Press, RAIL_HOUR_PX, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, TimeBand, useControls } from "tend/kit";
 
+import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, NO_SPAN, onTheRail, type Span } from "./cutting";
 import { workersLaneOf } from "./page";
 import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnMenuItem, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
+import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name before ↵ hands it to the daemon. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
 
 type Pressed = { readonly id: string; readonly menu: readonly DrawnMenuItem[]; readonly at: { readonly x: number; readonly y: number } };
+/** A pointer held down on empty time: the instant it went down on, the empty time around it, where it went down on the screen, and whether it has moved far enough to be a drag. */
+type Drag = { readonly from: number; readonly empty: Span; readonly y: number; readonly isDragging: boolean };
+
+const NO_DRAG: Drag = { from: 0, empty: NO_SPAN, y: 0, isDragging: false };
+const DRAG_SLOP_PX = 4;
+const HOUR_MS = 60 * 60 * 1000;
+const OUTSIDE_EMPTY_TIME = "[data-block], [data-draft], button, input";
 
 /** The eyebrow, its count in mono, the facts apart. */
 function LaneHead({ lane, word, counts, verbs }: { readonly lane: string; readonly word: string; readonly counts: readonly string[]; readonly verbs?: ReactNode }) {
@@ -21,6 +30,38 @@ function LaneHead({ lane, word, counts, verbs }: { readonly lane: string; readon
 			{facts.length === 0 ? null : <span data-facts="" className="truncate font-mono text-fact text-faint">{facts.join(" · ")}</span>}
 			{verbs === undefined ? null : <span className="ml-auto flex items-center">{verbs}</span>}
 		</div>
+	);
+}
+
+/** The block being cut: its span on the rail and the one field it asks for, its name. ↵ cuts it; ↵ with no name does nothing; esc or leaving the field takes it away. */
+function Draft({ span, label, onCut, onCancel }: { readonly span: Span; readonly label: string; readonly onCut: (name: string) => void; readonly onCancel: () => void }) {
+	const [name, setName] = useState("");
+	return (
+		<TimeBand span={span} data-draft="" className="z-20 border-line-strong">
+			<div className="flex min-h-7 items-center gap-2 px-[10px] py-1">
+				<span data-span="" className="shrink-0 font-mono text-fact text-muted">{label}</span>
+				<input
+					aria-label="Name the block"
+					autoFocus
+					placeholder="A ticket, a project or a line of text"
+					className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-row-title font-medium text-ink outline-none placeholder:text-faint"
+					value={name}
+					onInput={(event) => setName((event.target as HTMLInputElement).value)}
+					onKeyDownCapture={(event) => {
+						if (event.key === "Enter") {
+							event.preventDefault();
+							if (name.trim() !== "") onCut(name.trim());
+						}
+						if (event.key === "Escape") {
+							event.preventDefault();
+							event.stopPropagation();
+							onCancel();
+						}
+					}}
+					onBlur={onCancel}
+				/>
+			</div>
+		</TimeBand>
 	);
 }
 
@@ -125,6 +166,32 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 	const more = (id: string, menu: readonly DrawnMenuItem[]): RowProps["onMore"] => (event) => setPressed({ id, menu, at: { x: event.clientX, y: event.clientY } });
 	const menuOf = (held: Pressed): MenuEntry[] => held.menu.map((item) => ({ label: item.label, danger: item.danger === true, onSelect: () => controls.run(controlKey(item.action, held.id), item.action, { id: held.id }) }));
 	const refresh = controls.state("refresh");
+	const [draft, setDraft] = useState<Span>(NO_SPAN);
+	const [drag, setDrag] = useState<Drag>(NO_DRAG);
+	const lane = useRef<HTMLDivElement>(null);
+	const rail = draw === null ? NO_SPAN : draw.day.rail;
+	const instantAt = (clientY: number, round: boolean): number => {
+		const offset = clientY - (lane.current?.getBoundingClientRect().top ?? 0);
+		return round ? onTheRail(offset, rail, RAIL_HOUR_PX) : rail.start + (offset / RAIL_HOUR_PX) * HOUR_MS;
+	};
+
+	useEffect(() => {
+		if (!hasLength(drag.empty)) return;
+		const move = (event: PointerEvent) => {
+			if (!drag.isDragging && Math.abs(event.clientY - drag.y) < DRAG_SLOP_PX) return;
+			setDrag({ ...drag, isDragging: true });
+			setDraft(cutByDrag(drag.from, instantAt(event.clientY, true), drag.empty));
+		};
+		const up = () => setDrag(NO_DRAG);
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", up);
+		window.addEventListener("pointercancel", up);
+		return () => {
+			window.removeEventListener("pointermove", move);
+			window.removeEventListener("pointerup", up);
+			window.removeEventListener("pointercancel", up);
+		};
+	});
 
 	if (draw === null) {
 		return (
@@ -141,6 +208,20 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 	const { lanes } = crumbOf(draw);
 	const workers = workersLaneOf(draw.workers, draw.day.now);
 	const emptyFrom = Math.max(draw.day.now, draw.day.rail.start);
+	const spans = draw.blocks.map((block) => block.span);
+	const plus = cutByPlus(spans, draw.day.rail, draw.day.now);
+	const clock = planningClockOf({ zone: draw.zone });
+	const isDrafting = hasLength(draft);
+	const cut = (name: string) => {
+		controls.run("cut", "cut", { start: draft.start, end: draft.end, name });
+		setDraft(NO_SPAN);
+	};
+	const pressEmptyTime = (event: ReactPointerEvent<HTMLDivElement>) => {
+		if (event.button !== 0 || (event.target as Element).closest(OUTSIDE_EMPTY_TIME) !== null) return;
+		const empty = emptyTimeAt(instantAt(event.clientY, false), spans, draw.day.rail);
+		if (!hasLength(empty)) return;
+		setDrag({ from: instantAt(event.clientY, true), empty, y: event.clientY, isDragging: false });
+	};
 
 	return (
 		<>
@@ -160,19 +241,21 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 				<div className="grid gap-x-3" style={{ gridTemplateColumns: "48px minmax(0, 1fr)" }}>
 					<span />
 					<div className={LANES}>
-						<LaneHead lane="you" word="You" counts={lanes.you} verbs={<IconButton name="plus" label="Cut a block" size={14} box={24} disabled reason="Cutting a block by hand is not built yet" />} />
+						<LaneHead lane="you" word="You" counts={lanes.you} verbs={<IconButton name="plus" label="Cut a block" size={14} box={24} busy={controls.state("cut").busy === true} disabled={!hasLength(plus)} reason="No empty time left in the day" onClick={() => setDraft(plus)} />} />
 						<LaneHead lane="workers" word="Workers" counts={lanes.workers} />
 					</div>
 				</div>
+				<Refusal text={controls.state("cut").failure} />
 				<HourRail bounds={draw.day.rail} hours={draw.day.hours} now={draw.day.now} nowLabel={draw.day.nowLabel}>
 					<div className={cx(LANES, "h-full")}>
-						<div data-lane="you" className="relative">
+						<div ref={lane} data-lane="you" className="relative select-none" onPointerDown={pressEmptyTime}>
 							{draw.blocks.map((block) => (
 								<TimeBand key={block.id} span={block.span} data-block={block.id}>
 									<Block block={block} controls={controls} more={more} />
 								</TimeBand>
 							))}
-							{draw.blocks.length > 0 ? null : (
+							{isDrafting ? <Draft span={draft} label={`${clock.timeOf(draft.start)} – ${clock.timeOf(draft.end)}`} onCut={cut} onCancel={() => setDraft(NO_SPAN)} /> : null}
+							{draw.blocks.length > 0 || isDrafting ? null : (
 								<TimeBand span={{ start: emptyFrom, end: draw.day.rail.end }} data-empty-span="" className="grid place-content-center border-dashed bg-transparent shadow-none">
 									<Press kind="ghost" icon="list" disabled title="Pulling from Backlog is not built yet">Pull from Backlog</Press>
 								</TimeBand>

@@ -14,9 +14,9 @@ const NOW = utc("2026-09-21T13:12:00Z")
 const state: State = {
   ...EMPTY_STATE,
   blocks: [
-    { id: "b-day", title: "Bring the Day station to life", start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z") },
-    { id: "b-loop", title: "Close the loop", start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z") },
-    { id: "b-yesterday", title: "Yesterday's block", start: utc("2026-09-20T13:00:00Z"), end: utc("2026-09-20T14:00:00Z") },
+    { id: "b-day", name: { kind: "project", id: "p-day", name: "Bring the Day station to life", tickets: [{ id: "THE-4401", title: "Agree on the smallest useful scope", isDone: true }, { id: "THE-4402", title: "Prototype the focus-group view", isDone: false }, { id: "THE-4403", title: "Walk through one complete day", isDone: false }] }, start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z"), reason: "" },
+    { id: "b-loop", name: { kind: "text", line: "Close the loop" }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "stop at useful" },
+    { id: "b-yesterday", name: { kind: "text", line: "Yesterday's block" }, start: utc("2026-09-20T13:00:00Z"), end: utc("2026-09-20T14:00:00Z"), reason: "" },
   ],
 }
 
@@ -36,7 +36,14 @@ describe("the day as the daemon draws it", () => {
   test("today's blocks stand in the You lane with their span in words; another day's do not", () => {
     const drawn = dayDrawOf(state, clock, HOURS, NOW)
     expect(drawn.blocks.map((block) => [block.id, block.spanLabel])).toEqual([["b-day", "09:00 – 11:30"], ["b-loop", "13:00 – 15:00"]])
-    expect(drawn.blocks[0]).toMatchObject({ title: "Bring the Day station to life", span: { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z") }, state: "resting", children: [], menu: [], press: null })
+    expect(drawn.blocks[0]).toMatchObject({ title: "Bring the Day station to life", span: { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z") }, menu: [], press: null })
+  })
+
+  test("each block wears its name's words: a project its chip and its tickets counted, a line of text its reason after the dot", () => {
+    const [project, text] = dayDrawOf(state, clock, HOURS, NOW).blocks
+    expect(project).toMatchObject({ chips: ["Project · Linear"], state: "working", headline: "In progress · 1 of 3 tickets done" })
+    expect(project!.children.map((child) => [child.id, child.state])).toEqual([["THE-4401", "settled"], ["THE-4402", "resting"], ["THE-4403", "resting"]])
+    expect(text).toMatchObject({ title: "Close the loop", chips: [], state: "resting", headline: "Not begun · stop at useful", children: [] })
   })
 
   test("before the projection there are no workers, no sources, and the rail is off", () => {

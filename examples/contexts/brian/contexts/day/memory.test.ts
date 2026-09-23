@@ -6,7 +6,7 @@ import { planningClockOf } from "./time"
 const utc = (iso: string): number => Date.parse(iso)
 
 const STATE: State = {
-  blocks: [{ id: "b1", title: "Close the loop", start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z") }],
+  blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop" }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "" }],
   log: [{ at: utc("2026-09-23T12:05:00Z"), what: "north agreed" }],
   ran: { "wrap-up": "2026-09-22" },
   norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: utc("2026-09-23T12:05:00Z"), revision: 1, history: [{ line: "One working station flow, end to end.", at: utc("2026-09-23T12:05:00Z") }] }],
@@ -17,7 +17,7 @@ describe("nothing in the store is a wall-clock string", () => {
   test("blocks and log lines are written as UTC instants and read back as the same instants", () => {
     const written = encodeState(STATE)
     expect(written).toEqual({
-      blocks: [{ id: "b1", title: "Close the loop", start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z" }],
+      blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop" }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "" }],
       log: [{ at: "2026-09-23T12:05:00.000Z", what: "north agreed" }],
       ran: { "wrap-up": "2026-09-22" },
       norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: "2026-09-23T12:05:00.000Z", revision: 1, history: [{ line: "One working station flow, end to end.", at: "2026-09-23T12:05:00.000Z" }] }],
@@ -27,7 +27,7 @@ describe("nothing in the store is a wall-clock string", () => {
   })
 
   test("a block edge written as a wall-clock time is refused", () => {
-    const file = { ...encodeState(STATE), blocks: [{ id: "b1", title: "Close the loop", start: "14:00", end: "2026-09-23T18:30:00.000Z" }] }
+    const file = { ...encodeState(STATE), blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop" }, start: "14:00", end: "2026-09-23T18:30:00.000Z", reason: "" }] }
     expect(() => decodeState(file)).toThrow("A block in day.json is not one: its edges must be UTC instants and its end after its start.")
   })
 
@@ -37,8 +37,13 @@ describe("nothing in the store is a wall-clock string", () => {
   })
 
   test("a block that ends before it starts is refused", () => {
-    const file = { ...encodeState(STATE), blocks: [{ id: "b1", title: "Close the loop", start: "2026-09-23T18:30:00.000Z", end: "2026-09-23T17:00:00.000Z" }] }
+    const file = { ...encodeState(STATE), blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop" }, start: "2026-09-23T18:30:00.000Z", end: "2026-09-23T17:00:00.000Z", reason: "" }] }
     expect(() => decodeState(file)).toThrow("A block in day.json is not one")
+  })
+
+  test("a block whose name is not a ticket, a project or a line of text is refused", () => {
+    const file = { ...encodeState(STATE), blocks: [{ ...encodeState(STATE).blocks[0]!, name: { kind: "meeting", line: "Product sync" } }] }
+    expect(() => decodeState(file)).toThrow("A block's name in day.json is not one: a ticket, a project or a line of text.")
   })
 
   test("a once-a-day mark keys a planning day, never a time", () => {
