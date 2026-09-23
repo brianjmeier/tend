@@ -250,6 +250,17 @@ describe("the user's hand on stations", () => {
     )
   })
 
+  test("admits a declared switch and refuses a secret, which no station can declare", async () => {
+    const station = (kind: string) => ({
+      stations: [{ name: "alpha", origin: "written", settings: { schema: { field: { kind, title: "Field" } }, values: {}, file: "x" } }],
+    })
+
+    expect((await wireVerbs(async () => station("switch")).listStations())[0]?.settings?.schema.field).toEqual({ kind: "switch", title: "Field" })
+    await expect(wireVerbs(async () => station("secret")).listStations()).rejects.toThrow(
+      "The daemon answered stations.list with an unknown shape.",
+    )
+  })
+
   test("refuses an unknown station shape", async () => {
     const ports = wireVerbs(async () => ({
       stations: [{ name: "workers", origin: "ghost", on: true }],

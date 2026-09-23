@@ -265,7 +265,7 @@ const decodeUploadedFile = (value: unknown): TendUploadedFile => {
 const stationOrigins = ["native", "written"] as const
 const isStationOrigin = (value: unknown): value is TendStation["origin"] =>
   stationOrigins.some((origin) => origin === value)
-const settingKinds = ["text", "list", "machine", "secret"] as const
+const settingKinds = ["text", "list", "machine", "switch"] as const
 type TendSettingField = NonNullable<TendStation["settings"]>["schema"][string]
 type TendStationSettings = NonNullable<TendStation["settings"]>
 const decodeSettingField = (value: unknown): TendSettingField => {

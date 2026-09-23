@@ -1,11 +1,10 @@
 /**
  * A station's own settings, as the sheet every station draws them (S3):
  * one field per declared key — text an input, a list one entry per line, a
- * machine a choice of local and the machines this Tend knows, a secret
- * disabled until CFG-05, a switch the kit's `Switch` — the settings file as
- * a fact line for hands and agents, Save, and the agent one press away when
- * a refusal stands. Presentational: the caller owns the verbs (`onSave`,
- * `onFix`).
+ * machine a choice of local and the machines this Tend knows, a switch the
+ * kit's `Switch` — the settings file as a fact line for hands and agents,
+ * Save, and the agent one press away when a refusal stands. Presentational:
+ * the caller owns the verbs (`onSave`, `onFix`).
  *
  * `StationRefusal` is the same sentence a station's row, page or frame
  * raises, with the hands that can answer it: an agent, or the Machines
@@ -76,15 +75,6 @@ const FIELD_OF: Readonly<{ [K in SettingField["kind"]]: FieldBehaviour<K> }> = {
       </IntakeField>
     ),
   },
-  secret: {
-    draft: () => "",
-    read: () => undefined,
-    draw: ({ field }) => (
-      <IntakeField label={field.title}>
-        <IntakeInput value="" disabled placeholder="Secrets arrive with CFG-05" onInput={() => {}} />
-      </IntakeField>
-    ),
-  },
   switch: {
     draft: (field, value) => {
       if (typeof value === "boolean") return value
@@ -107,7 +97,7 @@ const settingsDraft = (
 ): Readonly<Record<string, FieldValue>> =>
   Object.fromEntries(Object.entries(schema).map(([key, field]) => [key, draftOf(field, values[key])]))
 
-/** The answers the daemon validates: a list is its non-empty trimmed lines; a text and a machine are as typed; a switch is true or false; a secret is never invented here. */
+/** The answers the daemon validates: a list is its non-empty trimmed lines; a text and a machine are as typed; a switch is true or false. */
 const configuredValues = (
   schema: Readonly<Record<string, SettingField>>,
   draft: Readonly<Record<string, FieldValue>>,

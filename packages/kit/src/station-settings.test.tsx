@@ -17,23 +17,19 @@ const schema = {
   machine: { kind: "machine" as const, title: "Where workers run" },
   login: { kind: "text" as const, title: "GitHub login" },
   repositories: { kind: "list" as const, title: "Repositories" },
-  token: { kind: "secret" as const, title: "API token" },
 }
 const values = { machine: "dev-brian", login: "example", repositories: ["example-org/monorepo"] }
 const machines = ["local", "dev-brian", "brian@devbox"]
 const switchSchema = { tunnels: { kind: "switch" as const, title: "Port forwarding through this Mac's tunnels station" } }
 
 describe("StationSettings", () => {
-  test("draws one field per declared setting with the values it was handed, the file named, and a secret no hand may type into", () => {
+  test("draws one field per declared setting with the values it was handed, and the file named", () => {
     const view = render(<StationSettings title="Alpha" schema={schema} values={values} file="/Users/sample/.config/tend/contexts/alpha/settings.json" machines={machines} onSave={() => {}} onCancel={() => {}} />)
     const sheet = view.getByRole("dialog", { name: "Configure Alpha" })
     expect(within(sheet).getByText("/Users/sample/.config/tend/contexts/alpha/settings.json")).toBeDefined()
     expect((within(sheet).getByLabelText("GitHub login") as HTMLInputElement).value).toBe("example")
     expect((within(sheet).getByLabelText("Repositories") as HTMLTextAreaElement).value).toBe("example-org/monorepo")
     expect(within(sheet).getByRole("button", { name: "dev-brian" })).toBeDefined()
-    const secret = within(sheet).getByPlaceholderText("Secrets arrive with CFG-05") as HTMLInputElement
-    expect(secret.disabled).toBe(true)
-    expect(within(sheet).getByText("API token")).toBeDefined()
     expect(within(sheet).getByRole("button", { name: "Save" })).toBeDefined()
     expect(within(sheet).getByRole("button", { name: "Cancel" })).toBeDefined()
   })

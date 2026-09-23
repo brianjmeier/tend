@@ -137,3 +137,16 @@ refusal in the daemon's words naming the provider and where to enter it.
   `credentials.enter` and nothing else. The remaining criterion (ST-16's
   key, `PRS_*`, the Workers gcloud sign-in) stays open as follow-up work, as
   recorded above — it is not CFG-05b's.
+- 2026-09-23 — CFG-05c, from Brian's rulings on CFG-05b's open questions:
+  the Settings nav never drew a section's icon (the `SECTIONS` tuple's third
+  column was read by nothing), so the column is deleted rather than given a
+  key glyph; and the `secret` setting kind is gone from the SDK end to end — `setting.secret`, its
+  `SettingField` member, `settingsOf`'s "not supported yet (CFG-05)"
+  refusal, `isSettingsSchema`'s admission of it, and the kit sheet's disabled
+  "Secrets arrive with CFG-05" field. A `{ kind: "secret" }` declaration is
+  now an unknown kind: `defineStation` refuses it with "settings must be a
+  record of setting.text/list/machine/switch declarations." A station that
+  needs a secret declares `defineStation({ credentials })` and reads
+  `tend.credentials.read`. The renderer's stations.list decoder, which
+  admitted `secret` but not `switch`, now admits `switch` and refuses
+  `secret`.

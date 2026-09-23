@@ -1004,24 +1004,6 @@ describe("Configure (S3)", () => {
     await waitFor(() => expect(calls.repaired).toEqual(["alpha"]))
     await waitFor(() => expect(opened).toEqual(["w-fix-alpha"]))
   })
-
-  test("a declared secret draws a disabled field with the CFG-05 placeholder", async () => {
-    const token = "API token"
-    const station: TendStation = {
-      ...HANDSET,
-      settings: {
-        schema: { ...HANDSET.settings!.schema, token: { kind: "secret", title: token } },
-        values: HANDSET.settings!.values,
-        file: HANDSET.settings!.file,
-      },
-    }
-    const { view } = mount("stations", { stations: [station] })
-    await stationLoaded(view)
-    const sheet = await openSheet(view)
-    const field = within(sheet).getByPlaceholderText("Secrets arrive with CFG-05") as HTMLInputElement
-    expect(field.disabled).toBe(true)
-    expect(within(sheet).getByText(token)).toBeDefined()
-  })
 })
 
 test("Settings › Credentials lists every host's declared credentials, on the pane and a section deep on the phone", async () => {

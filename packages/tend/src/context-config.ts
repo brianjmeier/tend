@@ -323,7 +323,7 @@ export const defineStation = <Region = unknown, Card = unknown>(
     speakably("machine must be written explicitly: local({...}) or ssh({...}).")
   }
   if (config.settings !== undefined && !isSettingsSchema(config.settings)) {
-    speakably("settings must be a record of setting.text/list/machine/secret/switch declarations.")
+    speakably("settings must be a record of setting.text/list/machine/switch declarations.")
   }
   if (config.machineOf !== undefined && typeof config.machineOf !== "function") {
     speakably("machineOf must be a function of the settings answering local({...}) or ssh({...}).")

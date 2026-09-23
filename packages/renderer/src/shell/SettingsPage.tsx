@@ -23,7 +23,7 @@
 
 import { useEffect, useRef, useState } from "react"
 
-import { Banner, Chip, cx, EmptyState, FOCUS_RING, Icon, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, StationRefusal, StationSettings, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
+import { Banner, Chip, cx, EmptyState, FOCUS_RING, Icon, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, StationRefusal, StationSettings, type LifeState, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendSettings, TendInitialSources, TendStation } from "../../../protocol/src/client"
 import { StationHeldElsewhere } from "../../../protocol/src/station-refusals"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
@@ -44,14 +44,14 @@ export type SettingsSection = "appearance" | "stations" | "credentials" | "phone
 export const isSettingsSection = (value: string | undefined): value is SettingsSection =>
   SECTIONS.some(([section]) => section === value)
 
-const SECTIONS: ReadonlyArray<readonly [SettingsSection, string, IconName]> = [
-  ["appearance", "Appearance", "settings"],
-  ["stations", "Stations", "file"],
-  ["credentials", "Credentials", "wrench"],
-  ["phone", "Connections", "kbd"],
-  ["machines", "Machines", "bolt"],
-  ["keyboard", "Keyboard", "command"],
-  ["updates", "Updates", "refresh"],
+const SECTIONS: ReadonlyArray<readonly [SettingsSection, string]> = [
+  ["appearance", "Appearance"],
+  ["stations", "Stations"],
+  ["credentials", "Credentials"],
+  ["phone", "Connections"],
+  ["machines", "Machines"],
+  ["keyboard", "Keyboard"],
+  ["updates", "Updates"],
 ]
 
 /** Light · Dark · System (TDA-20): the saved preference; System follows

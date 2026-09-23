@@ -45,9 +45,6 @@ describe("setting builders", () => {
     expect(() => setting.machine(undefined as never)).toThrow(
       "setting.machine(...) needs an options object naming its title.",
     )
-    expect(() => setting.secret("Token" as never)).toThrow(
-      "setting.secret(...) needs an options object naming its title.",
-    )
     expect(() => setting.switch(null as never)).toThrow(
       "setting.switch(...) needs an options object naming its title.",
     )
@@ -63,7 +60,6 @@ describe("setting builders", () => {
     expect(() => setting.machine({ title: " padded " })).toThrow(
       "setting.machine(...) needs a title: one trimmed line, at most 60 characters.",
     )
-    expect(() => setting.secret({ title: "x".repeat(61) })).toThrow(/one trimmed line/)
     expect(() => setting.switch({ title: "two\nlines" })).toThrow(
       "setting.switch(...) needs a title: one trimmed line, at most 60 characters.",
     )
@@ -234,17 +230,13 @@ describe("settingsOf", () => {
     ])
   })
 
-  test("a secret field refuses the whole station", () => {
-    const schema = {
-      token: setting.secret({ title: "Provider token" }),
-    } satisfies SettingsSchema
-
-    expect(() => settingsOf(schema, {}, "workers")).toThrow(
-      "Secret settings are not supported yet (CFG-05).",
-    )
-    expect(() => settingsOf(schema, { token: "shh" }, "workers")).toThrow(
-      "Secret settings are not supported yet (CFG-05).",
-    )
+  test("a station can no longer declare a secret: credentials live in Settings › Credentials", () => {
+    // @ts-expect-error setting.secret is gone; declare defineStation({ credentials }) and read tend.credentials.read
+    expect(setting.secret).toBeUndefined()
+    expect(isSettingsSchema({ token: { kind: "secret", title: "Provider token" } })).toBe(false)
+    expect(() =>
+      defineStation({ ...minimalConfig(), settings: { token: { kind: "secret", title: "Provider token" } } as never }),
+    ).toThrow("settings must be a record of setting.text/list/machine/switch declarations.")
   })
 })
 
@@ -273,7 +265,7 @@ describe("defineStation with settings", () => {
   test("a malformed settings record is refused", () => {
     expect(() =>
       defineStation({ ...minimalConfig(), settings: { bad: { kind: "nope" } } as never }),
-    ).toThrow("settings must be a record of setting.text/list/machine/secret/switch declarations.")
+    ).toThrow("settings must be a record of setting.text/list/machine/switch declarations.")
   })
 
   test("machineOf is admitted beside the settings it reads", () => {

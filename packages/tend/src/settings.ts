@@ -2,6 +2,9 @@
  * Station settings (§settings): what a station declares it needs configured,
  * the schema a hand-edited file and the Settings sheet both answer, and the
  * one admission that turns a JSON object into the values the handle carries.
+ * A credential is never a setting: a station declares it with
+ * `defineStation({ credentials })`, reads it with `tend.credentials.read`, and
+ * the user enters it in Settings › Credentials.
  */
 
 import {
@@ -15,7 +18,6 @@ export type SettingField =
   | { kind: "text"; title: string; optional?: true; default?: string }
   | { kind: "list"; title: string; optional?: true; default?: readonly string[] }
   | { kind: "machine"; title: string }
-  | { kind: "secret"; title: string; optional?: true }
   | { kind: "switch"; title: string; default?: boolean }
 
 export type SettingsSchema = Readonly<Record<string, SettingField>>
@@ -23,21 +25,18 @@ export type SettingsSchema = Readonly<Record<string, SettingField>>
 type TextOptions = { title: string; optional?: true; default?: string }
 type ListOptions = { title: string; optional?: true; default?: readonly string[] }
 type MachineOptions = { title: string }
-type SecretOptions = { title: string; optional?: true }
 type SwitchOptions = { title: string; default?: boolean }
 
 const TITLE_AT_MOST = 60
 const TEXT_OPTION_KEYS = ["title", "optional", "default"]
 const LIST_OPTION_KEYS = ["title", "optional", "default"]
 const MACHINE_OPTION_KEYS = ["title"]
-const SECRET_OPTION_KEYS = ["title", "optional"]
 const SWITCH_OPTION_KEYS = ["title", "default"]
 
 const FIELD_KEYS: Record<SettingField["kind"], readonly string[]> = {
   text: ["kind", "title", "optional", "default"],
   list: ["kind", "title", "optional", "default"],
   machine: ["kind", "title"],
-  secret: ["kind", "title", "optional"],
   switch: ["kind", "title", "default"],
 }
 
@@ -89,12 +88,6 @@ export const setting = {
       kind: "machine"
     } & O
   },
-  secret: <const O extends SecretOptions>(options: O): { kind: "secret" } & O => {
-    const admitted = expectOptions(options, "setting.secret(...)", SECRET_OPTION_KEYS)
-    return Object.freeze({ kind: "secret" as const, ...admitted }) as {
-      kind: "secret"
-    } & O
-  },
   switch: <const O extends SwitchOptions>(options: O): { kind: "switch" } & O => {
     const admitted = expectOptions(options, "setting.switch(...)", SWITCH_OPTION_KEYS)
     if (admitted.default !== undefined && typeof admitted.default !== "boolean") {
@@ -114,7 +107,6 @@ type ValueOfKind = {
   text: string
   list: readonly string[]
   machine: string
-  secret: string
   switch: boolean
 }
 
@@ -150,11 +142,8 @@ const admittedValue = (
     }
     return value
   }
-  if (field.kind === "switch") {
-    if (typeof value !== "boolean") speakably(`${where} must be true or false.`)
-    return value
-  }
-  speakably("Secret settings are not supported yet (CFG-05).")
+  if (typeof value !== "boolean") speakably(`${where} must be true or false.`)
+  return value
 }
 
 const admittedSetting = (
@@ -169,9 +158,6 @@ const admittedSetting = (
   }
   if (field.kind === "machine") return { present: true, value: "local" }
   if (field.kind === "switch") return { present: true, value: field.default ?? false }
-  if (field.kind === "secret") {
-    speakably("Secret settings are not supported yet (CFG-05).")
-  }
   if (field.kind === "text") {
     if (field.default !== undefined) return { present: true, value: field.default }
     if (field.optional === true) return { present: false, value: undefined }
@@ -190,9 +176,6 @@ export const settingsOf = <S extends SettingsSchema>(
   values: unknown,
   station: string,
 ): SettingsOf<S> => {
-  if (Object.values(schema).some((field) => field.kind === "secret")) {
-    speakably("Secret settings are not supported yet (CFG-05).")
-  }
   if (!isNonNullObject(values) || Array.isArray(values)) {
     speakably(`The settings of "${station}" must be a JSON object.`)
   }
@@ -225,13 +208,6 @@ const isSettingField = (value: unknown): value is SettingField => {
   if (!isNonNullObject(value)) return false
   if (value.kind === "machine") {
     return hasOnlyKnownKeys(value, FIELD_KEYS.machine) && hasOneTrimmedTitle(value)
-  }
-  if (value.kind === "secret") {
-    return (
-      hasOnlyKnownKeys(value, FIELD_KEYS.secret) &&
-      hasOneTrimmedTitle(value) &&
-      isOptionalTrue(value)
-    )
   }
   if (value.kind === "text") {
     return (
