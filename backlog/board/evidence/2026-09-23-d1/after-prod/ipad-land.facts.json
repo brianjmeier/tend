@@ -1,5 +1,5 @@
 {
-  "profile": "ipad-port",
+  "profile": "ipad-land",
   "ok": true,
   "facts": {
     "visual.tsx mounts": 1,
@@ -7,7 +7,7 @@
     "selected after a finger tap on intake": [
       "intake"
     ],
-    "timing finger drag": "inputs 23 · to paint p50 55.6 ms p95 119.4 ms max 162.5 ms · long tasks 2 (141 ms, worst 74 ms)",
+    "timing finger drag": "inputs 23 · to paint p50 62.2 ms p95 97.7 ms max 101 ms · long tasks 0 (0 ms, worst 0 ms)",
     "pointers finger drag": {
       "events": 22,
       "pointerTypes": [
@@ -30,13 +30,13 @@
       "selected": null
     },
     "intake after an 80 px finger drag": {
-      "x": 133.95973205566406,
+      "x": 134.11764526367188,
       "y": 60,
       "w": 160,
       "h": 56,
       "selected": "true"
     },
-    "timing pen stroke": "inputs 81 · to paint p50 33.8 ms p95 72.7 ms max 100.7 ms · long tasks 2 (108 ms, worst 56 ms)",
+    "timing pen stroke": "inputs 81 · to paint p50 37.1 ms p95 52.4 ms max 62 ms · long tasks 0 (0 ms, worst 0 ms)",
     "pointers pen stroke": {
       "events": 81,
       "pointerTypes": [
@@ -58,11 +58,11 @@
     "the new path's stroke width (its mean pressure × 2 × the default 1.25)": 1.6
   },
   "failures": [],
-  "video": "ipad-port.webm",
+  "video": "ipad-land.webm",
   "shots": [
-    "ipad-port--01-board-open.png",
-    "ipad-port--02-finger-picked.png",
-    "ipad-port--03-finger-dragged.png",
-    "ipad-port--04-pen-stroke.png"
+    "ipad-land--01-board-open.png",
+    "ipad-land--02-finger-picked.png",
+    "ipad-land--03-finger-dragged.png",
+    "ipad-land--04-pen-stroke.png"
   ]
 }

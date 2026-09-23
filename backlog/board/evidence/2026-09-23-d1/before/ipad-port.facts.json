@@ -1,13 +1,13 @@
 {
-  "profile": "ipad-land",
-  "ok": true,
+  "profile": "ipad-port",
+  "ok": false,
   "facts": {
-    "visual.tsx mounts": 1,
+    "visual.tsx mounts": 0,
     "tool on open": "smart",
     "selected after a finger tap on intake": [
       "intake"
     ],
-    "timing finger drag": "inputs 23 · to paint p50 70 ms p95 122.1 ms max 245.4 ms · long tasks 1 (78 ms, worst 78 ms)",
+    "timing finger drag": "inputs 23 · to paint p50 52 ms p95 81.1 ms max 91.3 ms · long tasks 0 (0 ms, worst 0 ms)",
     "pointers finger drag": {
       "events": 22,
       "pointerTypes": [
@@ -30,13 +30,13 @@
       "selected": null
     },
     "intake after an 80 px finger drag": {
-      "x": 134.11764526367188,
+      "x": 133.95973205566406,
       "y": 60,
       "w": 160,
       "h": 56,
       "selected": "true"
     },
-    "timing pen stroke": "inputs 81 · to paint p50 39.7 ms p95 78.2 ms max 112.8 ms · long tasks 1 (85 ms, worst 85 ms)",
+    "timing pen stroke": "inputs 81 · to paint p50 52.2 ms p95 74.3 ms max 92.3 ms · long tasks 0 (0 ms, worst 0 ms)",
     "pointers pen stroke": {
       "events": 81,
       "pointerTypes": [
@@ -57,12 +57,15 @@
     ],
     "the new path's stroke width (its mean pressure × 2 × the default 1.25)": 1.6
   },
-  "failures": [],
-  "video": "ipad-land.webm",
+  "failures": [
+    "visual.tsx evaluated once (the mount counter reads 1)",
+    "no 'already been passed to createRoot' warning in the console"
+  ],
+  "video": "ipad-port.webm",
   "shots": [
-    "ipad-land--01-board-open.png",
-    "ipad-land--02-finger-picked.png",
-    "ipad-land--03-finger-dragged.png",
-    "ipad-land--04-pen-stroke.png"
+    "ipad-port--01-board-open.png",
+    "ipad-port--02-finger-picked.png",
+    "ipad-port--03-finger-dragged.png",
+    "ipad-port--04-pen-stroke.png"
   ]
 }

@@ -4,7 +4,7 @@
   "facts": {
     "visual.tsx mounts": 1,
     "tool on open": "smart",
-    "timing mouse drag": "inputs 23 · to paint p50 38.9 ms p95 78.4 ms max 87.7 ms · long tasks 1 (81 ms, worst 81 ms)",
+    "timing mouse drag": "inputs 23 · to paint p50 47.6 ms p95 67.4 ms max 74.8 ms · long tasks 0 (0 ms, worst 0 ms)",
     "intake before drag": {
       "x": 40,
       "y": 60,

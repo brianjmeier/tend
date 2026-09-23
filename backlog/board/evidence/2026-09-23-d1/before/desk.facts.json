@@ -1,0 +1,50 @@
+{
+  "profile": "desk",
+  "ok": false,
+  "facts": {
+    "visual.tsx mounts": 0,
+    "tool on open": "smart",
+    "timing mouse drag": "inputs 23 · to paint p50 46.6 ms p95 80.4 ms max 80.6 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "intake before drag": {
+      "x": 40,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "intake after 80 px drag": {
+      "x": 127.5,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": "true"
+    },
+    "intake after ArrowRight": {
+      "x": 127.5,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": "true"
+    },
+    "intake after one undo": {
+      "x": 127.5,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": "true"
+    }
+  },
+  "failures": [
+    "visual.tsx evaluated once (the mount counter reads 1)",
+    "no 'already been passed to createRoot' warning in the console",
+    "ArrowRight moved intake to the dragged x + 1 (once, from the dragged place)",
+    "one ⌘Z took back only the nudge (the nudged x − 1); the drag stands"
+  ],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-board-open.png",
+    "desk--02-dragged.png",
+    "desk--03-nudged.png",
+    "desk--04-undone.png"
+  ]
+}
