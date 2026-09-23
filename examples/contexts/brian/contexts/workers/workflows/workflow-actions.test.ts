@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { local, type ActionProps, type BoardOp, type StationLoadInput, type StationLoadReceipt, type Tend } from "tend";
@@ -11,6 +11,7 @@ import { readDraft } from "../replacement/context-replacement";
 import { agentInShell } from "../lib/shell-agent";
 import { admissionPolicyOf } from "../lib/profile-workers";
 import { requestTestKit } from "tend/testing";
+import { legacyQueue } from "../lib/legacy-requests";
 import { createWorkerDelegation } from "../lib/worker-delegation";
 import type { RosterEntry } from "../lib/worker-roster";
 import { workflowActions } from "./workflow-actions";
@@ -85,13 +86,19 @@ const fixture = (shapes: BoardShape[], entries: RosterEntry[] = [subWorker()]) =
 	/** Another instance over the same state: what a restarted Workers reads. */
 	const restarted = () => workflowActions<unknown, unknown>({
 		home: "workers", machine: local({ terminal: zellij(), agent: agentInShell("nix develop --command") }), resolveModel: (route) => route, roster: rosterOf(entries), asks, records, askIdFor: () => `ask:${++askNumber}`,
+		legacy: legacyQueue("workers", join(state, "requests")),
 	});
 	const actions = restarted();
 	/** A line a node opened to Workers, through the daemon's verb. */
 	const line = (kind: string, input: unknown, id: string) => kit.handle(nodeContextId(OWNER, "research")).open({ to: "workers", kind, input, id });
+	/** A line a node tree written before SDK-08 files: the old kit's file in Workers' old queue. */
+	const oldLine = (kind: string, input: unknown, id: string, outcome: object = { state: "pending" }) => {
+		mkdirSync(join(state, "requests", "workers"), { recursive: true });
+		writeFileSync(join(state, "requests", "workers", `${id}.json`), JSON.stringify({ id, kind, from: nodeContextId(OWNER, "research"), to: "workers", input, openedAt: "2026-09-17T10:04:00.000Z", outcome }));
+	};
 	/** Workers' props as its next pass reads them. */
 	const ctx = () => kit.props("workers");
-	return { ...faked, records, asks, actions, restarted, line, ctx, kit, state };
+	return { ...faked, records, asks, actions, restarted, line, oldLine, ctx, kit, state };
 };
 
 const twoStages = (): BoardShape[] => [box("b1", "Research"), box("b2", "Build", { x: 200 }), box("b3", undefined), arrow("a1", "b1", "b2"), { id: "t1", kind: "text", x: 0, y: 0, text: "Plan" }];
@@ -320,6 +327,22 @@ test("the inbox's traversed and left lines: passed closes and opens with the res
 	expect(f.patches).toEqual([[{ op: "set", id: "b5", fields: { color: "brick" } }, { op: "unlink", id: "b5" }, { op: "link", id: ownerShapeId(record), session: OWNER }]]);
 	expect(f.shapes.find((shape) => shape.id === "b2")).toMatchObject({ color: "green" });
 	expect(f.shapes.find((shape) => shape.id === "b1")).toMatchObject({ text: "Research", x: 0, w: 120 });
+});
+
+test("a node tree still running the old kit files its lines on disk: Workers records them as it records the daemon's, and each file goes; an answered one only goes", async () => {
+	const f = fixture(twoStages());
+	await f.actions.define.run(f.tend, defined() as never, home(OWNER));
+	await f.actions.lock.run(f.tend, {} as never, home(OWNER));
+	await f.actions.enter.run(f.tend, { node: "research" } as never, home(OWNER));
+	f.oldLine("traversed", { owner: OWNER, from: "research", to: "build", session: OWNER, at: "2026-09-17T10:05:00.000Z", restore: {}, revision: 8 }, "old-1");
+	f.oldLine("left", { owner: OWNER, node: "build", session: OWNER, at: "2026-09-17T10:01:00.000Z" }, "old-0", { state: "settled", result: {}, at: "2026-09-17T10:02:00.000Z" });
+	expect(await f.actions.settleInbox(f.tend, f.ctx())).toBe(1);
+	const record = (await f.records.read(OWNER))!;
+	expect(record.nodes[0]!.occupants).toEqual([]);
+	expect(record.nodes[1]!.occupants).toEqual([OWNER]);
+	expect(record.edges[0]!.taken).toEqual([{ session: OWNER, at: "2026-09-17T10:05:00.000Z" }]);
+	expect(readdirSync(join(f.state, "requests", "workers"))).toEqual([]);
+	expect(await f.actions.settleInbox(f.tend, f.ctx())).toBe(0);
 });
 
 test("promote copies the tree with contextId ← name and owned: false behind a confirm ask about the node's context; landPromotion refuses an open ask, a refusal and a changed tree, then loads a create with the exact input, moves the sessions, drops the node and turns its box green", async () => {

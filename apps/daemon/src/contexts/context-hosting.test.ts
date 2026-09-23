@@ -32,6 +32,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
+  OWNED_REQUEST_SCOPE_MESSAGE,
   startContextHosting,
   type ContextHost,
   type SessionWiring,
@@ -6122,6 +6123,10 @@ export default defineContext({
       description: "Try to spawn.", input: {},
       async run(tend) { await tend.sessions.spawn({ displayName: "child", launch: { executable: "sh" } }); return {} },
     },
+    peek: {
+      description: "Read requests.", input: { contextId: { type: "string", optional: true } },
+      run(tend, input: { contextId?: string }) { return tend.requests.list(input.contextId === undefined ? {} : { contextId: input.contextId }) },
+    },
     nest: {
       description: "Try to activate.", input: {},
       async run(tend) {
@@ -6185,7 +6190,7 @@ export default defineContext({
     /* Its own agent sees the node's actions; the owner's agent sees no
        export from it — `all` is served as `context`. */
     expect(world.host.actionTools({ kind: "agent", contextId: "wf-review" }).map(({ name }) => name).sort())
-      .toEqual(["actions.wf-review.nest", "actions.wf-review.ping", "actions.wf-review.shared", "actions.wf-review.spawn"])
+      .toEqual(["actions.wf-review.nest", "actions.wf-review.peek", "actions.wf-review.ping", "actions.wf-review.shared", "actions.wf-review.spawn"])
     expect(world.host.actionTools({ kind: "agent", contextId: "owner" }).map(({ name }) => name))
       .toEqual(["actions.owner.activate", "actions.owner.release"])
     expect(await world.host.invokeAction("wf-review", "shared", {}, { sessionId: world.session, contextId: "wf-review" })).toEqual({ shared: true })
@@ -6195,6 +6200,16 @@ export default defineContext({
     /* The owned handle spawns nothing and hosts nothing. */
     await expect(world.host.invokeAction("wf-review", "spawn", {})).rejects.toThrow("A session-owned context spawns no sessions; delegate from its owner.")
     await expect(world.host.invokeAction("wf-review", "nest", {})).rejects.toThrow("A session-owned context has no contexts.* verbs; its owner hosts, loads and releases for it.")
+
+    /* It reads its own requests and no other context's — no wider than the
+       session that owns it may read. */
+    await world.sessions.requests.open({ to: "wf-review", kind: "note", input: 1, id: "to-node" }, { kind: "user" })
+    await world.sessions.requests.open({ to: "owner", kind: "note", input: 2, id: "to-owner" }, { kind: "user" })
+    expect(((await world.host.invokeAction("wf-review", "peek", {})) as { requests: Array<{ id: string }> }).requests.map(({ id }) => id))
+      .toEqual(["to-node"])
+    expect(((await world.host.invokeAction("wf-review", "peek", { contextId: "wf-review" })) as { requests: Array<{ id: string }> }).requests.map(({ id }) => id))
+      .toEqual(["to-node"])
+    await expect(world.host.invokeAction("wf-review", "peek", { contextId: "owner" })).rejects.toThrow(OWNED_REQUEST_SCOPE_MESSAGE)
 
     /* The user may reload nothing here: the tree is the owner's, not the root's. */
     await expect(world.host.reload("wf-review")).rejects.toThrow("has no update ready to reload")

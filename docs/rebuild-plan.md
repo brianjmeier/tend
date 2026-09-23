@@ -85,8 +85,9 @@ exactly.
   daemon, answered once (§5). `tend.requests.open` commits it to the state
   document with its sender stamped from the credential; the receiver finds it
   in `ctx.requests` on its next ordinary run and answers with
-  `tend.requests.settle` — a result, or a one-line refusal; the sender reads
-  the outcome in `ctx.asked` and forgets it. Its `kind` is a label and its
+  `tend.requests.settle` — a result, or a one-line refusal, stamped with who
+  answered; the sender reads the outcome in `ctx.asked` and forgets it. Its
+  `kind` is a label and its
   `input` and `result` are opaque JSON: Tend carries them and never reads
   them. A context addresses only contexts on its own daemon
   (`docs/adr/2026-09-23-context-request-routing.md`).
@@ -441,12 +442,14 @@ export interface Tend<Region = unknown, Card = unknown> {
   requests: {
     /** Verb: open a durable request to a context on this daemon. The sender
      *  is stamped from the caller's credential; the same `id` reopened by the
-     *  same sender answers the request that stands. */
+     *  same sender with the same `to`, `kind` and `input` answers the request
+     *  that stands, and with anything else is refused. */
     open(input: { to: string; kind: string; input: unknown; id?: string }): Promise<{ id: string }>
-    /** Verb: the receiver answers a pending request once — a result, or a
-     *  one-line refusal. */
+    /** Verb: the receiver (or the person) answers a pending request once — a
+     *  result, or a one-line refusal. */
     settle(input: { id: string; result: unknown } | { id: string; refusal: string }): Promise<void>
-    /** Verb: the sender drops a request that is no longer pending. */
+    /** Verb: the sender drops a request that is no longer pending; the
+     *  person drops any request. */
     forget(input: { id: string }): Promise<void>
     /** Read: whole requests, oldest first — a context's, or one by id. */
     list(input?: { contextId?: string; id?: string }): Promise<{ requests: ContextRequest[] }>
@@ -460,10 +463,10 @@ export type ContextRequest = {
   kind: string           // a label the receiver agrees on; Tend never reads it
   input: unknown         // opaque JSON, at most 16 KiB
   openedAt: string
-  outcome:
-    | { state: "pending" }
-    | { state: "settled"; result: unknown; at: string }
-    | { state: "refused"; refusal: string; at: string }
+  outcome:                // `by`: who answered, from the credential —
+    | { state: "pending" }  // absent only on Tend's receiver-gone refusal
+    | { state: "settled"; result: unknown; at: string; by?: MessageAuthor }
+    | { state: "refused"; refusal: string; at: string; by?: MessageAuthor }
 }
 
 // Both terminal and conversation spawn accept an optional string subtitle.
@@ -532,22 +535,33 @@ export type ManagedWork<T> = {
   request never crosses the machine link (ADR 2026-09-23). Reads are props:
   the receiver's `ctx.requests` holds what is still pending to it, oldest
   first, and the sender's `ctx.asked` holds what it opened, in any state,
-  until it forgets it; there is no wake and no new section. Only the
-  receiver settles — its own code, or a session it holds — and only once;
-  only the sender forgets, and only an answered request. When a receiver
-  leaves the document, every request still pending to it is refused in its
-  name; a receiver that is only failing to load keeps its record, and its
-  requests stay pending. A request from a sender that has gone is dropped
-  once it is answered. Bounds refuse speakably: 256 pending per receiver,
-  256 unforgotten per sender, 16 KiB per input or result. The snapshot
+  until it forgets it; there is no wake and no new section. The receiver
+  settles — its own code, or a session it holds — and so may the person,
+  whose reach is every verb (below); a request is answered once, and the
+  outcome names who answered it. The sender forgets an answered request;
+  the person forgets any, pending or not — the hand that clears a request
+  nobody will answer. When a receiver leaves the document, every request
+  still pending to it is refused in its name; a receiver that is only
+  failing to load keeps its record, and its requests stay pending. A
+  request from a context that has gone is dropped once it is answered; one
+  from a session that has gone (neither on the board nor archived) is
+  dropped at once, pending or not. The sweep runs at boot and after every
+  commit. Bounds refuse speakably: 256 pending per receiver, of which one
+  sender holds at most 64, 256 unforgotten per sender, 16 KiB per input or
+  result. The rules are one module both the daemon and the request test
+  kit (`tend/testing`) apply. The snapshot
   carries only each context's `requests: { waiting, asked }` counts (absent
   when both are zero); bodies are fetched through `requests.list`, the same
   rule as mail. The station header prints the count as neutral words ("2
   requests waiting"), and opening it lists the rows — the other party, the
   `kind` verbatim, the age, where each stands, and the input and answer as
   raw JSON — through the kit's `RequestList`: nothing decoded, no per-kind
-  path, no verb on a row. Agents hold all four; an agent settles only what is addressed to the context
-  that holds its session.
+  path, no verb on a row. The open list is read again whenever the
+  station's counts or recency move, and a remote station's list is read
+  from the machine that holds it. The counts are part of the context's
+  public projection, so they move its recency. Agents hold all four; an
+  agent settles only what is addressed to the context that holds its
+  session. A session-owned context reads only its own requests.
 - **One implementation per verb, lifecycle hooks included.** The one
   `sessions.archive` / `sessions.kill` implementation resolves the
   session's recorded lifecycle owner (§6), stops terminal custody so the

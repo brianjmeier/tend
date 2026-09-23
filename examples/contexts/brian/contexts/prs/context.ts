@@ -13,7 +13,9 @@ import { boardActions } from "./lib/board-actions";
 import { createProfileWorkers } from "./lib/profile-workers";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
-import { babysittingOf, registerBabysitter } from "./lib/babysit";
+import { BABYSIT, BABYSITTING, babysittingOf, registerBabysitter } from "./lib/babysit";
+import { legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
+import { refuseUnread } from "./lib/request-pass";
 import { settingsOf } from "./lib/prs-settings";
 import { activationOf } from "./lib/lane-session";
 import { tendIoOf, type Activation, type PrsTend } from "./io";
@@ -105,7 +107,10 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 						const now = Date.now();
 						await standing.actions.adopt(item.pr, { id: item.sessionId, running: true, checkout: item.checkout, startedAt: now, lastActiveAt: now });
 					},
+					legacy: legacyQueue(contextId, legacyRequestsRoot()),
 				});
+				/* What no protocol here reads is refused, not left to hold PRs' room. */
+				await quietly(refuseUnread({ tend, ctx }, [BABYSIT, BABYSITTING], "Pull Requests"));
 				await standing.tick();
 				await tend.draw(drawOf(standing));
 				/* Retire takes a worker's clone with its record; this is the backstop for the clones a Stop, a kill, or an older retire kept — there is no fold here for a person to reach them. */

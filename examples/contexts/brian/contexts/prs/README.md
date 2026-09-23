@@ -305,8 +305,11 @@ review the diff since, and the draft waits for its replacement) · `discard` ·
 `set-draft` · `auto-merge` · `fixing` / `reviewing` (`mode`: off / on) · `refresh` ·
 `report` (a worker's: `pushed` / `ready` / `reviewed` / `question` / `nothing` /
 `failed`; `pushed`, `ready` and `reviewed` carry `why`, `reviewed` carries `land`; one missing a field is refused and said on the row) · `babysit` (a Worker hands its session over after opening a PR — a
-`babysit` request in this context's inbox, `lib/requests`; Workers compacts and
-moves the session, the tick here binds the watch).
+`babysit` request to this context, `tend.requests` through `lib/babysit`;
+Workers compacts and moves the session, the tick here binds the watch and
+records it as a standing `babysitting` request to itself, settled when the
+session leaves; a PR keeps one babysitter and a session one PR, read live off
+both kinds). The tick refuses any request of a kind it does not read.
 
 ## Settings
 

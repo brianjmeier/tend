@@ -83,7 +83,7 @@ const populatedDocument = (): StateDocument => ({
       input: { pr: 15 },
       openedAt: "2026-09-23T10:00:00.000Z",
       openedRevision: 40,
-      outcome: { state: "settled", result: { sessionId: "sess-a1" }, at: "2026-09-23T10:05:00.000Z" },
+      outcome: { state: "settled", result: { sessionId: "sess-a1" }, at: "2026-09-23T10:05:00.000Z", by: { kind: "agent", sessionId: "sess-a1" } },
     },
   ],
 })

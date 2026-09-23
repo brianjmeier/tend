@@ -604,7 +604,7 @@ describe("the request procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("the person opens, a session of the receiving context settles, and nobody else may", async () => {
+  test("the person opens, a session of the receiving context settles, and a session of another context may not", async () => {
     const { writer, procedures } = await openWorld()
     const planner = "sess-planner"
     await writer.write((document) => ({
@@ -622,8 +622,6 @@ describe("the request procedures", () => {
     const { id } = (await procedures["requests.open"]!({ to: "workers", kind: "errand", input: { goal: "tidy" } })) as { id: string }
     await expect(procedures["requests.settle"]!({ id, result: 1 }, agentIn(planner, "backlog")))
       .rejects.toThrow(`Request "${id}" is addressed to workers.`)
-    await expect(procedures["requests.settle"]!({ id, result: 1 }))
-      .rejects.toThrow("A request is settled by the context it is addressed to, or by a session that context holds.")
     await procedures["requests.settle"]!({ id, result: { tidied: true } }, agentIn(worker))
 
     const listed = (await procedures["requests.list"]!({ id })) as { requests: unknown[] }
@@ -634,10 +632,20 @@ describe("the request procedures", () => {
       kind: "errand",
       input: { goal: "tidy" },
       openedAt: expect.any(String),
-      outcome: { state: "settled", result: { tidied: true }, at: expect.any(String) },
+      outcome: { state: "settled", result: { tidied: true }, at: expect.any(String), by: { kind: "agent", sessionId: worker } },
     }])
     await procedures["requests.forget"]!({ id })
     expect(((await procedures["requests.list"]!({})) as { requests: unknown[] }).requests).toEqual([])
+
+    /* The person's reach is every verb: a request a session opened that
+       nobody answers is refused, or cleared, over the same wire. */
+    await procedures["requests.open"]!({ to: "workers", kind: "stray", input: {}, id: "stray" }, agentIn(planner, "backlog"))
+    await procedures["requests.open"]!({ to: "workers", kind: "stray", input: {}, id: "stuck" }, agentIn(planner, "backlog"))
+    await procedures["requests.settle"]!({ id: "stray", refusal: "Nobody here reads stray." })
+    await procedures["requests.forget"]!({ id: "stuck" })
+    expect(writer.current().requests.map(({ id, outcome }) => [id, outcome])).toEqual([
+      ["stray", { state: "refused", refusal: "Nobody here reads stray.", at: expect.any(String), by: { kind: "user" } }],
+    ])
     await runtime.dispose(); await writer.close()
   })
 

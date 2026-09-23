@@ -21,6 +21,8 @@ import { isRecord, isString } from "./lib/decode"
 import { messageOf, quietly } from "./lib/errors"
 import { activationOf } from "./lib/lane-session"
 import { mailboxOf } from "./lib/lanes/mailbox"
+import { DELEGATE } from "./lib/delegate-requests"
+import { carryAsked, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { createManagedCommandRunner } from "./lib/managed-command"
 import { FILE_TICKET, ITEMS_FILE, publishItems, RESOLVE_NAME } from "./lib/published-items"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
@@ -171,6 +173,9 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     loop: {
       every: "30s",
       run: async (tend, ctx) => {
+        /* The delegations the old on-disk queue still holds are re-opened
+           through the verb, answered ones included (SDK-08 carry-over). */
+        await quietly(carryAsked({ tend, ctx }, legacyQueue(workersId, legacyRequestsRoot()), [DELEGATE], { answered: true }))
         const standing = await storeOf(tend as BacklogTend, ctx)
         await refreshFacets()
         await standing.tick()

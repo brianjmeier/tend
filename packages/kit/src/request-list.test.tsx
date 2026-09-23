@@ -22,6 +22,7 @@ const ROWS: readonly RequestListRow[] = [
     kind: "github",
     age: "2h",
     state: "settled",
+    answeredBy: "Fix 41",
     input: ["pr", "view", "41"],
     answer: { result: { number: 41, state: "OPEN" } },
   },
@@ -38,6 +39,9 @@ describe("the request list", () => {
     expect(rows[0]!.textContent).toContain("14m")
     expect(rows[0]!.textContent).toContain("waiting")
     expect(rows[2]!.textContent).toContain("No machine is free.")
+    /* Who answered stands beside where it stands. */
+    expect(rows[1]!.textContent).toContain("settled by Fix 41")
+    expect(rows[2]!.textContent).not.toContain(" by ")
   })
 
   test("input and result are the raw JSON, pretty-printed, never decoded", () => {

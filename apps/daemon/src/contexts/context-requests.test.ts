@@ -14,6 +14,7 @@ import {
   pendingRequestsFor,
   REQUEST_AGENT_SCOPE_MESSAGE,
   REQUEST_MAX_PENDING_PER_RECEIVER,
+  REQUEST_MAX_PENDING_PER_SENDER_TO_RECEIVER,
   REQUEST_MAX_STANDING_PER_SENDER,
   REQUEST_SETTLED_BY_RECEIVER_MESSAGE,
   requestReceiverGoneRefusal,
@@ -170,14 +171,24 @@ describe("opening a request", () => {
 })
 
 describe("the caller's key", () => {
-  test("the same sender reopening the same id, receiver and kind gets back the request that stands", async () => {
+  test("the same sender reopening the same id, receiver, kind and input gets back the request that stands", async () => {
     const world = await openWorld()
-    await world.requests.open({ to: "workers", kind: "delegate", input: { n: 1 }, id: "delegate-7" }, BACKLOG)
+    await world.requests.open({ to: "workers", kind: "delegate", input: { n: 1, goal: "a" }, id: "delegate-7" }, BACKLOG)
     const revision = world.writer.current().revision
-    expect(await world.requests.open({ to: "workers", kind: "delegate", input: { n: 2 }, id: "delegate-7" }, BACKLOG))
+    /* Key order is not meaning: the same JSON is the same input. */
+    expect(await world.requests.open({ to: "workers", kind: "delegate", input: { goal: "a", n: 1 }, id: "delegate-7" }, BACKLOG))
       .toEqual({ id: "delegate-7" })
     expect(world.writer.current().revision).toBe(revision)
-    expect(recordsOf(world).map((request) => request.input)).toEqual([{ n: 1 }])
+  })
+
+  test("the same key with another input is refused, so a caller never takes a request it did not open for its own", async () => {
+    const world = await openWorld()
+    await world.requests.open({ to: "workers", kind: "delegate", input: { session: "s-fix" }, id: "babysit-42" }, BACKLOG)
+    const revision = world.writer.current().revision
+    await expect(world.requests.open({ to: "workers", kind: "delegate", input: { session: "s-other" }, id: "babysit-42" }, BACKLOG))
+      .rejects.toThrow('Request "babysit-42" already stands with another input; forget it once it is answered, or open another id.')
+    expect(world.writer.current().revision).toBe(revision)
+    expect(recordsOf(world).map((request) => request.input)).toEqual([{ session: "s-fix" }])
   })
 
   test("another kind or another receiver under the same id is refused, naming what stands", async () => {
@@ -218,7 +229,7 @@ describe("settling a request", () => {
     const document = world.writer.current()
     expect(pendingRequestsFor(document, "workers")).toEqual([])
     expect(requestsAskedBy(document, "backlog").map((request) => request.outcome)).toEqual([
-      { state: "settled", result: { slot: "worker-3" }, at: "2026-09-23T10:01:00.000Z" },
+      { state: "settled", result: { slot: "worker-3" }, at: "2026-09-23T10:01:00.000Z", by: { kind: "context", contextId: "workers" } },
     ])
     await expect(world.requests.settle({ id, refusal: "Too late." }, WORKERS))
       .rejects.toThrow(`Request "${id}" is already settled; a request is answered once.`)
@@ -237,20 +248,35 @@ describe("settling a request", () => {
       state: "refused",
       refusal: "No machine is free.",
       at: "2026-09-23T10:01:00.000Z",
+      by: { kind: "context", contextId: "workers" },
     })
   })
 
-  test("only the receiver settles: not the sender, not the person, not a session of another context", async () => {
+  test("the receiver settles, and so does the person; not the sender, not a session of another context", async () => {
     const world = await openWorld()
     const { id } = await world.requests.open({ to: "workers", kind: "delegate", input: {} }, BACKLOG)
     const refusal = `${REQUEST_SETTLED_BY_RECEIVER_MESSAGE} Request "${id}" is addressed to workers.`
     await expect(world.requests.settle({ id, result: 1 }, BACKLOG)).rejects.toThrow(refusal)
-    await expect(world.requests.settle({ id, result: 1 }, USER)).rejects.toThrow(refusal)
     await expect(world.requests.settle({ id, result: 1 }, { kind: "agent", sessionId: "sess-planner" })).rejects.toThrow(refusal)
     expect(pendingRequestsFor(world.writer.current(), "workers").map((request) => request.id)).toEqual([id])
-    /* A session the receiving context holds answers in its name. */
-    await world.requests.settle({ id, result: { by: "agent" } }, { kind: "agent", sessionId: "sess-worker" })
-    expect(requestsAskedBy(world.writer.current(), "backlog")[0]!.outcome).toMatchObject({ state: "settled", result: { by: "agent" } })
+    /* A session the receiving context holds answers, and the outcome says
+       it was that session, not the context's own code. */
+    await world.requests.settle({ id, result: { slot: "x" } }, { kind: "agent", sessionId: "sess-worker" })
+    expect(requestsAskedBy(world.writer.current(), "backlog")[0]!.outcome).toMatchObject({
+      state: "settled",
+      result: { slot: "x" },
+      by: { kind: "agent", sessionId: "sess-worker" },
+    })
+    /* The person's reach is every verb on every context: a request nobody
+       will answer is answered from the app or `tend call`. */
+    const stuck = await world.requests.open({ to: "workers", kind: "unknown", input: {} }, BACKLOG)
+    await world.requests.settle({ id: stuck.id, refusal: "Nobody here reads unknown." }, USER)
+    await world.requests.open({ to: "workers", kind: "unknown", input: {}, id: "by-phone" }, BACKLOG)
+    await world.requests.settle({ id: "by-phone", result: null }, { kind: "device", deviceId: "d1", name: "Phone" })
+    expect(requestsAskedBy(world.writer.current(), "backlog").slice(1).map((request) => request.outcome)).toEqual([
+      { state: "refused", refusal: "Nobody here reads unknown.", at: expect.any(String), by: { kind: "user" } },
+      { state: "settled", result: null, at: expect.any(String), by: { kind: "user" } },
+    ])
   })
 
   test("a request that stands nowhere cannot be settled", async () => {
@@ -260,17 +286,27 @@ describe("settling a request", () => {
 })
 
 describe("forgetting a request", () => {
-  test("only its sender forgets it, and only once it is answered; forgetting nothing is fine", async () => {
+  test("its sender forgets it once it is answered; forgetting nothing is fine", async () => {
     const world = await openWorld()
     const { id } = await world.requests.open({ to: "workers", kind: "delegate", input: {} }, BACKLOG)
     await expect(world.requests.forget({ id }, BACKLOG)).rejects.toThrow(`Request "${id}" is still pending; forget it once it is settled or refused.`)
     await world.requests.settle({ id, result: 1 }, WORKERS)
-    await expect(world.requests.forget({ id }, WORKERS)).rejects.toThrow(`Request "${id}" was opened by another sender; only its sender forgets it.`)
+    await expect(world.requests.forget({ id }, WORKERS)).rejects.toThrow(`Request "${id}" was opened by another sender; only its sender or the person forgets it.`)
     await world.requests.forget({ id }, BACKLOG)
     const revision = world.writer.current().revision
     await world.requests.forget({ id }, BACKLOG)
     await world.requests.forget({ id: "never-opened" }, BACKLOG)
     expect(world.writer.current().revision).toBe(revision)
+  })
+
+  test("the person forgets any request, pending or answered, whoever opened it", async () => {
+    const world = await openWorld()
+    await world.requests.open({ to: "workers", kind: "flood", input: {}, id: "pending" }, { kind: "agent", sessionId: "sess-planner" })
+    await world.requests.open({ to: "workers", kind: "delegate", input: {}, id: "answered" }, BACKLOG)
+    await world.requests.settle({ id: "answered", result: 1 }, WORKERS)
+    await world.requests.forget({ id: "pending" }, USER)
+    await world.requests.forget({ id: "answered" }, { kind: "device", deviceId: "d1", name: "Phone" })
+    expect(recordsOf(world)).toEqual([])
   })
 })
 
@@ -317,6 +353,46 @@ describe("contexts coming and going", () => {
     expect(pendingRequestsFor(world.writer.current(), "workers").map((request) => request.id)).toEqual([id])
     await world.requests.settle({ id, result: { slot: "a" } }, WORKERS)
     expect(recordsOf(world)).toEqual([])
+  })
+
+  test("a session that has gone takes its requests with it, pending ones included, so what it asked never holds a receiver's room", async () => {
+    const world = await openWorld()
+    await world.requests.open({ to: "workers", kind: "flood", input: {}, id: "from-planner" }, { kind: "agent", sessionId: "sess-planner" })
+    await world.requests.open({ to: "workers", kind: "delegate", input: {}, id: "from-backlog" }, BACKLOG)
+    /* Archived is not gone: an archived session may be restored and read its answer. */
+    await world.writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => context.id === "backlog" ? { ...context, sessions: [] } : context),
+      archived: [{ contextId: "backlog", session: session("sess-planner") }],
+    }))
+    await settledWrites(world.writer)
+    expect(recordsOf(world).map((request) => request.id)).toEqual(["from-planner", "from-backlog"])
+    await world.writer.write((document) => ({ ...document, archived: [] }))
+    await settledWrites(world.writer)
+    expect(recordsOf(world).map((request) => request.id)).toEqual(["from-backlog"])
+  })
+
+  test("a daemon that stopped between a departure and its sweep finishes the sweep as it starts", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-requests-boot-"))
+    const first = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    await first.write((document) => ({ ...document, contexts: [bareContext("backlog")] }))
+    const scope = runtime.scope("services")
+    const requests = createContextRequests({ scope, writer: first, clock: steppingClock() })
+    await first.write((document) => ({ ...document, contexts: [...document.contexts, bareContext("workers")] }))
+    await requests.open({ to: "workers", kind: "delegate", input: {}, id: "left-behind" }, BACKLOG)
+    await scope.close()
+    /* Workers leaves with no request owner listening: nothing refuses the
+       request before the daemon stops. */
+    await first.write((document) => ({ ...document, contexts: document.contexts.filter((context) => context.id !== "workers") }))
+    expect(pendingRequestsFor(first.current(), "workers").map((request) => request.id)).toEqual(["left-behind"])
+    await first.close()
+
+    const second = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    createContextRequests({ scope: runtime.scope("services"), writer: second, clock: steppingClock() })
+    await settledWrites(second)
+    expect(requestsAskedBy(second.current(), "backlog").map((request) => request.outcome)).toEqual([
+      { state: "refused", refusal: requestReceiverGoneRefusal("workers"), at: "2026-09-23T10:00:00.000Z" },
+    ])
   })
 
   test("an answered request is dropped when its sender goes after the answer", async () => {
@@ -369,6 +445,20 @@ describe("bounds refuse, and nothing is dropped to make room", () => {
     await world.requests.settle({ id: "seed-0", result: null }, WORKERS)
     await world.requests.open({ to: "workers", kind: "delegate", input: {}, id: "fits" }, BACKLOG)
     expect(recordsOf(world)).toHaveLength(REQUEST_MAX_PENDING_PER_RECEIVER + 1)
+  })
+
+  test(`one sender holds at most ${REQUEST_MAX_PENDING_PER_SENDER_TO_RECEIVER} of the requests waiting for one context, so it never fills the room for the others`, async () => {
+    const world = await openWorld()
+    const planner: Caller = { kind: "agent", sessionId: "sess-planner" }
+    for (let index = 0; index < REQUEST_MAX_PENDING_PER_SENDER_TO_RECEIVER; index += 1) {
+      await world.requests.open({ to: "workers", kind: "flood", input: index }, planner)
+    }
+    await expect(world.requests.open({ to: "workers", kind: "flood", input: "one more" }, planner))
+      .rejects.toThrow(`The sender (session sess-planner) already has ${REQUEST_MAX_PENDING_PER_SENDER_TO_RECEIVER} requests waiting for workers; wait for answers before asking it more.`)
+    /* Another sender still has room, and so does this one elsewhere. */
+    await world.requests.open({ to: "workers", kind: "delegate", input: {}, id: "backlog-fits" }, BACKLOG)
+    await world.requests.open({ to: "backlog", kind: "flood", input: {}, id: "elsewhere" }, planner)
+    expect(pendingRequestsFor(world.writer.current(), "workers")).toHaveLength(REQUEST_MAX_PENDING_PER_SENDER_TO_RECEIVER + 1)
   })
 
   test(`a sender holds at most ${REQUEST_MAX_STANDING_PER_SENDER} requests it has not forgotten`, async () => {
@@ -572,7 +662,7 @@ describe("a request between two hosted contexts", () => {
     const asked = (await second.host.invokeAction("asker", "asked", {})) as { asked: Array<{ outcome: unknown }>; waiting: unknown[] }
     expect(asked.waiting).toEqual([])
     expect(asked.asked.map((request) => request.outcome)).toEqual([
-      { state: "settled", result: { done: "water the plants" }, at: expect.any(String) },
+      { state: "settled", result: { done: "water the plants" }, at: expect.any(String), by: { kind: "context", contextId: "answerer" } },
     ])
     await second.host.invokeAction("asker", "done", {})
     expect(await second.host.invokeAction("asker", "asked", {})).toEqual({ asked: [], waiting: [] })

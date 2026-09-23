@@ -363,7 +363,7 @@ describe("the requests read (SDK-08)", () => {
 
   test("asks the daemon for one context's requests and carries kind, input and result verbatim", async () => {
     const calls: { name: string; body: unknown }[] = []
-    const settled = { ...pending, id: "req-2", input: [1, "two"], outcome: { state: "settled", result: { anything: null }, at: "2026-09-23T10:05:00.000Z" } }
+    const settled = { ...pending, id: "req-2", input: [1, "two"], outcome: { state: "settled", result: { anything: null }, at: "2026-09-23T10:05:00.000Z", by: { kind: "agent", sessionId: "sess-1" } } }
     const refused = { ...pending, id: "req-3", from: { kind: "user" }, outcome: { state: "refused", refusal: "No.", at: "2026-09-23T10:06:00.000Z" } }
     const ports = wireVerbs(async (name, body) => {
       calls.push({ name, body })
@@ -374,7 +374,7 @@ describe("the requests read (SDK-08)", () => {
   })
 
   test("refuses a malformed row rather than drawing it", async () => {
-    for (const bad of [{ ...pending, kind: 4 }, { ...pending, from: { kind: "robot" } }, { ...pending, outcome: { state: "settled", at: "x" } }, { ...pending, outcome: { state: "later" } }]) {
+    for (const bad of [{ ...pending, kind: 4 }, { ...pending, from: { kind: "robot" } }, { ...pending, outcome: { state: "settled", at: "x" } }, { ...pending, outcome: { state: "later" } }, { ...pending, outcome: { state: "refused", refusal: "No.", at: "x", by: { kind: "robot" } } }]) {
       await expect(wireVerbs(async () => ({ requests: [bad] })).listRequests("workers")).rejects.toThrow("The daemon answered a malformed request list.")
     }
     const { input: _input, ...noInput } = pending

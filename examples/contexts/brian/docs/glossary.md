@@ -145,7 +145,8 @@ still different questions asked at different moments.
   and Tend shows each station's waiting count. `lib/request-pass.ts` is the
   one shape the protocols take per pass (the verbs and the props); `babysit`,
   Backlog's Start (`lib/delegate-requests.ts`) and the workflow node lines
-  stand on it.
+  stand on it. `lib/legacy-requests.ts` carries the on-disk queue that stood
+  before (`$XDG_STATE_HOME/tend/requests/<context>`) into the daemon once.
 - **Ask** (`lib/asks*.ts`, `docs/asks.md`) — a question with an answer slot:
   who asked (a session), whom (`you` · a ticket · a Slack thread; a session
   recipient is L7's), about what (a ref, `{kind, id, url?}`), and what came

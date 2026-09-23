@@ -20,7 +20,10 @@ import { folderActions } from "./folder-actions";
 import { babysittingOf } from "./lib/babysit";
 import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
 import { isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
-import { launchRequested } from "./lib/delegate-requests";
+import { DELEGATE, launchRequested } from "./lib/delegate-requests";
+import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
+import { refuseUnread } from "./lib/request-pass";
+import { HANDED, LEFT, TRAVERSED } from "./workflows/workflow-node";
 import { callerOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { boundedProse } from "./lib/durable-file";
@@ -54,6 +57,9 @@ import { WORKERS_SETTINGS } from "./settings";
 import { guidedMachine } from "./worker-program";
 
 export type { WorkerRegion } from "./controller";
+
+/** The request kinds Workers' protocols read: a delegation, and the workflow kit's lines. */
+const WORKERS_READS = [DELEGATE, TRAVERSED, LEFT, HANDED] as const;
 
 const now = () => new Date().toISOString();
 
@@ -147,6 +153,8 @@ export const createWorkersContext = (
 		resolveModel: (route) => profile.models.resolve(route) ?? route,
 		roster,
 		asks,
+		/* Node trees written before SDK-08 still file their lines on disk. */
+		legacy: legacyQueue(id, legacyRequestsRoot()),
 	});
 	/* A delegate { node } is entered the moment its session lands; the loop's
 	   land is the fallback. The controller sees this context's handle narrowly. */
@@ -315,12 +323,19 @@ export const createWorkersContext = (
 					move: (id) => tend.sessions.move(id, profile.state.contextId("prs")),
 					revive: (id) => tend.sessions.revive(id),
 					watch: async () => { throw new Error("Only PRs can bind the watch."); },
+					legacy: legacyQueue(profile.state.contextId("prs"), legacyRequestsRoot()),
 				});
-				await quietly(launchRequests(tend, ctx));
+				/* The old on-disk queue's delegations (SDK-08 carry-over): one it
+				   already answered is answered through the verb as it said, and
+				   not launched again. */
+				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot()), [DELEGATE]))) ?? new Set<string>();
+				await quietly(launchRequests(tend, { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) }));
 				const projection = await workerController.reconcile(tend, ctx);
 				/* The kit's traversal lines and the Workers that landed in a
 				   node this tick: neither fails the loop. */
 				await quietly(workflows.settleInbox(tend, ctx));
+				/* What no protocol here reads is refused, not left to hold Workers' room. */
+				await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, WORKERS_READS, "Workers"));
 				await landWorkflows(tend, ctx);
 				/* The sweep never fails the loop either: a record that will not
 				   read is swept on the tick it reads again. */

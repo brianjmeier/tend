@@ -363,11 +363,13 @@ export type TendMessageAuthor =
   | { readonly kind: "agent"; readonly sessionId: string }
   | { readonly kind: "context"; readonly contextId: string }
 
-/** Where a request stands, exactly as `requests.list` answers it. */
+/** Where a request stands, exactly as `requests.list` answers it. `by` is
+ *  who answered — absent only on the refusal Tend writes when the receiver
+ *  leaves the daemon. */
 export type TendRequestOutcome =
   | { readonly state: "pending" }
-  | { readonly state: "settled"; readonly result: unknown; readonly at: string }
-  | { readonly state: "refused"; readonly refusal: string; readonly at: string }
+  | { readonly state: "settled"; readonly result: unknown; readonly at: string; readonly by?: TendMessageAuthor }
+  | { readonly state: "refused"; readonly refusal: string; readonly at: string; readonly by?: TendMessageAuthor }
 
 /** One request between contexts (SDK-08), whole: `kind` is the sender's
  *  label and `input`/`result` its JSON — carried and shown, never read. */

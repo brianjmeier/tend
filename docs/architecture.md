@@ -94,17 +94,25 @@ adapter can vary; they are not themselves a measure of depth.
   list, built by the session host beside mail on a child of its scope.
   `open`, `settle` and `forget` are plain commits through the writer (each
   checks the scope's admission and refuses with the shutdown sentence once
-  it closes); `list` reads the current document. `to` must name a context
-  in this daemon's document (ADR 2026-09-23). Its one subscription keeps the
-  list honest: a receiver whose record leaves the document has every request
-  still pending to it refused in its name, and an answered request whose
-  sender has gone is dropped. Hosting projects `ctx.requests` (pending to
-  the context) and `ctx.asked` (opened by it) from the same committed
-  document as `ctx.sessions`. `projectSnapshot` adds each context's
-  `requests: { waiting, asked }` counts — never a body — which the board
-  stream and the daemon channel decode as an exact pair; the renderer reads
-  rows on demand through `requests.list` (`listRequests` on the client
-  port) and prints them with the kit's `RequestList`.
+  it closes); `list` reads the current document. The rules each applies —
+  who may, every bound, every refusal's words — are
+  `packages/tend/src/request-rules.ts`, pure transitions over a list that
+  the request test kit in `tend/testing` applies too. `to` must name a
+  context in this daemon's document (ADR 2026-09-23). A sweep at start and
+  one subscription keep the list honest: a receiver whose record leaves the
+  document has every request still pending to it refused in its name, an
+  answered request whose context sender has gone is dropped, and every
+  request of a session sender that has gone is dropped. Hosting projects
+  `ctx.requests` (pending to the context) and `ctx.asked` (opened by it)
+  from the same committed document as `ctx.sessions`; a session-owned
+  context's `listRequests` reads only its own. `projectSnapshot` adds each
+  context's `requests: { waiting, asked }` counts — never a body — which the
+  board stream and the daemon channel decode as an exact pair, and the
+  writer stamps a context's recency from that same projection; the renderer
+  reads rows on demand through `requests.list` (`listRequests` on the
+  client port; remote-routing sends a remote station's read to its
+  machine), re-reads them while open as the counts move, and prints them
+  with the kit's `RequestList`.
 - `apps/daemon/src/state/state-document-version.ts` — the file's version and
   the migration ladder (CS-05). The persisted file wears two envelope keys
   the in-memory document never carries: `schemaVersion`

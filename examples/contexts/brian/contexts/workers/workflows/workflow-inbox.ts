@@ -2,9 +2,13 @@
 // and `handed` requests the node contexts open to Workers (tend.requests),
 // read off Workers' own `ctx.requests`, each recorded in the owner's record
 // and its ledger, drawn, then settled; and the deliveries the kit marked on
-// disk since the ledger last looked.
+// disk since the ledger last looked. A node tree written before SDK-08 runs
+// the old kit, which files its lines in Workers' old on-disk queue instead:
+// those are read there, recorded the same way, and removed, until `define`
+// writes the tree again.
 import type { ContextRequest, StationProps, Tend } from "tend";
 
+import { asRequest } from "../lib/legacy-requests";
 import { HOW_OF_DELIVERY, isDelivery } from "../messaging/message-delivery";
 import { ledgerEntry, type Delivered } from "./workflow-handoff";
 import type { WorkflowIo } from "./workflow-io";
@@ -89,21 +93,41 @@ export const workflowInbox = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 	};
 
 	/** The kit's lines waiting for Workers, oldest first: each traversal, exit and handing recorded in the record and its ledger, drawn, then settled — the node forgets its answered lines when it next speaks. */
+	const record = async (tend: Tend<Region, Card>, line: Line): Promise<void> => {
+		const owned = await records.read(line.request.input.owner);
+		if (owned === null) return;
+		const settled = settleLine(owned, line);
+		if (settled !== null) await draw(tend, await records.write(settled));
+	};
+
+	/** The old kit's lines, oldest first: each recorded, then its file removed; a line the old Workers already answered only goes. */
+	const drainLegacy = async (tend: Tend<Region, Card>): Promise<number> => {
+		if (io.legacy === undefined) return 0;
+		let drained = 0;
+		for (const file of io.legacy.list()) {
+			const line = lineOf(asRequest(file));
+			if (line === null) continue;
+			if (file.outcome.state === "pending") {
+				await record(tend, line);
+				drained += 1;
+			}
+			io.legacy.remove(file.id);
+		}
+		return drained;
+	};
+
 	const settleInbox = async (tend: Tend<Region, Card>, ctx: Pick<StationProps, "requests">): Promise<number> => {
+		const drained = await drainLegacy(tend);
 		const lines = linesOf(ctx.requests);
 		for (const line of lines) {
-			const record = await records.read(line.request.input.owner);
-			if (record !== null) {
-				const settled = settleLine(record, line);
-				if (settled !== null) await draw(tend, await records.write(settled));
-			}
+			await record(tend, line);
 			await tend.requests.settle({ id: line.request.id, result: {} });
 		}
 		for (const record of await records.all()) {
 			const synced = syncDeliveries(record);
 			if (JSON.stringify(synced.handoffs) !== JSON.stringify(record.handoffs)) await records.write(synced);
 		}
-		return lines.length;
+		return drained + lines.length;
 	};
 
 	return { settleInbox };

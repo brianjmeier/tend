@@ -216,8 +216,12 @@ const decodeRequestOutcome = (value: unknown): TendRequestOutcome => {
   if (!isObject(value)) return malformedRequests()
   if (value.state === "pending") return { state: "pending" }
   if (typeof value.at !== "string") return malformedRequests()
-  if (value.state === "settled" && Object.hasOwn(value, "result")) return { state: "settled", result: value.result, at: value.at }
-  if (value.state === "refused" && typeof value.refusal === "string") return { state: "refused", refusal: value.refusal, at: value.at }
+  let by: { by?: TendMessageAuthor } = {}
+  if (Object.hasOwn(value, "by")) {
+    try { by = { by: decodeMessageAuthor(value.by) } } catch { return malformedRequests() }
+  }
+  if (value.state === "settled" && Object.hasOwn(value, "result")) return { state: "settled", result: value.result, at: value.at, ...by }
+  if (value.state === "refused" && typeof value.refusal === "string") return { state: "refused", refusal: value.refusal, at: value.at, ...by }
   return malformedRequests()
 }
 

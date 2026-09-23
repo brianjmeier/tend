@@ -47,7 +47,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         return request.outcome.state === "settled" ? request : undefined
       })
       const [settled] = (await expectOk(world, "requests.list", { contextId: "asker" })).requests
-      expect(settled.outcome).toEqual({ state: "settled", result: { done: "water the plants" }, at: expect.any(String) })
+      expect(settled.outcome).toEqual({ state: "settled", result: { done: "water the plants" }, at: expect.any(String), by: { kind: "context", contextId: "answerer" } })
       await until("the asker's loop to read the answer", () => region(world, "asker")?.asked?.[0]?.outcome?.state === "settled" || undefined)
 
       /* A request to a context this daemon does not hold is refused, speakably. */

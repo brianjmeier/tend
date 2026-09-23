@@ -18,6 +18,9 @@ export type RequestListRow = {
   /** '14m' · '2h' · '3d', from `ageOf`. */
   readonly age: string
   readonly state: "pending" | "settled" | "refused"
+  /** Who answered, as the renderer names them: "you", a session, a
+   *  context. Absent while pending, and on Tend's own refusal. */
+  readonly answeredBy?: string
   readonly input: unknown
   /** Present once the request is answered. */
   readonly answer?: { readonly result: unknown } | { readonly refusal: string }
@@ -67,7 +70,9 @@ export function RequestList({
             <span className="min-w-0 truncate text-ui text-ink">{row.party}</span>
             <span data-request-kind className="flex-none type-mono-fact text-muted">{row.kind}</span>
             <span className="ml-auto flex-none type-mono-fact text-faint">{row.age}</span>
-            <span className="flex-none text-meta text-muted">{STATE_WORD[row.state]}</span>
+            <span className="flex-none text-meta text-muted">
+              {row.answeredBy === undefined ? STATE_WORD[row.state] : `${STATE_WORD[row.state]} by ${row.answeredBy}`}
+            </span>
           </div>
           <Json label="Input" value={row.input} />
           {row.answer === undefined ? null : "refusal" in row.answer ? (

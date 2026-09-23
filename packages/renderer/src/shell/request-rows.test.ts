@@ -28,7 +28,7 @@ describe("a station's request rows", () => {
         request({}),
         request({ id: "req-2", from: { kind: "agent", sessionId: "sess-1" } }),
         request({ id: "req-3", from: { kind: "user" }, kind: "Anything-Goes?" }),
-        request({ id: "req-4", from: { kind: "context", contextId: "workers" }, to: "backlog", openedAt: "2026-09-21T12:00:00.000Z", outcome: { state: "settled", result: [1, 2], at: "2026-09-22T00:00:00.000Z" } }),
+        request({ id: "req-4", from: { kind: "context", contextId: "workers" }, to: "backlog", openedAt: "2026-09-21T12:00:00.000Z", outcome: { state: "settled", result: [1, 2], at: "2026-09-22T00:00:00.000Z", by: { kind: "agent", sessionId: "sess-1" } } }),
         request({ id: "req-5", from: { kind: "context", contextId: "workers" }, to: "gone", outcome: { state: "refused", refusal: "Context gone is no longer on this daemon.", at: "2026-09-22T00:00:00.000Z" } }),
         request({ id: "req-6", from: { kind: "agent", sessionId: "sess-unknown" } }),
       ],
@@ -45,6 +45,9 @@ describe("a station's request rows", () => {
       ["from sess-unknown", "delegate", "14m", "pending"],
     ])
     expect(rows[0]).not.toHaveProperty("answer")
+    /* Who answered is named like a party; Tend's own refusal names nobody. */
+    expect(rows[3]!.answeredBy).toBe("Planner")
+    expect(rows[4]).not.toHaveProperty("answeredBy")
     expect(rows[3]!.answer).toEqual({ result: [1, 2] })
     expect(rows[4]!.answer).toEqual({ refusal: "Context gone is no longer on this daemon." })
     expect(rows[0]!.input).toEqual({ goal: "Ship" })

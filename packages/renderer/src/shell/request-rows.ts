@@ -37,6 +37,9 @@ export const requestRowsFor = (
     kind: request.kind,
     age: ageOf(request.openedAt, now),
     state: request.outcome.state,
+    ...(request.outcome.state !== "pending" && request.outcome.by !== undefined
+      ? { answeredBy: authorName(request.outcome.by, names) }
+      : {}),
     input: request.input,
     ...(request.outcome.state === "settled"
       ? { answer: { result: request.outcome.result } }

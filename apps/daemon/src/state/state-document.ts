@@ -556,9 +556,8 @@ export const sameVisibleContext = (
 ): boolean =>
   serializedVisibleContext(left) === serializedVisibleContext(right)
 
-/** The §7 document, exactly: facts and draws out, launches and tokens never. */
 /** Each context's request counts, in one pass over the document's list. */
-const requestCountsOf = (document: StateDocument): Map<string, { waiting: number; asked: number }> => {
+export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<string, { waiting: number; asked: number }> => {
   const counts = new Map<string, { waiting: number; asked: number }>()
   const of = (contextId: string) => {
     let entry = counts.get(contextId)
@@ -572,15 +571,25 @@ const requestCountsOf = (document: StateDocument): Map<string, { waiting: number
   return counts
 }
 
+/** A context's public projection as the snapshot carries it: its record,
+ *  and its request counts when it has any. The writer stamps recency from
+ *  this same projection, so a request arriving moves a local station the
+ *  way it moves a remote one. */
+export const projectContextWithRequests = (
+  context: ContextRecord,
+  counts: ReadonlyMap<string, { waiting: number; asked: number }>,
+): WireContext => {
+  const projected = projectContext(context)
+  const requests = counts.get(context.id)
+  return requests === undefined ? projected : { ...projected, requests }
+}
+
+/** The §7 document, exactly: facts and draws out, launches and tokens never. */
 export const projectSnapshot = (document: StateDocument): WireSnapshot => {
   const counts = requestCountsOf(document)
   return {
     revision: document.revision,
-    contexts: document.contexts.map((context) => {
-      const projected = projectContext(context)
-      const requests = counts.get(context.id)
-      return requests === undefined ? projected : { ...projected, requests }
-    }),
+    contexts: document.contexts.map((context) => projectContextWithRequests(context, counts)),
   ...(document.composer === undefined
     ? {}
     : { composer: cloneComposer(document.composer) }),
@@ -1208,15 +1217,17 @@ const decodeRequestOutcome = (value: unknown, where: string): ContextRequestOutc
     expectExactKeys(value, ["state"], where)
     return { state: "pending" }
   }
+  /* `by` names who answered; only Tend's own receiver-gone refusal has none. */
+  const by = Object.hasOwn(value, "by") ? { by: decodeAuthor(value.by, `${where}.by`) } : {}
   if (value.state === "settled") {
-    expectExactKeys(value, ["state", "result", "at"], where)
-    return { state: "settled", result: value.result, at: expectStamp(value.at, `${where}.at`) }
+    expectExactKeys(value, Object.hasOwn(value, "by") ? ["state", "result", "at", "by"] : ["state", "result", "at"], where)
+    return { state: "settled", result: value.result, at: expectStamp(value.at, `${where}.at`), ...by }
   }
   if (value.state === "refused") {
-    expectExactKeys(value, ["state", "refusal", "at"], where)
+    expectExactKeys(value, Object.hasOwn(value, "by") ? ["state", "refusal", "at", "by"] : ["state", "refusal", "at"], where)
     const refusal = expectString(value.refusal, `${where}.refusal`)
     if (refusal.length === 0 || LINE_BREAK.test(refusal)) refuse(`${where}.refusal must be one line`)
-    return { state: "refused", refusal, at: expectStamp(value.at, `${where}.at`) }
+    return { state: "refused", refusal, at: expectStamp(value.at, `${where}.at`), ...by }
   }
   refuse(`${where}.state must be "pending", "settled", or "refused"`)
 }

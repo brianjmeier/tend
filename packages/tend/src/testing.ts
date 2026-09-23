@@ -21,6 +21,7 @@ import type {
   ConversationGlance,
   ConversationPromptInput,
   ConversationSpawnDetails,
+  MessageAuthor,
   RequestForgetInput,
   RequestListAnswer,
   RequestListInput,
@@ -29,6 +30,17 @@ import type {
   SessionIdentity,
   SessionRef,
 } from "./index"
+import {
+  decodeRequestForget,
+  decodeRequestList,
+  decodeRequestOpen,
+  decodeRequestSettle,
+  forgetRequest,
+  openRequest,
+  readableRequests,
+  settleRequest,
+  type RequestWorld,
+} from "./request-rules"
 
 const speakably: (message: string) => never = (message) => {
   throw new Error(message)
@@ -283,6 +295,8 @@ export type RequestTestKit = {
   /** `tend.requests` in one context's voice: every open is stamped as that
    *  context, exactly as the daemon stamps a context's handle. */
   handle(contextId: string): TestRequestVerbs
+  /** `tend.requests` in the person's hand — the app, or `tend call`. */
+  person(): TestRequestVerbs
   /** Exactly the `ctx.requests` and `ctx.asked` hosting hands that context:
    *  what still waits for it, and what it opened, oldest first. */
   props(contextId: string): { requests: ContextRequest[]; asked: ContextRequest[] }
@@ -290,65 +304,51 @@ export type RequestTestKit = {
   readonly standing: readonly ContextRequest[]
 }
 
-/** A fresh request kit per test — the daemon's rules for requests, in
- *  memory: the caller's key answers what stands, only the receiver settles
- *  and only once, only the sender forgets and only once answered, and
- *  (given `contexts`) a request reaches only a context the kit holds. */
+/** A fresh request kit per test — the daemon's own rules for requests
+ *  (`request-rules.ts`, the functions the daemon applies at its commit),
+ *  over an array: the same key and body answer what stands, only the
+ *  receiver or the person settles and only once, only the sender forgets
+ *  an answer and the person forgets any, every bound, pattern and JSON
+ *  check, and (given `contexts`) a request reaches only a context the kit
+ *  holds. */
 export const requestTestKit = (options: {
   readonly contexts?: readonly string[]
   readonly now?: () => string
 } = {}): RequestTestKit => {
-  const standing: ContextRequest[] = []
+  let standing: ContextRequest[] = []
   const now = options.now ?? (() => new Date(0).toISOString())
   let minted = 0
   const copy = (request: ContextRequest): ContextRequest => structuredClone(request)
-  const find = (id: string) => standing.find((request) => request.id === id)
+  const held = (contextId: string) => options.contexts === undefined || options.contexts.includes(contextId)
+  const world: RequestWorld = {
+    holdsContext: held,
+    holdingContextOf: () => undefined,
+    senderGone: (from) => from.kind === "context" && !held(from.contextId),
+  }
   const isSender = (request: ContextRequest, contextId: string) =>
     request.from.kind === "context" && request.from.contextId === contextId
 
-  const handle = (contextId: string): TestRequestVerbs => ({
-    open: async ({ to, kind, input, id }) => {
-      const key = id ?? `req-test-${++minted}`
-      const held = find(key)
-      if (held !== undefined) {
-        if (!isSender(held, contextId)) speakably(`The request id "${key}" is already taken by another sender; choose another id.`)
-        if (held.to !== to || held.kind !== kind) speakably(`Request "${key}" is a ${held.kind} request to ${held.to}, not a ${kind} request to ${to}.`)
-        return { id: key }
-      }
-      if (options.contexts !== undefined && !options.contexts.includes(to)) {
-        speakably(`No context ${to} on this daemon; a request reaches only contexts this daemon holds.`)
-      }
-      standing.push({ id: key, from: { kind: "context", contextId }, to, kind, input: structuredClone(input), openedAt: now(), outcome: { state: "pending" } })
-      return { id: key }
+  const verbsOf = (author: MessageAuthor): TestRequestVerbs => ({
+    open: async (input) => {
+      const call = decodeRequestOpen(input)
+      const id = call.id ?? `req-test-${++minted}`
+      standing = openRequest(standing, { ...call, id }, author, world, (request) => request, now()) ?? standing
+      return { id }
     },
     settle: async (input) => {
-      const held = find(input.id)
-      if (held === undefined) speakably(`No request "${input.id}" stands on this daemon.`)
-      if (held.to !== contextId) speakably(`A request is settled by the context it is addressed to, or by a session that context holds. Request "${input.id}" is addressed to ${held.to}.`)
-      if (held.outcome.state !== "pending") speakably(`Request "${input.id}" is already ${held.outcome.state}; a request is answered once.`)
-      held.outcome = "refusal" in input && input.refusal !== undefined
-        ? { state: "refused", refusal: input.refusal, at: now() }
-        : { state: "settled", result: structuredClone(input.result), at: now() }
+      standing = settleRequest(standing, decodeRequestSettle(input), author, world, now())
     },
-    forget: async ({ id }) => {
-      const held = find(id)
-      if (held === undefined) return
-      if (!isSender(held, contextId)) speakably(`Request "${id}" was opened by another sender; only its sender forgets it.`)
-      if (held.outcome.state === "pending") speakably(`Request "${id}" is still pending; forget it once it is settled or refused.`)
-      standing.splice(standing.indexOf(held), 1)
+    forget: async (input) => {
+      standing = forgetRequest(standing, decodeRequestForget(input).id, author) ?? standing
     },
-    list: async (input = {}) => {
-      const of = input.contextId ?? contextId
-      return {
-        requests: standing
-          .filter((request) => (request.to === of || isSender(request, of)) && (input.id === undefined || request.id === input.id))
-          .map(copy),
-      }
-    },
+    list: async (input) => ({
+      requests: readableRequests(standing, decodeRequestList(input), author, world).map(copy),
+    }),
   })
 
   return {
-    handle,
+    handle: (contextId) => verbsOf({ kind: "context", contextId }),
+    person: () => verbsOf({ kind: "user" }),
     props: (contextId) => ({
       requests: standing.filter((request) => request.to === contextId && request.outcome.state === "pending").map(copy),
       asked: standing.filter((request) => isSender(request, contextId)).map(copy),

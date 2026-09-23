@@ -166,6 +166,7 @@ const world = (options?: {
       "tools",
       "host.reload",
       "contexts.configure",
+      "requests.list",
       "board.patch",
       "board.read",
       "boards.archived",
@@ -574,6 +575,20 @@ test("contexts.configure follows the context to the machine holding it", async (
     execution,
   )
   expect(localCalls.map((call) => call.name)).toEqual(["contexts.configure"])
+})
+
+test("a remote station's requests are read where the station is held; the rest stay local", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const execution = { caller: { kind: "user" as const } }
+  await routed.procedures["requests.list"]!({ contextId: "workers" }, execution)
+  expect(localCalls).toEqual([])
+  expect(remoteCalls.map(({ name, input }) => [name, input])).toEqual([["requests.list", { contextId: "workers" }]])
+  await routed.procedures["requests.list"]!({ contextId: "planner" }, execution)
+  await routed.procedures["requests.list"]!({ id: "req-1" }, execution)
+  /* A session reads from its own daemon, whatever it names. */
+  await routed.procedures["requests.list"]!({}, { caller: { kind: "agent" as const, sessionId: "s-1", contextId: "workers", token: "tok-s-1" } })
+  expect(localCalls.map(({ input }) => input)).toEqual([{ contextId: "planner" }, { id: "req-1" }, {}])
+  expect(remoteCalls).toHaveLength(1)
 })
 
 test("remote verbs and actions cross the tunnel with the retained invocation id", async () => {

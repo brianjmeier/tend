@@ -171,8 +171,11 @@ export function ContextPage({
   }, [menu, liveSessionId, client, onRefuse])
 
   /* The requests (SDK-08) are read as their list opens — bodies never ride
-     the snapshot, only the count the header prints. A refusal reaches the
-     shell's refuse hand and the list stays empty with its reason. */
+     the snapshot, only the count the header prints — and read again while
+     it stays open whenever the station's counts or its recency move, so a
+     request arriving, answered or forgotten reaches the rows too. The rows
+     standing stay until the fresh read lands. A refusal reaches the shell's
+     refuse hand and the list stays empty with its reason. */
   const [requestsOpen, setRequestsOpen] = useState(false)
   const [requests, setRequests] = useState<readonly TendContextRequest[] | null>(null)
   const requestsRef = useRef<HTMLDivElement | null>(null)
@@ -184,6 +187,9 @@ export function ContextPage({
   useDismiss(requestsOpen, insideRequests, closeRequests)
   useEffect(() => {
     setRequests(null)
+  }, [requestsOpen, context.id])
+  const requestsMoved = `${context.updatedRevision}:${context.requests?.waiting ?? 0}:${context.requests?.asked ?? 0}`
+  useEffect(() => {
     if (!requestsOpen) return
     let cancelled = false
     void client.listRequests(context.id).then(
@@ -199,7 +205,7 @@ export function ContextPage({
     return () => {
       cancelled = true
     }
-  }, [requestsOpen, context.id, client, onRefuse])
+  }, [requestsOpen, context.id, requestsMoved, client, onRefuse])
   const requestWords = requestCountWords(context.requests)
 
   /* The change log is read as the History opens (null until the daemon

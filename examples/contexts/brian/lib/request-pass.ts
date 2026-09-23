@@ -6,7 +6,7 @@
 import type { ContextRequest, StationProps, Tend } from "tend";
 
 export type RequestPass = {
-	tend: { requests: Pick<Tend["requests"], "open" | "settle" | "forget"> };
+	tend: { requests: Pick<Tend["requests"], "open" | "settle" | "forget" | "list"> };
 	ctx: Pick<StationProps, "id" | "requests" | "asked">;
 };
 
@@ -37,4 +37,15 @@ export const requestsOf = (pass: RequestPass, to: string, kind: string): Context
 	const visible = pass.ctx.id === to ? [...pass.ctx.requests, ...pass.ctx.asked] : pass.ctx.asked;
 	for (const request of visible) if (request.to === to && request.kind === kind && !seen.has(request.id)) seen.set(request.id, request);
 	return [...seen.values()];
+};
+
+/** A context's last word on what waits for it: every request of a kind none
+ *  of its protocols reads is refused, saying so, so a stray or mistaken ask
+ *  never holds the context's room for good. Run after the protocols this
+ *  pass, over the same props. */
+export const refuseUnread = async (pass: RequestPass, reads: readonly string[], name: string): Promise<void> => {
+	for (const request of pass.ctx.requests) {
+		if (reads.includes(request.kind)) continue;
+		await pass.tend.requests.settle({ id: request.id, refusal: `${name} reads no ${request.kind} requests.` });
+	}
 };

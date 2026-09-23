@@ -693,7 +693,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "requests.open",
     kind: "verb",
     description:
-      "Open a durable request to a context on this daemon: `to` names the context, `kind` is a label the receiver agrees on, and `input` is JSON of at most 16 KiB the receiver decodes. The sender is stamped from your credential. Answers {id}; opening the same `id` again answers the request that already stands. The receiver settles it; read the outcome with requests.list.",
+      "Open a durable request to a context on this daemon: `to` names the context, `kind` is a label the receiver agrees on, and `input` is JSON of at most 16 KiB the receiver decodes. The sender is stamped from your credential. Answers {id}; opening the same `id` again with the same `to`, `kind` and `input` answers the request that already stands, and with anything else is refused. The receiver settles it; read the outcome with requests.list.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -715,7 +715,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "requests.settle",
     kind: "verb",
     description:
-      "Answer a pending request addressed to the context that holds you, once: `result` (JSON of at most 16 KiB) or `refusal` (one line saying why not) — exactly one of the two.",
+      "Answer a pending request addressed to the context that holds you, once: `result` (JSON of at most 16 KiB) or `refusal` (one line saying why not) — exactly one of the two. The outcome records that you answered it.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -734,7 +734,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "requests.forget",
     kind: "verb",
     description:
-      "Drop a request you opened once it is settled or refused. Forgetting an id that stands nowhere is fine.",
+      "Drop a request you opened once it is settled or refused. Forgetting an id that stands nowhere is fine. The person may drop any request, pending or not.",
     input: {
       type: "object",
       additionalProperties: false,

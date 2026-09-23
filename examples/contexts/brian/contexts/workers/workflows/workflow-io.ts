@@ -7,6 +7,7 @@ import type { MachineDeclaration, Tend } from "tend";
 import type { Ask } from "../lib/asks";
 import { opt } from "../lib/decode";
 import { quietly } from "../lib/errors";
+import type { LegacyQueue } from "../lib/legacy-requests";
 import type { RosterEntry } from "../lib/worker-roster";
 import { drawWorkflow, ownShapesAfter } from "./workflow-board";
 import { handoffStore, type HandoffStore } from "./workflow-handoff";
@@ -25,6 +26,8 @@ export type WorkflowActionsOptions = {
 	records?: WorkflowRecords;
 	askIdFor?: () => string;
 	now?: () => string;
+	/** Workers' old on-disk queue, where node trees written before SDK-08 still file their lines; none, and nothing is drained. */
+	legacy?: LegacyQueue;
 };
 
 export type WorkflowIo<Region, Card> = {
@@ -36,6 +39,7 @@ export type WorkflowIo<Region, Card> = {
 	readonly records: WorkflowRecords;
 	readonly now: () => string;
 	readonly askIdFor: () => string;
+	readonly legacy: LegacyQueue | undefined;
 	readonly storeOf: (owner: string) => HandoffStore;
 	/** `node.json` for a node of the record: owned, or as the permanent context it is promoted to. */
 	readonly nodeFile: (record: WorkflowRecord, node: WorkflowNode, promoted: { name: string } | null) => NodeFile;
@@ -47,6 +51,7 @@ export const workflowIo = <Region, Card>(options: WorkflowActionsOptions): Workf
 	const records = options.records ?? workflowRecords();
 	return {
 		home: options.home,
+		legacy: options.legacy,
 		machine: options.machine,
 		resolveModel: options.resolveModel,
 		roster: options.roster,

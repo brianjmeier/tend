@@ -484,14 +484,18 @@ its own work. Its origin records the calling session. `refs` on the input
 (`[{kind, id, url?}]`, at most eight) are what the Worker is on — worn as chips
 from spawn, kept in the durable launch recipe.
 
-A context's own code cannot call an action, so it asks through this context's
-inbox instead (`lib/requests`, `lib/delegate-requests`): the Backlog opens a
+A context's own code cannot call an action, so it asks through a Tend request
+instead (`tend.requests`, `lib/delegate-requests`): the Backlog opens a
 `delegate` request for a builder — the brief, the ticket ref pointing at its
 own desk, the branch — and the loop launches it as an ordinary frontline
 Worker with `origin: {kind: "context", contextId: "backlog"}`, answering the
 request with the slot. The builder is this context's: its clone, its
 lifecycle, its archive; the Backlog only reads where it stands. A
-repository this profile does not manage is refused with the reason.
+repository this profile does not manage is refused with the reason. The loop
+refuses any request of a kind it does not read (`delegate` and the workflow
+kit's `traversed` · `left` · `handed`), so a stray ask never holds this
+context's room; and it carries the old on-disk queue over once
+(`lib/legacy-requests`).
 
 A session dragged onto Workers on the Board is adopted on arrival as a
 frontline Worker of the user's: its display name is its goal, its checkout is

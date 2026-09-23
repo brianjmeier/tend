@@ -50,11 +50,14 @@ export type SessionMessage = {
 export type MessageAddressee = { kind: "user" }
 
 /** Where a request stands. A request is answered once: settled with a
- *  result, or refused with one line saying why. */
+ *  result, or refused with one line saying why. `by` is who answered,
+ *  stamped from the credential: the receiver's own code, a session the
+ *  receiver holds, or the person. It is absent only on the refusal Tend
+ *  itself writes when the receiver leaves the daemon. */
 export type ContextRequestOutcome =
   | { state: "pending" }
-  | { state: "settled"; result: unknown; at: string }
-  | { state: "refused"; refusal: string; at: string }
+  | { state: "settled"; result: unknown; at: string; by?: MessageAuthor }
+  | { state: "refused"; refusal: string; at: string; by?: MessageAuthor }
 
 /** A durable request from one sender to one context on the same daemon
  *  (§5). The daemon stamps `from` from the caller's credential and never
@@ -80,8 +83,9 @@ export type RequestOpenInput = {
   /** Opaque JSON, at most 16 KiB. */
   input: unknown
   /** The caller's own key. Opening the same id again, from the same sender
-   *  to the same context with the same kind, answers the request that
-   *  already stands. Absent, the daemon mints one. */
+   *  to the same context with the same kind and input, answers the request
+   *  that already stands; with any other input it is refused. Absent, the
+   *  daemon mints one. */
   id?: string
 }
 
@@ -446,10 +450,11 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  run, and the sender reads its outcome from `ctx.asked`. */
     open(input: RequestOpenInput): Promise<{ id: string }>
     /** Verb: answer a pending request addressed to this context, once —
-     *  with a result or with a refusal. */
+     *  with a result or with a refusal. The person may answer any. */
     settle(input: RequestSettleInput): Promise<void>
     /** Verb: drop a request this sender opened once it is no longer
-     *  pending. Forgetting an id that stands nowhere is fine. */
+     *  pending; the person may drop any request, pending or not.
+     *  Forgetting an id that stands nowhere is fine. */
     forget(input: RequestForgetInput): Promise<void>
     /** Read: whole requests, input and outcome included, oldest first —
      *  those addressed to or opened by a context, or one by id. */

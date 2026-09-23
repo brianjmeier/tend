@@ -246,6 +246,43 @@ describe("the requests a station holds (SDK-08)", () => {
     expect(document.querySelector("[data-request-list]")).toBeNull()
   })
 
+  test("an open list is read again as the station's requests move, keeping its rows until the read lands", async () => {
+    let answer: typeof requests = requests
+    let reads = 0
+    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => { reads += 1; return answer } })
+    const refuse = () => {}
+    const page = (extra: Partial<TendBoardStation>) => (
+      <ContextPage
+        context={context(extra)}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={refuse}
+        now={() => NOW}
+        names={{ context: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
+        renderBody={() => <p>the body</p>}
+      />
+    )
+    const view = render(page({ requests: { waiting: 2, asked: 0 }, updatedRevision: 7 }))
+    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    await view.findByText("from you")
+    expect(reads).toBe(1)
+
+    /* One is answered: the count moves, and the rows follow it. */
+    answer = [requests[0]!]
+    view.rerender(page({ requests: { waiting: 1, asked: 0 }, updatedRevision: 8 }))
+    expect(document.querySelectorAll("[data-request-list] [data-request]")).toHaveLength(2)
+    await view.findByRole("button", { name: "1 request waiting" })
+    await Promise.resolve()
+    expect(reads).toBe(2)
+    expect(await view.findByText("from Backlog")).toBeTruthy()
+    expect(view.queryByText("from you")).toBeNull()
+
+    /* A snapshot that moves nothing here reads nothing. */
+    view.rerender(page({ requests: { waiting: 1, asked: 0 }, updatedRevision: 8, title: "Renamed" }))
+    expect(reads).toBe(2)
+  })
+
   test("a station nothing waits for and that asked nothing shows no count", () => {
     mount({})
     expect(document.querySelector("[data-request-count]")).toBeNull()

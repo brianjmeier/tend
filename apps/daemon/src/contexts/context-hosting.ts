@@ -178,9 +178,18 @@ const ownedContextIdOf = (name: string): string => name.slice(OWNED_NAME_PREFIX.
 
 const isUnder = (path: string, root: string): boolean => path === root || path.startsWith(`${root}/`)
 
-const withoutSpawn = (verbs: SessionVerbs): SessionVerbs => ({
+export const OWNED_REQUEST_SCOPE_MESSAGE =
+  "A session-owned context reads only its own requests."
+
+/** A session-owned context's hand: no spawn, and the requests it reads are
+ *  only its own — no wider than the session that owns it may read (§5). */
+const ownedVerbs = (contextId: string, verbs: SessionVerbs): SessionVerbs => ({
   ...verbs,
   spawn: () => Promise.reject(new Error("A session-owned context spawns no sessions; delegate from its owner.")),
+  listRequests: (input) => {
+    if (input?.contextId !== undefined && input.contextId !== contextId) return Promise.reject(new Error(OWNED_REQUEST_SCOPE_MESSAGE))
+    return verbs.listRequests(input)
+  },
 })
 
 type OwnedContextRecord = {
@@ -823,7 +832,7 @@ export const startContextHosting = (options: {
     }
     const sessionVerbsFor = (lease: MutationLease): SessionVerbs => {
       const verbs = options.sessions!.verbsFor(config.id, lease)
-      return isOwned ? withoutSpawn(verbs) : verbs
+      return isOwned ? ownedVerbs(config.id, verbs) : verbs
     }
     const lifetime = prepareContextActivation({
       scope: hostingScope,
