@@ -256,6 +256,75 @@ describe("the transport driver against the fake agent", () => {
     expect(owner.activeChildren).toBe(0)
   })
 
+  /** A program, as a script, that announces itself the way the fake agent
+   *  that predates `who` does — a resume, the run pill — so only what it
+   *  says to the probe tells the two apart. */
+  const announcing = (...onWho: string[]) => [
+    "const out = (frame) => process.stdout.write(JSON.stringify(frame) + '\\n')",
+    "out({ remember: { session: 'gone.jsonl' } })",
+    "out({ is: 'free' })",
+    "require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {",
+    "  const frame = JSON.parse(line)",
+    "  if (frame.do !== 'who') return",
+    ...onWho,
+    "})",
+  ].join("\n")
+  const describesItself = "  out({ me: { label: 'lost agent', settings: [], commands: [], chips: [] } })"
+
+  test("a program that describes itself and then declines the probe for a reason of its own is refused in its words alone, and is not left running", async () => {
+    const owner = runtime.scope("services")
+    const attempt = spawnTransport({ executable: process.execPath, args: ["-e", announcing(
+      describesItself,
+      "  out({ no: frame.id, why: 'The lost agent could not load its session; it is kept for the next try.' })",
+    )] }, { scope: owner, transport: fakeAgentTransport() })
+    await expect(attempt).rejects.toBeInstanceOf(ProgramRefusal)
+    await expect(attempt).rejects.toThrow(/^The lost agent could not load its session; it is kept for the next try\.$/)
+    expect(owner.activeChildren).toBe(0)
+  })
+
+  test("a program that declines the probe without describing itself is still one that does not speak the transport", async () => {
+    const owner = runtime.scope("services")
+    await expect(spawnTransport({ executable: process.execPath, args: ["-e", announcing(
+      "  out({ no: frame.id, why: 'This agent has no who.' })",
+    )] }, { scope: owner, transport: fakeAgentTransport() }))
+      .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: This agent has no who\.\)\.$/)
+    expect(owner.activeChildren).toBe(0)
+  })
+
+  test("a program that describes itself but never acknowledges the probe is still refused as one that does not speak the transport, on injected time", async () => {
+    const clock = manualTimers()
+    const owner = runtime.scope("services")
+    /* The description must have been read before the deadline falls: the
+       stream hands out a chunk only when the reader asks, and the reader
+       asks again only once it has taken in the chunk before. */
+    const described = Promise.withResolvers<void>()
+    const attempt = spawnTransport({ executable: process.execPath, args: ["-e", announcing(describesItself)] }, {
+      scope: owner, transport: fakeAgentTransport(), timers: clock.timers, now: clock.now, probeTimeoutMs: 120_000,
+      spawn: input => {
+        const processChild = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+        const reader = processChild.stdout.getReader()
+        const decoder = new TextDecoder()
+        let heard = ""
+        const stdout = new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            if (heard.includes('"me"')) described.resolve()
+            const next = await reader.read()
+            if (next.done) { reader.releaseLock(); controller.close() }
+            else { heard += decoder.decode(next.value, { stream: true }); controller.enqueue(next.value) }
+          },
+          async cancel() { await reader.cancel(); reader.releaseLock() },
+        }, { highWaterMark: 0 })
+        return { stdout, stderr: processChild.stderr, stdin: processChild.stdin, exited: processChild.exited, kill: signal => processChild.kill(signal), pid: processChild.pid }
+      },
+    })
+    void attempt.catch(() => {})
+    await clock.whenPending(pending => pending.includes(120_000))
+    await described.promise
+    clock.advance(120_000)
+    await expect(attempt).rejects.toThrow('This agent program does not speak the transport Tend requires ("describe" refused: The agent program did not acknowledge "describe" within 120 seconds.)')
+    expect(owner.activeChildren).toBe(0)
+  })
+
   test("a program that never echoes the command id is refused at the probe, on injected time", async () => {
     const clock = manualTimers()
     const owner = runtime.scope("services")

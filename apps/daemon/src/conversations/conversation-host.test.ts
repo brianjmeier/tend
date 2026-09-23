@@ -6989,7 +6989,9 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const store = join(directory, "fake-opencode")
     const aside = `${store}-aside`
     renameSync(store, aside)
-    await expect(host.revive(id, { program })).rejects.toThrow(/OpenCode could not load its session .*its session is kept/)
+    /* OpenCode speaks the transport and declined the load for a reason of
+       its own: the refusal is that reason alone, not a transport mismatch. */
+    await expect(host.revive(id, { program })).rejects.toThrow(/^OpenCode could not load its session \(.+\); the conversation was not revived and its session is kept for the next try\.$/)
     /* No new session was started behind the person's back: the record still
        names the session, resting, and nothing was said on its transcript. */
     expect(recordOf(writer, id)!.alive).toBe(false)

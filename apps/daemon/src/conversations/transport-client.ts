@@ -135,6 +135,10 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
   let memo: unknown = transport.memo0
   /** Frames decoded since the memo was last weighed; the first frame weighs. */
   let framesSinceWeigh = MEMO_WEIGH_EVERY_FRAMES
+  /** The program has described itself — answered or volunteered a
+   *  `described` — so it speaks the transport, and a probe it then declines
+   *  is declined for a reason of its own. */
+  let described = false
 
   const settleWaiters = (message: string) => {
     for (const waiter of waiters.values()) waiter.resolve({ kind: "refused", message })
@@ -285,8 +289,14 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
       throw new ProgramRefusal(`The agent program exited (${String(exit.code)}) before it could be probed.` +
         (exit.stderrTail === "" ? "" : ` It said: ${exit.stderrTail.slice(-300)}`))
     }
-    if (outcome.kind === "refused") throw new ProgramRefusal(
-      `This agent program does not speak the transport Tend requires ("${probe.kind}" refused: ${outcome.message}).`)
+    /* Told apart by what the program said, never by which program it is: one
+       that described itself and then answered no understood the probe and
+       declined it (a session it could not load), so the refusal is its own
+       sentence alone. One that answered no without ever describing itself,
+       or never answered at all, does not speak the transport. */
+    if (outcome.kind === "refused") throw new ProgramRefusal(described && outcome.untaken === true
+      ? outcome.message
+      : `This agent program does not speak the transport Tend requires ("${probe.kind}" refused: ${outcome.message}).`)
   }
   try {
     child.frames(frame => {
@@ -327,6 +337,7 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
            diagnosis, never a dead conversation at the renderer's exact decoder. */
         const event = checkedEvent(spoken)
         if (event !== undefined) {
+          if (event.kind === "described") described = true
           if (event.kind === "accepted" || event.kind === "refused") {
             const waiter = waiters.get(event.commandId)
             if (waiter === undefined) {
