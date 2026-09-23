@@ -131,3 +131,19 @@ of its own (a MutationObserver on `document.body`, bounded by the case's
 value and prove a short stood delay on the real clock. The PR body names
 this as an open blocker until Fable's change is on the branch. Ledger:
 `.scratch/rel-02/2026-09-23-removed-tests.md` §7.5.
+
+2026-09-23, linear landing (branch `claude/rel02-fast-gate-linear` at
+`c86cec30`, no merge commits since `e35a31b0`). Each target alone on the
+shared 4-CPU sandbox, plain main `e35a31b0` against the branch: core 513.7
+→ 174.1 s, contexts 981.7 → 202.4 s, machines 210.3 → 59.9 s, ui 65.2 →
+42.4 s, examples 51.8 → 41.7 s, gate 40.5 → 65.6 s (two more files).
+Longest shard plus the whole gate: 1,022 s → 268 s (4.5 min). Two
+consecutive `bun run test` runs, all five shards on the same 4 CPUs at
+1-min load 4 → 10: 304.2 and 295.0 s. Every run fails only the eight
+root-sandbox cases and the 15 macOS-only packaged-daemon cases, each
+failing with the same name on main. Main also failed two 5 s timeouts
+(Pi RPC scope, tend-view-runtime) that pass on the branch. The raised
+provision budgets of the landing pass are gone (ledger §7). The kit
+`tip.test.tsx` wait above is still open. Evidence is in
+`backlog/releases/evidence/2026-09-23-rel02-fast-suite/`, replaced at
+this head.
