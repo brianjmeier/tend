@@ -433,14 +433,13 @@ test("ordinary RPC and view requests time out against an accepted silent channel
     )
 
   try {
-    const results = await Promise.race([
-      Promise.all([
-        outcome(client.rpc("host.sync", {})),
-        outcome(client.view("workers", "fp-1")),
-      ]),
-      Bun.sleep(100).then(() => null),
+    /* Each request's own 20 ms bound ends it; nothing else would, since
+       the body never completes. The case's budget is the hang bound, not a
+       wall-clock window a loaded machine can miss. */
+    const results = await Promise.all([
+      outcome(client.rpc("host.sync", {})),
+      outcome(client.view("workers", "fp-1")),
     ])
-    expect(results).not.toBeNull()
     expect(results).toEqual([
       expect.objectContaining({
         message: 'The machine "brian@dev.internal" is unreachable.',

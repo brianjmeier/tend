@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { Duration, Effect, Exit, Fiber, TestClock, TestContext } from "effect"
+import { Chunk, Clock, Duration, Effect, Exit, Fiber, Option, TestClock, TestContext } from "effect"
 import { mkdtempSync, rmSync } from "node:fs"
 import { readdir, readFile, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -27,9 +27,19 @@ const budget = { termGraceMs: 2_000, killGraceMs: 3_000 }
    a budget of a few polls — the windows' order and outcome is what they
    assert, not their length. */
 const clockBudget = { termGraceMs: 200, killGraceMs: 300 }
+/** Runs `effect` on the TestClock to its end. The clock moves only to a
+ *  sleep the effect has registered; while the effect is on real work — the
+ *  reaper reads its ledger from disk before it sleeps — the driver yields
+ *  to the real event loop instead. One adjust over the whole budget raced
+ *  that read: on a loaded machine the read outlasted the adjust, the
+ *  reaper then slept on a clock nothing moved, and the case hung. */
 const onTestClock = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(Effect.gen(function* () {
   const fiber = yield* Effect.fork(effect)
-  yield* TestClock.adjust(Duration.millis(clockBudget.termGraceMs + clockBudget.killGraceMs))
+  while (Option.isNone(yield* Fiber.poll(fiber))) {
+    const wakes = Chunk.toReadonlyArray(yield* TestClock.sleeps())
+    if (wakes.length > 0) yield* TestClock.adjust(Duration.millis(Math.min(...wakes) - (yield* Clock.currentTimeMillis)))
+    else yield* Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+  }
   return yield* Fiber.join(fiber)
 }).pipe(Effect.provide(TestContext.TestContext)))
 
