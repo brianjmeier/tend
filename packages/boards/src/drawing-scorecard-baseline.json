@@ -1,0 +1,296 @@
+{
+  "01-guidance-sigterm-flowchart": {
+    "nodes": 6,
+    "edges": 5,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 0,
+    "leaders": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 238,
+      "h": 890
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 10.3
+    },
+    "textFillPct": 6.4,
+    "misranks": 1
+  },
+  "02-guidance-sigterm-patch": {
+    "nodes": 4,
+    "edges": 3,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 67,
+    "leaders": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 420,
+      "h": 380
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 8.9
+    },
+    "textFillPct": 17.3,
+    "misranks": 0
+  },
+  "03-flowchart-decision-loop": {
+    "nodes": 4,
+    "edges": 4,
+    "crossings": 1,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 14,
+    "leaders": 1,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 420,
+      "h": 410
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 8.9
+    },
+    "textFillPct": 4.9,
+    "misranks": 0
+  },
+  "04-architecture-lr": {
+    "nodes": 12,
+    "edges": 13,
+    "crossings": 1,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 29,
+    "leaders": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 2378,
+      "h": 250
+    },
+    "labelPx": {
+      "desk": 6.9,
+      "ipadPortrait": 4.8,
+      "phone": 1.6
+    },
+    "textFillPct": 5.8,
+    "misranks": 1
+  },
+  "05-architecture-td": {
+    "nodes": 10,
+    "edges": 12,
+    "crossings": 3,
+    "shared": 2,
+    "through": 0,
+    "diagonalPct": 9,
+    "leaders": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 665,
+      "h": 890
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 5.5
+    },
+    "textFillPct": 6.7,
+    "misranks": 1
+  },
+  "06-comparison-options": {
+    "nodes": 5,
+    "edges": 4,
+    "crossings": 2,
+    "shared": 1,
+    "through": 0,
+    "diagonalPct": 10,
+    "leaders": 4,
+    "labelOverlaps": 1,
+    "extent": {
+      "w": 438,
+      "h": 570
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 8.5
+    },
+    "textFillPct": 5.8,
+    "misranks": 0
+  },
+  "07-comparison-two-columns": {
+    "nodes": 8,
+    "edges": 1,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 0,
+    "leaders": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 480,
+      "h": 260
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 7.8
+    },
+    "textFillPct": 14.1,
+    "misranks": 0
+  },
+  "08-file-card-notes": {
+    "nodes": 4,
+    "edges": 3,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 20,
+    "leaders": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 440,
+      "h": 324
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 6
+    },
+    "textFillPct": 5.3,
+    "misranks": 0
+  },
+  "09-fanout-join-td": {
+    "nodes": 7,
+    "edges": 10,
+    "crossings": 0,
+    "shared": 6,
+    "through": 0,
+    "diagonalPct": 7,
+    "leaders": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 1200,
+      "h": 410
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 9.4,
+      "phone": 3.1
+    },
+    "textFillPct": 6.4,
+    "misranks": 0
+  },
+  "10-one-long-label": {
+    "nodes": 4,
+    "edges": 3,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 0,
+    "leaders": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 373,
+      "h": 570
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 10
+    },
+    "textFillPct": 3.4,
+    "misranks": 0
+  },
+  "11-beside-user-drawing": {
+    "nodes": 9,
+    "edges": 7,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 29,
+    "leaders": 2,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 860,
+      "h": 540
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 4.3
+    },
+    "textFillPct": 5.5,
+    "misranks": 0
+  },
+  "12-revised-flowchart": {
+    "nodes": 6,
+    "edges": 7,
+    "crossings": 1,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 12,
+    "leaders": 2,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 746,
+      "h": 570
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 5
+    },
+    "textFillPct": 5.8,
+    "misranks": 0
+  },
+  "13-worker-lifecycle": {
+    "nodes": 14,
+    "edges": 16,
+    "crossings": 0,
+    "shared": 3,
+    "through": 0,
+    "diagonalPct": 9,
+    "leaders": 3,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 420,
+      "h": 2010
+    },
+    "labelPx": {
+      "desk": 5.4,
+      "ipadPortrait": 7.6,
+      "phone": 4.5
+    },
+    "textFillPct": 5.8,
+    "misranks": 0
+  },
+  "14-two-diagrams": {
+    "nodes": 6,
+    "edges": 4,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 25,
+    "leaders": 1,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 1130,
+      "h": 250
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 10,
+      "phone": 3.3
+    },
+    "textFillPct": 5.5,
+    "misranks": 0
+  }
+}

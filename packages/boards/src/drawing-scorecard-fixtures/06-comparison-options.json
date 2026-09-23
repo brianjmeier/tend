@@ -1,0 +1,113 @@
+{
+ "revision": 2,
+ "shapes": [
+  {
+   "id": "cmp:0:node:q",
+   "kind": "diamond",
+   "text": "which transport?",
+   "x": 0,
+   "y": 0,
+   "w": 184,
+   "h": 90
+  },
+  {
+   "id": "cmp:0:node:a",
+   "color": "accent",
+   "kind": "rect",
+   "x": 254,
+   "y": 0,
+   "w": 184,
+   "h": 90,
+   "text": "zellij"
+  },
+  {
+   "id": "cmp:0:node:b",
+   "color": "muted",
+   "kind": "rect",
+   "x": 254,
+   "y": 160,
+   "w": 184,
+   "h": 90,
+   "text": "tmux"
+  },
+  {
+   "id": "cmp:0:node:c",
+   "kind": "rect",
+   "text": "own PTY host",
+   "x": 254,
+   "y": 320,
+   "w": 184,
+   "h": 90
+  },
+  {
+   "id": "cmp:0:node:d",
+   "color": "muted",
+   "kind": "rect",
+   "x": 254,
+   "y": 480,
+   "w": 184,
+   "h": 90,
+   "text": "ssh multiplexer"
+  },
+  {
+   "id": "cmp:0:edge:0",
+   "kind": "arrow",
+   "from": "cmp:0:node:q",
+   "to": "cmp:0:node:a",
+   "route": "auto",
+   "text": "fast"
+  },
+  {
+   "id": "cmp:0:edge:1",
+   "kind": "arrow",
+   "from": "cmp:0:node:q",
+   "to": "cmp:0:node:b",
+   "route": "auto",
+   "text": "portable"
+  },
+  {
+   "id": "cmp:0:edge:2",
+   "kind": "arrow",
+   "from": "cmp:0:node:q",
+   "to": "cmp:0:node:c",
+   "route": "auto",
+   "text": "native",
+   "points": [
+    {
+     "x": 200,
+     "y": 45
+    },
+    {
+     "x": 200,
+     "y": 365
+    },
+    {
+     "x": 238,
+     "y": 365
+    }
+   ]
+  },
+  {
+   "id": "cmp:0:edge:3",
+   "kind": "arrow",
+   "from": "cmp:0:node:q",
+   "to": "cmp:0:node:d",
+   "route": "auto",
+   "text": "remote",
+   "points": [
+    {
+     "x": 200,
+     "y": 45
+    },
+    {
+     "x": 200,
+     "y": 525
+    },
+    {
+     "x": 238,
+     "y": 525
+    }
+   ]
+  }
+ ]
+}

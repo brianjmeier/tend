@@ -1,0 +1,95 @@
+{
+ "revision": 1,
+ "shapes": [
+  {
+   "id": "title",
+   "kind": "text",
+   "x": 0,
+   "y": 0,
+   "text": "Zellij vs tmux for sessions",
+   "size": "l",
+   "bold": true
+  },
+  {
+   "id": "z",
+   "kind": "rect",
+   "x": 0,
+   "y": 40,
+   "w": 220,
+   "h": 50,
+   "text": "zellij",
+   "color": "accent"
+  },
+  {
+   "id": "t",
+   "kind": "rect",
+   "x": 260,
+   "y": 40,
+   "w": 220,
+   "h": 50,
+   "text": "tmux"
+  },
+  {
+   "id": "z1",
+   "kind": "rect",
+   "x": 0,
+   "y": 110,
+   "w": 220,
+   "h": 50,
+   "text": "layouts as KDL"
+  },
+  {
+   "id": "t1",
+   "kind": "rect",
+   "x": 260,
+   "y": 110,
+   "w": 220,
+   "h": 50,
+   "text": "layouts by script"
+  },
+  {
+   "id": "z2",
+   "kind": "rect",
+   "x": 0,
+   "y": 180,
+   "w": 220,
+   "h": 50,
+   "text": "plugin API in wasm"
+  },
+  {
+   "id": "t2",
+   "kind": "rect",
+   "x": 260,
+   "y": 180,
+   "w": 220,
+   "h": 50,
+   "text": "no plugin API"
+  },
+  {
+   "id": "z3",
+   "kind": "rect",
+   "x": 0,
+   "y": 250,
+   "w": 220,
+   "h": 50,
+   "text": "session resurrection built in",
+   "color": "green"
+  },
+  {
+   "id": "t3",
+   "kind": "rect",
+   "x": 260,
+   "y": 250,
+   "w": 220,
+   "h": 50,
+   "text": "resurrect via tmux-resurrect plugin",
+   "color": "amber"
+  },
+  {
+   "id": "l1",
+   "kind": "line",
+   "from": "z",
+   "to": "t"
+  }
+ ]
+}

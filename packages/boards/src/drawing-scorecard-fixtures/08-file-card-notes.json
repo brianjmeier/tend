@@ -1,0 +1,112 @@
+{
+ "revision": 1,
+ "shapes": [
+  {
+   "id": "card",
+   "kind": "file",
+   "x": 0,
+   "y": 0,
+   "w": 260,
+   "h": 64,
+   "source": {
+    "machine": "dev-brian",
+    "root": "tend",
+    "path": "packages/boards/src/board-route.ts"
+   },
+   "range": {
+    "from": 214,
+    "to": 232
+   }
+  },
+  {
+   "id": "n1",
+   "kind": "text",
+   "x": 300,
+   "y": 20,
+   "text": "straight shaft wins whenever nothing is in the way"
+  },
+  {
+   "id": "n2",
+   "kind": "text",
+   "x": 300,
+   "y": 50,
+   "text": "so siblings get diagonal arrows"
+  },
+  {
+   "id": "claim",
+   "kind": "rect",
+   "x": 0,
+   "y": 140,
+   "w": 180,
+   "h": 60,
+   "text": "diagonal arrows"
+  },
+  {
+   "id": "fix",
+   "kind": "rect",
+   "x": 260,
+   "y": 140,
+   "w": 180,
+   "h": 60,
+   "text": "prefer orthogonal",
+   "color": "accent"
+  },
+  {
+   "id": "c1",
+   "kind": "arrow",
+   "from": "card",
+   "to": "claim",
+   "text": "shows",
+   "route": "auto"
+  },
+  {
+   "id": "c2",
+   "kind": "arrow",
+   "from": "claim",
+   "to": "fix",
+   "text": "so",
+   "route": "auto"
+  },
+  {
+   "id": "card2",
+   "kind": "file",
+   "x": 0,
+   "y": 260,
+   "w": 260,
+   "h": 64,
+   "source": {
+    "machine": "dev-brian",
+    "root": "tend",
+    "path": "examples/board-authoring/mermaid-flowchart.ts"
+   },
+   "range": {
+    "from": 150,
+    "to": 168
+   }
+  },
+  {
+   "id": "n3",
+   "kind": "text",
+   "x": 20,
+   "y": 240,
+   "text": "lanes fill from the left"
+  },
+  {
+   "id": "c3",
+   "kind": "arrow",
+   "from": "card2",
+   "to": "claim",
+   "route": "auto",
+   "points": [
+    {
+     "x": -16,
+     "y": 292
+    },
+    {
+     "x": -16,
+     "y": 170
+    }
+   ]
+  }
+ ]
+}

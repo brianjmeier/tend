@@ -1,0 +1,165 @@
+{
+ "revision": 3,
+ "shapes": [
+  {
+   "id": "u1",
+   "kind": "rect",
+   "x": 0,
+   "y": 0,
+   "w": 180,
+   "h": 70,
+   "text": "my idea"
+  },
+  {
+   "id": "u2",
+   "kind": "ellipse",
+   "x": 0,
+   "y": 160,
+   "w": 180,
+   "h": 70,
+   "text": "ship friday"
+  },
+  {
+   "id": "ua",
+   "kind": "arrow",
+   "from": "u1",
+   "to": "u2",
+   "route": "auto"
+  },
+  {
+   "id": "scribble",
+   "kind": "path",
+   "points": [
+    {
+     "x": 210,
+     "y": 60
+    },
+    {
+     "x": 230,
+     "y": 40
+    },
+    {
+     "x": 260,
+     "y": 80
+    },
+    {
+     "x": 290,
+     "y": 30
+    },
+    {
+     "x": 320,
+     "y": 70
+    }
+   ]
+  },
+  {
+   "id": "risk:0:node:i",
+   "kind": "rect",
+   "text": "idea",
+   "x": 240,
+   "y": 0,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "risk:0:node:r",
+   "kind": "diamond",
+   "text": "risky?",
+   "x": 470,
+   "y": 0,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "risk:0:node:s",
+   "kind": "rect",
+   "text": "ship friday",
+   "x": 700,
+   "y": 0,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "risk:0:node:f",
+   "kind": "rect",
+   "text": "flag it",
+   "x": 700,
+   "y": 160,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "risk:0:edge:0",
+   "kind": "arrow",
+   "from": "risk:0:node:i",
+   "to": "risk:0:node:r",
+   "route": "auto"
+  },
+  {
+   "id": "risk:0:edge:1",
+   "kind": "arrow",
+   "from": "risk:0:node:r",
+   "to": "risk:0:node:s",
+   "route": "auto",
+   "text": "no"
+  },
+  {
+   "id": "risk:0:edge:2",
+   "kind": "arrow",
+   "from": "risk:0:node:r",
+   "to": "risk:0:node:f",
+   "route": "auto",
+   "text": "yes"
+  },
+  {
+   "id": "risk:0:edge:3",
+   "kind": "arrow",
+   "from": "risk:0:node:f",
+   "to": "risk:0:node:s",
+   "route": "auto"
+  },
+  {
+   "id": "who:0:node:q",
+   "kind": "diamond",
+   "text": "who reviews?",
+   "x": 0,
+   "y": 290,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "who:0:node:a",
+   "kind": "rect",
+   "text": "critic worker",
+   "x": 0,
+   "y": 450,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "who:0:node:h",
+   "kind": "rect",
+   "text": "Brian",
+   "x": 230,
+   "y": 450,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "who:0:edge:0",
+   "kind": "arrow",
+   "from": "who:0:node:q",
+   "to": "who:0:node:a",
+   "route": "auto",
+   "text": "agent"
+  },
+  {
+   "id": "who:0:edge:1",
+   "kind": "arrow",
+   "from": "who:0:node:q",
+   "to": "who:0:node:h",
+   "route": "auto",
+   "text": "human"
+  }
+ ]
+}

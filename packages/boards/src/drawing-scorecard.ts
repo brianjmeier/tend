@@ -1,0 +1,278 @@
+/**
+ * The drawing scorecard (BD-23): the half of judging an agent's drawing that
+ * a machine can count. A pure function over board JSON; it reads geometry
+ * and nothing else, so it scores a helper's output and a hand-placed patch
+ * alike.
+ *
+ * What it counts, per board:
+ *  - crossings: pairs of arrow segments that properly cross;
+ *  - shared: pairs of axis-aligned arrow segments that run along one line
+ *    (within 3 px) for more than 20 px;
+ *  - through: arrow segments that pass through a box they do not bind;
+ *  - diagonal share: the percentage of arrow segments that are neither
+ *    horizontal nor vertical (an elbow's rounded corner is not one);
+ *  - leaders: edge labels the placer displaced off their arrow;
+ *  - label overlaps: edge labels printed over an earlier one;
+ *  - extent: the boxes' span;
+ *  - label px at Fit: 12 px scaled by the canvas's Fit on each sheet;
+ *  - text fill: box-label ink over box area;
+ *  - misranks: source nodes that do not start on their diagram's first rank.
+ *
+ * Score a board as a person would see it: `scorecardLayout` first, the same
+ * pass `applyBoardPatch` runs, so a router or label-placer change shows in the
+ * score without regenerating anything.
+ */
+import { renderedArrowRoute, routeMidpoint, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
+import { boardArrowEnds, boardFitCamera, type BoardSheet } from "./board-fit"
+import { boardArrowLabel, boardShapeBounds, layoutBoardText, type BoardBounds } from "./board-layout"
+import { routeBoard } from "./board-route"
+import { BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, boardTextColumns, boxTextLines } from "./board-text"
+
+/** The sheets a Fit is read on: desk, iPad portrait and phone. */
+export const DRAWING_SHEETS = {
+  desk: { width: 1440, height: 1000 },
+  ipadPortrait: { width: 1024, height: 1366 },
+  phone: { width: 390, height: 844 },
+} as const satisfies Record<string, BoardSheet>
+export type DrawingSheetName = keyof typeof DRAWING_SHEETS
+
+export type DrawingScore = {
+  nodes: number
+  edges: number
+  crossings: number
+  shared: number
+  through: number
+  diagonalPct: number
+  leaders: number
+  labelOverlaps: number
+  extent: { w: number; h: number }
+  labelPx: Record<DrawingSheetName, number>
+  textFillPct: number
+  misranks: number
+}
+
+type LineShape = Extract<BoardShape, { kind: "arrow" | "line" }>
+type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "file" }>
+type Ends = { from: BoardPoint; to: BoardPoint }
+
+/** How the scorer takes an arrow's geometry. The default is what the canvas
+ *  paints: ends clipped to the shapes they bind, corners measured as the
+ *  router's orthogonal bends. The audit measured centre to centre with the
+ *  painted corner samples; its reconciliation test injects that. */
+export type DrawingMeasure = {
+  ends: (shape: LineShape, byId: ReadonlyMap<string, BoardShape>) => Ends | undefined
+  roundedCorners: boolean
+}
+
+const PAINTED: DrawingMeasure = { ends: boardArrowEnds, roundedCorners: false }
+
+/** Two segments within this of each other run along one line. */
+const SHARED_WITHIN_PX = 3
+/** …and must overlap by more than this to be a shared run. */
+const SHARED_OVERLAP_PX = 20
+/** A segment that moves less than this on an axis is aligned to it. */
+const ALIGNED_PX = 1
+/** A segment through a box must enter this far inside its edge. */
+const THROUGH_INSET_PX = 2
+/** The average advance of 12 px sans, the audit's ink measure; BD-34's
+ *  per-glyph table replaces it when it lands. */
+const TEXT_FILL_GLYPH_PX = 6.5
+
+const round1 = (n: number) => Math.round(n * 10) / 10
+
+/** The boards package's own layout pass, as `applyBoardPatch` runs it. */
+export const scorecardLayout = (board: BoardRecord): BoardRecord => routeBoard(layoutBoardText(board))
+
+const isBox = (shape: BoardShape): shape is BoxShape =>
+  shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file"
+
+const orient = (p: BoardPoint, q: BoardPoint, r: BoardPoint) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+const EPSILON = 1e-6
+const properlyCross = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint): boolean => {
+  const d1 = orient(a, b, c), d2 = orient(a, b, d), d3 = orient(c, d, a), d4 = orient(c, d, b)
+  return ((d1 > EPSILON && d2 < -EPSILON) || (d1 < -EPSILON && d2 > EPSILON)) &&
+    ((d3 > EPSILON && d4 < -EPSILON) || (d3 < -EPSILON && d4 > EPSILON))
+}
+
+const overlapLength = (a0: number, a1: number, b0: number, b1: number) =>
+  Math.min(Math.max(a0, a1), Math.max(b0, b1)) - Math.max(Math.min(a0, a1), Math.min(b0, b1))
+
+const runTogether = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint): boolean => {
+  const horizontal = (p: BoardPoint, q: BoardPoint) => Math.abs(p.y - q.y) < ALIGNED_PX
+  const vertical = (p: BoardPoint, q: BoardPoint) => Math.abs(p.x - q.x) < ALIGNED_PX
+  if (horizontal(a, b) && horizontal(c, d) && Math.abs(a.y - c.y) < SHARED_WITHIN_PX && overlapLength(a.x, b.x, c.x, d.x) > SHARED_OVERLAP_PX) return true
+  return vertical(a, b) && vertical(c, d) && Math.abs(a.x - c.x) < SHARED_WITHIN_PX && overlapLength(a.y, b.y, c.y, d.y) > SHARED_OVERLAP_PX
+}
+
+/** Whether a segment enters the open interior of `box`, inset. Liang–Barsky
+ *  clipping against the inset rectangle. */
+const passesThrough = (a: BoardPoint, b: BoardPoint, box: BoardBounds): boolean => {
+  const x0 = box.x0 + THROUGH_INSET_PX, x1 = box.x1 - THROUGH_INSET_PX
+  const y0 = box.y0 + THROUGH_INSET_PX, y1 = box.y1 - THROUGH_INSET_PX
+  if (x0 >= x1 || y0 >= y1) return false
+  const dx = b.x - a.x, dy = b.y - a.y
+  let enter = 0, leave = 1
+  for (const [p, q] of [[-dx, a.x - x0], [dx, x1 - a.x], [-dy, a.y - y0], [dy, y1 - a.y]] as const) {
+    if (p === 0) { if (q <= 0) return false; continue }
+    const t = q / p
+    if (p < 0) enter = Math.max(enter, t)
+    else leave = Math.min(leave, t)
+    if (enter >= leave) return false
+  }
+  return leave - enter > EPSILON
+}
+
+const segmentsOf = (route: readonly BoardPoint[]) =>
+  route.slice(1).map((to, index) => [route[index]!, to] as const).filter(([a, b]) => a.x !== b.x || a.y !== b.y)
+
+/** Sources that do not start on their diagram's first rank.
+ *
+ *  Arrows between boxes make a directed graph. Cycles are broken by a
+ *  depth-first search in stack order (the order the author or helper wrote
+ *  the boxes), marking each edge back to a node still on the search's path.
+ *  A source has no incoming edge left. Each connected diagram reads along
+ *  the axis its forward edges advance most, and its first rank is the band
+ *  its frontmost box occupies; a source outside that band is misranked. */
+const countMisranks = (boxes: readonly BoxShape[], arrows: readonly LineShape[]): number => {
+  const ids = new Set(boxes.map((box) => box.id))
+  const edges = arrows.flatMap((arrow) =>
+    arrow.kind === "arrow" && typeof arrow.from === "string" && typeof arrow.to === "string" &&
+    arrow.from !== arrow.to && ids.has(arrow.from) && ids.has(arrow.to) ? [{ from: arrow.from, to: arrow.to }] : [])
+  const out = new Map<string, number[]>()
+  edges.forEach((edge, index) => out.set(edge.from, [...(out.get(edge.from) ?? []), index]))
+  const back = new Set<number>()
+  const state = new Map<string, "open" | "done">()
+  for (const root of boxes) {
+    if (state.has(root.id)) continue
+    const stack: { id: string; next: number }[] = [{ id: root.id, next: 0 }]
+    state.set(root.id, "open")
+    while (stack.length > 0) {
+      const top = stack.at(-1)!
+      const outgoing = out.get(top.id) ?? []
+      if (top.next >= outgoing.length) { state.set(top.id, "done"); stack.pop(); continue }
+      const index = outgoing[top.next++]!
+      const to = edges[index]!.to
+      if (state.get(to) === "open") back.add(index)
+      else if (!state.has(to)) { state.set(to, "open"); stack.push({ id: to, next: 0 }) }
+    }
+  }
+  const forward = edges.filter((_, index) => !back.has(index))
+  // Connected diagrams, by union–find over every edge.
+  const parent = new Map(boxes.map((box) => [box.id, box.id]))
+  const find = (id: string): string => { let at = id; while (parent.get(at) !== at) at = parent.get(at)!; return at }
+  for (const edge of edges) parent.set(find(edge.from), find(edge.to))
+  const byId = new Map(boxes.map((box) => [box.id, boardShapeBounds(box)!]))
+  const centre = (id: string) => { const b = byId.get(id)!; return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } }
+  const hasIncoming = new Set(forward.map((edge) => edge.to))
+  const members = new Map<string, string[]>()
+  for (const edge of edges) for (const id of [edge.from, edge.to]) {
+    const group = members.get(find(id)) ?? []
+    if (!group.includes(id)) group.push(id)
+    members.set(find(id), group)
+  }
+  let misranks = 0
+  for (const group of members.values()) {
+    const inGroup = new Set(group)
+    // Each forward edge votes for the direction it mostly advances in; the
+    // most votes win, then the most advance. A misranked root's long climb
+    // back is one vote, however far it climbs.
+    const votes = new Map<string, { count: number; advance: number }>()
+    for (const edge of forward) {
+      if (!inGroup.has(edge.from)) continue
+      const a = centre(edge.from), b = centre(edge.to)
+      const dx = b.x - a.x, dy = b.y - a.y
+      if (dx === 0 && dy === 0) continue
+      const direction = Math.abs(dy) >= Math.abs(dx) ? (dy > 0 ? "+y" : "-y") : (dx > 0 ? "+x" : "-x")
+      const vote = votes.get(direction) ?? { count: 0, advance: 0 }
+      votes.set(direction, { count: vote.count + 1, advance: vote.advance + Math.max(Math.abs(dx), Math.abs(dy)) })
+    }
+    const reading = (["+y", "+x", "-y", "-x"] as const).reduce<string | undefined>((best, direction) => {
+      const vote = votes.get(direction)
+      if (vote === undefined) return best
+      const held = best === undefined ? undefined : votes.get(best)!
+      return held === undefined || vote.count > held.count || (vote.count === held.count && vote.advance > held.advance) ? direction : best
+    }, undefined)
+    if (reading === undefined) continue
+    const alongY = reading.endsWith("y")
+    const sign = reading.startsWith("+") ? 1 : -1
+    // A box's span along the reading direction, as [lead, trail].
+    const span = (id: string): [number, number] => {
+      const b = byId.get(id)!
+      const [lo, hi] = alongY ? [b.y0, b.y1] : [b.x0, b.x1]
+      return sign > 0 ? [lo, hi] : [-hi, -lo]
+    }
+    const front = group.reduce((best, id) => (span(id)[0] < span(best)[0] ? id : best))
+    const firstRankEnds = span(front)[1]
+    misranks += group.filter((id) => !hasIncoming.has(id) && span(id)[0] >= firstRankEnds).length
+  }
+  return misranks
+}
+
+/** One board's scorecard. Pure: the board is read, never changed. */
+export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINTED): DrawingScore => {
+  const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
+  const boxes = board.shapes.filter(isBox)
+  const lines = board.shapes.filter((shape): shape is LineShape => shape.kind === "arrow" || shape.kind === "line")
+  const drawn = lines.flatMap((shape) => {
+    const ends = measure.ends(shape, byId)
+    if (ends === undefined) return []
+    const painted = renderedArrowRoute(shape, ends.from, ends.to)
+    // The router's own polyline; rounding its corners is paint.
+    const geometry = !measure.roundedCorners && shape.kind === "arrow" && shape.route === "auto" && shape.points !== undefined && shape.points.length > 0
+      ? [ends.from, ...shape.points, ends.to]
+      : painted
+    return [{ shape, painted, segments: segmentsOf(geometry) }]
+  })
+
+  let crossings = 0, shared = 0, through = 0, diagonal = 0, segments = 0, leaders = 0, labelOverlaps = 0
+  const labels: BoardBounds[] = []
+  drawn.forEach(({ shape, painted, segments: own }, index) => {
+    for (const [a, b] of own) {
+      segments += 1
+      if (Math.abs(b.x - a.x) > ALIGNED_PX && Math.abs(b.y - a.y) > ALIGNED_PX) diagonal += 1
+      if (boxes.some((box) => box.id !== shape.from && box.id !== shape.to && passesThrough(a, b, boardShapeBounds(box)!))) through += 1
+    }
+    for (const other of drawn.slice(index + 1)) {
+      for (const [a, b] of own) for (const [c, d] of other.segments) {
+        if (properlyCross(a, b, c, d)) crossings += 1
+        if (runTogether(a, b, c, d)) shared += 1
+      }
+    }
+    if (shape.text) {
+      const label = boardArrowLabel(shape, routeMidpoint(painted), board.shapes)
+      if (label.leader !== undefined) leaders += 1
+      const bounds = { x0: label.x - label.width / 2, x1: label.x + label.width / 2, y0: label.y - label.height / 2, y1: label.y + label.height / 2 }
+      if (labels.some((other) => bounds.x0 < other.x1 && other.x0 < bounds.x1 && bounds.y0 < other.y1 && other.y0 < bounds.y1)) labelOverlaps += 1
+      labels.push(bounds)
+    }
+  })
+
+  const spans = boxes.map((box) => boardShapeBounds(box)!)
+  const extent = spans.length === 0 ? { w: 0, h: 0 } : {
+    w: Math.max(...spans.map((b) => b.x1)) - Math.min(...spans.map((b) => b.x0)),
+    h: Math.max(...spans.map((b) => b.y1)) - Math.min(...spans.map((b) => b.y0)),
+  }
+  const labelPx = Object.fromEntries((Object.keys(DRAWING_SHEETS) as DrawingSheetName[]).map((sheet) =>
+    [sheet, round1(BOARD_TEXT_SIZE_PX.s * boardFitCamera(board.shapes, DRAWING_SHEETS[sheet]).scale)])) as Record<DrawingSheetName, number>
+
+  // File cards count as box area; their face is metadata, not a label.
+  const lineHeight = BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s)
+  const ink = boxes.reduce((sum, box) => box.kind === "file" || !box.text ? sum
+    : sum + boxTextLines(box).reduce((width, line) => width + boardTextColumns(line) * TEXT_FILL_GLYPH_PX, 0) * lineHeight, 0)
+  const area = boxes.reduce((sum, box) => sum + Math.abs(box.w * box.h), 0)
+
+  return {
+    nodes: boxes.length,
+    edges: drawn.length,
+    crossings,
+    shared,
+    through,
+    diagonalPct: segments === 0 ? 0 : Math.round((100 * diagonal) / segments),
+    leaders,
+    labelOverlaps,
+    extent,
+    labelPx,
+    textFillPct: area === 0 ? 0 : round1((100 * ink) / area),
+    misranks: countMisranks(boxes, lines),
+  }
+}

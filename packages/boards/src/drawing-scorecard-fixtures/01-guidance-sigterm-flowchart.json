@@ -1,0 +1,105 @@
+{
+ "revision": 1,
+ "shapes": [
+  {
+   "id": "sig:0:node:tests",
+   "kind": "rect",
+   "text": "tests: restarts",
+   "x": 0,
+   "y": 0,
+   "w": 238,
+   "h": 90
+  },
+  {
+   "id": "sig:0:node:why",
+   "kind": "diamond",
+   "text": "who handles it?",
+   "x": 0,
+   "y": 160,
+   "w": 238,
+   "h": 90
+  },
+  {
+   "id": "sig:0:node:logs",
+   "kind": "rect",
+   "text": "logs: stays up",
+   "x": 0,
+   "y": 800,
+   "w": 238,
+   "h": 90
+  },
+  {
+   "id": "sig:0:node:sup",
+   "kind": "rect",
+   "text": "supervisor swallows it",
+   "x": 0,
+   "y": 320,
+   "w": 238,
+   "h": 90
+  },
+  {
+   "id": "sig:0:node:fix",
+   "kind": "rect",
+   "text": "trap in the unit",
+   "x": 0,
+   "y": 480,
+   "w": 238,
+   "h": 90
+  },
+  {
+   "id": "sig:0:node:ok",
+   "kind": "ellipse",
+   "text": "restarts",
+   "x": 0,
+   "y": 640,
+   "w": 238,
+   "h": 90
+  },
+  {
+   "id": "sig:0:edge:0",
+   "kind": "arrow",
+   "from": "sig:0:node:tests",
+   "to": "sig:0:node:why",
+   "route": "auto"
+  },
+  {
+   "id": "sig:0:edge:1",
+   "kind": "arrow",
+   "from": "sig:0:node:logs",
+   "to": "sig:0:node:why",
+   "route": "auto",
+   "points": [
+    {
+     "x": 254,
+     "y": 845
+    },
+    {
+     "x": 254,
+     "y": 205
+    }
+   ]
+  },
+  {
+   "id": "sig:0:edge:2",
+   "kind": "arrow",
+   "from": "sig:0:node:why",
+   "to": "sig:0:node:sup",
+   "route": "auto",
+   "text": "because"
+  },
+  {
+   "id": "sig:0:edge:3",
+   "kind": "arrow",
+   "from": "sig:0:node:sup",
+   "to": "sig:0:node:fix",
+   "route": "auto"
+  },
+  {
+   "id": "sig:0:edge:4",
+   "kind": "arrow",
+   "from": "sig:0:node:fix",
+   "to": "sig:0:node:ok",
+   "route": "auto"
+  }
+ ]
+}

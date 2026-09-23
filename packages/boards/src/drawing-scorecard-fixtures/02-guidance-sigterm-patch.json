@@ -1,0 +1,64 @@
+{
+ "revision": 1,
+ "shapes": [
+  {
+   "id": "tests",
+   "kind": "rect",
+   "x": 0,
+   "y": 0,
+   "w": 160,
+   "h": 60,
+   "text": "tests: restarts on SIGTERM"
+  },
+  {
+   "id": "logs",
+   "kind": "rect",
+   "x": 260,
+   "y": 0,
+   "w": 160,
+   "h": 60,
+   "text": "logs: stays up"
+  },
+  {
+   "id": "why",
+   "kind": "diamond",
+   "x": 110,
+   "y": 150,
+   "w": 200,
+   "h": 80,
+   "text": "who handles the signal?"
+  },
+  {
+   "id": "answer",
+   "kind": "rect",
+   "x": 130,
+   "y": 320,
+   "w": 160,
+   "h": 60,
+   "text": "supervisor swallows it",
+   "color": "accent"
+  },
+  {
+   "id": "t-why",
+   "kind": "arrow",
+   "from": "tests",
+   "to": "why",
+   "route": "auto"
+  },
+  {
+   "id": "l-why",
+   "kind": "arrow",
+   "from": "logs",
+   "to": "why",
+   "route": "auto"
+  },
+  {
+   "id": "why-a",
+   "kind": "arrow",
+   "from": "why",
+   "to": "answer",
+   "text": "because",
+   "route": "auto"
+  }
+ ]
+}

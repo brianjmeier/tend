@@ -1,0 +1,279 @@
+{
+ "revision": 1,
+ "shapes": [
+  {
+   "id": "life:0:node:spawn",
+   "kind": "ellipse",
+   "text": "spawn worker",
+   "x": 0,
+   "y": 0,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:brief",
+   "kind": "rect",
+   "text": "write brief",
+   "x": 0,
+   "y": 160,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:clone",
+   "kind": "rect",
+   "text": "clone workspace",
+   "x": 0,
+   "y": 320,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:run",
+   "kind": "rect",
+   "text": "run agent",
+   "x": 0,
+   "y": 480,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:ask",
+   "kind": "diamond",
+   "text": "needs input?",
+   "x": 0,
+   "y": 640,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:wait",
+   "kind": "rect",
+   "text": "wait for Brian",
+   "x": 0,
+   "y": 800,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:test",
+   "kind": "rect",
+   "text": "run tests",
+   "x": 245,
+   "y": 800,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:green",
+   "kind": "diamond",
+   "text": "green?",
+   "x": 0,
+   "y": 960,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:pr",
+   "kind": "rect",
+   "text": "open PR",
+   "x": 0,
+   "y": 1120,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:review",
+   "kind": "rect",
+   "text": "critic review",
+   "x": 0,
+   "y": 1280,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:ok",
+   "kind": "diamond",
+   "text": "approved?",
+   "x": 0,
+   "y": 1440,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:land",
+   "kind": "rect",
+   "text": "land PR",
+   "x": 0,
+   "y": 1600,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:retire",
+   "kind": "rect",
+   "text": "retire worker",
+   "x": 0,
+   "y": 1760,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:node:done",
+   "kind": "ellipse",
+   "text": "done",
+   "x": 0,
+   "y": 1920,
+   "w": 175,
+   "h": 90
+  },
+  {
+   "id": "life:0:edge:0",
+   "kind": "arrow",
+   "from": "life:0:node:spawn",
+   "to": "life:0:node:brief",
+   "route": "auto"
+  },
+  {
+   "id": "life:0:edge:1",
+   "kind": "arrow",
+   "from": "life:0:node:brief",
+   "to": "life:0:node:clone",
+   "route": "auto"
+  },
+  {
+   "id": "life:0:edge:2",
+   "kind": "arrow",
+   "from": "life:0:node:clone",
+   "to": "life:0:node:run",
+   "route": "auto"
+  },
+  {
+   "id": "life:0:edge:3",
+   "kind": "arrow",
+   "from": "life:0:node:run",
+   "to": "life:0:node:ask",
+   "route": "auto"
+  },
+  {
+   "id": "life:0:edge:4",
+   "kind": "arrow",
+   "from": "life:0:node:ask",
+   "to": "life:0:node:wait",
+   "route": "auto",
+   "text": "yes"
+  },
+  {
+   "id": "life:0:edge:5",
+   "kind": "arrow",
+   "from": "life:0:node:wait",
+   "to": "life:0:node:run",
+   "route": "auto",
+   "points": [
+    {
+     "x": -16,
+     "y": 845
+    },
+    {
+     "x": -16,
+     "y": 525
+    }
+   ]
+  },
+  {
+   "id": "life:0:edge:6",
+   "kind": "arrow",
+   "from": "life:0:node:ask",
+   "to": "life:0:node:test",
+   "route": "auto",
+   "text": "no"
+  },
+  {
+   "id": "life:0:edge:7",
+   "kind": "arrow",
+   "from": "life:0:node:test",
+   "to": "life:0:node:green",
+   "route": "auto"
+  },
+  {
+   "id": "life:0:edge:8",
+   "kind": "arrow",
+   "from": "life:0:node:green",
+   "to": "life:0:node:run",
+   "route": "auto",
+   "text": "no",
+   "points": [
+    {
+     "x": -16,
+     "y": 1005
+    },
+    {
+     "x": -16,
+     "y": 525
+    }
+   ]
+  },
+  {
+   "id": "life:0:edge:9",
+   "kind": "arrow",
+   "from": "life:0:node:green",
+   "to": "life:0:node:pr",
+   "route": "auto",
+   "text": "yes"
+  },
+  {
+   "id": "life:0:edge:10",
+   "kind": "arrow",
+   "from": "life:0:node:pr",
+   "to": "life:0:node:review",
+   "route": "auto"
+  },
+  {
+   "id": "life:0:edge:11",
+   "kind": "arrow",
+   "from": "life:0:node:review",
+   "to": "life:0:node:ok",
+   "route": "auto"
+  },
+  {
+   "id": "life:0:edge:12",
+   "kind": "arrow",
+   "from": "life:0:node:ok",
+   "to": "life:0:node:run",
+   "route": "auto",
+   "text": "no",
+   "points": [
+    {
+     "x": -16,
+     "y": 1485
+    },
+    {
+     "x": -16,
+     "y": 525
+    }
+   ]
+  },
+  {
+   "id": "life:0:edge:13",
+   "kind": "arrow",
+   "from": "life:0:node:ok",
+   "to": "life:0:node:land",
+   "route": "auto",
+   "text": "yes"
+  },
+  {
+   "id": "life:0:edge:14",
+   "kind": "arrow",
+   "from": "life:0:node:land",
+   "to": "life:0:node:retire",
+   "route": "auto"
+  },
+  {
+   "id": "life:0:edge:15",
+   "kind": "arrow",
+   "from": "life:0:node:retire",
+   "to": "life:0:node:done",
+   "route": "auto"
+  }
+ ]
+}

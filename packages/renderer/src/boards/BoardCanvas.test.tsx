@@ -14,7 +14,9 @@ import { act, cleanup, createEvent, fireEvent, render, within } from "@testing-l
 import { TOOL_TITLE } from "../../../kit/src/board"
 import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/src/board-card"
 import { standKit } from "../../../kit/test-support/render-on-clock"
+import { boardFitCamera } from "../../../boards/src/board-fit"
 import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
+import { DRAWING_SHEETS, scorecardLayout } from "../../../boards/src/drawing-scorecard"
 import type { BoardOp, BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession } from "../../../protocol/src/client"
 import { TOOL_GLYPH, TOOL_LETTER } from "../sheet/sheet-keys"
@@ -734,6 +736,18 @@ describe("the Board", () => {
     expect(view.getByRole("img", { name: "scratch" }).getAttribute("data-board")).toBe("scratch")
     expect(view.container.querySelectorAll("[data-shape]")).toHaveLength(0)
     expect(tabs[1]?.getAttribute("aria-selected")).toBe("true")
+  })
+
+  test("the drawing scorecard reads label px from the same Fit this canvas takes", () => {
+    /* BD-23: the scorecard's pure fit in packages/boards must frame a drawing
+       exactly as the canvas does, or its label px would score a camera
+       nobody sees. The worker lifecycle has routed loop-backs and edge
+       labels beyond its boxes, so every part of the bounds rule counts. */
+    const fixture = JSON.parse(readFileSync(join(import.meta.dir, "../../../boards/src/drawing-scorecard-fixtures/13-worker-lifecycle.json"), "utf8")) as BoardRecord
+    const drawn = scorecardLayout(fixture).shapes
+    for (const sheet of Object.values(DRAWING_SHEETS)) {
+      expect(boardFitCamera(drawn, sheet)).toEqual(fitCamera(drawn, sheet))
+    }
   })
 
   test("a board's first render fits the camera to its drawing; the camera is kept per board", () => {
