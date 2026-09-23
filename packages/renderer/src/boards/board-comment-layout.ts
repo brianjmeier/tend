@@ -13,11 +13,17 @@
  * composer beside its anchor without ever leaving the sheet (`placeBeside`).
  */
 
-import type { BoardCommentAuthor, BoardCommentElement, BoardCommentTarget } from "../../../boards/src/board-comments"
+import {
+  carryPoint,
+  type BoardCommentAuthor,
+  type BoardCommentBox,
+  type BoardCommentElement,
+  type BoardCommentTarget,
+} from "../../../boards/src/board-comments"
 import type { BoardPoint, BoardShape } from "../../../boards/src/board-geometry"
-import { boardShapeBounds } from "../../../boards/src/board-layout"
+import { boardShapeBox } from "../../../boards/src/board-layout"
 
-export type Box = { x: number; y: number; w: number; h: number }
+export type Box = BoardCommentBox
 
 /** A pin's diameter on screen. */
 export const PIN_PX = 24
@@ -29,11 +35,8 @@ export const PIN_STEP_PX = 22
 const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), high)
 
 /** A shape's box on the board now, when it has one. */
-export const boxOf = (shape: BoardShape | undefined): Box | undefined => {
-  if (shape === undefined) return undefined
-  const bounds = boardShapeBounds(shape)
-  return bounds === undefined ? undefined : { x: bounds.x0, y: bounds.y0, w: bounds.x1 - bounds.x0, h: bounds.y1 - bounds.y0 }
-}
+export const boxOf = (shape: BoardShape | undefined): Box | undefined =>
+  shape === undefined ? undefined : boardShapeBox(shape)
 
 /** What a document answers for a selector: the element's box in the
  *  document's px, and the words it shows now. */
@@ -87,13 +90,7 @@ export const pinAnchor = (
     }
     stale = found !== undefined
   }
-  const then = target.box
-  if (box !== undefined && then !== undefined && then.w > 0 && then.h > 0) {
-    const u = (target.at.x - then.x) / then.w
-    const v = (target.at.y - then.y) / then.h
-    return { at: { x: box.x + u * box.w, y: box.y + v * box.h }, removed: false, stale }
-  }
-  return { at: target.at, removed: false, stale }
+  return { at: carryPoint(target.at, target.box, box), removed: false, stale }
 }
 
 /** Under a finger every pin has a 44px hit zone: a cluster steps by that

@@ -53,10 +53,10 @@
  * there is no stylesheet behind this file.
  */
 
-import { HtmlShape, type HtmlElementTarget, type HtmlFrame, type HtmlPointerFacts, type HtmlWheelFacts } from "./HtmlShape"
+import { HtmlShape, type HtmlElementTarget, type HtmlFrame, type HtmlPointerFacts, type HtmlShapeHooks, type HtmlWheelFacts } from "./HtmlShape"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
-import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel, type Box as ShapeBox } from "./board-comment-layout"
-import type { BoardComment, BoardCommentTarget } from "../../../boards/src/board-comments"
+import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
+import type { BoardComment, BoardCommentState, BoardCommentTarget } from "../../../boards/src/board-comments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
@@ -559,7 +559,7 @@ export const pinchCamera = (
 }
 
 /** Where a shape's text sits, for the editor to lay over it. */
-const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): { at: BoardPoint; box?: ShapeBox } | undefined => {
+const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): { at: BoardPoint; box?: Box } | undefined => {
   switch (shape.kind) {
     case "rect":
     case "ellipse":
@@ -1040,7 +1040,7 @@ const Shape = ({
   pointer = "cursor-pointer",
 }: {
   /** An HTML page's hooks — absent on a preview, which is never pressed. */
-  readonly html?: HtmlHooks
+  readonly html?: HtmlShapeHooks
   readonly editing?: boolean
   readonly shape: BoardShape
   readonly byId: ReadonlyMap<string, BoardShape>
@@ -1196,9 +1196,7 @@ const Shape = ({
       return <g {...common}>
         <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="fill-surface" />
         <foreignObject x={shape.x} y={shape.y} width={shape.w} height={shape.h} style={{ pointerEvents: html === undefined ? "none" : "auto" }}>
-          {html === undefined
-            ? <HtmlShape html={shape.html} title={shape.id} picking={false} />
-            : <HtmlShape html={shape.html} title={shape.id} picking={html.picking} {...(html.picked === undefined ? {} : { picked: html.picked })} onPick={html.onPick} forward={html.forward} forwardWheel={html.forwardWheel} onScroll={html.onScroll} onFrame={html.onFrame} />}
+          <HtmlShape html={shape.html} title={shape.id} {...(html ?? { picking: false })} />
         </foreignObject>
         {selected ? <SelectionRing box={shape} pad={pad} presence={presence} /> : null}
       </g>
@@ -1282,25 +1280,18 @@ const CURSOR_OF: Record<string, string> = {
  *  target, or looking at one the board holds. A new target carries the
  *  shape's box as this sheet painted it — the geometry `at` was measured
  *  against, which may be a move still in flight — so the daemon keeps the
- *  point's place on the shape as committed. */
-type NewCommentTarget = { shape: string; element?: HtmlElementTarget; at: BoardPoint; box?: ShapeBox }
-/** The board the composer opened on rides with it: its words go out to
- *  that board even when they go out as the composer leaves a board that
- *  has since changed under it. */
+ *  point's place on the shape as committed. The board the composer opened
+ *  on rides with it: its words go out to that board even when they go out
+ *  as the composer leaves a board that has since changed under it. */
 type Composer =
-  | { readonly kind: "new"; readonly target: NewCommentTarget; readonly board: string }
+  | { readonly kind: "new"; readonly target: BoardCommentTarget; readonly board: string }
   | { readonly kind: "open"; readonly id: string; readonly board: string }
 
-/** What an HTML shape's document is told and asked (HtmlShape). */
-type HtmlHooks = {
-  readonly picking: boolean
-  readonly picked?: string
-  readonly onPick: (element: HtmlElementTarget | undefined, at: { x: number; y: number }) => void
-  readonly forward: (facts: HtmlPointerFacts) => void
-  readonly forwardWheel: (facts: HtmlWheelFacts) => void
-  readonly onScroll: () => void
-  readonly onFrame: (frame: HtmlFrame | undefined) => void
-}
+/** Shapes whose words are not the person's to type over: a path has none,
+ *  a file card's are the file's own name and lines, an HTML page's are
+ *  its document. */
+const hasOwnWords = (shape: BoardShape): shape is Exclude<BoardShape, { kind: "path" | "file" | "html" }> =>
+  shape.kind !== "path" && shape.kind !== "file" && shape.kind !== "html"
 
 /** The first word of a name, the way a hand signs: "pi", "rank". */
 const shortName = (name: string): string => name.split(/[\s—·]+/)[0] ?? name
@@ -1438,6 +1429,18 @@ export function BoardCanvas({
      from, or the sheet — as the kit's menus return to their invoker. */
   const composerOpener = useRef<string | undefined>(undefined)
   const composerStood = useRef(false)
+  /* A new comment on a shape, at the board point pressed: the shape's box
+     as this sheet paints it rides along, so the daemon keeps the point's
+     place on the shape as committed. */
+  const startComment = (shape: BoardShape, at: BoardPoint, element?: HtmlElementTarget) => {
+    const painted = boxOf(shape)
+    composerOpener.current = undefined
+    setComposer({
+      kind: "new",
+      target: { shape: shape.id, ...(element === undefined ? {} : { element }), at, ...(painted === undefined ? {} : { box: painted }) },
+      board: activeId ?? "",
+    })
+  }
   /* A thread's answer written and not sent, by comment: back in the field
      when the thread is opened again, so a press elsewhere never loses it. */
   const unsentAnswers = useRef(new Map<string, string>())
@@ -1770,11 +1773,7 @@ export function BoardCanvas({
     if (next === "comment" && selection.size > 0) {
       const only = selection.size === 1 ? shapes.find((shape) => selection.has(shape.id)) : undefined
       const box = only === undefined ? undefined : extentOf(world, new Set([only.id]))
-      const painted = boxOf(only)
-      if (only !== undefined && box !== undefined) {
-        composerOpener.current = undefined
-        setComposer({ kind: "new", target: { shape: only.id, at: { x: box.x + box.w, y: box.y }, ...(painted === undefined ? {} : { box: painted }) }, board: activeId ?? "" })
-      }
+      if (only !== undefined && box !== undefined) startComment(only, { x: box.x + box.w, y: box.y })
       select([])
     }
   }
@@ -1931,7 +1930,7 @@ export function BoardCanvas({
           !editable && !event.metaKey && !event.ctrlKey && !event.altKey &&
           event.key.length === 1 && event.key !== " " && selection.size === 1) {
         const only = shapes.find((shape) => selection.has(shape.id))
-        if (only !== undefined && only.kind !== "path" && only.kind !== "file" && only.kind !== "html") {
+        if (only !== undefined && hasOwnWords(only)) {
           event.preventDefault()
           openEditorOn(only, event.key)
           return
@@ -1967,7 +1966,7 @@ export function BoardCanvas({
         case "edit-text": {
           if (selection.size !== 1) return
           const only = shapes.find((shape) => selection.has(shape.id))
-          if (only === undefined || only.kind === "path" || only.kind === "file" || only.kind === "html") return
+          if (only === undefined || !hasOwnWords(only)) return
           event.preventDefault()
           openEditorOn(only)
           return
@@ -2068,7 +2067,7 @@ export function BoardCanvas({
   const openEditorOn = (shape: BoardShape, initial?: string) => {
     /* A path has no words; an evidence card's are the retained bytes, and a
        file card's are the file's own name — neither is text to type over. */
-    if (shape.kind === "path" || shape.kind === "file" || shape.kind === "html") return
+    if (!hasOwnWords(shape)) return
     setEditor({ kind: "shape", id: shape.id, value: initial ?? shape.text ?? "" })
   }
   const commitEditor = () => {
@@ -2078,7 +2077,7 @@ export function BoardCanvas({
     switch (standing.kind) {
       case "shape": {
         const shape = byId.get(standing.id)
-        if (shape === undefined || shape.kind === "path" || shape.kind === "file" || shape.kind === "html" || (shape.text ?? "") === standing.value) return
+        if (shape === undefined || !hasOwnWords(shape) || (shape.text ?? "") === standing.value) return
         patch([{ op: "set", id: standing.id, fields: { text: standing.value } }])
         return
       }
@@ -2238,9 +2237,7 @@ export function BoardCanvas({
         startPan(event)
         return
       }
-      const painted = boxOf(under)
-      composerOpener.current = undefined
-      setComposer({ kind: "new", target: { shape: under.id, at, ...(painted === undefined ? {} : { box: painted }) }, board: activeId ?? "" })
+      startComment(under, at)
       return
     }
     /* A press on a linked card is the card's (its click opens the
@@ -2560,18 +2557,12 @@ export function BoardCanvas({
     const box = extentOf({ ...world, shapes: paintedShapes, ends: (line) => arrowEnds(line, paintedById) }, new Set([target.shape]))
     if (box === undefined) return undefined
     const found = target.element === undefined ? undefined : htmlFrames.current.get(target.shape)?.locate(target.element.selector)
-    const about = found === undefined
-      ? box
-      : {
-          x: box.x + Math.min(Math.max(found.x, 0), box.w),
-          y: box.y + Math.min(Math.max(found.y, 0), box.h),
-          w: Math.min(Math.max(found.x + found.w, 0), box.w) - Math.min(Math.max(found.x, 0), box.w),
-          h: Math.min(Math.max(found.y + found.h, 0), box.h) - Math.min(Math.max(found.y, 0), box.h),
-        }
-    const corner = toScreen({ x: about.x, y: about.y })
-    const far = toScreen({ x: about.x + about.w, y: about.y + about.h })
-    const dy = svgTop()
-    return { left: corner.left, right: far.left, top: corner.top + dy, bottom: far.top + dy }
+    const inside = (value: number, size: number) => Math.min(Math.max(value, 0), size)
+    const corner = toScreen(found === undefined ? box : { x: box.x + inside(found.x, box.w), y: box.y + inside(found.y, box.h) })
+    const far = toScreen(found === undefined
+      ? { x: box.x + box.w, y: box.y + box.h }
+      : { x: box.x + inside(found.x + found.w, box.w), y: box.y + inside(found.y + found.h, box.h) })
+    return { left: corner.left, right: far.left, top: corner.top + svgTop, bottom: far.top + svgTop }
   }
   const sessionName = (id: string): string =>
     resolveSession?.(id)?.displayName ??
@@ -2583,9 +2574,12 @@ export function BoardCanvas({
     context: (id) => contexts.find((context) => context.id === id)?.title ?? id,
   }
   /* The svg's offset inside the sheet: the pins and the composer are laid
-     over the sheet, the camera speaks for the svg. */
-  const svgTop = () =>
-    sheet.current === null || svg.current === null ? 0 : svg.current.getBoundingClientRect().top - sheet.current.getBoundingClientRect().top
+     over the sheet, the camera speaks for the svg. Read once a render,
+     like the pins' edge — never once a pin. */
+  const svgTop = board === undefined || sheet.current === null || svg.current === null
+    ? 0
+    : svg.current.getBoundingClientRect().top - sheet.current.getBoundingClientRect().top
+  const pinEdge = board === undefined ? 0 : sheetRoom().width - reserve
   /* A pin's place on the sheet now: on the shape as it stands, on the
      element the page still shows (the tick re-reads it after a scroll). */
   void htmlTick
@@ -2596,40 +2590,37 @@ export function BoardCanvas({
     const screen = toScreen(anchor.at)
     /* A pin whose anchor is on the sheet stands whole on it: one at the
        very edge steps in by its own width rather than being cut. */
-    const edge = sheetRoom().width - reserve
-    const left = screen.left <= edge && screen.left > edge - PIN_PX ? edge - PIN_PX : screen.left
+    const left = screen.left <= pinEdge && screen.left > pinEdge - PIN_PX ? pinEdge - PIN_PX : screen.left
     /* Over a shape smaller than two pins on screen, a pin is a dot. */
     const box = boxOf(now)
     const small = box !== undefined && (box.w * camera.scale < 2 * PIN_PX || box.h * camera.scale < 2 * PIN_PX)
-    return { left, top: screen.top + svgTop(), removed: anchor.removed, stale: anchor.stale, small, now }
+    return { left, top: screen.top + svgTop, removed: anchor.removed, stale: anchor.stale, small, now }
+  }
+  const pinOf = (id: string, number: number, target: BoardCommentTarget, state: BoardCommentState, replies: number): PinView => {
+    const place = pinPlace(target)
+    return { id, number, left: place.left, top: place.top, state, replies, label: targetLabel(target, place.now), removed: place.removed, stale: place.stale, small: place.small }
   }
   const pins: PinView[] = board === undefined ? [] : spreadPins([
     ...numbered
       .filter((entry) => showResolved || entry.comment.state !== "resolved" || (composer?.kind === "open" && composer.id === entry.comment.id))
-      .map(({ comment, number }): PinView => {
-        const place = pinPlace(comment.target)
-        return { id: comment.id, number, left: place.left, top: place.top, state: comment.state, replies: comment.replies?.length ?? 0, label: targetLabel(comment.target, place.now), removed: place.removed, stale: place.stale, small: place.small }
-      }),
+      .map(({ comment, number }) => pinOf(comment.id, number, comment.target, comment.state, comment.replies?.length ?? 0)),
     /* The comment being written: its pin stands where it will land. */
     ...(composer?.kind === "new"
-      ? [((): PinView => {
-          const place = pinPlace(composer.target)
-          return { id: "new", number: comments.length + 1, left: place.left, top: place.top, state: "draft", replies: 0, label: targetLabel(composer.target, place.now), removed: false, small: place.small, provisional: true }
-        })()]
+      ? [{ ...pinOf("new", comments.length + 1, composer.target, "draft", 0), removed: false, provisional: true }]
       : []),
   ], touchUi ? PIN_STEP_TOUCH_PX : PIN_STEP_PX)
   const openComment = composer?.kind === "open" ? numbered.find((entry) => entry.comment.id === composer.id) : undefined
   const composerView = (() => {
     if (composer === undefined || board === undefined) return undefined
-    if (composer.kind === "new") {
-      const place = pinPlace(composer.target)
-      const pin = pins.find((held) => held.id === "new")
-      return { number: comments.length + 1, label: targetLabel(composer.target, place.now), detail: targetDetail(composer.target, place.now), anchor: { left: pin?.left ?? place.left, top: pin?.top ?? place.top }, avoid: composerAvoid(composer.target), key: `new:${composer.target.shape}:${composer.target.element?.selector ?? ""}` }
-    }
-    if (openComment === undefined) return undefined
-    const pin = pins.find((held) => held.id === openComment.comment.id)
-    const place = pinPlace(openComment.comment.target)
-    return { number: openComment.number, label: targetLabel(openComment.comment.target, place.now), detail: targetDetail(openComment.comment.target, place.now), anchor: { left: pin?.left ?? place.left, top: pin?.top ?? place.top }, avoid: composerAvoid(openComment.comment.target), key: openComment.comment.id }
+    const about = composer.kind === "new"
+      ? { target: composer.target, number: comments.length + 1, pin: "new", key: `new:${composer.target.shape}:${composer.target.element?.selector ?? ""}` }
+      : openComment === undefined
+        ? undefined
+        : { target: openComment.comment.target, number: openComment.number, pin: openComment.comment.id, key: openComment.comment.id }
+    if (about === undefined) return undefined
+    const place = pinPlace(about.target)
+    const pin = pins.find((held) => held.id === about.pin)
+    return { number: about.number, label: targetLabel(about.target, place.now), detail: targetDetail(about.target, place.now), anchor: { left: pin?.left ?? place.left, top: pin?.top ?? place.top }, avoid: composerAvoid(about.target), key: about.key }
   })()
   /* Who the batch goes to: a session's board goes to that session; a
      context's board to a session hosted there or linked on it — the
@@ -2651,12 +2642,14 @@ export function BoardCanvas({
       .finally(() => setCommentBusy(false))
   }
   const commentAddress = (board = activeId ?? "") => ({ ...selector, board })
-  const addDraft = (target: NewCommentTarget, body: string, board?: string) =>
+  /* A verb that landed closes its composer — if it is still the one open. */
+  const closeOpen = (id: string) => setComposer((held) => (held?.kind === "open" && held.id === id ? undefined : held))
+  const addDraft = (target: BoardCommentTarget, body: string, board?: string) =>
     runComment(() => client.boardComments.draft({ ...commentAddress(board), target, body }).then(() => setComposer((held) => (held?.kind === "new" && held.target === target ? undefined : held))))
   const rewriteDraft = (id: string, body: string, board?: string) =>
-    runComment(() => client.boardComments.draft({ ...commentAddress(board), comment: id, body }).then(() => setComposer((held) => (held?.kind === "open" && held.id === id ? undefined : held))))
+    runComment(() => client.boardComments.draft({ ...commentAddress(board), comment: id, body }).then(() => closeOpen(id)))
   const deleteComment = (id: string) =>
-    runComment(() => client.boardComments.delete({ ...commentAddress(), comment: id }).then(() => setComposer((held) => (held?.kind === "open" && held.id === id ? undefined : held))))
+    runComment(() => client.boardComments.delete({ ...commentAddress(), comment: id }).then(() => closeOpen(id)))
   const replyComment = (id: string, body: string, landed: () => void) =>
     runComment(() => client.boardComments.reply({ ...commentAddress(), comment: id, body }).then(landed))
   const resolveComment = (id: string, resolved: boolean) =>
@@ -2686,15 +2679,14 @@ export function BoardCanvas({
     setCommentList(false)
     setTool("select")
   }
-  const htmlHooksOf = (shape: BoardShape): HtmlHooks => ({
+  const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => ({
     picking: commenting,
     ...(composer?.kind === "new" && composer.target.shape === shape.id && composer.target.element !== undefined ? { picked: composer.target.element.selector } : {}),
     /* An element picked, or the page itself (its root or body): a comment
        on the shape at the point, and no element. */
     onPick: (element, at) => {
       if (!isResizable(shape)) return
-      composerOpener.current = undefined
-      setComposer({ kind: "new", target: { shape: shape.id, ...(element === undefined ? {} : { element }), at: { x: shape.x + at.x, y: shape.y + at.y }, box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h } }, board: activeId ?? "" })
+      startComment(shape, { x: shape.x + at.x, y: shape.y + at.y }, element)
     },
     forward: forwardPointer,
     forwardWheel,

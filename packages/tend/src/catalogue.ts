@@ -85,6 +85,20 @@ const nonEmptyStringToolSchema = {
   minLength: 1,
 } as const satisfies ToolJsonSchema
 
+const pointToolSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["x", "y"],
+  properties: { x: { type: "number" }, y: { type: "number" } },
+} as const satisfies ToolJsonSchema
+
+const boxToolSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["x", "y", "w", "h"],
+  properties: { x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" } },
+} as const satisfies ToolJsonSchema
+
 const stringMapToolSchema = {
   type: "object",
   additionalProperties: { type: "string" },
@@ -651,26 +665,11 @@ export const TEND_TOOL_DEFINITIONS = [
               properties: {
                 selector: { type: "string", minLength: 1, maxLength: BOARD_COMMENT_MAX_SELECTOR_CHARS },
                 text: { type: "string", maxLength: BOARD_COMMENT_MAX_QUOTE_CHARS },
-                box: {
-                  type: "object",
-                  additionalProperties: false,
-                  required: ["x", "y", "w", "h"],
-                  properties: { x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" } },
-                },
+                box: boxToolSchema,
               },
             },
-            at: {
-              type: "object",
-              additionalProperties: false,
-              required: ["x", "y"],
-              properties: { x: { type: "number" }, y: { type: "number" } },
-            },
-            box: {
-              type: "object",
-              additionalProperties: false,
-              required: ["x", "y", "w", "h"],
-              properties: { x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" } },
-            },
+            at: pointToolSchema,
+            box: boxToolSchema,
           },
         },
         body: { type: "string", minLength: 1, maxLength: BOARD_COMMENT_MAX_CHARS },

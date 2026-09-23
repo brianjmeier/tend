@@ -726,12 +726,7 @@ export type BoardCommentsListAnswer = {
  *  shape even when the painted shape was ahead of the committed one. */
 export type BoardCommentDraftInput = BoardCommentsAddress & {
   comment?: string
-  target?: {
-    shape: string
-    element?: BoardCommentElement
-    at: { x: number; y: number }
-    box?: { x: number; y: number; w: number; h: number }
-  }
+  target?: BoardCommentTarget
   body: string
 }
 

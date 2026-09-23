@@ -36,15 +36,16 @@ import {
   BOARD_COMMENTS_MAX_BYTES,
   BOARD_MAX_COMMENTS,
   boardCommentBytes,
+  carryPoint,
   cloneBoardComment,
   decodeBoardComments,
   type BoardComment,
   type BoardCommentAuthor,
   type BoardCommentBox,
-  type BoardCommentElement,
+  type BoardCommentTarget,
 } from "../../../../packages/boards/src/board-comments"
-import type { BoardRecord, BoardShape } from "../../../../packages/boards/src/board-geometry"
-import { boardShapeBounds } from "../../../../packages/boards/src/board-layout"
+import type { BoardRecord } from "../../../../packages/boards/src/board-geometry"
+import { boardShapeBox } from "../../../../packages/boards/src/board-layout"
 import { TEND_BOARD_COMMENTS_HEADER } from "../../../../packages/tend/src/agent-guidance"
 import {
   decodeTendToolInput,
@@ -65,7 +66,7 @@ import {
   type BoardCaller,
   type BoardHolder,
 } from "./session-boards"
-import { appendToMailbox, MAIL_MAX_BODY_BYTES, messageBodyBytes } from "./session-mail"
+import { MAIL_MAX_BODY_BYTES, messageBodyBytes, withMailTo } from "./session-mail"
 
 type CallOptions = { assertLive?: () => void }
 
@@ -192,32 +193,23 @@ const commentIn = (board: BoardRecord, boardId: string, id: string, caller: Boar
 const replaceComment = (board: BoardRecord, next: BoardComment): BoardComment[] =>
   (board.comments ?? []).map((comment) => (comment.id === next.id ? next : comment))
 
-const boxOf = (shape: BoardShape): BoardCommentBox | undefined => {
-  const bounds = boardShapeBounds(shape)
-  return bounds === undefined
-    ? undefined
-    : { x: bounds.x0, y: bounds.y0, w: bounds.x1 - bounds.x0, h: bounds.y1 - bounds.y0 }
-}
-
-/** The point pressed, as a place on the shape as committed. The hand
- *  measured the point against the shape it painted — which may be ahead of
- *  the committed one (a move still in flight) or behind it (another
- *  device's move not yet streamed in). The stored point and box are ONE
- *  geometry: the pressed point's relative place inside the painted box,
- *  carried onto the committed box. With no painted box, or no committed
- *  one, the point stands as pressed. */
-const committedPoint = (
-  at: { x: number; y: number },
-  painted: BoardCommentBox | undefined,
-  committed: BoardCommentBox | undefined,
-): { x: number; y: number } => {
-  if (painted === undefined || committed === undefined) return { x: at.x, y: at.y }
-  const u = (at.x - painted.x) / painted.w
-  const v = (at.y - painted.y) / painted.h
-  return { x: committed.x + u * committed.w, y: committed.y + v * committed.h }
-}
+/** A box as a pressing hand measured it: finite, and — for a shape —
+ *  with area; an element may measure empty. */
+const isMeasuredBox = (box: BoardCommentBox, withArea: boolean): boolean =>
+  [box.x, box.y, box.w, box.h].every(Number.isFinite) && (withArea ? box.w > 0 && box.h > 0 : box.w >= 0 && box.h >= 0)
 
 const quoted = (text: string): string => JSON.stringify(text)
+
+/** How a message names a board's holder: the call's address fields and
+ *  the words for it. */
+const holderWords = (owner: BoardOwnerRef): { address: BoardOwnerRef; holder: string } =>
+  "context" in owner
+    ? { address: { context: owner.context }, holder: `context ${owner.context}` }
+    : { address: { session: owner.session }, holder: `session ${owner.session}` }
+
+/** A comment's shape as a message names it: its kind, or `removed`. */
+const shapeKindOf = (board: BoardRecord, shapeId: string): string =>
+  board.shapes.find((candidate) => candidate.id === shapeId)?.kind ?? "removed"
 
 /** A comment's words as a reply message recalls them: one line, bounded. */
 const REPLY_RECALL_CHARS = 160
@@ -246,8 +238,7 @@ export const commentBatchMessage = (options: {
   readonly comments: readonly BoardComment[]
 }): string => {
   const { owner, boardId, board, comments } = options
-  const address = "context" in owner ? { context: owner.context } : { session: owner.session }
-  const holder = "context" in owner ? `context ${owner.context}` : `session ${owner.session}`
+  const { address, holder } = holderWords(owner)
   const named = board.name === undefined || board.name === "" ? "" : ` (${quoted(board.name)})`
   const count = `${comments.length} comment${comments.length === 1 ? "" : "s"}`
   const call = JSON.stringify({ ...address, board: boardId, comment: "<id>" })
@@ -256,9 +247,7 @@ export const commentBatchMessage = (options: {
     `Reply or resolve each by its id: board.comments.reply / board.comments.resolve with ${call}.`,
   ]
   comments.forEach((comment, index) => {
-    const shape = board.shapes.find((candidate) => candidate.id === comment.target.shape)
-    const kind = shape === undefined ? "removed" : shape.kind
-    const entry = [`${index + 1}. ${comment.id} · shape ${quoted(comment.target.shape)} (${kind}) · made at revision ${comment.revision}`]
+    const entry = [`${index + 1}. ${comment.id} · shape ${quoted(comment.target.shape)} (${shapeKindOf(board, comment.target.shape)}) · made at revision ${comment.revision}`]
     const element = comment.target.element
     if (element !== undefined) {
       entry.push(`   element: ${element.selector}`)
@@ -281,10 +270,8 @@ export const commentReplyMessage = (options: {
   readonly body: string
 }): string => {
   const { owner, boardId, board, comment, body } = options
-  const address = "context" in owner ? { context: owner.context } : { session: owner.session }
-  const holder = "context" in owner ? `context ${owner.context}` : `session ${owner.session}`
-  const shape = board.shapes.find((candidate) => candidate.id === comment.target.shape)
-  const kind = shape === undefined ? "removed" : shape.kind
+  const { address, holder } = holderWords(owner)
+  const kind = shapeKindOf(board, comment.target.shape)
   const call = JSON.stringify({ ...address, board: boardId, comment: comment.id })
   const element = comment.target.element === undefined ? "" : ` · element: ${comment.target.element.selector}`
   return [
@@ -363,9 +350,7 @@ export const createBoardComments = (options: {
     const boardId = decoded.board as string
     const body = wordsOf(decoded.body, "A comment")
     const rewriting = decoded.comment as string | undefined
-    const target = decoded.target as
-      | { shape: string; element?: BoardCommentElement; at: { x: number; y: number }; box?: BoardCommentBox }
-      | undefined
+    const target = decoded.target as BoardCommentTarget | undefined
     if (rewriting !== undefined && target !== undefined) {
       speakably("A draft keeps the target it was made on; delete it and start another to comment elsewhere.")
     }
@@ -389,10 +374,7 @@ export const createBoardComments = (options: {
         speakably("A comment's point must be finite board coordinates.")
       }
       const painted = aimed.box
-      if (
-        painted !== undefined &&
-        !([painted.x, painted.y, painted.w, painted.h].every(Number.isFinite) && painted.w > 0 && painted.h > 0)
-      ) {
+      if (painted !== undefined && !isMeasuredBox(painted, true)) {
         speakably("A comment's box is the shape as it was pressed: a positive width and height.")
       }
       const shape = board.shapes.find((candidate) => candidate.id === aimed.shape)
@@ -404,10 +386,7 @@ export const createBoardComments = (options: {
         speakably("An element needs the selector that finds it.")
       }
       const elementBox = aimed.element?.box
-      if (
-        elementBox !== undefined &&
-        !([elementBox.x, elementBox.y, elementBox.w, elementBox.h].every(Number.isFinite) && elementBox.w >= 0 && elementBox.h >= 0)
-      ) {
+      if (elementBox !== undefined && !isMeasuredBox(elementBox, false)) {
         speakably("An element's box is the element as it was pressed: finite, with a width and height of at least zero.")
       }
       const standing = board.comments ?? []
@@ -420,7 +399,12 @@ export const createBoardComments = (options: {
       if (standing.some((comment) => comment.id === id)) {
         speakably(`The comment id "${id}" is already on the board "${boardId}"; try again.`)
       }
-      const box = boxOf(shape)
+      /* The hand measured the point against the shape it painted — ahead
+         of the committed one (a move still in flight) or behind it
+         (another device's move not yet streamed in). The stored point and
+         box are ONE geometry: the point's place in the painted box,
+         carried onto the committed one. */
+      const box = boardShapeBox(shape)
       const comment: BoardComment = {
         id,
         target: {
@@ -428,7 +412,7 @@ export const createBoardComments = (options: {
           ...(aimed.element === undefined
             ? {}
             : { element: { selector: aimed.element.selector, text: aimed.element.text, ...(elementBox === undefined ? {} : { box: { ...elementBox } }) } }),
-          at: committedPoint(aimed.at, painted, box),
+          at: carryPoint(aimed.at, painted, box),
           ...(box === undefined ? {} : { box }),
         },
         author: "user",
@@ -487,17 +471,8 @@ export const createBoardComments = (options: {
         chosen.has(comment.id) ? { ...comment, state: "sent", sentAt: at, to } : comment,
       )
       const drawn = withBoard(document, holder, boardId, withComments(board, flipped, boardId))
-      const mail = { id: mintMessageId(), from: { kind: "user" as const }, body: message, createdAt: at }
       sent = batch.map((comment) => comment.id)
-      return {
-        ...drawn,
-        contexts: drawn.contexts.map((context) => ({
-          ...context,
-          sessions: context.sessions.map((session) =>
-            session.id === to ? { ...session, mail: appendToMailbox(session.mail, mail, to) } : session,
-          ),
-        })),
-      }
+      return withMailTo(drawn, to, { id: mintMessageId(), from: { kind: "user" }, body: message, createdAt: at })
     })
     return { sent }
   }
@@ -541,16 +516,7 @@ export const createBoardComments = (options: {
       if (bytes > MAIL_MAX_BODY_BYTES) {
         speakably(`This reply makes a ${bytes}-byte message; one message is at most ${MAIL_MAX_BODY_BYTES} bytes.`)
       }
-      const mail = { id: mintMessageId(), from: { kind: "user" as const }, body: message, createdAt: at }
-      return {
-        ...drawn,
-        contexts: drawn.contexts.map((context) => ({
-          ...context,
-          sessions: context.sessions.map((session) =>
-            session.id === to ? { ...session, mail: appendToMailbox(session.mail, mail, to) } : session,
-          ),
-        })),
-      }
+      return withMailTo(drawn, to, { id: mintMessageId(), from: { kind: "user" }, body: message, createdAt: at })
     })
   }
 

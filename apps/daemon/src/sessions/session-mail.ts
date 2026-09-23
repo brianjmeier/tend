@@ -157,6 +157,24 @@ export const appendToMailbox = (
   }
 }
 
+/** The document with one message appended to one session's mailbox —
+ *  refused whole, by `appendToMailbox`, when the mailbox is full. */
+export const withMailTo = (
+  document: StateDocument,
+  sessionId: string,
+  message: Omit<SessionMessage, "revision">,
+): StateDocument => ({
+  ...document,
+  contexts: document.contexts.map((context) => ({
+    ...context,
+    sessions: context.sessions.map((session) =>
+      session.id === sessionId
+        ? { ...session, mail: appendToMailbox(session.mail, message, sessionId) }
+        : session,
+    ),
+  })),
+})
+
 /** The lifecycle state a session stands in right now, as `await` names it:
  *  `gone` is off the board — killed or archived, either way not there. */
 const stateOf = (
@@ -244,17 +262,7 @@ export const createSessionMail = (options: {
         }
         speakably(`The session "${id}" does not exist.`)
       }
-      return {
-        ...document,
-        contexts: document.contexts.map((context) => ({
-          ...context,
-          sessions: context.sessions.map((session) =>
-            session.id === id
-              ? { ...session, mail: appendToMailbox(session.mail, message, id) }
-              : session,
-          ),
-        })),
-      }
+      return withMailTo(document, id, message)
     })
   }
 

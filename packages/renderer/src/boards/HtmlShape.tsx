@@ -38,13 +38,15 @@
 
 import { useEffect, useRef } from "react"
 
+import type { BoardCommentBox, BoardCommentElement } from "../../../boards/src/board-comments"
+
 /** An element's box inside the document, in the document's own px — the
  *  shape's board units, from the shape's top-left corner. */
-export type HtmlElementBox = { x: number; y: number; w: number; h: number }
+export type HtmlElementBox = BoardCommentBox
 
 /** An element as picked: the selector that finds it, the words it showed,
  *  and its box at the press (absent from a bare `elementTarget`). */
-export type HtmlElementTarget = { selector: string; text: string; box?: HtmlElementBox }
+export type HtmlElementTarget = BoardCommentElement
 
 /** A pointer event inside the document, in the SHEET's client space. */
 export type HtmlPointerFacts = {
@@ -304,10 +306,13 @@ export function elementTarget(element: Element): HtmlElementTarget {
   return { selector: parts.length === 0 ? "html" : `html > ${parts.join(" > ")}`, text }
 }
 
+/** What scrolls: a document's scrolling element, as far as a wheel asks. */
+type Scrollable = { scrollTop: number; scrollHeight: number; clientHeight: number; scrollLeft: number; scrollWidth: number; clientWidth: number }
+
 /** Whether a wheel scrolls the document itself (there is room left in the
  *  wheel's dominant direction) or belongs to the sheet under it. */
 export const wheelStaysInside = (
-  scroll: { scrollTop: number; scrollHeight: number; clientHeight: number; scrollLeft: number; scrollWidth: number; clientWidth: number },
+  scroll: Scrollable,
   delta: { deltaX: number; deltaY: number },
 ): boolean => {
   if (Math.abs(delta.deltaY) >= Math.abs(delta.deltaX)) {
@@ -379,7 +384,7 @@ export const htmlFrameOf = (doc: Document): HtmlFrame => ({
  *  in the direction they move; what it could not take (all of it at its
  *  end, the rest past it) is handed back for the sheet to pan by. */
 export const scrollDocumentBy = (
-  scroller: { scrollTop: number; scrollHeight: number; clientHeight: number; scrollLeft: number; scrollWidth: number; clientWidth: number },
+  scroller: Scrollable,
   delta: { deltaX: number; deltaY: number },
 ): { deltaX: number; deltaY: number } => {
   if (!wheelStaysInside(scroller, delta)) return delta
@@ -406,30 +411,31 @@ export function installHtmlDocument(doc: Document, read: () => HtmlHandlers): ()
      the sheet until it lifts too. */
   const fingers = new Map<number, { x: number; y: number }>()
   const spent = new Set<number>()
-  let pair: { a: number; b: number; d0: number; mid0: { x: number; y: number }; mid: { x: number; y: number }; d: number; mode?: "zoom" | "scroll" } | null = null
+  let pair: { a: number; b: number; d0: number; mid0: { x: number; y: number }; mid: { x: number; y: number }; mode?: "zoom" | "scroll" } | null = null
   const hover = (next: Element | null) => {
     if (hovered === next) return
     if (hovered !== null) removeAttribute(hovered, "data-tend-hover")
     hovered = next
     if (hovered !== null) setAttribute(hovered, "data-tend-hover", "")
   }
-  const facts = (type: HtmlPointerFacts["type"], event: PointerEvent): HtmlPointerFacts => {
+  /** A document point, in the sheet's client space. */
+  const onSheet = (point: { x: number; y: number }): { clientX: number; clientY: number } => {
     const origin = read().origin()
-    return {
-      type,
-      clientX: origin.left + event.clientX * origin.scale,
-      clientY: origin.top + event.clientY * origin.scale,
-      pointerId: event.pointerId,
-      pointerType: event.pointerType === "" || event.pointerType === undefined ? "mouse" : event.pointerType,
-      button: event.button,
-      buttons: event.buttons,
-      pressure: event.pressure,
-      shiftKey: event.shiftKey,
-      metaKey: event.metaKey,
-      ctrlKey: event.ctrlKey,
-      altKey: event.altKey,
-    }
+    return { clientX: origin.left + point.x * origin.scale, clientY: origin.top + point.y * origin.scale }
   }
+  const facts = (type: HtmlPointerFacts["type"], event: PointerEvent): HtmlPointerFacts => ({
+    type,
+    ...onSheet({ x: event.clientX, y: event.clientY }),
+    pointerId: event.pointerId,
+    pointerType: event.pointerType === "" || event.pointerType === undefined ? "mouse" : event.pointerType,
+    button: event.button,
+    buttons: event.buttons,
+    pressure: event.pressure,
+    shiftKey: event.shiftKey,
+    metaKey: event.metaKey,
+    ctrlKey: event.ctrlKey,
+    altKey: event.altKey,
+  })
   const pointOf = (event: PointerEvent) => ({ x: event.clientX, y: event.clientY })
   const midOf = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
   const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(b.x - a.x, b.y - a.y)
@@ -442,10 +448,9 @@ export function installHtmlDocument(doc: Document, read: () => HtmlHandlers): ()
     if (fingers.size === 1) return false
     if (fingers.size > 2 || pair !== null) return true
     const [first, second] = [...fingers.entries()] as [[number, { x: number; y: number }], [number, { x: number; y: number }]]
-    const origin = handlers.origin()
-    handlers.forward?.({ ...facts("pointercancel", event), pointerId: first[0], clientX: origin.left + first[1].x * origin.scale, clientY: origin.top + first[1].y * origin.scale })
+    handlers.forward?.({ ...facts("pointercancel", event), pointerId: first[0], ...onSheet(first[1]) })
     const mid = midOf(first[1], second[1])
-    pair = { a: first[0], b: second[0], d0: distance(first[1], second[1]), mid0: mid, mid, d: distance(first[1], second[1]) }
+    pair = { a: first[0], b: second[0], d0: distance(first[1], second[1]), mid0: mid, mid }
     return true
   }
   const fingerMoves = (event: PointerEvent, handlers: HtmlHandlers): boolean => {
@@ -463,9 +468,8 @@ export function installHtmlDocument(doc: Document, read: () => HtmlHandlers): ()
       if (Math.abs(d - pair.d0) > PINCH_SLOP_PX) {
         /* The sheet's pinch, from here: both fingers land on the sheet now. */
         pair.mode = "zoom"
-        const origin = handlers.origin()
         for (const [id, finger] of [[pair.a, a], [pair.b, b]] as const) {
-          handlers.forward?.({ ...facts("pointerdown", event), pointerId: id, clientX: origin.left + finger.x * origin.scale, clientY: origin.top + finger.y * origin.scale, buttons: 1 })
+          handlers.forward?.({ ...facts("pointerdown", event), pointerId: id, ...onSheet(finger), buttons: 1 })
         }
       } else if (distance(mid, pair.mid0) > PICK_SLOP_PX) pair.mode = "scroll"
     }
@@ -476,12 +480,10 @@ export function installHtmlDocument(doc: Document, read: () => HtmlHandlers): ()
       const scroller = scrollerOf(doc)
       const left = scroller === null ? delta : scrollDocumentBy(scroller, delta)
       if (Math.abs(left.deltaX) > 0.5 || Math.abs(left.deltaY) > 0.5) {
-        const origin = handlers.origin()
-        handlers.forwardWheel?.({ ...left, clientX: origin.left + mid.x * origin.scale, clientY: origin.top + mid.y * origin.scale, ctrlKey: false, metaKey: false })
+        handlers.forwardWheel?.({ ...left, ...onSheet(mid), ctrlKey: false, metaKey: false })
       }
     }
     pair.mid = mid
-    pair.d = d
     return true
   }
   const fingerLifts = (event: PointerEvent, handlers: HtmlHandlers): boolean => {
@@ -494,10 +496,9 @@ export function installHtmlDocument(doc: Document, read: () => HtmlHandlers): ()
       /* The sheet's pinch ends with both fingers: the one lifting, and
          the one still down — spent here, it lifts on the sheet now. */
       const type = event.type === "pointercancel" ? "pointercancel" : "pointerup"
-      const origin = handlers.origin()
       handlers.forward?.(facts(type, event))
       for (const [id, finger] of fingers) {
-        handlers.forward?.({ ...facts(type, event), pointerId: id, clientX: origin.left + finger.x * origin.scale, clientY: origin.top + finger.y * origin.scale, buttons: 0 })
+        handlers.forward?.({ ...facts(type, event), pointerId: id, ...onSheet(finger), buttons: 0 })
       }
     }
     pair = null
@@ -556,67 +557,54 @@ export function installHtmlDocument(doc: Document, read: () => HtmlHandlers): ()
     const zoom = event.ctrlKey === true || event.metaKey === true
     if (!zoom && scroller !== null && wheelStaysInside(scroller, event)) return
     event.preventDefault()
-    const origin = handlers.origin()
     /* A wheel is a mouse event in every browser; a test DOM's may carry
        no place, and then the shape's own corner stands in. */
     const at = { x: Number.isFinite(event.clientX) ? event.clientX : 0, y: Number.isFinite(event.clientY) ? event.clientY : 0 }
     handlers.forwardWheel?.({
       deltaX: event.deltaX,
       deltaY: event.deltaY,
-      clientX: origin.left + at.x * origin.scale,
-      clientY: origin.top + at.y * origin.scale,
+      ...onSheet(at),
       ctrlKey: event.ctrlKey === true,
       metaKey: event.metaKey === true,
     })
   }
   const scrolled = () => read().onScroll?.()
-  listen(doc, "pointerdown", down)
-  listen(doc, "pointermove", move)
-  listen(doc, "pointerup", up)
-  listen(doc, "pointercancel", cancel)
-  listen(doc, "pointerleave", leave)
-  /* A click, a middle click, a long press's menu, a drag out: none of
-     them takes the page anywhere. */
-  for (const type of SWALLOWED) listen(doc, type, swallow, true)
-  listen(doc, "wheel", wheel, { passive: false })
-  listen(doc, "scroll", scrolled, { passive: true })
+  const listeners: readonly (readonly [string, (event: never) => void, boolean | AddEventListenerOptions | undefined])[] = [
+    ["pointerdown", down, undefined],
+    ["pointermove", move, undefined],
+    ["pointerup", up, undefined],
+    ["pointercancel", cancel, undefined],
+    ["pointerleave", leave, undefined],
+    /* A click, a middle click, a long press's menu, a drag out: none of
+       them takes the page anywhere. */
+    ...SWALLOWED.map((type) => [type, swallow, true] as const),
+    ["wheel", wheel, { passive: false }],
+    ["scroll", scrolled, { passive: true }],
+  ]
+  for (const [type, handler, options] of listeners) listen(doc, type, handler, options)
   return () => {
     hover(null)
-    unlisten(doc, "pointerdown", down)
-    unlisten(doc, "pointermove", move)
-    unlisten(doc, "pointerup", up)
-    unlisten(doc, "pointercancel", cancel)
-    unlisten(doc, "pointerleave", leave)
-    for (const type of SWALLOWED) unlisten(doc, type, swallow, true)
-    unlisten(doc, "wheel", wheel)
-    unlisten(doc, "scroll", scrolled)
+    for (const [type, handler, options] of listeners) unlisten(doc, type, handler, options === true)
   }
 }
 
-export function HtmlShape({ html, title, picking, picked, onPick, forward, forwardWheel, onScroll, onFrame }: {
-  html: string
-  title: string
-  picking: boolean
-  picked?: string
-  onPick?: (target: HtmlElementTarget | undefined, at: { x: number; y: number }) => void
-  forward?: (facts: HtmlPointerFacts) => void
-  forwardWheel?: (facts: HtmlWheelFacts) => void
-  onScroll?: () => void
+/** What the sheet tells and asks an HTML page: the handlers its document
+ *  reads at event time, and the loaded document's frame. */
+export type HtmlShapeHooks = Omit<HtmlHandlers, "origin"> & {
   /** The loaded document's frame — undefined again when it goes. */
   onFrame?: (frame: HtmlFrame | undefined) => void
+}
+
+export function HtmlShape({ html, title, onFrame, ...handlers }: HtmlShapeHooks & {
+  html: string
+  title: string
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   /* The latest handlers, read at event time: one installation serves
      every render. */
-  const latest = useRef<Omit<HtmlHandlers, "origin">>({ picking })
-  latest.current = {
-    picking,
-    ...(picked === undefined ? {} : { picked }),
-    ...(onPick === undefined ? {} : { onPick }),
-    ...(forward === undefined ? {} : { forward }),
-    ...(forwardWheel === undefined ? {} : { forwardWheel }),
-    ...(onScroll === undefined ? {} : { onScroll }),
-  }
+  const latest = useRef<Omit<HtmlHandlers, "origin">>(handlers)
+  latest.current = handlers
+  const { picking, picked } = handlers
   const frameOf = useRef(onFrame)
   frameOf.current = onFrame
   const uninstall = useRef<(() => void) | undefined>(undefined)

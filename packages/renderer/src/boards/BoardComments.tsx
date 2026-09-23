@@ -33,9 +33,9 @@
  * device. Tokens throughout; no colour of its own.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
-import type { BoardComment, BoardCommentState } from "../../../boards/src/board-comments"
+import { BOARD_COMMENT_MAX_CHARS, type BoardComment, type BoardCommentState } from "../../../boards/src/board-comments"
 import { Icon } from "../../../kit/src/icons"
 import { FOCUS_RING, IconButton, Press } from "../../../kit/src/primitives"
 import { useDismiss } from "../../../kit/src/use-dismiss"
@@ -67,10 +67,12 @@ export type PinView = {
 /** A dot's diameter: a pin over a shape too small to share the room. */
 export const PIN_SMALL_PX = 12
 
+const repliesWord = (count: number): string => `${count} repl${count === 1 ? "y" : "ies"}`
+
 const pinName = (pin: PinView): string => {
   const facts = [
-    pin.state === "draft" ? "draft" : pin.state,
-    ...(pin.replies > 0 ? [`${pin.replies} repl${pin.replies === 1 ? "y" : "ies"}`] : []),
+    pin.state,
+    ...(pin.replies > 0 ? [repliesWord(pin.replies)] : []),
     ...(pin.stale === true ? ["element changed"] : []),
     ...(pin.removed ? ["shape removed"] : []),
   ]
@@ -152,6 +154,10 @@ export function CommentPins({ pins, open, reserve = 0, touch = false, onOpen }: 
     </div>
   )
 }
+
+/* The phone's bottom sheet: the scrim behind it and the grabber atop it. */
+const SHEET_SCRIM = <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[var(--z-menu)] bg-scrim" />
+const SHEET_GRABBER = <span aria-hidden="true" className="mx-auto mb-1 mt-[6px] block h-1 w-9 rounded-[2px] bg-line-strong" />
 
 /* ——— the composer ——— */
 
@@ -295,6 +301,13 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
       onRewrite(words)
     } else onClose()
   }
+  /* ⌘↩ (Ctrl↩) commits from either field. */
+  const commitOnModEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault()
+      commit()
+    }
+  }
   const state: BoardCommentState = comment?.state ?? "draft"
   const at = place.kind === "beside" ? placeBeside(place.anchor, size, place.room, place.avoid) : undefined
   const box = place.kind === "beside"
@@ -312,7 +325,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
       </span>
   return (
     <>
-      {place.kind === "sheet" ? <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[var(--z-menu)] bg-scrim" /> : null}
+      {place.kind === "sheet" ? SHEET_SCRIM : null}
       <section
         ref={root}
         role="dialog"
@@ -326,7 +339,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
         }}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        {place.kind === "sheet" ? <span aria-hidden="true" className="mx-auto mb-1 mt-[6px] block h-1 w-9 rounded-[2px] bg-line-strong" /> : null}
+        {place.kind === "sheet" ? SHEET_GRABBER : null}
         <div className="flex shrink-0 items-center gap-2 px-3 pt-2">
           <Number_ number={number} state={state} />
           <span title={detail} className="min-w-0 flex-1 truncate text-meta text-muted">{label}</span>
@@ -339,16 +352,11 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
             placeholder="Leave a comment…"
             value={body}
             disabled={busy}
-            maxLength={4000}
+            maxLength={BOARD_COMMENT_MAX_CHARS}
             rows={3}
             onChange={(event) => write(event.target.value)}
             className={`m-0 box-border block min-h-[84px] w-full resize-none border-0 bg-transparent px-3 py-2 font-sans text-ui leading-relaxed text-ink outline-none placeholder:text-muted ${FOCUS_RING}`}
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                event.preventDefault()
-                commit()
-              }
-            }}
+            onKeyDown={commitOnModEnter}
           />
         ) : (
           <div data-thread="" className="min-h-0 flex-auto overflow-y-auto px-3 py-2">
@@ -371,16 +379,11 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
             placeholder="Reply…"
             value={body}
             disabled={busy}
-            maxLength={4000}
+            maxLength={BOARD_COMMENT_MAX_CHARS}
             rows={2}
             onChange={(event) => write(event.target.value)}
             className={`m-0 box-border block min-h-[56px] w-full shrink-0 resize-none border-x-0 border-b-0 border-t border-solid border-line bg-transparent px-3 py-2 font-sans text-ui leading-relaxed text-ink outline-none placeholder:text-muted ${FOCUS_RING}`}
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                event.preventDefault()
-                commit()
-              }
-            }}
+            onKeyDown={commitOnModEnter}
           />
         ) : null}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-x-0 border-b-0 border-t border-solid border-line px-3 py-2">
@@ -460,7 +463,7 @@ const PanelRowView = ({ row, held, sending, onExclude, onOpen, onDelete }: {
       <span className="min-w-0 flex-1">
         <span className="block truncate text-fact text-muted">
           {row.label}
-          {row.comment.state !== "draft" && (row.comment.replies?.length ?? 0) > 0 ? ` · ${row.comment.replies!.length} repl${row.comment.replies!.length === 1 ? "y" : "ies"}` : ""}
+          {row.comment.state !== "draft" && (row.comment.replies?.length ?? 0) > 0 ? ` · ${repliesWord(row.comment.replies!.length)}` : ""}
         </span>
         <span className="block truncate text-ui leading-relaxed text-ink">{row.comment.body}</span>
       </span>
@@ -530,7 +533,7 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
   )
   return (
     <>
-      {layout === "sheet" ? <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[var(--z-menu)] bg-scrim" /> : null}
+      {layout === "sheet" ? SHEET_SCRIM : null}
       <aside
         aria-label="Board comments"
         data-comment-panel={layout}
@@ -539,7 +542,7 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
         onKeyDown={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        {layout === "sheet" ? <span aria-hidden="true" className="mx-auto mb-1 mt-[6px] block h-1 w-9 rounded-[2px] bg-line-strong" /> : null}
+        {layout === "sheet" ? SHEET_GRABBER : null}
         <div className="flex shrink-0 items-center gap-2 px-3 py-2">
           <span className="flex-1 text-ui font-medium">Comments</span>
           <Switch label="Show resolved" on={showResolved} onFlip={onShowResolved} />

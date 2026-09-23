@@ -21,6 +21,12 @@ export const boardShapeBounds = (shape: BoardShape): BoardBounds | undefined => 
   return { x0: shape.x, y0: shape.y - height / 2, x1: shape.x + width, y1: shape.y + height / 2 }
 }
 
+/** A shape's bounds as a box — its corner and its size — when it has any. */
+export const boardShapeBox = (shape: BoardShape): { x: number; y: number; w: number; h: number } | undefined => {
+  const bounds = boardShapeBounds(shape)
+  return bounds === undefined ? undefined : { x: bounds.x0, y: bounds.y0, w: bounds.x1 - bounds.x0, h: bounds.y1 - bounds.y0 }
+}
+
 const overlaps = (a: BoardBounds, b: BoardBounds): boolean =>
   a.x0 < b.x1 + BOARD_TEXT_GAP && a.x1 > b.x0 - BOARD_TEXT_GAP &&
   a.y0 < b.y1 + BOARD_TEXT_GAP && a.y1 > b.y0 - BOARD_TEXT_GAP

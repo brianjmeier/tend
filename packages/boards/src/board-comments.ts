@@ -81,6 +81,14 @@ export type BoardComment = {
   replies?: BoardCommentReply[]
 }
 
+/** A point pressed on one box, carried to the same relative place on
+ *  another — the shape as it was then, the shape as it stands now. With
+ *  either box absent, or the first without area, the point stands as it is. */
+export const carryPoint = (at: BoardPoint, then: BoardCommentBox | undefined, now: BoardCommentBox | undefined): BoardPoint => {
+  if (then === undefined || now === undefined || !(then.w > 0 && then.h > 0)) return { x: at.x, y: at.y }
+  return { x: now.x + ((at.x - then.x) / then.w) * now.w, y: now.y + ((at.y - then.y) / then.h) * now.h }
+}
+
 /* The bounds. Comments are conversation someone reads, not a log: over any
    of these the write refuses speakably rather than dropping a word. */
 export const BOARD_MAX_COMMENTS = 200
