@@ -12,7 +12,7 @@ import { requestTestKit } from "tend/testing"
 
 import { buildersOf } from "./builders"
 import { launchRequested } from "./lib/delegate-requests"
-import { requests, withRequests, type RequestSource } from "./lib/requests"
+import type { RequestPass } from "./lib/request-pass"
 import type { RosterEntry, WorkerLaunch } from "./lib/worker-roster"
 import { EXAMPLE_REPOSITORIES } from "../../example-settings"
 
@@ -20,39 +20,33 @@ const NOW = Date.parse("2026-09-15T10:00:00Z")
 
 /** A Backlog's builders over Tend's requests to Workers (tend/testing's kit
  *  stands for the daemon) and a Workers roster the test writes as Workers
- *  would. Each call is one pass of the context that makes it: its props as
- *  of now, its writes committed when it ends. */
+ *  would. Each call reads the pass of the context that makes it: its props
+ *  as of now. */
 const standing = () => {
   const kit = requestTestKit({ contexts: ["backlog", "workers"] })
-  const pass = (contextId: string): RequestSource => ({
+  const pass = (contextId: string): RequestPass => ({
     tend: { requests: kit.handle(contextId) },
     ctx: { id: contextId, ...kit.props(contextId) },
-    root: "/nonexistent/tend-requests",
   })
   let entries: RosterEntry[] = []
-  const inbox = requests("workers")
   let ticks = 0
-  const builders = buildersOf({ inbox, me: "backlog", entries: async () => entries, repository: "monorepo", catalog: EXAMPLE_REPOSITORIES, now: () => NOW + ticks++ })
-  const asBacklog = <T>(run: () => T | Promise<T>): Promise<T> => withRequests(pass("backlog"), async () => run())
-  const asWorkers = <T>(run: () => T | Promise<T>): Promise<T> => withRequests(pass("workers"), async () => run())
+  const builders = buildersOf({ pass: () => pass("backlog"), workers: "workers", me: "backlog", entries: async () => entries, repository: "monorepo", catalog: EXAMPLE_REPOSITORIES, now: () => NOW + ticks++ })
   let slots = 0
+  const kindOf = (kind: string) => (request: { kind: string }) => request.kind === kind
   return {
-    builders: { delegate: (input: Parameters<typeof builders.builders.delegate>[0]) => asBacklog(() => builders.builders.delegate(input)) },
-    roster: () => asBacklog(() => builders.roster()),
-    take: (session: Parameters<typeof builders.take>[0]) => asBacklog(() => builders.take(session)),
-    refsOf: builders.refsOf,
-    /** Workers' view of what is asked of it, this moment. */
-    inbox: () => requests("workers", pass("workers")),
+    ...builders,
+    /** Workers' view of what waits for it, this moment. */
+    inbox: () => ({ pending: (kind: string) => kit.props("workers").requests.filter(kindOf(kind)).map((request) => ({ ...request, from: request.from.kind === "context" ? request.from.contextId : "" })) }),
     /** Backlog's view of what it asked, this moment. */
-    asked: () => requests("workers", pass("backlog")),
+    asked: () => ({ status: (id: string) => kit.props("backlog").asked.find((request) => request.id === id) ?? null }),
     /** Workers' pass: every pending request becomes a roster entry, launched later. */
-    workersAccept: () => asWorkers(() => launchRequested(inbox, async (request) => {
+    workersAccept: () => launchRequested(pass("workers"), async (request) => {
       slots += 1
       const slot = `slot-${slots}`
-      entries = [...entries, { slot, role: "frontline", origin: { kind: "context", contextId: request.from, goal: request.input.goal }, supervisor: null, root: slot, goal: request.input.goal, launch: { workspace: request.input.workspace as WorkerLaunch["workspace"], refs: request.input.refs } }]
+      entries = [...entries, { slot, role: "frontline", origin: { kind: "context", contextId: request.from.kind === "context" ? request.from.contextId : "", goal: request.input.goal }, supervisor: null, root: slot, goal: request.input.goal, launch: { workspace: request.input.workspace as WorkerLaunch["workspace"], refs: request.input.refs } }]
       return { slot }
-    })),
-    workersRefuse: (refusal: string) => asWorkers(() => launchRequested(inbox, async () => { throw new Error(refusal) })),
+    }),
+    workersRefuse: (refusal: string) => launchRequested(pass("workers"), async () => { throw new Error(refusal) }),
     workersLaunched: (slot: string, sessionId: string) => { entries = entries.map((entry) => (entry.slot === slot ? { ...entry, sessionId } : entry)) },
     workersFailed: (slot: string, message: string) => { entries = entries.map((entry) => (entry.slot === slot ? { ...entry, launchFailure: { at: "2026-09-15T10:01:00Z", message } } : entry)) },
     workersDone: (slot: string, pr: number) => { entries = entries.map((entry) => (entry.slot === slot ? { ...entry, done: { at: "2026-09-15T11:00:00Z", summary: "PR open", pr } } : entry)) },

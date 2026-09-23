@@ -7,7 +7,8 @@
  * revived; a watch that fails is tried again next pass; a PR keeps one
  * babysitter and a session keeps one PR; a repeated ask answers what stands;
  * all of it across a restart. The requests are Tend's (tend/testing's
- * request kit stands for the daemon), reached through the setup's adapter.
+ * request kit stands for the daemon), opened and settled through the verb and
+ * read off each pass's props.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -15,7 +16,7 @@ import { describe, expect, test } from "bun:test";
 import { requestTestKit } from "tend/testing";
 
 import { createPrBabysitting, type Advance, type Babysitter, type Handoff } from "./babysit";
-import { requests, type RequestSource } from "./requests";
+import type { RequestPass } from "./request-pass";
 
 type Session = { id: string; alive: boolean; conversation?: { status: string } };
 const idle = (id: string): Session => ({ id, alive: true, conversation: { status: "idle" } });
@@ -25,24 +26,28 @@ const dead = (id: string): Session => ({ id, alive: false });
 /** The two contexts over one daemon's requests, each pass recorded as the verbs it spoke. */
 const world = () => {
 	const kit = requestTestKit({ contexts: ["workers", "prs"] });
-	const pass = (contextId: string): RequestSource => ({
+	const pass = (contextId: string): RequestPass => ({
 		tend: { requests: kit.handle(contextId) },
 		ctx: { id: contextId, ...kit.props(contextId) },
-		root: "/nonexistent/tend-requests",
 	});
-	/** PRs' requests as `contextId` sees them this pass. */
-	const inbox = (contextId: "workers" | "prs" = "workers") => requests("prs", pass(contextId));
-	/** One pass of `contextId`: the protocol over its props, its writes committed at the end. */
-	const during = async <T>(contextId: string, run: (babysitting: ReturnType<typeof createPrBabysitting>) => Promise<T>): Promise<T> => {
-		const held = requests("prs", pass(contextId));
-		try { return await run(createPrBabysitting(held)); }
-		finally { await held.flush(); }
+	/** The babysit requests `contextId` sees this moment: what waits for PRs, and what it asked of PRs. */
+	const seen = (contextId: "workers" | "prs") => {
+		const props = kit.props(contextId);
+		return [...(contextId === "prs" ? props.requests : []), ...props.asked.filter((request) => contextId !== "prs" || !props.requests.some((waiting) => waiting.id === request.id))]
+			.filter((request) => request.to === "prs" && request.kind === "babysit");
 	};
+	const inbox = (contextId: "workers" | "prs" = "workers") => ({
+		pending: (_kind: "babysit") => seen(contextId).filter((request) => request.outcome.state === "pending"),
+		status: (id: string) => seen(contextId).find((request) => request.id === id) ?? null,
+	});
+	/** One pass of `contextId`: the protocol over its props. */
+	const during = <T>(contextId: string, run: (babysitting: ReturnType<typeof createPrBabysitting>, pass: RequestPass) => Promise<T>): Promise<T> =>
+		run(createPrBabysitting("prs"), pass(contextId));
 	const spoken: string[] = [];
 	const watched: Handoff[] = [];
 	let watchFails = false;
 	let compactRefusal: string | null = null;
-	const verbs = (contextId: string): Omit<Advance, "sessions" | "contextId" | "destination"> => ({
+	const verbs = (contextId: string): Omit<Advance, "pass" | "sessions" | "contextId" | "destination"> => ({
 		compact: async (id) => {
 			if (compactRefusal !== null) throw new Error(compactRefusal);
 			spoken.push(`${contextId} compacts ${id}`);
@@ -64,9 +69,9 @@ const world = () => {
 		failWatch: (fails: boolean) => { watchFails = fails; },
 		refuseCompact: (refusal: string | null) => { compactRefusal = refusal; },
 		ask: (source: "workers" | "prs", pr: number, sessionId: string, prepare = async () => babysitter(sessionId)) =>
-			during(source, (babysitting) => babysitting.request({ pr, sessionId, source, prepare })),
-		workersTick: (sessions: Session[]) => during("workers", (babysitting) => babysitting.advance({ ...verbs("workers"), sessions, contextId: "workers", destination: "prs" })),
-		prsTick: (sessions: Session[]) => during("prs", (babysitting) => babysitting.advance({ ...verbs("prs"), sessions, contextId: "prs", destination: "prs" })),
+			during(source, (babysitting, pass) => babysitting.request({ pass, pr, sessionId, source, prepare })),
+		workersTick: (sessions: Session[]) => during("workers", (babysitting, pass) => babysitting.advance({ ...verbs("workers"), pass, sessions, contextId: "workers", destination: "prs" })),
+		prsTick: (sessions: Session[]) => during("prs", (babysitting, pass) => babysitting.advance({ ...verbs("prs"), pass, sessions, contextId: "prs", destination: "prs" })),
 	};
 };
 
@@ -76,7 +81,7 @@ describe("a Worker hands its session to PRs", () => {
 		const answer = await w.ask("workers", 42, "s-fix");
 		expect(answer).toEqual({ pr: 42, sessionId: "s-fix", status: "accepted", message: "Handoff saved. End your turn so Tend can compact this session and start watching; do not launch another worker or polling loop." });
 		expect(w.inbox().pending("babysit")).toHaveLength(1);
-		expect(w.inbox().pending("babysit")[0]).toMatchObject({ id: "babysit-42", from: "workers", to: "prs", input: { pr: 42, sessionId: "s-fix", slot: "w1", checkout: "/clones/w1", checkoutOwner: "workers", source: "workers" } });
+		expect(w.inbox().pending("babysit")[0]).toMatchObject({ id: "babysit-42", from: { kind: "context", contextId: "workers" }, to: "prs", input: { pr: 42, sessionId: "s-fix", slot: "w1", checkout: "/clones/w1", checkoutOwner: "workers", source: "workers" } });
 	});
 
 	test("Workers' tick compacts and moves the idle session; PRs' tick binds the watch once it has arrived, and the request is settled", async () => {
@@ -169,8 +174,8 @@ describe("a Worker hands its session to PRs", () => {
 		const w = world();
 		await w.ask("workers", 42, "s-fix");
 		const spoken: string[] = [];
-		await w.during("workers", (later) => later.advance({
-			contextId: "workers", destination: "prs", sessions: [idle("s-fix")],
+		await w.during("workers", (later, pass) => later.advance({
+			pass, contextId: "workers", destination: "prs", sessions: [idle("s-fix")],
 			compact: async (id) => { spoken.push(`compacts ${id}`); }, move: async (id) => { spoken.push(`moves ${id}`); },
 			revive: async () => {}, watch: async () => {},
 		}));

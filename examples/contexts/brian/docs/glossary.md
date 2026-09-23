@@ -142,10 +142,10 @@ still different questions asked at different moments.
   `ctx.requests` on its next pass and settles it with a result or a refusal,
   the sender reads the outcome in `ctx.asked` and forgets it. The daemon holds
   it (restart-safe, idempotent by id, the sender stamped from its credential)
-  and Tend shows each station's waiting count. `lib/requests.ts` is the
-  adapter that kept the old `requests(to).open/pending/settle/status/forget`
-  API while the protocols move to the verb; `babysit`, Backlog's Start and
-  the workflow node lines stand on it.
+  and Tend shows each station's waiting count. `lib/request-pass.ts` is the
+  one shape the protocols take per pass (the verbs and the props); `babysit`,
+  Backlog's Start (`lib/delegate-requests.ts`) and the workflow node lines
+  stand on it.
 - **Ask** (`lib/asks*.ts`, `docs/asks.md`) — a question with an answer slot:
   who asked (a session), whom (`you` · a ticket · a Slack thread; a session
   recipient is L7's), about what (a ref, `{kind, id, url?}`), and what came

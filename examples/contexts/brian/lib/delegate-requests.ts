@@ -1,13 +1,15 @@
 // delegate-requests.ts — one context asks Workers for a Worker: a `delegate`
-// request in Workers' inbox (lib/requests). Workers' own tick launches the
-// Worker as its own — the clone, the roster, the lifecycle are Workers' —
-// and settles the request with the slot it stands in; the asking context
-// reads the slot back and finds the session through Workers' roster. Internal
-// plumbing: no action hands a request to an agent.
+// request to Workers (tend.requests, SDK-08). Workers' own pass launches the
+// Worker as its own — the clone, the roster, the lifecycle are Workers' — and
+// settles the request with the slot it stands in; the asking context reads
+// the slot back off `ctx.asked` and finds the session through Workers' roster.
+// Internal plumbing: no action hands a request to an agent.
+
+import type { ContextRequest } from "tend";
 
 import { isRecord } from "./decode";
 import { messageOf } from "./errors";
-import type { Answer, Inbox, Request } from "./requests";
+import { answerFor, type Answer, type Held, type RequestPass } from "./request-pass";
 import type { RosterEntry, WorkerLaunchRef } from "./worker-roster";
 
 export const DELEGATE = "delegate";
@@ -36,7 +38,7 @@ const decodeDelegation = (raw: unknown): Delegation => {
 };
 const isLaunched = (value: unknown): value is Launched => isRecord(value) && isWord(value.slot);
 
-export const withDelegation = (request: Request): Request<Delegation, Launched> => ({ ...request, input: decodeDelegation(request.input) }) as Request<Delegation, Launched>;
+export const withDelegation = (request: ContextRequest): Held<Delegation, Launched> => ({ ...request, input: decodeDelegation(request.input) }) as Held<Delegation, Launched>;
 
 /** The launched Worker's session, as the asking context reads it off Workers' roster by the slot the request settled to. */
 export type Standing =
@@ -44,36 +46,61 @@ export type Standing =
 	| { state: "refused"; id: string; refusal: string }
 	| { state: "launched"; id: string; slot: string; entry: RosterEntry | null };
 
-/** The asking context's side: open a request by id, and read where each stands. */
-export const delegations = (inbox: Inbox, from: string) => ({
-	open: (id: string, delegation: Delegation): Request<Delegation, Launched> => withDelegation(inbox.open(DELEGATE, delegation, { id, from })),
-	standing: (entries: readonly RosterEntry[]): Standing[] =>
-		inbox.opened(DELEGATE).filter((request) => request.from === from).map((request) => {
-			const { outcome } = request;
-			if (outcome.state === "pending") return { state: "pending", id: request.id };
-			if (outcome.state === "refused") return { state: "refused", id: request.id, refusal: outcome.refusal };
-			const slot = isLaunched(outcome.result) ? outcome.result.slot : null;
-			if (slot === null) return { state: "refused", id: request.id, refusal: "Workers answered without a slot." };
-			return { state: "launched", id: request.id, slot, entry: entries.find((entry) => entry.slot === slot) ?? null };
-		}),
-	forget: inbox.forget,
-});
+const standingOf = (request: ContextRequest, entries: readonly RosterEntry[]): Standing => {
+	const { outcome } = request;
+	if (outcome.state === "pending") return { state: "pending", id: request.id };
+	if (outcome.state === "refused") return { state: "refused", id: request.id, refusal: outcome.refusal };
+	const slot = isLaunched(outcome.result) ? outcome.result.slot : null;
+	if (slot === null) return { state: "refused", id: request.id, refusal: "Workers answered without a slot." };
+	return { state: "launched", id: request.id, slot, entry: entries.find((entry) => entry.slot === slot) ?? null };
+};
 
-const answerOf = async (pending: Request, launch: (request: Request<Delegation, Launched>) => Promise<Launched>): Promise<Answer<Launched>> => {
+/** The asking context's side: open a request by id, and read where each
+ *  stands off its own `ctx.asked`. A request opened or forgotten on this
+ *  activation counts at once, before the next pass's props carry it. */
+export const delegations = (to: string) => {
+	const opened = new Map<string, ContextRequest>();
+	const forgotten = new Set<string>();
+	return {
+		open: async (pass: RequestPass, id: string, delegation: Delegation): Promise<void> => {
+			await pass.tend.requests.open({ to, kind: DELEGATE, input: delegation, id });
+			opened.set(id, { id, from: { kind: "context", contextId: pass.ctx.id }, to, kind: DELEGATE, input: delegation, openedAt: new Date().toISOString(), outcome: { state: "pending" } });
+			forgotten.delete(id);
+		},
+		standing: (pass: RequestPass, entries: readonly RosterEntry[]): Standing[] => {
+			const asked = pass.ctx.asked.filter((request) => request.to === to && request.kind === DELEGATE);
+			const known = new Set(asked.map((request) => request.id));
+			for (const id of opened.keys()) if (known.has(id)) opened.delete(id);
+			for (const id of forgotten) if (!known.has(id)) forgotten.delete(id);
+			return [...asked, ...opened.values()].filter((request) => !forgotten.has(request.id)).map((request) => standingOf(request, entries));
+		},
+		forget: async (pass: RequestPass, id: string): Promise<void> => {
+			await pass.tend.requests.forget({ id });
+			opened.delete(id);
+			forgotten.add(id);
+		},
+	};
+};
+
+const answerOf = async (pending: ContextRequest, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<Answer<Launched>> => {
 	try { return { result: await launch(withDelegation(pending)) }; }
 	catch (error) { return { refusal: messageOf(error) }; }
 };
 
-const isStillPending = (inbox: Inbox, id: string): boolean => inbox.status(id)?.outcome.state === "pending";
-
-/** One request answered, unless another tick answered it first: that answer stands, and this one is a no-op. */
-const answered = async (inbox: Inbox, pending: Request, launch: (request: Request<Delegation, Launched>) => Promise<Launched>): Promise<void> => {
-	if (!isStillPending(inbox, pending.id)) return;
-	const answer = await answerOf(pending, launch);
-	if (isStillPending(inbox, pending.id)) inbox.settle(pending.id, answer);
+/** Whether the request still waits for an answer, as the daemon holds it now — not as this pass's props read it. */
+const isStillPending = async (pass: RequestPass, id: string): Promise<boolean> => {
+	const { requests } = await pass.tend.requests.list({ id });
+	return requests.some((request) => request.id === id && request.outcome.state === "pending");
 };
 
-/** Workers' side: every pending request is launched on this tick and settled with its slot, or refused with the reason — one at a time, oldest first. The launch is idempotent on the request's id (WC-13), so a request replayed after a crash, or read pending by two ticks at once, answers with the one Worker it started. */
-export const launchRequested = async (inbox: Inbox, launch: (request: Request<Delegation, Launched>) => Promise<Launched>): Promise<void> => {
-	for (const pending of inbox.pending(DELEGATE)) await answered(inbox, pending, launch);
+/** One request answered, unless another pass — or the person's Refuse — answered it first: that answer stands, and this one is a no-op. */
+const answered = async (pass: RequestPass, pending: ContextRequest, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<void> => {
+	if (!(await isStillPending(pass, pending.id))) return;
+	const answer = await answerOf(pending, launch);
+	if (await isStillPending(pass, pending.id)) await pass.tend.requests.settle({ id: pending.id, ...answerFor(answer) });
+};
+
+/** Workers' side: every delegate request waiting for this context is launched on this pass and settled with its slot, or refused with the reason — one at a time, oldest first. The launch is idempotent on the request's id (WC-13), so a request replayed after a crash, or read pending by two passes at once, answers with the one Worker it started. */
+export const launchRequested = async (pass: RequestPass, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<void> => {
+	for (const pending of pass.ctx.requests.filter((request) => request.kind === DELEGATE)) await answered(pass, pending, launch);
 };

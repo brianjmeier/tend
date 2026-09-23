@@ -5,7 +5,7 @@
  * session on Workers' roster. A launch that fails answers with the reason; a
  * request that does not read as a delegation is refused, not skipped. The
  * requests are Tend's (tend/testing's request kit stands for the daemon),
- * reached through the setup's adapter.
+ * called directly and read off the props.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -13,17 +13,14 @@ import { describe, expect, test } from "bun:test";
 import { requestTestKit, type RequestTestKit } from "tend/testing";
 
 import { delegations, launchRequested, type Delegation } from "./delegate-requests";
-import { requests, type RequestSource } from "./requests";
+import type { RequestPass } from "./request-pass";
 import type { RosterEntry } from "./worker-roster";
 
-/** One context's pass: its verbs and its props as of now; no old queue on disk. */
-const pass = (kit: RequestTestKit, contextId: string): RequestSource => ({
+/** One pass of `contextId`: its hand on the verbs and its props as of now. */
+const pass = (kit: RequestTestKit, contextId: string): RequestPass => ({
 	tend: { requests: kit.handle(contextId) },
 	ctx: { id: contextId, ...kit.props(contextId) },
-	root: "/nonexistent/tend-requests",
 });
-/** Workers' inbox for one pass of `contextId`. */
-const inboxOf = (kit: RequestTestKit, contextId: string) => requests("workers", pass(kit, contextId));
 
 const delegation = (ticket: string): Delegation => ({
 	role: "frontline",
@@ -39,77 +36,74 @@ const entry = (slot: string, sessionId?: string): RosterEntry => ({
 describe("a builder asked of Workers", () => {
 	test("the Backlog opens the request; Workers' pass launches it as its own and answers with the slot; the Backlog finds the session through Workers' roster", async () => {
 		const kit = requestTestKit({ contexts: ["backlog", "workers"] });
-		const asking = inboxOf(kit, "backlog");
-		const backlog = delegations(asking, "backlog");
-		backlog.open("start-the-1-a", delegation("THE-1"));
-		expect(backlog.standing([])).toEqual([{ state: "pending", id: "start-the-1-a" }]);
-		await asking.flush();
+		const backlog = delegations("workers");
+		await backlog.open(pass(kit, "backlog"), "start-the-1-a", delegation("THE-1"));
+		expect(backlog.standing(pass(kit, "backlog"), [])).toEqual([{ state: "pending", id: "start-the-1-a" }]);
 
 		const launched: Delegation[] = [];
-		const answering = inboxOf(kit, "workers");
-		await launchRequested(answering, async (request) => {
+		await launchRequested(pass(kit, "workers"), async (request) => {
 			launched.push(request.input);
 			return { slot: "slot-1" };
 		});
-		await answering.flush();
 		expect(launched).toEqual([delegation("THE-1")]);
 		expect(launched[0]!.refs[0]!.target).toEqual({ context: "backlog", desk: "THE-1" });
 
-		const later = delegations(inboxOf(kit, "backlog"), "backlog");
-		expect(later.standing([entry("slot-1")])).toMatchObject([{ state: "launched", id: "start-the-1-a", slot: "slot-1", entry: { slot: "slot-1" } }]);
-		expect(later.standing([entry("slot-1", "sess-9")])).toMatchObject([{ state: "launched", slot: "slot-1", entry: { sessionId: "sess-9" } }]);
-		expect(later.standing([])).toMatchObject([{ state: "launched", slot: "slot-1", entry: null }]);
+		expect(backlog.standing(pass(kit, "backlog"), [entry("slot-1")])).toMatchObject([{ state: "launched", id: "start-the-1-a", slot: "slot-1", entry: { slot: "slot-1" } }]);
+		expect(backlog.standing(pass(kit, "backlog"), [entry("slot-1", "sess-9")])).toMatchObject([{ state: "launched", slot: "slot-1", entry: { sessionId: "sess-9" } }]);
+		expect(backlog.standing(pass(kit, "backlog"), [])).toMatchObject([{ state: "launched", slot: "slot-1", entry: null }]);
+	});
+
+	test("a request opened on this activation stands at once, before the next pass's props carry it", async () => {
+		const kit = requestTestKit();
+		const backlog = delegations("workers");
+		const before = pass(kit, "backlog");
+		await backlog.open(before, "start-the-3-a", delegation("THE-3"));
+		expect(backlog.standing(before, [])).toEqual([{ state: "pending", id: "start-the-3-a" }]);
+		expect(backlog.standing(pass(kit, "backlog"), [])).toEqual([{ state: "pending", id: "start-the-3-a" }]);
 	});
 
 	test("a launch Workers could not accept answers with the reason, and the next pass launches nothing twice", async () => {
 		const kit = requestTestKit();
-		const asking = inboxOf(kit, "backlog");
-		delegations(asking, "backlog").open("start-the-2-a", delegation("THE-2"));
-		await asking.flush();
+		const backlog = delegations("workers");
+		await backlog.open(pass(kit, "backlog"), "start-the-2-a", delegation("THE-2"));
 		let launches = 0;
 		const launch = async () => { launches += 1; throw new Error("The workflow repository is not managed: nowhere."); };
-		for (let tick = 0; tick < 2; tick += 1) {
-			const answering = inboxOf(kit, "workers");
-			await launchRequested(answering, launch);
-			await answering.flush();
-		}
+		await launchRequested(pass(kit, "workers"), launch);
+		await launchRequested(pass(kit, "workers"), launch);
 		expect(launches).toBe(1);
-		const reading = inboxOf(kit, "backlog");
-		const backlog = delegations(reading, "backlog");
-		expect(backlog.standing([])).toEqual([{ state: "refused", id: "start-the-2-a", refusal: "The workflow repository is not managed: nowhere." }]);
-		backlog.forget("start-the-2-a");
-		expect(backlog.standing([])).toEqual([]);
-		await reading.flush();
+		expect(backlog.standing(pass(kit, "backlog"), [])).toEqual([{ state: "refused", id: "start-the-2-a", refusal: "The workflow repository is not managed: nowhere." }]);
+		const forgetting = pass(kit, "backlog");
+		await backlog.forget(forgetting, "start-the-2-a");
+		expect(backlog.standing(forgetting, [])).toEqual([]);
 		expect(kit.standing).toEqual([]);
 	});
 
 	test("a request that does not read as a delegation is refused by Workers, never launched; another context's requests are not the Backlog's to read", async () => {
 		const kit = requestTestKit();
-		const prs = inboxOf(kit, "prs");
-		prs.open("delegate", { role: "background", goal: "no" }, { id: "odd-1", from: "prs" });
-		await prs.flush();
+		await kit.handle("prs").open({ to: "workers", kind: "delegate", input: { role: "background", goal: "no" }, id: "odd-1" });
 		let launches = 0;
-		const workers = inboxOf(kit, "workers");
-		await launchRequested(workers, async () => { launches += 1; return { slot: "never" }; });
-		await workers.flush();
+		await launchRequested(pass(kit, "workers"), async () => { launches += 1; return { slot: "never" }; });
 		expect(launches).toBe(0);
-		expect(inboxOf(kit, "prs").status("odd-1")?.outcome).toMatchObject({ state: "refused", refusal: "Invalid delegate request." });
-		expect(delegations(inboxOf(kit, "backlog"), "backlog").standing([])).toEqual([]);
+		expect(kit.props("prs").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Invalid delegate request." });
+		expect(delegations("workers").standing(pass(kit, "backlog"), [])).toEqual([]);
 	});
-	test("two ticks that both read a request pending answer it once: the later answer is a no-op, not a refusal, and the rest of the tick goes on (WC-13)", async () => {
-		const inbox = requests("workers", { root: root() });
-		const day = delegations(inbox, "day");
-		day.open("start-b-1-a", delegation("ONE-1"));
-		day.open("start-b-2-a", delegation("ONE-2"));
+	test("two passes that both read a request pending answer it once: the later answer is a no-op, not a refusal, and the rest of the pass goes on (WC-13)", async () => {
+		const kit = requestTestKit({ contexts: ["day", "workers"] });
+		const day = delegations("workers");
+		await day.open(pass(kit, "day"), "start-b-1-a", delegation("ONE-1"));
+		await day.open(pass(kit, "day"), "start-b-2-a", delegation("ONE-2"));
+		/* Both passes were handed the same props: both requests waiting. */
+		const slowPass = pass(kit, "workers");
+		const fastPass = pass(kit, "workers");
 		let release = () => {};
 		const held = new Promise<void>((resolve) => { release = resolve; });
 		const launched: string[] = [];
 		const launch = async (request: { id: string }) => { launched.push(request.id); return { slot: `slot-${request.id}` }; };
-		const slow = launchRequested(inbox, async (request) => { await held; return launch(request); });
-		await launchRequested(inbox, launch);
+		const slow = launchRequested(slowPass, async (request) => { await held; return launch(request); });
+		await launchRequested(fastPass, launch);
 		release();
 		await slow;
-		expect(day.standing([]).map((standing) => [standing.id, standing.state])).toEqual([["start-b-1-a", "launched"], ["start-b-2-a", "launched"]]);
+		expect(day.standing(pass(kit, "day"), []).map((standing) => [standing.id, standing.state])).toEqual([["start-b-1-a", "launched"], ["start-b-2-a", "launched"]]);
 		expect(launched).toEqual(["start-b-1-a", "start-b-2-a", "start-b-1-a"]);
 	});
 });

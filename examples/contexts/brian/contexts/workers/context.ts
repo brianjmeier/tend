@@ -21,7 +21,6 @@ import { babysittingOf } from "./lib/babysit";
 import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
 import { isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
 import { launchRequested } from "./lib/delegate-requests";
-import { requests, withRequests } from "./lib/requests";
 import { callerOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { boundedProse } from "./lib/durable-file";
@@ -111,9 +110,6 @@ export const createWorkersContext = (
 	const prsSettings = prsSettingsOf(process.env, profile.identity.login, profile.repositories.catalog);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.contextId("prs") }, profile.repositories.catalog);
 	const login = profile.identity.login;
-	/* This context's requests (lib/requests over tend.requests): what other
-	   contexts ask of it, read off the pass `withRequests` binds. */
-	const inbox = requests(id);
 	/* The folders, beside the roster in this context's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
 	/* The asks: one record shared with every context that mounts them
@@ -282,11 +278,11 @@ export const createWorkersContext = (
 	 *  here as this context's own, admitted once per request id, and the request answered with its slot;
 	 *  an unreadable inbox costs this tick's launches, never the loop. */
 	const launchRequests = (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) =>
-		launchRequested(inbox, async (request) => {
+		launchRequested({ tend, ctx }, async (request) => {
 			const accepted = await workerController.enqueue(tend, ctx, {
 				role: request.input.role,
 				goal: request.input.goal,
-				origin: { kind: "context", contextId: request.from, goal: request.input.goal.split("\n")[0] ?? request.input.goal },
+				origin: { kind: "context", contextId: request.from.kind === "context" ? request.from.contextId : id, goal: request.input.goal.split("\n")[0] ?? request.input.goal },
 				workspace: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
 				refs: request.input.refs,
 				requestId: request.id,
@@ -311,8 +307,9 @@ export const createWorkersContext = (
 		machine: guidedMachine(profile),
 		loop: {
 			every: "30s",
-			run: (tend, ctx) => withRequests({ tend, ctx }, async () => {
+			run: async (tend, ctx) => {
 				await babysitting.advance({
+					pass: { tend, ctx },
 					sessions: ctx.sessions,
 					compact: (id) => tend.sessions.configure({ id, compact: true }),
 					move: (id) => tend.sessions.move(id, profile.state.contextId("prs")),
@@ -333,7 +330,7 @@ export const createWorkersContext = (
 				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
 				await wearMonitors(tend, ctx, projection, standingMonitors);
 				return publish(tend, ctx, projection);
-			}),
+			},
 		},
 		/**
 		 * A session arriving here — moved in, or returning to its own roster —
@@ -404,8 +401,8 @@ export const createWorkersContext = (
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) => {
 					if (login === undefined) throw new Error(LOGIN_NOT_CONFIGURED);
 					const babysitter = babysitterOf(callerOf(ctx.caller), input.sessionId);
-					/* The handoff is a request to PRs: committed before the action answers. */
-					const accepted = await withRequests({ tend, ctx }, () => babysitting.request(tend, ctx, input.pr, babysitter));
+					/* The handoff is a request to PRs, durable before the action answers. */
+					const accepted = await babysitting.request(tend, ctx, input.pr, babysitter);
 					/* The session wears the PR it opened from here on (the ruling:
 					   the owning context sets a ref after spawn, through its
 					   handle); a daemon that knows no refs keeps the handoff. */

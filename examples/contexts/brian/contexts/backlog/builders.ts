@@ -1,15 +1,18 @@
-// builders.ts — how the Backlog asks Workers for a builder and reads where it stands: a `delegate` request in Workers' inbox (lib/delegate-requests), the session found through Workers' roster by the slot the request settled to. The builder is Workers' — never spoken to, stopped or reaped here; a refusal or a failed launch reaches the lane as a `failed` report, and a builder Workers dismissed is forgotten. Imports lanes (Builders, a type), memory, lib/delegate-requests, lib/requests and lib/worker-roster (types).
+// builders.ts — how the Backlog asks Workers for a builder and reads where it stands: a `delegate` request to Workers (lib/delegate-requests over tend.requests), the session found through Workers' roster by the slot the request settled to. The builder is Workers' — never spoken to, stopped or reaped here; a refusal or a failed launch reaches the lane as a `failed` report, and a builder Workers dismissed is forgotten. Imports lanes (Builders, a type), memory, lib/delegate-requests, lib/request-pass and lib/worker-roster (types).
 
 import { delegations, type Standing } from "./lib/delegate-requests"
-import type { Inbox } from "./lib/requests"
+import type { RequestPass } from "./lib/request-pass"
 import type { RosterEntry, WorkerLaunchRef } from "./lib/worker-roster"
 import type { Builders } from "./lanes"
 import type { Report, Session, WornRef } from "./memory"
 import { managedDefaultBranch, type ManagedRepositories, type ManagedRepository } from "./lib/managed-workspaces"
 
 type BuilderWorld = {
-  /** Workers' inbox, and this context's id — what the request is `from` and where the ticket ref's desk is. */
-  inbox: Inbox
+  /** The pass the Backlog is in — its hand on the request verbs and its props — read at each call. */
+  pass: () => RequestPass
+  /** Workers' context id: where the request goes. */
+  workers: string
+  /** This context's id: where the ticket ref's desk is. */
   me: string
   /** Workers' roster, read for the slot the request settled to. */
   entries: () => Promise<readonly RosterEntry[]>
@@ -52,13 +55,13 @@ const readOf = (standing: Standing, now: number): Read => {
 
 /** The builders as the lane store's Io sees them: `delegate` opens the request, `roster` lists what stands, `take` files a refusal or a failed launch as the builder's report — once, and the request is forgotten with it. */
 export const buildersOf = (world: BuilderWorld) => {
-  const asked = delegations(world.inbox, world.me)
+  const asked = delegations(world.workers)
   const failures = new Map<string, string>()
   const builders: Builders = {
     delegate: async ({ ticket, goal, refs }) => {
       const now = world.now()
       const id = requestIdOf(ticket, now)
-      asked.open(id, { role: "frontline", goal, refs: refs.map((ref) => withTarget(ref, world.me)), workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) } })
+      await asked.open(world.pass(), id, { role: "frontline", goal, refs: refs.map((ref) => withTarget(ref, world.me)), workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) } })
       return sessionOf(id, id, true, now)
     },
   }
@@ -69,12 +72,16 @@ export const buildersOf = (world: BuilderWorld) => {
     const read = await world.entries()
     entries.clear()
     for (const entry of read.filter(isNamed)) entries.set(entry.sessionId, entry)
-    return asked.standing(read).flatMap((standing) => {
+    const pass = world.pass()
+    const spent: string[] = []
+    const sessions = asked.standing(pass, read).flatMap((standing) => {
       const read = readOf(standing, now)
-      if (read === null) { asked.forget(standing.id); return [] }
+      if (read === null) { spent.push(standing.id); return [] }
       if (read.failed !== null) failures.set(standing.id, read.failed)
       return [read.session]
     })
+    for (const id of spent) await asked.forget(pass, id)
+    return sessions
   }
   /** What the builder's session wears: the ticket it was delegated with, and the pull request it said it was done with. */
   const refsOf = (sessionId: string | null): WornRef[] => {
@@ -83,12 +90,12 @@ export const buildersOf = (world: BuilderWorld) => {
     const pr = entry.done?.pr ?? null
     return [...(entry.launch?.refs ?? entry.recipe?.refs ?? []).map((ref) => ({ kind: ref.kind, id: ref.id, ...(ref.url === undefined ? {} : { url: ref.url }) })), ...(pr === null ? [] : [{ kind: "pr", id: `#${pr}` }])]
   }
-  const take = (session: Session): Report | null => {
+  const take = async (session: Session): Promise<Report | null> => {
     const handle = session.handle ?? session.id
     const failed = failures.get(handle)
     if (failed === undefined) return null
     failures.delete(handle)
-    asked.forget(handle)
+    await asked.forget(world.pass(), handle)
     return { kind: "failed", reason: failed }
   }
   return { builders, roster, take, refsOf }

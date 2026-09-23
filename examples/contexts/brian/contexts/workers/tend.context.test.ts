@@ -17,15 +17,13 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, Tend } from "tend"
-import { conversationTestKit, requestTestKit } from "tend/testing"
+import { conversationTestKit, requestTestKit, type RequestTestKit } from "tend/testing"
 
 import { createWorkersContext, FOREIGN_WORKSPACE, type WorkerRegion } from "./context"
 import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import type { WorkerCard } from "./controller"
 import { NO_WORKSPACE } from "./lib/desk-backend"
 import { isVerifiedPlatform } from "./lib/file-authoring/rooted-read"
-import { saveDurableFileSync } from "./lib/durable-file"
-import { requests, requestsRoot } from "./lib/requests"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import { nodeContextId, workflowRecords } from "./workflows/workflow-record"
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
@@ -261,21 +259,22 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "context")).toHaveLength(1)
 })
 
-test("a delegate request Workers admitted but never answered — the process dropped before the answer reached disk — is answered on the next activation's loop with the slot it already started, never a second Worker (WC-13)", async () => {
+test("a delegate request Workers admitted but never answered — the process dropped before the answer reached the daemon — is answered on the next activation's loop with the slot it already started, never a second Worker (WC-13)", async () => {
   const f = await fixture()
-  const inbox = requests("workers")
-  inbox.open("delegate", { role: "frontline", goal: "Work the block: Wire the cut.", refs: [], workspace: { mode: "isolated", repository: "monorepo", branch: "main" } }, { id: "start-b-wire-a", from: "day" })
-  const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.kit.sessions } as unknown as Tend<WorkerRegion, WorkerCard>
-  const ctx = { machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })) }
-  await f.context.loop!.run(tend, ctx)
-  const answered = inbox.status("start-b-wire-a")!
-  const { slot } = (answered.outcome as { result: { slot: string } }).result
-  /* The answer never reached disk: the request stands pending again, the admitted Worker on the roster. */
-  saveDurableFileSync(join(requestsRoot(), "workers", "start-b-wire-a.json"), { ...answered, outcome: { state: "pending" } })
-  await createWorkersContext(work()).loop!.run(tend, ctx)
-  expect(inbox.status("start-b-wire-a")!.outcome).toMatchObject({ state: "settled", result: { slot } })
+  const requests = requestTestKit({ contexts: ["day", "workers"] })
+  await requests.handle("day").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Work the block: Wire the cut.", refs: [], workspace: { mode: "isolated", repository: "monorepo", branch: "main" } }, id: "start-b-wire-a" })
+  const tendWith = (verbs: ReturnType<RequestTestKit["handle"]>) => ({ draw: async () => {}, manage: () => Promise.resolve(), sessions: f.kit.sessions, requests: verbs }) as unknown as Tend<WorkerRegion, WorkerCard>
+  const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers") })
+  /* The Worker is admitted, then the daemon is gone before the answer lands: the request still waits. */
+  const dropped = { ...requests.handle("workers"), settle: async () => { throw new Error("The daemon is gone.") } }
+  await f.context.loop!.run(tendWith(dropped), ctx())
+  expect(requests.props("workers").requests.map((request) => request.id)).toEqual(["start-b-wire-a"])
   const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
-  expect((await roster.entries()).filter((entry) => entry.origin.kind === "context").map((entry) => [entry.slot, entry.requestId])).toEqual([[slot, "start-b-wire-a"]])
+  const admitted = (await roster.entries()).filter((entry) => entry.origin.kind === "context")
+  expect(admitted.map((entry) => entry.requestId)).toEqual(["start-b-wire-a"])
+  await createWorkersContext(work()).loop!.run(tendWith(requests.handle("workers")), ctx())
+  expect(requests.props("day").asked[0]!.outcome).toMatchObject({ state: "settled", result: { slot: admitted[0]!.slot } })
+  expect((await roster.entries()).filter((entry) => entry.origin.kind === "context").map((entry) => [entry.slot, entry.requestId])).toEqual([[admitted[0]!.slot, "start-b-wire-a"]])
 })
 
 test("a Worker that hands its PR to babysitting wears the PR from then on: `#212` with its page and PRs' desk, beside what it already wore; the verb tells it the PR is a draft PRs marks ready, never itself (WC-05)", async () => {

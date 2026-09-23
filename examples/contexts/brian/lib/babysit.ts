@@ -1,5 +1,5 @@
 // babysit.ts — a Worker that opened a PR hands its session to the PRs
-// context: one `babysit` request in PRs' inbox (lib/requests). The source
+// context: one `babysit` request to PRs (tend.requests, SDK-08). The source
 // context compacts and moves the session; only the destination binds the
 // watch and settles the request. Nothing is written after a move: the
 // destination may own the session even when the move's reply was lost. A
@@ -8,7 +8,9 @@
 import { messageOf } from "./errors";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost } from "./managed-command";
 import type { ManagedRepositories } from "./managed-workspaces";
-import { requests, type Inbox, type Request } from "./requests";
+import type { ContextRequest } from "tend";
+
+import { requestsOf, type Held, type RequestPass } from "./request-pass";
 import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./worker-roster";
 import type { Settings } from "./prs-settings";
 
@@ -29,11 +31,11 @@ const decodeHandoff = (raw: unknown): Handoff => {
 		!(item.checkoutOwner === undefined || item.checkoutOwner === "workers")) throw new Error("Invalid PR babysitting handoff.");
 	return item as Handoff;
 };
-const withHandoff = (request: Request): Request<Handoff> => ({ ...request, input: decodeHandoff(request.input) });
+const withHandoff = (request: ContextRequest): Held<Handoff> => ({ ...request, input: decodeHandoff(request.input) }) as Held<Handoff>;
 
 const ACCEPTED = "Handoff saved. End your turn so Tend can compact this session and start watching; do not launch another worker or polling loop.";
 const WATCHING = "This session is already babysitting the PR.";
-const answerOf = (request: Request<Handoff>) => {
+const answerOf = (request: Pick<Held<Handoff>, "input" | "outcome">) => {
 	const watching = request.outcome.state !== "pending";
 	return { pr: request.input.pr, sessionId: request.input.sessionId, status: watching ? "watching" : "accepted", message: watching ? WATCHING : ACCEPTED };
 };
@@ -43,34 +45,35 @@ type Facts = { session: Session | null; isSource: boolean; isDestination: boolea
 const isIdle = (session: Session) => session.conversation?.status === "idle";
 
 export type Advance = {
+	/** The pass this runs in: its hand on the request verbs, its props. */
+	pass: RequestPass;
 	contextId: string; destination: string; sessions: Sessions;
 	move(sessionId: string): Promise<void>; compact(sessionId: string): Promise<void>; revive(sessionId: string): Promise<void>;
 	watch(item: Handoff): Promise<void>;
 };
 
-export const createPrBabysitting = (inbox: Inbox) => {
+/** The handoff protocol over the requests addressed to `to` (the PRs context). */
+export const createPrBabysitting = (to: string) => {
 	let tail: Promise<unknown> = Promise.resolve();
 	const serial = <T>(run: () => Promise<T>): Promise<T> => {
 		const next = tail.then(run, run); tail = next.catch(() => {}); return next;
 	};
-	const standing = (): Request<Handoff>[] => inbox.opened(BABYSIT).map(withHandoff);
-	const heldFor = (pr: number): Request<Handoff> | null => {
-		const request = inbox.status(idOf(pr));
-		return request === null ? null : withHandoff(request);
-	};
-	const babysitsAnotherPr = (pr: number, sessionId: string) => standing().some((held) => held.input.sessionId === sessionId && held.input.pr !== pr);
+	/** Every babysit request this pass sees, answered or not. */
+	const standing = (pass: RequestPass): Held<Handoff>[] => requestsOf(pass, to, BABYSIT).map(withHandoff);
+	const heldFor = (pass: RequestPass, pr: number): Held<Handoff> | null => standing(pass).find((request) => request.id === idOf(pr)) ?? null;
+	const babysitsAnotherPr = (pass: RequestPass, pr: number, sessionId: string) => standing(pass).some((held) => held.input.sessionId === sessionId && held.input.pr !== pr);
 	/** The request standing on this PR, once it is this session's to stand on. */
-	const heldBy = (pr: number, sessionId: string): Request<Handoff> | null => {
-		const held = heldFor(pr);
+	const heldBy = (pass: RequestPass, pr: number, sessionId: string): Held<Handoff> | null => {
+		const held = heldFor(pass, pr);
 		if (held !== null && held.input.sessionId !== sessionId) throw new Error("This PR already has another babysitting session.");
-		if (babysitsAnotherPr(pr, sessionId)) throw new Error("This session already babysits another PR.");
+		if (babysitsAnotherPr(pass, pr, sessionId)) throw new Error("This session already babysits another PR.");
 		return held;
 	};
-	type Act = (item: Request<Handoff>, input: Advance, report: (error: string) => void) => Promise<void>;
+	type Act = (item: Held<Handoff>, input: Advance, report: (error: string) => void) => Promise<void>;
 	const leaveBe: Act = async () => {};
 	const revive: Act = (item, input) => input.revive(item.input.sessionId);
 	const move: Act = (item, input) => input.move(item.input.sessionId);
-	const adopt: Act = async (item, input) => { await input.watch(item.input); inbox.settle(item.id, { result: { sessionId: item.input.sessionId } }); };
+	const adopt: Act = async (item, input) => { await input.watch(item.input); await input.pass.tend.requests.settle({ id: item.id, result: { sessionId: item.input.sessionId } }); };
 	const compactThen = (next: Act): Act => async (item, input, report) => {
 		try { await input.compact(item.input.sessionId); } catch (error) { report(`The session goes on uncompacted: ${messageOf(error)}`); }
 		await next(item, input, report);
@@ -86,18 +89,20 @@ export const createPrBabysitting = (inbox: Inbox) => {
 	];
 	const actOn = (facts: Facts): Act => (STEPS.find((entry) => entry.holds(facts)) ?? STEPS[STEPS.length - 1]!).act;
 	return {
-		request: async (input: { pr: number; sessionId: string; source: string; prepare(): Promise<Babysitter> }) => {
+		request: async (input: { pass: RequestPass; pr: number; sessionId: string; source: string; prepare(): Promise<Babysitter> }) => {
 			if (!isPr(input.pr)) throw new Error("Supply a positive PR number.");
-			const held = heldBy(input.pr, input.sessionId);
+			const held = heldBy(input.pass, input.pr, input.sessionId);
 			if (held !== null) return answerOf(held);
 			const worker = await input.prepare();
 			if (worker.sessionId !== input.sessionId) throw new Error("The babysitter must be the calling session.");
-			heldBy(input.pr, input.sessionId);
-			return answerOf(inbox.open(BABYSIT, { ...worker, pr: input.pr, source: input.source }, { id: idOf(input.pr), from: input.source }));
+			heldBy(input.pass, input.pr, input.sessionId);
+			const handoff: Handoff = { ...worker, pr: input.pr, source: input.source };
+			await input.pass.tend.requests.open({ to, kind: BABYSIT, input: handoff, id: idOf(input.pr) });
+			return answerOf({ input: handoff, outcome: { state: "pending" } });
 		},
 		advance: (input: Advance) => serial(async () => {
 			const errors: { pr: number; error: string }[] = [];
-			for (const item of inbox.pending(BABYSIT).map(withHandoff)) {
+			for (const item of standing(input.pass).filter((request) => request.outcome.state === "pending")) {
 				const session = input.sessions.find((candidate) => candidate.id === item.input.sessionId) ?? null;
 				const facts: Facts = { session, isSource: input.contextId === item.input.source, isDestination: input.contextId === input.destination };
 				const report = (error: string) => { errors.push({ pr: item.input.pr, error }); };
@@ -109,7 +114,7 @@ export const createPrBabysitting = (inbox: Inbox) => {
 };
 
 type Context = { sessions: readonly { id: string }[] };
-/** Who stands where: this context's id, and the PRs context's — the inbox the handoff goes to. */
+/** Who stands where: this context's id, and the PRs context's — where the handoff goes. */
 export type Contexts = { me: string; prs: string };
 
 /** The handed-over session joins the PRs roster, so the store's roster read sees it. */
@@ -140,15 +145,15 @@ const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRef
 	return { sessionId, slot: entry.slot, checkout, checkoutOwner: "workers" };
 };
 
-/** The handoff as one context works it: a Worker's request into PRs' inbox, and this context's part of every tick — the source compacts and moves, PRs binds the watch. */
+/** The handoff as one context works it: a Worker's request to PRs, and this context's part of every pass — the source compacts and moves, PRs binds the watch. */
 export const babysittingOf = (settings: Settings, contexts: Contexts, catalog: ManagedRepositories) => {
-	const handoff = createPrBabysitting(requests(contexts.prs));
+	const handoff = createPrBabysitting(contexts.prs);
 	let lastReported = new Map<number, string>();
 	return {
-		request: (tend: ManagedCommandHost, ctx: Context, prNumber: number, babysitter: string) => {
+		request: (tend: ManagedCommandHost & RequestPass["tend"], ctx: Context & RequestPass["ctx"], prNumber: number, babysitter: string) => {
 			if (!ctx.sessions.some((session) => session.id === babysitter)) throw new Error("The babysitting session must belong to this context.");
 			return handoff.request({
-				pr: prNumber, sessionId: babysitter, source: contexts.me,
+				pass: { tend, ctx }, pr: prNumber, sessionId: babysitter, source: contexts.me,
 				prepare: async () => {
 					const parsed = JSON.parse(await runChecked(createManagedCommandRunner(tend), ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };
 					if (parsed.author.login.toLowerCase() !== settings.me.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
