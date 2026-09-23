@@ -29,6 +29,13 @@ const ADAPTER_TIMEOUT = "The terminal adapter did not answer within 5 seconds."
 let reported: (readonly [message: string, detail: unknown])[] = []
 beforeEach(() => { reported = [] })
 const recordReport: Report = (message, detail) => { reported.push([message, detail]) }
+/** The one way this suite builds a session host: the recorded reporter,
+ *  the runtime's services scope and the test socket unless a case says
+ *  otherwise; everything else is the case's own. */
+const sessionHost = (
+  options: Omit<Parameters<typeof createSessionHost>[0], "report" | "scope" | "socketPath">
+    & Partial<Pick<Parameters<typeof createSessionHost>[0], "scope" | "socketPath">>,
+) => createSessionHost({ report: recordReport, scope: runtime.scope("services"), socketPath: "/tmp/test-tend.sock", ...options })
 /** The reports made from now on, as `[message, detail]` pairs. */
 const reportsFromHere = () => {
   const start = reported.length
@@ -108,9 +115,8 @@ const openWorld = async (
     contexts: [bareContext("workers"), bareContext("planner")],
   }))
   const fake = fakeTerminal()
-  const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+  const host = sessionHost({
     writer,
-    socketPath: "/tmp/test-tend.sock",
     ...options,
   })
   host.registerAdapter("workers", fake.terminal)
@@ -237,9 +243,8 @@ describe("spawn", () => {
       },
     }
     const fake = fakeTerminal()
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
     })
     host.registerAdapter("workers", fake.terminal)
     const originalSpawn = fake.terminal.spawn.bind(fake.terminal)
@@ -420,7 +425,7 @@ describe("spawn", () => {
       contexts: [bareContext("workers")],
     }))
     const fake = fakeTerminal()
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
       socketPath: "/tmp/remote-tend.sock",
       machineId: "brian@dev.internal",
@@ -526,9 +531,8 @@ describe("spawn", () => {
       contexts: [bareContext("workers")],
     }))
     const scheduled: Array<{ callback: () => void; delayMs: number }> = []
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback, delayMs) => {
           scheduled.push({ callback, delayMs })
@@ -574,9 +578,8 @@ describe("spawn", () => {
     const scheduled = new Map<unknown, () => void>()
     const killed: string[] = []
     let finishSpawn!: (id: string) => void
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback) => {
           scheduled.set(callback, callback)
@@ -665,9 +668,8 @@ describe("kill", () => {
     const scheduled = new Map<unknown, () => void>()
     let blockKill = false
     let finishKill!: () => void
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback) => {
           scheduled.set(callback, callback)
@@ -864,9 +866,8 @@ describe("the alive poll", () => {
       cleared: boolean
     }
     const scheduled: Scheduled[] = []
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback, delayMs) => {
           const entry = { callback, delayMs, fired: false, cleared: false }
@@ -1872,9 +1873,8 @@ describe("archive, restore, rename — amendment 01", () => {
       },
     }
     const fake = fakeTerminal()
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
     })
     host.registerAdapter("workers", fake.terminal)
     host.registerAdapter("planner", fake.terminal)
@@ -2385,9 +2385,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const scheduled = new Map<unknown, () => void>()
     let finishSpawn!: (id: string) => void
     const errors = reportsFromHere()
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback) => {
           scheduled.set(callback, callback)
@@ -2452,9 +2451,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const started = new Promise<void>((resolve) => {
       killStarted = resolve
     })
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback, delayMs) => {
           scheduled.set(callback, { callback, delayMs })
@@ -2517,9 +2515,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const started = new Promise<void>((resolve) => {
       killStarted = resolve
     })
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback, delayMs) => {
           scheduled.set(callback, { callback, delayMs })
@@ -2575,9 +2572,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       }))
       const killed: string[] = []
       const errors = reportsFromHere()
-      const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+      const host = sessionHost({
         writer,
-        socketPath: "/tmp/test-tend.sock",
       })
       host.registerAdapter("workers", {
         id: "refused-cleanup-result",
@@ -2635,9 +2631,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       const started = new Promise<void>((resolve) => {
         cleanupStarted = resolve
       })
-      const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+      const host = sessionHost({
         writer,
-        socketPath: "/tmp/test-tend.sock",
         timers: {
           setTimeout: (callback, delayMs) => {
             scheduled.set(callback, { callback, delayMs })
@@ -2735,9 +2730,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     const firstKills: string[] = []
     const secondKills: string[] = []
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
     })
     const refusedTerminal = (
       contextId: string,
@@ -2825,9 +2819,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let kills = 0
     let stopCanResolve = false
     const errors = reportsFromHere()
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       orphanCleanupMaxAttempts: 4,
     })
     host.registerAdapter("workers", {
@@ -2884,9 +2877,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCalls = 0
     let refuseCommit = true
     const errors = reportsFromHere()
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       orphanCleanupCapacity: 1,
     })
     host.registerAdapter("workers", {
@@ -2943,9 +2935,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let hang = false
     let release!: () => void
     const errors = reportsFromHere()
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
     })
     host.registerAdapter("workers", {
       id: "retired-exact-instance",
@@ -3008,9 +2999,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let lateCleanupAttempts = 0
     let admissionProbe = false
     const errors = reportsFromHere()
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback, delayMs) => {
           const handle = { callback, delayMs }
@@ -3152,9 +3142,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       finishRetirement = resolve
     })
     let living = true
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
     })
     host.registerAdapter("workers", {
       id: "stop-result-race",
@@ -3223,9 +3212,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCount = 0
     let token = ""
     let retired = false
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback) => {
           const handle = { callback }
@@ -3346,9 +3334,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCalls = 0
     let lateCleanupAttempts = 0
     const errors = reportsFromHere()
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback, delayMs) => {
           const handle = { callback, delayMs }
@@ -3442,9 +3429,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCalls = 0
     let retireCalls = 0
     const errors = reportsFromHere()
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback, delayMs) => {
           const handle = { callback, delayMs }
@@ -3527,9 +3513,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let kills = 0
     let hang = false
     const errors = reportsFromHere()
-    const host = createSessionHost({ report: recordReport, scope: runtime.scope("services"),
+    const host = sessionHost({
       writer,
-      socketPath: "/tmp/test-tend.sock",
       timers: {
         setTimeout: (callback, delayMs) => {
           const handle = { callback, delayMs }
@@ -4429,7 +4414,7 @@ describe("daemon-owned session polling", () => {
     let reenterStop = () => {}
     let reentrantStop: Promise<void> | undefined
     const scheduled: Array<{ callback: () => void; delay: number; cleared: boolean }> = []
-    const host = createSessionHost({ report: recordReport,
+    const host = sessionHost({
       scope: owner.scope("services"), writer, socketPath: "/tmp/poll-owner.sock",
       timers: {
         setTimeout: (callback, delay) => {
@@ -4476,7 +4461,7 @@ describe("daemon-owned session polling", () => {
     let retired = false
     let holdWrites = false
     let poll: (() => void) | undefined
-    const host = createSessionHost({ report: recordReport,
+    const host = sessionHost({
       scope: owner.scope("services"), socketPath: "/tmp/poll-commit.sock",
       writer: {
         ...writer,
@@ -4538,7 +4523,7 @@ describe("daemon-owned session polling", () => {
     const entered = Promise.withResolvers<void>()
     const publication = Promise.withResolvers<void>()
     const fake = fakeTerminal("held-publication")
-    const host = createSessionHost({ report: recordReport,
+    const host = sessionHost({
       scope: owner.scope("services"), socketPath: "/tmp/spawn-commit.sock",
       writer: {
         ...writer,

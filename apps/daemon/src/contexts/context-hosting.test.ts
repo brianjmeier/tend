@@ -64,6 +64,13 @@ import { MachineUnavailable } from "../machines/machine-failures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { Timers } from "../runtime/timers"
 import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
+type HostingOptions = Parameters<typeof startContextHosting>[0]
+/** The one way this suite starts context hosting: on the test's runtime,
+ *  with discovery in process and no background poll unless a case asks
+ *  for one; everything else is the case's own. */
+const startHosting = (
+  options: Omit<HostingOptions, "runtime" | "discoveryWorker" | "pollIntervalMs"> & Partial<Pick<HostingOptions, "pollIntervalMs">>,
+) => startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker, pollIntervalMs: 0, ...options })
 
 const running: Array<{ host: ContextHost; writer: StateWriter }> = []
 
@@ -94,11 +101,10 @@ const openWorld = async (
     socketPath: join(root, "tend.sock"),
   })
   let contextLoads: ReturnType<typeof createContextLoadService> | undefined
-  const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+  const host = startHosting({
     contextsRoot,
     stateDirectory,
     writer,
-    pollIntervalMs: 0,
     sessions,
     rehomeSessions: (from, to) => sessions.moveAll(from, to),
     ...(native === true
@@ -162,11 +168,10 @@ const openGatedWorld = async (remoteContexts?: Parameters<typeof startContextHos
       return persistedWriter.write(update, beforePublish)
     },
   }
-  const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+  const host = startHosting({
     contextsRoot,
     stateDirectory,
     writer,
-    pollIntervalMs: 0,
     remoteContexts,
     changes,
     openSourceFilesystem,
@@ -220,11 +225,10 @@ const openFaultWorld = async () => {
       return realSessions.prepareAdapterRegistry(update, document)
     },
   }
-  const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+  const host = startHosting({
     contextsRoot,
     stateDirectory,
     writer,
-    pollIntervalMs: 0,
     sessions,
     prepareLoopHost: (options) => {
       if (fault === "loop-setup") throw new Error("loop setup failed")
@@ -758,11 +762,10 @@ const restartWorld = async (input: {
   remoteContexts?: Parameters<typeof startContextHosting>[0]["remoteContexts"]
 }) => {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: input.stateDirectory })
-  const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+  const host = startHosting({
     contextsRoot: input.contextsRoot,
     stateDirectory: input.stateDirectory,
     writer,
-    pollIntervalMs: 0,
     remoteContexts: input.remoteContexts,
   })
   running.push({ host, writer })
@@ -1358,11 +1361,10 @@ describe("the walking skeleton", () => {
       releaseBeta = resolve
     })
     const stopByContext = new Map<string, Promise<void>>()
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       prepareLoopHost: (options) => {
         const loop = {
           start: () => {},
@@ -1588,11 +1590,10 @@ describe("the walking skeleton", () => {
       rejectRetired = () => reject(retiredFailure)
     })
     let created = 0
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       prepareLoopHost: () => {
         created += 1
         const sequence = created
@@ -2222,11 +2223,10 @@ describe("the walking skeleton", () => {
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const scheduled: Array<() => void> = []
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       timers: {
         setTimeout: (callback) => {
           scheduled.push(callback)
@@ -2307,11 +2307,10 @@ describe("the walking skeleton", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const scheduled: Array<() => void> = []
     let scheduleAttempts = 0
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       timers: {
         setTimeout: (callback, delayMs) => {
           scheduleAttempts += 1
@@ -3111,11 +3110,10 @@ describe("the walking skeleton", () => {
       contextId: string
       detail: string | null
     }> = []
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: () => undefined,
@@ -3243,11 +3241,10 @@ describe("the walking skeleton", () => {
       releaseSync = resolve
     })
     let syncCompleted = false
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: () => undefined,
@@ -3299,11 +3296,10 @@ describe("the walking skeleton", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const collisions: Array<{ contextId: string; detail: string | null }> = []
     let syncs = 0
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: () => undefined,
@@ -3357,11 +3353,10 @@ describe("the walking skeleton", () => {
     let suspended = false
     let removals = 0
     const localIdentities: Array<readonly { sourceName: string; contextId: string }[]> = []
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: (sourceName) =>
@@ -3405,8 +3400,8 @@ describe("the walking skeleton", () => {
     let suspended = false
     const sideEffects: string[] = []
     const collisions: Array<{ detail: string | null; owner?: "local" | "remote" }> = []
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
-      contextsRoot, stateDirectory, writer, pollIntervalMs: 0,
+    const host = startHosting({
+      contextsRoot, stateDirectory, writer,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: name => !suspended && name === "shared-home" ? { contextId: "shared" } : undefined,
@@ -3469,7 +3464,7 @@ describe("the walking skeleton", () => {
     let reconciliations = 0
     const clock = testClock()
     const polls = pollTimers(clock)
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
@@ -3530,7 +3525,7 @@ describe("the walking skeleton", () => {
     }> = []
     const clock = testClock()
     const polls = pollTimers(clock)
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
@@ -3587,7 +3582,7 @@ describe("the walking skeleton", () => {
     const clock = testClock()
     const polls = pollTimers(clock)
     const reported: unknown[] = []
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
@@ -3816,11 +3811,10 @@ describe("the walking skeleton", () => {
         { path: "tend.context.ts", contents: "Ynl0ZXM=" },
       ],
     })
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       remoteContexts: coordinator,
     })
 
@@ -3909,11 +3903,10 @@ describe("the walking skeleton", () => {
       singleContextRecord: boolean
     }> = []
     let syncAttempts = 0
-    host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       sessions,
       remoteContexts: {
         ready: async () => {},
@@ -4116,11 +4109,10 @@ describe("the walking skeleton", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const syncs: string[] = []
     const collisions: Array<{ contextId: string; detail: string | null }> = []
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: () => undefined,
@@ -4187,11 +4179,10 @@ describe("the walking skeleton", () => {
     }> = []
     const removals: string[] = []
     const reconciliations: string[][] = []
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: () => undefined,
@@ -4244,11 +4235,10 @@ describe("the walking skeleton", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const syncs: string[] = []
     const collisions: Array<{ contextId: string; detail: string | null }> = []
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: () => undefined,
@@ -4299,11 +4289,10 @@ describe("the walking skeleton", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const syncs: string[] = []
     const collisions: Array<{ contextId: string; detail: string | null }> = []
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: () => undefined,
@@ -4359,11 +4348,10 @@ describe("the walking skeleton", () => {
       detail: string | null
       frozenOwner?: "local" | "remote"
     }> = []
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: () => undefined,
@@ -4426,11 +4414,10 @@ describe("the walking skeleton", () => {
       detail: string | null
       frozenOwner?: "local" | "remote"
     }> = []
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: () => undefined,
@@ -4488,11 +4475,10 @@ describe("the walking skeleton", () => {
       socketPath: join(root, "tend.sock"),
       machineId,
     })
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       sessions,
       machineId,
     })
@@ -5264,11 +5250,10 @@ describe("the walking skeleton", () => {
     let pinnedRemotely = true
     /* The pin outlives an unreachable machine: removal keeps failing, which
        is exactly the standoff the release verb exists to end. */
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
       machinePins: {
         declareMachines: (machines) => declarations.push(new Map(machines)),
       },
@@ -5341,11 +5326,10 @@ describe("the walking skeleton", () => {
     const stateDirectory = join(root, "state")
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
+    const host = startHosting({
       contextsRoot,
       stateDirectory,
       writer,
-      pollIntervalMs: 0,
     })
     running.push({ host, writer })
     await expect(host.releaseMachinePin("roamer")).rejects.toThrow(
