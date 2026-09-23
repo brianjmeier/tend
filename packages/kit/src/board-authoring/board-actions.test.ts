@@ -254,9 +254,11 @@ test("a flowchart goes native: the very shapes boardFlowchart draws, in one patc
 test("a sequence diagram becomes one diagram shape at the origin given, its source untouched", async () => {
 	const { patches, mermaid } = mermaidFixture();
 	const answer = await mermaid({ board: "sheet", source: sequence, namespace: "flow", x: 400, y: 50 });
-	const shape = { id: "flow", kind: "mermaid", x: 400, y: 50, w: 640, h: 400, source: sequence };
+	const shape = { id: "flow", kind: "mermaid", x: 400, y: 50, w: 640, h: 400, source: sequence } as const;
 	expect(patches).toEqual([{ session: "session-1", board: "sheet", ops: [{ op: "add", shape }] }]);
-	expect(answer).toEqual({ kept: "diagram", basedOnRevision: 7, id: "flow", x: 400, y: 50, w: 640, h: 400, note: NOTE, result: { revision: 8 } });
+	const { result, ...rest } = answer;
+	expect(rest).toEqual({ kept: "diagram", basedOnRevision: 7, id: "flow", x: 400, y: 50, w: 640, h: 400, note: NOTE });
+	expect(result).toEqual({ revision: 8 } as never);
 });
 
 test("a diagram lands beside an anchor by its own size, aligned as asked, and keeps clear of what is drawn", async () => {
@@ -268,6 +270,7 @@ test("a diagram lands beside an anchor by its own size, aligned as asked, and ke
 	/* An absolute origin on top of a box moves past it, the way a flowchart block does. */
 	const occupied = mermaidFixture();
 	const moved = await occupied.mermaid({ board: "sheet", source: sequence, namespace: "flow", x: plan.x, y: plan.y });
+	if (moved.kept !== "diagram") throw new Error("expected a diagram shape");
 	expect(moved.x).toBe(plan.x);
 	expect(moved.y).toBeGreaterThanOrEqual(plan.y + plan.h);
 });
