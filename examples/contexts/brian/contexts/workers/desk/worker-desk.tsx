@@ -115,9 +115,11 @@ export type WorkerDeskProps = Props & {
    *  nothing here says what moved, because the desk would not know what to
    *  do with that. Absent until an agent says so.
    *
-   *  This is the agent's word, not a watcher: Tend watches no filesystem,
-   *  so a checkout made in someone's own terminal is not seen until
-   *  something next asks. */
+   *  This is the agent's word, not a watcher: Tend watches no filesystem.
+   *  The desk's other ear is git's own answer changing (`useTreeStatus`,
+   *  polled while the file region is looking), which is how a checkout
+   *  made in someone's own terminal is seen — on the next poll, and not at
+   *  all while nothing on the desk is looking at the tree. */
   readonly treeMoved?: Readonly<Record<string, string>>
   /** The line under the session's name: `Pairing · machine` by default.
    *  `label` is the root's word as the tree wears it now — the repository
@@ -680,8 +682,15 @@ function SessionDesk({
      the two the same way. */
   const agentMoved = allTreeMoved?.[session.id]
   const treeMoved = agentMoved === undefined && tree.moved === 0 ? undefined : `${agentMoved ?? ""}·${tree.moved}`
+  const failedRef = useRef(failed)
+  failedRef.current = failed
   useEffect(() => {
-    if (treeMoved !== undefined) setMissing((held) => (held.size === 0 ? held : new Set<string>()))
+    if (treeMoved === undefined) return
+    setMissing((held) => (held.size === 0 ? held : new Set<string>()))
+    /* The file the region holds but could not read is asked for again the
+       same way — the editor re-reads only a file it has, so the desk asks
+       for the one it does not (the card pressed before its file arrived). */
+    if (failedRef.current !== null) setRetry((held) => held + 1)
   }, [treeMoved])
   /* And every path under the root as one list, for finding a file from
      anywhere in the tree: asked for while the same things are looking,

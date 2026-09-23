@@ -11,6 +11,8 @@ import {
   getVisualClientOptions,
   getVisualState,
   visualStateNames,
+  ARRIVAL_AFTER_MS,
+  arrivingFilesDispatcher,
 } from "./visual-fixtures"
 
 describe("the advertised states", () => {
@@ -544,6 +546,44 @@ describe("the client options", () => {
       await expect(dispatch("workers", "filesList", { sessionId: "w-extract", root: "project", path: "" })).rejects.toThrow('The file root "project" is not configured.')
       await expect(dispatch("files", "filesList", { sessionId: "w-extract", root: "worker:s-extract", path: "" })).rejects.toThrow("workers context's actions only")
     }
+  })
+
+  test("desk-cards-arrival: the tree moves under the desk on git's first answer a beat after a read of gc-case.ts has failed, and only then is it on disk (DK-12)", async () => {
+    const state = getVisualState("desk-cards-arrival")
+    const extract = state.snapshot!.contexts.find((context) => context.id === "workers")!.sessions.find((session) => session.id === "w-extract")!
+    const cards = extract.conversation!.boards!.proof!.shapes.filter((shape) => shape.kind === "file").map((shape) => `${shape.id}:${shape.source.machine}`)
+    expect(cards).toEqual(["here1:dev-brian", "here2:dev-brian", "gone1:dev-brian"])
+    expect(extract.machine).toBe("dev-brian")
+    /* The shipped options carry the moving tree; the clock is the box's. */
+    const shipped = getVisualClientOptions("desk-cards-arrival")!.dispatchAction!
+    const file = { sessionId: "w-extract", machine: "dev-brian", root: "worker:s-extract", path: "apps/dashboard/lib/notification-center/gc-case.ts" }
+    await expect(shipped("workers", "filesRead", file)).rejects.toThrow("ENOENT: no such file or directory")
+
+    /* The same dispatcher on a clock the test holds. */
+    let at = 1_000
+    const dispatch = arrivingFilesDispatcher({ contextId: "workers", root: { name: "worker:s-extract", label: "monorepo · main" } }, () => at)
+    const status = () => dispatch("workers", "filesStatus", { sessionId: "w-extract", root: "worker:s-extract" }) as Promise<{ branch: string; fingerprint: string }>
+    /* As first listed, and however long the desk polls: the card names
+       something that is not there. */
+    expect((await status()).fingerprint).toBe("harness-desk-1")
+    at += 60_000
+    expect((await status()).fingerprint).toBe("harness-desk-1")
+    await expect(dispatch("workers", "filesRead", file)).rejects.toThrow("ENOENT: no such file or directory")
+    /* The press missed; git's answers within the beat still show the tree
+       as it was — the written-off card stands for the frame — and the
+       first one after it is the checkout: a new fingerprint, and the file
+       reads. */
+    at += ARRIVAL_AFTER_MS - 1
+    expect((await status()).fingerprint).toBe("harness-desk-1")
+    await expect(dispatch("workers", "filesRead", file)).rejects.toThrow("ENOENT")
+    at += 1
+    expect(await status()).toMatchObject({ branch: "brian/gc-case-focus", fingerprint: "harness-desk-2" })
+    const read = (await dispatch("workers", "filesRead", file)) as { text: string }
+    expect(read.text.split("\n").length).toBeGreaterThan(52)
+    const listed = (await dispatch("workers", "filesList", { sessionId: "w-extract", root: "worker:s-extract", path: "apps/dashboard/lib/notification-center" })) as { entries: { name: string }[] }
+    expect(listed.entries.map((entry) => entry.name)).toContain("gc-case.ts")
+    const index = (await dispatch("workers", "filesIndex", { sessionId: "w-extract", root: "worker:s-extract" })) as { paths: string[] }
+    expect(index.paths).toContain(file.path)
   })
 
   /* The save, the conflict, the completion shape and the refused verb: the

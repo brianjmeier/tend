@@ -213,9 +213,18 @@ happens, rather than leaving a card that fails under the hand.
 
 Tend cannot tell you whether a PATH exists: reading a workspace file is the
 context's own action, not the board's. Your shell can, so **look before you
-point**. If you decide the file should be there, check it out — then say so,
-and the person's desk picks up the new tree. If it should stay where it is,
-say that instead. Both are good answers; silence is not.
+point**. If you decide the file should be there, check it out — then say so.
+If it should stay where it is, say that instead. Both are good answers;
+silence is not.
+
+Tend watches no filesystem, so a change you make on disk is not seen until
+something next asks. A desk that polls git about the tree (the Worker desk
+does) sees it on its next poll — every few seconds while the person has the
+file region open and the window in front, at once when they come back to
+the window, and not at all while nothing on the desk is looking at the tree.
+Where the context offers an action for saying you moved the tree, call it:
+that is the sure word and the immediate one, and it reaches the desk whether
+or not it is looking.
 
 Any shape may carry \`color\`: \`ink\` (absent, the default), \`accent\`,
 \`green\`, \`amber\`, \`brick\` or \`muted\` — a name, never a hex, so it reads

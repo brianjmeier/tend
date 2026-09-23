@@ -216,9 +216,10 @@ nativeTest("invalid reveal inputs and a failed cue callback produce no successfu
   await expect(failed.reveal({ path: "a.ts" }, agent("one"))).rejects.toThrow("redraw failed")
 })
 
-/* DK-12: Tend watches no filesystem, so an agent saying it moved its own
-   tree is the only way the desk hears. It reads nothing and changes
-   nothing — the value moving IS the message. */
+/* DK-12: Tend watches no filesystem — the desk polls git only while its
+   file region is looking — so an agent saying it moved its own tree is the
+   sure way the desk hears. It reads nothing and changes nothing — the value
+   moving IS the message. */
 nativeTest("only an agent says its own tree moved, and the value always moves so two in one millisecond still differ", async () => {
   const { backend, ctx, agent, cued } = fixture()
   await expect(backend.moved(ctx)).rejects.toThrow("agent")

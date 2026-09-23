@@ -87,7 +87,14 @@ pretending it cannot tell whether that thing is reachable:
       the cards on the board and the file explorer both follow, without a reload — driven by the
       agent saying it changed the tree (Brian's call: the agent signal, not a watcher). The ticket
       and the skill both say plainly that a change made outside Tend is not seen until something
-      next asks.
+      next asks. *(Amended 2026-09-23: since the desk's git poll landed (`cba74dea`,
+      `desk-tree-status.ts`), "something next asks" includes the desk itself — every few seconds
+      while the file region is open and the window in front, at once when the window comes back,
+      never while nothing on the desk is looking. The `tend-board` skill and the `filesMoved`
+      description now say exactly that, and a test pins the skill's sentence
+      (`agents.test.ts`). The editor follows too: a file the region held but could not read is
+      asked for again when the tree moves — `worker-desk.test.tsx` "the tree moving also asks
+      again for the file the region holds but could not read".)*
 - [x] Checking reachability costs a bounded amount: a board of N file cards does not become N reads
       on every render, and a remote machine is not asked once per card per second.
 - [x] Rendered evidence: one board carrying a reachable card and an unreachable one side by side, in
@@ -183,7 +190,9 @@ changes nothing; the value MOVING is the whole message, strictly increasing so t
 millisecond still differ. The desk lists its folders again (the open ones included, since the tree
 is where the folds are known) and gives every card it had written off its chance back. Tend watches
 no filesystem: a checkout made in someone's own terminal is not seen until something next asks, and
-both the ticket and the action's own description say so.
+both the ticket and the action's own description say so. *(2026-09-23: the desk's own git poll is now
+one of the things that asks — see the amendment under the acceptance criteria — and `filesMoved`'s
+description no longer calls itself "the only way the desk hears".)*
 
 ### Tests
 
@@ -211,7 +220,24 @@ Worker is on `local`, and the third card names `laptop`.
 `gc-case.ts` is dashed and muted and reads `not on this machine · laptop · dashb…` — it still names
 its file and its lines 40–52, it has just stopped looking like something that opens.*
 
-**Not shot: the same board after the file arrives.** The criterion asked for it; staging a fixture
+~~**Not shot: the same board after the file arrives.** The criterion asked for it; staging a fixture
 whose tree changes mid-frame is not something the camera can do, so the after-state is proved in
-`worker-desk.test.tsx` instead — the card goes from written-off back to openable on the agent's
-word, and the folders are asked for again. Said here rather than left looking photographed.
+`worker-desk.test.tsx` instead.~~ **Shot 2026-09-23**, through the harness with a tree that moves
+under the desk (`state=desk-cards-arrival&layout=x1workers&ui=cue`, 1440×900; the fixture's git
+answers the checkout on its first poll a beat after a read of the card's file has failed, keyed on
+the press so the camera cannot race the poll):
+
+![The card pressed before its file is on disk](../evidence/dk-12-card-not-on-disk.png)
+
+*`gc-case.ts` names this Worker's own machine and a path that is not there yet: pressed, the file
+region says so in the machine's words and the card is drawn dashed, `not on disk`.*
+
+![The same board after the file arrives](../evidence/dk-12-cards-arrived.png)
+
+*The desk's next poll sees the tree move (the eyebrow now reads `brian/gc-case-focus · 3`): the
+card is drawn openable again without a press, and the file region, which had been asked for that
+file and refused, asks again and opens it at the lines the card names.*
+
+The two standing frames above were re-shot the same day: the fixture's reachable cards had said
+`local` while the Extract Worker moved to `dev-brian`, so they had been drawing as "not on this
+machine" since; they name the Worker's own machine now.

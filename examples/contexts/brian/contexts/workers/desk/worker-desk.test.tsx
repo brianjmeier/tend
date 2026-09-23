@@ -2006,6 +2006,29 @@ describe("carrying a card to the board (DK-04)", () => {
     await waitFor(() => expect(daemon.of("filesList").length).toBeGreaterThan(listsBefore))
   })
 
+  test("the tree moving also asks again for the file the region holds but could not read — the card's file, once it arrives (DK-12)", async () => {
+    const { daemon, state } = transientDaemon(NOT_ON_DISK)
+    const moved = (at: string) => draw({ treeMoved: { [pi.id]: at } })
+    const { view, rerender } = mountDesk({ daemon, region: moved("t1") })
+    await until("the files region never stood", () => view.container.querySelector('[data-region="files"]') !== null)
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    await until("the board never stood", () => view.container.querySelector("[data-desk-board]") !== null)
+    /* The press sends the card's file to the region, which cannot read it. */
+    fireEvent.click(view.getByRole("button", { name: "press the card" }))
+    await waitFor(() => expect(editorStatus(view)).toBe(`Could not open the file: ${NOT_ON_DISK}`))
+    const readsBefore = state.reads
+    /* The file arrives and the tree is said to have moved: the region asks
+       for its file again without a press, and this time it opens. */
+    state.available = true
+    rerender({ draw: moved("t2") })
+    await waitFor(() => expect(state.reads).toBe(readsBefore + 1))
+    await waitFor(() => expect(editorStatus(view)).not.toContain("Could not open"))
+    /* A file the region holds and HAS read is the editor's own refresh, not
+       a second open: the next move reads it again through that path alone. */
+    rerender({ draw: moved("t3") })
+    await waitFor(() => expect(state.reads).toBe(readsBefore + 2))
+  })
+
   test("the tree says which branch git is on now, marks the rows git changed, and dots the folders above them", async () => {
     const daemon = fakeDaemon()
     daemon.setStatus({

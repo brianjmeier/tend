@@ -2599,6 +2599,11 @@ const prsLanesContexts: readonly TendBoardStation[] = s2Contexts.map((held) =>
    which is a fair thing for an agent to point at — a file on the box it was
    working from — and the desk draws it as something that will not open
    rather than letting it fail under the hand. */
+/* The desk as the person left it: all three regions standing, the board
+   with the biggest share so its cards are in the frame, `focus.ts` open —
+   the daemon's opaque bytes, read by nothing here. */
+const CARD_EXTRACT_DESK =
+  '{"v":1,"opened":["files","board","chat"],"sizes":{"files":4,"board":6,"chat":3},"tucked":[],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
 const cardDeskContext: TendBoardStation = {
   ...brianWorkersContext,
   sessions: brianWorkersContext.sessions.map((session) =>
@@ -2606,6 +2611,7 @@ const cardDeskContext: TendBoardStation = {
       ? session
       : {
           ...session,
+          desk: CARD_EXTRACT_DESK,
           conversation: {
             ...session.conversation,
             boards: {
@@ -2621,7 +2627,7 @@ const cardDeskContext: TendBoardStation = {
                     y: 40,
                     w: 250,
                     h: 72,
-                    source: { machine: "local", root: WORKERS_DESK_ROOT.name, path: "apps/dashboard/lib/notification-center/focus.ts" },
+                    source: { machine: session.machine, root: WORKERS_DESK_ROOT.name, path: "apps/dashboard/lib/notification-center/focus.ts" },
                     range: { from: 127, to: 130 },
                   },
                   {
@@ -2631,7 +2637,7 @@ const cardDeskContext: TendBoardStation = {
                     y: 56,
                     w: 190,
                     h: 40,
-                    source: { machine: "local", root: WORKERS_DESK_ROOT.name, path: "apps/dashboard/lib/notification-center/prefetch.ts" },
+                    source: { machine: session.machine, root: WORKERS_DESK_ROOT.name, path: "apps/dashboard/lib/notification-center/prefetch.ts" },
                   },
                   {
                     id: "away1",
@@ -2651,6 +2657,157 @@ const cardDeskContext: TendBoardStation = {
   ),
 }
 const s2CardDeskContexts: readonly TendBoardStation[] = [cardDeskContext, ...s2Contexts.slice(1)]
+
+/* The same board with a card that names the Worker's own machine and a path that is not
+   on disk yet (DK-12's "after the file arrives"): `gc-case.ts` beside the
+   two cards that open. The desk writes it off on a press — dashed, "not on
+   disk" — and gets it back when the tree moves under it. */
+const ARRIVING_PATH = "apps/dashboard/lib/notification-center/gc-case.ts"
+const ARRIVING_TS = [
+  "import type { NotificationIntent, WorkspaceRouteId } from './focus'",
+  "import { resolveWorkspaceRouteId } from './focus'",
+  "",
+  "/** A GC case as the notification center points at it: one route, one",
+  " *  thread, and the moment the case was last touched by anyone. */",
+  "export interface GcCase {",
+  "  readonly id: string",
+  "  readonly routeId: WorkspaceRouteId",
+  "  readonly threadId: string",
+  "  readonly touchedAt: number",
+  "}",
+  "",
+  "export interface GcCaseIndex {",
+  "  readonly cases: readonly GcCase[]",
+  "  readonly builtAt: number",
+  "}",
+  "",
+  "const CASE_ROUTE = /^\\/cases\\/([a-z0-9-]+)$/i",
+  "",
+  "export function caseIdOf(href: string): string | null {",
+  "  const match = CASE_ROUTE.exec(new URL(href, 'https://dashboard.local').pathname)",
+  "  return match === null ? null : match[1]!",
+  "}",
+  "",
+  "export function findCase(index: GcCaseIndex, intent: NotificationIntent): GcCase | null {",
+  "  const id = caseIdOf(intent.href)",
+  "  if (id === null) return null",
+  "  return index.cases.find((held) => held.id === id) ?? null",
+  "}",
+  "",
+  "export function routeOf(gcCase: GcCase): WorkspaceRouteId | null {",
+  "  return resolveWorkspaceRouteId(`/cases/${gcCase.id}`) ?? gcCase.routeId",
+  "}",
+  "",
+  "/** Which case the focus should land on when a deep link names one that",
+  " *  the index no longer holds: the case touched most recently on the same",
+  " *  route, or none — never a guess across routes. */",
+  "export function fallbackCase(index: GcCaseIndex, intent: NotificationIntent): GcCase | null {",
+  "  const wanted = resolveWorkspaceRouteId(intent.href)",
+  "  if (wanted === null) return null",
+  "  let best: GcCase | null = null",
+  "  for (const held of index.cases) {",
+  "    if (held.routeId !== wanted) continue",
+  "    if (best === null || held.touchedAt > best.touchedAt) best = held",
+  "  }",
+  "  return best",
+  "}",
+  "",
+  "/** True while the index is young enough to answer a deep link without a",
+  " *  round trip; a stale index is rebuilt before the focus moves. */",
+  "export function isCaseIndexFresh(index: GcCaseIndex, now: number = Date.now(), maxAgeMs = 30_000): boolean {",
+  "  return now - index.builtAt <= maxAgeMs",
+  "}",
+  "",
+].join("\n")
+const arrivalDeskContext: TendBoardStation = {
+  ...cardDeskContext,
+  sessions: cardDeskContext.sessions.map((session) => {
+    const proof = session.conversation?.boards?.proof
+    if (session.id !== "w-extract" || session.conversation === undefined || proof === undefined) return session
+    return {
+      ...session,
+      conversation: {
+        ...session.conversation,
+        boards: {
+          ...session.conversation.boards,
+          proof: {
+            ...proof,
+            shapes: [
+              ...proof.shapes.filter((shape) => shape.id !== "away1"),
+              {
+                id: "gone1",
+                kind: "file",
+                x: 560,
+                y: 40,
+                w: 250,
+                h: 72,
+                source: { machine: session.machine, root: WORKERS_DESK_ROOT.name, path: ARRIVING_PATH },
+                range: { from: 40, to: 52 },
+              },
+            ],
+          },
+        },
+      },
+    }
+  }),
+}
+const s2ArrivalDeskContexts: readonly TendBoardStation[] = [arrivalDeskContext, ...s2Contexts.slice(1)]
+
+/** How long the written-off card stands before the tree moves under it:
+ *  long enough for the camera, shorter than two of the desk's polls. */
+export const ARRIVAL_AFTER_MS = 2500
+/** The Worker desk's dispatcher with a tree that moves under it. Git answers
+ *  with the drawn tree as it stands until a read of `gc-case.ts` has failed
+ *  — the press that writes the card off — and from its first answer
+ *  `ARRIVAL_AFTER_MS` later the branch has changed and the file is on disk:
+ *  the checkout an agent made in its own shell, seen by the desk's poll.
+ *  Keyed on the press rather than on a count, so the camera's sequence
+ *  cannot race the poll, and the card stands written off for the frame. */
+export const arrivingFilesDispatcher = (
+  owner: { readonly contextId: string; readonly root: { readonly name: string; readonly label: string } },
+  now: () => number = Date.now,
+) => {
+  const before = filesDispatcher(owner)
+  let missedAt: number | null = null
+  let arrived = false
+  const file = { text: ARRIVING_TS, generation: 0 }
+  return async (contextId: string, action: string, input: object): Promise<object> => {
+    const named = input as Record<string, unknown>
+    const path = typeof named.path === "string" ? named.path : ""
+    const folder = ARRIVING_PATH.slice(0, ARRIVING_PATH.lastIndexOf("/"))
+    const arriving = contextId === owner.contextId && named.root === owner.root.name && path === ARRIVING_PATH
+    switch (action) {
+      case "filesStatus": {
+        if (missedAt !== null && now() - missedAt >= ARRIVAL_AFTER_MS) arrived = true
+        const answer = (await before(contextId, action, input)) as { branch: string; changes: readonly object[]; fingerprint: string }
+        return arrived
+          ? { ...answer, branch: "brian/gc-case-focus", changes: [...answer.changes, { path: ARRIVING_PATH, kind: "added", staged: true }], fingerprint: "harness-desk-2" }
+          : answer
+      }
+      case "filesRead":
+        if (arriving && arrived) return { revision: deskRevision(file.text, file.generation), text: file.text }
+        if (arriving) {
+          /* Refused the way the machine refuses it, which is what the desk
+             reads "not on disk" from. */
+          missedAt ??= now()
+          throw new Error(`ENOENT: no such file or directory, open '/Users/brian/dev/monorepo/${ARRIVING_PATH}'`)
+        }
+        return before(contextId, action, input)
+      case "filesList": {
+        const answer = (await before(contextId, action, input)) as { entries: FilesListEntry[] }
+        return arrived && path === folder
+          ? { ...answer, entries: [...answer.entries, { name: ARRIVING_PATH.slice(folder.length + 1), kind: "file", bytes: new TextEncoder().encode(file.text).length }] }
+          : answer
+      }
+      case "filesIndex": {
+        const answer = (await before(contextId, action, input)) as { paths: string[] }
+        return arrived ? { ...answer, paths: [...answer.paths, ARRIVING_PATH].sort() } : answer
+      }
+      default:
+        return before(contextId, action, input)
+    }
+  }
+}
 /* The same world with the Extract Worker's desk already written down
    (DK-08): the daemon's opaque bytes on the session record, exactly as
    `sessions.desk` would have left them. The harness holds the string and
@@ -3070,6 +3227,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "desk-workers": ready(s2WorkersDeskContexts, "light", s2Pins),
   "desk-cards": ready(s2CardDeskContexts, "light", s2Pins),
   "desk-cards-dark": ready(s2CardDeskContexts, "dark", s2Pins),
+  /* The board after the file arrives (DK-12): a card written off on a press
+     comes back when the desk's poll sees the tree move. */
+  "desk-cards-arrival": ready(s2ArrivalDeskContexts, "light", s2Pins),
   "desk-workers-dark": ready(s2WorkersDeskContexts, "dark", s2Pins),
   /* The same Worker, reopened from a fresh renderer: nothing but the
      daemon's bytes stands this desk up (DK-08). */
@@ -3481,6 +3641,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "desk-workers": workersSettingsClient(["example-org/monorepo"]),
   "desk-cards": workersDeskClientOptions,
   "desk-cards-dark": workersDeskClientOptions,
+  "desk-cards-arrival": { ...workersDeskClientOptions, dispatchAction: arrivingFilesDispatcher({ contextId: "workers", root: WORKERS_DESK_ROOT }) },
   "desk-workers-dark": workersSettingsClient(["example-org/monorepo"]),
   "desk-workers-remembered": workersDeskClientOptions,
   "desk-workers-remembered-dark": workersDeskClientOptions,

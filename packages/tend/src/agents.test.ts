@@ -140,3 +140,14 @@ test("a custom program may bring its own mark: SVG path data only, checked where
   /* No shipped program carries one: their marks are the renderer's, found by id. */
   expect(SHIPPED_AGENT_CATALOG.map((program) => program.icon)).toEqual([undefined, undefined, undefined, undefined])
 })
+
+test("the tend-board skill teaches the file card and says plainly how a change made outside Tend reaches the desk (DK-12)", () => {
+  const board = pi().files!["tend-board.md"]!
+  /* The card, as the catalogue documents it. */
+  expect(board).toContain("`file`: `{id, kind, x, y, w, h, source: {machine, root, path}, range?, revision?}`")
+  expect(board).toMatch(/look before you\s+point/)
+  /* Not a watcher: the desk hears on its own next ask, or on the agent's word. */
+  expect(board).toContain("Tend watches no filesystem, so a change you make on disk is not seen until\nsomething next asks.")
+  expect(board).toContain("not at all while nothing on the desk is looking at the tree")
+  expect(board).toContain("Where the context offers an action for saying you moved the tree, call it")
+})

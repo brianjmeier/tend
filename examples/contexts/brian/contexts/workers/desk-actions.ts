@@ -65,7 +65,7 @@ export const deskActions = (
 	},
 	filesMoved: {
 		description:
-			"Say that you have changed your own workspace's working tree — a checkout, a branch switch, a file written or removed. Tend watches no filesystem, so this is the only way the desk hears: the person's file explorer lists its folders again and any file card of yours that would not open is given another chance. Call it after you put on disk something a card of yours was pointing at. It reads nothing, writes nothing and moves nothing; only your own session's tree can be said to have moved.",
+			"Say that you have changed your own workspace's working tree — a checkout, a branch switch, a file written or removed. Tend watches no filesystem: the desk asks git about the tree only while the person's file region is open and the window is in front, seconds apart, so this is the sure way and the immediate one for the desk to hear: the person's file explorer lists its folders again and any file card of yours that would not open is given another chance. Call it after you put on disk something a card of yours was pointing at. It reads nothing, writes nothing and moves nothing; only your own session's tree can be said to have moved.",
 		access: "context",
 		input: {},
 		run: (tend, _input: Record<string, never>, ctx) => pairing(tend).moved(ctx),
