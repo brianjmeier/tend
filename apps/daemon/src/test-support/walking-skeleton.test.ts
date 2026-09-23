@@ -29,6 +29,8 @@ import {
 import { createSessionHost, type SessionHost } from "../sessions/session-host"
 import { projectSnapshot } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
+import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
 
 /**
  * The walking skeleton, proven end to end: a context file on disk, the real
@@ -59,6 +61,9 @@ const AGENT_DIRECT_REACH = [
 ] as const
 
 type World = {
+  /** Hosting's clock: a loop's turns run only when a test advances it, so
+   *  no authored draw can land between a test's own steps unasked. */
+  clock: TestClock
   contextsRoot: string
   writer: StateWriter
   host: ContextHost
@@ -224,7 +229,10 @@ const openWorld = async (): Promise<World> => {
   await mkdir(contextsRoot, { recursive: true })
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
   const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+  const clock = testClock()
   const host = startContextHosting({ runtime,
+    discoveryWorker: inProcessDiscoveryWorker,
+    timers: clock.timers,
     contextsRoot,
     stateDirectory,
     writer,
@@ -249,7 +257,7 @@ const openWorld = async (): Promise<World> => {
     resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
     resolveProcedure: makeActionProcedureResolver(host.invokeAction),
   })
-  const world = { contextsRoot, writer, host, sessions, server, socketPath }
+  const world = { clock, contextsRoot, writer, host, sessions, server, socketPath }
   running.push(world)
   return world
 }
@@ -1673,6 +1681,9 @@ describe("cards over the wire — §9's slots", () => {
       `,
     )
     await world.host.tick()
+    /* The loop's first turn is due at activation; run it. */
+    expect(world.clock.pending()).toEqual([0])
+    await world.clock.advance(0)
     const snapshot = await decodeUntil(
       world,
       (candidate) =>
@@ -1697,6 +1708,9 @@ describe("the walking skeleton, end to end", () => {
       contextSource("pr-babysitters", "PR Babysitters", "v1"),
     )
     await world.host.tick()
+    /* The loop's first turn is due at activation; run it. */
+    expect(world.clock.pending()).toEqual([0])
+    await world.clock.advance(0)
 
     const snapshot = await decodeUntil(
       world,
