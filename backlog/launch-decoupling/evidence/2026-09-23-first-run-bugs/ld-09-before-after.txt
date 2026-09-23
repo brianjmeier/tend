@@ -1,0 +1,13 @@
+# LD-09 before/after: the Workers page on a fresh world, no settings edited
+# Before: origin/main @ c81663e3. After: claude/first-run-and-replacement-bugs @ 98e80016.
+# Runbook section 3, TEND_WORKERS=native: the shipped native Workers with its shipped
+# settings.json {"machine":"local","repositories":[]}. Fresh world each run.
+#
+# ld-09-before-main-failing.png: Workers "Failing · local", Retry; frame
+#   {"kind":"loop-failing","detail":"draw.login is a undefined, which JSON cannot carry."}
+# ld-09-after-draws.png: "No workers yet", no failing frame; snapshot workers frame=null.
+
+== ld09-before
+stage: Workers | Workers | Work · Devbox · 0 workers | Failing · local | Retry | draw.login is a undefined, which JSON cannot carry. | By state | New worker | Workers
+== ld09-after
+stage: Workers | Workers | Work · Devbox · 0 workers | By state | New worker | Workers | No workers yet | New worker

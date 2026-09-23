@@ -1,0 +1,27 @@
+# WC-13 before/after: a Worker lands a one-line README replacement of workers
+# Before: origin/main @ c81663e3. After: claude/first-run-and-replacement-bugs @ 98e80016.
+# bun 1.4.2, daemon from source, headless live harness (runbook section 3), fresh world each run,
+# TEND_WORKERS=customized (contexts/workers holds the shipped tree: settings.ts beside settings.json).
+# The Worker is a real Workers session on the fake pi. Its tool calls are made through the daemon
+# CLI with that session's own TEND_SOCKET and TEND_SESSION_TOKEN (caller kind "agent"). The dark
+# panel in the videos and the -02 screenshots is an evidence overlay the driver draws, not Tend UI.
+# The person's Yes is pressed in the UI.
+#
+# wc-13-before-main-refused.webm  wc-13-before-01-ask-on-row.png  wc-13-before-02-refused.png
+# wc-13-after-landed.webm         wc-13-after-01-ask-on-row.png   wc-13-after-02-landed.png
+
+== wc13-before
+worker sess-16e10422-f4b1
+[agent] contextSource → {"contextId":"workers","destinationName":"workers","sourceDigest":"3cfe3b12c5618696a1fbf810319758bdd98a6b76e3c4d5d522bf790724f037e2","directory":"<scratchpad>/fb/xdg/state/tend/context-drafts/sess-16e10422-f4b1/workers","files":161}
+[agent] replaceContext → {"askId":"ask:dfc596ef-9c46-4937-87dc-fcd075f52b7e","contextId":"workers","directory":"<scratchpad>/fb/xdg/state/tend/context-drafts/sess-16e10422-f4b1/workers","files":161,"from":"3cfe3b12c561","to":"32829657ce5c","subject":"Note in the README that a Worker can land a replacement","next":"End your turn. When the person's answer arrives as mail, call landReplacement with this askId."}
+[agent] landReplacement try 1 (1740 ms): tend: The source does not build: The captured source cannot resolve "./settings": the captured path is ambiguous; include its extension.
+[agent] landReplacement → (1741 ms) NO RECEIPT
+contexts.history(workers): {"contextId":"workers","changes":[]}
+stage: Workers | Workers | Work · Devbox · 1 worker | By state | New worker | Workers | Working | 1 | WC-13: land a one-line Workers README change | working | sandbox | main | 0m
+== wc13-after
+worker sess-3cbcabb7-13f9
+[agent] contextSource → {"contextId":"workers","destinationName":"workers","sourceDigest":"c247f3dd04af383dcce4e164afdf2de36038fde3c9ad33044262dd9398cd180c","directory":"<scratchpad>/fa/xdg/state/tend/context-drafts/sess-3cbcabb7-13f9/workers","files":161}
+[agent] replaceContext → {"askId":"ask:11f99a95-de8d-4211-bb92-f83f4ceb9fa3","contextId":"workers","directory":"<scratchpad>/fa/xdg/state/tend/context-drafts/sess-3cbcabb7-13f9/workers","files":161,"from":"c247f3dd04af","to":"f96336d70d61","subject":"Note in the README that a Worker can land a replacement","next":"End your turn. When the person's answer arrives as mail, call landReplacement with this askId."}
+[agent] landReplacement → (4916 ms) {"requestId":"replace-11f99a95-de8d-4211-bb92-f83f4ceb9fa3","contextId":"workers","sourceDigest":"f96336d70d613d1df4f8bf07a480b2831cce905f77e4530661a699de3249ba5a","destinationName":"workers","activation":{"machine":"local","fingerprint":"4500386919781003112","revision":14},"viewStatus":"built","change":{"at":"2026-09-23T13:01:49.961Z","requestId":"replace-11f99a95-de8d-4211-bb92-f83f4ceb9fa3","contextId":"workers","from":"c247f3dd04af383dcce4e164afdf2de36038fde3c9ad33044262dd9398cd180c","to":"f96336d70d613d1df4f8bf07a480b2831cce905f77e4530661a699de3249ba5a","files":{"added":[],"changed":["README.md"],"removed":[],"omitted":0},"author":{"kind":"session","id":"sess-3cbcabb7-13f9","machine":"local"},"subject":"Note in the README that a Worker can land a replacement","body":"Why: WC-13 live proof, a one-line README change.\nTested: landReplacement returns its receipt."}}
+contexts.history(workers): {"contextId":"workers","changes":[{"at":"2026-09-23T13:01:49.961Z","requestId":"replace-11f99a95-de8d-4211-bb92-f83f4ceb9fa3","contextId":"workers","from":"c247f3dd04af383dcce4e164afdf2de36038fde3c9ad33044262dd9398cd180c","to":"f96336d70d613d1df4f8bf07a480b2831cce905f77e4530661a699de3249ba5a","files":{"added":[],"changed":["README.md"],"removed":[],"omitted":0},"author":{"kind":"session","id":"sess-3cbcabb7-13f9","machine":"local"},"subject":"Note in the README that a Worker can land a replacement","body":"Why: WC-13 live proof, a one-line README change.\nTested: landReplacement returns its receipt."}]}
+stage: Workers | Workers | Work · Devbox · 1 worker | By state | New worker | Workers | Working | 1 | WC-13: land a one-line Workers README change | working | sandbox | main | 0m
