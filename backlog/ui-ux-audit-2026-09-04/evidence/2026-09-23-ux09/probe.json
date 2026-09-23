@@ -1,0 +1,4096 @@
+{
+ "fetch-failed": [
+  {
+   "size": "desk-1440",
+   "state": "view-fetch-failed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": true,
+     "box": {
+      "x": 1084.08,
+      "y": 52.5,
+      "w": 305.92,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 1084.08,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 1204.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 1267.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "TendWorkersdev-brianview not loaded2need you6Assess Deadline",
+      "isPageTitle": false
+     },
+     "cues": [
+      {
+       "state": "broken",
+       "word": "view not loaded",
+       "title": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
+       "dot": "6x6"
+      }
+     ],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon no longer serves this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "openWord": "view not loaded",
+     "opened": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "fetch",
+      "inPageHeader": true,
+      "box": {
+       "x": 1084.08,
+       "y": 52.5,
+       "w": 305.92,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view not loaded",
+        "w": 110.66,
+        "h": 18.89,
+        "x": 1084.08,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "true"
+       },
+       {
+        "text": "Retry",
+        "w": 52.45,
+        "h": 24,
+        "x": 1204.73,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 1267.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "open",
+       "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+      },
+      "popover": {
+       "x": 970,
+       "y": 82.5,
+       "w": 420,
+       "h": 48.78,
+       "right": 1390
+      },
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "closedByEscape": "folded"
+    },
+    {
+     "tabOrder": [
+      "view not loaded",
+      "Retry",
+      "Use default view",
+      ""
+     ]
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "phone-390",
+   "state": "view-fetch-failed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": false,
+     "box": {
+      "x": 16,
+      "y": 58,
+      "w": 335.06,
+      "h": 36
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 16,
+       "y": 66.55,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 65.72,
+       "h": 36,
+       "x": 136.66,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 138.69,
+       "h": 36,
+       "x": 212.38,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "Workersdev-brian · 6 sessions · 2 inside · 5 liveview not lo",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon no longer serves this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "openWord": "view not loaded",
+     "opened": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "fetch",
+      "inPageHeader": false,
+      "box": {
+       "x": 16,
+       "y": 58,
+       "w": 335.06,
+       "h": 36
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view not loaded",
+        "w": 110.66,
+        "h": 18.89,
+        "x": 16,
+        "y": 66.55,
+        "busy": null,
+        "disabled": false,
+        "expanded": "true"
+       },
+       {
+        "text": "Retry",
+        "w": 65.72,
+        "h": 36,
+        "x": 136.66,
+        "y": 58,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 138.69,
+        "h": 36,
+        "x": 212.38,
+        "y": 58,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "open",
+       "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+      },
+      "popover": {
+       "x": 16,
+       "y": 100,
+       "w": 358,
+       "h": 48.78,
+       "right": 374
+      },
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "closedByEscape": "folded"
+    },
+    {
+     "tabOrder": [
+      "view not loaded",
+      "Retry",
+      "Use default view",
+      "Demo Deep-Link Comment Selecti"
+     ]
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-portrait-834",
+   "state": "view-fetch-failed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": true,
+     "box": {
+      "x": 478.08,
+      "y": 52.5,
+      "w": 305.92,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 478.08,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 598.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 661.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon no longer serves this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "openWord": "view not loaded",
+     "opened": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "fetch",
+      "inPageHeader": true,
+      "box": {
+       "x": 478.08,
+       "y": 52.5,
+       "w": 305.92,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view not loaded",
+        "w": 110.66,
+        "h": 18.89,
+        "x": 478.08,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "true"
+       },
+       {
+        "text": "Retry",
+        "w": 52.45,
+        "h": 24,
+        "x": 598.73,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 661.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "open",
+       "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+      },
+      "popover": {
+       "x": 364,
+       "y": 82.5,
+       "w": 420,
+       "h": 48.78,
+       "right": 784
+      },
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "closedByEscape": "folded"
+    },
+    {
+     "tabOrder": [
+      "view not loaded",
+      "Retry",
+      "Use default view",
+      ""
+     ]
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-landscape-1024",
+   "state": "view-fetch-failed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": true,
+     "box": {
+      "x": 668.08,
+      "y": 52.5,
+      "w": 305.92,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 668.08,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 788.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 851.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon no longer serves this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "openWord": "view not loaded",
+     "opened": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "fetch",
+      "inPageHeader": true,
+      "box": {
+       "x": 668.08,
+       "y": 52.5,
+       "w": 305.92,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view not loaded",
+        "w": 110.66,
+        "h": 18.89,
+        "x": 668.08,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "true"
+       },
+       {
+        "text": "Retry",
+        "w": 52.45,
+        "h": 24,
+        "x": 788.73,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 851.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "open",
+       "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+      },
+      "popover": {
+       "x": 554,
+       "y": 82.5,
+       "w": 420,
+       "h": 48.78,
+       "right": 974
+      },
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "closedByEscape": "folded"
+    },
+    {
+     "tabOrder": [
+      "view not loaded",
+      "Retry",
+      "Use default view",
+      ""
+     ]
+    }
+   ],
+   "errors": []
+  }
+ ],
+ "fetch-failed-dark": [
+  {
+   "size": "desk-1440",
+   "state": "view-fetch-failed-dark",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": true,
+     "box": {
+      "x": 1084.08,
+      "y": 52.5,
+      "w": 305.92,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(240, 138, 126)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 1084.08,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 1204.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 1267.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "TendWorkersdev-brianview not loaded2need you6Assess Deadline",
+      "isPageTitle": false
+     },
+     "cues": [
+      {
+       "state": "broken",
+       "word": "view not loaded",
+       "title": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
+       "dot": "6x6"
+      }
+     ],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon no longer serves this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "dark"
+    }
+   },
+   "steps": [],
+   "errors": []
+  },
+  {
+   "size": "phone-390",
+   "state": "view-fetch-failed-dark",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": false,
+     "box": {
+      "x": 16,
+      "y": 58,
+      "w": 335.06,
+      "h": 36
+     },
+     "wordInk": {
+      "color": "rgb(240, 138, 126)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 16,
+       "y": 66.55,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 65.72,
+       "h": 36,
+       "x": 136.66,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 138.69,
+       "h": 36,
+       "x": 212.38,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "Workersdev-brian · 6 sessions · 2 inside · 5 liveview not lo",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon no longer serves this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "dark"
+    }
+   },
+   "steps": [],
+   "errors": []
+  },
+  {
+   "size": "ipad-portrait-834",
+   "state": "view-fetch-failed-dark",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": true,
+     "box": {
+      "x": 478.08,
+      "y": 52.5,
+      "w": 305.92,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(240, 138, 126)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 478.08,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 598.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 661.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon no longer serves this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "dark"
+    }
+   },
+   "steps": [],
+   "errors": []
+  },
+  {
+   "size": "ipad-landscape-1024",
+   "state": "view-fetch-failed-dark",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": true,
+     "box": {
+      "x": 668.08,
+      "y": 52.5,
+      "w": 305.92,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(240, 138, 126)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 668.08,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 788.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 851.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon no longer serves this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "dark"
+    }
+   },
+   "steps": [],
+   "errors": []
+  }
+ ],
+ "invalid-reload-busy": [
+  {
+   "size": "desk-1440",
+   "state": "view-invalid",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "module",
+     "inPageHeader": true,
+     "box": {
+      "x": 1100.45,
+      "y": 52.5,
+      "w": 289.55,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view invalid",
+       "w": 84.63,
+       "h": 18.89,
+       "x": 1100.45,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Reload",
+       "w": 62.11,
+       "h": 24,
+       "x": 1195.08,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 1267.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The view module does not default-export a React component."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "TendWorkersdev-brianview invalid2need you6Assess Deadline No",
+      "isPageTitle": false
+     },
+     "cues": [
+      {
+       "state": "broken",
+       "word": "view invalid",
+       "title": "The view module does not default-export a React component.",
+       "dot": "6x6"
+      }
+     ],
+     "alerts": [
+      "view invalidReloadUse default viewThe view module does not default-export a Reac"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Reload",
+     "stamped": "pressed",
+     "slotAfter": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "module",
+      "inPageHeader": true,
+      "box": {
+       "x": 1080.45,
+       "y": 52.5,
+       "w": 309.55,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view invalid",
+        "w": 84.63,
+        "h": 18.89,
+        "x": 1080.45,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "false"
+       },
+       {
+        "text": "Reload",
+        "w": 82.11,
+        "h": 24,
+        "x": 1175.08,
+        "y": 52.5,
+        "busy": "true",
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 1267.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "folded",
+       "text": "The view module does not default-export a React component."
+      },
+      "popover": null,
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "sameElement": true,
+     "page": {
+      "active": {
+       "tag": "BUTTON",
+       "id": null,
+       "text": "Reload",
+       "isPageTitle": false
+      },
+      "cues": [
+       {
+        "state": "broken",
+        "word": "view invalid",
+        "title": "The view module does not default-export a React component.",
+        "dot": "6x6"
+       }
+      ],
+      "alerts": [
+       "view invalidReloadUse default viewThe view module does not default-export a Reac"
+      ],
+      "daemonLostCount": 0,
+      "failures": 1,
+      "pageTitle": "Workers",
+      "viewMounted": false,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "phone-390",
+   "state": "view-invalid",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "module",
+     "inPageHeader": false,
+     "box": {
+      "x": 16,
+      "y": 58,
+      "w": 319.06,
+      "h": 36
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view invalid",
+       "w": 84.63,
+       "h": 18.89,
+       "x": 16,
+       "y": 66.55,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Reload",
+       "w": 75.75,
+       "h": 36,
+       "x": 110.63,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 138.69,
+       "h": 36,
+       "x": 196.38,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The view module does not default-export a React component."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "Workersdev-brian · 6 sessions · 2 inside · 5 liveview invali",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view invalidReloadUse default viewThe view module does not default-export a Reac"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Reload",
+     "stamped": "pressed",
+     "slotAfter": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "module",
+      "inPageHeader": false,
+      "box": {
+       "x": 16,
+       "y": 58,
+       "w": 339.06,
+       "h": 36
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view invalid",
+        "w": 84.63,
+        "h": 18.89,
+        "x": 16,
+        "y": 66.55,
+        "busy": null,
+        "disabled": false,
+        "expanded": "false"
+       },
+       {
+        "text": "Reload",
+        "w": 95.75,
+        "h": 36,
+        "x": 110.63,
+        "y": 58,
+        "busy": "true",
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 138.69,
+        "h": 36,
+        "x": 216.38,
+        "y": 58,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "folded",
+       "text": "The view module does not default-export a React component."
+      },
+      "popover": null,
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "sameElement": true,
+     "page": {
+      "active": {
+       "tag": "BUTTON",
+       "id": null,
+       "text": "Reload",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [
+       "view invalidReloadUse default viewThe view module does not default-export a Reac"
+      ],
+      "daemonLostCount": 0,
+      "failures": 1,
+      "pageTitle": "Workers",
+      "viewMounted": false,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-portrait-834",
+   "state": "view-invalid",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "module",
+     "inPageHeader": true,
+     "box": {
+      "x": 494.45,
+      "y": 52.5,
+      "w": 289.55,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view invalid",
+       "w": 84.63,
+       "h": 18.89,
+       "x": 494.45,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Reload",
+       "w": 62.11,
+       "h": 24,
+       "x": 589.08,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 661.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The view module does not default-export a React component."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view invalidReloadUse default viewThe view module does not default-export a Reac"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Reload",
+     "stamped": "pressed",
+     "slotAfter": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "module",
+      "inPageHeader": true,
+      "box": {
+       "x": 474.45,
+       "y": 52.5,
+       "w": 309.55,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view invalid",
+        "w": 84.63,
+        "h": 18.89,
+        "x": 474.45,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "false"
+       },
+       {
+        "text": "Reload",
+        "w": 82.11,
+        "h": 24,
+        "x": 569.08,
+        "y": 52.5,
+        "busy": "true",
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 661.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "folded",
+       "text": "The view module does not default-export a React component."
+      },
+      "popover": null,
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "sameElement": true,
+     "page": {
+      "active": {
+       "tag": "BUTTON",
+       "id": null,
+       "text": "Reload",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [
+       "view invalidReloadUse default viewThe view module does not default-export a Reac"
+      ],
+      "daemonLostCount": 0,
+      "failures": 1,
+      "pageTitle": "Workers",
+      "viewMounted": false,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-landscape-1024",
+   "state": "view-invalid",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "module",
+     "inPageHeader": true,
+     "box": {
+      "x": 684.45,
+      "y": 52.5,
+      "w": 289.55,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view invalid",
+       "w": 84.63,
+       "h": 18.89,
+       "x": 684.45,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Reload",
+       "w": 62.11,
+       "h": 24,
+       "x": 779.08,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 851.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The view module does not default-export a React component."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view invalidReloadUse default viewThe view module does not default-export a Reac"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Reload",
+     "stamped": "pressed",
+     "slotAfter": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "module",
+      "inPageHeader": true,
+      "box": {
+       "x": 664.45,
+       "y": 52.5,
+       "w": 309.55,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view invalid",
+        "w": 84.63,
+        "h": 18.89,
+        "x": 664.45,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "false"
+       },
+       {
+        "text": "Reload",
+        "w": 82.11,
+        "h": 24,
+        "x": 759.08,
+        "y": 52.5,
+        "busy": "true",
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 851.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "folded",
+       "text": "The view module does not default-export a React component."
+      },
+      "popover": null,
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "sameElement": true,
+     "page": {
+      "active": {
+       "tag": "BUTTON",
+       "id": null,
+       "text": "Reload",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [
+       "view invalidReloadUse default viewThe view module does not default-export a Reac"
+      ],
+      "daemonLostCount": 0,
+      "failures": 1,
+      "pageTitle": "Workers",
+      "viewMounted": false,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  }
+ ],
+ "crashed-use-default": [
+  {
+   "size": "desk-1440",
+   "state": "view-crashed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": true,
+     "box": {
+      "x": 1100.59,
+      "y": 52.5,
+      "w": 289.41,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 1100.59,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 1204.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 1267.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "TendWorkersdev-brianview crashed2need you6Assess Deadline No",
+      "isPageTitle": false
+     },
+     "cues": [
+      {
+       "state": "broken",
+       "word": "view crashed",
+       "title": "Cannot read properties of undefined (reading 'length')",
+       "dot": "6x6"
+      }
+     ],
+     "alerts": [
+      "view crashedRetryUse default viewCannot read properties of undefined (reading 'l"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "openWord": "view crashed",
+     "opened": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "crash",
+      "inPageHeader": true,
+      "box": {
+       "x": 1100.59,
+       "y": 52.5,
+       "w": 289.41,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view crashed",
+        "w": 94.14,
+        "h": 18.89,
+        "x": 1100.59,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "true"
+       },
+       {
+        "text": "Retry",
+        "w": 52.45,
+        "h": 24,
+        "x": 1204.73,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 1267.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "open",
+       "text": "Cannot read properties of undefined (reading 'length')"
+      },
+      "popover": {
+       "x": 1006.38,
+       "y": 82.5,
+       "w": 383.63,
+       "h": 33.39,
+       "right": 1390
+      },
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "closedByEscape": "folded"
+    },
+    {
+     "press": "Use default view",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "phone-390",
+   "state": "view-crashed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": false,
+     "box": {
+      "x": 16,
+      "y": 58,
+      "w": 318.55,
+      "h": 36
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 16,
+       "y": 66.55,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 65.72,
+       "h": 36,
+       "x": 120.14,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 138.69,
+       "h": 36,
+       "x": 195.86,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "Workersdev-brian · 6 sessions · 2 inside · 5 liveview crashe",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view crashedRetryUse default viewCannot read properties of undefined (reading 'l"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "openWord": "view crashed",
+     "opened": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "crash",
+      "inPageHeader": false,
+      "box": {
+       "x": 16,
+       "y": 58,
+       "w": 318.55,
+       "h": 36
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view crashed",
+        "w": 94.14,
+        "h": 18.89,
+        "x": 16,
+        "y": 66.55,
+        "busy": null,
+        "disabled": false,
+        "expanded": "true"
+       },
+       {
+        "text": "Retry",
+        "w": 65.72,
+        "h": 36,
+        "x": 120.14,
+        "y": 58,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 138.69,
+        "h": 36,
+        "x": 195.86,
+        "y": 58,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "open",
+       "text": "Cannot read properties of undefined (reading 'length')"
+      },
+      "popover": {
+       "x": 16,
+       "y": 100,
+       "w": 358,
+       "h": 48.78,
+       "right": 374
+      },
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "closedByEscape": "folded"
+    },
+    {
+     "press": "Use default view",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-portrait-834",
+   "state": "view-crashed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": true,
+     "box": {
+      "x": 494.59,
+      "y": 52.5,
+      "w": 289.41,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 494.59,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 598.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 661.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view crashedRetryUse default viewCannot read properties of undefined (reading 'l"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "openWord": "view crashed",
+     "opened": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "crash",
+      "inPageHeader": true,
+      "box": {
+       "x": 494.59,
+       "y": 52.5,
+       "w": 289.41,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view crashed",
+        "w": 94.14,
+        "h": 18.89,
+        "x": 494.59,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "true"
+       },
+       {
+        "text": "Retry",
+        "w": 52.45,
+        "h": 24,
+        "x": 598.73,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 661.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "open",
+       "text": "Cannot read properties of undefined (reading 'length')"
+      },
+      "popover": {
+       "x": 400.38,
+       "y": 82.5,
+       "w": 383.63,
+       "h": 33.39,
+       "right": 784
+      },
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "closedByEscape": "folded"
+    },
+    {
+     "press": "Use default view",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-landscape-1024",
+   "state": "view-crashed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": true,
+     "box": {
+      "x": 684.59,
+      "y": 52.5,
+      "w": 289.41,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 684.59,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 788.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 851.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view crashedRetryUse default viewCannot read properties of undefined (reading 'l"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "openWord": "view crashed",
+     "opened": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "crash",
+      "inPageHeader": true,
+      "box": {
+       "x": 684.59,
+       "y": 52.5,
+       "w": 289.41,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view crashed",
+        "w": 94.14,
+        "h": 18.89,
+        "x": 684.59,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "true"
+       },
+       {
+        "text": "Retry",
+        "w": 52.45,
+        "h": 24,
+        "x": 788.73,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 851.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "open",
+       "text": "Cannot read properties of undefined (reading 'length')"
+      },
+      "popover": {
+       "x": 590.38,
+       "y": 82.5,
+       "w": 383.63,
+       "h": 33.39,
+       "right": 974
+      },
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "closedByEscape": "folded"
+    },
+    {
+     "press": "Use default view",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  }
+ ],
+ "fetch-retried": [
+  {
+   "size": "desk-1440",
+   "state": "view-fetch-retried",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": true,
+     "box": {
+      "x": 1084.08,
+      "y": 52.5,
+      "w": 305.92,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 1084.08,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 1204.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 1267.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon answered 503 for this view bundle. Retry when it is back."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "TendWorkersdev-brianview not loaded2need you6Assess Deadline",
+      "isPageTitle": false
+     },
+     "cues": [
+      {
+       "state": "broken",
+       "word": "view not loaded",
+       "title": "The Tend daemon answered 503 for this view bundle. Retry when it is back.",
+       "dot": "6x6"
+      }
+     ],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon answered 503 for this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Retry",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "phone-390",
+   "state": "view-fetch-retried",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": false,
+     "box": {
+      "x": 16,
+      "y": 58,
+      "w": 335.06,
+      "h": 36
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 16,
+       "y": 66.55,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 65.72,
+       "h": 36,
+       "x": 136.66,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 138.69,
+       "h": 36,
+       "x": 212.38,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon answered 503 for this view bundle. Retry when it is back."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "Workersdev-brian · 6 sessions · 2 inside · 5 liveview not lo",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon answered 503 for this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Retry",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-portrait-834",
+   "state": "view-fetch-retried",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": true,
+     "box": {
+      "x": 478.08,
+      "y": 52.5,
+      "w": 305.92,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 478.08,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 598.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 661.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon answered 503 for this view bundle. Retry when it is back."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon answered 503 for this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Retry",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-landscape-1024",
+   "state": "view-fetch-retried",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "fetch",
+     "inPageHeader": true,
+     "box": {
+      "x": 668.08,
+      "y": 52.5,
+      "w": 305.92,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view not loaded",
+       "w": 110.66,
+       "h": 18.89,
+       "x": 668.08,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 788.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 851.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The Tend daemon answered 503 for this view bundle. Retry when it is back."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view not loadedRetryUse default viewThe Tend daemon answered 503 for this view b"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Retry",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  }
+ ],
+ "crashed-again": [
+  {
+   "size": "desk-1440",
+   "state": "view-crashed-again",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": true,
+     "box": {
+      "x": 1100.59,
+      "y": 52.5,
+      "w": 289.41,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 1100.59,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 1204.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 1267.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "draw 1: Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "TendWorkersdev-brianview crashed2need you6Assess Deadline No",
+      "isPageTitle": false
+     },
+     "cues": [
+      {
+       "state": "broken",
+       "word": "view crashed",
+       "title": "draw 1: Cannot read properties of undefined (reading 'length')",
+       "dot": "6x6"
+      }
+     ],
+     "alerts": [
+      "view crashedRetryUse default viewdraw 1: Cannot read properties of undefined (re"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Retry",
+     "stamped": "pressed",
+     "slotAfter": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "crash",
+      "inPageHeader": true,
+      "box": {
+       "x": 1100.59,
+       "y": 52.5,
+       "w": 289.41,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view crashed",
+        "w": 94.14,
+        "h": 18.89,
+        "x": 1100.59,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "false"
+       },
+       {
+        "text": "Retry",
+        "w": 52.45,
+        "h": 24,
+        "x": 1204.73,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 1267.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "folded",
+       "text": "draw 2: Cannot read properties of undefined (reading 'length')"
+      },
+      "popover": null,
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "sameElement": true,
+     "page": {
+      "active": {
+       "tag": "BUTTON",
+       "id": null,
+       "text": "Retry",
+       "isPageTitle": false
+      },
+      "cues": [
+       {
+        "state": "broken",
+        "word": "view crashed",
+        "title": "draw 2: Cannot read properties of undefined (reading 'length')",
+        "dot": "6x6"
+       }
+      ],
+      "alerts": [
+       "view crashedRetryUse default viewdraw 2: Cannot read properties of undefined (re"
+      ],
+      "daemonLostCount": 0,
+      "failures": 1,
+      "pageTitle": "Workers",
+      "viewMounted": false,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "phone-390",
+   "state": "view-crashed-again",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": false,
+     "box": {
+      "x": 16,
+      "y": 58,
+      "w": 318.55,
+      "h": 36
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 16,
+       "y": 66.55,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 65.72,
+       "h": 36,
+       "x": 120.14,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 138.69,
+       "h": 36,
+       "x": 195.86,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "draw 1: Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "Workersdev-brian · 6 sessions · 2 inside · 5 liveview crashe",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view crashedRetryUse default viewdraw 1: Cannot read properties of undefined (re"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Retry",
+     "stamped": "pressed",
+     "slotAfter": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "crash",
+      "inPageHeader": false,
+      "box": {
+       "x": 16,
+       "y": 58,
+       "w": 318.55,
+       "h": 36
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view crashed",
+        "w": 94.14,
+        "h": 18.89,
+        "x": 16,
+        "y": 66.55,
+        "busy": null,
+        "disabled": false,
+        "expanded": "false"
+       },
+       {
+        "text": "Retry",
+        "w": 65.72,
+        "h": 36,
+        "x": 120.14,
+        "y": 58,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 138.69,
+        "h": 36,
+        "x": 195.86,
+        "y": 58,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "folded",
+       "text": "draw 2: Cannot read properties of undefined (reading 'length')"
+      },
+      "popover": null,
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "sameElement": true,
+     "page": {
+      "active": {
+       "tag": "BUTTON",
+       "id": null,
+       "text": "Retry",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [
+       "view crashedRetryUse default viewdraw 2: Cannot read properties of undefined (re"
+      ],
+      "daemonLostCount": 0,
+      "failures": 1,
+      "pageTitle": "Workers",
+      "viewMounted": false,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-portrait-834",
+   "state": "view-crashed-again",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": true,
+     "box": {
+      "x": 494.59,
+      "y": 52.5,
+      "w": 289.41,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 494.59,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 598.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 661.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "draw 1: Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view crashedRetryUse default viewdraw 1: Cannot read properties of undefined (re"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Retry",
+     "stamped": "pressed",
+     "slotAfter": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "crash",
+      "inPageHeader": true,
+      "box": {
+       "x": 494.59,
+       "y": 52.5,
+       "w": 289.41,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view crashed",
+        "w": 94.14,
+        "h": 18.89,
+        "x": 494.59,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "false"
+       },
+       {
+        "text": "Retry",
+        "w": 52.45,
+        "h": 24,
+        "x": 598.73,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 661.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "folded",
+       "text": "draw 2: Cannot read properties of undefined (reading 'length')"
+      },
+      "popover": null,
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "sameElement": true,
+     "page": {
+      "active": {
+       "tag": "BUTTON",
+       "id": null,
+       "text": "Retry",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [
+       "view crashedRetryUse default viewdraw 2: Cannot read properties of undefined (re"
+      ],
+      "daemonLostCount": 0,
+      "failures": 1,
+      "pageTitle": "Workers",
+      "viewMounted": false,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-landscape-1024",
+   "state": "view-crashed-again",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": true,
+     "box": {
+      "x": 684.59,
+      "y": 52.5,
+      "w": 289.41,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 684.59,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 788.73,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 851.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "draw 1: Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view crashedRetryUse default viewdraw 1: Cannot read properties of undefined (re"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Retry",
+     "stamped": "pressed",
+     "slotAfter": {
+      "role": "alert",
+      "state": "broken",
+      "kind": "crash",
+      "inPageHeader": true,
+      "box": {
+       "x": 684.59,
+       "y": 52.5,
+       "w": 289.41,
+       "h": 24
+      },
+      "wordInk": {
+       "color": "rgb(185, 66, 55)",
+       "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+      },
+      "buttons": [
+       {
+        "text": "view crashed",
+        "w": 94.14,
+        "h": 18.89,
+        "x": 684.59,
+        "y": 55.05,
+        "busy": null,
+        "disabled": false,
+        "expanded": "false"
+       },
+       {
+        "text": "Retry",
+        "w": 52.45,
+        "h": 24,
+        "x": 788.73,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       },
+       {
+        "text": "Use default view",
+        "w": 122.81,
+        "h": 24,
+        "x": 851.19,
+        "y": 52.5,
+        "busy": null,
+        "disabled": false,
+        "expanded": null
+       }
+      ],
+      "detail": {
+       "state": "folded",
+       "text": "draw 2: Cannot read properties of undefined (reading 'length')"
+      },
+      "popover": null,
+      "busyLeaf": false,
+      "refusal": null
+     },
+     "sameElement": true,
+     "page": {
+      "active": {
+       "tag": "BUTTON",
+       "id": null,
+       "text": "Retry",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [
+       "view crashedRetryUse default viewdraw 2: Cannot read properties of undefined (re"
+      ],
+      "daemonLostCount": 0,
+      "failures": 1,
+      "pageTitle": "Workers",
+      "viewMounted": false,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  }
+ ],
+ "reload-fixed": [
+  {
+   "size": "desk-1440",
+   "state": "view-reload-fixed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "module",
+     "inPageHeader": true,
+     "box": {
+      "x": 1100.45,
+      "y": 52.5,
+      "w": 289.55,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view invalid",
+       "w": 84.63,
+       "h": 18.89,
+       "x": 1100.45,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Reload",
+       "w": 62.11,
+       "h": 24,
+       "x": 1195.08,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 1267.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The view module does not default-export a React component."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "TendWorkersoutdatedview invalid2need you6Assess Deadline Not",
+      "isPageTitle": false
+     },
+     "cues": [
+      {
+       "state": "broken",
+       "word": "view invalid",
+       "title": "The view module does not default-export a React component.",
+       "dot": "6x6"
+      }
+     ],
+     "alerts": [
+      "view invalidReloadUse default viewThe view module does not default-export a Reac"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Reload",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "phone-390",
+   "state": "view-reload-fixed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "module",
+     "inPageHeader": false,
+     "box": {
+      "x": 16,
+      "y": 58,
+      "w": 319.06,
+      "h": 36
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view invalid",
+       "w": 84.63,
+       "h": 18.89,
+       "x": 16,
+       "y": 66.55,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Reload",
+       "w": 75.75,
+       "h": 36,
+       "x": 110.63,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 138.69,
+       "h": 36,
+       "x": 196.38,
+       "y": 58,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The view module does not default-export a React component."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "Workersdev-brian · 6 sessions · 2 inside · 5 liveview invali",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view invalidReloadUse default viewThe view module does not default-export a Reac"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Reload",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-portrait-834",
+   "state": "view-reload-fixed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "module",
+     "inPageHeader": true,
+     "box": {
+      "x": 494.45,
+      "y": 52.5,
+      "w": 289.55,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view invalid",
+       "w": 84.63,
+       "h": 18.89,
+       "x": 494.45,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Reload",
+       "w": 62.11,
+       "h": 24,
+       "x": 589.08,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 661.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The view module does not default-export a React component."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view invalidReloadUse default viewThe view module does not default-export a Reac"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Reload",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  },
+  {
+   "size": "ipad-landscape-1024",
+   "state": "view-reload-fixed",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "module",
+     "inPageHeader": true,
+     "box": {
+      "x": 684.45,
+      "y": 52.5,
+      "w": 289.55,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view invalid",
+       "w": 84.63,
+       "h": 18.89,
+       "x": 684.45,
+       "y": 55.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Reload",
+       "w": 62.11,
+       "h": 24,
+       "x": 779.08,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 851.19,
+       "y": 52.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "The view module does not default-export a React component."
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "WorkersWorkersdev-brian · 6 sessions · 2 inside · 5 liveview",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "view invalidReloadUse default viewThe view module does not default-export a Reac"
+     ],
+     "daemonLostCount": 0,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [
+    {
+     "press": "Reload",
+     "stamped": "pressed",
+     "slotAfter": null,
+     "sameElement": false,
+     "page": {
+      "active": {
+       "tag": "H2",
+       "id": "context-title-0",
+       "text": "Workers",
+       "isPageTitle": false
+      },
+      "cues": [],
+      "alerts": [],
+      "daemonLostCount": 0,
+      "failures": 0,
+      "pageTitle": "Workers",
+      "viewMounted": true,
+      "html": "light"
+     }
+    }
+   ],
+   "errors": []
+  }
+ ],
+ "daemon-lost": [
+  {
+   "size": "desk-1440",
+   "state": "view-crashed-daemon-lost",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": true,
+     "box": {
+      "x": 1100.59,
+      "y": 89.5,
+      "w": 289.41,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 1100.59,
+       "y": 92.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 1204.73,
+       "y": 89.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 1267.19,
+       "y": 89.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "TendWorkersdev-brianview crashed2need you6Assess Deadline No",
+      "isPageTitle": false
+     },
+     "cues": [
+      {
+       "state": "broken",
+       "word": "view crashed",
+       "title": "Cannot read properties of undefined (reading 'length')",
+       "dot": "6x6"
+      }
+     ],
+     "alerts": [
+      "daemon lostRetry",
+      "view crashedRetryUse default viewCannot read properties of undefined (reading 'l"
+     ],
+     "daemonLostCount": 1,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [],
+   "errors": []
+  },
+  {
+   "size": "phone-390",
+   "state": "view-crashed-daemon-lost",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": false,
+     "box": {
+      "x": 16,
+      "y": 95,
+      "w": 318.55,
+      "h": 36
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 16,
+       "y": 103.55,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 65.72,
+       "h": 36,
+       "x": 120.14,
+       "y": 95,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 138.69,
+       "h": 36,
+       "x": 195.86,
+       "y": 95,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "daemon lostRetryWorkersdev-brian · 6 sessions · 2 inside · 5",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "daemon lostRetry",
+      "view crashedRetryUse default viewCannot read properties of undefined (reading 'l"
+     ],
+     "daemonLostCount": 1,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [],
+   "errors": []
+  },
+  {
+   "size": "ipad-portrait-834",
+   "state": "view-crashed-daemon-lost",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": true,
+     "box": {
+      "x": 494.59,
+      "y": 89.5,
+      "w": 289.41,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 494.59,
+       "y": 92.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 598.73,
+       "y": 89.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 661.19,
+       "y": 89.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "daemon lostRetryWorkersWorkersdev-brian · 6 sessions · 2 ins",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "daemon lostRetry",
+      "view crashedRetryUse default viewCannot read properties of undefined (reading 'l"
+     ],
+     "daemonLostCount": 1,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [],
+   "errors": []
+  },
+  {
+   "size": "ipad-landscape-1024",
+   "state": "view-crashed-daemon-lost",
+   "rest": {
+    "slot": {
+     "role": "alert",
+     "state": "broken",
+     "kind": "crash",
+     "inPageHeader": true,
+     "box": {
+      "x": 684.59,
+      "y": 89.5,
+      "w": 289.41,
+      "h": 24
+     },
+     "wordInk": {
+      "color": "rgb(185, 66, 55)",
+      "font": "13.5px / 18.9px Geist, -apple-system, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif"
+     },
+     "buttons": [
+      {
+       "text": "view crashed",
+       "w": 94.14,
+       "h": 18.89,
+       "x": 684.59,
+       "y": 92.05,
+       "busy": null,
+       "disabled": false,
+       "expanded": "false"
+      },
+      {
+       "text": "Retry",
+       "w": 52.45,
+       "h": 24,
+       "x": 788.73,
+       "y": 89.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      },
+      {
+       "text": "Use default view",
+       "w": 122.81,
+       "h": 24,
+       "x": 851.19,
+       "y": 89.5,
+       "busy": null,
+       "disabled": false,
+       "expanded": null
+      }
+     ],
+     "detail": {
+      "state": "folded",
+      "text": "Cannot read properties of undefined (reading 'length')"
+     },
+     "popover": null,
+     "busyLeaf": false,
+     "refusal": null
+    },
+    "page": {
+     "active": {
+      "tag": "BODY",
+      "id": null,
+      "text": "daemon lostRetryWorkersWorkersdev-brian · 6 sessions · 2 ins",
+      "isPageTitle": false
+     },
+     "cues": [],
+     "alerts": [
+      "daemon lostRetry",
+      "view crashedRetryUse default viewCannot read properties of undefined (reading 'l"
+     ],
+     "daemonLostCount": 1,
+     "failures": 1,
+     "pageTitle": "Workers",
+     "viewMounted": false,
+     "html": "light"
+    }
+   },
+   "steps": [],
+   "errors": []
+  }
+ ]
+}

@@ -1,0 +1,218 @@
+{
+ "view-last-good/desk-1440": {
+  "rest": {
+   "reloading": false,
+   "interiorBusy": null,
+   "interiorInert": false,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "reloaded": {
+   "reloading": true,
+   "interiorBusy": "true",
+   "interiorInert": true,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "errors": []
+ },
+ "view-last-good-dark/desk-1440": {
+  "rest": {
+   "reloading": false,
+   "interiorBusy": null,
+   "interiorInert": false,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "reloaded": {
+   "reloading": true,
+   "interiorBusy": "true",
+   "interiorInert": true,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "errors": []
+ },
+ "view-last-good/phone-390": {
+  "rest": {
+   "reloading": false,
+   "interiorBusy": null,
+   "interiorInert": false,
+   "plates": [],
+   "text": "NEEDS YOU | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | · | 2h | spike worker | returned | · | 3h | deadline worker | needs you | · | 40m | rank worker | working | · | 13m | As",
+   "hasNeedsYou": false,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "reloaded": {
+   "reloading": true,
+   "interiorBusy": "true",
+   "interiorInert": true,
+   "plates": [],
+   "text": "NEEDS YOU | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | · | 2h | spike worker | returned | · | 3h | deadline worker | needs you | · | 40m | rank worker | working | · | 13m | As",
+   "hasNeedsYou": false,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "errors": []
+ },
+ "view-last-good-dark/phone-390": {
+  "rest": {
+   "reloading": false,
+   "interiorBusy": null,
+   "interiorInert": false,
+   "plates": [],
+   "text": "NEEDS YOU | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | · | 2h | spike worker | returned | · | 3h | deadline worker | needs you | · | 40m | rank worker | working | · | 13m | As",
+   "hasNeedsYou": false,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "reloaded": {
+   "reloading": true,
+   "interiorBusy": "true",
+   "interiorInert": true,
+   "plates": [],
+   "text": "NEEDS YOU | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | · | 2h | spike worker | returned | · | 3h | deadline worker | needs you | · | 40m | rank worker | working | · | 13m | As",
+   "hasNeedsYou": false,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "errors": []
+ },
+ "view-last-good/ipad-portrait-834": {
+  "rest": {
+   "reloading": false,
+   "interiorBusy": null,
+   "interiorInert": false,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "reloaded": {
+   "reloading": true,
+   "interiorBusy": "true",
+   "interiorInert": true,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "errors": []
+ },
+ "view-last-good-dark/ipad-portrait-834": {
+  "rest": {
+   "reloading": false,
+   "interiorBusy": null,
+   "interiorInert": false,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "reloaded": {
+   "reloading": true,
+   "interiorBusy": "true",
+   "interiorInert": true,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "errors": []
+ },
+ "view-last-good/ipad-landscape-1024": {
+  "rest": {
+   "reloading": false,
+   "interiorBusy": null,
+   "interiorInert": false,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "reloaded": {
+   "reloading": true,
+   "interiorBusy": "true",
+   "interiorInert": true,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "errors": []
+ },
+ "view-last-good-dark/ipad-landscape-1024": {
+  "rest": {
+   "reloading": false,
+   "interiorBusy": null,
+   "interiorInert": false,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "reloaded": {
+   "reloading": true,
+   "interiorBusy": "true",
+   "interiorInert": true,
+   "plates": [],
+   "text": "Needs you | 2 | Extract Sprint Grooming Action Items | needs you · 1 of 3 | 3 inside | monorepo | main | 2h | spike worker | returned | monorepo | main | 3h | the SIGTERM test went green",
+   "hasNeedsYou": true,
+   "failures": 0,
+   "headerState": null,
+   "menuOpen": false,
+   "sessions": 0
+  },
+  "errors": []
+ }
+}
