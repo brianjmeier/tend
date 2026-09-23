@@ -58,7 +58,7 @@ import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf,
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import type { BoardComment, BoardCommentState, BoardCommentTarget } from "../../../boards/src/board-comments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import {
   BoardTabs,
@@ -129,7 +129,7 @@ import type {
 } from "../../../protocol/src/client"
 import { TAB_DRAG_SLOP_PX } from "./own-window"
 import { nextBoardName, selectorOf, startBoard } from "./board-commands"
-import { applyOpsLocally } from "./apply-ops"
+import { applyOpsLocally, boardPainter, type PendingPatch } from "./apply-ops"
 import { BoardViewerChips } from "./BoardHands"
 import { useBoardPresence, type PresenceTimers } from "./presence"
 import { type BoardCompanion } from "../../../kit/src/screen"
@@ -562,7 +562,7 @@ export const pinchCamera = (
 }
 
 /** Where a shape's text sits, for the editor to lay over it. */
-const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): { at: BoardPoint; box?: Box } | undefined => {
+const textAnchorOf = (shape: BoardShape, painted: Painted): { at: BoardPoint; box?: Box } | undefined => {
   switch (shape.kind) {
     case "rect":
     case "ellipse":
@@ -572,9 +572,9 @@ const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>):
       return { at: { x: shape.x, y: shape.y } }
     case "arrow":
     case "line": {
-      const route = arrowRoute(shape, byId)
+      const route = arrowRoute(shape, painted.byId)
       if (route === undefined) return undefined
-      const label = boardArrowLabel(shape, routeMidpoint(route), [...byId.values()])
+      const label = boardArrowLabel(shape, routeMidpoint(route), painted.shapes)
       return { at: { x: label.x, y: label.y } }
     }
     case "path":
@@ -1025,28 +1025,44 @@ const shapeOfCard = (card: CarriedCard, at: { x: number; y: number }, box: { w: 
   ...(card.revision === undefined ? {} : { revision: card.revision }),
 })
 
-const Shape = ({
+/** The shapes the sheet paints, and the same by id: one pair per painted
+ *  board, so a Shape is handed the same props until the board changes and
+ *  an arrow's label is placed against the revision's own array. */
+type Painted = { readonly shapes: readonly BoardShape[]; readonly byId: ReadonlyMap<string, BoardShape> }
+
+const paintedOf = (shapes: readonly BoardShape[]): Painted => ({ shapes, byId: new Map(shapes.map((shape) => [shape.id, shape])) })
+
+const NO_SHAPES: readonly BoardShape[] = []
+
+/** One shape's element. Memoised (BD-05): a pointermove re-renders the
+ *  gesture's own preview and the shapes whose props changed; every other
+ *  shape keeps its element untouched, so the canvas hands it props that
+ *  stand still while the board does — the painted pair, one glance object
+ *  per session state, one opener, one set of page hooks. */
+const Shape = memo(({
   html,
   editing = false,
   shape,
-  byId,
+  painted,
   selected,
   presence = false,
   glance,
   open = false,
-  onOpen,
+  onOpenLinked,
   openable = false,
   reach = "here",
   preview = false,
   erasing = false,
   scale = 1,
   pointer = "cursor-pointer",
+  onPainted,
 }: {
   /** An HTML page's hooks — absent on a preview, which is never pressed. */
   readonly html?: HtmlShapeHooks
   readonly editing?: boolean
   readonly shape: BoardShape
-  readonly byId: ReadonlyMap<string, BoardShape>
+  /** The board this shape stands on: an arrow finds its ends and places its label by it. */
+  readonly painted: Painted
   readonly selected: boolean
   /** The selection is the agent's: the outline is its, not the accent. */
   readonly presence?: boolean
@@ -1055,7 +1071,7 @@ const Shape = ({
   /** The linked session's pane is open: the card wears the accent ring. */
   readonly open?: boolean
   /** Opens the linked session — beside, or as a tab with ⌘. */
-  readonly onOpen?: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => void
+  readonly onOpenLinked?: (shape: BoardShape, how: SessionOpening) => void
   /** A card with somewhere to open into (DK-04) wears the link role and its
    *  name; the still press that opens it is the sheet's own. */
   readonly openable?: boolean
@@ -1069,7 +1085,14 @@ const Shape = ({
   readonly scale?: number
   /** The cursor the tool gives a shape. */
   readonly pointer?: string
+  /** Test seam: told each time this shape's element is painted (BD-05). */
+  readonly onPainted?: (id: string) => void
 }) => {
+  useLayoutEffect(() => {
+    onPainted?.(shape.id)
+  })
+  const { byId } = painted
+  const onOpen = onOpenLinked === undefined ? undefined : (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => onOpenLinked(shape, linkOpeningOf(event))
   const color = colorOf(shape)
   /* Drawn: 1.5px ink strokes; a selected box wears the accent at the same
      weight (gen_board.py sel). */
@@ -1156,7 +1179,7 @@ const Shape = ({
       const from = route[0]!
       const to = route[route.length - 1]!
       const mid = routeMidpoint(route)
-      const label = boardArrowLabel(shape, mid, [...byId.values()])
+      const label = boardArrowLabel(shape, mid, painted.shapes)
       const head = shape.kind === "arrow" ? arrowHeadPoints(route) : []
       return (
         <g {...common}>
@@ -1244,6 +1267,28 @@ const Shape = ({
       )
     }
   }
+})
+
+/** The same object for an id while its fields are the same: a memoised
+ *  Shape is handed one glance until the session it glances at changes,
+ *  rather than a fresh copy each render. */
+const useSameById = <T extends object>(): ((id: string, next: T | undefined) => T | undefined) => {
+  const held = useRef(new Map<string, T>())
+  return (id, next) => {
+    if (next === undefined) {
+      held.current.delete(id)
+      return undefined
+    }
+    const standing = held.current.get(id)
+    if (standing !== undefined && sameFields(standing, next)) return standing
+    held.current.set(id, next)
+    return next
+  }
+}
+
+const sameFields = (a: object, b: object): boolean => {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => (a as Record<string, unknown>)[key] === (b as Record<string, unknown>)[key])
 }
 
 /* ————— the chrome ————— */
@@ -1259,9 +1304,7 @@ type Editor =
   | { kind: "place"; id: string; at: BoardPoint; value: string }
   | { kind: "tab"; board: string; value: string }
 
-/** A patch the hand sent and the snapshot has not answered: painted from
- *  its ops until the board's revision reaches the one it will carry. */
-type Pending = { readonly board: string; readonly revision: number; readonly ops: readonly BoardOp[] }
+type Pending = PendingPatch
 
 const CURSOR_OF: Record<string, string> = {
   select: "cursor-default",
@@ -1324,8 +1367,12 @@ export function BoardCanvas({
   chips = true,
   onOwnFace,
   presenceTimers,
+  onShapePainted,
 }: {
   readonly client: TendClientPort
+  /** Test seam: told each shape the sheet paints, by id, each time its
+   *  element is painted — a drag is shown to paint only what moved (BD-05). */
+  readonly onShapePainted?: (id: string) => void
   /** Delegate… from a box (h4/h5): the intake with the box's words. */
   readonly onDelegate?: (shape: BoardShape, boardId: string) => void
   /** Sessions open in a pane right now: their cards wear the accent ring. */
@@ -1604,25 +1651,26 @@ export function BoardCanvas({
   /* What the hand sent rides ahead of the snapshot: the board as drawn is
      the stored one with every unanswered patch applied. Answered ones
      (the store's revision caught up) fall away on their own. */
-  const live = pending.filter((entry) => entry.board === activeId && stored !== undefined && entry.revision > stored.revision)
-  const board =
-    stored === undefined
-      ? undefined
-      : (live.reduce<BoardRecord | undefined>((held, entry) => applyOpsLocally(held, entry.ops), stored) ?? stored)
-  const shapes = board?.shapes ?? []
-  const byId = new Map<string, BoardShape>(shapes.map((shape) => [shape.id, shape]))
+  const [paint] = useState(() => boardPainter())
+  const board = paint(stored, pending, activeId)
+  const shapes = board?.shapes ?? NO_SHAPES
+  const standing = useMemo(() => paintedOf(shapes), [shapes])
+  const byId = standing.byId
   // A draft follows the same fitting and collision layout as the eventual patch.
   // Keep the committed map separate: equality at commit must compare to saved text.
-  const original = editor?.kind === "shape" ? byId.get(editor.id) : undefined
-  const originalText = original !== undefined && "text" in original ? original.text ?? "" : ""
-  const draftOp: BoardOp | undefined = editor?.kind === "shape"
-    ? editor.value === originalText ? undefined : { op: "set", id: editor.id, fields: { text: editor.value } }
-    : editor?.kind === "place"
-      ? { op: "add", shape: { id: editor.id, kind: "text", ...editor.at, text: editor.value } }
-      : undefined
-  const draftBoard = draftOp === undefined ? board : applyOpsLocally(board, [draftOp])
-  const paintedShapes = draftBoard?.shapes ?? shapes
-  const paintedById = new Map(paintedShapes.map((shape) => [shape.id, shape]))
+  const draftBoard = useMemo(() => {
+    const original = editor?.kind === "shape" ? byId.get(editor.id) : undefined
+    const originalText = original !== undefined && "text" in original ? original.text ?? "" : ""
+    const draftOp: BoardOp | undefined = editor?.kind === "shape"
+      ? editor.value === originalText ? undefined : { op: "set", id: editor.id, fields: { text: editor.value } }
+      : editor?.kind === "place"
+        ? { op: "add", shape: { id: editor.id, kind: "text", ...editor.at, text: editor.value } }
+        : undefined
+    return draftOp === undefined ? board : applyOpsLocally(board, [draftOp])
+  }, [board, byId, editor])
+  const painted = useMemo(() => (draftBoard === undefined || draftBoard === board ? standing : paintedOf(draftBoard.shapes)), [draftBoard, board, standing])
+  const paintedShapes = painted.shapes
+  const paintedById = painted.byId
   const selection = new Set(board?.selection ?? [])
   const world: PenWorld = { shapes, selection, ends: (line) => arrowEnds(line, byId) }
   /* Whose selection this is: the agent's wears its own outline and hand. */
@@ -2033,17 +2081,21 @@ export function BoardCanvas({
     return places
   }, [contexts])
   const ownedPlaceOf = (sessionId: string): string | undefined => ownedPlaces.get(sessionId)
+  const sameGlance = useSameById<Glance>()
   const glanceFor = (shape: BoardShape): Glance | undefined => {
-    if (shape.link === undefined) return undefined
+    if (shape.link === undefined) return sameGlance(shape.id, undefined)
     const linked = resolveSession?.(shape.link.session)
     if (linked !== undefined) remember(linked)
     const glance = glanceOf(shape.link.session, linked, names.current.get(shape.link.session), ownedPlaceOf(shape.link.session), "text" in shape ? shape.text : undefined)
     const subtitle = linked === undefined ? subtitles.current.get(shape.link.session) : linked.subtitle
-    return subtitle === undefined ? glance : { ...glance, subtitle }
+    return sameGlance(shape.id, subtitle === undefined ? glance : { ...glance, subtitle })
   }
-  const openLinked = (shape: BoardShape, how: SessionOpening) => {
-    if (shape.link !== undefined) onOpenSession?.(shape.link.session, how)
-  }
+  /* One opener for every card: the latest `onOpenSession`, read when pressed. */
+  const openSession = useRef(onOpenSession)
+  openSession.current = onOpenSession
+  const openLinked = useCallback((shape: BoardShape, how: SessionOpening) => {
+    if (shape.link !== undefined) openSession.current?.(shape.link.session, how)
+  }, [])
   /* The agent's signature on the presence label (h4 'pi · <what>'): the
      program that runs the session, its name when the wire has none. */
   const agentName =
@@ -2098,7 +2150,7 @@ export function BoardCanvas({
     if (editor === undefined || editor.kind === "tab") return undefined
     const shape = paintedById.get(editor.id)
     if (shape === undefined) return undefined
-    const anchor = textAnchorOf(shape, paintedById)
+    const anchor = textAnchorOf(shape, painted)
     if (anchor === undefined) return undefined
     const linked = isBox(shape) && glanceFor(shape) !== undefined
     const at = toScreen(linked ? { x: shape.x + CARD_PAD_X, y: shape.y + CARD_PAD_Y } : anchor.at)
@@ -2682,24 +2734,40 @@ export function BoardCanvas({
     setCommentList(false)
     setTool("select")
   }
-  const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => ({
-    picking: commenting,
-    ...(composer?.kind === "new" && composer.target.shape === shape.id && composer.target.element !== undefined ? { picked: composer.target.element.selector } : {}),
-    /* An element picked, or the page itself (its root or body): a comment
-       on the shape at the point, and no element. */
-    onPick: (element, at) => {
-      if (!isResizable(shape)) return
-      startComment(shape, { x: shape.x + at.x, y: shape.y + at.y }, element)
-    },
-    forward: forwardPointer,
-    forwardWheel,
-    onScroll: () => setHtmlTick((held) => held + 1),
-    onFrame: (frame) => {
-      if (frame === undefined) htmlFrames.current.delete(shape.id)
-      else htmlFrames.current.set(shape.id, frame)
-      setHtmlTick((held) => held + 1)
-    },
-  })
+  /* A page's hooks, one object per shape for as long as its picking state
+     stands: the functions read the latest sheet through a ref, so a
+     memoised page is not re-rendered by a render that changed nothing of
+     its own. */
+  const htmlLatest = useRef({ startComment, forwardPointer, forwardWheel, byId: paintedById })
+  htmlLatest.current = { startComment, forwardPointer, forwardWheel, byId: paintedById }
+  const htmlHooksHeld = useRef(new Map<string, HtmlShapeHooks>())
+  const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
+    const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
+    const held = htmlHooksHeld.current.get(shape.id)
+    if (held !== undefined && held.picking === commenting && held.picked === picked) return held
+    const id = shape.id
+    const hooks: HtmlShapeHooks = {
+      picking: commenting,
+      ...(picked === undefined ? {} : { picked }),
+      /* An element picked, or the page itself (its root or body): a comment
+         on the shape at the point, and no element. */
+      onPick: held?.onPick ?? ((element, at) => {
+        const now = htmlLatest.current.byId.get(id)
+        if (now === undefined || !isResizable(now)) return
+        htmlLatest.current.startComment(now, { x: now.x + at.x, y: now.y + at.y }, element)
+      }),
+      forward: held?.forward ?? ((facts) => htmlLatest.current.forwardPointer(facts)),
+      forwardWheel: held?.forwardWheel ?? ((facts) => htmlLatest.current.forwardWheel(facts)),
+      onScroll: held?.onScroll ?? (() => setHtmlTick((tick) => tick + 1)),
+      onFrame: held?.onFrame ?? ((frame) => {
+        if (frame === undefined) htmlFrames.current.delete(id)
+        else htmlFrames.current.set(id, frame)
+        setHtmlTick((tick) => tick + 1)
+      }),
+    }
+    htmlHooksHeld.current.set(id, hooks)
+    return hooks
+  }
   /* A moving or resizing page keeps its document mounted: the preview's
      geometry is drawn on the real shape, never on a copy. */
   const previewById = new Map(preview.map((shape) => [shape.id.replace(/^preview-/, ""), shape]))
@@ -2772,7 +2840,7 @@ export function BoardCanvas({
                   key={shape.id}
                   shape={shape}
                   {...(shape.kind === "html" ? { html: htmlHooksOf(shape) } : {})}
-                  byId={paintedById}
+                  painted={painted}
                   editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
                   selected={moving === undefined && selection.has(shape.id)}
                   presence={agentSelection !== undefined}
@@ -2783,16 +2851,17 @@ export function BoardCanvas({
                     : {
                         glance,
                         open: shape.link !== undefined && openSessionIds.has(shape.link.session),
-                        onOpen: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => openLinked(shape, linkOpeningOf(event)),
+                        onOpenLinked: openLinked,
                       })}
                   {...(onOpenCard === undefined || shape.kind !== "file" ? {} : { openable: true })}
                   {...(shape.kind !== "file" || reachOf === undefined ? {} : { reach: reachOf(shape.source) })}
                   erasing={erasing.has(shape.id)}
+                  {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })}
                 />
               )
             })}
             {preview.filter((shape) => shape.kind !== "html").map((shape) => (
-              <Shape key={shape.id} shape={shape} byId={byId} selected={false} preview scale={camera.scale} />
+              <Shape key={shape.id} shape={shape} painted={standing} selected={false} preview scale={camera.scale} {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
             ))}
             {marquee === undefined ? null : (
               <rect

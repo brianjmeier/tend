@@ -1761,6 +1761,59 @@ describe("the Board", () => {
     })
 
   })
+
+  /* BD-05: a drag re-renders what moved, not the whole board. */
+  describe("a drag paints what moved", () => {
+    /** Ninety-six shapes: eight copies of a dozen — labelled boxes, arrows
+     *  with and without a label, a line, a text, a path — on a grid. */
+    const many = (): BoardShape[] =>
+      Array.from({ length: 8 }, (_, copy) => {
+        const x = (copy % 4) * 800
+        const y = Math.floor(copy / 4) * 500
+        const id = (name: string) => `${name}${copy}`
+        return [
+          { id: id("intake"), kind: "rect", x, y, w: 160, h: 56, text: "intake\nparse the feed" },
+          { id: id("rank"), kind: "rect", x: x + 260, y, w: 160, h: 56, text: "rank\nby project" },
+          { id: id("deliver"), kind: "ellipse", x: x + 520, y: y - 12, w: 180, h: 80, text: "deliver\ntop bar" },
+          { id: id("a1"), kind: "arrow", from: id("intake"), to: id("rank"), text: "then" },
+          { id: id("a2"), kind: "arrow", from: id("rank"), to: id("deliver") },
+          { id: id("worker"), kind: "rect", x: x + 260, y: y + 140, w: 160, h: 56, text: "rank worker" },
+          { id: id("a3"), kind: "arrow", from: id("rank"), to: id("worker") },
+          { id: id("note"), kind: "text", x, y: y + 160, text: "model: sol, thinking high" },
+          { id: id("gate"), kind: "diamond", x, y: y + 240, w: 160, h: 80, text: "green?" },
+          { id: id("gate-line"), kind: "line", from: id("gate"), to: id("worker") },
+          { id: id("scribble"), kind: "path", points: [{ x: x + 520, y: y + 200 }, { x: x + 580, y: y + 180 }, { x: x + 640, y: y + 214 }] },
+          { id: id("old"), kind: "rect", x: x + 520, y: y + 240, w: 160, h: 56, text: "first reviewer" },
+        ] satisfies BoardShape[]
+      }).flat()
+
+    test("on a 96-shape board, fifty pointermoves of a one-box drag paint no shape but the moved one", () => {
+      const it = world()
+      const painted = new Map<string, number>()
+      const view = render(
+        <BoardCanvas
+          client={it.client}
+          session={session({ plan: { name: "many", revision: 1, shapes: many(), selection: [] } })}
+          initialCamera={{ x: 0, y: 0, scale: 1 }}
+          onShapePainted={(id) => painted.set(id, (painted.get(id) ?? 0) + 1)}
+        />,
+      )
+      const svg = view.getByRole("img", { name: "many" })
+      expect(svg.querySelectorAll("[data-shape]")).toHaveLength(96)
+      expect(painted.size).toBe(96)
+      /* The press picks intake0 and the first move past the slop lifts it
+         into its preview; the fifty moves after that are the drag. */
+      fireEvent.pointerDown(svg, { clientX: 80, clientY: 28, button: 0, pointerId: 1 })
+      fireEvent.pointerMove(svg, { clientX: 90, clientY: 28, pointerId: 1 })
+      expect(svg.querySelector('[data-preview="rect"]')).not.toBeNull()
+      painted.clear()
+      for (let step = 1; step <= 50; step += 1) fireEvent.pointerMove(svg, { clientX: 90 + step * 2, clientY: 28 + step, pointerId: 1 })
+      expect(Number(svg.querySelector('[data-preview="rect"] rect')?.getAttribute("x"))).toBe(110)
+      expect([...painted.keys()]).toEqual(["preview-intake0"])
+      expect(painted.get("preview-intake0")).toBe(50)
+      fireEvent.pointerUp(svg, { clientX: 190, clientY: 78, pointerId: 1 })
+    })
+  })
 })
 
 /* UX-20's general case on the board: on the phone every kit Menu is a sheet
