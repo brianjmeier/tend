@@ -39,12 +39,17 @@ const byStart = (left: LaneRow, right: LaneRow): number => {
   return left.createdAt - right.createdAt
 }
 
-const byId = (left: LaneRow, right: LaneRow): number => (left.id < right.id ? -1 : Number(left.id > right.id))
+const byId = (left: LaneRow, right: LaneRow): number => {
+  if (left.id === right.id) return 0
+  return left.id < right.id ? -1 : 1
+}
+
+const rankOf = (row: LaneRow, now: Instant): number => PRECEDENCE.indexOf(laneGroupOf(row, now))
 
 export const byLaneOrder =
   (now: Instant) =>
   (left: LaneRow, right: LaneRow): number =>
-    PRECEDENCE.indexOf(laneGroupOf(left, now)) - PRECEDENCE.indexOf(laneGroupOf(right, now)) || byStart(left, right) || byId(left, right)
+    rankOf(left, now) - rankOf(right, now) || byStart(left, right) || byId(left, right)
 
 export const orderLane = (rows: LaneRow[], now: Instant): LaneRow[] =>
   rows.map((row) => ({ ...row, children: orderLane(row.children, now) })).sort(byLaneOrder(now))
