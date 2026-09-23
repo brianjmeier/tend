@@ -1,0 +1,220 @@
+/**
+ * The Day page: two lanes over one hour rail. The header's actions (the AFK
+ * rail, ↻), the crumb, the lane headers with their counts apart, Brian's
+ * blocks positioned on the clock, the workers' lane stacked in the
+ * comparator's order with each row's own span, the foot group for work
+ * never placed on the clock, the now-line across both lanes, the legend,
+ * and the first-run empty day.
+ */
+
+import "./lib/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render } from "@testing-library/react"
+
+import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit"
+
+import DayView, { present } from "./tend.view"
+import { presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
+
+afterEach(cleanup)
+
+const utc = (iso: string): number => Date.parse(iso)
+
+/** Monday 21 September 2026, 10:12 in Buenos Aires; the rail 09:00 – 17:00. */
+const NOW = utc("2026-09-21T13:12:00Z")
+const RAIL = { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T20:00:00Z"), hours: 8 }
+const HOURS = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"]
+
+const block = (id: string, title: string, from: string, to: string, label: string, over: Partial<DrawnBlock> = {}): DrawnBlock => ({
+  id, title, span: { start: utc(from), end: utc(to) }, spanLabel: label, state: "resting", word: "", headline: "", headlineTone: "none", chips: [], age: "", press: null, menu: [], children: [],
+  ...over,
+})
+const worker = (id: string, title: string, over: Partial<DrawnWorker> = {}): DrawnWorker => ({
+  id, title, standing: "working", needsYou: false, edges: [], children: [],
+  span: null, spanLabel: "", state: "working", word: "", headline: "", headlineTone: "none", chips: [], age: "", press: null, menu: [],
+  ...over,
+})
+const spanned = (id: string, title: string, from: string, to: string, label: string, over: Partial<DrawnWorker> = {}): DrawnWorker =>
+  worker(id, title, { span: { start: utc(from), end: utc(to) }, edges: [utc(from), utc(to)], createdAt: utc(from), spanLabel: label, ...over })
+
+const draw: DayDrawLike = {
+  day: { label: "Mon 21 Sep", now: NOW, nowLabel: "10:12", rail: RAIL, hours: HOURS },
+  zone: "America/Argentina/Buenos_Aires",
+  sources: ["Linear · THE"],
+  afk: "off",
+  blocks: [
+    block("b-day", "Bring the Day station to life", "2026-09-21T12:00:00Z", "2026-09-21T14:30:00Z", "09:00 – 11:30", {
+      state: "working", headline: "In progress · 1 of 3 tickets done", chips: ["Project · Linear"],
+      press: { action: "park", label: "Park", icon: "square" }, menu: [{ label: "Later", action: "later" }, { label: "Drop", action: "drop", danger: true }],
+      children: [{ id: "THE-4401", title: "Agree on the smallest useful scope", state: "settled", word: "", age: "" }, { id: "THE-4402", title: "Prototype the focus-group view", state: "working", word: "", age: "" }],
+    }),
+    block("b-loop", "Close the loop", "2026-09-21T16:00:00Z", "2026-09-21T18:00:00Z", "13:00 – 15:00", { word: "flexible", headline: "Answer what came back · stop at useful" }),
+  ],
+  workers: [
+    spanned("intake", "Backlog intake", "2026-09-21T14:00:00Z", "2026-09-21T16:00:00Z", "11:00 – 13:00", { headline: "Building · 1 worker · nothing asked", chips: ["monorepo"], children: [worker("THE-4398", "Untangle the intake flow", { age: "12m" })] }),
+    worker("decoder", "Speed up the board decoder", { standing: "back-burner", word: "back-burner", age: "3d", createdAt: utc("2026-09-18T12:00:00Z") }),
+    spanned("read-path", "Day station read path", "2026-09-21T12:00:00Z", "2026-09-21T15:00:00Z", "09:00 – 12:00", {
+      headline: "Building · 2 workers · 1 needs you", chips: ["monorepo"],
+      children: [worker("THE-4402", "Prototype the focus-group view", { needsYou: true, state: "needs", word: "needs you", age: "3h" }), worker("THE-4405", "Decode the board stream", { age: "41m" })],
+    }),
+    worker("review-3268", "Review #3268", { standing: "outside", word: "outside", age: "22m", createdAt: utc("2026-09-21T12:50:00Z") }),
+  ],
+}
+
+const runtimeOf = (drawn: DayDrawLike | null, slot: HTMLElement): TendViewRuntime => ({
+  context: { id: "day", title: "Day", updatedRevision: 0, draw: drawn, view: null, pendingVersion: null, sessions: [], frame: null } as unknown as TendViewRuntime["context"],
+  titleId: "day-title",
+  titleActions: slot,
+  now: NOW,
+})
+
+const stage: RegionStage = { key: null, open: () => {}, close: () => {}, openSession: () => {}, openDesk: () => {}, openCommandCenter: () => () => {} }
+
+const slotOf = () => {
+  const slot = document.createElement("span")
+  slot.setAttribute("data-title-slot", "")
+  document.body.appendChild(slot)
+  return slot
+}
+afterEach(() => { for (const slot of document.querySelectorAll("[data-title-slot]")) slot.remove() })
+
+const mount = (drawn: DayDrawLike | null) => {
+  const dispatched: { action: string; input: object }[] = []
+  const slot = slotOf()
+  const view = render(
+    <TendViewProvider runtime={runtimeOf(drawn, slot)}>
+      <DayView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { dispatched.push({ action, input }); return {} }} stage={stage} />
+    </TendViewProvider>,
+  )
+  return { view, dispatched, slot }
+}
+
+const q = (view: ReturnType<typeof render>, selector: string): HTMLElement => view.container.querySelector(selector) as HTMLElement
+const qa = (view: ReturnType<typeof render>, selector: string): HTMLElement[] => [...view.container.querySelectorAll<HTMLElement>(selector)]
+const laneOf = (view: ReturnType<typeof render>, lane: string): HTMLElement => q(view, `[data-lane="${lane}"]`)
+
+describe("the header", () => {
+  test("the AFK rail stands off · on beside ↻, in the title's slot", () => {
+    const { slot } = mount(draw)
+    const rail = slot.querySelector("[data-afk-rail]") as HTMLElement
+    expect(rail.textContent).toBe("AFKoffon")
+    expect(rail.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("off")
+    expect(slot.querySelector('button[aria-label="Refresh"]')).not.toBeNull()
+  })
+
+  test("↻ asks the daemon to draw the day again", () => {
+    const { slot, dispatched } = mount(draw)
+    fireEvent.click(slot.querySelector('button[aria-label="Refresh"]') as HTMLElement)
+    expect(dispatched).toEqual([{ action: "refresh", input: {} }])
+  })
+
+  test("the shell reads the crumb as the subtitle and Refresh in the ⋯", () => {
+    expect(present).toBe(presentDay)
+    expect(present({ draw, sessions: [] }).subtitle).toBe("Mon 21 Sep · 10:12 · Linear · THE · 5 workers · 1 needs you")
+  })
+})
+
+describe("the rail and the lanes", () => {
+  test("hours run down the rail from the draw's labels and the now-line crosses both lanes with its stamp", () => {
+    const { view } = mount(draw)
+    expect(qa(view, "[data-hour]").map((hour) => hour.textContent)).toEqual(HOURS)
+    const nowLines = qa(view, "[data-now-line]")
+    expect(nowLines).toHaveLength(1)
+    expect(nowLines[0]!.textContent).toBe("10:12")
+    expect(nowLines[0]!.style.top).toBe("76.8px")
+    expect(nowLines[0]!.parentElement).toBe(q(view, "[data-hour-rail]"))
+  })
+
+  test("lane headers in the eyebrow voice, the counts apart", () => {
+    const { view } = mount(draw)
+    const heads = qa(view, "[data-lane-head]")
+    expect(heads.map((head) => head.getAttribute("data-lane-head"))).toEqual(["you", "workers"])
+    expect(heads[0]!.querySelector("[data-eyebrow]")?.textContent).toBe("You")
+    expect(heads[0]!.querySelector("[data-count]")?.textContent).toBe("2")
+    expect(heads[1]!.querySelector("[data-eyebrow]")?.textContent).toBe("Workers")
+    expect(heads[1]!.querySelector("[data-count]")?.textContent).toBe("5")
+    expect(heads[1]!.querySelector("[data-facts]")?.textContent).toBe("1 needs you · 2 working · 1 back-burner · 1 outside")
+  })
+
+  test("my lane positions each block on the clock by its span, its tickets inside it", () => {
+    const { view } = mount(draw)
+    const bands = [...laneOf(view, "you").querySelectorAll<HTMLElement>("[data-time-band]")]
+    expect(bands.map((band) => band.getAttribute("data-block"))).toEqual(["b-day", "b-loop"])
+    expect(bands.map((band) => [band.style.top, band.style.height])).toEqual([["0px", "160px"], ["256px", "128px"]])
+    expect(bands[0]!.textContent).toContain("Bring the Day station to life")
+    expect(bands[0]!.textContent).toContain("09:00 – 11:30")
+    expect(bands[0]!.textContent).toContain("In progress · 1 of 3 tickets done")
+    expect(bands[0]!.querySelectorAll('[data-depth="1"]')).toHaveLength(2)
+    expect(bands[1]!.textContent).toContain("flexible")
+  })
+
+  test("the workers' lane stacks in the comparator's order, nothing positioned, each row wearing its own span", () => {
+    const { view } = mount(draw)
+    const rows = [...laneOf(view, "workers").querySelectorAll<HTMLElement>("[data-worker]")]
+    expect(rows.map((row) => row.getAttribute("data-worker"))).toEqual(["read-path", "intake"])
+    expect(rows.every((row) => row.style.top === "" && row.getAttribute("data-time-band") === null)).toBe(true)
+    expect(rows[0]!.textContent).toContain("09:00 – 12:00")
+    expect(rows[1]!.textContent).toContain("11:00 – 13:00")
+    expect(rows[0]!.querySelector('[data-state="needs"]')).not.toBeNull()
+    expect(rows[0]!.textContent).toContain("needs you")
+  })
+
+  test("work never placed on the clock gathers at the lane's foot, in the comparator's order, wearing its word", () => {
+    const { view } = mount(draw)
+    const foot = laneOf(view, "workers").querySelector("[data-foot-group]") as HTMLElement
+    expect(foot.textContent).toContain("Beside the plan")
+    expect(foot.textContent).toContain("2 running")
+    const inside = [...foot.querySelectorAll<HTMLElement>('[data-depth="1"]')]
+    expect(inside.map((row) => row.textContent)).toEqual([expect.stringContaining("back-burner"), expect.stringContaining("outside")])
+    expect(laneOf(view, "workers").lastElementChild).toBe(foot)
+  })
+
+  test("a row's lead press is a bare glyph that dispatches the verb with the row's id; a click on the row dispatches nothing", () => {
+    const { view, dispatched } = mount(draw)
+    const band = q(view, '[data-block="b-day"]')
+    fireEvent.click(band.querySelector("[data-hand]") as HTMLElement)
+    expect(dispatched).toEqual([])
+    const lead = band.querySelector('[data-lead] button[aria-label="Park"]') as HTMLElement
+    expect(lead.textContent).toBe("")
+    fireEvent.click(lead)
+    expect(dispatched).toEqual([{ action: "park", input: { id: "b-day" } }])
+  })
+
+  test("a row's ⋯ opens what the daemon put behind it, and dispatches the entry with the row's id; a row with nothing behind it opens nothing", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(q(view, '[data-block="b-day"]').querySelector('button[aria-label="More"]') as HTMLElement)
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Later", "Drop"])
+    fireEvent.click(view.getByRole("menuitem", { name: "Drop" }))
+    expect(dispatched).toEqual([{ action: "drop", input: { id: "b-day" } }])
+    fireEvent.click(q(view, '[data-block="b-loop"]').querySelector('button[aria-label="More"]') as HTMLElement)
+    expect(view.queryAllByRole("menuitem")).toHaveLength(0)
+  })
+
+  test("the keyboard legend stands at the foot", () => {
+    const { view } = mount(draw)
+    expect(q(view, "[data-legend]").textContent).toBe("↑↓ move · ↵ open ⌥↵ open beside · P park · L later · T take over · ⌘⇧W wrap up")
+  })
+})
+
+describe("the first-run empty day", () => {
+  test("bare lanes with a + on mine, the now-line, and a dashed Pull from Backlog span from now to the day's end", () => {
+    const { view } = mount({ ...draw, blocks: [], workers: [] })
+    expect(qa(view, "[data-now-line]")).toHaveLength(1)
+    expect(q(view, '[data-lane-head="you"]').querySelector('button[aria-label="Cut a block"]')).not.toBeNull()
+    const empty = laneOf(view, "you").querySelector("[data-empty-span]") as HTMLElement
+    expect(empty.getAttribute("data-time-band")).toBe("")
+    expect(empty.className).toContain("border-dashed")
+    expect(empty.style.top).toBe("76.8px")
+    expect(empty.style.height).toBe("435.2px")
+    expect(empty.textContent).toBe("Pull from Backlog")
+    expect(q(view, '[data-lane-head="workers"] [data-count]').textContent).toBe("0")
+    expect(laneOf(view, "workers").querySelector("[data-foot-group]")).toBeNull()
+  })
+
+  test("before the first draw the page waits, drawing no lane", () => {
+    const { view } = mount(null)
+    expect(view.container.querySelector("[aria-busy='true']")).not.toBeNull()
+    expect(view.container.querySelector("[data-hour-rail]")).toBeNull()
+  })
+})
