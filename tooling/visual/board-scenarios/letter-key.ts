@@ -4,7 +4,7 @@
  *  audit's desktop-select run, whose fact was: press R with rank selected
  *  → editor open, value "r"; Enter → rank's text "r". Exits non-zero when
  *  the editor opens, when the tool is not rect, or when the label changes. */
-import { centreOf, type Scenario } from "../board-proof/proof"
+import { centreOf, near, type Scenario } from "../board-proof/proof"
 
 const letterKey: Scenario = {
   name: "letter-key",
@@ -53,7 +53,7 @@ const letterKey: Scenario = {
     check(added.length === 1, "the drag added one shape")
     const drawn = added[0] === undefined ? null : await board.geometry(added[0])
     fact("the drawn shape's geometry", drawn)
-    check(drawn !== null && Math.abs(drawn.w - 160) <= 1 && Math.abs(drawn.h - 80) <= 1, "the drawn shape is the 160×80 rectangle the drag described")
+    check(drawn !== null && near(drawn.w, 160) && near(drawn.h, 80), "the drawn shape is the 160×80 rectangle the drag described")
     const after = await board.label("rank")
     fact("rank's label after the rectangle", after)
     check(after === before, "rank keeps its label")

@@ -5,7 +5,7 @@
  *  268×268, a square that swallowed its neighbour. The same shift-drag on
  *  "rank" is the ticket's visual. Exits non-zero when a ratio drifts by
  *  more than 0.01 or the anchored corner moves. */
-import { centreOf, type Box, type Geometry, type Point, type Proof, type Scenario } from "../board-proof/proof"
+import { centreOf, near, type Box, type Geometry, type Point, type Proof, type Scenario } from "../board-proof/proof"
 
 /* The ratio and the anchor are read from the geometry (board units, the
    stroke left out), which is what the pen sets; the screen-pixel sizes
@@ -51,9 +51,9 @@ const shiftResizeOf = async (proof: Proof, id: string): Promise<void> => {
   const after = await board.geometry(id)
   fact(`${id} shift-resize ne (+40,−10), screen px`, afterBox === null ? null : `${size(beforeBox)} → ${size(afterBox)}`)
   fact(`${id} shift-resize ne (+40,−10), board units`, after === null ? null : `${before.w.toFixed(1)}×${before.h.toFixed(1)} (ratio ${ratioOf(before).toFixed(3)}) → ${after.w.toFixed(1)}×${after.h.toFixed(1)} (ratio ${ratioOf(after).toFixed(3)})`)
-  check(after !== null && Math.abs(ratioOf(after) - ratioOf(before)) <= 0.01, `${id} keeps its ratio (${ratioOf(before).toFixed(2)}) within 0.01`)
+  check(after !== null && near(ratioOf(after), ratioOf(before), 0.01), `${id} keeps its ratio (${ratioOf(before).toFixed(2)}) within 0.01`)
   check(after !== null && after.w > before.w, `${id} grew`)
-  check(after !== null && Math.abs(sw(after).x - sw(before).x) <= 0.5 && Math.abs(sw(after).y - sw(before).y) <= 0.5, `${id}'s SW corner, the anchor, has not moved`)
+  check(after !== null && near(sw(after).x, sw(before).x, 0.5) && near(sw(after).y, sw(before).y, 0.5), `${id}'s SW corner, the anchor, has not moved`)
   await shot(`${id}-shift-resize-after`)
 }
 
@@ -107,9 +107,9 @@ const shiftResize: Scenario = {
     if (a2 === null || b2 === null) return
     const bounds2 = boundsOf(a2, b2)
     fact("group shift-resize se (+60,+60), board units", `${bounds.w.toFixed(1)}×${bounds.h.toFixed(1)} (ratio ${ratioOf(bounds).toFixed(3)}) → ${bounds2.w.toFixed(1)}×${bounds2.h.toFixed(1)} (ratio ${ratioOf(bounds2).toFixed(3)})`)
-    check(Math.abs(ratioOf(bounds2) - ratioOf(bounds)) <= 0.01, `the group's bounds keep their ratio (${ratioOf(bounds).toFixed(2)}) within 0.01`)
+    check(near(ratioOf(bounds2), ratioOf(bounds), 0.01), `the group's bounds keep their ratio (${ratioOf(bounds).toFixed(2)}) within 0.01`)
     check(bounds2.w > bounds.w, "the group grew")
-    check(Math.abs(bounds2.x - bounds.x) <= 0.5 && Math.abs(bounds2.y - bounds.y) <= 0.5, "the group's NW corner, the anchor, has not moved")
+    check(near(bounds2.x, bounds.x, 0.5) && near(bounds2.y, bounds.y, 0.5), "the group's NW corner, the anchor, has not moved")
     await shot("group-shift-resize-after")
   },
 }
