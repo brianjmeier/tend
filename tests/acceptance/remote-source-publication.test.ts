@@ -196,8 +196,13 @@ test("offline authored publication survives two daemon restarts and a lost ackno
       if (local) await writeFile(interruptRetirement, "armed")
       let answer = await rpc("actions.author.publish", { ...replacement, invocationId: `${requestId}-start` })
       if (local) {
-        for (let attempt = 0; attempt < 200; attempt++) {
-          if (await Bun.file(retired).exists()) break
+        /* The mac's relay takes the request up on its own poll and retires
+           the remote activation before the exchange it was told to fail.
+           That is background work on a real daemon, not a bound: wait for
+           it to happen (the test's own timeout is the hang bound), and stop
+           at once if the daemon dies instead. */
+        while (!(await Bun.file(retired).exists())) {
+          if (mac.child.exitCode !== null) throw new Error(`the mac daemon exited ${mac.child.exitCode} before retiring the remote activation:\n${(await mac.errors).slice(-2000)}`)
           await Bun.sleep(25)
         }
         expect(await readFile(retired, "utf8")).toBe("retired-before-exchange")
