@@ -24,6 +24,7 @@ import type { WorkspaceTree } from "../../../packages/renderer/src/boards/worksp
 import { installScreenMark } from "../../../packages/kit/src/screen"
 import { ChatSendFixture } from "./chat-send-fixture"
 import { ConfigurableChatFixture } from "./configurable-chat-fixture"
+import { StationCodeFixture } from "./station-code-fixture"
 
 installScreenMark()
 
@@ -43,6 +44,10 @@ if (stateName === "configurable-chat") {
   createRoot(rootElement).render(<DesignAdoptionFixture />)
 } else if (stateName === "chat-send") {
   createRoot(rootElement).render(<ChatSendFixture />)
+} else if (stateName === "station-code" || stateName === "station-code-dark") {
+  /* ST-11 / ST-01 4:00: the station's whole shape, one screen, in Tend's editor. */
+  document.documentElement.dataset.appearance = stateName === "station-code" ? "light" : "dark"
+  createRoot(rootElement).render(<StationCodeFixture />)
 } else if (stateName === "conversation-pages") {
   createRoot(rootElement).render(<ConversationPagesFixture />)
 } else if (stateName === "pairing" || stateName === "pairing-native") {

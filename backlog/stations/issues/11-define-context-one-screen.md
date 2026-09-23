@@ -24,10 +24,11 @@ DSL key there; `index.ts` re-exports and nothing else changes.
 
 ## Acceptance criteria
 
-- [ ] `packages/tend/src/define-context.ts` (or the chosen name) holds the
-  `ContextSpec` type and `defineContext` with every key documented in one
-  comment each; no key is documented anywhere else.
-- [ ] Validation and normalisation move to a sibling module; `defineContext`
+- [ ] `packages/tend/src/context-config.ts` (the chosen name) holds the
+  `StationConfig` type and `defineStation` (the primary name since the station
+  rename; `defineContext` is its deprecated alias) with every key documented in
+  one comment each; no key is documented anywhere else.
+- [ ] Validation and normalisation move to a sibling module; `defineStation`
   calls it once.
 - [ ] `index.ts` re-exports; no caller changes; `check-types:core`,
   `check-deps` and the SDK tests pass unchanged.
