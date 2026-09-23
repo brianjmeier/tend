@@ -247,15 +247,19 @@ export const createWorkersContext = (
 		const open = openAsksOrNone();
 		const facts = withDeskFacts(projection, ctx.sessions, pairing(tend));
 		const [folders, workflowRecords] = await Promise.all([foldersOrNone(), workflowsOrNone()]);
+		/* An unset optional fact is left out, never carried as undefined: the
+		   daemon refuses a draw JSON cannot carry, and a fresh install ships no
+		   login and no repository (LD-09). */
+		const defaultRepository = profile.repositories.default;
 		return {
 			...facts,
-			login,
+			...(login === undefined ? {} : { login }),
 			monitors: standingMonitors,
 			folders,
 			asks: open,
 			workflows: workflowRecords,
 			repositories: profile.repositories.allowed,
-			defaultRepository: profile.repositories.default,
+			...(defaultRepository === undefined ? {} : { defaultRepository }),
 			machine: machine.transport === "local" ? "local" : machine.host,
 		};
 	};

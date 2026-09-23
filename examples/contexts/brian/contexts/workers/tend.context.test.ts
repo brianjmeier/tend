@@ -28,6 +28,7 @@ import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/w
 import { nodeContextId, workflowRecords } from "./workflows/workflow-record"
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
+import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle"
 
 const nativeTest = isVerifiedPlatform() ? test : test.skip
 
@@ -115,6 +116,25 @@ test("the person's providers are switches: the example settings carry the tunnel
   expect(off.actions).not.toHaveProperty("requestTunnel")
   expect(off.actions).not.toHaveProperty("releaseTunnel")
   expect(Object.keys(off.machine.agent?.files ?? {})).not.toContain("worker-gcloud-auth.ts")
+})
+
+test("a fresh install's Workers draws: with the shipped settings (no login, no repository) its region omits both rather than carrying undefined, so the daemon paints it (LD-09)", async () => {
+  process.env.XDG_STATE_HOME = temp("tend-state-")
+  const fresh = createWorkersContext(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] })))
+  const kit = conversationTestKit()
+  const draws: WorkerRegion[] = []
+  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => Promise.resolve(), sessions: kit.sessions } as unknown as Tend<WorkerRegion, WorkerCard>
+  await fresh.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [] })
+  const drawn = draws.at(-1)!
+  expect(drawn).not.toHaveProperty("login")
+  expect(drawn).not.toHaveProperty("defaultRepository")
+  expect(drawn).toMatchObject({ workers: [], repositories: [], machine: "local" })
+  /* The daemon's own paint: it refuses an explicit undefined, and must not refuse this draw. */
+  expect(toJsonPaint(drawn, "draw")).toEqual(JSON.parse(JSON.stringify(drawn)))
+  /* A configured login still rides the draw. */
+  const configured = createWorkersContext(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brian/tend"], login: "brian" })))
+  await configured.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [] })
+  expect(draws.at(-1)).toMatchObject({ login: "brian", defaultRepository: "tend" })
 })
 
 test("a row's answer rides sessions.respond in the daemon's one shape (R10): an option, a verdict, a reply or a group — a permission's verdict is the program's own option, never a yes or no of Tend's", async () => {

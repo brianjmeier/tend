@@ -12,6 +12,7 @@ afterRuntime(async () => {
 import { afterEach, describe, expect, test } from "bun:test"
 import {
   chmod,
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -73,6 +74,7 @@ type HostingOptions = TestHostingOptions
  *  (discovery in process, no background poll unless a case asks for one)
  *  on the test's runtime; everything else is the case's own. */
 const startHosting = (options: Omit<TestHostingOptions, "runtime">) => startTestHosting({ runtime, ...options })
+import { writeContextSourceBundle } from "../../../../tooling/build/context-source-bundle"
 
 const running: Array<{ host: ContextHost; writer: StateWriter }> = []
 
@@ -5464,6 +5466,31 @@ describe("native stations from the shipped root", () => {
     expect(world.host.stations()).toEqual([
       { name: "shells", origin: "native", contextId: "shells", title: "Shells" },
     ])
+  })
+
+  test("a fresh install's Workers, bundled with its shipped settings, reaches its first draw with no frame failure (LD-09)", async () => {
+    const world = await openWorld({ native: true })
+    /* The resource the app ships: the bundle writer's own tree and settings.json. */
+    const resource = join(world.stateDirectory, "..", "resource")
+    await writeContextSourceBundle(join(import.meta.dir, "../../../.."), resource)
+    await cp(join(resource, "native", "workers"), join(world.nativeStationsRoot, "workers"), { recursive: true })
+    /* Workers keeps its roster, asks and requests under the state root: a private one. */
+    const previousState = process.env.XDG_STATE_HOME
+    process.env.XDG_STATE_HOME = join(world.stateDirectory, "..", "xdg-state")
+    try {
+      await world.host.tick()
+      const workers = () => contextsOf(world.writer).find((context) => context.id === "workers")
+      await eventually(() => {
+        const record = workers()
+        expect(record?.draw !== null || record?.conditions.some((condition) => condition.kind === "loop-failing")).toBe(true)
+      })
+      expect(workers()?.conditions).toEqual([])
+      expect(workers()?.draw).toMatchObject({ workers: [], repositories: [], machine: "local" })
+      expect(workers()?.draw).not.toHaveProperty("login")
+    } finally {
+      if (previousState === undefined) delete process.env.XDG_STATE_HOME
+      else process.env.XDG_STATE_HOME = previousState
+    }
   })
 
   test("the same name in both roots hosts the user's directory, not the native", async () => {
