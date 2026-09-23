@@ -6,11 +6,14 @@ that assert the same behaviour, and the assertion lines themselves. Branch
 (`/home/user/wt-230`); the ui/examples shards (`rel02-ui`) removed none
 (see `ui.md`).
 
-No test was skipped or disabled. One test bound was raised, for a
-wall-clock race that no injected clock reaches, and several tests now run
-less volume against a smaller injected bound. All of these are listed in
-section 3, "Raised bounds and reduced volume". Entries 1 and 2 are the
-removed assertions.
+No test was skipped or disabled, and no test carries a budget above Bun's
+5 s default that this branch gave it: the landing pass's workload budgets
+(section 6) and the other raised or kept test budgets the branch had
+touched (the relay grace case in section 3, context-hosting in section 5)
+are withdrawn in section 7, where each case was made cheap instead. The
+one exception is a frontend wait, kit `tip.test.tsx`, which is left for
+Fable (7.5). Several tests run less volume against a smaller injected bound (section
+3). Entries 1, 2 and 7 are the removed or narrowed assertions.
 
 ## 1. daemon-sidecar.test "remote manifest startup failures happen before server publication" — five of its eight real-daemon scenarios
 
@@ -128,7 +131,7 @@ inclusive, which the old test did not show.
 
 | test | before | now | why, and what still proves it |
 |---|---|---|---|
-| relay-suite "a hosts socket that never authenticates is closed at the grace", **workerd hosts only** (`worker.test.ts`, `worker-fenced.test.ts`) | grace 100 ms; test timeout `authGraceMs + 10_000` = 10.1 s; elapsed measured from the client's `open` | grace `WALL_CLOCK_SUITE_AUTH_GRACE_MS` = 1 000 ms; timeout 11 s; elapsed measured from before the socket exists | workerd takes no injected clock, so its grace runs on the wall clock from the relay's accept, while the suite's clients authenticate on their own `open`. Under load, 100 ms lost that race, and a plain connect was refused "auth first". Measuring from before the connect is the only lower bound the client can know. The `>= authGraceMs / 2` check still fails a relay that closes at once. Production `RELAY_AUTH_GRACE_MS` (5 s) is unchanged. |
+| relay-suite "a hosts socket that never authenticates is closed at the grace", **workerd hosts only** (`worker.test.ts`, `worker-fenced.test.ts`) | grace 100 ms; test timeout `authGraceMs + 10_000` = 10.1 s; elapsed measured from the client's `open` | grace `WALL_CLOCK_SUITE_AUTH_GRACE_MS` = 1 000 ms; no budget of its own (Bun's 5 s default, section 7); elapsed measured from before the socket exists | workerd takes no injected clock, so its grace runs on the wall clock from the relay's accept, while the suite's clients authenticate on their own `open`. Under load, 100 ms lost that race, and a plain connect was refused "auth first". Measuring from before the connect is the only lower bound the client can know. The `>= authGraceMs / 2` check still fails a relay that closes at once. Production `RELAY_AUTH_GRACE_MS` (5 s) is unchanged. |
 | the same test, **Bun host** (`relay.test.ts` `runRelaySuite("bun", …)`) | wall-clock grace 100 ms (raised to 1 000 ms in `4e0b7fa2`) | the relay runs on its own `testClock`, with a 100 ms grace. The test checks that the grace is armed at accept (`pending()` contains it) and still armed 1 ms before it, then advances the last millisecond and sees 4401 "auth first". | No race and no real wait. The bound is exact, not `>= grace / 2`. The Bun suite went from 2.1 s to 0.85 s. |
 | remote-hosting "sync and activation share the same inclusive file bound, 4,096 by default" | 4,096 hosted files per transfer | `expect(DEFAULT_MAXIMUM_HOSTED_FILES).toBe(4_096)`, then the same bound checks at an injected `maximumFiles: 8` | The bound's logic is the same at any size. The production default is pinned by the constant check. |
 | daemon-server "newest answers stay…", "a retained answer survives pruning…", "a retained reload commits its exact receipt…" | 520 / 520 / 513 sequential RPCs | the window is committed in one write (`holdingAnswers`), and the wire crosses the bound with 9 / 9 / 1 calls. The surviving window is asserted whole. | Same bound, same pruning. `backend.md` §1 has the details. |
@@ -148,8 +151,9 @@ inclusive, which the old test did not show.
 - context-hosting.test: the file-wide `setDefaultTimeout(30_000)` is
   gone. Its reason, a worker process per discovery call, no longer holds:
   every case hosts through the in-process worker. The one case that
-  carried 180 s, "one session owns at most sixteen contexts", now carries
-  15 s. Its reason is beside it: 1.8 s alone at load 6.5.
+  carried 180 s, "one session owns at most sixteen contexts", carried
+  15 s after this round; section 7 withdraws that too (the bound is
+  injected, the production sixteen pinned).
 - The bounded reload-retry test no longer advances 5 s before each
   attempt. It steps the product's own 250 ms and 500 ms delays, one
   millisecond short and then the last millisecond.
@@ -161,7 +165,371 @@ main (`5decbb51`); each is a test-only change and no assertion moved.
 
 | test | before | now | why |
 |---|---|---|---|
-| the Linux real-script cases in `provision-transition-runner`, `provision-activation-filesystem`, `provision-gate-seal` | Bun's 5 s default | `setDefaultTimeout(20_000)` per file | Each case forks and execs a few hundred processes through a blocking spawnSync (strace: 1,194 / 2,298 / 2,650 execs per file). 1-2.5 s alone; past 5 s beside four other shards on 4 CPUs. A blocked spawnSync cannot be interrupted, so the default only turned slow into failed. |
-| adversarial "artifact GC is inert below its boundary…" | 5 s default | 20 s, beside the file's other real-script cases (20-30 s, Brian's `4e4f252b`) | Same workload class. |
+| the Linux real-script cases in `provision-transition-runner`, `provision-activation-filesystem`, `provision-gate-seal` | Bun's 5 s default | `setDefaultTimeout(20_000)` per file — **withdrawn in section 7** | Each case forks and execs a few hundred processes through a blocking spawnSync (strace: 1,194 / 2,298 / 2,650 execs per file). 1-2.5 s alone; past 5 s beside four other shards on 4 CPUs. A blocked spawnSync cannot be interrupted, so the default only turned slow into failed. |
+| adversarial "artifact GC is inert below its boundary…" | 5 s default | 20 s, beside the file's other real-script cases (20-30 s, Brian's `4e4f252b`) — **withdrawn in section 7** | Same workload class. |
 | provision-lock-command "a detached provision child inherits neither reserved gate descriptor" | the child wrote `closed` with `>`; the poll could read the file between create and write (`Received: ""`) | the child writes beside the path and renames onto it | A fixture race, present on main. |
 | prs view "the Draft switch is optimistic…" | waited for the switch to flip back, then read the alert | waits for both together | The refusal lands in two updates (flip withdrawn, then the failure recorded). Present on main. |
+
+## 7. The workload budgets withdrawn: each real-script case made cheap (2026-09-23)
+
+Brian forbids raising a timeout to pass. Section 6 had given the Linux
+real-script provision suites `setDefaultTimeout(20_000)` and the artifact-GC
+case 20 s. Those budgets are gone, and so are the branch's other raised or
+kept budgets: the relay grace case's `authGraceMs + 10_000` and
+context-hosting's 15 s. The only budgets left in the tree above Bun's default
+are main's own (the adversarial file's 20-30 s cases from Brian's
+`4e4f252b`, and the two gate cases that moved unchanged: daemon-sidecar.gate
+12 s and daemon-server.gate 30 s).
+
+**What cost the time.** A provision script forks one process for each
+`$(stat …)`, `cmp`, `awk` or `sync`. Under the five-shard run on this
+4-CPU box, one fork costs 7-13 ms instead of ~2 ms: 5-10 ms of scheduler
+wait while load is above 12. The cost is set by the count. A case running
+600 processes is 4-6 s loaded. One running 250 is about 2.5 s. So every
+case now runs only the script runs its behaviour needs. A topology that
+another case reaches with the real script is stood by hand by a factory,
+and the factory is held to the same assertion as the real script's output:
+
+- `apps/daemon/src/machines/test-support/provision-fence.ts`:
+  `retireByHand` stands what `SEAL_LEGACY_PROVISION_GATE` publishes by
+  applying its three mutations. `expectRetiredFence` checks the exact
+  retired fence: tombstones, the anchor as the original gate inode and the
+  holder's descriptor 9, the candidate, and private single-linked names
+  with nothing else present. Two cases run the real seal and pass
+  `expectRetiredFence`: provision-gate-seal "the real publisher, admitted
+  exclusively over a live holder, …", and provision-transition-runner "one
+  real dual lease seals …". Every hand-stood fence is checked with the same
+  helper before it is used.
+- provision-activation-filesystem `stand(roots, "fresh" | "clean" |
+  "cleanup-runtime")`: "fresh" is compared whole with what the five
+  production activation scripts leave, using
+  `expect(await snapshot(stood.root)).toEqual(await snapshot(production.root))`.
+  The snapshot covers every path, kind, mode, link count and body.
+- provision-gate-seal: the observer table stands each topology that the
+  other cases used to observe in passing, as its own row.
+
+Process counts per case (strace `execve`, including a case's share of a
+shared fixture), before → after. The largest remaining are single script
+runs that cannot be split: one restore from fresh is 259 processes, and one
+cleanup of a closing holder's residue is 234.
+
+| file | before (largest cases) | after (largest cases) |
+|---|---|---|
+| provision-transition-runner | 603, 591 | 287 (dual lease), 206 (post-seal admission) |
+| provision-activation-filesystem | 1,223 (seven crash prefixes), 426, 362, 218 | 259, 172, 121, 76 |
+| provision-gate-seal | 500, 412, 396, 268, 257, 247, 214 | 234, 232, 197, 187, 174, 169 |
+| machine-provisioner-adversarial GC | 319 | 188, 132 |
+
+The same cases in the machines shard, with the other four shards running
+beside it on this 4-CPU box (junit, one run each; load 12-15 before,
+5-9 after):
+
+| slowest cases before | loaded | slowest cases after | loaded |
+|---|---|---|---|
+| every exact rollback crash prefix | 5.18 s | restore from a fresh promotion | 2.54 s |
+| post-seal admission rejects … | 5.08 s | artifact GC prunes past its boundary | 2.43 s |
+| the production activation scripts … | 4.27 s | converges a drained holder's anchor, candidate and closing marker | 2.14 s |
+| one real dual lease crosses the seal … | 3.80 s | anchored recovery keeps a concurrently closing real holder fenced | 1.56 s |
+| artifact GC is inert below its boundary … | 3.77 s | normalizes its own linked residue … | 1.51 s |
+| anchored recovery keeps a concurrently closing real holder fenced | 3.67 s | a real holder released over the retired fence … | 1.44 s |
+| the real publisher leaves an exact retired fence … | 3.36 s | the real publisher, admitted exclusively … | 1.27 s |
+
+Every other case in the three files is under 1.25 s loaded. The dual lease
+end-to-end takes 1.04 s and the post-seal positive control 1.14 s.
+
+**Verification (bun 1.4.2).** Each shard was run alone, and the full
+parallel `bun run test` was run four times on this box. The last two runs
+came after every change here, and both passed apart from the eight known
+failures:
+
+- machines (3): two tests in a login environment whose profile prints
+  `nvm`, and one that needs a systemd system bus.
+- contexts (2): root ignores `chmod`.
+- core (2): root ignores `chmod` (the conversation host's source cleanup,
+  and the real Git workspace's refused cleanup).
+- examples (1): git 2.43 grep order.
+
+Each of these fails the same way on plain main (`e35a31b0`, in a
+detached worktree). Wall times were 262.5 s and 286.3 s. Of the two runs
+before those, one found the channel-client window in 7.6, and the
+process-groups hang was found running the core shard alone.
+
+### 7.1 provision-transition-runner
+
+**"one real dual lease crosses the seal and retires legacy custody" →
+"one real dual lease seals the legacy gate through the cutover runner, and
+the old runner is refused behind it".** Still the real end-to-end: two real
+holders, a real lease, and the real seal admitted through the real cutover
+runner (`expect(sealed).toEqual({ exitCode: 0, stdout: "sealed-v1\n",
+stderr: "" })`), which now also passes `expectRetiredFence`. The old runner
+is still refused. Removed from the case:
+
+- *The separate pre-seal payload* (`tend-test-pre-seal-payload`). The seal
+  is itself a payload admitted on the pre-seal path of the same runner in
+  the same lease, because the gate is still empty when it runs:
+
+  ```sh
+  # RUN_LEGACY_CUTOVER_TRANSACTION_COMMAND
+  if empty_gate_is_exact 2>/dev/null; then
+    exec /bin/sh -c ${preSealRunner} tend-cutover-pre-seal "$@"
+  fi
+  ```
+
+  The seal's `sealed-v1` answer is that payload having run.
+- *The current client's payload after the seal.* It moved, word for word,
+  to "after the seal, the cutover runner › admits a command holding the
+  retired anchor and the persistent gate shared". That case uses the same
+  script (`[ "/proc/$$/fd/9" -ef "$1" ]`, `[ "/proc/$$/fd/8" -ef "$2" ]`,
+  both `flock -n -x … && exit 1`, `: > "$3"`), wrapped by the same
+  `wrapProvisionLockCommands` a lease uses, on a fence that "stands on the
+  exact retired fence the real seal publishes" (`expectRetiredFence`). That
+  a lease wraps a command this way is proven in provision-lock-lease "a dual
+  lease acquires legacy then persistent, admits under both, and releases in
+  reverse": `expect(nestedRoots(argv)).toEqual(["/legacy", "/persistent"])`.
+- *`cleanRetiredFence` inside the legacy release, and the final listing
+  `[provision.gate, provision.lock]`.* Cleanup after a real holder's release
+  is provision-gate-seal "a real holder released over the retired fence
+  leaves only its anchor, and cleanup converges that to the public pair,
+  idempotently". Instead, the case now asserts what the two real releases
+  leave: `[provision.gate, provision.gate.unsealed-…, provision.lock]` in the
+  legacy root and `[provision.gate]` in the persistent one. The release-order
+  checks stay.
+
+**"post-seal admission rejects substituted custody and malformed inner
+state" → `describe("after the seal, the cutover runner")`.** One shared
+fixture: two real holders, and the fence stood by `retireByHand` in
+`beforeAll`, replacing a real seal (219 processes; the dual lease case runs
+that seal). A positive control was added, and each of the seven refusals is
+its own case with the same assertions (`exitCode` ≠ 0, payload absent).
+The teardown's `cleanRetiredFence` (no assertion) is dropped.
+
+*Fixed on the way.* The old case set the candidate and the anchor aside as
+`provision.owner-…saved-test` and `provision.gate.unsealed-…saved-test` in
+the legacy root. Those names match the observer's reserved-name inventory,
+so both refusals came from the inventory count
+(`[ "$reserved_count" -eq "$expected_count" ]`), not from the missing
+candidate or the substituted anchor. The case never reached
+`candidate_is_exact` or `holder_is_exact`. The files set aside now go
+outside the root. A trace shows each refusal ending at its own check: the
+candidate gone at `candidate_is_exact`, the substituted anchor at
+`holder_is_exact` after `cmp … /proc/<pid>/cmdline`, the second anchor link
+at `anchor_is_retired`'s `stat -c %h`, the substituted lock tombstone at
+`lock_seal_is_exact`'s `stat -c %s`, and the public gate at the inner
+runner's `stat -c %a`.
+
+### 7.2 provision-activation-filesystem
+
+**"the production activation scripts retain and exactly restore the
+predecessor" → three cases:**
+
+- "the production activation scripts promote the candidate and retain the
+  predecessor, exactly as the rollback cases stand them" runs the five
+  scripts, each asserted to exit 0, then `expectGeneration(active, new)`,
+  `expectGeneration(previous, old)` and the stage gone. It also compares the
+  whole root with `stand(…, "fresh")`.
+- "restore from a fresh promotion returns the exact predecessor and removes
+  the candidate" runs the restore on that topology with the same
+  assertions: `{ exitCode: 0, stdout: "restored-v1\n", stderr: "" }`,
+  `expectGeneration(active, old)`, and previous and stage missing.
+- "a lost restore response adopts the restored topology and changes
+  nothing" is the old second (adopting) run, with the same
+  `{ 0, "restored-v1\n", "" }`. It also asserts the tree is unchanged.
+
+**"every exact rollback crash prefix converges to one clean predecessor"
+(seven restores) → "a restore stopped mid-cleanup resumes from the rejected
+candidate's residue to one clean predecessor" (one, from
+`cleanup-runtime`).** The six prefixes that are no longer started are each
+proven by a surviving run:
+
+- `fresh` is "restore from a fresh promotion …": the same topology and
+  assertions. The only difference is that the promoted runtime and bundle
+  are hard links to the upload, as in production. No check reads those
+  link counts: `generation_is_exact` runs `stat -c %h` only on the
+  manifest.
+- `clean` is "a lost restore response adopts …": the same topology. It
+  exits 0 with `restored-v1`, and its unchanged tree includes
+  `expectGeneration(active, old)` and previous and rejected missing.
+- `parked` and `restored` are stood by the fresh run itself, which proves
+  each under `set -eu` before it goes on. The case asserts exit 0 and
+  `restored-v1`:
+
+  ```sh
+  if [ "$state" = fresh ]; then
+    mv -T -- "$active" "$rejected"
+    sync -f "$root"
+    [ "$(classify)" = parked ]
+    state=parked
+  fi
+  if [ "$state" = parked ]; then
+    mv -T -- "$previous" "$active"
+    sync -f "$root"
+    [ "$(classify)" = restored ]
+    state=restored
+  fi
+  ```
+
+  A restore started from either topology runs exactly the rest of this
+  script from the same state.
+- `cleanup-manifest` and `cleanup-empty` are stood by the kept
+  `cleanup-runtime` run, which proves each after its unlink:
+
+  ```sh
+  for name in runtime daemon.mjs manifest; do
+    if ! missing "$rejected/$name"; then
+      rejected_cleanup_is_safe "$rejected"
+      rm -- "$rejected/$name"
+      sync -f "$rejected"
+      rejected_cleanup_is_safe "$rejected"
+    fi
+  done
+  ```
+
+  Started from either one, `classify` answers `cleaning`. Its earlier
+  branches cannot match: active is the predecessor, not the candidate;
+  active stands; and the rejected candidate has no runtime. Its conditions
+  are the kept run's: `predecessor_is_exact "$active"` and
+  `missing "$previous"`, which the loop never changes, and
+  `rejected_cleanup_is_safe "$rejected"`, proven above on exactly these two
+  residues. The restore then runs the rest of this loop, which the kept run
+  executes.
+
+The two refusal loops ("foreign or malformed rollback custody …",
+"foreign or malformed cleanup residue …") are now `test.each` cases, one
+per variant, with the same assertions. Nothing was removed from them.
+
+### 7.3 provision-gate-seal
+
+- **"only the committed public fence is adoptable after a lost response" —
+  removed.** Both of its roots are rows of the observer table, and each row
+  asserts `{ exitCode: 0, stdout, stderr: "" }` and the flat snapshot
+  unchanged, which are the removed case's four assertions. The prepared
+  root is "answers prepared-v1 for a held gate beside both incoming
+  tombstones …". The committed root (tombstones, anchor, candidate, closing)
+  is "answers sealed-v1 for the tombstones over a drained holder's anchor,
+  candidate and closing marker …".
+- **"the observer classifies every exact boundary and leaves conflicts
+  inert" → `describe("the observer")`,** with one case per root: the same 7
+  exact roots and 10 conflicts with the same assertions. Three rows are new.
+  Each carries an observation other cases used to make in passing: the
+  anchored gate of a live holder with no closing marker, the tombstones over
+  a drained holder's anchor and candidate, and the same with its closing
+  marker.
+- **"lock-tombstone recovery forward-completes …" and "anchored recovery
+  publishes the tombstone before the gate seal" drop their two observer
+  runs.** The *before* runs are the rows "the lock tombstone over the
+  anchored gate" and "the anchored gate of a closing holder", which the
+  fixtures write the same way. The *after* run repeats the script's own last
+  proof. The completer prints only after this, under `set -eu`, and the
+  case asserts `{ exitCode: 0, stdout: "sealed-v1\n", stderr: "" }`:
+
+  ```sh
+  persistent_gate_is_exact
+  [ "$(observe)" = sealed-v1 ]
+  printf 'sealed-v1\n'
+  ```
+
+  The inode assertions still pin which path the completer took.
+- **"anchored recovery keeps a concurrently closing real holder fenced"
+  drops its two observer runs and its closing cleanup.** It now asserts the
+  exact listing the closing holder leaves: closing marker, gate, anchor,
+  lock and candidate. The *before* observation is the row "the anchored
+  gate of a live holder". The *after* observation is the row "… drained
+  holder's anchor, candidate and closing marker". The cleanup is "retired-fence
+  cleanup of crash residue › converges a drained holder's anchor, candidate
+  and closing marker to the public pair", on the same topology:
+  `{ 0, "clean-v1\n", "" }`, only the public pair, now with its inodes and
+  bodies.
+- **"retired-fence cleanup converges crash residue and leaves ambiguity
+  inert" → `describe("retired-fence cleanup of crash residue")`.** It holds
+  the candidate row, the closing row (above) and the ambiguous row, which
+  keeps the same refusal and unchanged snapshot. The anchor-only root and
+  its idempotent second run are now the real holder's case: "a real holder
+  released over the retired fence leaves only its anchor …" asserts
+  `{ 0, "clean-v1\n", "" }`, only the public pair on unchanged inodes, and
+  the same answer again. Dropped: the pre-cleanup observation (the row
+  "tombstones over a drained holder's anchor and candidate"), and the second
+  idempotent run on the candidate root. After its cleanup that root is the
+  same public pair that the kept second run covers.
+- **"persistent authority reconstructs the retired pair …" → three
+  cases, with every run kept.** The residue and repair runs start from
+  `writeTombstones`. The first case shows this is reconstruction's own
+  output: `exactPair` checks the bodies, mode 600, one link, and nothing
+  else in the root.
+- **"the real publisher leaves an exact retired fence after holder cleanup"
+  → three cases:**
+  - "the real publisher, admitted exclusively over a live holder, leaves
+    the exact retired fence and observation adopts it" keeps the real seal,
+    the exclusive-while-blocked checks and the publisher's answer.
+    `expectRetiredFence` replaces the body and link checks. It also
+    identifies the anchor as the original gate and as the holder's
+    descriptor. An unchanged snapshot around the adoption run replaces the
+    four inode checks.
+  - "retired-fence cleanup refuses while the exact holder lives, its
+    candidate present or set aside, and refuses a caller-supplied holder"
+    runs all three refusals. An unchanged snapshot replaces "the anchor
+    still exists". *Fixed on the way:* the old case hid the candidate as
+    `provision.owner-…held-test` in the root. That name matches the
+    inventory, so the refusal came from the inventory and not from the scan
+    for a live holder. It is now set aside outside the root.
+  - "a real holder released over the retired fence …": the holder exits 0
+    and leaves only its anchor, and the cleanup converges it (above).
+- **"a prevalidated old holder cannot claim the atomically tombstoned
+  lock":** the paused holder now waits on its input instead of polling with
+  `sleep 0.01`, which forked a process every 10 ms while the publisher ran
+  (89 of the case's 268 processes). The assertions are the same.
+
+### 7.4 machine-provisioner-adversarial
+
+**"artifact GC is inert below its boundary and preserves active hard links
+while pruning" (two GC runs) → two cases, one run each.** "artifact GC is
+inert at its boundary …" (two unreferenced generations of each kind)
+asserts exit 0, the listing unchanged, 3 + 3 generations, and the active
+pair's `dev`/`ino` unchanged. "artifact GC prunes past its boundary …"
+(three unreferenced) asserts exit 0, 4 + 4 before and 3 + 3 after, and the
+active pair unchanged. The GC script is captured from one deploy per file
+(`gcScript()`), not from one deploy per case.
+
+### 7.5 The branch's other test budgets
+
+- **context-hosting "one session owns at most sixteen contexts" (15 s) →
+  "one session owns at most its bound of contexts, sixteen by default".**
+  `startContextHosting` takes `ownedContextsPerOwner`, which defaults to
+  `OWNED_CONTEXTS_PER_OWNER`. The production value is pinned by
+  `expect(OWNED_CONTEXTS_PER_OWNER).toBe(16)`, and the refusal is reached
+  at an injected 2: three activations instead of seventeen, with the same
+  message and the same count (bound plus the owner). This follows the
+  pattern of remote-hosting's file bound (section 3). No product limit
+  moved.
+- **relay-suite "a hosts socket that never authenticates is closed at the
+  grace":** the budget `facts.authGraceMs + 10_000` is gone. The Bun host
+  is instant on its own clock, and a workerd host waits its 1 s grace
+  (1.0 s alone).
+- **Not changed here (frontend, D-04):** kit `tip.test.tsx` still waits
+  with `waitFor(…, { timeout: TIP_DELAY_MS + 1_500, interval: 20 })`,
+  1.9 s against testing-library's 1 s default. That is Fable's to change:
+  either wait for the popup with no budget of its own (a MutationObserver
+  on `document.body`, bounded by the case's 5 s), or prove the 400 ms
+  default through `TipDelayContext`'s default value and prove a short
+  stood delay on the real clock.
+
+### 7.6 Two races found by the verification runs (nothing removed)
+
+conversations/process-groups "a survivor is reported and its note kept for
+the next boot" hung until Bun's 5 s budget on the core shard alone. Run by
+itself it failed once in 12. The race is main's own. `onTestClock` forked
+the reaper and then made one `TestClock.adjust` over the whole budget, but
+the reaper reads its ledger from disk (`readdir`, `readFile`) before it
+first sleeps. When that read outlasted the adjust's one yield, the reaper
+slept on a clock that nothing moved again. The driver now moves the clock
+only to a sleep the effect has registered, and yields to the real event
+loop while the effect is on real work, until the fiber is done. The
+assertions are the same. After the fix it passed 15 of 15 runs.
+
+daemon-channel-client "ordinary RPC and view requests time out against an
+accepted silent channel" failed in one five-shard run with `Received:
+null`. It raced its two 20 ms-bounded requests against a 100 ms
+`Bun.sleep`, a window a loaded machine can miss. That window is also
+main's. It is gone now: the case awaits both requests, whose own 20 ms
+bound is the only thing that can end them (the body never completes). The
+case's budget is the hang bound. The assertions are the same: both
+requests are unreachable, and the transport failure is reported for each.
