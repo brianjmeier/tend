@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { createHash } from "node:crypto"
-import { cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises"
+import { appendFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
@@ -18,7 +18,8 @@ import { answerContextHistory, createContextChangeLog } from "./context-change-l
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import type { StationLoadInput } from "../../../../packages/tend/src/index"
 import { openSourcePublicationAuthority } from "../machines/remote-source-publication-relay"
-import { createPublicationRequest } from "../machines/remote-source-publication-protocol"
+import { createPublicationRequest, type PublicationInput } from "../machines/remote-source-publication-protocol"
+import { writeContextSourceBundle } from "../../../../tooling/build/context-source-bundle"
 import { createTestContextLoads, startTestHosting } from "../test-support/test-daemon"
 
 test("authenticated remote capture uses the canonical journal and replays after both source and service disappear", async () => {
@@ -157,6 +158,77 @@ test("contexts.load replaces local source with a usable generation and replays i
   expect(await next.loads.load(user, laterInput)).toEqual(later)
   expect(await next.hosting.invokeAction("successor", "version", {})).toBe("later")
 }, 30_000)
+
+test("a replacement whose station pairs settings.ts with its settings.json lands, locally and from a remote publication (WC-13)", async () => {
+  /* Workers' own layout: the entry imports "./settings" beside the settings.json the daemon writes. */
+  const pairedStation = async (source: string, version: string) => {
+    await writeFile(join(source, "settings.ts"), `export const version = ${JSON.stringify(version)}`)
+    await writeFile(join(source, "settings.json"), '{"login":"brian"}')
+    await writeFile(join(source, "tend.context.ts"), controller("loaded", "unused").replace('import {defineContext,local} from "tend";', 'import {defineContext,local} from "tend";\nimport {version} from "./settings";').replace('return "unused"', "return version"))
+  }
+  const setup = await world(), authorityRuntime = createDaemonRuntime(); runtimes.push(authorityRuntime)
+  const authority = await openSourcePublicationAuthority({ runtime: authorityRuntime, stateDirectory: setup.stateDirectory, machineId: "local" })
+  const provision = await authority.issue("brian@dev.internal", "author", "a".repeat(64))
+  const owner = await setup.open({ verifyPublication: authority.verify })
+  const original = await owner.loads.load(user, setup.input)
+
+  await pairedStation(setup.source, "local replacement")
+  const replaced = await owner.loads.load(user, { ...setup.input, requestId: "replacement", change, operation: {
+    kind: "replace", expectedContextId: original.contextId, expectedSourceDigest: original.sourceDigest,
+  } })
+  expect(replaced).toMatchObject({ requestId: "replacement", contextId: "loaded", activation: { machine: "local" } })
+  expect(await owner.hosting.invokeAction("loaded", "version", {})).toBe("local replacement")
+
+  await pairedStation(setup.source, "remote replacement")
+  const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(setup.source)
+  const capture = filesystem.inspectTree(directory).source; directory.close(); filesystem.close()
+  /* A Worker on the devbox stamps its own change, as WC-07's literal case did. */
+  const published = { ...setup.input, requestId: "published-replacement",
+    change: { ...change, author: { kind: "session" as const, id: "worker-1", machine: "brian@dev.internal" } },
+    source: { machine: "brian@dev.internal", directory: "/remote/workers", expectedManifest: capture.manifest },
+    operation: { kind: "replace", expectedContextId: replaced.contextId, expectedSourceDigest: replaced.sourceDigest } } satisfies PublicationInput
+  const receipt = await owner.loads.loadPublication("brian@dev.internal", createPublicationRequest(provision.grant, published, capture), capture)
+  expect(receipt).toMatchObject({ requestId: "published-replacement", contextId: "loaded", sourceDigest: capture.sourceDigest })
+  expect(await owner.hosting.invokeAction("loaded", "version", {})).toBe("remote replacement")
+}, 30_000)
+
+test("the shipped Workers takes a one-line README replacement, locally and published from the devbox (WC-13's literal case)", async () => {
+  const setup = await world(), authorityRuntime = createDaemonRuntime(); runtimes.push(authorityRuntime)
+  /* The tree the app ships: settings.ts beside its settings.json, links flattened. */
+  const resource = join(setup.root, "resource")
+  await writeContextSourceBundle(join(import.meta.dir, "../../../.."), resource)
+  const source = join(resource, "native", "workers")
+  const previousState = process.env.XDG_STATE_HOME
+  process.env.XDG_STATE_HOME = join(setup.root, "xdg-state")
+  try {
+    const authority = await openSourcePublicationAuthority({ runtime: authorityRuntime, stateDirectory: setup.stateDirectory, machineId: "local" })
+    const provision = await authority.issue("brian@dev.internal", "author", "a".repeat(64))
+    const owner = await setup.open({ verifyPublication: authority.verify })
+    const created = { requestId: "workers", source: { machine: "local", directory: source }, destinationName: "workers", operation: { kind: "create" } } satisfies StationLoadInput
+    const original = await owner.loads.load(user, created)
+    expect(original).toMatchObject({ contextId: "workers", activation: { machine: "local" } })
+
+    await appendFile(join(source, "README.md"), "\nA line a local Worker staged.\n")
+    const local = await owner.loads.load(user, { ...created, requestId: "workers-local-readme", change, operation: {
+      kind: "replace", expectedContextId: original.contextId, expectedSourceDigest: original.sourceDigest,
+    } })
+    expect(local).toMatchObject({ requestId: "workers-local-readme", contextId: "workers", activation: { machine: "local" } })
+    expect(local.sourceDigest).not.toBe(original.sourceDigest)
+
+    await appendFile(join(source, "README.md"), "\nA line the devbox Worker staged.\n")
+    const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(source)
+    const capture = filesystem.inspectTree(directory).source; directory.close(); filesystem.close()
+    const published = { ...created, requestId: "workers-devbox-readme",
+      change: { ...change, author: { kind: "session" as const, id: "worker-1", machine: "brian@dev.internal" } },
+      source: { machine: "brian@dev.internal", directory: "/remote/workers", expectedManifest: capture.manifest },
+      operation: { kind: "replace", expectedContextId: local.contextId, expectedSourceDigest: local.sourceDigest } } satisfies PublicationInput
+    const remote = await owner.loads.loadPublication("brian@dev.internal", createPublicationRequest(provision.grant, published, capture), capture)
+    expect(remote).toMatchObject({ requestId: "workers-devbox-readme", contextId: "workers", sourceDigest: capture.sourceDigest })
+  } finally {
+    if (previousState === undefined) delete process.env.XDG_STATE_HOME
+    else process.env.XDG_STATE_HOME = previousState
+  }
+}, 60_000)
 
 test("contexts.source reads the digest a replacement then accepts, names the destination, and refuses a tree the owner cannot publish", async () => {
   const { setup, owner, original } = await replacementWorld()

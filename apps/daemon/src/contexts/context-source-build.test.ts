@@ -5,7 +5,8 @@ import { join } from "node:path"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { createContextSourceManifest, type CapturedContextSource } from "./context-source-snapshot"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
-import { buildCapturedContextSource, prepareCapturedContextSource } from "./context-source-build"
+import { buildCapturedContextSource, buildCapturedContextSourceInProcess, prepareCapturedContextSource } from "./context-source-build"
+import { collectContextTransferSnapshotInProcess } from "./context-discovery"
 
 let runtime: DaemonRuntime
 const roots: string[] = []
@@ -62,6 +63,32 @@ test("relative index imports work but ambiguous extensionless imports refuse", a
   expect(result.config.title).toBe("Index")
   await expect(build(valid({ "lib.js": `export const title = "Ambiguous"` }))).rejects.toThrow("ambiguous")
 }, 20_000)
+
+test("an extensionless import resolves in Bun's own order: a code module before its JSON, a file before its folder's index", async () => {
+  const titled = (files: Record<string, string>) => captured({ "tend.context.ts": controller, ...files })
+  // The pair every station with settings holds (WC-13): settings.ts beside settings.json.
+  const settingsPair = captured({
+    "tend.context.ts": controller.replace('import { title } from "./lib"', 'import { title } from "./settings"'),
+    "settings.ts": `export const title = "Code"`,
+    "settings.json": '{"title":"Data"}',
+  })
+  expect((await prepareCapturedContextSource({ runtime, source: settingsPair, stateDirectory: await temporary() })).config.title).toBe("Code")
+  const beside = titled({ "lib.ts": `export const title = "File"`, "lib/index.ts": `export const title = "Index"` })
+  expect((await prepareCapturedContextSource({ runtime, source: beside, stateDirectory: await temporary() })).config.title).toBe("File")
+  // Bun never reaches .jsonc without its extension, so neither does a capture.
+  await expect(build(titled({ "lib.jsonc": '{"title":"Commented"}' }))).rejects.toThrow("not in the captured source")
+}, 20_000)
+
+test("the shipped Workers tree builds captured exactly as it builds from disk", async () => {
+  const directory = join(import.meta.dir, "../../../../examples/contexts/brian/contexts/workers")
+  const snapshot = await collectContextTransferSnapshotInProcess(directory)
+  expect(snapshot.files.map(file => file.path)).toEqual(expect.arrayContaining(["settings.ts", "settings.json", "tend.context.ts"]))
+  const files = snapshot.files.map(file => ({ path: file.path, contents: file.contents }))
+  const manifest = createContextSourceManifest(files.map(file => ({ path: file.path, bytes: Buffer.from(file.contents, "base64") })))
+  const result = await buildCapturedContextSourceInProcess({ manifest, files, sourceDigest: digestEncodedContextTransferFiles(files) }, await temporary())
+  expect(result.controllerSource.length).toBeGreaterThan(0)
+  expect(result.view.status).toBe("built")
+}, 60_000)
 
 test("captured JSON imports are data, not ambient resolver metadata", async () => {
   const source = captured({

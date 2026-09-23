@@ -27,6 +27,22 @@ export type CapturedBuildResult = {
 
 const namespace = "tend-captured-source"
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc"]
+/* An extensionless import resolves as the on-disk build resolves it, so a tree
+   that builds from disk builds captured (WC-13). Bun's order, probed on 1.4.2:
+   a code module, then JSON, and only then the folder's index the same way;
+   `.jsonc` is never reached without its extension. Two code modules of one
+   stem still refuse: Bun would pick by an order (`.jsx` before `.ts`) no
+   author writes against, so the capture asks for the extension instead. */
+const codeExtensions = [".tsx", ".jsx", ".ts", ".mjs", ".js", ".cjs"]
+const resolveExtensionless = (path: string, captured: (candidate: string) => boolean): string | "ambiguous" | undefined => {
+  for (const stem of [path, `${path}/index`]) {
+    const code = codeExtensions.map(extension => stem + extension).filter(captured)
+    if (code.length > 1) return "ambiguous"
+    if (code.length === 1) return code[0]
+    if (captured(stem + ".json")) return stem + ".json"
+  }
+  return undefined
+}
 const loaders = new Set<Bun.Loader>(["ts", "tsx", "js", "jsx", "json", "jsonc"])
 
 const capturedResolver = (source: CapturedContextSource, entry: string, target: "bun" | "browser", virtualRoot: string) => {
@@ -50,11 +66,10 @@ const capturedResolver = (source: CapturedContextSource, entry: string, target: 
         const path = posix.normalize(posix.join(posix.dirname(args.importer), args.path))
         if (path === ".." || path.startsWith("../") || posix.isAbsolute(path)) return refuse(args.path, "the path leaves the captured source")
         if (files.has(path)) return { namespace, path }
-        const candidates = posix.extname(path) === ""
-          ? [...extensions.map(extension => path + extension), ...extensions.map(extension => `${path}/index${extension}`)].filter(candidate => files.has(candidate))
-          : []
-        if (candidates.length !== 1) return refuse(args.path, candidates.length > 1 ? "the captured path is ambiguous; include its extension" : "the file is not in the captured source")
-        return { namespace, path: candidates[0]! }
+        const resolved = posix.extname(path) === "" ? resolveExtensionless(path, candidate => files.has(candidate)) : undefined
+        if (resolved === "ambiguous") return refuse(args.path, "the captured path names more than one code module, so it is ambiguous; include its extension")
+        if (resolved === undefined) return refuse(args.path, "the file is not in the captured source")
+        return { namespace, path: resolved }
       })
       build.onLoad({ filter: /.*/, namespace }, args => {
         const contents = files.get(args.path)
