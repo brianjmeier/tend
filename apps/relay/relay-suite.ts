@@ -217,7 +217,6 @@ export const runRelaySuite = (
         /* At the grace, not at once: the relay waited for the auth. */
         expect(Date.now() - connecting).toBeGreaterThanOrEqual(facts.authGraceMs / 2)
       },
-      facts.authGraceMs + 10_000,
     )
 
     test("browser guidance replaces every page and API request is never forwarded", async () => {
