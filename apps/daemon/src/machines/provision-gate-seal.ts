@@ -689,13 +689,19 @@ anchor_is_exact
 [ "$(stat -c %h "$anchor")" = 1 ]
 [ "/proc/$$/fd/9" -ef "$gate" ]
 [ "/proc/$$/fd/8" -ef "$anchor" ]
+# Only a process whose argv carries the holder's own name can be the
+# holder, so one grep lists those and the exact check below forks per
+# candidate, not per process on the machine. A file that vanishes or is
+# unreadable is not listed, as the exact check would skip it.
 set +f
-set -- "$proc_root"/[1-9]*/status
+set -- "$proc_root"/[1-9]*/cmdline
+candidates=$(grep -l -s -F -e tend-lock-holder -- "$@" || :)
+set -- $candidates
 set -f
-for status do
-  pid=\${status#"$proc_root"/}
-  pid=\${pid%/status}
-  cmdline="$proc_root/$pid/cmdline"
+for cmdline do
+  pid=\${cmdline#"$proc_root"/}
+  pid=\${pid%/cmdline}
+  status="$proc_root/$pid/status"
   [ -r "$status" ] || continue
   [ -r "$cmdline" ] || continue
   # A process may exit between the listing and this read; its vanished

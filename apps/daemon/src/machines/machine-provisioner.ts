@@ -332,10 +332,15 @@ holder=$5
 proc_root=$6
 gate=$7
 ${ASSERT_EXACT_EMPTY_PROVISION_GATE}
-for status in "$proc_root"/[1-9]*/status; do
-  pid=\${status#"$proc_root"/}
-  pid=\${pid%/status}
-  cmdline="$proc_root/$pid/cmdline"
+# Only a process whose argv carries the holder's own name can be the
+# holder, so one grep lists those and the exact check below forks per
+# candidate, not per process on the machine. A file that vanishes or is
+# unreadable is not listed, as the exact check would skip it.
+candidates=$(grep -l -s -F -e tend-lock-holder -- "$proc_root"/[1-9]*/cmdline || :)
+for cmdline in $candidates; do
+  pid=\${cmdline#"$proc_root"/}
+  pid=\${pid%/cmdline}
+  status="$proc_root/$pid/status"
   [ -r "$status" ] || continue
   [ -r "$cmdline" ] || continue
   [ "$(awk '/^Uid:/{print $2}' "$status")" = "$expected_uid" ] || continue
