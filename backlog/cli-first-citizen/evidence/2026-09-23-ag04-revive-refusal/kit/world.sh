@@ -1,13 +1,16 @@
 #!/bin/bash
-# AG-04 proof world: #307's tour kit (k7), one Chats context, state in $SP/g4. The daemon runs from $DAEMON_REPO
-# (the base worktree for "before", the AG-04 worktree for "after"); the UI is served from the AG-04 worktree.
+# AG-04 proof world, built with this kit (#307's tour kit): one Chats context — #307's tour context with its work
+# directory moved into this world — state in $AG04_RUN. The daemon runs from $DAEMON_REPO (the base branch's checkout
+# for "before", this branch's for "after"); the UI and the program stand-ins run from $UI_REPO.
 set -e
-SP=/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad; K=$SP/a4k
-export TEND_RUN=$SP/g4 TEND_MOBILE_DIST=/home/user/wt-ag04/apps/mobile/web/dist TEND_GATEWAY_BIND=127.0.0.1
-mkdir -p $TEND_RUN/work
-cd /home/user/wt-ag04 && TEND_REPO=/home/user/wt-ag04 /root/.bun142/bin/bun $K/setup-world.ts
-C=$TEND_RUN/home/.config/tend/contexts; mkdir -p $C/chats; cp $K/contexts/chats/* $C/chats/
-TEND_REPO=${DAEMON_REPO:?} bash $K/start-daemon.sh
-(TEND_REPO=/home/user/wt-ag04 TEND_LIVE_SOCKET=$TEND_RUN/state/tend.sock setsid /opt/node22/bin/node $K/live-harness.mjs 5241 > $TEND_RUN/harness.log 2>&1 &); sleep 3; pgrep -f "$K/live-harness.mjs 5241" > $TEND_RUN/harness.pid
-curl -s --unix-socket $TEND_RUN/state/tend.sock -XPOST -H 'content-type: application/json' -d '{"enabled":true}' http://tend.local/v1/rpc/gateway.configure; echo
+source "$(dirname "$0")/env.sh"
+mkdir -p "$TEND_RUN/work"
+(cd "$UI_REPO" && TEND_REPO="$UI_REPO" "$BUN" "$KIT/setup-world.ts")
+C="$TEND_RUN/home/.config/tend/contexts/chats"; mkdir -p "$C"
+cp "$TOUR/contexts/chats/fake-agent.ts" "$C/"
+sed "s#^const WORK = .*#const WORK = \"$TEND_RUN/work\"#" "$TOUR/contexts/chats/tend.context.ts" > "$C/tend.context.ts"
+TEND_REPO="${DAEMON_REPO:?set DAEMON_REPO}" bash "$KIT/start-daemon.sh"
+(TEND_REPO="$UI_REPO" TEND_LIVE_SOCKET="$SOCK" setsid "$NODE" "$KIT/live-harness.mjs" 5241 > "$TEND_RUN/harness.log" 2>&1 &); sleep 3
+pgrep -f "$KIT/live-harness.mjs 5241" > "$TEND_RUN/harness.pid"
+rpc gateway.configure '{"enabled":true}'; echo
 echo "world up at $TEND_RUN"

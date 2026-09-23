@@ -1,0 +1,11 @@
+#!/bin/sh
+# GIT_SSH_COMMAND stand-in for the isolated Tend daemon: answers
+# git@github.com:<owner>/<name>.git from local bare repositories under
+# $TEND_GIT_MIRRORS, so a Worker's managed clone keeps its real-looking
+# origin (Workers checks `git remote get-url origin`) with no network.
+# git runs:  <this> [-o SendEnv=GIT_PROTOCOL] [-p N] git@github.com "git-upload-pack 'owner/name.git'"
+for last; do :; done
+service=${last%% *}
+path=$(printf '%s' "${last#* }" | tr -d "'")
+case "$service" in git-upload-pack|git-receive-pack|git-upload-archive) ;; *) echo "git-ssh-mirror: refused $service" >&2; exit 1;; esac
+exec git "${service#git-}" "${TEND_GIT_MIRRORS:?}/$path"

@@ -20,40 +20,79 @@ program, so the sentence does not exist there.
 `apps/daemon/src/conversations/transport-client.ts` (`probeOne`) put every
 refused probe inside the transport-mismatch sentence. The transport client now
 tells the two cases apart from what the program sends, not from which program
-it is:
+it is. The test is per probe, and it is taken as each frame is read:
 
-- A program that **described itself** (a `described` event, answered or
-  volunteered) and then refused a probe understood the probe and declined it.
-  It is refused in its own sentence alone. OpenCode is this case: its
-  `initialize` answer describes it, and then its `session/load` fails.
-- A program that refuses **without ever describing itself** (the fake agent
-  that predates `who`, a Codex, Claude Code or OpenCode build that refuses
-  `initialize`) is still refused as one that does not speak the transport. So
-  is a program that never acknowledges the probe, even after describing itself.
+- A program that **described itself in answer to this probe** (a `described`
+  event carrying the probe's command id, or volunteered, read after the probe
+  was written and before its refusal) and then **itself** refused that same
+  probe understood it and declined it. It is refused in its own sentence
+  alone. OpenCode is this case: its `initialize` answer describes it, and then
+  its `session/load` fails.
+- Every other refused probe is still refused as one that does not speak the
+  transport:
+  - a program that refuses without describing itself first: the fake agent
+    that predates `who`, and a Codex, Claude Code or OpenCode build that
+    refuses `initialize`. The old OpenCode's `session/new` still succeeds and
+    describes it, but that description is read after the refusal, so it does
+    not count, however the two lines arrive;
+  - a later probe refused after an earlier probe described the program: a pi
+    from before `get_entries` answers `describe`, then refuses the `history`
+    probe with *unknown command: get_entries*;
+  - a probe the daemon refused itself (an encode that threw, a stopping
+    program), which the program never answered;
+  - a probe the program never acknowledges, even after describing itself.
 
 ## The run
 
-One isolated world (state under the session scratchpad `g4`), built with #307's
-tour kit (`k7`: `setup-world.ts`, `start-daemon.sh`, `live-harness.mjs`, the
-acceptance suite's `fake-opencode` standing in for `opencode`) and #307's tour
-driver and section-08 step, reused unchanged from
+One isolated world, built with the kit in `kit/` and #307's tour driver and
+section-08 step, reused unchanged from
 `backlog/cli-first-citizen/evidence/2026-09-23-307-rulings/tour/` (`drv7.mjs`,
-`lib.mjs`, `tour6.mjs`). The scripts in `kit/` are this run's:
+`lib.mjs`, `tour6.mjs`, and its Chats context in `contexts/chats/`). `kit/`
+holds everything else the run uses: #307's world kit (`setup-world.ts`,
+`start-daemon.sh`, `live-harness.mjs`, and the program stand-ins `pi`,
+`claude`, `codex`, `opencode` and `git-ssh-mirror`, which run the acceptance
+suite's fake peers), and this run's scripts. Every script reads its paths from
+`kit/env.sh`; nothing points outside the repository except the state
+directory you name.
 
-1. `kit/world.sh` sets up the world with one Chats context, starts the daemon
-   from the base worktree, the desktop live harness, and the phone gateway.
+To rerun it, from a checkout of this branch with its dependencies installed
+and `apps/mobile/web/dist` built (bun 1.4.2, node 22 and Playwright's
+Chromium at the paths `kit/env.sh` and `drv7.mjs` name):
+
+```sh
+K=backlog/cli-first-citizen/evidence/2026-09-23-ag04-revive-refusal/kit
+export AG04_RUN=/tmp/ag04-proof            # any absolute directory
+export DAEMON_REPO=<a checkout of the base branch, claude/provider-feature-linear @ 46d6d36e>
+bash $K/world.sh                           # 1
+bash $K/seed.sh                            # 2
+bash $K/store.sh aside && bash $K/restart.sh   # 3
+bash $K/shots.sh before                    # 4
+DAEMON_REPO=$PWD bash $K/restart.sh && bash $K/shots.sh after   # 5
+bash $K/store.sh back && ONLY="desktop light" VIDEO_NAME=desktop-light-08-opencode-retry-revived \
+  bash $K/shots.sh after-retry $K/retry.mjs   # 6
+```
+
+1. `kit/world.sh` sets up the world with one Chats context (#307's, with its
+   work directory moved into `$AG04_RUN`), starts the daemon from
+   `$DAEMON_REPO`, the desktop live harness on port 5241, and the phone
+   gateway on port 7420.
 2. `kit/seed.sh` starts **OpenCode revive** over RPC, as #307's `seed.sh` does:
    a Chats conversation, switched from pi to OpenCode, then `remember this`.
-3. The session's entry (`ses_fake000001s6enn2.json`) is moved out of
-   OpenCode's store, and `kit/restart.sh` restarts the daemon. The conversation
-   rests.
+3. `kit/store.sh aside` moves the session's entry out of OpenCode's store, and
+   `kit/restart.sh` restarts the daemon. The conversation rests.
 4. `kit/shots.sh before` runs `tour6.mjs` in all four frames: open the
    conversation, press **Revive**, photograph the refusal, and wait for the
-   toast to clear.
+   toast to clear. Shots land in `$AG04_RUN/shots/before/`.
 5. `kit/restart.sh` restarts the same world with the daemon from this branch,
    and `kit/shots.sh after` runs the same four frames again.
-6. The store entry is put back, and `kit/retry.mjs` presses the same **Revive**
-   on the desktop. The kept session loads, history and all.
+6. `kit/store.sh back` puts the entry back, and `kit/retry.mjs` presses the
+   same **Revive** on the desktop. The kept session loads, history and all.
+
+The committed kit was rerun from the repository after the per-probe fix
+(steps 1–3, then 5 in the desktop-light and phone-light frames, then 6), with
+the daemon from this branch. It gave the same refusal text and the same toast
+box as `capture-output.txt` (`x 233.9, width 972.1` on the desktop), one
+**Revive** left after the refusal, and a revive that loaded the kept session.
 
 `capture-output.txt` holds every driver log. Each log gives the refusal's full
 text as the page holds it, the toast's box, and the **Revive** count after the
@@ -85,9 +124,12 @@ answers from OpenCode's own record.
 - **Desktop:** before, the toast is 1493 px wide and runs off both edges of the
   1440 px window, starting with the transport-mismatch clause. After, it is
   972 px wide and fits: the whole sentence is OpenCode's.
-- **Phone:** the toast is one line and does not wrap (UX-19, which is on main
-  and is not changed here). So on the phone, both before and after show only
-  the middle of the sentence. The logs give the full text for each phone run:
-  before, it starts with *This agent program does not speak the transport…*;
-  after, it starts with *OpenCode could not load its session…*. The toast went
-  from 1493 px to 972 px wide on the phone as well.
+- **Phone: the screenshots do not show the change.** The toast is one line
+  and does not wrap (UX-19, which is on main and is not changed here): it is
+  972 px wide in a 390 px viewport, from x = −291. So the before and after
+  phone frames show the same middle slice of the sentence (*…rnal error:
+  OpenCode service failure); the conversation was not r…*). The phone half of
+  this proof is the driver logs in `capture-output.txt`, not the pictures:
+  before, the refusal starts with *This agent program does not speak the
+  transport…*; after, it starts with *OpenCode could not load its session…*.
+  The toast went from 1493 px to 972 px wide on the phone as well.
