@@ -754,14 +754,15 @@ describe("the Board", () => {
     expect(svg.querySelector('[data-shape]')).not.toBeNull()
   })
 
-  test("Smart draw starts in hand; a rectangle is one add and Escape returns to select", async () => {
+  test("the board opens in Select, V pressed (BD-04); a rectangle is one add and Escape returns to select", async () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ scratch: { revision: 1, shapes: [] } })} />)
     const tools = view.getByRole("toolbar", { name: "Tools" })
     /* Twelve tools (Comment last), the colour, then the undo/redo pair. */
     expect(tools.querySelectorAll("button")).toHaveLength(15)
-    expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("aria-pressed")).toBe("true")
-    expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("false")
+    expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("true")
+    expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("aria-pressed")).toBe("false")
+    expect(view.container.querySelector("[data-sheet]")?.getAttribute("data-tool")).toBe("select")
     /* The tooltip is data — the name and the key — not a sentence. */
     expect(view.getByRole("button", { name: "Rectangle" }).getAttribute("title")).toBe("Rectangle · R")
     expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("title")).toBe("Smart draw · S")
@@ -1025,6 +1026,42 @@ describe("the Board", () => {
     fireEvent.blur(again)
     await Promise.resolve()
     expect(it.patches).toHaveLength(2)
+  })
+
+  test("a double-click on a box opens its editor in Smart draw and Pencil too; two pen taps in an ink tool open nothing (BD-04)", async () => {
+    for (const toolName of ["Smart draw", "Pencil"]) {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: [] } })} />)
+      fireEvent.click(view.getByRole("button", { name: toolName }))
+      const svg = view.getByRole("img", { name: "rollout" })
+      /* The fitted camera puts intake's centre at (313, 59) on screen. A
+         mouse's two still presses there, then the dblclick the browser
+         fires at the svg (the capture retargets it). */
+      press(svg, { x: 313, y: 59 })
+      press(svg, { x: 313, y: 59 })
+      fireEvent.dblClick(svg, { clientX: 313, clientY: 59 })
+      const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
+      expect(editor.value).toBe("intake")
+      fireEvent.keyDown(editor, { key: "Escape" })
+      /* The still presses picked intake; nothing was drawn. */
+      expect(it.patches.flatMap((patch) => patch.ops).filter((op) => op.op === "add")).toEqual([])
+      expect(it.patches[0]?.ops).toEqual([{ op: "select", ids: ["intake"] }])
+      /* The pen's two taps on intake: two dots of ink, no pick, and the dblclick they make is ignored. */
+      const before = it.patches.length
+      for (let tap = 0; tap < 2; tap += 1) {
+        fireEvent.pointerDown(svg, { clientX: 300, clientY: 55, button: 0, buttons: 1, pointerId: 7, pointerType: "pen", pressure: 0.5 })
+        fireEvent.pointerUp(svg, { clientX: 300, clientY: 55, pointerId: 7, pointerType: "pen", buttons: 0, pressure: 0 })
+      }
+      fireEvent.dblClick(svg, { clientX: 300, clientY: 55 })
+      expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
+      const penOps = it.patches.slice(before).flatMap((patch) => patch.ops)
+      expect(penOps.map((op) => op.op)).toEqual(["add", "add"])
+      const dot = (penOps[0] as { shape: { kind: string; points: { x: number; y: number }[] } }).shape
+      expect(dot.kind).toBe("path")
+      expect(dot.points).toHaveLength(2)
+      expect(dot.points[1]).toEqual(dot.points[0]!)
+      view.unmount()
+    }
   })
 
   test("double-clicking a tab renames the board as one rename op", async () => {

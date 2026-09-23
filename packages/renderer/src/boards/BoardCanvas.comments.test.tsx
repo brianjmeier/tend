@@ -98,8 +98,8 @@ describe("the Comment tool and the pins", () => {
     const stored = () => Array.from({ length: window.localStorage.length }, (_, index) => window.localStorage.key(index)).sort()
     const storedBefore = stored()
     const { view } = open(it)
-    /* Under Smart draw, with no tool on: the draft and the sent pin, not the resolved. */
-    expect(pressed(view, "Smart draw")).toBe("true")
+    /* Under Select, the tool the board opens in: the draft and the sent pin, not the resolved. */
+    expect(pressed(view, "Select")).toBe("true")
     let pins = pinsOf(view)
     expect(pins.map((pin) => pin.getAttribute("data-comment-pin"))).toEqual(["bc-1", "bc-2"])
     expect(pins[0]?.getAttribute("data-state")).toBe("draft")

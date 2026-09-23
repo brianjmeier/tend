@@ -10,6 +10,10 @@
  * canvas maps pointer events to board coordinates, feeds them here, and
  * applies what comes back.
  *
+ * A still press on a shape picks it in every drawing tool, with a mouse or
+ * a finger; the pen in an ink tool (pencil, smart, eraser) always inks, so
+ * its still press is a dot (BD-04).
+ *
  * The tools and their keys are Excalidraw's, where they fit: select (V/1),
  * hand (H), rect (R/2), diamond (D/3), ellipse (O/4), arrow (A/5), line
  * (L/6), pencil (P/7), text (T/8), smart pencil (S/9), eraser (E), and
@@ -708,7 +712,10 @@ export type Gesture =
       toShape?: string
       shift: boolean
     }
-  | { kind: "stroke"; points: BoardPoint[] }
+  /** Ink in flight. `pen` marks a Pencil's press: in an ink tool the pen
+   *  always inks, so a still press of it is a dot where a finger's or a
+   *  mouse's is a pick. */
+  | { kind: "stroke"; points: BoardPoint[]; pen: boolean }
   | { kind: "erase"; ids: string[] }
   | { kind: "move"; ids: readonly string[]; pressed: string; from: BoardPoint; to: BoardPoint; additive: boolean }
   | { kind: "resize"; id: string; corner: Corner; box: Box; to: BoardPoint; shift: boolean }
@@ -740,6 +747,8 @@ export type PenWorld = {
 export type Press = {
   readonly at: BoardPoint
   readonly shift: boolean
+  /** What pressed, as the PointerEvent names it; a mouse when unsaid. */
+  readonly pointerType?: "mouse" | "touch" | "pen"
   /** A handle under the pointer, when the canvas drew one there. */
   readonly handle?: { id: string; corner: Corner }
   /** A corner of the multi-selection's box under the pointer. */
@@ -803,7 +812,7 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
     }
     case "path":
     case "smart":
-      return { kind: "stroke", points: [at] }
+      return { kind: "stroke", points: [at], pen: press.pointerType === "pen" }
     case "eraser": {
       const under = hitShape(world.shapes, at, world.ends)
       return { kind: "erase", ids: under === undefined ? [] : [under.id] }
@@ -886,6 +895,17 @@ export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift
   }
 }
 
+/** A still press on a shape: it becomes the selection, unless it already
+ *  is the one selected, when there is nothing to say. */
+const pickOf = (world: PenWorld, id: string): PenEffect =>
+  world.selection.size === 1 && world.selection.has(id) ? { kind: "none" } : { kind: "select", ids: [id] }
+
+/** Whether a stroke stayed within the click slop of where it landed. */
+const stillStroke = (points: readonly BoardPoint[], at: BoardPoint): boolean => {
+  const first = points[0]
+  return first !== undefined && !traveled(first, at) && points.every((point) => !traveled(first, point))
+}
+
 /** Pointer up: the one thing the gesture was worth. */
 export const penUp = (
   tool: Tool,
@@ -902,14 +922,17 @@ export const penUp = (
     case "pan":
       return { kind: "none" }
     case "box": {
-      const box = traveled(gesture.from, at)
-        ? boxOf(gesture, at)
-        : { x: gesture.from.x, y: gesture.from.y, ...DEFAULT_BOX }
+      /* A still press on a shape picks it (BD-04); on empty sheet it places
+         the default box. */
+      const still = !traveled(gesture.from, at)
+      const under = still ? hitShape(world.shapes, gesture.from, world.ends) : undefined
+      if (under !== undefined) return pickOf(world, under.id)
+      const box = still ? { x: gesture.from.x, y: gesture.from.y, ...DEFAULT_BOX } : boxOf(gesture, at)
       const made = id()
       return { kind: "patch", ops: [{ op: "add", shape: { id: made, kind: gesture.tool, ...box } }], select: [made] }
     }
     case "line": {
-      if (!traveled(gesture.from, at)) return { kind: "none" }
+      if (!traveled(gesture.from, at)) return gesture.fromShape === undefined ? { kind: "none" } : pickOf(world, gesture.fromShape)
       const under = hitShape(world.shapes, at, world.ends)
       const from: BoardAnchor = gesture.fromShape ?? gesture.from
       const to: BoardAnchor = under?.id ?? lineEnd(gesture, at)
@@ -919,6 +942,15 @@ export const penUp = (
       return { kind: "patch", ops: [{ op: "add", shape: { id: made, kind: gesture.tool, from, to } }], select: [made] }
     }
     case "stroke": {
+      if (stillStroke(gesture.points, at)) {
+        const first = gesture.points[0]!
+        /* The pen in an ink tool always inks: its still press is a dot
+           (BD-04). A finger's or a mouse's picks the shape under it, and
+           on empty sheet is nothing. */
+        if (gesture.pen) return { kind: "patch", ops: [{ op: "add", shape: { id: id(), kind: "path", points: [first, at] } }] }
+        const under = hitShape(world.shapes, first, world.ends)
+        return under === undefined ? { kind: "none" } : pickOf(world, under.id)
+      }
       const points = simplifyPath([...gesture.points, at])
       if (points.length < 2) return { kind: "none" }
       const made = id()
@@ -942,9 +974,7 @@ export const penUp = (
           else ids.add(gesture.pressed)
           return { kind: "select", ids: [...ids] }
         }
-        return world.selection.size === 1 && world.selection.has(gesture.pressed)
-          ? { kind: "none" }
-          : { kind: "select", ids: [gesture.pressed] }
+        return pickOf(world, gesture.pressed)
       }
       const dx = at.x - gesture.from.x
       const dy = at.y - gesture.from.y

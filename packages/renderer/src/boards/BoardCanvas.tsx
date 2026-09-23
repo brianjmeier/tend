@@ -193,6 +193,9 @@ const ISLAND_MARGIN_PX = 8
 const ISLAND_GAP_PX = 16
 /* The tools that put something on the sheet. */
 const DRAWING_TOOLS: ReadonlySet<Tool> = new Set<Tool>(["rect", "diamond", "ellipse", "arrow", "line", "path", "smart", "text"])
+/** The tools in which the pen always inks: no press, tap or double-tap of
+ *  it picks or edits (BD-04). */
+const INK_TOOLS: ReadonlySet<Tool> = new Set<Tool>(["path", "smart", "eraser"])
 /** Under this sheet width the island wraps to more than one row. */
 /** The room a foot palette (44px presses, its own margins) takes at the sheet's bottom. */
 const ISLAND_PALETTE_RESERVE_PX = 72
@@ -1484,7 +1487,8 @@ export function BoardCanvas({
     activeId === undefined || !("session" in address) ? undefined : session?.conversation?.boardViewers?.[activeId]
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, scale: 1 })
   const [refusal, setRefusal] = useState<string>()
-  const [tool, setTool] = useState<Tool>("smart")
+  /* The board opens in Select (BD-04); the last tool is not remembered. */
+  const [tool, setTool] = useState<Tool>("select")
   const [color, setColor] = useState<BoardColor>("ink")
   const [gesture, setGesture] = useState<Gesture>(IDLE)
   const [pending, setPending] = useState<readonly Pending[]>([])
@@ -1572,6 +1576,9 @@ export function BoardCanvas({
      ignored outright. The pressures a stroke pressed become its width. */
   const penSeen = useRef(false)
   const penDownId = useRef<number | null>(null)
+  /* What last pressed the sheet: a dblclick the browser makes from two pen
+     taps in an ink tool is ink's, never an editor (BD-04). */
+  const lastPressType = useRef<string>("mouse")
   const pressures = useRef<PressureSum>(NO_PRESSURE)
   const fingerTool = useRef<"hand" | "select" | null>(null)
   /* The pen in the air: a faint mark where the pencil would land. It moves
@@ -2202,6 +2209,7 @@ export function BoardCanvas({
   }
   const onPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
     if (editor !== undefined) return
+    lastPressType.current = event.pointerType
     if (event.pointerType === "pen") {
       penSeen.current = true
       hidePenDot()
@@ -2254,6 +2262,7 @@ export function BoardCanvas({
     const next = penDown(tool, world, {
       at,
       shift: event.shiftKey,
+      pointerType: event.pointerType === "pen" ? "pen" : event.pointerType === "touch" ? "touch" : "mouse",
       ...(handle === undefined ? {} : { handle }),
       ...(group === undefined ? {} : { group }),
       ...(waypoint === undefined ? {} : { waypoint }),
@@ -2332,7 +2341,7 @@ export function BoardCanvas({
     const stillOn =
       standing.kind === "move" && !standing.additive && !traveled(standing.from, at)
         ? standing.pressed
-        : standing.kind === "stroke" && standing.points.length === 1 && !traveled(standing.points[0]!, at)
+        : standing.kind === "stroke" && !standing.pen && standing.points.length === 1 && !traveled(standing.points[0]!, at)
           ? hitShape(world.shapes, at, world.ends)?.id
           : undefined
     const pressed = stillOn === undefined ? undefined : shapes.find((shape) => shape.id === stillOn)
@@ -2368,7 +2377,10 @@ export function BoardCanvas({
     }
   }
   const onDoubleClick = (event: React.MouseEvent<SVGSVGElement>) => {
-    if (tool !== "select") return
+    /* A double-click edits in any tool (BD-04) but two: the Comment tool,
+       whose press is the composer's, and the pen in an ink tool, whose
+       taps are ink. */
+    if (tool === "comment" || (lastPressType.current === "pen" && INK_TOOLS.has(tool))) return
     /* The pointer capture the first press took retargets the dblclick to
        the svg itself in a real browser, so the shape is found by the
        point, never by the event's target. */

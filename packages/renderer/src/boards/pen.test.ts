@@ -118,6 +118,43 @@ describe("the pen", () => {
     expect(squareBox({ x: 100, y: 100 }, { x: 40, y: 90 })).toEqual({ x: 40, y: 40, w: 60, h: 60 })
   })
 
+  test("a still press on a shape picks it in the drawing tools, with a mouse or a finger; the pen in an ink tool leaves a dot (BD-04)", () => {
+    /* "a" spans 0..100 × 0..40, clear of the arrow "ab" that leaves its
+       centre; a still press is one that never travels past the click slop. */
+    const on = { x: 20, y: 10 }
+    const lifted = { x: 21, y: 11 }
+    const still = (tool: Parameters<typeof penDown>[0], pointerType?: "mouse" | "touch" | "pen", w = world()) => {
+      let held = penDown(tool, w, { at: on, shift: false, ...(pointerType === undefined ? {} : { pointerType }) })
+      held = penMove(held, w, { x: 21, y: 10 })
+      held = penMove(held, w, lifted)
+      return penUp(tool, held, w, lifted, id)
+    }
+    for (const tool of ["smart", "path", "rect", "ellipse", "diamond", "arrow", "line"] as const) {
+      expect(still(tool)).toEqual({ kind: "select", ids: ["a"] })
+      expect(still(tool, "mouse")).toEqual({ kind: "select", ids: ["a"] })
+      expect(still(tool, "touch")).toEqual({ kind: "select", ids: ["a"] })
+      /* Already the one selected: nothing to say. */
+      expect(still(tool, "mouse", world(["a"]))).toEqual({ kind: "none" })
+    }
+    /* The pen in an ink tool always inks: a still press on a shape is a dot, picked nothing. */
+    for (const tool of ["smart", "path"] as const) {
+      expect(still(tool, "pen")).toEqual({ kind: "patch", ops: [{ op: "add", shape: { id: "s-new001", kind: "path", points: [on, lifted] } }] })
+    }
+    /* Outside an ink tool the pen picks like any pointer. */
+    expect(still("rect", "pen")).toEqual({ kind: "select", ids: ["a"] })
+    /* On empty sheet a still stroke adds nothing, whoever pressed; the pen's dot lands. */
+    const empty = { x: 500, y: 500 }
+    expect(gesture("path", world(), [empty, empty])).toEqual({ kind: "none" })
+    expect(gesture("smart", world(), [empty, { x: 501, y: 500 }])).toEqual({ kind: "none" })
+    expect(penUp("path", penDown("path", world(), { at: empty, shift: false, pointerType: "pen" }), world(), empty, id)).toEqual({
+      kind: "patch",
+      ops: [{ op: "add", shape: { id: "s-new001", kind: "path", points: [empty, empty] } }],
+    })
+    /* A still line press on empty sheet stays nothing; a box press there is still the default box. */
+    expect(gesture("arrow", world(), [empty, empty])).toEqual({ kind: "none" })
+    expect(gesture("rect", world(), [empty, empty]).kind).toBe("patch")
+  })
+
   test("the comment tool draws nothing: on the sheet it pans, so the canvas can pick the shape under the press itself", () => {
     expect(TOOL_KEYS.comment).toEqual(["n"])
     expect(TOOLS).toContain("comment")

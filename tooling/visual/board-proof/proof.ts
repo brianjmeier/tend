@@ -57,6 +57,9 @@ export type Pen = {
   readonly down: (at: Point, options?: PenOptions) => Promise<void>
   readonly move: (to: Point, options?: PenOptions) => Promise<void>
   readonly up: (at: Point, options?: PenOptions) => Promise<void>
+  /** A still press and lift. `clicks: 2` is the second tap of a double-tap:
+   *  Chromium counts clicks only as told, and fires the dblclick on it. */
+  readonly tap: (at: Point, options?: PenOptions & { readonly clicks?: 1 | 2 }) => Promise<void>
   /** A stroke through the points; `forceAt(t)` shapes the pressure along it (0…1). */
   readonly stroke: (points: readonly Point[], options?: PenOptions & { readonly forceAt?: (t: number) => number }) => Promise<void>
 }
@@ -235,14 +238,14 @@ const fingerThroughCdp = (page: Page, cdp: CDPSession): Finger =>
   )
 
 const penOf = (page: Page, cdp: CDPSession): Pen => {
-  const event = async (type: "mouseMoved" | "mousePressed" | "mouseReleased", at: Point, pressed: boolean, { force = 0.5, tiltX = 30, tiltY = 10 }: PenOptions): Promise<void> => {
+  const event = async (type: "mouseMoved" | "mousePressed" | "mouseReleased", at: Point, pressed: boolean, { force = 0.5, tiltX = 30, tiltY = 10 }: PenOptions, clicks = 1): Promise<void> => {
     await cdp.send("Input.dispatchMouseEvent", {
       type,
       x: at.x,
       y: at.y,
       button: pressed || type === "mouseReleased" ? "left" : "none",
       buttons: pressed ? 1 : 0,
-      clickCount: type === "mouseMoved" ? 0 : 1,
+      clickCount: type === "mouseMoved" ? 0 : clicks,
       force: pressed ? force : 0,
       tiltX,
       tiltY,
@@ -254,6 +257,12 @@ const penOf = (page: Page, cdp: CDPSession): Pen => {
     down: (at, options = {}) => event("mousePressed", at, true, options),
     move: (to, options = {}) => event("mouseMoved", to, true, options),
     up: (at, options = {}) => event("mouseReleased", at, false, options),
+    tap: async (at, { clicks = 1, ...options } = {}) => {
+      await event("mousePressed", at, true, options, clicks)
+      await page.waitForTimeout(40)
+      await event("mouseReleased", at, false, options, clicks)
+      await page.waitForTimeout(120)
+    },
     stroke: async (points, options = {}) => {
       const first = points[0]
       const last = points[points.length - 1]

@@ -55,7 +55,8 @@ export default example
   `drag` with an optional hold, `pinch` and `rest` for a palm are made of
   them. `pen`
   is a CDP mouse with `pointerType: "pen"`, force and tilt (`hover`, `down`,
-  `move`, `up`, `stroke` with `forceAt(t)`). `keys` is Playwright's keyboard
+  `move`, `up`, `tap` with `clicks: 2` for a double-tap's second tap,
+  `stroke` with `forceAt(t)`). `keys` is Playwright's keyboard
   (`press("ControlOrMeta+z")`). `board` reads the canvas back: `camera()`,
   `toScreen(point)`, `shapeBox(id)`, `geometry(id)`, `strokeWidth(id)`,
   `shapeIds()`, `selectedIds()`, `label(id)` (the painted lines joined by
@@ -96,3 +97,8 @@ scenario to one finding, and name what it measures in `about`.
 - `shift-resize` — BD-07's audit finding: "intake" grown to 228×103 by its
   SE handle, then shift-dragged by its NE handle, keeps its ratio and its SW
   corner; so does "rank", and a two-box group by its SE corner (desk).
+- `opens-in-select` — BD-04: the board opens in Select with V pressed; a
+  click picks a box and shows its handles, and a double-click in Pencil
+  opens its editor (desk); a finger tap picks and a finger drag moves
+  (iPads); two pen taps on "rank" and one beside it, in Pencil, are three
+  dots of ink, "rank" is not selected and no editor opens (iPads).
