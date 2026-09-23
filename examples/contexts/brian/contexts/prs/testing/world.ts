@@ -109,7 +109,9 @@ export type Remembered = {
 	/** A worker of ours pushed, reviewed or found nothing to do at this head. */
 	isHandledAtHead?: boolean;
 	/** The worker's last word on landing at this head: it pushed or posted (landed) or held its work for Brian, and why. */
-	landing?: { by: "fix" | "review"; land: boolean; why: string; verdict?: "APPROVE" | "REQUEST_CHANGES" };
+	landing?: { by: "fix" | "review" | "self-review"; land: boolean; why: string; verdict?: "APPROVE" | "REQUEST_CHANGES" };
+	/** A review that landed and stays on the desk for reading — a self-review that marked the PR ready. */
+	kept?: { event: "APPROVE" | "REQUEST_CHANGES"; summary: string; findings?: number; why: string };
 	/** The worker's last report was filed in a shape Tend could not read, and why: `needs \`land\``. */
 	refusal?: string;
 };

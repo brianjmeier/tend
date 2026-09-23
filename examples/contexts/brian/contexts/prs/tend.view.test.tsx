@@ -735,6 +735,16 @@ describe("the desk speaks the worker's word on his own PR (land or hold)", () =>
 		expect(deskOf(landingWorld({ ci: "failing" })).container.querySelector("[data-worker-word]")).toBeNull();
 	});
 
+	test("a self-review that landed and marked the PR ready is said once on the desk: the header reads Ready and the kept review card carries the verdict and body — no worker card repeats it above the Next", () => {
+		const view = deskOf(landingWorld({ remembered: { landing: { by: "self-review", land: true, why: "clean and small", verdict: "APPROVE" }, kept: { event: "APPROVE", summary: "Small and covered; nothing to change.", why: "clean and small" } } }), "3260");
+		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("Ready");
+		const card = view.container.querySelector("[data-draft]") as HTMLElement;
+		expect(card.textContent).toContain("Self-review");
+		expect(card.textContent).toContain("approve");
+		expect(card.textContent).toContain("Small and covered; nothing to change.");
+		expect(view.container.querySelector("[data-worker-word]")).toBeNull();
+	});
+
 	test("a review posted at this head leads a market PR's desk with `Reviewed`, the verdict and the reason", () => {
 		const view = deskOf(drawOf({ now: NOW, prs: [{ number: 3462, author: "reviewer-beta", requestedReviewers: [ME], waitingHours: 31, remembered: { landing: { by: "review", land: true, why: "one finding, already addressed", verdict: "APPROVE" } } }] }), "3462");
 		const lead = view.container.querySelector("[data-lead]") as HTMLElement;

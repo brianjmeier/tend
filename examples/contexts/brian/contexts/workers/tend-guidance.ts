@@ -22,9 +22,13 @@ it.
 
 1. **\`contextSource { contextId }\`** — copies the running context's source
    into a draft of your own and answers its absolute path, the file count,
-   the digest a replacement must name and \`latestChange\` — the last change
-   that landed on the context (its subject, body, author and files), so you
-   know what you build on. It is a fresh copy every time:
+   the digest a replacement must name and, when the daemon has a record of
+   one, \`latestChange\` — the last change it knows landed on the context (its
+   subject, body, author and files), so you know what you build on. The field
+   is absent when there is no record; on a machine that hosts another's
+   context it can still name the change before the newest until the next
+   sync, so the digest, not \`latestChange\`, is what your replacement must
+   match. It is a fresh copy every time:
    call it once, before you edit. Context ids are the lower-case names in
    the sidebar: \`workers\`, \`prs\`, \`backlog\`, \`shells\`, \`retrospective\`.
 2. Edit the draft with your ordinary tools. It is a self-contained tree:

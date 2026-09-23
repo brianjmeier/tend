@@ -144,7 +144,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 	const askIdFor = options.askIdFor ?? (() => `ask:${crypto.randomUUID()}`);
 	const contextSource: ActionSection<Region, Card> = {
 		description:
-			"Copy a running context's source into a draft of your own (a fresh copy — call it once, before editing) and learn the digest a replacement must name. Answers the draft's absolute path, the file count, the digest and, when the context has a history, latestChange — the last change that landed on it: its subject, body, author and files. Edit the draft with your ordinary tools, then replaceContext. See the worker-tend-changes skill.",
+			"Copy a running context's source into a draft of your own (a fresh copy — call it once, before editing) and learn the digest a replacement must name. Answers the draft's absolute path, the file count, the digest and, when the daemon has a record of one, latestChange — the last change it knows landed on it (its subject, body, author and files; absent without a record, and on a hosting machine it can lag until the next sync). Edit the draft with your ordinary tools, then replaceContext. See the worker-tend-changes skill.",
 		access: "context",
 		input: contextSourceInput,
 		run: async (tend: Tend<Region, Card>, input: ContextSourceInput, ctx: ActionProps) => {

@@ -63,8 +63,8 @@ function NextCard({ next, then, gates, press }: { readonly next: string; readonl
 	);
 }
 
-/** The desk speaks the worker's word where the row does: the fixer held its commit (Push) or pushed it. */
-const isWorkersWord = (row: Row): boolean => row.press === "push" || row.plate === "landed";
+/** The desk speaks the worker's word where the row does: the fixer held its commit (Push) or pushed it. A landed self-review is said by its kept review card (DraftCard) — the verdict and body once, not twice. */
+const isWorkersWord = (row: Row): boolean => row.press === "push" || (row.plate === "landed" && row.landing?.by !== "self-review");
 
 /** The lane whose word the card carries, in the rail's own word: the fixer's on his own PR. */
 const LANE_WORD: Readonly<Record<LaneName, string>> = { fix: "Fix", review: "Review", "self-review": "Self-review", nudge: "Nudge", "held-reply": "Held reply", cleanup: "Cleanup" };
