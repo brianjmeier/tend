@@ -21,6 +21,15 @@ export type RelayUnderTest = {
 }
 /** The instant on the relay's own clock. */
 const nowOf = (relay: RelayUnderTest): number => (relay.now ?? Date.now)()
+/** The unauthenticated-socket grace every host under this suite is
+ *  started with. Short, so the one test that watches a silent socket be
+ *  closed waits a second rather than the production five; long enough
+ *  that every other test's own authentication — sent on the client's
+ *  "open", while the host's grace already runs from its accept — is never
+ *  a race against it. At 100 ms a loaded machine lost that race: the
+ *  client's auth landed after the grace and a plain connect was refused
+ *  "auth first". */
+export const SUITE_AUTH_GRACE_MS = 1_000
 export const HOME_A = "abcdefghijklmnopqrstuvwxyz"
 export const HOME_B = "zyxwvutsrqponmlkjihgfedcba"
 export const INSTALLATION_A = "bcdefghijklmnopqrstuvwxyza"

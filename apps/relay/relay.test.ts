@@ -41,6 +41,7 @@ import {
   MACHINE_A,
   MACHINE_B,
   runRelaySuite,
+  SUITE_AUTH_GRACE_MS,
 } from "./relay-suite"
 
 /** What every core and relay under test is stamped as: a literal, so a
@@ -2838,7 +2839,7 @@ runRelaySuite("bun", async () => {
     homeFences: createMemoryHomeFenceStore(),
     machineFences,
     machineEnrollment: machineFences,
-    authGraceMs: 100,
+    authGraceMs: SUITE_AUTH_GRACE_MS,
     build: "0.0.1-test+bun-suite",
   })
   running.push(relay)
@@ -2853,5 +2854,5 @@ runRelaySuite("bun", async () => {
   machineRoutes: true,
   build: "0.0.1-test+bun-suite",
   doors: ["hosts", "pipe", "machine"],
-  authGraceMs: 100,
+  authGraceMs: SUITE_AUTH_GRACE_MS,
 })
