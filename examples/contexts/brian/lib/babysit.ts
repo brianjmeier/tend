@@ -1,29 +1,43 @@
 // babysit.ts — a Worker that opened a PR hands its session to the PRs
-// context (tend.requests, SDK-08). Two requests carry it, both to PRs:
+// context (tend.requests, SDK-08). Three kinds of request carry it, all to
+// PRs:
 //
-//   babysit-<pr>      the handoff, from the context the session is in. The
-//                     source compacts and moves the session; PRs binds the
-//                     watch and settles it; the source forgets it once
-//                     answered.
-//   babysitting-<pr>  the watch, from PRs to itself, opened as PRs binds it.
-//                     It stands while the session is on PRs' board and is
-//                     settled when the session leaves; PRs then forgets it.
+//   babysit            the handoff, from the context the session is in. The
+//                      source compacts and moves the session; PRs binds the
+//                      watch and settles it; the source forgets it once
+//                      answered.
+//   babysitting        the watch, from PRs to itself, opened as PRs binds it.
+//                      It stands while the session is on PRs' board and is
+//                      settled when the session leaves; PRs then forgets it.
+//   babysit-withdrawn  the source's word that a session it asked to hand
+//                      over was archived, killed or deleted before PRs took
+//                      it: PRs refuses that handoff and settles the word.
 //
-// What stands pending under either kind is who babysits what: a PR keeps one
-// babysitter and a session keeps one PR. Every guard reads it live through
-// `tend.requests.list` — the daemon's list, not the pass's props — and the
-// daemon refuses a key reopened with another input, so two asks racing for
-// one PR cannot both be told they were accepted. Nothing stands longer than
-// the handoff or the watch it records, so neither context's requests pile
-// up. Nothing is written after a move: the destination may own the session
-// even when the move's reply was lost. A compaction pi refuses is reported,
-// not a reason to keep the session.
+// Who asks is the daemon's stamp, never the input: a handoff counts only
+// when the context that opened it is the source it names, a watch only when
+// PRs opened it, a withdrawal only for a handoff its own sender opened.
+// Anything else sent to PRs under these kinds — an agent's, another
+// context's, one that will not decode — is refused on PRs' next pass. The
+// protocol keys nothing by a name another sender could take first: the
+// daemon mints every id.
+//
+// What stands pending is who babysits what, read in commit order: the first
+// claim on a PR, and on a session, holds it; a later ask that would give
+// either a second is told who holds it, and PRs refuses it. Every guard
+// reads the daemon's list live, not the pass's props. Nothing stands longer
+// than the handoff or the watch it records: a handoff whose session left for
+// good before PRs took it is refused, through the owner's lifecycle hook
+// (withdraw) or, for a session born on PRs' own board, by PRs when it is no
+// longer there. Nothing is written after a move: the destination may own the
+// session even when the move's reply was lost. A compaction pi refuses is
+// reported, not a reason to keep the session.
 
 import { messageOf } from "./errors";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost } from "./managed-command";
 import type { ManagedRepositories } from "./managed-workspaces";
 import type { ContextRequest } from "tend";
 
+import { isRecord } from "./decode";
 import { asRequest, carryAsked, type LegacyQueue } from "./legacy-requests";
 import { requestsOf, type Held, type RequestPass } from "./request-pass";
 import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./worker-roster";
@@ -36,8 +50,9 @@ type Sessions = readonly Session[];
 
 export const BABYSIT = "babysit";
 export const BABYSITTING = "babysitting";
-const idOf = (pr: number) => `babysit-${pr}`;
-const watchIdOf = (pr: number) => `babysitting-${pr}`;
+export const BABYSIT_WITHDRAWN = "babysit-withdrawn";
+/** Every kind this protocol reads, as PRs' refuseUnread names them. */
+export const BABYSIT_KINDS: readonly string[] = [BABYSIT, BABYSITTING, BABYSIT_WITHDRAWN];
 const isPr = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1;
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
 
@@ -53,8 +68,35 @@ const withHandoff = (request: ContextRequest): Held<Handoff> => ({ ...request, i
 const handoffsOf = (requests: readonly ContextRequest[]): Held<Handoff>[] =>
 	requests.flatMap((request) => { try { return [withHandoff(request)]; } catch { return []; } });
 
+const openedBy = (request: Pick<ContextRequest, "from">, contextId: string) => request.from.kind === "context" && request.from.contextId === contextId;
+/** Whether the daemon's stamp vouches for a decoded request: a handoff opened by the source it names, a watch opened by PRs (`to`). */
+const vouched = (request: Held<Handoff>, to: string) => openedBy(request, request.kind === BABYSIT ? request.input.source : to);
+/** The handoffs and watches the stamp vouches for, in the order given; every other one is a stray. */
+const claimsOf = (requests: readonly ContextRequest[], to: string): Held<Handoff>[] =>
+	handoffsOf(requests.filter((request) => request.kind === BABYSIT || request.kind === BABYSITTING)).filter((request) => vouched(request, to));
+
+/** Who babysits what, in commit order: the first claim on a PR, and on a session, holds it; a later one that would give either a second loses. */
+const standingOf = (claims: readonly Held<Handoff>[]) => {
+	const sessionOnPr = new Map<number, string>();
+	const prOfSession = new Map<string, number>();
+	const holding: Held<Handoff>[] = [];
+	const losing: { request: Held<Handoff>; refusal: string }[] = [];
+	for (const request of claims) {
+		const { pr, sessionId } = request.input;
+		const holder = sessionOnPr.get(pr);
+		const held = prOfSession.get(sessionId);
+		if (holder !== undefined && holder !== sessionId) { losing.push({ request, refusal: `PR #${pr} already has another babysitting session.` }); continue; }
+		if (held !== undefined && held !== pr) { losing.push({ request, refusal: `This session already babysits PR #${held}.` }); continue; }
+		sessionOnPr.set(pr, sessionId);
+		prOfSession.set(sessionId, pr);
+		holding.push(request);
+	}
+	return { holding, losing };
+};
+
 const ACCEPTED = "Handoff saved. End your turn so Tend can compact this session and start watching; do not launch another worker or polling loop.";
 const WATCHING = "This session is already babysitting the PR.";
+const LEFT = "The session left before it was handed over.";
 const answerOf = (request: Pick<Held<Handoff>, "kind" | "input">) => {
 	const watching = request.kind === BABYSITTING;
 	return { pr: request.input.pr, sessionId: request.input.sessionId, status: watching ? "watching" : "accepted", message: watching ? WATCHING : ACCEPTED };
@@ -80,34 +122,41 @@ export const createPrBabysitting = (to: string) => {
 	const serial = <T>(run: () => Promise<T>): Promise<T> => {
 		const next = tail.then(run, run); tail = next.catch(() => {}); return next;
 	};
-	/** Who babysits what, as the daemon holds it now: every handoff in flight and every watch standing, from any sender. */
-	const holding = async (pass: RequestPass): Promise<Held<Handoff>[]> => {
+	/** Every handoff and watch the daemon holds pending for PRs now, vouched for by its stamp, in commit order. */
+	const pendingClaims = async (pass: RequestPass): Promise<Held<Handoff>[]> => {
 		const { requests } = await pass.tend.requests.list({ contextId: to });
-		return handoffsOf(requests.filter((request) => request.to === to && (request.kind === BABYSIT || request.kind === BABYSITTING) && request.outcome.state === "pending"));
+		return claimsOf(requests.filter((request) => request.to === to && request.outcome.state === "pending"), to);
 	};
 	/** What stands on this PR, once it is this session's to stand on — the watch before the handoff that led to it. */
-	const heldBy = (held: readonly Held<Handoff>[], pr: number, sessionId: string): Held<Handoff> | null => {
-		const onPr = held.filter((request) => request.input.pr === pr);
+	const heldBy = (holding: readonly Held<Handoff>[], pr: number, sessionId: string): Held<Handoff> | null => {
+		const onPr = holding.filter((request) => request.input.pr === pr);
 		if (onPr.some((request) => request.input.sessionId !== sessionId)) throw new Error("This PR already has another babysitting session.");
-		if (held.some((request) => request.input.sessionId === sessionId && request.input.pr !== pr)) throw new Error("This session already babysits another PR.");
+		if (holding.some((request) => request.input.sessionId === sessionId && request.input.pr !== pr)) throw new Error("This session already babysits another PR.");
 		return onPr.find((request) => request.kind === BABYSITTING) ?? onPr[0] ?? null;
 	};
-	type Act = (item: Held<Handoff>, input: Advance, report: (error: string) => void) => Promise<void>;
+	const holdingNow = async (pass: RequestPass) => standingOf(await pendingClaims(pass)).holding;
+
+	type Step = { input: Advance; report: (error: string) => void; holding: readonly Held<Handoff>[] };
+	type Act = (item: Held<Handoff>, step: Step) => Promise<void>;
 	const leaveBe: Act = async () => {};
-	const revive: Act = (item, input) => input.revive(item.input.sessionId);
-	const move: Act = (item, input) => input.move(item.input.sessionId);
+	const revive: Act = (item, { input }) => input.revive(item.input.sessionId);
+	const move: Act = (item, { input }) => input.move(item.input.sessionId);
+	const refuseLeft: Act = (item, { input }) => input.pass.tend.requests.settle({ id: item.id, refusal: LEFT });
 	/* The watch is bound, then recorded as standing, then the handoff is answered: a pass that stops between any two finds the next step still to do. */
-	const adopt: Act = async (item, input) => {
+	const adopt: Act = async (item, { input, holding }) => {
 		await input.watch(item.input);
-		await input.pass.tend.requests.open({ to, kind: BABYSITTING, input: item.input, id: watchIdOf(item.input.pr) });
+		const standing = holding.some((request) => request.kind === BABYSITTING && request.input.pr === item.input.pr && request.input.sessionId === item.input.sessionId);
+		if (!standing) await input.pass.tend.requests.open({ to, kind: BABYSITTING, input: item.input });
 		await input.pass.tend.requests.settle({ id: item.id, result: { sessionId: item.input.sessionId } });
 	};
-	const compactThen = (next: Act): Act => async (item, input, report) => {
-		try { await input.compact(item.input.sessionId); } catch (error) { report(`The session goes on uncompacted: ${messageOf(error)}`); }
-		await next(item, input, report);
+	const compactThen = (next: Act): Act => async (item, step) => {
+		try { await step.input.compact(item.input.sessionId); } catch (error) { step.report(`The session goes on uncompacted: ${messageOf(error)}`); }
+		await next(item, step);
 	};
 	/** What this tick does with a handoff, read top-down; the last entry always holds. */
 	const STEPS: readonly { holds: (facts: Facts) => boolean; act: Act }[] = [
+		/* Born on PRs' board and no longer on it: nothing will ever move it here. */
+		{ holds: ({ session, isSource, isDestination }) => session === null && isSource && isDestination, act: refuseLeft },
 		{ holds: ({ session, isSource, isDestination }) => session === null || !(isSource || isDestination), act: leaveBe },
 		{ holds: ({ session }) => session !== null && !session.alive, act: revive },
 		{ holds: ({ session }) => session !== null && !isIdle(session), act: leaveBe },
@@ -115,68 +164,121 @@ export const createPrBabysitting = (to: string) => {
 		{ holds: ({ isSource }) => isSource, act: compactThen(adopt) },
 		{ holds: () => true, act: adopt },
 	];
+	const actOn = (facts: Facts): Act => (STEPS.find((entry) => entry.holds(facts)) ?? STEPS[STEPS.length - 1]!).act;
+
 	/* The old queue (SDK-08 carry-over): a handoff still waiting is re-opened
 	   by the context that asked it; one the old queue settled is a watch that
-	   stands while its session is on PRs' board, so PRs records it as one; the
-	   rest were spent. */
+	   stands while its session is on PRs' board, so PRs records it as one
+	   unless a claim on its PR or its session already stands; the rest were
+	   spent. */
 	const carryOver = async (input: Advance, legacy: LegacyQueue, isDestination: boolean): Promise<void> => {
 		await carryAsked(input.pass, legacy, [BABYSIT], { answered: false });
 		if (!isDestination) return;
+		let holding: Held<Handoff>[] | null = null;
 		for (const file of legacy.list()) {
 			if (file.kind !== BABYSIT || file.outcome.state === "pending") continue;
 			const [handoff] = handoffsOf([asRequest(file)]);
 			if (handoff !== undefined && file.outcome.state === "settled" && input.sessions.some((session) => session.id === handoff.input.sessionId)) {
-				/* A watch that already stands on this PR for another session is newer than the file. */
-				await input.pass.tend.requests.open({ to, kind: BABYSITTING, input: handoff.input, id: watchIdOf(handoff.input.pr) }).catch(() => undefined);
+				holding ??= await holdingNow(input.pass);
+				const claimed = holding.some((request) => request.input.pr === handoff.input.pr || request.input.sessionId === handoff.input.sessionId);
+				if (!claimed) {
+					await input.pass.tend.requests.open({ to, kind: BABYSITTING, input: handoff.input });
+					holding.push({ ...handoff, kind: BABYSITTING });
+				}
 			}
 			legacy.remove(file.id);
 		}
 	};
-	const actOn = (facts: Facts): Act => (STEPS.find((entry) => entry.holds(facts)) ?? STEPS[STEPS.length - 1]!).act;
+
+	/** PRs' part before any handoff is worked: withdrawals answered, and what the stamp does not vouch for, or what loses its PR or its session, refused. Answers the ids it refused. */
+	const refuseWhatIsNotOurs = async (input: Advance, losing: readonly { request: Held<Handoff>; refusal: string }[], report: (pr: number, error: string) => void): Promise<Set<string>> => {
+		const refused = new Set<string>();
+		const waiting = input.pass.ctx.requests;
+		const refuse = async (request: ContextRequest, refusal: string, pr: number) => {
+			try { await input.pass.tend.requests.settle({ id: request.id, refusal }); refused.add(request.id); } catch (error) { report(pr, messageOf(error)); }
+		};
+		for (const word of waiting.filter((request) => request.kind === BABYSIT_WITHDRAWN)) {
+			const target = isRecord(word.input) && isWord(word.input.handoff) ? word.input.handoff : null;
+			const handoff = waiting.find((request) => request.id === target && request.kind === BABYSIT && !refused.has(request.id));
+			const withdrawn = handoff !== undefined && openedBy(handoff, word.from.kind === "context" ? word.from.contextId : "");
+			if (withdrawn) await refuse(handoff, LEFT, handoffsOf([handoff])[0]?.input.pr ?? 0);
+			try { await input.pass.tend.requests.settle({ id: word.id, result: { withdrawn } }); } catch (error) { report(0, messageOf(error)); }
+		}
+		for (const request of waiting.filter((candidate) => (candidate.kind === BABYSIT || candidate.kind === BABYSITTING) && !refused.has(candidate.id))) {
+			const [decoded] = handoffsOf([request]);
+			if (decoded === undefined) await refuse(request, `Pull Requests cannot read this ${request.kind} request.`, 0);
+			else if (!vouched(decoded, to)) {
+				await refuse(request, request.kind === BABYSIT
+					? `A babysit handoff is opened by the context its session leaves (${decoded.input.source}), not by its sender.`
+					: "A babysitting watch is opened by Pull Requests itself.", decoded.input.pr);
+			}
+		}
+		for (const { request, refusal } of losing) {
+			if (request.kind === BABYSIT && !refused.has(request.id) && waiting.some((candidate) => candidate.id === request.id)) await refuse(request, refusal, request.input.pr);
+		}
+		return refused;
+	};
+
 	return {
 		request: async (input: { pass: RequestPass; pr: number; sessionId: string; source: string; prepare(): Promise<Babysitter> }) => {
 			if (!isPr(input.pr)) throw new Error("Supply a positive PR number.");
-			const held = heldBy(await holding(input.pass), input.pr, input.sessionId);
+			const held = heldBy(await holdingNow(input.pass), input.pr, input.sessionId);
 			if (held !== null) return answerOf(held);
 			const worker = await input.prepare();
 			if (worker.sessionId !== input.sessionId) throw new Error("The babysitter must be the calling session.");
 			/* Preparing reads GitHub and the checkout; another ask may have landed meanwhile. */
-			const since = heldBy(await holding(input.pass), input.pr, input.sessionId);
+			const since = heldBy(await holdingNow(input.pass), input.pr, input.sessionId);
 			if (since !== null) return answerOf(since);
 			const handoff: Handoff = { ...worker, pr: input.pr, source: input.source };
-			try {
-				await input.pass.tend.requests.open({ to, kind: BABYSIT, input: handoff, id: idOf(input.pr) });
-			} catch (error) {
-				/* The key is taken: by an ask that raced this one (say who holds the PR), or by a handoff answered and not yet forgotten. */
-				const raced = heldBy(await holding(input.pass), input.pr, input.sessionId);
-				if (raced !== null) return answerOf(raced);
-				throw error;
+			const { id } = await input.pass.tend.requests.open({ to, kind: BABYSIT, input: handoff });
+			/* Two asks may pass the checks at once; the one the daemon committed first holds the PR, and PRs refuses the other. */
+			const after = await holdingNow(input.pass);
+			if (after.some((request) => request.id === id)) return answerOf({ kind: BABYSIT, input: handoff });
+			const holder = heldBy(after, input.pr, input.sessionId);
+			if (holder !== null) return answerOf(holder);
+			throw new Error("The handoff was answered before it could be read back; ask again.");
+		},
+		/** The session has left for good (the lifecycle owner's remove hook): a handoff for it waiting on this context is refused, and one this context asked of PRs is withdrawn. */
+		withdraw: async (pass: RequestPass, sessionId: string): Promise<void> => {
+			const forSession = (requests: readonly ContextRequest[]) => claimsOf(requests, to)
+				.filter((request) => request.kind === BABYSIT && request.to === to && request.outcome.state === "pending" && request.input.sessionId === sessionId);
+			if (pass.ctx.id === to) {
+				for (const handoff of forSession(pass.ctx.requests)) await pass.tend.requests.settle({ id: handoff.id, refusal: LEFT });
+				return;
 			}
-			return answerOf({ kind: BABYSIT, input: handoff });
+			for (const handoff of forSession(pass.ctx.asked)) await pass.tend.requests.open({ to, kind: BABYSIT_WITHDRAWN, input: { handoff: handoff.id } });
 		},
 		advance: (input: Advance) => serial(async () => {
 			const errors: { pr: number; error: string }[] = [];
+			const report = (pr: number, error: string) => { errors.push({ pr, error }); };
 			const isDestination = input.contextId === input.destination;
 			if (input.legacy !== undefined) {
-				try { await carryOver(input, input.legacy, isDestination); } catch (error) { errors.push({ pr: 0, error: `The old request queue could not be carried over: ${messageOf(error)}` }); }
+				try { await carryOver(input, input.legacy, isDestination); } catch (error) { report(0, messageOf(error)); }
 			}
-			/* The sender's part: an answered handoff or watch is spent, and a refusal is said once as it goes. */
-			for (const spent of input.pass.ctx.asked.filter((request) => request.to === to && (request.kind === BABYSIT || request.kind === BABYSITTING) && request.outcome.state !== "pending")) {
+			/* The sender's part: an answered handoff, watch or withdrawal is spent, and a refusal is said once as it goes. */
+			for (const spent of input.pass.ctx.asked.filter((request) => request.to === to && BABYSIT_KINDS.includes(request.kind) && request.outcome.state !== "pending")) {
 				const pr = handoffsOf([spent])[0]?.input.pr ?? 0;
-				if (spent.outcome.state === "refused") errors.push({ pr, error: spent.outcome.refusal });
-				try { await input.pass.tend.requests.forget({ id: spent.id }); } catch (error) { errors.push({ pr, error: messageOf(error) }); }
+				if (spent.outcome.state === "refused") report(pr, spent.outcome.refusal);
+				try { await input.pass.tend.requests.forget({ id: spent.id }); } catch (error) { report(pr, messageOf(error)); }
 			}
-			for (const item of handoffsOf(requestsOf(input.pass, to, BABYSIT).filter((request) => request.outcome.state === "pending"))) {
+			const asked = requestsOf(input.pass, to, BABYSIT).filter((request) => request.outcome.state === "pending");
+			/* The source reads the daemon's list only while it has a handoff in flight. */
+			if (!isDestination && asked.length === 0) return errors;
+			const { holding, losing } = standingOf(await pendingClaims(input.pass));
+			const refused = isDestination ? await refuseWhatIsNotOurs(input, losing, report) : new Set<string>();
+			const holds = new Set(holding.map((request) => request.id));
+			const mine = handoffsOf(asked).filter((request) => holds.has(request.id) && !refused.has(request.id));
+			for (const item of mine) {
 				const session = input.sessions.find((candidate) => candidate.id === item.input.sessionId) ?? null;
 				const facts: Facts = { session, isSource: input.contextId === item.input.source, isDestination };
-				const report = (error: string) => { errors.push({ pr: item.input.pr, error }); };
-				try { await actOn(facts)(item, input, report); } catch (error) { report(messageOf(error)); }
+				const step: Step = { input, holding, report: (error) => report(item.input.pr, error) };
+				try { await actOn(facts)(item, step); } catch (error) { step.report(messageOf(error)); }
 			}
 			/* PRs' part: a watch ends when its session leaves PRs' board — archived, killed or moved away. */
 			if (isDestination) {
-				for (const watch of handoffsOf(input.pass.ctx.requests.filter((request) => request.kind === BABYSITTING))) {
+				for (const watch of claimsOf(input.pass.ctx.requests.filter((request) => request.kind === BABYSITTING && !refused.has(request.id)), to)) {
 					if (input.sessions.some((session) => session.id === watch.input.sessionId)) continue;
-					try { await input.pass.tend.requests.settle({ id: watch.id, result: { ended: true } }); } catch (error) { errors.push({ pr: watch.input.pr, error: messageOf(error) }); }
+					try { await input.pass.tend.requests.settle({ id: watch.id, result: { ended: true } }); } catch (error) { report(watch.input.pr, messageOf(error)); }
 				}
 			}
 			return errors;
@@ -233,6 +335,8 @@ export const babysittingOf = (settings: Settings, contexts: Contexts, catalog: M
 				},
 			});
 		},
+		/** The lifecycle owner's remove hook: a session that leaves for good lets go of the PR it was being handed over for. */
+		withdraw: (pass: RequestPass, sessionId: string) => handoff.withdraw(pass, sessionId),
 		advance: async (input: Omit<Advance, "contextId" | "destination">) => {
 			const reported = await handoff.advance({ ...input, contextId: contexts.me, destination: contexts.prs });
 			const standing = new Map(reported.map((item) => [item.pr, item.error]));

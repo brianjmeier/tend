@@ -166,7 +166,10 @@ still different questions asked at different moments.
 - **Handoff** (`lib/babysit.ts`) — the `babysit` request: a Worker that
   opened a PR asks PRs to watch it from the same session and checkout. The
   source context compacts and moves the session; only PRs binds the watch and
-  settles the request, which then stands as the PR's reservation.
+  settles the request, and the watch (`babysitting`, PRs to itself) then
+  stands as the PR's reservation until the session leaves PRs' board. The
+  sender is the daemon's stamp, never the input; a session archived, killed or
+  deleted before PRs took it withdraws its handoff (`babysit-withdrawn`).
 
 ---
 

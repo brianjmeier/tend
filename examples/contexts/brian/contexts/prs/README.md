@@ -309,7 +309,16 @@ review the diff since, and the draft waits for its replacement) · `discard` ·
 Workers compacts and moves the session, the tick here binds the watch and
 records it as a standing `babysitting` request to itself, settled when the
 session leaves; a PR keeps one babysitter and a session one PR, read live off
-both kinds). The tick refuses any request of a kind it does not read.
+both kinds in commit order. Only the daemon's stamp counts: a handoff is
+worked only when the context that opened it is the source it names, a watch
+only when this context opened it, and the tick refuses every other one — an
+agent's, another context's, one that will not decode, or a later ask that
+would give a PR or a session a second claim. The daemon mints every id, so
+no sender can take a PR's key first. A session that leaves for good before it
+is watched lets go of its PR: its lifecycle owner's remove hook withdraws
+the handoff — a `babysit-withdrawn` word from the source, or a refusal here —
+and a PRs-born session no longer on this board is refused on the next tick).
+The tick refuses any request of a kind it does not read.
 
 ## Settings
 

@@ -379,6 +379,8 @@ export const createWorkersContext = (
 				   the clone is reclaimed — and its workflow, nodes and all. */
 				await quietly(monitorActions.dismissed(event.session.id));
 				await quietly(workflows.remove(event.session.id));
+				/* A handoff to PRs it had not yet taken is withdrawn, so it holds no PR. */
+				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
 				return workerController.remove(tend, event, ctx);
 			},
 			restore: (tend, session) => workerController.restore(tend, session),

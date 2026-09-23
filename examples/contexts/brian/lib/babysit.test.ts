@@ -32,7 +32,7 @@ const dead = (id: string): Session => ({ id, alive: false });
 
 /** The two contexts over one daemon's requests, each pass recorded as the verbs it spoke. */
 const world = () => {
-	const kit = requestTestKit({ contexts: ["workers", "prs"] });
+	const kit = requestTestKit({ contexts: ["workers", "prs", "elsewhere"] });
 	const pass = (contextId: string): RequestPass => ({
 		tend: { requests: kit.handle(contextId) },
 		ctx: { id: contextId, ...kit.props(contextId) },
@@ -45,7 +45,8 @@ const world = () => {
 	};
 	const inbox = (contextId: "workers" | "prs" = "workers") => ({
 		pending: (_kind: "babysit") => seen(contextId).filter((request) => request.outcome.state === "pending"),
-		status: (id: string) => seen(contextId).find((request) => request.id === id) ?? null,
+		/** The handoff for this PR, whatever its state, until its sender forgets it. */
+		status: (pr: number) => seen(contextId).find((request) => (request.input as Handoff).pr === pr) ?? null,
 	});
 	/** One pass of `contextId`: the protocol over its props. */
 	const during = <T>(contextId: string, run: (babysitting: ReturnType<typeof createPrBabysitting>, pass: RequestPass) => Promise<T>): Promise<T> =>
@@ -71,14 +72,16 @@ const world = () => {
 	return {
 		kit,
 		babysitter,
-		/** Every request standing, as [id, state]. */
-		standing: () => kit.standing.map((request) => [request.id, request.outcome.state]),
+		/** Every request standing, as [kind, PR, state]; the daemon mints the ids. */
+		standing: () => kit.standing.map((request) => [request.kind, (request.input as Handoff).pr, request.outcome.state]),
 		inbox,
 		during,
 		spoken,
 		watched,
 		failWatch: (fails: boolean) => { watchFails = fails; },
 		refuseCompact: (refusal: string | null) => { compactRefusal = refusal; },
+		/** The lifecycle owner's remove hook, as `contextId` runs it for a session leaving for good. */
+		withdraw: (contextId: "workers" | "prs", sessionId: string) => during(contextId, (babysitting, pass) => babysitting.withdraw(pass, sessionId)),
 		ask: (source: "workers" | "prs", pr: number, sessionId: string, prepare = async () => babysitter(sessionId)) =>
 			during(source, (babysitting, pass) => babysitting.request({ pass, pr, sessionId, source, prepare })),
 		workersTick: (sessions: Session[], legacy?: LegacyQueue) => during("workers", (babysitting, pass) => babysitting.advance({ ...verbs("workers"), pass, sessions, contextId: "workers", destination: "prs", ...(legacy === undefined ? {} : { legacy }) })),
@@ -92,7 +95,7 @@ describe("a Worker hands its session to PRs", () => {
 		const answer = await w.ask("workers", 42, "s-fix");
 		expect(answer).toEqual({ pr: 42, sessionId: "s-fix", status: "accepted", message: "Handoff saved. End your turn so Tend can compact this session and start watching; do not launch another worker or polling loop." });
 		expect(w.inbox().pending("babysit")).toHaveLength(1);
-		expect(w.inbox().pending("babysit")[0]).toMatchObject({ id: "babysit-42", from: { kind: "context", contextId: "workers" }, to: "prs", input: { pr: 42, sessionId: "s-fix", slot: "w1", checkout: "/clones/w1", checkoutOwner: "workers", source: "workers" } });
+		expect(w.inbox().pending("babysit")[0]).toMatchObject({ from: { kind: "context", contextId: "workers" }, to: "prs", input: { pr: 42, sessionId: "s-fix", slot: "w1", checkout: "/clones/w1", checkoutOwner: "workers", source: "workers" } });
 	});
 
 	test("Workers' tick compacts and moves the idle session; PRs' tick binds the watch once it has arrived, and the request is settled", async () => {
@@ -110,21 +113,21 @@ describe("a Worker hands its session to PRs", () => {
 		await w.prsTick([idle("s-fix")]);
 		expect(w.spoken.slice(2)).toEqual(["prs watches #42 from s-fix"]);
 		expect(w.watched[0]).toMatchObject({ pr: 42, sessionId: "s-fix", checkout: "/clones/w1" });
-		expect(w.inbox().status("babysit-42")?.outcome).toMatchObject({ state: "settled", result: { sessionId: "s-fix" } });
-		expect(w.standing()).toEqual([["babysit-42", "settled"], ["babysitting-42", "pending"]]);
+		expect(w.inbox().status(42)?.outcome).toMatchObject({ state: "settled", result: { sessionId: "s-fix" } });
+		expect(w.standing()).toEqual([["babysit", 42, "settled"], ["babysitting", 42, "pending"]]);
 
 		await w.prsTick([idle("s-fix")]);
 		expect(w.spoken).toHaveLength(3);
 
 		/* Workers forgets its answered handoff; the watch stands while the session is on PRs' board. */
 		await w.workersTick([]);
-		expect(w.standing()).toEqual([["babysitting-42", "pending"]]);
+		expect(w.standing()).toEqual([["babysitting", 42, "pending"]]);
 		await w.prsTick([idle("s-fix")]);
-		expect(w.standing()).toEqual([["babysitting-42", "pending"]]);
+		expect(w.standing()).toEqual([["babysitting", 42, "pending"]]);
 
 		/* The session leaves PRs: the watch ends, and PRs forgets it. */
 		await w.prsTick([]);
-		expect(w.standing()).toEqual([["babysitting-42", "settled"]]);
+		expect(w.standing()).toEqual([["babysitting", 42, "settled"]]);
 		await w.prsTick([]);
 		expect(w.standing()).toEqual([]);
 	});
@@ -136,7 +139,7 @@ describe("a Worker hands its session to PRs", () => {
 		expect(w.spoken).toEqual(["prs compacts s-own", "prs watches #7 from s-own"]);
 		expect(w.inbox("prs").pending("babysit")).toEqual([]);
 		await w.prsTick([idle("s-own")]);
-		expect(w.standing()).toEqual([["babysitting-7", "pending"]]);
+		expect(w.standing()).toEqual([["babysitting", 7, "pending"]]);
 	});
 
 	test("a busy session waits for its turn to end; a dead one is revived first", async () => {
@@ -213,7 +216,11 @@ describe("a Worker hands its session to PRs", () => {
 		const outcomes = await Promise.allSettled([first, second]);
 		expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "rejected"]);
 		expect((outcomes[1] as PromiseRejectedResult).reason.message).toBe("This PR already has another babysitting session.");
+		/* The second ask's request stands until PRs' next pass refuses it; Workers says so once and forgets it. */
+		await w.prsTick([]);
 		expect(w.inbox().pending("babysit").map((request) => (request.input as Handoff).sessionId)).toEqual(["s-fix"]);
+		expect(await w.workersTick([])).toEqual([{ pr: 42, error: "PR #42 already has another babysitting session." }]);
+		expect(w.standing()).toEqual([["babysit", 42, "pending"]]);
 	});
 
 	test("nothing piles up: more PRs than a sender may hold are handed over, watched and let go, and no request is left standing", async () => {
@@ -245,11 +252,11 @@ describe("a Worker hands its session to PRs", () => {
 		const legacy = legacyQueue("prs", root);
 
 		await w.workersTick([], legacy);
-		expect(w.standing()).toEqual([["babysit-5", "pending"]]);
+		expect(w.standing()).toEqual([["babysit", 5, "pending"]]);
 		expect(existsSync(join(root, "prs", "babysit-5.json"))).toBe(false);
 		/* PRs holds s-6 and not s-7: s-6 is watched, s-7's handoff was spent. */
 		await w.prsTick([idle("s-6")], legacy);
-		expect(w.standing()).toEqual([["babysit-5", "pending"], ["babysitting-6", "pending"]]);
+		expect(w.standing()).toEqual([["babysit", 5, "pending"], ["babysitting", 6, "pending"]]);
 		expect(legacyQueue("prs", root).list()).toEqual([]);
 		await expect(w.ask("prs", 60, "s-6")).rejects.toThrow("This session already babysits another PR.");
 		/* The carried handoff goes on as any other. */
@@ -260,7 +267,7 @@ describe("a Worker hands its session to PRs", () => {
 	test("a handoff the person refuses is reported once and forgotten", async () => {
 		const w = world();
 		await w.ask("workers", 42, "s-fix");
-		await w.kit.person().settle({ id: "babysit-42", refusal: "Not this one." });
+		await w.kit.person().settle({ id: w.inbox().status(42)!.id, refusal: "Not this one." });
 		expect(await w.workersTick([idle("s-fix")])).toEqual([{ pr: 42, error: "Not this one." }]);
 		expect(w.spoken).toEqual([]);
 		expect(await w.workersTick([idle("s-fix")])).toEqual([]);
@@ -272,6 +279,88 @@ describe("a Worker hands its session to PRs", () => {
 		await expect(w.ask("workers", 0, "s-fix")).rejects.toThrow("Supply a positive PR number.");
 		await expect(w.ask("workers", 42, "s-fix", async () => ({ sessionId: "s-other", slot: "w2", checkout: "/clones/w2" }))).rejects.toThrow("The babysitter must be the calling session.");
 		expect(w.inbox().pending("babysit")).toEqual([]);
+	});
+
+	test("a session archived before it moves lets go of its PR: the owner withdraws the handoff, PRs refuses it, Workers says so once, and the PR is free again", async () => {
+		const w = world();
+		await w.ask("workers", 42, "s-gone");
+		/* Archived on Workers' board, before any tick moved it. */
+		await w.withdraw("workers", "s-gone");
+		await w.prsTick([]);
+		expect(w.inbox().pending("babysit")).toEqual([]);
+		expect(await w.workersTick([])).toEqual([{ pr: 42, error: "The session left before it was handed over." }]);
+		expect(await w.workersTick([])).toEqual([]);
+		expect(w.standing()).toEqual([]);
+		expect((await w.ask("workers", 42, "s-new")).status).toBe("accepted");
+		expect(w.spoken).toEqual([]);
+	});
+
+	test("a session archived after it moved and before PRs took it lets go of its PR too", async () => {
+		const w = world();
+		await w.ask("workers", 42, "s-gone");
+		await w.workersTick([idle("s-gone")]);
+		expect(w.spoken).toEqual(["workers compacts s-gone", "workers moves s-gone"]);
+		await w.withdraw("workers", "s-gone");
+		await w.prsTick([]);
+		await w.workersTick([]);
+		expect(w.standing()).toEqual([]);
+		expect(w.watched).toEqual([]);
+		expect((await w.ask("workers", 42, "s-new")).status).toBe("accepted");
+	});
+
+	test("a PRs-born session that leaves PRs' board before it is watched lets go of its PR, hook or no hook", async () => {
+		const w = world();
+		await w.ask("prs", 7, "s-own");
+		expect(await w.prsTick([])).toEqual([]);
+		expect(w.standing()).toEqual([["babysit", 7, "refused"]]);
+		expect(await w.prsTick([])).toEqual([{ pr: 7, error: "The session left before it was handed over." }]);
+		expect(w.standing()).toEqual([]);
+
+		await w.ask("prs", 8, "s-own2");
+		await w.withdraw("prs", "s-own2");
+		expect(w.standing()).toEqual([["babysit", 8, "refused"]]);
+		expect(w.spoken).toEqual([]);
+	});
+
+	test("the stamp decides, never the input: a handoff or a watch another sender opens adopts nothing, holds no PR, and is refused", async () => {
+		const w = world();
+		const elsewhere = w.kit.handle("elsewhere");
+		await elsewhere.open({ to: "prs", kind: "babysit", input: { pr: 7, sessionId: "s-prs", slot: "x", checkout: "/anything", source: "prs" } });
+		await w.kit.person().open({ to: "prs", kind: "babysit", input: { pr: 8, sessionId: "s-prs2", slot: "x", checkout: "/anything", source: "workers" } });
+		await elsewhere.open({ to: "prs", kind: "babysitting", input: { pr: 9, sessionId: "s-x", slot: "x", checkout: "/anything", source: "prs" } });
+
+		/* None of them holds its PR. */
+		expect((await w.ask("workers", 9, "s-fix")).status).toBe("accepted");
+		/* A withdrawal names a handoff its own sender did not open: it withdraws nothing. */
+		await elsewhere.open({ to: "prs", kind: "babysit-withdrawn", input: { handoff: w.inbox().status(9)!.id } });
+
+		expect(await w.prsTick([idle("s-prs"), idle("s-prs2"), idle("s-x")])).toEqual([]);
+		expect(w.spoken).toEqual([]);
+		expect(w.watched).toEqual([]);
+		expect(w.kit.props("elsewhere").asked.map((request) => [request.kind, request.outcome])).toEqual([
+			["babysit", { state: "refused", refusal: "A babysit handoff is opened by the context its session leaves (prs), not by its sender.", at: expect.any(String), by: { kind: "context", contextId: "prs" } }],
+			["babysitting", { state: "refused", refusal: "A babysitting watch is opened by Pull Requests itself.", at: expect.any(String), by: { kind: "context", contextId: "prs" } }],
+			["babysit-withdrawn", { state: "settled", result: { withdrawn: false }, at: expect.any(String), by: { kind: "context", contextId: "prs" } }],
+		]);
+		expect(w.kit.standing.find((request) => request.from.kind === "user")?.outcome).toMatchObject({ state: "refused", refusal: "A babysit handoff is opened by the context its session leaves (workers), not by its sender." });
+		expect(w.inbox().status(9)?.outcome).toEqual({ state: "pending" });
+	});
+
+	test("no key a stranger takes first blocks a PR: squatted ids that will not decode are refused, and the handoff and its watch go through", async () => {
+		const w = world();
+		const elsewhere = w.kit.handle("elsewhere");
+		await elsewhere.open({ to: "prs", kind: "babysit", id: "babysit-9", input: { junk: true } });
+		await elsewhere.open({ to: "prs", kind: "babysitting", id: "babysitting-9", input: { junk: true } });
+		expect((await w.ask("workers", 9, "s-fix")).status).toBe("accepted");
+		await w.workersTick([idle("s-fix")]);
+		await w.prsTick([idle("s-fix")]);
+		expect(w.watched.map((item) => item.pr)).toEqual([9]);
+		expect(w.kit.props("elsewhere").asked.map((request) => [request.id, request.outcome.state, request.outcome.state === "refused" ? request.outcome.refusal : null])).toEqual([
+			["babysit-9", "refused", "Pull Requests cannot read this babysit request."],
+			["babysitting-9", "refused", "Pull Requests cannot read this babysitting request."],
+		]);
+		await w.workersTick([]);
+		expect(w.standing().filter((row) => row[1] === 9)).toEqual([["babysitting", 9, "pending"]]);
 	});
 
 	test("a request opened by one pass is worked by the next, from what the daemon holds: the handoff survives a restart", async () => {
