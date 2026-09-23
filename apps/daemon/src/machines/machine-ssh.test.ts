@@ -1932,19 +1932,22 @@ describe("one supervised SSH master per machine", () => {
         }
       },
     }
+    const slept: number[] = []
     const { pool } = await fixturePool({
       scope: poolScope,
       runner: transport,
-      sleep: async () => {},
+      sleep: async (milliseconds) => { slept.push(milliseconds) },
     })
     const connection = await pool.connection("dev-brian")
     await connection.ensureMaster()
 
     /* Awaited, not raced against a window: a shutdown blocked on the TERM-ignoring master
-       never settles, and the test's own bound names it. */
+       never settles, and the test's own bound names it. The TERM grace is waited on the
+       pool's injected clock, never on real time, so shutdown is prompt. */
     await pool.stop()
 
     expect(signals).toEqual(["SIGTERM", "SIGKILL"])
+    expect(slept).toEqual([1_500, 500])
     expect(masterExited).toBe(true)
   })
 
@@ -2076,19 +2079,24 @@ describe("one supervised SSH master per machine", () => {
         kill: () => finishMaster(0),
       }),
     }
+    const slept: number[] = []
     const { pool } = await fixturePool({
       scope: poolScope,
       runner: transport,
       onState: (_id, state) => states.push(state),
+      sleep: (milliseconds) => { slept.push(milliseconds); return new Promise<void>(() => {}) },
     })
     const connection = await pool.connection("dev-brian")
     const starting = connection.ensureMaster()
     await checkStarted
 
     /* Awaited, not raced against a window: a shutdown blocked on the master check
-       never settles, and the test's own bound names it. */
+       never settles, and the test's own bound names it. The pool's clock never
+       moves here, so a shutdown that waited out any grace could not finish: it
+       is the abort that released the check. */
     await pool.stop()
 
+    expect(slept).toEqual([])
     expect(checkSignal?.aborted).toBe(true)
     await expect(starting).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
@@ -3070,7 +3078,12 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
         kill: () => finishMaster(0),
       }),
     }
-    const { pool, runtimeDirectory } = await fixturePool({ scope: poolScope, runner: transport })
+    const slept: number[] = []
+    const { pool, runtimeDirectory } = await fixturePool({
+      scope: poolScope,
+      runner: transport,
+      sleep: (milliseconds) => { slept.push(milliseconds); return new Promise<void>(() => {}) },
+    })
     const connection = await pool.connection("dev-brian")
     await connection.ensureMaster()
     const forwarding = connection.forward(
@@ -3080,9 +3093,12 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
     await forwardStarted
 
     /* Awaited, not raced against a window: a shutdown blocked on the forward command
-       never settles, and the test's own bound names it. */
+       never settles, and the test's own bound names it. The pool's clock never
+       moves here, so a shutdown that waited out any grace could not finish: it
+       is the abort that released the forward. */
     await pool.stop()
 
+    expect(slept).toEqual([])
     expect(forwardSignal?.aborted).toBe(true)
     await expect(forwarding).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
