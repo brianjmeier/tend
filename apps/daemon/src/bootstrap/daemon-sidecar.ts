@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url"
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startContextHosting } from "../contexts/context-hosting"
 import { createProgramPreflight } from "../contexts/program-preflight"
+import { repairStation } from "../contexts/station-repair"
 import { createContextLoadService } from "../contexts/context-load"
 import { answerContextHistory, createContextChangeLog } from "../contexts/context-change-log"
 import { openSourcePublicationAuthority, openSourcePublicationOrigin, createSourcePublicationRelay } from "../machines/remote-source-publication-relay"
@@ -558,14 +559,7 @@ const boot = bootDaemonWithRollback({
         list: async () => hosting.stations(),
         customize: (name) => hosting.customizeStation(name),
         configure: (name, values) => hosting.configureStation(name, values),
-        repair: async (name) => {
-          const brief = await hosting.repairBrief(name)
-          const { id } = await sessions.userVerbs().spawnInto(brief.contextId, {
-            displayName: `Fix ${brief.title}`,
-            conversation: { prompt: brief.brief, cwd: brief.directory },
-          })
-          return { sessionId: id }
-        },
+        repair: (name) => repairStation({ hosting, sessions }, name),
       },
       credentials: {
         machine: machineId,

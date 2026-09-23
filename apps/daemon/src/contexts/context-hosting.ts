@@ -539,9 +539,13 @@ export type ContextHost = {
   credentials(): Promise<CredentialRow[]>
   /** The person enters a value for a credential a station here declares. */
   enterCredential(input: { readonly name: string; readonly value: unknown }): Promise<void>
-  /** The brief a repair conversation opens with: the daemon's own sentence
-   *  for a station that cannot run, the file that refused, and where its
-   *  code lives. A shipped station refuses until it is customized. */
+  /** The brief a repair conversation opens with (ST-19): the daemon's own
+   *  sentence for a station that cannot run, the file that refused (the
+   *  settings file and its schema for a settings refusal, the entry
+   *  otherwise), the station's README when it has one, and where to edit.
+   *  A shipped station is never copied: the brief names its read-only
+   *  composed code and the session works in the person's overlay for it
+   *  (Brian's ruling, 84419b70). */
   repairBrief(name: string): Promise<RepairBrief>
   /** `tend.stations.host` for the calling context: a directory outside
    *  the root, owned by one of the caller's sessions, activated without
@@ -3505,6 +3509,15 @@ export const startContextHosting = (options: {
       (entry) => entry.isFile(),
       () => false,
     )
+  /** The station's README where it actually lives: the person's own files
+   *  first, then the tree the station is hosted from — for a shipped
+   *  station, the composed tree holding the bundle's README. */
+  const readmeOf = async (state: DirectoryState): Promise<string | undefined> => {
+    for (const directory of new Set([personDirectoryOf(state), state.directory])) {
+      if (await holdsReadme(directory)) return join(directory, "README.md")
+    }
+    return undefined
+  }
   const repairBrief = async (name: string): Promise<RepairBrief> => {
     const state = directories.get(name)
     if (state === undefined) throw new Error(`There is no station named "${name}".`)
@@ -3528,14 +3541,17 @@ export const startContextHosting = (options: {
         `The shipped code is at ${state.directory}, read-only; the person's files for it live at ${personDirectory}; settings are ${settingsFileOf(personDirectory)}.`,
       )
     }
-    if (isSettingsFailure && schema !== undefined) {
+    if (isSettingsFailure) {
       lines.push(
-        `Its settings file is ${settingsFileOf(personDirectory)}. It declares: ${JSON.stringify(schema, null, 2)}`,
+        schema === undefined
+          ? `Its settings file is ${settingsFileOf(personDirectory)}.`
+          : `Its settings file is ${settingsFileOf(personDirectory)}. It declares: ${JSON.stringify(schema, null, 2)}`,
       )
-      if (await holdsReadme(personDirectory)) {
-        lines.push(`Read ${join(personDirectory, "README.md")} for what the station is.`)
-      }
+    } else if (failure !== undefined) {
+      lines.push(`The file that refused is ${state.entryPath}, or a file it imports.`)
     }
+    const readme = await readmeOf(state)
+    if (readme !== undefined) lines.push(`Read ${readme} for what the station is.`)
     lines.push(
       `Edit the files under ${personDirectory}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
     )

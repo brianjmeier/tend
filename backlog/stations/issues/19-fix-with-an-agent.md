@@ -42,9 +42,11 @@ not depend on any station running.
 - **`stations.repair { name }`** (user only): composes the brief from what the daemon knows
   (the failure sentence, `state.directory`, the schema and `settings.json` path when the
   sentence is a settings refusal, the README when present), spawns the conversation with
-  `cwd` = the station directory and returns `{ sessionId }`. A **shipped** station is
-  Customized first — the copy is the user's configuration and the bundle is read-only — and
-  the session is spawned in the copy; the brief says so.
+  `cwd` = the station directory and returns `{ sessionId }`. A **shipped** station is never
+  copied (Brian's ruling in `84419b70`: "my version should just use the native one,
+  accordingly configured"): the session is spawned in the person's overlay for it
+  (`<stations directory>/<name>/`, created when missing), and the brief names the read-only
+  shipped code (the daemon's composed tree) beside it.
 - **The press.** `Refusal` in Settings (beside "Open Machines") and the page's `Build failed`
   frame gain `Fix with an agent` (icon "sparkles"); the app opens the session it returns.
 
@@ -52,7 +54,7 @@ not depend on any station running.
 
 - [ ] A directory with a syntax error, one with a missing setting, and a shipped station with
   no settings each spawn a repair session from the press; the brief names the sentence and the
-  file; the session's cwd is the directory (the copy for the shipped one).
+  file; the session's cwd is the directory (the person's overlay for the shipped one).
 - [ ] The station's sessions under `dir:<name>` move to the declared id on first evaluation and
   the gravestone leaves; a test pins it.
 - [ ] A running station's refusal banner (a settings refusal after Reload) offers the same

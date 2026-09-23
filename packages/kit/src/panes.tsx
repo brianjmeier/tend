@@ -296,6 +296,9 @@ export type HeaderStateAction = {
    *  Reload a context, Use default view. */
   readonly label: string
   readonly onPress: () => void
+  /** The glyph beside the verb, when the verb wears one elsewhere too
+   *  (Fix with an agent's sparkles). */
+  readonly icon?: IconName
   /** The operation is running: the press says so and refuses a second
    *  press until it answers — but stays focusable, never disabled, so the
    *  answer lands under the person's hand (a disabled press drops focus
@@ -439,6 +442,7 @@ export function HeaderState({
           busy={action.busy ?? false}
           disabled={action.disabled === true}
           title={action.title}
+          {...(action.icon === undefined ? {} : { icon: action.icon })}
           onClick={action.busy === true ? undefined : action.onPress}
         >
           {action.label}

@@ -307,7 +307,7 @@ export function ContextPage({
           actions: frameBusy(frame.kind)
             ? []
             : [
-                ...(fix !== undefined && frame.kind === "reload-failing" ? [{ label: "Fix with an agent", onPress: () => { void fix() } }] : []),
+                ...(fix !== undefined && frame.kind === "reload-failing" ? [{ label: "Fix with an agent", icon: "sparkles" as const, onPress: () => { void fix() } }] : []),
                 ...(onRetry === undefined ? [] : [{ label: context.pendingVersion === null ? "Retry" : "Reload", onPress: onRetry }]),
               ],
         }

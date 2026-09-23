@@ -118,7 +118,11 @@ describe("the context page's frame in the header state slot", () => {
     }
     const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {}, stage)
 
-    fireEvent.click(view.getByRole("button", { name: "Fix with an agent" }))
+    const press = view.getByRole("button", { name: "Fix with an agent" })
+    /* The same press Settings › Stations carries: the sparkles glyph beside the word. */
+    expect(press.querySelector("svg.lucide-sparkles")).not.toBeNull()
+    expect(view.getByRole("button", { name: "Retry" }).querySelector("svg")).toBeNull()
+    fireEvent.click(press)
     expect(fixes).toEqual([1])
     /* The sentence stays the daemon's own detail, never doubled. */
     expect(sentenceOf()).toBe("The build did not finish.")

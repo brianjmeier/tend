@@ -43,7 +43,8 @@ import type { Procedure } from "../transport/daemon-server"
 import { startLoopHost } from "./loop-host"
 import { openContextSourceFilesystem, type ContextSourceFilesystem } from "./context-source-filesystem"
 import { contextChangeFiles, contextChangeLimits, createContextChangeLog, decodeShippedContextHistory, type ContextChangeLog } from "./context-change-log"
-import type { StationChange, StationChangeAuthor, StationLoadInput } from "../../../../packages/tend/src/index"
+import * as sourceFilesystemModule from "./context-source-filesystem"
+import type { AgentProgram, StationChange, StationChangeAuthor, StationLoadInput } from "../../../../packages/tend/src/index"
 import {
   createRemoteContextCoordinator,
   type RemoteMachineGateway,
@@ -51,6 +52,8 @@ import {
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { createSessionHost } from "../sessions/session-host"
 import { createSessionBoards } from "../sessions/session-boards"
+import type { SessionHost } from "../sessions/session-host"
+import { repairStation } from "./station-repair"
 import { createInstallationView } from "../bootstrap/installation-view"
 import { projectSnapshot, type ContextRecord, type SessionRecord } from "../state/state-document"
 import {
@@ -5789,6 +5792,44 @@ export default defineContext({
 `
   const writeSettings = (contextsRoot: string, name: string, values: object) =>
     writeFile(join(contextsRoot, name, "settings.json"), JSON.stringify(values))
+  /* A station declaring its own agent program, so a spawn into it can be
+     told apart from one that got the daemon's repair program. */
+  const agentSettingsSource = (executable: string) => `
+import { defineContext, local, setting, type Terminal } from "tend"
+import { pi } from "tend/agents"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineContext({
+  id: "alpha",
+  title: "Alpha",
+  machine: local({ terminal, agent: pi({ executable: ${JSON.stringify(executable)} }) }),
+  settings: { login: setting.text({ title: "Login", default: "me" }) },
+})
+`
+  /* The conversation host's custody, recording what the session verbs
+     hand it: where the conversation spawns, which program runs, what it is
+     told first and where it stands. Nothing launches. */
+  const recordRepairSpawns = (sessions: SessionHost) => {
+    const spawned: Array<{ contextId: string; displayName: string; executable: string; prompt?: string; cwd?: string }> = []
+    sessions.wireConversations({
+      spawnInto: async (contextId: string, input: { displayName: string; program: AgentProgram; prompt?: string; cwd?: string }) => {
+        spawned.push({
+          contextId,
+          displayName: input.displayName,
+          executable: input.program.command({ sessionFile: "/s.jsonl" }).executable,
+          ...(input.prompt === undefined ? {} : { prompt: input.prompt }),
+          ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+        })
+        return { id: `fix-${spawned.length}` }
+      },
+    } as never)
+    return spawned
+  }
 
   test("a missing required setting refuses evaluation and stands as needs setup", async () => {
     const { contextsRoot, writer, host } = await openWorld()
@@ -6089,6 +6130,122 @@ export default defineContext({
     await expect(world.host.repairBrief("ghost")).rejects.toThrow(
       'There is no station named "ghost".',
     )
+  })
+
+  test("the repair brief for a syntax error names the file that refused and the station's README", async () => {
+    const { contextsRoot, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "typo",
+      "export default defineContext({ this is not a module",
+    )
+    await writeFile(join(directory, "README.md"), "# Typo\n")
+    await host.tick()
+
+    const lines = (await host.repairBrief("typo")).brief.split("\n")
+    expect(lines[0]).toBe(`Tend could not run the station "typo" at ${directory}.`)
+    expect(lines[1]).toStartWith("The daemon said: The context could not be built: ")
+    expect(lines.slice(2)).toEqual([
+      `The file that refused is ${join(directory, "tend.context.ts")}, or a file it imports.`,
+      `Read ${join(directory, "README.md")} for what the station is.`,
+      `Edit the files under ${directory}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
+    ])
+  })
+
+  test("a shipped station with no settings needs setup, and its brief names the overlay's settings file, the schema and the shipped README", async () => {
+    const world = await openWorld({ native: true })
+    const shipped = await writeContextDirectory(
+      world.nativeStationsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login" })'),
+    )
+    await writeFile(join(shipped, "README.md"), "# Alpha\n")
+    await world.host.tick()
+    expect(world.host.stations()[0]?.needsSetup).toBe(
+      'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.',
+    )
+
+    const overlay = join(world.contextsRoot, "alpha")
+    const composed = join(world.stateDirectory, "stations", "alpha")
+    const brief = await world.host.repairBrief("alpha")
+    expect(brief.contextId).toBe("dir:alpha")
+    expect(brief.directory).toBe(overlay)
+    expect(brief.brief.split("\n")).toEqual([
+      `Tend could not run the station "alpha" at ${overlay}.`,
+      'The daemon said: The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.',
+      `The shipped code is at ${composed}, read-only; the person's files for it live at ${overlay}; settings are ${join(overlay, "settings.json")}.`,
+      ...`Its settings file is ${join(overlay, "settings.json")}. It declares: ${JSON.stringify({ login: { kind: "text", title: "Login" } }, null, 2)}`.split("\n"),
+      `Read ${join(composed, "README.md")} for what the station is.`,
+      `Edit the files under ${overlay}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
+    ])
+  })
+
+  test("a directory that never evaluated lends the repair program; a running station keeps its own", async () => {
+    const { contextsRoot, host } = await openWorld()
+    await writeContextDirectory(contextsRoot, "typo", `import { nope } from "tend"\nexport default nope`)
+    await writeContextDirectory(contextsRoot, "alpha", agentSettingsSource("station-pi"))
+    await host.tick()
+
+    const commandOf = (contextId: string) => host.agentProgram(contextId)?.command({ sessionFile: "/s.jsonl" })
+    expect(host.agentProgram("dir:typo")?.id).toBe("pi")
+    expect(commandOf("dir:typo")?.executable).toBe("pi")
+    expect(commandOf("alpha")?.executable).toBe("station-pi")
+    expect(host.agentProgram("dir:ghost")).toBeUndefined()
+    expect(host.agentProgram("ghost")).toBeUndefined()
+  })
+
+  test("Fix with an agent spawns a conversation in the station's own directory for a syntax error, a missing setting and a shipped station with no settings", async () => {
+    const world = await openWorld({ native: true })
+    const typo = await writeContextDirectory(world.contextsRoot, "typo", "export default defineContext({ this is not a module")
+    const missing = await writeContextDirectory(
+      world.contextsRoot,
+      "missing",
+      settingsSource("missing", "Missing", 'login: setting.text({ title: "Login" })'),
+    )
+    await writeContextDirectory(
+      world.nativeStationsRoot,
+      "shipped",
+      settingsSource("shipped", "Shipped", 'login: setting.text({ title: "Login" })'),
+    )
+    await world.host.tick()
+    const spawned = recordRepairSpawns(world.sessions)
+
+    const answers = [
+      await repairStation({ hosting: world.host, sessions: world.sessions }, "typo"),
+      await repairStation({ hosting: world.host, sessions: world.sessions }, "missing"),
+      await repairStation({ hosting: world.host, sessions: world.sessions }, "shipped"),
+    ]
+
+    expect(answers).toEqual([{ sessionId: "fix-1" }, { sessionId: "fix-2" }, { sessionId: "fix-3" }])
+    const briefs = await Promise.all(["typo", "missing", "shipped"].map((name) => world.host.repairBrief(name)))
+    expect(spawned).toEqual([
+      { contextId: "dir:typo", displayName: "Fix typo", executable: "pi", prompt: briefs[0]!.brief, cwd: typo },
+      { contextId: "dir:missing", displayName: "Fix missing", executable: "pi", prompt: briefs[1]!.brief, cwd: missing },
+      { contextId: "dir:shipped", displayName: "Fix shipped", executable: "pi", prompt: briefs[2]!.brief, cwd: join(world.contextsRoot, "shipped") },
+    ])
+    expect(spawned[0]!.prompt).toContain(`The file that refused is ${join(typo, "tend.context.ts")}`)
+    expect(spawned[1]!.prompt).toContain(`Its settings file is ${join(missing, "settings.json")}.`)
+    expect(spawned[2]!.prompt).toContain(`Its settings file is ${join(world.contextsRoot, "shipped", "settings.json")}.`)
+  })
+
+  test("a running station whose settings refused after a change spawns its repair into the station itself, with its own agent", async () => {
+    const { contextsRoot, host, sessions } = await openWorld()
+    const directory = await writeContextDirectory(contextsRoot, "alpha", agentSettingsSource("station-pi"))
+    await host.tick()
+    await writeFile(join(directory, "settings.json"), JSON.stringify({ nope: "x" }))
+    await host.tick()
+    const spawned = recordRepairSpawns(sessions)
+
+    expect(await repairStation({ hosting: host, sessions }, "alpha")).toEqual({ sessionId: "fix-1" })
+    expect(spawned).toEqual([
+      {
+        contextId: "alpha",
+        displayName: "Fix Alpha",
+        executable: "station-pi",
+        prompt: (await host.repairBrief("alpha")).brief,
+        cwd: directory,
+      },
+    ])
   })
 })
 
