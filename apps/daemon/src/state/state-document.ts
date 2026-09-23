@@ -35,7 +35,6 @@ import {
   type ConversationAsk,
   type ConversationStatus,
   type FrameKind,
-  type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeConversationAsk, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
@@ -429,9 +428,6 @@ export type WireContext = {
   /** The context's boards ride the snapshot whole, like a conversation's. */
   boards?: BoardsRecord
   ownerSessionId?: string
-  /** How many requests wait for it and how many it asked — counts only;
-   *  bodies are read through `requests.list`. Absent when both are zero. */
-  requests?: WireRequestCounts
 }
 
 /** Where a context is held, beside the machine its definition declares —
@@ -556,45 +552,14 @@ export const sameVisibleContext = (
 ): boolean =>
   serializedVisibleContext(left) === serializedVisibleContext(right)
 
-/** Each context's request counts, in one pass over the document's list. */
-export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<string, { waiting: number; asked: number }> => {
-  const counts = new Map<string, { waiting: number; asked: number }>()
-  const of = (contextId: string) => {
-    let entry = counts.get(contextId)
-    if (entry === undefined) counts.set(contextId, (entry = { waiting: 0, asked: 0 }))
-    return entry
-  }
-  for (const request of document.requests) {
-    if (request.outcome.state === "pending") of(request.to).waiting += 1
-    if (request.from.kind === "context") of(request.from.contextId).asked += 1
-  }
-  return counts
-}
-
-/** A context's public projection as the snapshot carries it: its record,
- *  and its request counts when it has any. The writer stamps recency from
- *  this same projection, so a request arriving moves a local station the
- *  way it moves a remote one. */
-export const projectContextWithRequests = (
-  context: ContextRecord,
-  counts: ReadonlyMap<string, { waiting: number; asked: number }>,
-): WireContext => {
-  const projected = projectContext(context)
-  const requests = counts.get(context.id)
-  return requests === undefined ? projected : { ...projected, requests }
-}
-
 /** The §7 document, exactly: facts and draws out, launches and tokens never. */
-export const projectSnapshot = (document: StateDocument): WireSnapshot => {
-  const counts = requestCountsOf(document)
-  return {
-    revision: document.revision,
-    contexts: document.contexts.map((context) => projectContextWithRequests(context, counts)),
+export const projectSnapshot = (document: StateDocument): WireSnapshot => ({
+  revision: document.revision,
+  contexts: document.contexts.map(projectContext),
   ...(document.composer === undefined
     ? {}
     : { composer: cloneComposer(document.composer) }),
-  }
-}
+})
 
 export const cloneComposer = (composer: ComposerRecord): ComposerRecord => ({
   recents: composer.recents.map((model) => ({ ...model })),

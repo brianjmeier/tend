@@ -105,14 +105,10 @@ adapter can vary; they are not themselves a measure of depth.
   request of a session sender that has gone is dropped. Hosting projects
   `ctx.requests` (pending to the context) and `ctx.asked` (opened by it)
   from the same committed document as `ctx.sessions`; a session-owned
-  context's `listRequests` reads only its own. `projectSnapshot` adds each
-  context's `requests: { waiting, asked }` counts — never a body — which the
-  board stream and the daemon channel decode as an exact pair, and the
-  writer stamps a context's recency from that same projection; the renderer
-  reads rows on demand through `requests.list` (`listRequests` on the
-  client port; remote-routing sends a remote station's read to its
-  machine), re-reads them while open as the counts move, and prints them
-  with the kit's `RequestList`.
+  context's `listRequests` reads only its own. The snapshot carries no
+  request and no count: `requests.list` (remote-routing sends a remote
+  station's read to its machine) and `tend call` are how Tend shows them,
+  and the renderer has no request surface of its own.
 - `apps/daemon/src/state/state-document-version.ts` — the file's version and
   the migration ladder (CS-05). The persisted file wears two envelope keys
   the in-memory document never carries: `schemaVersion`

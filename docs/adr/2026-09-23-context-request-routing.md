@@ -53,9 +53,10 @@ context could hand another.
 
 4. **Tend interprets nothing it is handed.** `kind` is a well-formed label
    (`^[a-z][a-z0-9-]{0,63}$`) no core path reads; `input` and `result` are
-   opaque JSON of at most 16 KiB. Tend shows the requests waiting for a
-   station as a neutral count and lists them verbatim; it decodes nothing and
-   has no per-kind path.
+   opaque JSON of at most 16 KiB. Tend shows requests only through the
+   SDK's own read — `requests.list`, and `tend call` for the person — whole
+   and verbatim; it decodes nothing, has no per-kind path, and draws no
+   surface of its own (no header count, no drawer: the Inbox is retired).
 
 5. **Props, not polling.** The receiver reads `ctx.requests` (pending,
    oldest first) on its next ordinary run and the sender reads `ctx.asked`

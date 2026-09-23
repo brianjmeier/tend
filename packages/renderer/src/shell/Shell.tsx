@@ -375,14 +375,6 @@ export function Shell({
       ),
     [contexts],
   )
-  /* A request's other party, named off the board (SDK-08). */
-  const requestNames = useMemo(
-    () => ({
-      context: (id: string) => contextsById.get(id)?.title,
-      session: (id: string) => sessionsById.get(id)?.session.displayName,
-    }),
-    [contextsById, sessionsById],
-  )
   const live = {
     contextIds: new Set(contextsById.keys()),
     sessionIds: new Set(sessionsById.keys()),
@@ -1496,7 +1488,6 @@ export function Shell({
             onRefuse={refuse}
             onRetry={() => sidebarHandlers.onRetryFrame(context.id)}
             stage={stage}
-            names={requestNames}
             renderBody={(host) => renderPage(context.id, host, stage)}
             {...barOf(nav)}
           />

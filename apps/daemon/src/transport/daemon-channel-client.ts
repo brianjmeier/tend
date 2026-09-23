@@ -30,7 +30,7 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeConversationAsk, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeConversationAsk, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -261,8 +261,7 @@ const decodeContext = (value: unknown): WireContext => {
       key !== "boards" &&
       key !== "icon" &&
       key !== "actions" &&
-      key !== "ownerSessionId" &&
-      key !== "requests"
+      key !== "ownerSessionId"
     ) {
       refuse()
     }
@@ -303,7 +302,6 @@ const decodeContext = (value: unknown): WireContext => {
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeActions(record.actions) } : {}),
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId) } : {}),
-    ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, "context.requests", () => refuse()) } : {}),
     id: expectString(record.id),
     title: expectString(record.title),
     updatedRevision: expectRevision(record.updatedRevision),

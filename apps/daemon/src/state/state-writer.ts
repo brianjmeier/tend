@@ -38,7 +38,6 @@ import { createDurableDocument } from "./durable-document"
 import {
   emptyStateDocument,
   projectContext,
-  requestCountsOf,
   sameVisibleContext,
   type ContextRecord,
   type StateDocument,
@@ -91,32 +90,18 @@ const deepFreeze = <T>(value: T): T => {
 }
 
 /** Stamp only changes the board can observe. Callers may replace private
- *  launch, token, or terminal custody without perturbing context recency.
- *  What the board observes of a context is its snapshot projection, request
- *  counts included (SDK-08): a request arriving at, or answered by, a local
- *  station moves it in "Recently updated" as it does a remote one. */
+ *  launch, token, or terminal custody without perturbing context recency. */
 const stampUpdatedContexts = (
-  previous: StateDocument,
-  next: StateDocument,
+  previous: readonly ContextRecord[],
+  next: readonly ContextRecord[],
   nextRevision: number,
 ): ContextRecord[] => {
-  const previousById = new Map(previous.contexts.map((context) => [context.id, context]))
-  const requestsMoved = previous.requests !== next.requests
-  const previousCounts = requestsMoved ? requestCountsOf(previous) : undefined
-  const nextCounts = requestsMoved ? requestCountsOf(next) : undefined
-  const countsMoved = (contextId: string): boolean => {
-    if (previousCounts === undefined || nextCounts === undefined) return false
-    const before = previousCounts.get(contextId)
-    const after = nextCounts.get(contextId)
-    return before?.waiting !== after?.waiting || before?.asked !== after?.asked
-  }
-  return next.contexts.map((context) => {
+  const previousById = new Map(previous.map((context) => [context.id, context]))
+  return next.map((context) => {
     const standing = previousById.get(context.id)
-    const moved = countsMoved(context.id)
-    if (standing === context && !moved) return context
+    if (standing === context) return context
     const changed =
       standing === undefined ||
-      moved ||
       !sameVisibleContext(projectContext(standing), projectContext(context))
     return {
       ...context,
@@ -219,7 +204,11 @@ export const openStateWriter = async (options: {
       return deepFreeze({
         ...updated,
         revision: nextRevision,
-        contexts: stampUpdatedContexts(current, updated, nextRevision),
+        contexts: stampUpdatedContexts(
+          current.contexts,
+          updated.contexts,
+          nextRevision,
+        ),
       })
     }, (next) => {
       let publicationFailed = false

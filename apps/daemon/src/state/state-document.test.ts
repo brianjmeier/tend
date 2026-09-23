@@ -189,22 +189,6 @@ describe("projectSnapshot", () => {
   })
 })
 
-describe("the snapshot's request counts", () => {
-  test("a context carries how many requests wait for it and how many it asked — counts only, never a body", () => {
-    const document = populatedDocument()
-    const request = document.requests[0]!
-    const waiting = { ...request, id: "req-2", kind: "errand", input: { secret: "only-in-the-body" }, openedRevision: 41, outcome: { state: "pending" as const } }
-    const asked = { ...request, id: "req-3", openedRevision: 41, from: { kind: "context" as const, contextId: "pr-babysitters" }, to: "workers" }
-    const wire = projectSnapshot({ ...document, requests: [request, waiting] })
-    expect(wire.contexts[0]!.requests).toEqual({ waiting: 1, asked: 0 })
-    expect(JSON.stringify(wire)).not.toContain("only-in-the-body")
-    expect(JSON.stringify(wire)).not.toContain("errand")
-    expect(projectSnapshot({ ...document, requests: [asked] }).contexts[0]!.requests).toEqual({ waiting: 0, asked: 1 })
-    /* A context nothing waits for and that asked nothing carries no key. */
-    expect(projectSnapshot({ ...document, requests: [request] }).contexts[0]).not.toHaveProperty("requests")
-  })
-})
-
 describe("decodeStateDocument", () => {
   test("a valid document round-trips through its own JSON", () => {
     const document = populatedDocument()

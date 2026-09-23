@@ -27,7 +27,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
-import { decodeConversationAsk, decodeRequestCounts, decodeSessionRefs } from "../../../protocol/src/decode"
+import { decodeConversationAsk, decodeSessionRefs } from "../../../protocol/src/decode"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -277,7 +277,7 @@ const decodeContext = (value: unknown, where: string): TendBoardStation => {
       "sessions",
       "frame",
     ],
-    ["defaults", "boards", "icon", "actions", "ownerSessionId", "requests"],
+    ["defaults", "boards", "icon", "actions", "ownerSessionId"],
     where,
   )
   let defaults: TendBoardStation["defaults"]
@@ -367,7 +367,6 @@ const decodeContext = (value: unknown, where: string): TendBoardStation => {
     frame,
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon, `${where}.icon`) } : {}),
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) } : {}),
-    ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, `${where}.requests`, refuse) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeContextActions(record.actions, `${where}.actions`) } : {}),
   }
 }

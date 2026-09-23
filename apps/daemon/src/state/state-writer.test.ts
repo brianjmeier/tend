@@ -701,34 +701,6 @@ describe("write", () => {
     await writer.close()
   })
 
-  test("a station's request counts are part of what the board observes, so they move its recency", async () => {
-    const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => withContexts(document, [bareContext("a"), bareContext("b")]))
-    const pending = {
-      id: "r-1",
-      from: { kind: "context" as const, contextId: "a" },
-      to: "b",
-      kind: "errand",
-      input: null,
-      openedAt: "2026-09-23T10:00:00.000Z",
-      openedRevision: 2,
-      outcome: { state: "pending" as const },
-    }
-    await writer.write((document) => ({ ...document, requests: [pending] }))
-    /* a asked one, b has one waiting: both counts moved. */
-    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([2, 2])
-    await writer.write((document) => ({
-      ...document,
-      requests: [{ ...pending, outcome: { state: "settled", result: 1, at: "2026-09-23T10:01:00.000Z" } }],
-    }))
-    /* Answered: b's waiting count fell; a still holds one asked. */
-    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([2, 3])
-    await writer.write((document) => ({ ...document, requests: [] }))
-    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([4, 3])
-    await writer.close()
-  })
-
   test("JSON-equivalent opaque draws keep their recency across restore", async () => {
     const directory = await temporaryStateDirectory()
     const first = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })

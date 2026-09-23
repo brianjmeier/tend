@@ -296,14 +296,6 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
  *  where it lives outside Tend (`url`) and the desk inside Tend that stands
  *  for it (`target`). The same three hostile decoders check a ref against
  *  these lists; the bounds on each field are the SDK's tool schema. */
-/** A context's requests as the snapshot carries them: two counts, never a
- *  body (SDK-08) — how many wait for it, and how many it asked that it has
- *  not forgotten. Absent when both are zero. */
-export interface WireRequestCounts {
-  readonly waiting: number
-  readonly asked: number
-}
-
 export interface WireSessionRef {
   readonly kind: string
   readonly id: string

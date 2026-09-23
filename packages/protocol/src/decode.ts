@@ -20,7 +20,6 @@ import {
   SESSION_REF_REQUIRED_KEYS,
   SESSION_REF_TARGET_KEYS,
   type ConversationAsk,
-  type WireRequestCounts,
   type WireSessionRef,
 } from "./wire-vocabulary"
 
@@ -180,14 +179,4 @@ export const decodeSessionRefs = (value: unknown, where: string, refuse: Refuse)
       },
     }
   })
-}
-
-/** A context's request counts, the same in both snapshot decoders: exactly
- *  `waiting` and `asked`, each a non-negative integer. */
-export const decodeRequestCounts = (value: unknown, where: string, refuse: Refuse): WireRequestCounts => {
-  const record = expectExactRecord(value, ["waiting", "asked"], where, refuse)
-  return {
-    waiting: expectNonNegativeInteger(record.waiting, `${where}.waiting`, refuse),
-    asked: expectNonNegativeInteger(record.asked, `${where}.asked`, refuse),
-  }
 }

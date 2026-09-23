@@ -17,7 +17,6 @@ import type {
   TendBoardArchivePort,
   TendArchivedSession,
   TendBoardStation,
-  TendContextRequest,
   TendBoardMachinePin,
   TendChatPort,
   TendAttachmentPort,
@@ -2824,52 +2823,7 @@ const reloadFixedWorkersView: NonNullable<FakeTendClientOptions["reloadContext"]
   return { fingerprint: expectedFingerprint, revision: state.snapshot.revision + 1 }
 }
 
-/* SDK-08: a station two requests wait for, and the rows its list reads.
-   The kinds are the senders' own words and the bodies raw JSON — the page
-   prints both and decodes neither. */
-const requestContexts: readonly TendBoardStation[] = populatedContexts.map((station) =>
-  station.id === "workers"
-    ? { ...station, requests: { waiting: 2, asked: 1 } }
-    : station.id === "pr-babysitters"
-      ? { ...station, requests: { waiting: 0, asked: 1 } }
-      : station,
-)
-
-const REQUESTS_OPENED = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString()
-
-const requestRowsFixture: readonly TendContextRequest[] = [
-  {
-    id: "req_1f0c",
-    from: { kind: "context", contextId: "pr-babysitters" },
-    to: "workers",
-    kind: "delegate",
-    input: { role: "frontline", goal: "Fix the flaky focus-ring test on PR #16", workspace: { mode: "isolated", repository: "acme/monorepo", branch: "fix/focus-ring" } },
-    openedAt: REQUESTS_OPENED(14),
-    outcome: { state: "pending" },
-  },
-  {
-    id: "req_9a41",
-    from: { kind: "user" },
-    to: "workers",
-    kind: "note",
-    input: "Please keep TICKET-118 on the same machine.",
-    openedAt: REQUESTS_OPENED(6),
-    outcome: { state: "pending" },
-  },
-  {
-    id: "req_77d2",
-    from: { kind: "context", contextId: "workers" },
-    to: "pr-babysitters",
-    kind: "babysit",
-    input: { pr: 16, sessionId: "sess-w2" },
-    openedAt: REQUESTS_OPENED(125),
-    outcome: { state: "settled", result: { sessionId: "sess-w2" }, at: REQUESTS_OPENED(118) },
-  },
-]
-
 const visualStates: Readonly<Record<string, TendClientState>> = {
-  requests: ready(requestContexts),
-  "requests-dark": ready(requestContexts, "dark"),
   empty: ready([]),
   "empty-dark": ready([], "dark"),
   populated: ready(populatedContexts),
@@ -3330,14 +3284,8 @@ const dayRefusing = (refusal: string): FakeTendClientOptions => ({
     return {}
   },
 })
-const requestClientOptions: FakeTendClientOptions = {
-  listRequests: async (contextId) =>
-    requestRowsFixture.filter((request) => request.to === contextId || (request.from.kind === "context" && request.from.contextId === contextId)),
-}
 
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
-  requests: requestClientOptions,
-  "requests-dark": requestClientOptions,
   "workflow-defined": workflowClientOptions,
   "workflow-locked": workflowClientOptions,
   "workflow-locked-dark": workflowClientOptions,
