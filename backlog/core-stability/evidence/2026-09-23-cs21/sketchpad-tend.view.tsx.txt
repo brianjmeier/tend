@@ -1,0 +1,23 @@
+import { EmptyState, Press, RegionActions, useContextView, type DeskProps, type RegionProps } from "tend/kit"
+
+/** One verb: open the station's own board. */
+export default function SketchpadView({ stage }: RegionProps) {
+  return (
+    <>
+      <RegionActions>
+        <Press kind="primary" size="sm" icon="plus" onClick={() => stage.open("plan")}>
+          Open plan board
+        </Press>
+      </RegionActions>
+      <EmptyState icon="terminal">The station's own board is its desk.</EmptyState>
+    </>
+  )
+}
+
+/** The desk is the station's own board "plan": addressed by context, not by
+ *  a session, and started by its first stroke. */
+export function Desk({ Boards }: DeskProps) {
+  const station = useContextView()
+  if (Boards === undefined) return <EmptyState icon="terminal">No board here.</EmptyState>
+  return <Boards address={{ context: station.id }} boardId="plan" />
+}

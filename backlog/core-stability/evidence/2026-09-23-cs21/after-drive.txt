@@ -1,0 +1,14 @@
+# 22 'console.error: Failed to load resource' lines removed: they are the status panel's own board.read polls (400 while the daemon holds no board 'plan'; 502 while the daemon restarts).
+before drawing: board.read {context: sketchpad, board: plan} -> 400 {"error":{"message":"The context \"sketchpad\" holds no board \"plan\"."}}
+shot <scratch>/cs21/vis-after/01-after-01-empty.png
+just after drawing: board.read {context: sketchpad, board: plan} -> 200 {"boards":{"plan":{"revision":2,"shapes":[{"id":"s-ovb9ez","kind":"rect","x":272,"y":260,"w":200,"h":100}]}},"owner":{"context":"sketchpad"}}
+shot <scratch>/cs21/vis-after/02-after-02-drawn.png
+5 s after drawing: board.read {context: sketchpad, board: plan} -> 200 {"boards":{"plan":{"revision":2,"shapes":[{"id":"s-ovb9ez","kind":"rect","x":272,"y":260,"w":200,"h":100}]}},"owner":{"context":"sketchpad"}}
+shot <scratch>/cs21/vis-after/03-after-03-after-5s.png
+after a page reload: board.read {context: sketchpad, board: plan} -> 200 {"boards":{"plan":{"revision":2,"shapes":[{"id":"s-ovb9ez","kind":"rect","x":272,"y":260,"w":200,"h":100}]}},"owner":{"context":"sketchpad"}}
+shot <scratch>/cs21/vis-after/04-after-04-after-reload.png
+daemon restart: SIGTERM 24211
+daemon up: pid 26394 socket <scratch>/c21f/state/tend.sock
+after a daemon restart: board.read {context: sketchpad, board: plan} -> 200 {"boards":{"plan":{"revision":2,"shapes":[{"id":"s-ovb9ez","kind":"rect","x":272,"y":260,"w":200,"h":100}]}},"owner":{"context":"sketchpad"}}
+shot <scratch>/cs21/vis-after/05-after-05-after-daemon-restart.png
+RESULT after: shapes at 5 s=1, after reload=1, after restart=1

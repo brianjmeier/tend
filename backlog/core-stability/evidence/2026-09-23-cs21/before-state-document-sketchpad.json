@@ -1,0 +1,14 @@
+{
+  "keys": [
+    "actions",
+    "conditions",
+    "draw",
+    "id",
+    "pendingVersion",
+    "sessions",
+    "title",
+    "updatedRevision",
+    "view"
+  ],
+  "boards": null
+}

@@ -1,0 +1,77 @@
+$ git -C <main worktree> log --oneline -1   # plain origin/main, with this branch's context-hosting.test.ts copied in
+c81663e3 refactor(prs): simplify pass over the held-review comment
+$ bun test apps/daemon/src/contexts/context-hosting.test.ts -t "a station's board survives"
+bun test v1.4.2 (744846f84)
+
+apps/daemon/src/contexts/context-hosting.test.ts:
+5254 |     expect(drawn?.plan?.shapes).toEqual([boardRect("parser")])
+5255 |     const revision = writer.current().revision
+5256 | 
+5257 |     await host.tick()
+5258 | 
+5259 |     expect(boardsOf(writer, "workers")).toEqual(drawn)
+                                               ^
+error: expect(received).toEqual(expected)
+
+- {
+-   "plan": {
+-     "revision": 1,
+-     "shapes": [
+-       {
+-         "h": 40,
+-         "id": "parser",
+-         "kind": "rect",
+-         "text": "parser",
+-         "w": 100,
+-         "x": 0,
+-         "y": 0,
+-       },
+-     ],
+-   },
+- }
++ undefined
+
+- Expected  - 16
++ Received  + 1
+
+      at <anonymous> (<main worktree>/apps/daemon/src/contexts/context-hosting.test.ts:5259:41)
+(fail) the walking skeleton > a station's board survives reconciliation unchanged, as a session's does [1960.69ms]
+5277 |       contextsRoot: world.contextsRoot,
+5278 |       stateDirectory: world.stateDirectory,
+5279 |     })
+5280 |     await restarted.host.tick()
+5281 | 
+5282 |     expect(boardsOf(restarted.writer, "workers")).toEqual(drawn)
+                                                         ^
+error: expect(received).toEqual(expected)
+
+- {
+-   "plan": {
+-     "revision": 1,
+-     "shapes": [
+-       {
+-         "h": 40,
+-         "id": "parser",
+-         "kind": "rect",
+-         "text": "parser",
+-         "w": 100,
+-         "x": 0,
+-         "y": 0,
+-       },
+-     ],
+-   },
+- }
++ undefined
+
+- Expected  - 16
++ Received  + 1
+
+      at <anonymous> (<main worktree>/apps/daemon/src/contexts/context-hosting.test.ts:5282:51)
+(fail) the walking skeleton > a station's board survives a daemon restart from the state document [2582.99ms]
+
+ 0 pass
+ 144 filtered out
+ 2 fail
+ 4 expect() calls
+Ran 2 tests across 1 file. [5.40s]
+(exit 1)

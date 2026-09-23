@@ -1,0 +1,148 @@
+Local CI, bun 1.4.2, each job run alone. Branch = claude/cs21-station-boards-survive (code at 020144ca + e54b77b4); main = plain origin/main c81663e3 in a detached worktree.
+
+## job exit codes: branch
+list rc=0 secs=0
+check-types rc=0 secs=90
+check-deps rc=0 secs=5
+shard-core rc=1 secs=515
+shard-contexts rc=1 secs=877
+shard-machines rc=1 secs=197
+shard-ui rc=1 secs=62
+shard-examples rc=1 secs=43
+gate rc=1 secs=36
+fault-harness rc=0 secs=9
+streaming-performance rc=0 secs=21
+DONE
+
+## job exit codes: main
+list rc=0 secs=0
+check-types rc=0 secs=65
+check-deps rc=0 secs=4
+shard-core rc=1 secs=404
+shard-machines rc=1 secs=185
+shard-ui rc=0 secs=55
+shard-examples rc=1 secs=40
+gate rc=1 secs=37
+fault-harness rc=0 secs=9
+streaming-performance rc=0 secs=21
+DONE
+
+(main did not rerun the contexts shard; its two failures were run alone on main, below.)
+
+## core totals
+branch  core   2034     3    25     0      1   2062    164  514.6s  exit 1
+main    core   2034     3    25     0      0   2062    164  404.0s  exit 1
+rerun   core   2035     2    25     0      0   2062    164  423.7s  exit 1
+branch failures:
+[core] (fail) the conversation host > accepted kill stays successful when source cleanup fails and reconciliation retries it [62.07ms]
+[core] (fail) the conversation host > compaction is visible until pi finishes it [86.95ms]
+[core] (fail) real Git workspaces share by branch, isolate by slot, and retain a refused cleanup for retry [339.39ms]
+branch rerun failures:
+[core] (fail) the conversation host > accepted kill stays successful when source cleanup fails and reconciliation retries it [55.19ms]
+[core] (fail) real Git workspaces share by branch, isolate by slot, and retain a refused cleanup for retry [168.25ms]
+main failures:
+[core] (fail) the conversation host > accepted kill stays successful when source cleanup fails and reconciliation retries it [159.09ms]
+[core] (fail) real Git workspaces share by branch, isolate by slot, and retain a refused cleanup for retry [171.51ms]
+[core] (fail) offline authored publication survives two daemon restarts and a lost acknowledgement with actual remote activation [15960.47ms]
+
+## machines totals
+branch  machines   802     3     0     0      0    805     48  197.4s  exit 1
+main    machines   802     3     0     0      0    805     48  184.4s  exit 1
+branch failures:
+[machines] (fail) remote Tend daemon provisioning > a remote daemon runs in the user's existing login environment without changing it [122.59ms]
+[machines] (fail) one supervised SSH master per machine > remote attach uses the user's existing login environment without changing it [129.68ms]
+[machines] (fail) remote systemd-user service plan > systemd accepts the rendered lock-first reconstruction unit [16.40ms]
+main failures:
+[machines] (fail) remote Tend daemon provisioning > a remote daemon runs in the user's existing login environment without changing it [99.04ms]
+[machines] (fail) one supervised SSH master per machine > remote attach uses the user's existing login environment without changing it [119.44ms]
+[machines] (fail) remote systemd-user service plan > systemd accepts the rendered lock-first reconstruction unit [9.94ms]
+
+## ui totals
+branch  ui     1878     1     0     0      0   1879    144  62.0s  exit 1
+main    ui     1879     0     0     0      0   1879    144  54.5s    ok
+rerun   ui     1879     0     0     0      0   1879    144  55.7s    ok
+branch failures:
+[ui] (fail) the complete view runtime surface > every React and ReactDOM value the editor permits builds as an import [5195.98ms]
+branch rerun failures:
+main failures:
+
+## examples totals
+branch  examples  1403     2    12     0      0   1417    117  42.9s  exit 1
+main    examples  1404     1    12     0      0   1417    117  40.3s  exit 1
+rerun   examples  1404     1    12     0      0   1417    117  38.7s  exit 1
+branch failures:
+[examples] (fail) the draw's LSP under a live buffer > LSP going off keeps the very buffer the store refused, its view and its selection; completion asks nothing while off and serves that bu
+[examples] (fail) grep finds the lines holding the words — git's grep over tracked and untracked files in a repository, grep -r outside one — case mattering only with a capital [30.24ms]
+branch rerun failures:
+[examples] (fail) grep finds the lines holding the words — git's grep over tracked and untracked files in a repository, grep -r outside one — case mattering only with a capital [23.15ms]
+main failures:
+[examples] (fail) grep finds the lines holding the words — git's grep over tracked and untracked files in a repository, grep -r outside one — case mattering only with a capital [28.14ms]
+
+## gate totals
+branch  gate     26    15     2     0      0     43      5  36.0s  exit 1
+main    gate     26    15     2     0      0     43      5  36.7s  exit 1
+branch failures:
+[gate] (fail) a ready child is terminated, joined, and its output and endpoint cleanup are recorded [0.79ms]
+[gate] (fail) an early SIGKILL remains the primary startup failure after joined cleanup [0.48ms]
+[gate] (fail) startup timeout stays a failure even when termination is clean [0.29ms]
+[gate] (fail) a startup failure stays primary when cleanup also requires SIGKILL [0.28ms]
+[gate] (fail) HTTP 200 with an oversized body cannot pass readiness [0.22ms]
+[gate] (fail) a ready child cannot pass with ignore-term shutdown [0.27ms]
+[gate] (fail) a ready child cannot pass with nonzero shutdown [0.73ms]
+[gate] (fail) a ready child cannot pass with left-lock shutdown [0.20ms]
+[gate] (fail) exercise sees a live private daemon and loopback gateway seed, then its failure still joins cleanup [0.35ms]
+[gate] (fail) exercise deadline aborts and awaits its teardown before daemon cleanup [0.37ms]
+[gate] (fail) paired orchestration builds before minting and accepts one new enrollment for each native device [1.53ms]
+[gate] (fail) paired native failure stays failed after owned daemon and relay teardown [0.25ms]
+[gate] (fail) paired enrollment failure stays failed after owned daemon and relay teardown [0.14ms]
+[gate] (fail) paired relay-cleanup failure stays failed after owned daemon and relay teardown [0.22ms]
+[gate] (fail) native cancellation joins owned cleanup before the enclosing daemon shuts down [0.76ms]
+main failures:
+[gate] (fail) a ready child is terminated, joined, and its output and endpoint cleanup are recorded [0.89ms]
+[gate] (fail) an early SIGKILL remains the primary startup failure after joined cleanup [0.23ms]
+[gate] (fail) startup timeout stays a failure even when termination is clean [0.37ms]
+[gate] (fail) a startup failure stays primary when cleanup also requires SIGKILL [0.33ms]
+[gate] (fail) HTTP 200 with an oversized body cannot pass readiness [0.23ms]
+[gate] (fail) a ready child cannot pass with ignore-term shutdown [0.27ms]
+[gate] (fail) a ready child cannot pass with nonzero shutdown [0.09ms]
+[gate] (fail) a ready child cannot pass with left-lock shutdown [0.08ms]
+[gate] (fail) exercise sees a live private daemon and loopback gateway seed, then its failure still joins cleanup [0.30ms]
+[gate] (fail) exercise deadline aborts and awaits its teardown before daemon cleanup [0.18ms]
+[gate] (fail) paired orchestration builds before minting and accepts one new enrollment for each native device [1.31ms]
+[gate] (fail) paired native failure stays failed after owned daemon and relay teardown [0.25ms]
+[gate] (fail) paired enrollment failure stays failed after owned daemon and relay teardown [0.12ms]
+[gate] (fail) paired relay-cleanup failure stays failed after owned daemon and relay teardown [0.14ms]
+[gate] (fail) native cancellation joins owned cleanup before the enclosing daemon shuts down [0.70ms]
+
+## contexts totals
+branch  contexts   636     2     0     0      0    638     22  876.8s  exit 1
+branch failures:
+[contexts] (fail) discoverContextDirectories > an unreadable root is a loud failure, never an empty board [2.12ms]
+[contexts] (fail) an unreadable context source stays framed and retains its activation while healthy contexts run [2179.19ms]
+run alone on main c81663e3:
+(fail) discoverContextDirectories > an unreadable root is a loud failure, never an empty board [8.68ms]
+ 0 pass
+ 1 fail
+(fail) an unreadable context source stays framed and retains its activation while healthy contexts run [2454.16ms]
+ 0 pass
+ 1 fail
+
+## core failures run alone (conversation-host.test.ts + lifecycle fixture.test.ts)
+main:
+(fail) the conversation host > accepted kill stays successful when source cleanup fails and reconciliation retries it [221.35ms]
+(fail) real Git workspaces share by branch, isolate by slot, and retain a refused cleanup for retry [258.54ms]
+ 56 pass
+ 2 fail
+branch:
+(fail) the conversation host > accepted kill stays successful when source cleanup fails and reconciliation retries it [76.57ms]
+(fail) real Git workspaces share by branch, isolate by slot, and retain a refused cleanup for retry [262.18ms]
+ 56 pass
+ 2 fail
+
+## fault-harness
+branch   28 pass  2 skip  0 fail Ran 30 tests across 3 files. [8.16s] 
+main     28 pass  2 skip  0 fail Ran 30 tests across 3 files. [9.50s] 
+
+## streaming-performance
+branch   8 pass  0 fail Ran 8 tests across 2 files. [21.10s] 
+main     8 pass  0 fail Ran 8 tests across 2 files. [21.04s] 

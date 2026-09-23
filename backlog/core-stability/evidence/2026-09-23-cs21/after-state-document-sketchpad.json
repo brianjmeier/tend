@@ -1,0 +1,29 @@
+{
+  "keys": [
+    "actions",
+    "boards",
+    "conditions",
+    "draw",
+    "id",
+    "pendingVersion",
+    "sessions",
+    "title",
+    "updatedRevision",
+    "view"
+  ],
+  "boards": {
+    "plan": {
+      "revision": 2,
+      "shapes": [
+        {
+          "id": "s-ovb9ez",
+          "kind": "rect",
+          "x": 272,
+          "y": 260,
+          "w": 200,
+          "h": 100
+        }
+      ]
+    }
+  }
+}

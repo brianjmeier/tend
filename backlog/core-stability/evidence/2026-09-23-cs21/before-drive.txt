@@ -1,0 +1,14 @@
+# 53 'console.error: Failed to load resource' lines removed: they are the status panel's own board.read polls (400 while the daemon holds no board 'plan'; 502 while the daemon restarts).
+before drawing: board.read {context: sketchpad, board: plan} -> 400 {"error":{"message":"The context \"sketchpad\" holds no board \"plan\"."}}
+shot <scratch>/cs21/vis-before/01-before-01-empty.png
+just after drawing: board.read {context: sketchpad, board: plan} -> 200 {"boards":{"plan":{"revision":1,"shapes":[{"id":"s-q9o6ar","kind":"rect","x":272,"y":260,"w":200,"h":100}],"selection":["s-q9o6ar"],"selectedBy":"user"}},"owner":{"context":"sketchpad"}}
+shot <scratch>/cs21/vis-before/02-before-02-drawn.png
+5 s after drawing: board.read {context: sketchpad, board: plan} -> 400 {"error":{"message":"The context \"sketchpad\" holds no board \"plan\"."}}
+shot <scratch>/cs21/vis-before/03-before-03-after-5s.png
+after a page reload: board.read {context: sketchpad, board: plan} -> 400 {"error":{"message":"The context \"sketchpad\" holds no board \"plan\"."}}
+shot <scratch>/cs21/vis-before/04-before-04-after-reload.png
+daemon restart: SIGTERM 15677
+daemon up: pid 22130 socket <scratch>/c21m/state/tend.sock
+after a daemon restart: board.read {context: sketchpad, board: plan} -> 400 {"error":{"message":"The context \"sketchpad\" holds no board \"plan\"."}}
+shot <scratch>/cs21/vis-before/05-before-05-after-daemon-restart.png
+RESULT before: shapes at 5 s=none, after reload=none, after restart=none

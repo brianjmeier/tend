@@ -1,0 +1,10 @@
+import { defineStation, local } from "tend"
+import { zellij } from "tend/terminals"
+
+/** A throwaway station for CS-21's visual proof: no sessions, no actions.
+ *  Its page opens one desk, and that desk is the station's own board "plan". */
+export default defineStation({
+  id: "sketchpad",
+  title: "Sketchpad",
+  machine: local({ terminal: zellij() }),
+})

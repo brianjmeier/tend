@@ -1,0 +1,15 @@
+$ git -C <branch worktree> log --oneline -2
+e54b77b4 test(stations): read a context's boards through one boardsOf helper
+020144ca fix(stations): a station's boards survive reconciliation and restart
+$ bun test apps/daemon/src/contexts/context-hosting.test.ts -t "a station's board survives"
+bun test v1.4.2 (744846f84)
+
+ 2 pass
+ 144 filtered out
+ 0 fail
+ 5 expect() calls
+Ran 2 tests across 1 file. [5.01s]
+(exit 0)
+$ same command with --reporter=junit: the two cases that ran
+(pass) the walking skeleton > a station's board survives reconciliation unchanged, as a session's does [2.69s, 3 assertions, no failure]
+(pass) the walking skeleton > a station's board survives a daemon restart from the state document [2.69s, 2 assertions, no failure]
