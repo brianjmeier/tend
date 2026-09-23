@@ -852,6 +852,10 @@ const moveRun = (run: Run, to: number, boxes: readonly Rect[]): boolean => {
     if (isStart) start = moved
     else end = moved
   }
+  // The leg into the head keeps the stem the router gave it: shorter, the
+  // corner takes half of it and the head is drawn across the bend.
+  const intoHead = (points: readonly BoardPoint[]) => Math.hypot(points[last]!.x - points[last - 1]!.x, points[last]!.y - points[last - 1]!.y)
+  if (intoHead(next) < Math.min(intoHead(full), BOARD_ROUTE_MARGIN_PX) - EPS) return false
   // The legs either side keep their direction and some length.
   for (const [p, q, was, wasQ] of [
     [next[run.at - 1], next[run.at], full[run.at - 1], a],
@@ -920,22 +924,32 @@ const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: re
       const fixedAt = ordered.flatMap((run, index) => (run.working === undefined ? [index] : []))
       if (fixedAt.length > 1) continue
       const mean = ordered.reduce((sum, run) => sum + run.lateral, 0) / ordered.length
+      // Runs that meet end to end, none beside another, cross in no order:
+      // the reverse is tried too, so a leg into a head can take the outer
+      // channel when the inner one would leave it too short.
+      const endToEnd = members.every((run, i) => members.every((other, j) => j <= i || Math.min(run.high, other.high) <= Math.max(run.low, other.low) + EPS))
+      const orders = endToEnd ? [ordered, [...ordered].reverse()] : [ordered]
       // Centred on the channel, or around the one run that cannot move.
-      const anchors = fixedAt.length === 1
-        ? [{ index: fixedAt[0]!, at: ordered[fixedAt[0]!]!.lateral }]
-        : [{ index: (ordered.length - 1) / 2, at: Math.round(mean) }, ...ordered.map((run, index) => ({ index, at: run.lateral }))]
-      for (const anchor of anchors) {
-        const targets = ordered.map((_, index) => anchor.at + (index - anchor.index) * BOARD_ROUTE_CHANNEL_PX)
-        const saved = ordered.map((run) => (run.working === undefined ? undefined : run.working.found))
+      const anchorsOf = (order: readonly Run[]) => {
+        const fixed = order.findIndex((run) => run.working === undefined)
+        return fixed >= 0
+          ? [{ order, index: fixed, at: order[fixed]!.lateral }]
+          : [{ order, index: (order.length - 1) / 2, at: Math.round(mean) }, ...order.map((run, index) => ({ order, index, at: run.lateral }))]
+      }
+      const attempts = orders.map(anchorsOf)
+      const anchors = attempts.flatMap((_, rank) => attempts.map((list) => list[rank]).filter((anchor) => anchor !== undefined))
+      for (const { order, ...anchor } of anchors) {
+        const targets = order.map((_, index) => anchor.at + (index - anchor.index) * BOARD_ROUTE_CHANNEL_PX)
+        const saved = order.map((run) => (run.working === undefined ? undefined : run.working.found))
         let ok = true
-        ordered.forEach((run, index) => {
+        order.forEach((run, index) => {
           if (!ok || run.working === undefined || Math.abs(run.lateral - targets[index]!) <= EPS) return
           const own = new Set([run.working.setting.start.box?.id, run.working.setting.end.box?.id])
           const others = boxes.filter((box) => !own.has(box.id)).map((box) => inflate(box, BOARD_ROUTE_CHANNEL_PX / 2))
           if (!moveRun(run, targets[index]!, others)) ok = false
         })
         if (ok) { changed = true; break }
-        ordered.forEach((run, index) => { if (run.working !== undefined) run.working.found = saved[index]! })
+        order.forEach((run, index) => { if (run.working !== undefined) run.working.found = saved[index]! })
       }
     }
     if (!changed) return
@@ -978,12 +992,13 @@ const exitPoint = (box: Box, from: BoardPoint, direction: BoardPoint): BoardPoin
   return { x: from.x + dx * t, y: from.y + dy * t }
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
-
 /** Straight arrows between the same two boxes — a pair either way, or the
  *  same relation twice — are drawn a channel apart instead of on one shaft.
  *  Each keeps straight, on a line parallel to the centres', and its points
- *  are where that line leaves one box and meets the other. */
+ *  are where that line leaves one box and meets the other — exactly, never
+ *  rounded: the canvas and the image clip an end again toward its point, and
+ *  a point a hundredth off an ellipse's rim leaves a sliver of a segment,
+ *  pointing anywhere, for the head to follow. */
 const offsetPairs = (straight: readonly { index: number; setting: Setting; arrow: BoardLineShape }[]): Map<number, BoardPoint[]> => {
   const groups = new Map<string, typeof straight[number][]>()
   for (const item of straight) {
@@ -1011,7 +1026,7 @@ const offsetPairs = (straight: readonly { index: number; setting: Setting; arrow
       const leaveHigh = exitPoint(high.box!, shift(high.center), { x: -unit.x, y: -unit.y })
       if (leaveLow === undefined || leaveHigh === undefined) return
       const [from, to] = item.setting.start.box!.id === low.box!.id ? [leaveLow, leaveHigh] : [leaveHigh, leaveLow]
-      out.set(item.index, [{ x: round2(from.x), y: round2(from.y) }, { x: round2(to.x), y: round2(to.y) }])
+      out.set(item.index, [from, to])
     })
   }
   return out

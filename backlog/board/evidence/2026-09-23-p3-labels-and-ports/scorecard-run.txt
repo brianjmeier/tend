@@ -34,10 +34,10 @@ case                           nodes  edges  cross  shared  through  diag%  lead
 14-two-diagrams                6      4      0      0       0        50     0        0       0         760x144   12       12       4.9       18.7   0         0       0        0
 [exit 0]
 
-$ bun test packages/boards tooling/board-scorecard.test.ts
- 274 pass
+$ bun test packages/boards tooling/board-scorecard.test.ts tooling/visual/src/board-canvas-heads.test.ts
+ 277 pass
  17 todo
  0 fail
- 1916 expect() calls
-Ran 291 tests across 8 files. [906.00ms]
+ 2622 expect() calls
+Ran 294 tests across 9 files. [1001.00ms]
 [exit 0]

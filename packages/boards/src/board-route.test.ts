@@ -356,6 +356,32 @@ describe("ports and channels (BD-28)", () => {
     expect(Math.abs(fan[0].x - join[0].x)).toBeGreaterThanOrEqual(BOARD_ROUTE_CHANNEL_PX)
   })
 
+  test("setting those elbows apart never shortens the leg into a head, on either side", () => {
+    /* The fan came into docs from the inner of the two channels, 12 px
+       out: the corner took half of that and the head was drawn across the
+       bend. Mirrored, into notes, it had the outer one. Either side, the
+       head's leg is at least the stem the router gives every end. */
+    const shapes: BoardShape[] = [
+      rect("plan", 300, 0, 120, 44), rect("ship", 300, 200, 120, 44),
+      rect("docs", 0, 100, 96, 44), rect("mid", 150, 60, 100, 130),
+      rect("notes", 624, 100, 96, 44), rect("mid2", 470, 60, 100, 130),
+      auto("plan", "docs", "fan"), auto("docs", "ship", "join"),
+      auto("plan", "notes", "fan2"), auto("notes", "ship", "join2"),
+    ]
+    const routes = painted(routeBoard({ revision: 1, shapes }))
+    const intoHead = (id: string) => {
+      const [tip, ...before] = [...routes.get(id)!].reverse()
+      const corner = before.find((point) => Math.hypot(point.x - tip!.x, point.y - tip!.y) > 1e-6)!
+      return Math.hypot(tip!.x - corner.x, tip!.y - corner.y)
+    }
+    expect(intoHead("fan")).toBeGreaterThanOrEqual(BOARD_ROUTE_MARGIN_PX)
+    expect(intoHead("fan2")).toBeGreaterThanOrEqual(BOARD_ROUTE_MARGIN_PX)
+    expect(intoHead("fan")).toBe(intoHead("fan2"))
+    const vertical = (id: string) => segmentsOf(routes.get(id)!).find(([p, q]) => p.x === q.x && Math.abs(q.y - p.y) > 40)!
+    expect(Math.abs(vertical("fan")[0].x - vertical("join")[0].x)).toBeGreaterThanOrEqual(BOARD_ROUTE_CHANNEL_PX)
+    expect(Math.abs(vertical("fan2")[0].x - vertical("join2")[0].x)).toBeGreaterThanOrEqual(BOARD_ROUTE_CHANNEL_PX)
+  })
+
   test("two arrows through the same corridor run at least 8 px apart", () => {
     /* The gap between the walls leaves one grid line, so both routes take
        it; the nudge sets them a channel apart. */
@@ -475,10 +501,12 @@ describe("ports and channels (BD-28)", () => {
   })
 
   test("an offset pair into an ellipse or a diamond points each head along its own shaft, at its target", () => {
-    /* The pair's points sit on the outlines, rounded to hundredths. The
-       painted end used to be re-clipped a thousandth of a pixel off that
-       point, and the head followed that sliver instead of the shaft: into
-       an ellipse it pointed backwards. */
+    /* The pair's points sit on the outlines. Rounded to hundredths, the
+       painted end was clipped again a thousandth of a pixel off that point,
+       and the head followed that sliver instead of the shaft: into an
+       ellipse it pointed backwards. `boardArrowRoute` clips exactly as the
+       canvas does; tooling/visual/src/board-canvas-heads.test.ts asks the
+       canvas itself. */
     const kinds = ["rect", "ellipse", "diamond"] as const
     for (const from of kinds) for (const to of kinds) for (let dy = 0; dy < 200; dy += 37) {
       const shapes: BoardShape[] = [
