@@ -698,7 +698,9 @@ for status do
   cmdline="$proc_root/$pid/cmdline"
   [ -r "$status" ] || continue
   [ -r "$cmdline" ] || continue
-  [ "$(awk '/^Uid:/{print $2}' "$status")" = "$expected_uid" ] || continue
+  # A process may exit between the listing and this read; its vanished
+  # status is simply not a holder, and is not a diagnostic.
+  [ "$(awk '/^Uid:/{print $2}' "$status" 2>/dev/null)" = "$expected_uid" ] || continue
   if printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" "$gate" | cmp -s - "$cmdline"; then
     exit 1
   fi
