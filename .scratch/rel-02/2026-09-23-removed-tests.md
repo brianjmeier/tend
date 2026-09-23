@@ -137,7 +137,7 @@ inclusive, which the old test did not show.
 
 | test | before | now | why, and what still proves it |
 |---|---|---|---|
-| relay-suite "a hosts socket that never authenticates is closed at the grace", **workerd hosts only** (`worker.test.ts`, `worker-fenced.test.ts`) | grace 100 ms; test timeout `authGraceMs + 10_000` = 10.1 s; elapsed measured from the client's `open` | grace `WALL_CLOCK_SUITE_AUTH_GRACE_MS` = 1 000 ms; no budget of its own (Bun's 5 s default, section 7); elapsed measured from before the socket exists | workerd takes no injected clock, so its grace runs on the wall clock from the relay's accept, while the suite's clients authenticate on their own `open`. Under load, 100 ms lost that race, and a plain connect was refused "auth first". Measuring from before the connect is the only lower bound the client can know. The `>= authGraceMs / 2` check still fails a relay that closes at once. Production `RELAY_AUTH_GRACE_MS` (5 s) is unchanged. |
+| relay-suite "a hosts socket that never authenticates is closed at the grace", **workerd hosts only** (`worker.test.ts`, `worker-fenced.test.ts`) | grace 100 ms; test timeout `authGraceMs + 10_000` = 10.1 s; elapsed measured from the client's `open` | grace `WALL_CLOCK_SUITE_AUTH_GRACE_MS` = 1 000 ms; no budget of its own (Bun's 5 s default, section 7); the silent socket is opened by the first case to reach the host and the grace case, last in the suite, checks its close (7.5), so no case waits the grace; elapsed measured from before the socket exists to the close's own stamp | workerd takes no injected clock, so its grace runs on the wall clock from the relay's accept, while the suite's clients authenticate on their own `open`. Under load, 100 ms lost that race in 4 of 8 runs and a plain connect was refused "auth first" (`2026-09-23-grace-under-load.md`); 1 s lost it in 0 of 8. Measuring from before the connect is the only lower bound the client can know. The `>= authGraceMs / 2` check still fails a relay that closes at once. Production `RELAY_AUTH_GRACE_MS` (5 s) is unchanged. |
 | the same test, **Bun host** (`relay.test.ts` `runRelaySuite("bun", …)`) | wall-clock grace 100 ms (raised to 1 000 ms in `4e0b7fa2`) | the relay runs on its own `testClock`, with a 100 ms grace. The test checks that the grace is armed at accept (`pending()` contains it) and still armed 1 ms before it, then advances the last millisecond and sees 4401 "auth first". | No race and no real wait. The bound is exact, not `>= grace / 2`. The Bun suite went from 2.1 s to 0.85 s. |
 | remote-hosting "sync and activation share the same inclusive file bound, 4,096 by default" | 4,096 hosted files per transfer | `expect(DEFAULT_MAXIMUM_HOSTED_FILES).toBe(4_096)`, then the same bound checks at an injected `maximumFiles: 8` | The bound's logic is the same at any size. The production default is pinned by the constant check. |
 | daemon-server "newest answers stay…", "a retained answer survives pruning…", "a retained reload commits its exact receipt…" | 520 / 520 / 513 sequential RPCs | the window is committed in one write (`holdingAnswers`), and the wire crosses the bound with 9 / 9 / 1 calls. The surviving window is asserted whole. | Same bound, same pruning. `backend.md` §1 has the details. |
@@ -183,7 +183,7 @@ real-script provision suites `setDefaultTimeout(20_000)` and the artifact-GC
 case 20 s. Those budgets are gone, and so are the branch's other raised or
 kept budgets: the relay grace case's `authGraceMs + 10_000` and
 context-hosting's 15 s. This branch raises no budget above what main gave a
-case, except one frontend wait, which is an open blocker for Fable (7.5). It removed several
+case; the one frontend wait it had raised is withdrawn (7.5). It removed several
 (context-hosting 30 s and 180 s, terminal-attachments 10 s and 15 s,
 channel-client 10 s, the loader and App `waitFor` timeouts, and the
 remote-hosting file-bound case's 30 s) and lowered one (the default
@@ -505,37 +505,46 @@ active pair unchanged. The GC script is captured from one deploy per file
   moved.
 - **relay-suite "a hosts socket that never authenticates is closed at the
   grace":** the budget `facts.authGraceMs + 10_000` is gone. The Bun host
-  is instant on its own clock, and a workerd host waits its 1 s grace
-  (1.0 s alone). That 1 s (`WALL_CLOCK_SUITE_AUTH_GRACE_MS`, main's was
-  100 ms) is not a test budget and not a product limit: it is the grace
-  handed to workerd, which takes no injected clock, in place of the
-  production 5 s (`RELAY_AUTH_GRACE_MS`, unchanged). Every other workerd
-  case authenticates against it on the wall clock, as a client does in
-  production against 5 s; the Bun relay, which takes a clock, has no such
-  race.
-  Why it stays at 1 s, and cannot be an injected clock or a plain wait
-  on the event: the workerd hosts (`worker.test.ts`, `worker-fenced.test.ts`)
-  are a separate `wrangler dev` process the suite reaches only over HTTP
-  and WebSocket, configured by `--var` at start. Inside it the grace is
-  `Date.now() + authGraceMs` on workerd's own wall clock, kept as a
-  Durable Object alarm (`ctx.storage.setAlarm`), and the socket's close
-  is what that alarm does when it fires. The case itself already waits on
-  the event (`await closed`); the 1 s is not the case's wait but the
-  host's. The value is set by every *other* workerd case, not by this
-  one: each sends its auth on the client's "open", while the host's
+  is instant on its own clock. A workerd host's grace is 1 s
+  (`WALL_CLOCK_SUITE_AUTH_GRACE_MS`; main's was 100 ms), and no case
+  waits it on the wall clock any more: the silent socket is opened by the
+  first case that reaches the host (the suite's `relayOn` opens it once,
+  when the host has no clock), its grace elapses under the cases that
+  follow, and the grace case, now the last in the suite, finds the close
+  already delivered and checks its code, its reason and that it came no
+  earlier than half the grace after the connect (the close's own stamp
+  against the connect's). Run alone, the case opens the socket itself and
+  waits the 1 s. Measured on this machine, `worker.test.ts` went from
+  4.0–4.5 s to 3.3–3.4 s (three runs each), the grace case from 1.0 s to
+  under 10 ms.
+  What the 1 s is, and what it cost before this: it is not a test budget
+  and not a product limit but the grace handed to workerd, which takes no
+  injected clock, in place of the production 5 s (`RELAY_AUTH_GRACE_MS`,
+  unchanged). Before this change the two workerd hosts (`worker.test.ts`,
+  `worker-fenced.test.ts`) each paid it in full in the grace case: 2 s in
+  all, against 0.2 s on main. The value is set by every *other* workerd
+  case: each sends its auth on the client's "open", while the host's
   grace has run since its accept, and those two instants are joined only
-  by a real socket into a real process — nothing to await before "open"
-  exists. At 100 ms a loaded machine delivered "open" after the grace
-  and a plain connect was refused "auth first". Reaching workerd's clock
-  would need a test door into the deployed worker (a way to expire a
-  deadline early), which is a debug door in a public relay and is not
-  added. Running the grace case alone against a second workerd with a
-  100 ms grace would cost a second `wrangler dev` start (seconds) to
-  save 0.9 s. So 1 s stands: the smallest grace the other cases are
-  proven not to race under load, paid once, in the one case that watches
-  it elapse. The Bun host proves the grace exactly (armed at accept,
-  still armed one millisecond before it, closed at it) on its injected
-  clock at 100 ms.
+  by a real socket into a real `wrangler dev` process, configured by
+  `--var` at start and reached only over HTTP and WebSocket. Inside it
+  the grace is `Date.now() + authGraceMs` on workerd's own clock, kept as
+  a Durable Object alarm (`ctx.storage.setAlarm`). Measured
+  (`2026-09-23-grace-under-load.md`): the shared suite against workerd at
+  a 100 ms grace, under six busy loops on four cores, lost the race in 4
+  of 8 runs (seven different cases refused "closed 4401 auth first"); at
+  1 s, 0 of 8. Reaching workerd's clock from the suite would need a test
+  door into the deployed worker (a way to expire a deadline early), which
+  is a debug door in a public relay and is not added; a second workerd
+  at 100 ms for the one case would cost a `wrangler dev` start. What the
+  workerd case alone proves is the wiring the in-process suites cannot:
+  that `ctx.storage.setAlarm` and the object's `alarm()` reach
+  `expireDue` and the close in the real runtime. The deadline logic
+  itself is proven in process on injected seams: the Bun host proves the
+  grace exactly (armed at accept, still armed one millisecond before it,
+  closed at it) on its injected clock at 100 ms, `worker-door-state.test.ts`
+  proves `expireDue` closes only the due sockets at their deadline, and
+  `worker-auth-deadline.test.ts` proves the alarm clock's writes against
+  an injected `setAlarm`.
 - **Injected product bounds are reduce-only.** remote-hosting's
   `maximumFiles` and `maximumBytes` and context-hosting's
   `ownedContextsPerOwner` refuse, at construction, a value above the
@@ -561,11 +570,24 @@ active pair unchanged. The GC script is captured from one deploy per file
   nothing at 399 ms, the words with `role="tooltip"` at 400 ms. A new
   case proves the pointer leaving before the delay disarms it (no timer
   armed, nothing at 800 ms): the library reports every leave, open or
-  not, so no tip stands on nothing. The stood-delay case (none: the words
-  as the pointer rests) is unchanged — a delay of none arms no timer. A
-  focus or imperative open stands at once, as the library had it; only
-  the hover reason waits. The file runs in about 0.4 s with no `act`
-  warnings.
+  not, so no tip stands on nothing. A press before the delay disarms it
+  too, and the library does not report that one: its trigger cancels its
+  own pending open on a press (`closeOnClick`) through an internal event
+  that never reaches `onOpenChange`, so once the delay was the Tip's own
+  timer a click at 399 ms left the tip to stand at 400 ms over whatever
+  the click had opened. The Tip now hears the press itself
+  (`onPointerDown` and `onClick` on the trigger disarm the timer), and a
+  case proves it: rest, 399 ms, press — the button's own `onClick` ran,
+  no timer is armed, nothing at 800 ms. Two more cases pin the paths the
+  controlled root now depends on: a leave after the tip stands takes it
+  down (the Tip's handler closes on the library's report), and focus
+  stands the tip at once with no timer armed, so a keyboard user never
+  waits the pointer's delay. Each new case was checked by mutation: the
+  press case fails with the press handlers removed, the focus case with
+  the focus reason routed through the timer, the leave-after-open case
+  with the close ignored. The stood-delay case (none: the words as the
+  pointer rests) is unchanged — a delay of none arms no timer. The file
+  runs in under a second with no `act` warnings.
 
 ### 7.6 Two races found by the verification runs (nothing removed)
 

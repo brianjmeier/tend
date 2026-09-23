@@ -1,5 +1,5 @@
 /** Runtime-neutral acceptance for the relay's retained sealed doors. */
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterAll, afterEach, describe, expect, test } from "bun:test"
 import {
   decodeChunk,
   encodeChunk,
@@ -33,13 +33,15 @@ const nowOf = (relay: RelayUnderTest): number => (relay.now ?? Date.now)()
  *  with when its grace runs on the wall clock — the workerd hosts, which
  *  take no injected clock. A host on an injected clock (the Bun relay)
  *  never races its grace: it elapses only when the suite advances it.
- *  On the wall clock it is short, so the one test that watches a silent
- *  socket be closed waits a second rather than the production five, and
+ *  On the wall clock it is a fifth of the production five seconds, and
  *  long enough that every other test's own authentication — sent on the
  *  client's "open", while the host's grace already runs from its accept —
- *  is never a race against it. At 100 ms a loaded machine lost that race:
- *  the client's auth landed after the grace and a plain connect was
- *  refused "auth first". */
+ *  is never a race against it: at 100 ms a loaded machine lost that race
+ *  in half its runs, the client's auth landing after the grace and a
+ *  plain connect refused "auth first". No case waits it on the wall
+ *  clock: the silent socket that watches it is opened by the first case
+ *  to reach the host and its close is checked by the last, so the grace
+ *  elapses under the cases between. */
 export const WALL_CLOCK_SUITE_AUTH_GRACE_MS = 1_000
 export const HOME_A = "abcdefghijklmnopqrstuvwxyz"
 export const HOME_B = "zyxwvutsrqponmlkjihgfedcba"
@@ -47,9 +49,16 @@ export const INSTALLATION_A = "bcdefghijklmnopqrstuvwxyza"
 export const MACHINE_A = "cdefghijklmnopqrstuvwxyzab"
 export const MACHINE_B = "defghijklmnopqrstuvwxyzabc"
 
+/** A wall-clock host's silent socket: when it was opened, and its close. */
+type SilentSocket = {
+  readonly socket: WebSocket
+  readonly connecting: number
+  readonly closed: Promise<{ code: number; reason: string; at: number }>
+}
+
 export const runRelaySuite = (
   name: string,
-  relayOn: () => Promise<RelayUnderTest> | RelayUnderTest,
+  hostOn: () => Promise<RelayUnderTest> | RelayUnderTest,
   facts: {
     departedHomeFence?: boolean
     departedHomeCanBeReclaimed?: boolean
@@ -70,6 +79,35 @@ export const runRelaySuite = (
   const sockets: WebSocket[] = []
   afterEach(() => {
     for (const socket of sockets.splice(0)) socket.close()
+  })
+  /* On a host whose grace runs on the wall clock, the socket that never
+     authenticates is opened by the first case to reach the host, so the
+     grace elapses under the cases that follow and the last case, which
+     watches the close, waits for none of it. Run alone, that case opens
+     it itself and waits the grace. A host on an injected clock opens its
+     own inside the case and advances the clock to the grace. */
+  let silent: SilentSocket | undefined
+  const openSilent = (relay: RelayUnderTest): SilentSocket => {
+    /* Measured from before the connection exists: the relay's grace
+       starts when it accepts, which is after this instant however late
+       the client's own "open" event is delivered — so a busy machine
+       cannot make the relay look early. */
+    const connecting = Date.now()
+    const socket = new WebSocket(`${relay.wsUrl}/hosts`)
+    const closed = new Promise<{ code: number; reason: string; at: number }>((resolve) => {
+      socket.addEventListener("close", (event) => {
+        resolve({ code: event.code, reason: event.reason, at: Date.now() })
+      })
+    })
+    return { socket, connecting, closed }
+  }
+  const relayOn = async (): Promise<RelayUnderTest> => {
+    const relay = await hostOn()
+    if (relay.clock === undefined && silent === undefined) silent = openSilent(relay)
+    return relay
+  }
+  afterAll(() => {
+    silent?.socket.close()
   })
 
   const endpoint = async (
@@ -185,39 +223,6 @@ export const runRelaySuite = (
         expect({ door, answers: await answered[door]() }).toEqual({ door, answers: facts.doors.includes(door) })
       }
     })
-
-    test(
-      "a hosts socket that never authenticates is closed at the grace",
-      async () => {
-        const relay = await relayOn()
-        /* Measured from before the connection exists: the relay's grace
-           starts when it accepts, which is after this instant however late
-           the client's own "open" event is delivered — so a busy machine
-           cannot make the relay look early. */
-        const connecting = Date.now()
-        const socket = new WebSocket(`${relay.wsUrl}/hosts`)
-        sockets.push(socket)
-        const closed = new Promise<{ code: number; reason: string }>((resolve) => {
-          socket.addEventListener("close", (event) => {
-            resolve({ code: event.code, reason: event.reason })
-          })
-        })
-        await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
-        if (relay.clock !== undefined) {
-          /* On the relay's own clock: the grace is armed at accept, still
-             armed one millisecond before it, and the close comes at it. */
-          expect(relay.clock.pending()).toContain(facts.authGraceMs)
-          await relay.clock.advance(facts.authGraceMs - 1)
-          expect(relay.clock.pending()).toContain(1)
-          await relay.clock.advance(1)
-          expect(await closed).toEqual({ code: 4401, reason: "auth first" })
-          return
-        }
-        expect(await closed).toEqual({ code: 4401, reason: "auth first" })
-        /* At the grace, not at once: the relay waited for the auth. */
-        expect(Date.now() - connecting).toBeGreaterThanOrEqual(facts.authGraceMs / 2)
-      },
-    )
 
     test("browser guidance replaces every page and API request is never forwarded", async () => {
       const relay = await relayOn()
@@ -483,6 +488,37 @@ export const runRelaySuite = (
         await until(() => homePhone.bytes.length === 1 && machinePhone.bytes.length === 1)
         expect(homePhone.bytes).toEqual([homeUp])
         expect(machinePhone.bytes).toEqual([machineUp])
+      },
+    )
+    test(
+      "a hosts socket that never authenticates is closed at the grace",
+      async () => {
+        const relay = await relayOn()
+        if (relay.clock !== undefined) {
+          const socket = new WebSocket(`${relay.wsUrl}/hosts`)
+          sockets.push(socket)
+          const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+            socket.addEventListener("close", (event) => {
+              resolve({ code: event.code, reason: event.reason })
+            })
+          })
+          await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+          /* On the relay's own clock: the grace is armed at accept, still
+             armed one millisecond before it, and the close comes at it. */
+          expect(relay.clock.pending()).toContain(facts.authGraceMs)
+          await relay.clock.advance(facts.authGraceMs - 1)
+          expect(relay.clock.pending()).toContain(1)
+          await relay.clock.advance(1)
+          expect(await closed).toEqual({ code: 4401, reason: "auth first" })
+          return
+        }
+        /* The socket the first case opened, or this one's own when it runs
+           alone. The grace ran on the host's wall clock from its accept. */
+        const watched = silent as SilentSocket
+        const { code, reason, at } = await watched.closed
+        expect({ code, reason }).toEqual({ code: 4401, reason: "auth first" })
+        /* At the grace, not at once: the relay waited for the auth. */
+        expect(at - watched.connecting).toBeGreaterThanOrEqual(facts.authGraceMs / 2)
       },
     )
   })
