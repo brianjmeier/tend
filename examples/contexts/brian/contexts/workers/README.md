@@ -289,8 +289,8 @@ one. Only the Worker's own session may say it; the word stands in the roster
 next so the agent ends its turn and waits.
 
 The page files a done Worker under Needs you with the word `done · PR #42 ·
-your call`, and the desk leads the conversation with it: the summary and the choices. **Clean up** archives the session and
-deletes its clone and its background subworkers' clones, local work included
+your call`, and the desk leads the conversation with it: the summary and the
+choices. **Clean up** archives the session and deletes its clone and its background subworkers' clones, local work included
 (the cascade above, then the discard).
 With a PR, **Babysit #42 here** hands this very session to the PRs context —
 compacted, moved, watching the PR from the same checkout — through the same

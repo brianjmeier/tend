@@ -345,10 +345,10 @@ export const makeTendHandle = (options: {
     const carried = view === null ? null : paint(view, "draw")
     await writer.writeIfChanged((document: StateDocument) => {
       lease.assertLive()
-      if (!document.contexts.some((context) => context.id === contextId)) {
+      const current = document.contexts.find((context) => context.id === contextId)
+      if (current === undefined) {
         throw new Error(`The context "${contextId}" is not on the board.`)
       }
-      const current = document.contexts.find((context) => context.id === contextId)!
       if (sameJsonPaint(current.draw, carried)) return undefined
       return {
         ...document,

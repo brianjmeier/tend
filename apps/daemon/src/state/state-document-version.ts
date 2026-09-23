@@ -127,9 +127,10 @@ const migrateV0ToV1: StateDocumentMigration = {
 
 /** Version 1 → 2: a failed launch names whose hand it was (PR-03). A record
  *  written before the caller was stored is the user's — every such hand was
- *  treated as one then, so old data keeps reading as it did. Only the `failed` records of refused actions carry it; a rung that
- *  meets any other shape leaves it for the decoder. Kept as history: the
- *  2 → 3 rung drops every such record with the feed that read them. */
+ *  treated as one then, so old data keeps reading as it did. Only the
+ *  `failed` records of refused actions carry it; a rung that meets any
+ *  other shape leaves it for the decoder. Kept as history: the 2 → 3 rung
+ *  drops every such record with the feed that read them. */
 const migrateV1ToV2: StateDocumentMigration = {
   from: 1,
   summary: "failed launches name their caller",
