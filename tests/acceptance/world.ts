@@ -5,8 +5,7 @@ import { existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
-import { startContextHosting, type ContextHost } from "../../apps/daemon/src/contexts/context-hosting"
-import { createContextLoadService } from "../../apps/daemon/src/contexts/context-load"
+import type { ContextHost } from "../../apps/daemon/src/contexts/context-hosting"
 import {
   createConversationHost,
   type ConversationHost,
@@ -15,9 +14,7 @@ import { startDaemonServer, type DaemonServer } from "../../apps/daemon/src/tran
 import { buildProcedures, makeActionProcedureResolver } from "../../apps/daemon/src/transport/procedures"
 import { createDaemonChannelClient } from "../../apps/daemon/src/transport/daemon-channel-client"
 import { createInstallationView } from "../../apps/daemon/src/bootstrap/installation-view"
-import { collectContextTransferSnapshot } from "../../apps/daemon/src/contexts/context-discovery"
-import type { ContextDiscoveryWorker } from "../../apps/daemon/src/contexts/context-discovery-worker-protocol"
-import { inProcessDiscoveryWorker } from "../../apps/daemon/src/test-support/in-process-discovery-worker"
+import { collectTestTransferSnapshot, createTestContextLoads, startTestHosting } from "../../apps/daemon/src/test-support/test-daemon"
 import { createMachineFileStore } from "../../apps/daemon/src/machines/machine-files"
 import { createRemoteContextCoordinator } from "../../apps/daemon/src/machines/remote-contexts"
 import { createRemoteProcedureRouter } from "../../apps/daemon/src/machines/remote-routing"
@@ -45,10 +42,6 @@ export type WorldDependencies = {
   gitExecutable: string
   scenarioRunner: string
   startServer: typeof startDaemonServer
-  /** Who answers discovery jobs. The world's scenarios are about workflows,
-   *  not the worker's process boundary, so it answers in-process by default;
-   *  real-daemon suites keep the disposable child. */
-  discoveryWorker: ContextDiscoveryWorker
   peer?: WorldPeer
 }
 export type World = {
@@ -126,7 +119,7 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
       : await openSourcePublicationAuthority({ runtime, stateDirectory: world.stateDirectory, machineId: "local" })
     const remoteContexts = peer === undefined || merger === undefined || authority === undefined ? undefined
       : createRemoteContextCoordinator({ runtime, stateDirectory: world.stateDirectory, merger, issuePublication: authority.issue,
-        collectSnapshot: (directory) => collectContextTransferSnapshot(directory, runtime, world.dependencies.discoveryWorker),
+        collectSnapshot: (directory) => collectTestTransferSnapshot(directory, runtime),
         gateway: {
           resolve: async (host) => {
             if (host !== peer.host) throw new Error(`No peer answers to the ssh alias "${host}".`)
@@ -136,14 +129,12 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
           stop: async () => {},
         } })
     if (remoteContexts !== undefined) runtime.own(() => remoteContexts.stop())
-    let loads!: ReturnType<typeof createContextLoadService>
-    const host = startContextHosting({
+    let loads!: ReturnType<typeof createTestContextLoads>
+    const host = startTestHosting({
       runtime,
-      discoveryWorker: world.dependencies.discoveryWorker,
       contextsRoot: world.contextsRoot,
       stateDirectory: world.stateDirectory,
       writer,
-      pollIntervalMs: 0,
       sessions,
       ...(remoteContexts === undefined ? {} : { remoteContexts }),
       ...(merger === undefined ? {} : { machinePins: merger }),
@@ -151,7 +142,7 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
     })
     runtime.own(() => host.stop())
     sessions.wireHosting(host)
-    loads = createContextLoadService({ runtime, discoveryWorker: world.dependencies.discoveryWorker, stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot, hosting: host,
+    loads = createTestContextLoads({ runtime, stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot, hosting: host,
       ...(authority === undefined ? {} : { verifyPublication: authority.verify, remoteExecution: true }) })
     await loads.restoreReservations()
     await host.reconcileBeforeServing()
@@ -191,7 +182,7 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
 
 export const openWorld = async (overrides: Partial<WorldDependencies> = {}): Promise<World> => {
   const dependencies: WorldDependencies = { runtimeExecutable: process.execPath, gitExecutable: Bun.which("git")!,
-    scenarioRunner: join(HERE, "fixtures/lifecycle/scenario-runner.ts"), startServer: startDaemonServer, discoveryWorker: inProcessDiscoveryWorker, ...overrides }
+    scenarioRunner: join(HERE, "fixtures/lifecycle/scenario-runner.ts"), startServer: startDaemonServer, ...overrides }
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-acceptance-")))
   try {
     const contextsRoot = join(root, "contexts"), stateDirectory = join(root, "state"), stateHome = join(root, "state-home"), home = join(root, "home"), socketPath = join(root, "tend.sock")

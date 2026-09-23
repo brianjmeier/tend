@@ -1,5 +1,4 @@
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
-import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
@@ -30,12 +29,12 @@ import {
 } from "../../../../packages/renderer/src/client/page-client"
 import { reloadBoardPreferences } from "../../../../packages/renderer/src/boards/board-preferences"
 import { installScreenMark } from "../../../../packages/kit/src/screen"
-import { startContextHosting, type ContextHost } from "../contexts/context-hosting"
-import { startDaemonServer, type DaemonServer } from "../transport/daemon-server"
+import type { ContextHost } from "../contexts/context-hosting"
+import type { DaemonServer } from "../transport/daemon-server"
 import { createPhoneGateway, gatewayDocumentAt, type PhoneGateway } from "./phone-gateway"
-import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
-import { createSessionHost, type SessionHost } from "../sessions/session-host"
-import { openStateWriter, type StateWriter } from "../state/state-writer"
+import type { SessionHost } from "../sessions/session-host"
+import type { StateWriter } from "../state/state-writer"
+import { bootTestHosting, serveTestDaemon, testProcedures } from "../test-support/test-daemon"
 
 /**
  * The phone's walking skeleton — the M2 gate the mobile plan names (§4):
@@ -118,33 +117,14 @@ const openWorld = async (): Promise<World> => {
   await writeFile(join(contextsRoot, "workers", "tend.context.ts"), contextSource("workers", "Workers"))
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 })
   await writeFile(join(stateDirectory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
-  const host = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker, runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions })
-  sessions.wireHosting(host)
+  const hosting = await bootTestHosting({ runtime, contextsRoot, stateDirectory, socketPath })
+  const { writer, sessions, host } = hosting
   const gateway = await createPhoneGateway({
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(stateDirectory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
   })
-  const server = await startDaemonServer({
-    scope: runtime.scope("services"),
-    socketPath,
-    writer,
-    procedures: buildProcedures({
-      sessions,
-      drawContext: (contextId, view) => host.drawContext(contextId, view),
-      actionTools: (audience) => host.actionTools(audience),
-      releaseMachinePin: async () => {},
-      reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
-        host.reload(contextId, expectedFingerprint, retainedInvocationId),
-      gateway,
-    }),
-    views: host.views,
-    resolveAgent: (token) => sessions.resolveAgent(token),
-    resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
-    resolveProcedure: makeActionProcedureResolver(host.invokeAction),
-  })
+  const server = await serveTestDaemon(runtime, hosting, socketPath, { procedures: testProcedures(hosting, { gateway }) })
   await gateway.open(server.arm)
   await host.tick()
   const world = { root, writer, sessions, host, server, gateway, socketPath }

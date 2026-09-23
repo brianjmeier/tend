@@ -1,5 +1,5 @@
 import { objectProcedure } from "./daemon-server"
-import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
+import { bootTestHosting, testProcedures } from "../test-support/test-daemon"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
@@ -20,7 +20,7 @@ import {
   type Procedure,
   type ProcedureExecutionContext,
 } from "./daemon-server"
-import { startContextHosting, type ContextHost } from "../contexts/context-hosting"
+import type { ContextHost } from "../contexts/context-hosting"
 import { buildProcedures } from "./procedures"
 import { createSessionHost, type SessionHost } from "../sessions/session-host"
 import {
@@ -1917,21 +1917,10 @@ describe("when the answer cannot be stored", () => {
     let successfulReloads = 0
 
     const openWorld = async (writer: StateWriter): Promise<RealWorld> => {
-      const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
-      const host = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker, runtime,
-        contextsRoot,
-        stateDirectory,
-        writer,
-        pollIntervalMs: 0,
-        sessions,
-      })
-      sessions.wireHosting(host)
+      const hosting = await bootTestHosting({ runtime, contextsRoot, stateDirectory, socketPath, writer })
+      const { sessions, host } = hosting
       await host.tick()
-      const procedures = buildProcedures({
-        sessions,
-        drawContext: (contextId, view) => host.drawContext(contextId, view),
-        actionTools: (audience) => host.actionTools(audience),
-        releaseMachinePin: async () => {},
+      const procedures = testProcedures(hosting, {
         reloadContext: async (
           contextId,
           expectedFingerprint,

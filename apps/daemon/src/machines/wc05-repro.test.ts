@@ -1,15 +1,12 @@
 import { afterEach, expect, test } from "bun:test"
-import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
+import { bootTestHosting } from "../test-support/test-daemon"
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { startContextHosting } from "../contexts/context-hosting"
 import { createContextSourceManifest } from "../contexts/context-source-snapshot"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import { ContextLoadPendingError } from "../contexts/context-load"
-import { createSessionHost } from "../sessions/session-host"
-import { openStateWriter } from "../state/state-writer"
 import { startRemoteHostingController } from "./remote-hosting"
 import { createSourcePublicationRelay, openSourcePublicationAuthority, openSourcePublicationOrigin } from "./remote-source-publication-relay"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
@@ -41,10 +38,7 @@ const hostedWorld = async () => {
   cleanups.push(() => macRuntime.dispose(), () => devboxRuntime.dispose())
   const owner = await openSourcePublicationAuthority({ runtime: macRuntime, stateDirectory: mac, machineId: "local" })
   const authority = await openSourcePublicationAuthority({ runtime: devboxRuntime, stateDirectory: devbox, machineId: peer })
-  const writer = await openStateWriter({ scope: devboxRuntime.scope("writer"), stateDirectory })
-  const sessions = createSessionHost({ scope: devboxRuntime.scope("services"), writer, socketPath: join(stateDirectory, "tend.sock"), machineId: peer })
-  const hosting = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker, runtime: devboxRuntime, contextsRoot, stateDirectory, writer, sessions, machineId: peer, pollIntervalMs: 0 })
-  sessions.wireHosting(hosting)
+  const { writer, host: hosting } = await bootTestHosting({ runtime: devboxRuntime, contextsRoot, stateDirectory, machineId: peer })
   cleanups.push(() => hosting.stop(), () => writer.close())
   const controller = startRemoteHostingController({ runtime: devboxRuntime, stateDirectory, contextsRoot, machineId: peer, hosting, writer, acceptPublication: authority.accept })
   const refusals: string[] = []

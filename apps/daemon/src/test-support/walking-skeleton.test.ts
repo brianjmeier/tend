@@ -17,20 +17,19 @@ import {
   createBoardStreamConsumer,
 } from "../../../../packages/renderer/src/boards/board-stream"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
-import { startContextHosting, type ContextHost } from "../contexts/context-hosting"
-import { startDaemonServer, type DaemonServer } from "../transport/daemon-server"
-import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
+import type { ContextHost } from "../contexts/context-hosting"
+import type { DaemonServer } from "../transport/daemon-server"
 import {
   createTendPiExtension,
   TEND_TOOL_NAME,
   type PiExtensionApi,
   type PiToolDefinition,
 } from "../agents/pi-extension"
-import { createSessionHost, type SessionHost } from "../sessions/session-host"
+import type { SessionHost } from "../sessions/session-host"
 import { projectSnapshot } from "../state/state-document"
-import { openStateWriter, type StateWriter } from "../state/state-writer"
+import type { StateWriter } from "../state/state-writer"
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
-import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
+import { bootTestHosting, serveTestDaemon } from "./test-daemon"
 
 /**
  * The walking skeleton, proven end to end: a context file on disk, the real
@@ -227,36 +226,10 @@ const openWorld = async (): Promise<World> => {
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
   await mkdir(contextsRoot, { recursive: true })
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
   const clock = testClock()
-  const host = startContextHosting({ runtime,
-    discoveryWorker: inProcessDiscoveryWorker,
-    timers: clock.timers,
-    contextsRoot,
-    stateDirectory,
-    writer,
-    pollIntervalMs: 0,
-    sessions,
-  })
-  sessions.wireHosting(host)
-  const server = await startDaemonServer({
-    scope: runtime.scope("services"),
-    socketPath,
-    writer,
-    procedures: buildProcedures({
-      sessions,
-      drawContext: (contextId, view) => host.drawContext(contextId, view),
-      actionTools: (audience) => host.actionTools(audience),
-      releaseMachinePin: async () => {},
-      reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
-        host.reload(contextId, expectedFingerprint, retainedInvocationId),
-    }),
-    views: host.views,
-    resolveAgent: (token) => sessions.resolveAgent(token),
-    resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
-    resolveProcedure: makeActionProcedureResolver(host.invokeAction),
-  })
+  const hosting = await bootTestHosting({ runtime, contextsRoot, stateDirectory, socketPath, hosting: { timers: clock.timers } })
+  const { writer, sessions, host } = hosting
+  const server = await serveTestDaemon(runtime, hosting, socketPath)
   const world = { clock, contextsRoot, writer, host, sessions, server, socketPath }
   running.push(world)
   return world

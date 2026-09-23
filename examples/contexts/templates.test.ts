@@ -13,9 +13,7 @@ import { dirname, join, resolve, sep } from "node:path"
 import { buildContextBundle } from "../../apps/daemon/src/contexts/context-build"
 import { listTemplates } from "./context-builder/templates"
 import { sharedUiResolvePlugin } from "../../apps/daemon/src/contexts/context-view"
-import { startContextHosting } from "../../apps/daemon/src/contexts/context-hosting"
-import { createSessionHost } from "../../apps/daemon/src/sessions/session-host"
-import { openStateWriter } from "../../apps/daemon/src/state/state-writer"
+import { bootTestHosting } from "../../apps/daemon/src/test-support/test-daemon"
 
 const templates = [
   ["shells", "Shells"],
@@ -145,22 +143,15 @@ describe("the copied context templates", () => {
         recursive: true,
       })
     }
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-    const sessions = createSessionHost({ scope: runtime.scope("services"),
-      writer,
-      socketPath: join(isolated, "tend.sock"),
-    })
     /* The loops declare seconds-long cadences and defer their first run, so
        hosting these real templates activates them without letting a loop
        reach GitHub or Linear inside this test. */
-    const host = startContextHosting({ runtime,
+    const { writer, sessions, host } = await bootTestHosting({
+      runtime,
       contextsRoot,
       stateDirectory,
-      writer,
-      pollIntervalMs: 0,
-      sessions,
+      socketPath: join(isolated, "tend.sock"),
     })
-    sessions.wireHosting(host)
     hosted.push(async () => {
       await host.stop()
       await sessions.stop()

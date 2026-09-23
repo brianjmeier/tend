@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { inProcessDiscoveryWorker } from "../../../../apps/daemon/src/test-support/in-process-discovery-worker"
+import { serveTestDaemon, startTestHosting, testProcedures } from "../../../../apps/daemon/src/test-support/test-daemon"
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -8,9 +8,6 @@ import { openStateWriter } from "../../../../apps/daemon/src/state/state-writer"
 import { createSessionHost } from "../../../../apps/daemon/src/sessions/session-host"
 import { createMachineFileStore } from "../../../../apps/daemon/src/machines/machine-files"
 import { createConversationHost } from "../../../../apps/daemon/src/conversations/conversation-host"
-import { startContextHosting } from "../../../../apps/daemon/src/contexts/context-hosting"
-import { startDaemonServer } from "../../../../apps/daemon/src/transport/daemon-server"
-import { buildProcedures, makeActionProcedureResolver } from "../../../../apps/daemon/src/transport/procedures"
 import { lifecycleStore } from "./store"
 
 const until = async <T>(read: () => Promise<T | undefined>): Promise<T> => {
@@ -76,12 +73,9 @@ export default lifecycleContext({
     const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
     const conversations = createConversationHost({ scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)
-    const host = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker, runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)
-    const server = await startDaemonServer({ scope: runtime.scope("services"), socketPath, writer, views: host.views, conversations,
-      procedures: buildProcedures({ sessions, machineFiles: files, drawContext: host.drawContext, actionTools: host.actionTools, releaseMachinePin: async () => {}, reloadContext: host.reload }),
-      resolveAgent: sessions.resolveAgent, resolveStartingAgent: sessions.resolveStartingAgent,
-      resolveProcedure: makeActionProcedureResolver(host.invokeAction),
-    }); runtime.own(() => server.stop())
+    const host = startTestHosting({ runtime, contextsRoot, stateDirectory, writer, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)
+    const hosting = { writer, sessions, host }
+    await serveTestDaemon(runtime, hosting, socketPath, { procedures: testProcedures(hosting, { machineFiles: files }), server: { conversations } })
     const rpc = async (name: string, input: Record<string, unknown> = {}) => {
       const response = await fetch(`http://tend.local/v1/rpc/${name}`, { method: "POST", unix: socketPath,
         headers: { "content-type": "application/json" }, body: JSON.stringify(input), signal: AbortSignal.timeout(20_000) })

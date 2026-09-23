@@ -6,17 +6,15 @@ import { tmpdir } from "node:os"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { createContextSourceManifest, type CapturedContextSource } from "./context-source-snapshot"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
-import { prepareCapturedContextSource } from "./context-source-build"
-import { fingerprintContextDirectories } from "./context-discovery"
 import { buildContextViewModule } from "./context-view"
 import { readContextPin, writeContextPin, type ContextPinView } from "./context-pin"
-import { startContextHosting, type ContextHost, type RemoteContextDelegate, type PreparedContextReplacement } from "./context-hosting"
+import { type ContextHost, type RemoteContextDelegate, type PreparedContextReplacement } from "./context-hosting"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { openContextSourceFilesystem, type ContextSourceFilesystem } from "./context-source-filesystem"
 import { OwnerFileCommitUncertainError } from "../state/owner-file"
-import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
+import { fingerprintTestDirectories, prepareTestSource, startTestHosting, type TestHostingOptions } from "../test-support/test-daemon"
 
 let runtime: DaemonRuntime
 const roots: string[] = []
@@ -68,12 +66,12 @@ const sourceFiles = {
   "facts.json": '{"title":"Captured"}',
 }
 const view = 'import { title } from "./lib"; export default function View() { return <div className="p-[37px]">{title}</div> }'
-const prepare = (source: CapturedContextSource, stateDirectory: string) => prepareCapturedContextSource({ runtime, source, stateDirectory, worker: inProcessDiscoveryWorker })
-const fingerprints = (paths: string[]) => fingerprintContextDirectories(paths, { runtime, worker: inProcessDiscoveryWorker })
+const prepare = (source: CapturedContextSource, stateDirectory: string) => prepareTestSource({ runtime, source, stateDirectory })
+const fingerprints = (paths: string[]) => fingerprintTestDirectories(paths, runtime)
 /** A daemon (re)start over the same state; every host is stopped by afterEach. */
-type HostOverrides = Pick<Parameters<typeof startContextHosting>[0], "sessions" | "loadContext">
+type HostOverrides = Pick<TestHostingOptions, "sessions" | "loadContext">
 const startHost = (paths: { contextsRoot: string; stateDirectory: string }, writer: StateWriter, options: { machineId?: string; remoteContexts?: RemoteContextDelegate } & HostOverrides = {}) => {
-  const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker, writer, ...options, contextsRoot: paths.contextsRoot, stateDirectory: paths.stateDirectory, pollIntervalMs: 0 })
+  const host = startTestHosting({ runtime, writer, ...options, contextsRoot: paths.contextsRoot, stateDirectory: paths.stateDirectory })
   hosts.push(host)
   return host
 }

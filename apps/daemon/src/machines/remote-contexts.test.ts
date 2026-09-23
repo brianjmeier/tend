@@ -30,12 +30,10 @@ import {
 } from "../transport/daemon-channel-client"
 import {
   ContextSourceFailure,
-  collectContextTransferFiles,
-  collectContextTransferSnapshot,
-  makeDirectoryFingerprinter,
   type ContextTransferFile,
 } from "../contexts/context-discovery"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { collectTestTransferFiles, collectTestTransferSnapshot, testFingerprinter } from "../test-support/test-daemon"
 import type { RemoteMachineHandle, RemoteMachineGateway } from "./remote-contexts"
 import {
   createPackagedLinuxArtifactDescriptorReader,
@@ -1342,7 +1340,7 @@ test("an untransferable local graph is refused before remote ownership or machin
   const coordinator = createRemoteContextCoordinator({ runtime,
     gateway,
     merger: createSnapshotMerger({ local: empty }),
-    collectFiles: (directory) => collectContextTransferFiles(directory, runtime),
+    collectFiles: (directory) => collectTestTransferFiles(directory, runtime),
   })
 
   try {
@@ -1373,7 +1371,7 @@ test("remote sync refuses collected bytes that do not produce the authored finge
   await mkdir(directory)
   const entry = join(directory, "tend.context.ts")
   await writeFile(entry, `export default "authored"\n`)
-  const authored = await makeDirectoryFingerprinter(runtime)(directory)
+  const authored = await testFingerprinter(runtime)(directory)
   await writeFile(entry, `export default "changed-during-collection"\n`)
 
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
@@ -1421,7 +1419,7 @@ test("remote sync refuses collected bytes that do not produce the authored finge
     merger: createSnapshotMerger({ local: empty }),
     collectSnapshot: async () => {
       collections += 1
-      return collectContextTransferSnapshot(directory, runtime)
+      return collectTestTransferSnapshot(directory, runtime)
     },
   })
   const input = {
@@ -1484,13 +1482,13 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
   const entry = join(directory, "tend.context.ts")
   const authoredSource = `export default "authored"\n`
   await writeFile(entry, authoredSource)
-  const authored = await collectContextTransferSnapshot(directory, runtime)
+  const authored = await collectTestTransferSnapshot(directory, runtime)
   await writeFile(entry, `export default "temporary-edit"\n`)
 
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
   let collections = 0
   let acceptedSnapshot: Awaited<
-    ReturnType<typeof collectContextTransferSnapshot>
+    ReturnType<typeof collectTestTransferSnapshot>
   > | undefined
   const client: DaemonChannelClient = {
     openConversationStream: async () => {
@@ -1530,7 +1528,7 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
     merger: createSnapshotMerger({ local: empty }),
     collectSnapshot: async () => {
       collections += 1
-      const snapshot = await collectContextTransferSnapshot(directory, runtime)
+      const snapshot = await collectTestTransferSnapshot(directory, runtime)
       if (collections === 1) {
         await writeFile(entry, authoredSource)
       } else {

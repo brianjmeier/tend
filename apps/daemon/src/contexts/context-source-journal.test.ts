@@ -9,13 +9,11 @@ import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { openContextSourceFilesystem } from "./context-source-filesystem"
 import { createContextSourceManifest } from "./context-source-snapshot"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
-import { openContextSourceJournal } from "./context-source-journal"
 import type { prepareCapturedContextSource } from "./context-source-build"
-import { prepareCapturedContextSource as prepareSource } from "./context-source-build"
-import { startContextHosting, type ContextHost } from "./context-hosting"
+import type { ContextHost } from "./context-hosting"
 import { openStateWriter } from "../state/state-writer"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
-import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
+import { openTestSourceJournal, prepareTestSource, startTestHosting } from "../test-support/test-daemon"
 
 const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = []
 /** Evaluation counters that canonical controllers publish on the global object. */
@@ -36,7 +34,7 @@ const world = async () => {
   const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(root), identity = filesystem.identity(directory); filesystem.close()
   const runtime = createDaemonRuntime(); runtimes.push(runtime)
   const authority = { scopeId: "scope", originScope: "context-action", sourceMachineId: "local", sourceRoot: root, destinationRoot: { directory: root, identity }, allowedOperations: ["create", "replace"] as const }
-  const options = { runtime, authority, journalDirectory: join(root, "journal"), stageDirectory: join(root, "stages"), prepare: fakePrepare, discoveryWorker: inProcessDiscoveryWorker }
+  const options = { runtime, authority, journalDirectory: join(root, "journal"), stageDirectory: join(root, "stages"), prepare: fakePrepare }
   const source = capture(), input = { source: { machineId: "local", directory: root }, destinationName: "example", sourceDigest: source.sourceDigest, operation: { kind: "create" as const } }
   return { options, source, input }
 }
@@ -70,11 +68,11 @@ const canonicalWorld = async () => {
   const open = async (overrides: { write?: typeof writeOwnerFile; host?: (host: ContextHost) => ContextHost } = {}) => {
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-    const hosting = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker, writer, stateDirectory, contextsRoot: setup.options.authority.destinationRoot.directory, pollIntervalMs: 0 })
+    const hosting = startTestHosting({ runtime, writer, stateDirectory, contextsRoot: setup.options.authority.destinationRoot.directory })
     runtime.own(() => hosting.stop())
-    let preparations = 0, prepared: Awaited<ReturnType<typeof prepareSource>> | undefined
-    const journal = await openContextSourceJournal({ ...setup.options, runtime, write: overrides.write, hosting: overrides.host?.(hosting) ?? hosting,
-      prepare: async args => { preparations++; return prepared = await prepareSource(args) },
+    let preparations = 0, prepared: Awaited<ReturnType<typeof prepareTestSource>> | undefined
+    const journal = await openTestSourceJournal({ ...setup.options, runtime, write: overrides.write, hosting: overrides.host?.(hosting) ?? hosting,
+      prepare: async args => { preparations++; return prepared = await prepareTestSource(args) },
     })
     return { runtime, hosting, writer, journal, preparations: () => preparations, prepared: () => prepared }
   }
@@ -255,11 +253,11 @@ test("canonical shutdown joins a held publication and restart owns the moved tre
 
 test("admission survives preparation failure and restart resumes its original capture", async () => {
   const { options, source, input } = await world()
-  const first = await openContextSourceJournal({ ...options, prepare: async () => { throw new Error("transient compiler") } })
+  const first = await openTestSourceJournal({ ...options, prepare: async () => { throw new Error("transient compiler") } })
   expect((await first.stage(first.scope, "request", input, source)).status).toBe("pending")
   await first.close()
   let seen = ""
-  const next = await openContextSourceJournal({ ...options, prepare: async args => { seen = args.source.sourceDigest; return fakePrepare(args) } })
+  const next = await openTestSourceJournal({ ...options, prepare: async args => { seen = args.source.sourceDigest; return fakePrepare(args) } })
   const result = await next.stage(next.scope, "request", input, capture("Later"))
   expect(result.status).toBe("staged")
   expect(seen).toBe(source.sourceDigest)
@@ -269,13 +267,13 @@ test("admission survives preparation failure and restart resumes its original ca
 
 test("scope tokens and changed authority or request input cannot inherit existing admission", async () => {
   const { options, source, input } = await world()
-  const first = await openContextSourceJournal({ ...options, prepare: async () => { throw new Error("pending") } })
+  const first = await openTestSourceJournal({ ...options, prepare: async () => { throw new Error("pending") } })
   await expect(first.stage({ scopeId: "scope" }, "request", input, source)).rejects.toThrow("not admitted")
   await first.stage(first.scope, "request", input, source)
   await expect(first.stage(first.scope, "request", { ...input, destinationName: "different" }, source)).rejects.toThrow("different input")
   await first.close()
-  await expect(openContextSourceJournal({ ...options, authority: { ...options.authority, allowedOperations: ["create"] } })).rejects.toThrow("authority changed")
-  const next = await openContextSourceJournal(options)
+  await expect(openTestSourceJournal({ ...options, authority: { ...options.authority, allowedOperations: ["create"] } })).rejects.toThrow("authority changed")
+  const next = await openTestSourceJournal(options)
   await expect(next.stage(first.scope, "request", input, source)).rejects.toThrow("not admitted")
   await next.close()
 })
@@ -283,7 +281,7 @@ test("scope tokens and changed authority or request input cannot inherit existin
 test("a generic failure after visible progress commit fences writes and preserves tree custody", async () => {
   const { options, source, input } = await world()
   let failed = false
-  const journal = await openContextSourceJournal({ ...options, write: async (path, contents, mode) => {
+  const journal = await openTestSourceJournal({ ...options, write: async (path, contents, mode) => {
     await writeOwnerFile(path, contents, mode)
     if (!failed && JSON.parse(contents).phase === "created") { failed = true; throw new Error("cleanup masked commit uncertainty") }
   } })
@@ -298,11 +296,11 @@ test("a generic failure after visible progress commit fences writes and preserve
 
 test("failed created-record persistence leaves unknown mkdir custody untouched across restart", async () => {
   const { options, source, input } = await world()
-  const journal = await openContextSourceJournal({ ...options, write: async (path, contents, mode) => { if (JSON.parse(contents).phase === "created") throw new Error("before record"); await writeOwnerFile(path, contents, mode) } })
+  const journal = await openTestSourceJournal({ ...options, write: async (path, contents, mode) => { if (JSON.parse(contents).phase === "created") throw new Error("before record"); await writeOwnerFile(path, contents, mode) } })
   expect((await journal.stage(journal.scope, "request", input, source)).status).toBe("pending")
   await journal.close()
   const names = await readdir(options.stageDirectory)
-  const next = await openContextSourceJournal(options)
+  const next = await openTestSourceJournal(options)
   expect(await next.stage(next.scope, "request", input, source)).toMatchObject({ status: "pending", reason: "conflict" })
   expect(await readdir(options.stageDirectory)).toEqual(names)
   await next.close()
@@ -310,14 +308,14 @@ test("failed created-record persistence leaves unknown mkdir custody untouched a
 
 test("actual compiler identity is retained and stage replay survives reopen", async () => {
   const { options, source, input } = await world()
-  const first = await openContextSourceJournal({ ...options, prepare: undefined })
+  const first = await openTestSourceJournal({ ...options, prepare: undefined })
   const result = await first.stage(first.scope, "actual", input, source)
   expect(result.status).toBe("staged")
   if (result.status !== "staged") throw result.error
   expect(result.receipt.facts.id).toBe("captured")
   expect(result.receipt.facts.title).toBe("Original")
   await first.close()
-  const next = await openContextSourceJournal({ ...options, prepare: undefined })
+  const next = await openTestSourceJournal({ ...options, prepare: undefined })
   expect(await next.stage(next.scope, "actual", input, source)).toEqual(result)
   expect((await next.rebuildForUse(next.scope, "actual")).config.id).toBe("captured")
   await next.close()
@@ -325,7 +323,7 @@ test("actual compiler identity is retained and stage replay survives reopen", as
 
 test("progress from another request with identical input is refused on restart", async () => {
   const { options, source, input } = await world()
-  const journal = await openContextSourceJournal(options)
+  const journal = await openTestSourceJournal(options)
   await journal.stage(journal.scope, "one", input, source)
   await journal.stage(journal.scope, "two", input, source)
   await journal.close()
@@ -333,19 +331,19 @@ test("progress from another request with identical input is refused on restart",
   const first = JSON.parse(await readFile(join(options.journalDirectory, names[0]!), "utf8"))
   const second = JSON.parse(await readFile(join(options.journalDirectory, names[1]!), "utf8"))
   await writeFile(join(options.journalDirectory, names[1]!), JSON.stringify(first))
-  await expect(openContextSourceJournal(options)).rejects.toThrow("record")
+  await expect(openTestSourceJournal(options)).rejects.toThrow("record")
   await writeFile(join(options.journalDirectory, names[1]!), JSON.stringify({ ...second, receipt: { ...second.receipt, tree: first.receipt.tree } }))
-  await expect(openContextSourceJournal(options)).rejects.toThrow("record")
+  await expect(openTestSourceJournal(options)).rejects.toThrow("record")
 })
 
 test("durable receipt capacity survives restart without evicting earlier admissions", async () => {
   const { options, source, input } = await world()
   const pending = { ...options, prepare: async () => { throw new Error("retryable") } }
-  const journal = await openContextSourceJournal(pending)
+  const journal = await openTestSourceJournal(pending)
   for (let index = 0; index < 64; index++) await journal.stage(journal.scope, `request-${index}`, input, source)
   await expect(journal.stage(journal.scope, "overflow", input, source)).rejects.toThrow("capacity")
   await journal.close()
-  const next = await openContextSourceJournal(pending)
+  const next = await openTestSourceJournal(pending)
   await expect(next.stage(next.scope, "overflow", input, source)).rejects.toThrow("capacity")
   expect((await readdir(options.journalDirectory)).filter(name => name.startsWith("admission-"))).toHaveLength(64)
   await next.close()
@@ -353,20 +351,20 @@ test("durable receipt capacity survives restart without evicting earlier admissi
 
 test("oversized admission and unknown crash temporary refuse before parsing or mutation", async () => {
   const { options, source, input } = await world()
-  const journal = await openContextSourceJournal({ ...options, prepare: async () => { throw new Error("pending") } })
+  const journal = await openTestSourceJournal({ ...options, prepare: async () => { throw new Error("pending") } })
   await journal.stage(journal.scope, "one", input, source); await journal.close()
   const name = (await readdir(options.journalDirectory))[0]!
   await truncate(join(options.journalDirectory, name), 96 * 1024 * 1024 + 1)
-  await expect(openContextSourceJournal(options)).rejects.toThrow("oversized")
+  await expect(openTestSourceJournal(options)).rejects.toThrow("oversized")
   await rm(join(options.journalDirectory, name))
   await writeFile(join(options.journalDirectory, "unknown.tmp"), "retained", { mode: 0o600 })
-  await expect(openContextSourceJournal(options)).rejects.toThrow("inventory")
+  await expect(openTestSourceJournal(options)).rejects.toThrow("inventory")
   expect(await readFile(join(options.journalDirectory, "unknown.tmp"), "utf8")).toBe("retained")
 })
 
 test("valid Unicode declaration titles retain the SDK character contract", async () => {
   const { options, source, input } = await world()
-  const journal = await openContextSourceJournal({ ...options, prepare: async args => { const result = await fakePrepare(args); return { ...result, config: defineStation({ ...result.config, title: "界".repeat(30) }) } } })
+  const journal = await openTestSourceJournal({ ...options, prepare: async args => { const result = await fakePrepare(args); return { ...result, config: defineStation({ ...result.config, title: "界".repeat(30) }) } } })
   const result = await journal.stage(journal.scope, "unicode", input, source)
   expect(result.status).toBe("staged")
   await journal.close()
@@ -375,7 +373,7 @@ test("valid Unicode declaration titles retain the SDK character contract", async
 test("root entries and recovered journal progress receive directory barriers before admission", async () => {
   const { options, source, input } = await world()
   const barriers: string[] = []
-  const journal = await openContextSourceJournal({ ...options, syncDirectory: async path => { barriers.push(path); await syncOwnerDirectory(path) }, write: async (path, contents, mode) => { expect(barriers.length).toBeGreaterThanOrEqual(3); await writeOwnerFile(path, contents, mode) } })
+  const journal = await openTestSourceJournal({ ...options, syncDirectory: async path => { barriers.push(path); await syncOwnerDirectory(path) }, write: async (path, contents, mode) => { expect(barriers.length).toBeGreaterThanOrEqual(3); await writeOwnerFile(path, contents, mode) } })
   expect((await journal.stage(journal.scope, "barriers", input, source)).status).toBe("staged")
   expect(barriers).toContain(options.journalDirectory)
   await journal.close()
@@ -385,7 +383,7 @@ test("runtime disposal joins a held journal startup and rejects late acquisition
   const { options } = await world()
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
   let first = true
-  const opening = openContextSourceJournal({ ...options, syncDirectory: async path => { if (first) { first = false; entered.resolve(); await release.promise } await syncOwnerDirectory(path) } })
+  const opening = openTestSourceJournal({ ...options, syncDirectory: async path => { if (first) { first = false; entered.resolve(); await release.promise } await syncOwnerDirectory(path) } })
   const answer = opening.then(() => "opened", () => "interrupted")
   try {
     await entered.promise
@@ -402,7 +400,7 @@ test("runtime disposal joins a held journal startup and rejects late acquisition
 test("a held preparation refuses extra admission without retaining a queue of captures", async () => {
   const { options, source, input } = await world()
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
-  const journal = await openContextSourceJournal({ ...options, prepare: async args => { entered.resolve(); await release.promise; return fakePrepare(args) } })
+  const journal = await openTestSourceJournal({ ...options, prepare: async args => { entered.resolve(); await release.promise; return fakePrepare(args) } })
   const first = journal.stage(journal.scope, "first", input, source)
   await entered.promise
   const flood = Array.from({ length: 16 }, (_, index) => journal.stage(journal.scope, `extra-${index}`, input, source))
@@ -417,7 +415,7 @@ test("a held preparation refuses extra admission without retaining a queue of ca
 test("retry reloads its bounded immutable capture instead of retaining a cached payload", async () => {
   const { options, source, input } = await world()
   let calls = 0
-  const journal = await openContextSourceJournal({ ...options, prepare: async () => { calls++; throw new Error("pending") } })
+  const journal = await openTestSourceJournal({ ...options, prepare: async () => { calls++; throw new Error("pending") } })
   await journal.stage(journal.scope, "reload", input, source)
   const name = (await readdir(options.journalDirectory)).find(name => name.startsWith("admission-"))!
   await writeFile(join(options.journalDirectory, name), "{}")
@@ -428,11 +426,11 @@ test("retry reloads its bounded immutable capture instead of retaining a cached 
 
 test("a moved tree survives a rejected staged receipt and restart completes it", async () => {
   const { options, source, input } = await world()
-  const journal = await openContextSourceJournal({ ...options, write: async (path, contents, mode) => { if (JSON.parse(contents).phase === "staged") throw undefined; await writeOwnerFile(path, contents, mode) } })
+  const journal = await openTestSourceJournal({ ...options, write: async (path, contents, mode) => { if (JSON.parse(contents).phase === "staged") throw undefined; await writeOwnerFile(path, contents, mode) } })
   expect(await journal.stage(journal.scope, "move", input, source)).toMatchObject({ status: "pending", reason: "io" })
   expect((await readdir(options.stageDirectory)).filter(name => name.startsWith("ready-"))).toHaveLength(1)
   await journal.close()
-  const reopened = await openContextSourceJournal(options)
+  const reopened = await openTestSourceJournal(options)
   expect((await reopened.stage(reopened.scope, "move", input, source)).status).toBe("staged")
   await reopened.close()
 })
@@ -440,7 +438,7 @@ test("a moved tree survives a rejected staged receipt and restart completes it",
 test("shutdown joins held preparation and returns no staged result", async () => {
   const { options, source, input } = await world()
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
-  const journal = await openContextSourceJournal({ ...options, prepare: async args => { entered.resolve(); await release.promise; return fakePrepare(args) } })
+  const journal = await openTestSourceJournal({ ...options, prepare: async args => { entered.resolve(); await release.promise; return fakePrepare(args) } })
   const staging = journal.stage(journal.scope, "closing", input, source)
   await entered.promise
   let closed = false
@@ -455,7 +453,7 @@ test("shutdown joins held preparation and returns no staged result", async () =>
 test("prepared SSH and adapter facts preserve valid SDK strings within the record bound", async () => {
   const { options, source, input } = await world()
   const host = "alias".repeat(150)
-  const journal = await openContextSourceJournal({ ...options, prepare: async args => {
+  const journal = await openTestSourceJournal({ ...options, prepare: async args => {
     const prepared = await fakePrepare(args)
     return { ...prepared, config: defineStation({ ...prepared.config, machine: ssh({ host, terminal: prepared.config.machine.terminal }) }) }
   } })
@@ -467,7 +465,7 @@ test("prepared SSH and adapter facts preserve valid SDK strings within the recor
 
 test("runtime disposal immediately rejects new admissions before asynchronous cleanup", async () => {
   const { options, source, input } = await world()
-  const journal = await openContextSourceJournal(options)
+  const journal = await openTestSourceJournal(options)
   const disposing = options.runtime.dispose()
   await expect(journal.stage(journal.scope, "too-late", input, source)).rejects.toThrow("closed")
   await disposing
@@ -475,14 +473,14 @@ test("runtime disposal immediately rejects new admissions before asynchronous cl
 
 test("recovered move retains both the original tree and a competing source occupant", async () => {
   const { options, source, input } = await world()
-  const journal = await openContextSourceJournal({ ...options, write: async (path, contents, mode) => { if (JSON.parse(contents).phase === "staged") throw new Error("receipt"); await writeOwnerFile(path, contents, mode) } })
+  const journal = await openTestSourceJournal({ ...options, write: async (path, contents, mode) => { if (JSON.parse(contents).phase === "staged") throw new Error("receipt"); await writeOwnerFile(path, contents, mode) } })
   await journal.stage(journal.scope, "competing", input, source)
   const ready = (await readdir(options.stageDirectory)).find(name => name.startsWith("ready-"))!
   const building = ready.replace("ready-", "building-")
   await mkdir(join(options.stageDirectory, building))
   await writeFile(join(options.stageDirectory, building, "unknown"), "retain")
   await journal.close()
-  const reopened = await openContextSourceJournal(options)
+  const reopened = await openTestSourceJournal(options)
   expect(await reopened.stage(reopened.scope, "competing", input, source)).toMatchObject({ status: "pending", reason: "conflict" })
   expect(await readFile(join(options.stageDirectory, building, "unknown"), "utf8")).toBe("retain")
   expect(await readdir(join(options.stageDirectory, ready))).toContain("tend.context.ts")
@@ -493,7 +491,7 @@ test("shutdown joins a held rebuild and does not return a prepared config", asyn
   const { options, source, input } = await world()
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
   let calls = 0
-  const journal = await openContextSourceJournal({ ...options, prepare: async args => { if (++calls === 2) { entered.resolve(); await release.promise } return fakePrepare(args) } })
+  const journal = await openTestSourceJournal({ ...options, prepare: async args => { if (++calls === 2) { entered.resolve(); await release.promise } return fakePrepare(args) } })
   await journal.stage(journal.scope, "rebuild-close", input, source)
   const rebuilding = journal.rebuildForUse(journal.scope, "rebuild-close")
   const answer = rebuilding.then(() => "returned", error => String(error))

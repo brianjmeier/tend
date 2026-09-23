@@ -12,14 +12,14 @@ import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures } from "../transport/procedures"
 import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter } from "../state/state-writer"
-import { startContextHosting, type ContextHost } from "./context-hosting"
-import { ContextLoadRefusedError, createContextLoadService, ContextLoadPendingError } from "./context-load"
+import type { ContextHost } from "./context-hosting"
+import { ContextLoadRefusedError, ContextLoadPendingError } from "./context-load"
 import { answerContextHistory, createContextChangeLog } from "./context-change-log"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import type { StationLoadInput } from "../../../../packages/tend/src/index"
 import { openSourcePublicationAuthority } from "../machines/remote-source-publication-relay"
 import { createPublicationRequest } from "../machines/remote-source-publication-protocol"
-import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
+import { createTestContextLoads, startTestHosting } from "../test-support/test-daemon"
 
 test("authenticated remote capture uses the canonical journal and replays after both source and service disappear", async () => {
   const setup = await world(), runtime = createDaemonRuntime(); runtimes.push(runtime)
@@ -109,15 +109,15 @@ const world = async () => {
   await writeFile(join(source, "tend.context.ts"), controller())
   await writeFile(join(source, "tend.view.tsx"), 'export default function View(){return <div>Loaded view</div>}')
   const input: StationLoadInput = { requestId: "request", source: { machine: "local", directory: source }, destinationName: "destination", operation: { kind: "create" } }
-  const open = async (extra: Partial<Parameters<typeof createContextLoadService>[0]> = {}, host?: (hosting: ContextHost) => ContextHost) => {
+  const open = async (extra: Partial<Parameters<typeof createTestContextLoads>[0]> = {}, host?: (hosting: ContextHost) => ContextHost) => {
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-    let loads!: ReturnType<typeof createContextLoadService>
+    let loads!: ReturnType<typeof createTestContextLoads>
     const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
-    const hosting = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker, writer, contextsRoot: extra.contextsRoot ?? contextsRoot, stateDirectory, pollIntervalMs: 0, changes,
+    const hosting = startTestHosting({ runtime, writer, contextsRoot: extra.contextsRoot ?? contextsRoot, stateDirectory, changes,
       loadContext: (contextId, input, lease, actor) => loads.load({ kind: "context", contextId, ...(actor === undefined ? {} : { actor }) }, input, lease) })
     runtime.own(() => hosting.stop())
-    loads = createContextLoadService({ runtime, discoveryWorker: inProcessDiscoveryWorker, stateDirectory, contextsRoot, hosting: host?.(hosting) ?? hosting, changes, ...extra })
+    loads = createTestContextLoads({ runtime, stateDirectory, contextsRoot, hosting: host?.(hosting) ?? hosting, changes, ...extra })
     await reconcileDaemonBeforeServing({ sourcePublications: loads, hosting, remoteHosting: undefined,
       sessions: { pollOnce: async () => {}, startPolling() {} } })
     return { runtime, writer, hosting, loads, changes }
@@ -125,7 +125,7 @@ const world = async () => {
   return { root, source, stateDirectory, contextsRoot, input, open }
 }
 
-const replacementWorld = async (options: Partial<Parameters<typeof createContextLoadService>[0]> = {}) => {
+const replacementWorld = async (options: Partial<Parameters<typeof createTestContextLoads>[0]> = {}) => {
   const setup = await world(), owner = await setup.open(options)
   const original = await owner.loads.load(user, setup.input)
   await writeFile(join(setup.source, "tend.context.ts"), controller("loaded", "replacement"))

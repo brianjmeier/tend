@@ -1,10 +1,8 @@
 import { existsSync } from "node:fs"
-import { inProcessDiscoveryWorker } from "../../apps/daemon/src/test-support/in-process-discovery-worker"
+import { createTestContextLoads, startTestHosting } from "../../apps/daemon/src/test-support/test-daemon"
 import { cp, chmod, mkdir, realpath, writeFile } from "node:fs/promises"
 import { createDaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { openStateWriter } from "../../apps/daemon/src/state/state-writer"
-import { startContextHosting } from "../../apps/daemon/src/contexts/context-hosting"
-import { createContextLoadService } from "../../apps/daemon/src/contexts/context-load"
 import { reconcileDaemonBeforeServing } from "../../apps/daemon/src/bootstrap/daemon-boot"
 import { expect, test } from "bun:test"
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises"
@@ -217,13 +215,13 @@ test.each(["prepared", "initial-copy"] as const)(
         await writeFile(configurationPath, configuration)
       }
       const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-      let loads!: ReturnType<typeof createContextLoadService>
-      const hosting = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker,
-        runtime, writer, contextsRoot, stateDirectory, pollIntervalMs: 0,
+      let loads!: ReturnType<typeof createTestContextLoads>
+      const hosting = startTestHosting({
+        runtime, writer, contextsRoot, stateDirectory,
         loadContext: (contextId, input, lease) => loads.load({ kind: "context", contextId }, input, lease),
       })
       runtime.own(() => hosting.stop())
-      loads = createContextLoadService({ discoveryWorker: inProcessDiscoveryWorker, runtime, stateDirectory, contextsRoot, hosting })
+      loads = createTestContextLoads({ runtime, stateDirectory, contextsRoot, hosting })
       await reconcileDaemonBeforeServing({
         sourcePublications: loads, hosting, remoteHosting: undefined,
         sessions: { pollOnce: async () => {}, startPolling() {} },

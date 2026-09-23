@@ -1,6 +1,6 @@
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
-import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
+import { bootTestHosting, fingerprintTestDirectories, startTestHosting } from "../test-support/test-daemon"
 let runtime: DaemonRuntime
 let expectedRecoveryFailures = 0
 beforeRuntime(() => { runtime = createDaemonRuntime(); expectedRecoveryFailures = 0 })
@@ -30,11 +30,10 @@ import {
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 
-import { startContextHosting, type ContextHost } from "../contexts/context-hosting"
+import type { ContextHost } from "../contexts/context-hosting"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import { contextChangeLimits, createContextChangeLog } from "../contexts/context-change-log"
 import { DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_FILES, startRemoteHostingController, type HostedDecoder, type HostedFilesystem } from "./remote-hosting"
-import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 
 const running: Array<{ host: ContextHost; writer: StateWriter; root: string }> = []
@@ -86,25 +85,10 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
   const stateDirectory = join(root, "state")
   const contextsRoot = join(stateDirectory, "hosted-contexts")
   await mkdir(contextsRoot, { mode: 0o700, recursive: true })
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
   const machineId = "brian@dev.internal"
-  const sessions = createSessionHost({ scope: runtime.scope("services"),
-    writer,
-    socketPath: join(stateDirectory, "tend.sock"),
-    machineId,
-  })
   const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
   const { hooks, filesystem } = interposedFilesystem()
-  const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
-    contextsRoot,
-    stateDirectory,
-    writer,
-    sessions,
-    machineId,
-    changes,
-    pollIntervalMs: 0,
-  })
-  sessions.wireHosting(host)
+  const { writer, host } = await bootTestHosting({ runtime, contextsRoot, stateDirectory, machineId, hosting: { changes } })
   const controller = startRemoteHostingController({ runtime,
     stateDirectory,
     contextsRoot,
@@ -1195,13 +1179,7 @@ describe("remote host.sync + host.activate", () => {
     await symlink(victim, contextsRoot)
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const machineId = "brian@dev.internal"
-    const host = startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker,
-      contextsRoot,
-      stateDirectory,
-      writer,
-      machineId,
-      pollIntervalMs: 0,
-    })
+    const host = startTestHosting({ runtime, contextsRoot, stateDirectory, writer, machineId })
     running.push({ root, host, writer })
     const controller = startRemoteHostingController({ runtime,
       stateDirectory,
@@ -1236,10 +1214,9 @@ describe("remote host.sync + host.activate", () => {
 })
 
 test("publication activation returns the actual hosted generation and its retained view outcome", async () => {
-  const { fingerprintContextDirectories } = await import("../contexts/context-discovery")
   const world = await openWorld(), directory = join(world.root, "source")
   await mkdir(directory); await writeFile(join(directory, "tend.context.ts"), source("Publication"))
-  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime, worker: inProcessDiscoveryWorker })
+  const [fingerprint] = await fingerprintTestDirectories([directory], runtime)
   const input = syncInput(world.machineId, fingerprint!.whole, "Publication")
   await world.controller.sync(input)
   const receipt = await world.controller.activate({ ...activationInput(input), publicationReceipt: true } as never)
@@ -1250,10 +1227,9 @@ test("publication activation returns the actual hosted generation and its retain
 })
 
 test("the owner's reading of the source rides host.sync into the active manifest, reaches a bare active tree on the next matching sync, and is refused malformed", async () => {
-  const { fingerprintContextDirectories } = await import("../contexts/context-discovery")
   const world = await openWorld(), directory = join(world.root, "source")
   await mkdir(directory); await writeFile(join(directory, "tend.context.ts"), source("Read"))
-  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime, worker: inProcessDiscoveryWorker })
+  const [fingerprint] = await fingerprintTestDirectories([directory], runtime)
   const input = syncInput(world.machineId, fingerprint!.whole, "Read")
   const bytes = Buffer.from(source("Read"))
   const shipped = { destinationName: "read", sourceDigest: "a".repeat(64),
@@ -1281,12 +1257,11 @@ test("the owner's reading of the source rides host.sync into the active manifest
 }, 30_000)
 
 test("a context the size of a shipped one — two hundred files, the owner's reading of every one in the manifest — is hosted, read back and survives a restart", async () => {
-  const { fingerprintContextDirectories } = await import("../contexts/context-discovery")
   const world = await openWorld(), directory = join(world.root, "source")
   await mkdir(join(directory, "lib"), { recursive: true }); await writeFile(join(directory, "tend.context.ts"), source("Wide"))
   const names = Array.from({ length: 199 }, (_, index) => `lib/shared-module-with-a-long-descriptive-name-${String(index).padStart(3, "0")}.ts`)
   for (const name of names) await writeFile(join(directory, name), `export const value${name.length} = ${name.length}\n`)
-  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime, worker: inProcessDiscoveryWorker })
+  const [fingerprint] = await fingerprintTestDirectories([directory], runtime)
   const files = [{ path: "tend.context.ts", contents: Buffer.from(source("Wide")).toString("base64") },
     ...names.map((name) => ({ path: name, contents: Buffer.from(`export const value${name.length} = ${name.length}\n`).toString("base64") }))]
   const input = { machineId: world.machineId, contextId: "workers", fingerprint: fingerprint!.whole, transferDigest: digestEncodedContextTransferFiles(files), files }

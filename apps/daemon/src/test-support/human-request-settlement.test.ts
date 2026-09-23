@@ -1,19 +1,14 @@
 /** HR-01.2: authored revision settlement over admitted RPC.
  * Deterministic clock and terminal; runtime reopening is not a process/crash proof. */
 import { afterEach, describe, expect, test } from "bun:test"
-import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
+import { bootTestHosting, serveTestDaemon, type TestHostingWorld } from "./test-daemon"
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, rmdir, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boards/board-stream"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
-import { startContextHosting } from "../contexts/context-hosting"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { createSessionHost } from "../sessions/session-host"
-import { openStateWriter } from "../state/state-writer"
-import { startDaemonServer } from "../transport/daemon-server"
-import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 
 /** The pending revisions on the station's own draw, as the board stream
  *  carries it — where the person sees an open request. */
@@ -77,29 +72,13 @@ async function openProof(withDestination = false) {
   if (withDestination) await installFixture("human-request-destination")
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
-  let writer: Awaited<ReturnType<typeof openStateWriter>>
-  let sessions: ReturnType<typeof createSessionHost>
-  let host: ReturnType<typeof startContextHosting>
+  let writer: TestHostingWorld["writer"]
+  let sessions: TestHostingWorld["sessions"]
+  let host: TestHostingWorld["host"]
   const boot = async () => {
-    writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-    sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
-    host = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker, runtime, contextsRoot, stateDirectory, writer, sessions, pollIntervalMs: 0 })
-    sessions.wireHosting(host)
-    const server = await startDaemonServer({
-      scope: runtime.scope("services"), socketPath, writer,
-      procedures: buildProcedures({
-        sessions,
-        drawContext: (id, draw) => host.drawContext(id, draw),
-        actionTools: (audience) => host.actionTools(audience),
-        releaseMachinePin: async () => {},
-        reloadContext: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),
-      }),
-      views: host.views,
-      resolveAgent: (token) => sessions.resolveAgent(token),
-      resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
-      resolveProcedure: makeActionProcedureResolver(host.invokeAction),
-    })
-    runtime.own(() => server.stop(), "services")
+    const world = await bootTestHosting({ runtime, contextsRoot, stateDirectory, socketPath })
+    ;({ writer, sessions, host } = world)
+    await serveTestDaemon(runtime, world, socketPath)
     await host.tick()
   }
   await boot()

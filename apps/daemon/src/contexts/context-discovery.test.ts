@@ -21,16 +21,14 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import {
-  collectContextTransferSnapshot,
   collectContextTransferSnapshotInProcess,
-  collectContextTransferFiles,
   discoverContextDirectories,
   discoverStationDirectories,
-  makeDirectoryFingerprinter,
   wholeTreePathIdentity,
   type TransferFilesystem,
 } from "./context-discovery"
 import { buildContextViewModule } from "./context-view"
+import { collectTestTransferFiles, collectTestTransferSnapshot, testFingerprinter } from "../test-support/test-daemon"
 
 const temporaryRoot = () => mkdtemp(join(tmpdir(), "tend-contexts-"))
 
@@ -267,7 +265,7 @@ describe("stations from two roots", () => {
   })
 })
 
-describe("makeDirectoryFingerprinter", () => {
+describe("the directory fingerprinter", () => {
   test("whole-tree logical identities use stable separators on every platform", () => {
     expect(wholeTreePathIdentity("lib\\nested\\helper.ts")).toBe(
       "lib/nested/helper.ts",
@@ -277,7 +275,7 @@ describe("makeDirectoryFingerprinter", () => {
   test("the fingerprint is stable while nothing changes", async () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const first = await fingerprint(directory)
     const second = await fingerprint(directory)
     expect(second.whole).toBe(first.whole)
@@ -301,7 +299,7 @@ describe("makeDirectoryFingerprinter", () => {
       viewPath,
       `import { label } from "./view-helper"\nexport default () => label`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
 
     const before = await fingerprint(directory)
     const beforeSource = await buildContextViewModule(viewPath)
@@ -372,7 +370,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.view.tsx"),
       `import { label } from "./view-lib/helper"\nexport default () => label`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
 
     const before = await fingerprint(directory)
     await writeFile(helper, `export const label = "two"`)
@@ -405,7 +403,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.view.tsx"),
       `import { label } from "conditional-pkg"\nexport default () => label`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
 
     const before = await fingerprint(directory)
     const beforeSource = await buildContextViewModule(
@@ -447,7 +445,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.view.tsx"),
       `import { label } from "legacy-browser-pkg"\nexport default () => label`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
 
     const before = await fingerprint(directory)
     const beforeSource = await buildContextViewModule(
@@ -479,7 +477,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.view.tsx"),
       `import { label } from "./view-helper"\nexport default () => label`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
 
     const before = await fingerprint(directory)
     await unlink(link)
@@ -507,7 +505,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.view.tsx"),
       `import { label } from "./view-helper"\nexport default () => label`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
 
     const present = await fingerprint(directory)
     await unlink(value)
@@ -524,7 +522,7 @@ describe("makeDirectoryFingerprinter", () => {
   test("an edited file changes both fingerprints", async () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
     await writeFile(join(directory, "tend.context.ts"), "// changed\n")
     const after = await fingerprint(directory)
@@ -542,7 +540,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.context.ts"),
       `import { title } from "./helper"\nexport default title\n`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await writeFile(external, `export const title = "v2"`)
@@ -562,7 +560,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.context.ts"),
       `import { title } from "./a"\nexport default title\n`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await symlink(external, join(directory, "z.ts"))
@@ -583,7 +581,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.context.ts"),
       `import { title } from "./a-lib/helper"\nexport default title\n`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await symlink(shared, join(directory, "z-unused-lib"))
@@ -608,7 +606,7 @@ describe("makeDirectoryFingerprinter", () => {
         `export default a + b`,
       ].join("\n"),
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await symlink(external, join(directory, "z.ts"))
@@ -632,7 +630,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.context.ts"),
       `import { title } from "./helper"\nexport default title\n`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await unlink(alias)
@@ -656,7 +654,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.context.ts"),
       `import { title } from "./helper"\nexport default title\n`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await unlink(alias)
@@ -682,7 +680,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.context.ts"),
       `import { title } from "./helper"\nexport default title\n`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await writeFile(join(shared, "nested.ts"), `export const title = "v2"`)
@@ -710,7 +708,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.context.ts"),
       `import { title } from "./helper"\nexport default title\n`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await writeFile(
@@ -740,7 +738,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.context.ts"),
       `import { title } from "./helper"\nexport default title\n`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await unlink(link)
@@ -766,7 +764,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.context.ts"),
       `import { title } from "./helper"\nexport default title\n`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await writeFile(join(shared, "cycle.ts"), `import "./helper"\n// v2`)
@@ -792,7 +790,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.context.ts"),
       `import { title } from "./helper"\nexport default title\n`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const present = await fingerprint(directory)
 
     await unlink(value)
@@ -817,7 +815,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "tend.context.ts"),
       `import { title } from "./lib/helper"\nexport default title\n`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await writeFile(join(shared, "helper.ts"), `export const title = "v2"`)
@@ -834,7 +832,7 @@ describe("makeDirectoryFingerprinter", () => {
     await mkdir(nested)
     await writeFile(join(nested, "helper.ts"), "// v1\n")
     await symlink(directory, join(nested, "back-to-context"))
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
 
     const before = await fingerprint(directory)
     await writeFile(join(nested, "helper.ts"), "// v2\n")
@@ -846,7 +844,7 @@ describe("makeDirectoryFingerprinter", () => {
   test("a dangling symbolic link is skipped like a missing file", async () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await symlink(join(root, "missing.ts"), join(directory, "dangling.ts"))
@@ -859,7 +857,7 @@ describe("makeDirectoryFingerprinter", () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")
     await writeFile(join(directory, "tend.view.tsx"), "// view v1\n")
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
     await writeFile(join(directory, "tend.view.tsx"), "// view v2\n")
     const after = await fingerprint(directory)
@@ -878,7 +876,7 @@ describe("makeDirectoryFingerprinter", () => {
       join(directory, "view-helper.ts"),
       `export const headline = "v1"`,
     )
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
     await writeFile(
       join(directory, "view-helper.ts"),
@@ -897,7 +895,7 @@ describe("makeDirectoryFingerprinter", () => {
       `import "./entry-helper"\n`,
     )
     await writeFile(join(directory, "entry-helper.ts"), `globalThis.mark = "v1"`)
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
     await writeFile(join(directory, "entry-helper.ts"), `globalThis.mark = "v2"`)
     const after = await fingerprint(directory)
@@ -908,7 +906,7 @@ describe("makeDirectoryFingerprinter", () => {
   test("dot-files and .bak names do not participate", async () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
     await writeFile(join(directory, ".DS_Store"), "junk")
     await writeFile(join(directory, "tend.context.ts.bak"), "old copy")
@@ -923,7 +921,7 @@ describe("makeDirectoryFingerprinter", () => {
   test("every plain file counts, not just source files", async () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
     await writeFile(join(directory, "notes.md"), "the plan\n")
     const after = await fingerprint(directory)
@@ -935,7 +933,7 @@ describe("makeDirectoryFingerprinter", () => {
     const directory = await contextDirectory(root, "workers")
     await mkdir(join(directory, "lib"), { recursive: true })
     await writeFile(join(directory, "lib", "helper.ts"), "// v1\n")
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
     await writeFile(join(directory, "lib", "helper.ts"), "// v2\n")
     const after = await fingerprint(directory)
@@ -945,7 +943,7 @@ describe("makeDirectoryFingerprinter", () => {
   test("a same-size same-content rewrite with a fresh timestamp keeps the fingerprint", async () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
     await writeFile(join(directory, "tend.context.ts"), "// workers\n")
     await utimes(join(directory, "tend.context.ts"), new Date(), new Date())
@@ -960,7 +958,7 @@ describe("makeDirectoryFingerprinter", () => {
     const fixedTime = new Date("2026-01-02T03:04:05.000Z")
     await writeFile(entry, `export default "one"\n`)
     await utimes(entry, fixedTime, fixedTime)
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
 
     await writeFile(entry, `export default "two"\n`)
@@ -975,7 +973,7 @@ describe("makeDirectoryFingerprinter", () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")
     await writeFile(join(directory, "extra.ts"), "// extra\n")
-    const fingerprint = makeDirectoryFingerprinter(runtime)
+    const fingerprint = testFingerprinter(runtime)
     const before = await fingerprint(directory)
     await rm(join(directory, "extra.ts"))
     const after = await fingerprint(directory)
@@ -983,7 +981,7 @@ describe("makeDirectoryFingerprinter", () => {
   })
 })
 
-describe("collectContextTransferFiles", () => {
+describe("context transfer files", () => {
   test("collects the complete logical tree, flattening external links and cutting cycles", async () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")
@@ -995,7 +993,7 @@ describe("collectContextTransferFiles", () => {
     await writeFile(join(directory, "notes.md"), "notes\n")
     await writeFile(join(directory, ".secret"), "skip\n")
 
-    const files = await collectContextTransferFiles(directory, runtime)
+    const files = await collectTestTransferFiles(directory, runtime)
 
     expect(files.map((file) => file.path)).toEqual([
       "lib/helper.ts",
@@ -1023,7 +1021,7 @@ describe("collectContextTransferFiles", () => {
       `import { mode } from "./lib/helper"\nexport default mode\n`,
     )
 
-    const snapshot = await collectContextTransferSnapshot(directory, runtime)
+    const snapshot = await collectTestTransferSnapshot(directory, runtime)
 
     expect(
       Buffer.from(
@@ -1053,7 +1051,7 @@ describe("collectContextTransferFiles", () => {
     })
     expect(localBuild.success).toBe(true)
 
-    await expect(collectContextTransferFiles(directory, runtime)).rejects.toThrow(
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
       'The context "workers" cannot be transferred: "tend.context.ts" imports "../shared/helper", which resolves outside that context. Use an in-context path such as "./lib/...".',
     )
   })
@@ -1076,7 +1074,7 @@ describe("collectContextTransferFiles", () => {
     })
     expect(localBuild.success).toBe(true)
 
-    await expect(collectContextTransferFiles(directory, runtime)).rejects.toThrow(
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
       "The context transfer layout is ambiguous.",
     )
   })
@@ -1099,7 +1097,7 @@ describe("collectContextTransferFiles", () => {
     })
     expect(localBuild.success).toBe(true)
 
-    await expect(collectContextTransferFiles(directory, runtime)).rejects.toThrow(
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
       "The context transfer layout is ambiguous.",
     )
   })
@@ -1140,7 +1138,7 @@ describe("collectContextTransferFiles", () => {
     })
     expect(localBuild.success).toBe(true)
 
-    const files = await collectContextTransferFiles(directory, runtime)
+    const files = await collectTestTransferFiles(directory, runtime)
     const reconstructed = join(root, "reconstructed-package-exports")
     await mkdir(reconstructed)
     for (const file of files) {
@@ -1194,7 +1192,7 @@ describe("collectContextTransferFiles", () => {
     })
     expect(localBuild.success).toBe(true)
 
-    const files = await collectContextTransferFiles(directory, runtime)
+    const files = await collectTestTransferFiles(directory, runtime)
     const paths = files.map((file) => file.path)
     const reconstructed = join(root, "reconstructed-package-main")
     await mkdir(reconstructed)
@@ -1373,7 +1371,7 @@ describe("collectContextTransferFiles", () => {
     })
     expect(localBuild.success).toBe(true)
 
-    const files = await collectContextTransferFiles(directory, runtime)
+    const files = await collectTestTransferFiles(directory, runtime)
     const reconstructed = join(root, "reconstructed-ancestor-package")
     await mkdir(reconstructed)
     for (const file of files) {
@@ -1438,7 +1436,7 @@ describe("collectContextTransferFiles", () => {
     })
     expect(localBuild.success).toBe(true)
 
-    const files = await collectContextTransferFiles(directory, runtime)
+    const files = await collectTestTransferFiles(directory, runtime)
     const paths = files.map((file) => file.path)
     const reconstructed = join(root, "reconstructed-package-boundaries")
     await mkdir(reconstructed)
@@ -1477,7 +1475,7 @@ describe("collectContextTransferFiles", () => {
       `import { title } from "./helper"\nexport default title\n`,
     )
 
-    const files = await collectContextTransferFiles(directory, runtime)
+    const files = await collectTestTransferFiles(directory, runtime)
 
     expect(files.map((file) => file.path)).toEqual([
       "helper.ts",
@@ -1525,7 +1523,7 @@ describe("collectContextTransferFiles", () => {
       throw: false,
     })
     expect(localBuild.success).toBe(true)
-    await expect(collectContextTransferFiles(directory, runtime)).rejects.toThrow(
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
       "The context transfer layout is ambiguous.",
     )
   })
@@ -1561,7 +1559,7 @@ describe("collectContextTransferFiles", () => {
       ].join("\n"),
     )
 
-    const files = await collectContextTransferFiles(directory, runtime)
+    const files = await collectTestTransferFiles(directory, runtime)
 
     expect(files.map((file) => file.path)).toEqual([
       "left-value.ts",
@@ -1609,7 +1607,7 @@ describe("collectContextTransferFiles", () => {
       `import { title } from "./helper"\nexport default title\n`,
     )
 
-    const files = await collectContextTransferFiles(directory, runtime)
+    const files = await collectTestTransferFiles(directory, runtime)
 
     expect(files.map((file) => file.path)).toEqual([
       "helper.ts",
@@ -1657,7 +1655,7 @@ describe("collectContextTransferFiles", () => {
       throw: false,
     })
     expect(localBuild.success).toBe(true)
-    await expect(collectContextTransferFiles(directory, runtime)).rejects.toThrow(
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
       "The context transfer layout is ambiguous.",
     )
   })
@@ -1681,7 +1679,7 @@ describe("collectContextTransferFiles", () => {
     )
     await writeFile(join(packageDirectory, "index.ts"), "export default 1\n")
 
-    await expect(collectContextTransferFiles(directory, runtime)).resolves.toHaveLength(
+    await expect(collectTestTransferFiles(directory, runtime)).resolves.toHaveLength(
       4_096,
     )
 
@@ -1689,7 +1687,7 @@ describe("collectContextTransferFiles", () => {
       join(directory, "tend.context.ts"),
       `import value from "budget-pkg"\nexport default value\n`,
     )
-    await expect(collectContextTransferFiles(directory, runtime)).rejects.toThrow(
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
       "The context transfer exceeds its 4,096-file or 64 MiB limit.",
     )
   }, 30_000)
@@ -1701,7 +1699,7 @@ describe("collectContextTransferFiles", () => {
     await writeFile(oversized, "")
     await truncate(oversized, 64 * 1024 * 1024)
 
-    await expect(collectContextTransferFiles(directory, runtime)).rejects.toThrow(
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
       "The context transfer exceeds its 4,096-file or 64 MiB limit.",
     )
   })
@@ -1724,10 +1722,10 @@ describe("collectContextTransferFiles", () => {
         `export default left + right`,
       ].join("\n"),
     )
-    const authored = await collectContextTransferSnapshot(directory, runtime)
+    const authored = await collectTestTransferSnapshot(directory, runtime)
 
     await writeFile(shared, generation("A"))
-    const expected = await collectContextTransferSnapshot(directory, runtime)
+    const expected = await collectTestTransferSnapshot(directory, runtime)
     await writeFile(replacement, generation("B"))
     let swapped = false
     /* The collection's own open: closing the named file swaps its neighbour. */

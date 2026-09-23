@@ -1,19 +1,14 @@
 /** HR-01.1: authored request meanings over the real admitted action path.
  * No provider, UI, long-wait continuation or cross-generation store proof. */
 import { afterEach, describe, expect, test } from "bun:test"
-import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
+import { bootTestHosting, serveTestDaemon } from "./test-daemon"
 import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boards/board-stream"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
-import { startContextHosting } from "../contexts/context-hosting"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { createSessionHost } from "../sessions/session-host"
-import { openStateWriter } from "../state/state-writer"
-import { startDaemonServer } from "../transport/daemon-server"
-import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 
 type DrawnRequest = { id: string; requesterId: string; question: string; response?: string }
 /** The fixture station's own draw, as the board stream carries it. */
@@ -51,25 +46,9 @@ async function openProof() {
   )
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
-  const host = startContextHosting({ discoveryWorker: inProcessDiscoveryWorker, runtime, contextsRoot, stateDirectory, writer, sessions, pollIntervalMs: 0 })
-  sessions.wireHosting(host)
-  const server = await startDaemonServer({
-    scope: runtime.scope("services"), socketPath, writer,
-    procedures: buildProcedures({
-      sessions,
-      drawContext: (id, draw) => host.drawContext(id, draw),
-      actionTools: (audience) => host.actionTools(audience),
-      releaseMachinePin: async () => {},
-      reloadContext: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),
-    }),
-    views: host.views,
-    resolveAgent: (token) => sessions.resolveAgent(token),
-    resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
-    resolveProcedure: makeActionProcedureResolver(host.invokeAction),
-  })
-  runtime.own(() => server.stop(), "services")
+  const world = await bootTestHosting({ runtime, contextsRoot, stateDirectory, socketPath })
+  const { writer, sessions, host } = world
+  await serveTestDaemon(runtime, world, socketPath)
   await host.tick()
 
   const rpc = async (name: string, input: object, token?: string) => {

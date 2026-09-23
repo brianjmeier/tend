@@ -1,0 +1,162 @@
+/**
+ * The one way a test boots daemon owners that run discovery (REL-02).
+ *
+ * Every owner that fingerprints, snapshots or builds a context takes a
+ * discovery worker; the daemon's default is a disposable Bun child per job
+ * (a process spawn and a fresh module graph each). A test about hosting,
+ * loading, the journal or a transfer is not a test of that boundary, so
+ * everything here hands in `inProcessDiscoveryWorker` — the very entry the
+ * child runs, without the process (`in-process-discovery-worker.ts`).
+ *
+ * `test-daemon.test.ts` holds the tree to it: a test file that imports one
+ * of these entries from its owner module instead of from here fails, unless
+ * it is one of the named files that prove the real child.
+ *
+ *   const world = await bootTestHosting({ runtime, contextsRoot, stateDirectory })
+ *   const server = await serveTestDaemon(runtime, world, socketPath)
+ *
+ * The pieces stand alone too (`startTestHosting`, `createTestContextLoads`,
+ * `testFingerprinter`, ...), for a suite that wires its own world.
+ */
+import { join } from "node:path"
+
+import {
+  collectContextTransferFiles,
+  collectContextTransferSnapshot,
+  fingerprintContextDirectories,
+  inspectContextDirectories,
+  makeDirectoryFingerprinter,
+  type DiscoveryJobOptions,
+} from "../contexts/context-discovery"
+import { startContextHosting, type ContextHost } from "../contexts/context-hosting"
+import { createContextLoadService } from "../contexts/context-load"
+import { buildCapturedContextSource, prepareCapturedContextSource } from "../contexts/context-source-build"
+import { openContextSourceJournal } from "../contexts/context-source-journal"
+import type { DaemonRuntime } from "../runtime/daemon-runtime"
+import { createSessionHost, type SessionHost } from "../sessions/session-host"
+import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { startDaemonServer } from "../transport/daemon-server"
+import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
+import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
+
+type HostingOptions = Parameters<typeof startContextHosting>[0]
+type LoadOptions = Parameters<typeof createContextLoadService>[0]
+type JournalOptions = Parameters<typeof openContextSourceJournal>[0]
+type SessionHostOptions = Parameters<typeof createSessionHost>[0]
+type WriterOptions = Parameters<typeof openStateWriter>[0]
+type ProcedureOptions = Parameters<typeof buildProcedures>[0]
+type ServerOptions = Parameters<typeof startDaemonServer>[0]
+
+/** Discovery job options on the in-process worker. */
+export const testDiscovery = (runtime: DaemonRuntime): DiscoveryJobOptions => ({ runtime, worker: inProcessDiscoveryWorker })
+
+export const testFingerprinter = (runtime: DaemonRuntime) => makeDirectoryFingerprinter(runtime, inProcessDiscoveryWorker)
+export const fingerprintTestDirectories = (directories: readonly string[], runtime: DaemonRuntime) =>
+  fingerprintContextDirectories(directories, testDiscovery(runtime))
+export const inspectTestDirectories = (directories: readonly string[], runtime: DaemonRuntime) =>
+  inspectContextDirectories(directories, testDiscovery(runtime))
+export const collectTestTransferSnapshot = (directory: string, runtime: DaemonRuntime) =>
+  collectContextTransferSnapshot(directory, runtime, inProcessDiscoveryWorker)
+export const collectTestTransferFiles = (directory: string, runtime: DaemonRuntime) =>
+  collectContextTransferFiles(directory, runtime, inProcessDiscoveryWorker)
+export const prepareTestSource = (options: Omit<Parameters<typeof prepareCapturedContextSource>[0], "worker">) =>
+  prepareCapturedContextSource({ ...options, worker: inProcessDiscoveryWorker })
+export const buildTestSource = (options: Omit<Parameters<typeof buildCapturedContextSource>[0], "worker">) =>
+  buildCapturedContextSource({ ...options, worker: inProcessDiscoveryWorker })
+
+export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs"> & { readonly pollIntervalMs?: number }
+/** Context hosting on the in-process worker, polled only when the test
+ *  ticks it (`pollIntervalMs: 0`) unless the case says otherwise. */
+export const startTestHosting = (options: TestHostingOptions): ContextHost =>
+  startContextHosting({ pollIntervalMs: 0, ...options, discoveryWorker: inProcessDiscoveryWorker })
+
+export const createTestContextLoads = (options: Omit<LoadOptions, "discoveryWorker">) =>
+  createContextLoadService({ ...options, discoveryWorker: inProcessDiscoveryWorker })
+
+export const openTestSourceJournal = (options: Omit<JournalOptions, "discoveryWorker">) =>
+  openContextSourceJournal({ ...options, discoveryWorker: inProcessDiscoveryWorker })
+
+export type TestHostingWorld = {
+  readonly writer: StateWriter
+  readonly sessions: SessionHost
+  readonly host: ContextHost
+}
+
+/** The daemon's owners as the sidecar wires them for a local context root:
+ *  the state writer, the session host and context hosting, wired to each
+ *  other, on the runtime's own phases. `socketPath` defaults to
+ *  `<state>/tend.sock`. What a case adds (a machine id, a clock, hosting's
+ *  delegates) goes in `sessions` and `hosting`. */
+export const bootTestHosting = async (options: {
+  readonly runtime: DaemonRuntime
+  readonly contextsRoot: string
+  readonly stateDirectory: string
+  readonly socketPath?: string
+  readonly machineId?: string
+  /** The writer to host over, when the case opened its own. */
+  readonly writer?: StateWriter
+  readonly writerOptions?: Partial<Omit<WriterOptions, "scope" | "stateDirectory">>
+  readonly sessions?: Partial<Omit<SessionHostOptions, "scope" | "writer" | "socketPath" | "machineId">>
+  readonly hosting?: Partial<Omit<TestHostingOptions, "runtime" | "writer" | "sessions" | "contextsRoot" | "stateDirectory" | "machineId">>
+}): Promise<TestHostingWorld> => {
+  const { runtime, contextsRoot, stateDirectory, machineId } = options
+  const writer = options.writer
+    ?? await openStateWriter({ ...options.writerOptions, scope: runtime.scope("writer"), stateDirectory })
+  const sessions = createSessionHost({
+    ...options.sessions,
+    scope: runtime.scope("services"),
+    writer,
+    socketPath: options.socketPath ?? join(stateDirectory, "tend.sock"),
+    ...(machineId === undefined ? {} : { machineId }),
+  })
+  const host = startTestHosting({
+    ...options.hosting,
+    runtime,
+    contextsRoot,
+    stateDirectory,
+    writer,
+    sessions,
+    ...(machineId === undefined ? {} : { machineId }),
+  })
+  sessions.wireHosting(host)
+  return { writer, sessions, host }
+}
+
+/** The procedures a local daemon serves over a hosting world. */
+export const testProcedures = (world: TestHostingWorld, extra: Partial<Omit<ProcedureOptions, "sessions">> = {}) =>
+  buildProcedures({
+    sessions: world.sessions,
+    drawContext: (contextId, view) => world.host.drawContext(contextId, view),
+    actionTools: (audience) => world.host.actionTools(audience),
+    releaseMachinePin: async () => {},
+    reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
+      world.host.reload(contextId, expectedFingerprint, retainedInvocationId),
+    ...extra,
+  })
+
+/** The daemon's RPC server over a hosting world, owned by the runtime's
+ *  services phase. `procedures` replaces the standard set; `server` adds to
+ *  or overrides the server's own options. */
+export const serveTestDaemon = async (
+  runtime: DaemonRuntime,
+  world: TestHostingWorld,
+  socketPath: string,
+  options: {
+    readonly procedures?: ServerOptions["procedures"]
+    readonly server?: Partial<Omit<ServerOptions, "scope" | "socketPath" | "writer" | "procedures">>
+  } = {},
+) => {
+  const server = await startDaemonServer({
+    scope: runtime.scope("services"),
+    socketPath,
+    writer: world.writer,
+    procedures: options.procedures ?? testProcedures(world),
+    views: world.host.views,
+    resolveAgent: (token) => world.sessions.resolveAgent(token),
+    resolveStartingAgent: (token) => world.sessions.resolveStartingAgent(token),
+    resolveProcedure: makeActionProcedureResolver(world.host.invokeAction),
+    ...options.server,
+  })
+  runtime.own(() => server.stop(), "services")
+  return server
+}

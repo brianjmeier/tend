@@ -29,15 +29,12 @@ import { join } from "node:path"
 
 import {
   OWNED_REQUEST_SCOPE_MESSAGE,
-  startContextHosting,
   type ContextHost,
   type SessionWiring,
 } from "./context-hosting"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { unpinnedActivationMessage } from "../runtime/product-copy"
 import type { Procedure } from "../transport/daemon-server"
-import { collectContextTransferSnapshot, makeDirectoryFingerprinter } from "./context-discovery"
-import { createContextLoadService } from "./context-load"
 import { startLoopHost } from "./loop-host"
 import { openContextSourceFilesystem, type ContextSourceFilesystem } from "./context-source-filesystem"
 import { contextChangeFiles, contextChangeLimits, createContextChangeLog, decodeShippedContextHistory, type ContextChangeLog } from "./context-change-log"
@@ -59,14 +56,18 @@ import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary
 import { MachineUnavailable } from "../machines/machine-failures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { Timers } from "../runtime/timers"
-import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
-type HostingOptions = Parameters<typeof startContextHosting>[0]
-/** The one way this suite starts context hosting: on the test's runtime,
- *  with discovery in process and no background poll unless a case asks
- *  for one; everything else is the case's own. */
-const startHosting = (
-  options: Omit<HostingOptions, "runtime" | "discoveryWorker" | "pollIntervalMs"> & Partial<Pick<HostingOptions, "pollIntervalMs">>,
-) => startContextHosting({ runtime, discoveryWorker: inProcessDiscoveryWorker, pollIntervalMs: 0, ...options })
+import {
+  collectTestTransferSnapshot,
+  createTestContextLoads,
+  startTestHosting,
+  testFingerprinter,
+  type TestHostingOptions,
+} from "../test-support/test-daemon"
+type HostingOptions = TestHostingOptions
+/** The one way this suite starts context hosting: the shared test factory
+ *  (discovery in process, no background poll unless a case asks for one)
+ *  on the test's runtime; everything else is the case's own. */
+const startHosting = (options: Omit<TestHostingOptions, "runtime">) => startTestHosting({ runtime, ...options })
 
 const running: Array<{ host: ContextHost; writer: StateWriter }> = []
 
@@ -79,7 +80,7 @@ afterEach(async () => {
 
 const openWorld = async (
   extra: Pick<
-    Parameters<typeof startContextHosting>[0],
+    HostingOptions,
     "machinePins" | "loadContext" | "remoteContexts"
   > & {
     native?: true
@@ -96,7 +97,7 @@ const openWorld = async (
     writer,
     socketPath: join(root, "tend.sock"),
   })
-  let contextLoads: ReturnType<typeof createContextLoadService> | undefined
+  let contextLoads: ReturnType<typeof createTestContextLoads> | undefined
   const host = startHosting({
     contextsRoot,
     stateDirectory,
@@ -125,13 +126,13 @@ const openWorld = async (
   })
   sessions.wireHosting(host)
   if (native === true) {
-    contextLoads = createContextLoadService({ runtime, discoveryWorker: inProcessDiscoveryWorker, contextsRoot, stateDirectory, hosting: host })
+    contextLoads = createTestContextLoads({ runtime, contextsRoot, stateDirectory, hosting: host })
   }
   running.push({ host, writer })
   return { contextsRoot, nativeStationsRoot, stateDirectory, writer, host, sessions }
 }
 
-const openGatedWorld = async (remoteContexts?: Parameters<typeof startContextHosting>[0]["remoteContexts"], changes?: ContextChangeLog, openSourceFilesystem?: () => ContextSourceFilesystem) => {
+const openGatedWorld = async (remoteContexts?: HostingOptions["remoteContexts"], changes?: ContextChangeLog, openSourceFilesystem?: () => ContextSourceFilesystem) => {
   const root = await mkdtemp(join(tmpdir(), "tend-hosting-queued-"))
   const contextsRoot = join(root, "contexts")
   const stateDirectory = join(root, "state")
@@ -443,7 +444,7 @@ test("remote transfer preparation failure keeps a local activation until a valid
     syncContext: async (input, beforeSync) => {
       if (breakCollection) await writeFile(join(input.directory, "tend.context.ts"),
         'import "../outside"\n' + sshContextSource("changing", "Remote", "isolated"))
-      await collectContextTransferSnapshot(input.directory, runtime, inProcessDiscoveryWorker)
+      await collectTestTransferSnapshot(input.directory, runtime)
       await beforeSync?.()
       expect(world.host.declaredFacts("changing")).toBeUndefined()
       syncs++
@@ -566,7 +567,7 @@ test("a failed first remote preparation remains identifiable and retries without
     syncContext: async input => {
       if (breakCollection) await writeFile(join(input.directory, "tend.context.ts"),
         'import "../outside"\n' + sshContextSource("remote", "Remote", "isolated"))
-      await collectContextTransferSnapshot(input.directory, runtime, inProcessDiscoveryWorker)
+      await collectTestTransferSnapshot(input.directory, runtime)
       syncs++
     },
     releaseContext: async () => {}, removeContext: async () => { throw new Error("Must retain remote ownership") },
@@ -634,7 +635,7 @@ test("a remote identity replacement proves its transfer before retiring the prev
     syncContext: async (input, beforeSync) => {
       if (breakCollection) await writeFile(join(input.directory, "tend.context.ts"),
         'import "../outside"\n' + sshContextSource(input.contextId, "Remote", "isolated"))
-      await collectContextTransferSnapshot(input.directory, runtime, inProcessDiscoveryWorker)
+      await collectTestTransferSnapshot(input.directory, runtime)
       if (await beforeSync?.() === false) return
       active = input.contextId
     },
@@ -691,7 +692,7 @@ test("one prepared remote handoff cannot erase another context's unprepared last
         expect(contextsOf(world.writer).find(c => c.id === "zulu")?.draw).toEqual({ retained: true })
         await writeFile(join(input.directory, "tend.context.ts"), 'import "../outside"\n' + sshContextSource("zulu", "Remote", "isolated"))
       }
-      await collectContextTransferSnapshot(input.directory, runtime, inProcessDiscoveryWorker)
+      await collectTestTransferSnapshot(input.directory, runtime)
       await beforeSync?.()
     },
     releaseContext: async () => {}, removeContext: async () => true,
@@ -725,7 +726,7 @@ test.each(["pre-wire", "tick"])("%s boot retains a prior local pin until the fir
       ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
       syncContext: async (input, beforeSync) => {
         if (breakCollection) await writeFile(join(directory, "tend.context.ts"), 'import "../outside"\n' + remoteSource)
-        await collectContextTransferSnapshot(input.directory, runtime, inProcessDiscoveryWorker)
+        await collectTestTransferSnapshot(input.directory, runtime)
         await beforeSync?.()
       },
       releaseContext: async () => {}, removeContext: async () => true,
@@ -755,7 +756,7 @@ const closeWorld = async (host: ContextHost, writer: StateWriter) => {
 const restartWorld = async (input: {
   contextsRoot: string
   stateDirectory: string
-  remoteContexts?: Parameters<typeof startContextHosting>[0]["remoteContexts"]
+  remoteContexts?: HostingOptions["remoteContexts"]
 }) => {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: input.stateDirectory })
   const host = startHosting({
@@ -1286,7 +1287,7 @@ describe("the walking skeleton", () => {
       staticContextSource("workers", "Workers one"),
     )
     await host.tick()
-    const activeFingerprint = (await makeDirectoryFingerprinter(runtime, inProcessDiscoveryWorker)(directory))
+    const activeFingerprint = (await testFingerprinter(runtime)(directory))
       .whole
 
     const held = holdNextWrite()
@@ -1717,7 +1718,7 @@ describe("the walking skeleton", () => {
       staticContextSource("alpha", "Alpha three"),
     )
     const alphaThree = (
-      await makeDirectoryFingerprinter(runtime, inProcessDiscoveryWorker)(alpha)
+      await testFingerprinter(runtime)(alpha)
     ).whole
     const discovering = host.tick()
     expect(host.views.get("alpha", alphaThree)).toBeUndefined()
@@ -1975,7 +1976,7 @@ describe("the walking skeleton", () => {
       staticContextSource("shared", "Beta shared"),
     )
     const betaShared = (
-      await makeDirectoryFingerprinter(runtime, inProcessDiscoveryWorker)(beta)
+      await testFingerprinter(runtime)(beta)
     ).whole
     const discovering = host.tick()
     expect(host.views.get("beta", betaShared)).toBeUndefined()
@@ -2128,7 +2129,7 @@ describe("the walking skeleton", () => {
       staticContextSource("newest", "Newest"),
     )
     const newestFingerprint = (
-      await makeDirectoryFingerprinter(runtime, inProcessDiscoveryWorker)(alpha)
+      await testFingerprinter(runtime)(alpha)
     ).whole
     const discovering = host.tick()
     expect(host.views.get("newest", newestFingerprint)).toBeUndefined()
@@ -3568,7 +3569,7 @@ describe("the walking skeleton", () => {
    *  only when the test says so, so the cadence is observable one turn at
    *  a time. `polls()` is every arm so far; `fire()` is the next one. */
   const openPolledWorld = async (
-    remote: Partial<NonNullable<Parameters<typeof startContextHosting>[0]["remoteContexts"]>> = {},
+    remote: Partial<NonNullable<HostingOptions["remoteContexts"]>> = {},
   ) => {
     const root = await mkdtemp(join(tmpdir(), "tend-hosting-polled-"))
     const contextsRoot = join(root, "contexts")
