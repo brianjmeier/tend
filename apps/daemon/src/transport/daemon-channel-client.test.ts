@@ -13,6 +13,7 @@ import {
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { MachineUnavailable } from "../machines/machine-failures"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const encodeNdjson = (lines: readonly unknown[]) =>
   new TextEncoder().encode(
@@ -34,7 +35,7 @@ const envelope = (sequence: number, body: Record<string, unknown>) => ({
 
 const forwardedConversation = (
   fetch: NonNullable<Parameters<typeof createDaemonChannelClient>[0]["fetch"]>,
-  options: Pick<Parameters<typeof createDaemonChannelClient>[0], "transportFailure" | "requestTimeoutMs" | "idleReadTimeoutMs"> = {},
+  options: Pick<Parameters<typeof createDaemonChannelClient>[0], "transportFailure" | "requestTimeoutMs" | "idleReadTimeoutMs" | "timers"> = {},
 ) => {
   const runtime = createDaemonRuntime()
   const owner = runtime.scope("services")
@@ -286,21 +287,30 @@ test("forwarded conversation repeated cancellation leaves no reader locks or chi
 test("forwarded conversation header acquisition retains the five-second abort budget", async () => {
   let signal: AbortSignal | undefined
   const reports: number[] = []
+  const clock = testClock()
   const { runtime, owner, client } = forwardedConversation(async (_url, init) => {
     signal = init.signal ?? undefined
     return new Promise<Response>((_resolve, reject) => {
       signal?.addEventListener("abort", () => reject(signal?.reason), { once: true })
     })
-  }, { transportFailure: { snapshot: () => 7, report: value => { reports.push(value) } } })
+  }, { transportFailure: { snapshot: () => 7, report: value => { reports.push(value) } }, timers: clock.timers })
   try {
-    const started = performance.now()
-    await expect(client.openConversationStream("remote", owner)).rejects.toBeInstanceOf(MachineUnavailable)
-    expect(performance.now() - started).toBeGreaterThanOrEqual(4_900)
+    let settled = false
+    const opening = client.openConversationStream("remote", owner).finally(() => { settled = true })
+    void opening.catch(() => undefined)
+    await new Promise(resolve => setImmediate(resolve))
+    /* The default budget, untouched by the test: five seconds exactly. */
+    expect(clock.pending()).toEqual([5_000])
+    await clock.advance(4_999)
+    expect(settled).toBe(false)
+    expect(signal?.aborted).toBe(false)
+    await clock.advance(1)
+    await expect(opening).rejects.toBeInstanceOf(MachineUnavailable)
     expect(signal?.aborted).toBe(true)
     expect(reports).toEqual([7])
     expect(owner.activeChildren).toBe(0)
   } finally { await runtime.dispose() }
-}, 10_000)
+})
 
 test("RPC and immutable views ride the one tunneled Unix socket", async () => {
   const calls: Array<{ url: string; init: RequestInit & { unix: string } }> = []

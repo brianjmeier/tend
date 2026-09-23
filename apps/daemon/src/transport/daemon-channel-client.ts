@@ -4,6 +4,7 @@ import { STREAM_OBJECT_ACCEPT, STREAM_INPUT_MAX_BYTES, isStreamObjectContentType
 
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
+import { realTimers, type Timers } from "../runtime/timers"
 import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
@@ -375,8 +376,12 @@ export const createDaemonChannelClient = (options: {
   /** Where a fault or a refusal is spoken, once per streak; the daemon log
    *  unless the owner hands in its own. */
   readonly report?: Report
+  /** The clock every request deadline and idle bound runs on; the wall
+   *  clock unless a test hands in its own. */
+  readonly timers?: Timers
 }): DaemonChannelClient => {
   const report = reporterOf(options.report)
+  const timers = options.timers ?? realTimers
   const fetchUnix = options.fetch ?? (fetch as UnixFetch)
   const requestTimeoutMs = options.requestTimeoutMs ?? DAEMON_REQUEST_TIMEOUT_MS
   const idleReadTimeoutMs = options.idleReadTimeoutMs ?? IDLE_READ_TIMEOUT_MS
@@ -459,13 +464,13 @@ export const createDaemonChannelClient = (options: {
     const abort = () => controller.abort(callerSignal?.reason)
     if (callerSignal?.aborted) abort()
     else callerSignal?.addEventListener("abort", abort, { once: true })
-    const timeout = setTimeout(() => {
+    const timeout = timers.setTimeout(() => {
       controller.abort(CHANNEL_DEADLINE)
     }, deadlineMs)
     try {
       return await operation(controller.signal)
     } finally {
-      clearTimeout(timeout)
+      timers.clearTimeout(timeout)
       callerSignal?.removeEventListener("abort", abort)
     }
   }
@@ -724,6 +729,7 @@ export const createDaemonChannelClient = (options: {
         const answering = request(path, { signal: abort.signal }, transportGeneration)
         const response = await withDeadline(answering, {
           ms: requestTimeoutMs,
+          timers,
           /* The abort makes the fetch itself reject through `request`, which
              reports the transport and refuses as deadline; that settlement
              is the answer, adopted rather than left unobserved. */
@@ -750,6 +756,7 @@ export const createDaemonChannelClient = (options: {
               pendingRead = reading
               result = await withDeadline(reading, {
                 ms: idleReadTimeoutMs,
+                timers,
                 expired: () => {
                   silent = true
                   void reading.catch(() => undefined)
@@ -793,6 +800,7 @@ export const createDaemonChannelClient = (options: {
         const answering = request("/v1/board/stream", { signal: headerSignal }, transportGeneration)
         const response = await withDeadline(answering, {
           ms: requestTimeoutMs,
+          timers,
           expired: () => { headers.abort(CHANNEL_DEADLINE); return answering },
         })
         if (
@@ -875,6 +883,7 @@ export const createDaemonChannelClient = (options: {
             })
             return await withDeadline(pendingRead, {
               ms: idleReadTimeoutMs,
+              timers,
               expired: () => {
                 reportTransportFailure(transportGeneration)
                 /* Silence is a deadline, not a refusal: the state the desk
