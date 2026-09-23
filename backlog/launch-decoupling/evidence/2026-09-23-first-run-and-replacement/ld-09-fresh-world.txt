@@ -1,0 +1,18 @@
+# LD-09 visual proof: runbook section 3 with TEND_WORKERS=native (no settings edited).
+# Branch claude/first-run-and-replacement-bugs @ 601385a3, bun 1.4.2, daemon 0.0.1-alpha.46 from source.
+# Screenshot: ld-09-fresh-workers-page.png (Workers page: 'No workers yet', no red frame).
+
+# bundle/native/workers/settings.json (as shipped, not edited)
+{
+  "machine": "local",
+  "repositories": []
+}
+
+# daemon snapshot (snap.ts)
+revision 3; top-level keys: revision, contexts, machinePins
+- context-builder "Context builder" actions=[start,listTemplates,create,preview,activate,startNewAttempt,discard] frame=null
+- shells "Shells" actions=[] frame=null
+- workers "Workers" actions=[delegate,folders,newFolder] frame=null
+
+# daemon.log lines naming workers or failing
+(none)
