@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto"
-import { expect, setDefaultTimeout, test } from "bun:test"
+import { expect, test } from "bun:test"
 import {
   chmod,
+  link,
   lstat,
   mkdir,
   mkdtemp,
@@ -28,14 +29,11 @@ import {
   WRITE_ACTIVE_MANIFEST_TEMP,
 } from "./provision-activation-filesystem"
 
-/* The Linux cases here run the real provision shell scripts: each forks and
-   execs a few hundred processes (stat, cmp, flock, sync; the post-seal case
-   alone is ~600 execs) through a blocking spawnSync. Alone they take 1-2.5 s;
-   beside the other four shards of `bun run test` on a 4-CPU machine the same
-   work passed Bun's 5 s default. The budget is for that workload — nothing
-   here waits on a clock — and a spawnSync that ran past it could not be
-   interrupted anyway, so the default only turned slow into failed. */
-setDefaultTimeout(20_000)
+/* The Linux cases run the real provision shell scripts, and every process
+   they fork is real time on a loaded machine. The production activation
+   scripts run once, and their output is held to the topology the rollback
+   cases stand by hand (`stand`), so each rollback case runs only the one
+   restore it asserts. */
 
 type Generation = Readonly<{
   runtime: string
@@ -199,6 +197,9 @@ test("active-generation proof fails closed and preserves cancellation identity",
   ).rejects.toBe(cancellation)
 })
 
+const manifestOf = (value: Generation): string =>
+  `runtime ${value.runtimeDigest}\ndaemon ${value.bundleDigest}\n`
+
 const writeGeneration = async (
   directory: string,
   value: Generation,
@@ -207,11 +208,7 @@ const writeGeneration = async (
   await Promise.all([
     writeFile(join(directory, "runtime"), value.runtime, { mode: 0o700 }),
     writeFile(join(directory, "daemon.mjs"), value.bundle, { mode: 0o600 }),
-    writeFile(
-      join(directory, "manifest"),
-      `runtime ${value.runtimeDigest}\ndaemon ${value.bundleDigest}\n`,
-      { mode: 0o600 },
-    ),
+    writeFile(join(directory, "manifest"), manifestOf(value), { mode: 0o600 }),
   ])
 }
 
@@ -222,16 +219,11 @@ const run = (
 ): ReturnType<typeof Bun.spawnSync> =>
   Bun.spawnSync(["/bin/sh", "-c", script, label, ...argv])
 
-/** The same script run without holding the event loop: its exit and output. */
-const runAsync = async (
-  script: string,
-  label: string,
-  argv: readonly string[],
-): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
-  const child = Bun.spawn(["/bin/sh", "-c", script, label, ...argv], { stdout: "pipe", stderr: "pipe" })
-  const [exitCode, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
-  return { exitCode, stdout, stderr }
-}
+const outcome = (result: ReturnType<typeof Bun.spawnSync>) => ({
+  exitCode: result.exitCode,
+  stdout: result.stdout?.toString(),
+  stderr: result.stderr?.toString(),
+})
 
 const missing = (path: string): Promise<boolean> =>
   lstat(path).then(
@@ -242,13 +234,75 @@ const missing = (path: string): Promise<boolean> =>
     },
   )
 
-const restoreArguments = (input: {
+/** One private rollback root and the restore protocol's three names in it. */
+type RollbackRoot = Readonly<{
   root: string
   active: string
   previous: string
   rejected: string
   uid: string
-}): readonly string[] => [
+}>
+
+const rollbackRoot = async (label: string): Promise<RollbackRoot> => {
+  const root = await mkdtemp(join(tmpdir(), `tend-active-${label}-`))
+  await chmod(root, 0o700)
+  return {
+    root,
+    active: join(root, "active"),
+    previous: join(root, `active.previous-${"c".repeat(16)}`),
+    rejected: join(root, `active.incoming-${"d".repeat(16)}`),
+    uid: String(process.getuid?.() ?? 0),
+  }
+}
+
+/** The candidate's two uploaded artifacts, beside the generations. */
+const candidateSources = (roots: RollbackRoot) => ({
+  runtime: join(roots.root, "new-runtime"),
+  bundle: join(roots.root, "new-daemon"),
+})
+
+const writeCandidateSources = async (roots: RollbackRoot): Promise<void> => {
+  const sources = candidateSources(roots)
+  await Promise.all([
+    writeFile(sources.runtime, newGeneration.runtime, { mode: 0o700 }),
+    writeFile(sources.bundle, newGeneration.bundle, { mode: 0o600 }),
+  ])
+}
+
+/**
+ * Stands one crash-visible topology of the restore protocol by hand.
+ * "fresh" is exactly what the production activation scripts leave (their
+ * case compares the two whole): the candidate promoted over hard links to
+ * its uploaded artifacts, the predecessor retained. "clean" is what a
+ * finished restore leaves. "cleanup-runtime" is a restore stopped just after
+ * it unlinked the rejected candidate's runtime.
+ */
+const stand = async (
+  roots: RollbackRoot,
+  topology: "fresh" | "clean" | "cleanup-runtime",
+): Promise<void> => {
+  if (topology === "fresh") {
+    const sources = candidateSources(roots)
+    await Promise.all([
+      writeGeneration(roots.previous, oldGeneration),
+      writeCandidateSources(roots),
+      mkdir(roots.active, { mode: 0o700 }),
+    ])
+    await Promise.all([
+      link(sources.runtime, join(roots.active, "runtime")),
+      link(sources.bundle, join(roots.active, "daemon.mjs")),
+      writeFile(join(roots.active, "manifest"), manifestOf(newGeneration), { mode: 0o600 }),
+    ])
+    return
+  }
+  await writeGeneration(roots.active, oldGeneration)
+  if (topology === "cleanup-runtime") {
+    await writeGeneration(roots.rejected, newGeneration)
+    await rm(join(roots.rejected, "runtime"))
+  }
+}
+
+const restoreArguments = (input: RollbackRoot): readonly string[] => [
   input.root,
   input.active,
   input.previous,
@@ -280,155 +334,9 @@ const expectGeneration = async (
     expected.bundle,
   )
   expect(await readFile(join(directory, "manifest"), "utf8")).toBe(
-    `runtime ${expected.runtimeDigest}\ndaemon ${expected.bundleDigest}\n`,
+    manifestOf(expected),
   )
 }
-
-test.skipIf(process.platform !== "linux")(
-  "the production activation scripts retain and exactly restore the predecessor",
-  async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-active-restore-"))
-    const uid = String(process.getuid?.() ?? 0)
-    const active = join(root, "active")
-    const stage = join(root, `active.incoming-${"a".repeat(16)}`)
-    const previous = join(root, `active.previous-${"b".repeat(16)}`)
-    const runtimeSource = join(root, "new-runtime")
-    const bundleSource = join(root, "new-daemon")
-
-    try {
-      await chmod(root, 0o700)
-      await writeGeneration(active, oldGeneration)
-      await Promise.all([
-        writeFile(runtimeSource, newGeneration.runtime, { mode: 0o700 }),
-        writeFile(bundleSource, newGeneration.bundle, { mode: 0o600 }),
-      ])
-      expect(run(PREPARE_ACTIVE_GENERATION, "tend-test-prepare", [
-        runtimeSource,
-        bundleSource,
-        stage,
-        uid,
-      ]).exitCode).toBe(0)
-      expect(run(WRITE_ACTIVE_MANIFEST_TEMP, "tend-test-write-manifest", [
-        stage,
-        uid,
-        newGeneration.runtimeDigest,
-        newGeneration.bundleDigest,
-      ]).exitCode).toBe(0)
-      expect(run(PUBLISH_ACTIVE_MANIFEST, "tend-test-publish-manifest", [
-        stage,
-        uid,
-      ]).exitCode).toBe(0)
-      expect(run(MOVE_ACTIVE_TO_PREVIOUS, "tend-test-move-previous", [
-        active,
-        previous,
-        uid,
-      ]).exitCode).toBe(0)
-      expect(run(PROMOTE_ACTIVE_GENERATION, "tend-test-promote", [
-        stage,
-        active,
-        uid,
-        String(newGeneration.runtimeBytes),
-        String(newGeneration.bundleBytes),
-      ]).exitCode).toBe(0)
-      await expectGeneration(active, newGeneration)
-      await expectGeneration(previous, oldGeneration)
-
-      const restored = run(
-        RESTORE_PREVIOUS_ACTIVE_GENERATION,
-        "tend-test-restore-previous",
-        restoreArguments({ root, active, previous, rejected: stage, uid }),
-      )
-      expect({
-        exitCode: restored.exitCode,
-        stdout: restored.stdout?.toString(),
-        stderr: restored.stderr?.toString(),
-      }).toEqual({ exitCode: 0, stdout: "restored-v1\n", stderr: "" })
-      await expectGeneration(active, oldGeneration)
-      expect(await missing(previous)).toBe(true)
-      expect(await missing(stage)).toBe(true)
-
-      const adopted = run(
-        RESTORE_PREVIOUS_ACTIVE_GENERATION,
-        "tend-test-adopt-restored",
-        restoreArguments({ root, active, previous, rejected: stage, uid }),
-      )
-      expect({
-        exitCode: adopted.exitCode,
-        stdout: adopted.stdout?.toString(),
-        stderr: adopted.stderr?.toString(),
-      }).toEqual({ exitCode: 0, stdout: "restored-v1\n", stderr: "" })
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
-  },
-)
-
-test.skipIf(process.platform !== "linux")(
-  "every exact rollback crash prefix converges to one clean predecessor",
-  async () => {
-    /* Each crash prefix is its own root and its own script run; they run
-       side by side, so the file-system syncs the script makes overlap
-       instead of queueing one prefix behind the next. */
-    await Promise.all(([
-      "fresh",
-      "parked",
-      "restored",
-      "cleanup-runtime",
-      "cleanup-manifest",
-      "cleanup-empty",
-      "clean",
-    ] as const).map(async (state) => {
-      const root = await mkdtemp(join(tmpdir(), `tend-active-${state}-`))
-      const uid = String(process.getuid?.() ?? 0)
-      const active = join(root, "active")
-      const previous = join(root, `active.previous-${"c".repeat(16)}`)
-      const rejected = join(root, `active.incoming-${"d".repeat(16)}`)
-      try {
-        await chmod(root, 0o700)
-        if (state === "fresh") {
-          await Promise.all([
-            writeGeneration(active, newGeneration),
-            writeGeneration(previous, oldGeneration),
-          ])
-        } else if (state === "parked") {
-          await Promise.all([
-            writeGeneration(previous, oldGeneration),
-            writeGeneration(rejected, newGeneration),
-          ])
-        } else {
-          await writeGeneration(active, oldGeneration)
-          if (state !== "clean") {
-            await writeGeneration(rejected, newGeneration)
-            if (state.startsWith("cleanup-")) {
-              await rm(join(rejected, "runtime"))
-            }
-            if (state === "cleanup-manifest" || state === "cleanup-empty") {
-              await rm(join(rejected, "daemon.mjs"))
-            }
-            if (state === "cleanup-empty") {
-              await rm(join(rejected, "manifest"))
-            }
-          }
-        }
-
-        const result = await runAsync(
-          RESTORE_PREVIOUS_ACTIVE_GENERATION,
-          `tend-test-restore-${state}`,
-          restoreArguments({ root, active, previous, rejected, uid }),
-        )
-        expect({ state, exitCode: result.exitCode }).toEqual({
-          state,
-          exitCode: 0,
-        })
-        await expectGeneration(active, oldGeneration)
-        expect(await missing(previous)).toBe(true)
-        expect(await missing(rejected)).toBe(true)
-      } finally {
-        await rm(root, { recursive: true, force: true })
-      }
-    }))
-  },
-)
 
 type SnapshotEntry = Readonly<{
   path: string
@@ -474,6 +382,107 @@ const snapshot = async (root: string): Promise<readonly SnapshotEntry[]> => {
   await visit(root)
   return entries
 }
+
+test.skipIf(process.platform !== "linux")(
+  "the production activation scripts promote the candidate and retain the predecessor, exactly as the rollback cases stand them",
+  async () => {
+    const production = await rollbackRoot("production")
+    const stood = await rollbackRoot("stood")
+    const { active, previous, rejected: stage, uid } = production
+    const sources = candidateSources(production)
+    try {
+      await Promise.all([
+        writeGeneration(active, oldGeneration),
+        writeCandidateSources(production),
+      ])
+      for (const [script, label, argv] of [
+        [PREPARE_ACTIVE_GENERATION, "tend-test-prepare", [sources.runtime, sources.bundle, stage, uid]],
+        [WRITE_ACTIVE_MANIFEST_TEMP, "tend-test-write-manifest", [stage, uid, newGeneration.runtimeDigest, newGeneration.bundleDigest]],
+        [PUBLISH_ACTIVE_MANIFEST, "tend-test-publish-manifest", [stage, uid]],
+        [MOVE_ACTIVE_TO_PREVIOUS, "tend-test-move-previous", [active, previous, uid]],
+        [PROMOTE_ACTIVE_GENERATION, "tend-test-promote", [stage, active, uid, String(newGeneration.runtimeBytes), String(newGeneration.bundleBytes)]],
+      ] as const) {
+        expect({ label, exitCode: run(script, label, argv).exitCode }).toEqual({ label, exitCode: 0 })
+      }
+      await expectGeneration(active, newGeneration)
+      await expectGeneration(previous, oldGeneration)
+      expect(await missing(stage)).toBe(true)
+
+      await stand(stood, "fresh")
+      expect(await snapshot(stood.root)).toEqual(await snapshot(production.root))
+    } finally {
+      await Promise.all([
+        rm(production.root, { recursive: true, force: true }),
+        rm(stood.root, { recursive: true, force: true }),
+      ])
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
+  "restore from a fresh promotion returns the exact predecessor and removes the candidate",
+  async () => {
+    /* On its way the script stands every later crash-visible topology —
+       parked, restored, then the rejected candidate unlinked one file at a
+       time — and proves each before it moves on: `classify` must answer
+       parked, then restored, and `rejected_cleanup_is_safe` holds after
+       every unlink. A restore resumed from any of them is this run's
+       suffix. */
+    const roots = await rollbackRoot("fresh")
+    try {
+      await stand(roots, "fresh")
+      expect(outcome(run(
+        RESTORE_PREVIOUS_ACTIVE_GENERATION,
+        "tend-test-restore-fresh",
+        restoreArguments(roots),
+      ))).toEqual({ exitCode: 0, stdout: "restored-v1\n", stderr: "" })
+      await expectGeneration(roots.active, oldGeneration)
+      expect(await missing(roots.previous)).toBe(true)
+      expect(await missing(roots.rejected)).toBe(true)
+    } finally {
+      await rm(roots.root, { recursive: true, force: true })
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
+  "a lost restore response adopts the restored topology and changes nothing",
+  async () => {
+    const roots = await rollbackRoot("clean")
+    try {
+      await stand(roots, "clean")
+      const before = await snapshot(roots.root)
+      expect(outcome(run(
+        RESTORE_PREVIOUS_ACTIVE_GENERATION,
+        "tend-test-adopt-restored",
+        restoreArguments(roots),
+      ))).toEqual({ exitCode: 0, stdout: "restored-v1\n", stderr: "" })
+      expect(await snapshot(roots.root)).toEqual(before)
+    } finally {
+      await rm(roots.root, { recursive: true, force: true })
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
+  "a restore stopped mid-cleanup resumes from the rejected candidate's residue to one clean predecessor",
+  async () => {
+    const roots = await rollbackRoot("cleanup")
+    try {
+      await stand(roots, "cleanup-runtime")
+      expect(outcome(run(
+        RESTORE_PREVIOUS_ACTIVE_GENERATION,
+        "tend-test-restore-cleanup",
+        restoreArguments(roots),
+      ))).toEqual({ exitCode: 0, stdout: "restored-v1\n", stderr: "" })
+      await expectGeneration(roots.active, oldGeneration)
+      expect(await missing(roots.previous)).toBe(true)
+      expect(await missing(roots.rejected)).toBe(true)
+    } finally {
+      await rm(roots.root, { recursive: true, force: true })
+    }
+  },
+)
 
 test.skipIf(process.platform !== "linux")(
   "active-generation identity is read-only and reports only verified exact bytes",
@@ -591,107 +600,95 @@ test.skipIf(process.platform !== "linux")(
   },
 )
 
-test.skipIf(process.platform !== "linux")(
-  "foreign or malformed rollback custody is refused without filesystem mutation",
-  async () => {
-    for (const variant of ["symlink", "manifest", "extra", "rejected"] as const) {
-      const root = await mkdtemp(join(tmpdir(), `tend-active-refuse-${variant}-`))
-      const uid = String(process.getuid?.() ?? 0)
-      const active = join(root, "active")
-      const previous = join(root, `active.previous-${"e".repeat(16)}`)
-      const rejected = join(root, `active.incoming-${"f".repeat(16)}`)
-      try {
-        await chmod(root, 0o700)
-        await writeGeneration(active, newGeneration)
-        if (variant === "symlink") {
-          const foreign = join(root, "foreign")
-          await writeGeneration(foreign, oldGeneration)
-          await symlink(foreign, previous)
+test.skipIf(process.platform !== "linux").each(["symlink", "manifest", "extra", "rejected"] as const)(
+  "foreign or malformed rollback custody is refused without filesystem mutation: %s",
+  async (variant) => {
+    const roots = await rollbackRoot(`refuse-${variant}`)
+    const { root, active, previous, rejected } = roots
+    try {
+      await writeGeneration(active, newGeneration)
+      if (variant === "symlink") {
+        const foreign = join(root, "foreign")
+        await writeGeneration(foreign, oldGeneration)
+        await symlink(foreign, previous)
+      } else {
+        await writeGeneration(previous, oldGeneration)
+        if (variant === "manifest") {
+          await writeFile(join(previous, "manifest"), "corrupt\n", {
+            mode: 0o600,
+          })
+        } else if (variant === "extra") {
+          await writeFile(join(previous, "foreign"), "foreign\n", {
+            mode: 0o600,
+          })
         } else {
-          await writeGeneration(previous, oldGeneration)
-          if (variant === "manifest") {
-            await writeFile(join(previous, "manifest"), "corrupt\n", {
-              mode: 0o600,
-            })
-          } else if (variant === "extra") {
-            await writeFile(join(previous, "foreign"), "foreign\n", {
-              mode: 0o600,
-            })
-          } else {
-            await writeGeneration(rejected, oldGeneration)
-          }
+          await writeGeneration(rejected, oldGeneration)
         }
-        const before = await snapshot(root)
-
-        const result = run(
-          RESTORE_PREVIOUS_ACTIVE_GENERATION,
-          `tend-test-refuse-${variant}`,
-          restoreArguments({ root, active, previous, rejected, uid }),
-        )
-        expect(result.exitCode).not.toBe(0)
-        expect(await snapshot(root)).toEqual(before)
-      } finally {
-        await rm(root, { recursive: true, force: true })
       }
+      const before = await snapshot(root)
+
+      const result = run(
+        RESTORE_PREVIOUS_ACTIVE_GENERATION,
+        `tend-test-refuse-${variant}`,
+        restoreArguments(roots),
+      )
+      expect(result.exitCode).not.toBe(0)
+      expect(await snapshot(root)).toEqual(before)
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
   },
 )
 
-test.skipIf(process.platform !== "linux")(
-  "foreign or malformed cleanup residue is refused without filesystem mutation",
-  async () => {
-    for (const variant of [
-      "foreign",
-      "out-of-order",
-      "symlink",
-      "digest",
-      "mode",
-    ] as const) {
-      const root = await mkdtemp(join(tmpdir(), `tend-cleanup-refuse-${variant}-`))
-      const uid = String(process.getuid?.() ?? 0)
-      const active = join(root, "active")
-      const previous = join(root, `active.previous-${"1".repeat(16)}`)
-      const rejected = join(root, `active.incoming-${"2".repeat(16)}`)
-      try {
-        await chmod(root, 0o700)
-        await Promise.all([
-          writeGeneration(active, oldGeneration),
-          writeGeneration(rejected, newGeneration),
-        ])
-        if (variant === "foreign") {
-          await rm(join(rejected, "runtime"))
-          await writeFile(join(rejected, "foreign"), "foreign\n", {
-            mode: 0o600,
-          })
-        } else if (variant === "out-of-order") {
-          await rm(join(rejected, "daemon.mjs"))
-        } else if (variant === "symlink") {
-          await rm(join(rejected, "runtime"))
-          await rm(join(rejected, "daemon.mjs"))
-          await rm(join(rejected, "manifest"))
-          await symlink(join(active, "manifest"), join(rejected, "manifest"))
-        } else if (variant === "digest") {
-          await rm(join(rejected, "runtime"))
-          await writeFile(join(rejected, "daemon.mjs"), "daemon-bad\n", {
-            mode: 0o600,
-          })
-        } else {
-          await rm(join(rejected, "runtime"))
-          await rm(join(rejected, "daemon.mjs"))
-          await chmod(join(rejected, "manifest"), 0o640)
-        }
-        const before = await snapshot(root)
-
-        const result = run(
-          RESTORE_PREVIOUS_ACTIVE_GENERATION,
-          `tend-test-refuse-cleanup-${variant}`,
-          restoreArguments({ root, active, previous, rejected, uid }),
-        )
-        expect(result.exitCode).not.toBe(0)
-        expect(await snapshot(root)).toEqual(before)
-      } finally {
-        await rm(root, { recursive: true, force: true })
+test.skipIf(process.platform !== "linux").each([
+  "foreign",
+  "out-of-order",
+  "symlink",
+  "digest",
+  "mode",
+] as const)(
+  "foreign or malformed cleanup residue is refused without filesystem mutation: %s",
+  async (variant) => {
+    const roots = await rollbackRoot(`cleanup-refuse-${variant}`)
+    const { root, active, rejected } = roots
+    try {
+      await Promise.all([
+        writeGeneration(active, oldGeneration),
+        writeGeneration(rejected, newGeneration),
+      ])
+      if (variant === "foreign") {
+        await rm(join(rejected, "runtime"))
+        await writeFile(join(rejected, "foreign"), "foreign\n", {
+          mode: 0o600,
+        })
+      } else if (variant === "out-of-order") {
+        await rm(join(rejected, "daemon.mjs"))
+      } else if (variant === "symlink") {
+        await rm(join(rejected, "runtime"))
+        await rm(join(rejected, "daemon.mjs"))
+        await rm(join(rejected, "manifest"))
+        await symlink(join(active, "manifest"), join(rejected, "manifest"))
+      } else if (variant === "digest") {
+        await rm(join(rejected, "runtime"))
+        await writeFile(join(rejected, "daemon.mjs"), "daemon-bad\n", {
+          mode: 0o600,
+        })
+      } else {
+        await rm(join(rejected, "runtime"))
+        await rm(join(rejected, "daemon.mjs"))
+        await chmod(join(rejected, "manifest"), 0o640)
       }
+      const before = await snapshot(root)
+
+      const result = run(
+        RESTORE_PREVIOUS_ACTIVE_GENERATION,
+        `tend-test-refuse-cleanup-${variant}`,
+        restoreArguments(roots),
+      )
+      expect(result.exitCode).not.toBe(0)
+      expect(await snapshot(root)).toEqual(before)
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
   },
 )

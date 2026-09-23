@@ -4189,93 +4189,105 @@ ${startScript}`,
     },
   )
 
-  test.skipIf(process.platform !== "linux")(
-    "artifact GC is inert below its boundary and preserves active hard links while pruning",
-    async () => {
-      const fake = await captureProvisionScripts()
-      const gc = fake.calls.find((argv) => argv[3] === "tend-gc")
-      expect(gc).toBeDefined()
-      const uid = String(process.getuid?.() ?? 0)
-      for (const unreferenced of [2, 3]) {
-        const root = await mkdtemp(join(tmpdir(), "tend-live-artifact-gc-"))
-        const artifacts = join(root, "artifacts")
-        const active = join(root, "active")
-        const createGeneration = async (
-          kind: "bun" | "daemon",
-          digestCharacter: string,
-          activeName?: "runtime" | "daemon.mjs",
-        ) => {
-          const version = kind === "bun" ? "1.3.5" : "0.1.7"
-          const fileName = kind === "bun" ? "runtime" : "daemon.mjs"
-          const directory = join(
-            artifacts,
-            `${kind}-${version}-${digestCharacter.repeat(64)}`,
-          )
-          await mkdir(directory, { mode: 0o700 })
-          const file = join(directory, fileName)
-          await writeFile(file, digestCharacter, {
-            mode: kind === "bun" ? 0o700 : 0o600,
-          })
-          if (activeName !== undefined) {
-            await link(file, join(active, activeName))
-          }
-        }
-        try {
-          await mkdir(artifacts, { mode: 0o700 })
-          await mkdir(active, { mode: 0o700 })
-          await writeFile(join(root, "provision.gate"), "", { mode: 0o600 })
-          await createGeneration("bun", "a", "runtime")
-          await createGeneration("daemon", "1", "daemon.mjs")
-          for (const character of ["b", "c", "d"].slice(0, unreferenced)) {
-            await createGeneration("bun", character)
-          }
-          for (const character of ["2", "3", "4"].slice(0, unreferenced)) {
-            await createGeneration("daemon", character)
-          }
-          const before = (await readdir(artifacts)).sort()
-          const activeRuntimeBefore = await stat(join(active, "runtime"))
-          const activeDaemonBefore = await stat(join(active, "daemon.mjs"))
+  /* The GC script exactly as a deploy hands it over, captured once for the
+     two cases that run it. */
+  let capturedGc: Promise<string> | undefined
+  const gcScript = (): Promise<string> =>
+    (capturedGc ??= captureProvisionScripts().then((fake) => {
+      const gc = fake.calls.find((argv) => argv[3] === "tend-gc")?.[2]
+      if (gc === undefined) throw new Error("The deploy handed over no GC script.")
+      return gc
+    }))
 
-          const executed = Bun.spawnSync(
-            [
-              "/bin/sh",
-              "-c",
-              gc?.[2] ?? "exit 1",
-              "tend-live-artifact-gc",
-              root,
-              uid,
-              active,
-            ],
-            { stdout: "pipe", stderr: "pipe" },
-          )
-
-          expect(executed.exitCode).toBe(0)
-          const remaining = (await readdir(artifacts)).sort()
-          if (unreferenced === 2) expect(remaining).toEqual(before)
-          expect(
-            remaining.filter((name) => name.startsWith("bun-")),
-          ).toHaveLength(3)
-          expect(
-            remaining.filter((name) => name.startsWith("daemon-")),
-          ).toHaveLength(3)
-          const activeRuntimeAfter = await stat(join(active, "runtime"))
-          const activeDaemonAfter = await stat(join(active, "daemon.mjs"))
-          expect({
-            dev: activeRuntimeAfter.dev,
-            ino: activeRuntimeAfter.ino,
-          }).toEqual({ dev: activeRuntimeBefore.dev, ino: activeRuntimeBefore.ino })
-          expect({
-            dev: activeDaemonAfter.dev,
-            ino: activeDaemonAfter.ino,
-          }).toEqual({ dev: activeDaemonBefore.dev, ino: activeDaemonBefore.ino })
-        } finally {
-          await rm(root, { recursive: true, force: true })
-        }
+  /** One real GC run over the active pair (runtime `a`, daemon `1`) and
+   *  `unreferenced` older generations of each kind. */
+  const runArtifactGc = async (unreferenced: 2 | 3) => {
+    const script = await gcScript()
+    const uid = String(process.getuid?.() ?? 0)
+    const root = await mkdtemp(join(tmpdir(), "tend-live-artifact-gc-"))
+    const artifacts = join(root, "artifacts")
+    const active = join(root, "active")
+    const createGeneration = async (
+      kind: "bun" | "daemon",
+      digestCharacter: string,
+      activeName?: "runtime" | "daemon.mjs",
+    ) => {
+      const version = kind === "bun" ? "1.3.5" : "0.1.7"
+      const fileName = kind === "bun" ? "runtime" : "daemon.mjs"
+      const directory = join(
+        artifacts,
+        `${kind}-${version}-${digestCharacter.repeat(64)}`,
+      )
+      await mkdir(directory, { mode: 0o700 })
+      const file = join(directory, fileName)
+      await writeFile(file, digestCharacter, {
+        mode: kind === "bun" ? 0o700 : 0o600,
+      })
+      if (activeName !== undefined) {
+        await link(file, join(active, activeName))
       }
+    }
+    const identity = async (path: string) => {
+      const standing = await stat(path)
+      return { dev: standing.dev, ino: standing.ino }
+    }
+    try {
+      await mkdir(artifacts, { mode: 0o700 })
+      await mkdir(active, { mode: 0o700 })
+      await writeFile(join(root, "provision.gate"), "", { mode: 0o600 })
+      await createGeneration("bun", "a", "runtime")
+      await createGeneration("daemon", "1", "daemon.mjs")
+      for (const character of ["b", "c", "d"].slice(0, unreferenced)) {
+        await createGeneration("bun", character)
+      }
+      for (const character of ["2", "3", "4"].slice(0, unreferenced)) {
+        await createGeneration("daemon", character)
+      }
+      const before = (await readdir(artifacts)).sort()
+      const activeBefore = [await identity(join(active, "runtime")), await identity(join(active, "daemon.mjs"))]
+
+      const executed = Bun.spawnSync(
+        ["/bin/sh", "-c", script, "tend-live-artifact-gc", root, uid, active],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+
+      return {
+        exitCode: executed.exitCode,
+        before,
+        remaining: (await readdir(artifacts)).sort(),
+        activeBefore,
+        activeAfter: [await identity(join(active, "runtime")), await identity(join(active, "daemon.mjs"))],
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+
+  const generationsOf = (names: readonly string[]) => ({
+    bun: names.filter((name) => name.startsWith("bun-")).length,
+    daemon: names.filter((name) => name.startsWith("daemon-")).length,
+  })
+
+  test.skipIf(process.platform !== "linux")(
+    "artifact GC is inert at its boundary: the active pair and two older generations of each kind all stay",
+    async () => {
+      const run = await runArtifactGc(2)
+      expect(run.exitCode).toBe(0)
+      expect(run.remaining).toEqual(run.before)
+      expect(generationsOf(run.remaining)).toEqual({ bun: 3, daemon: 3 })
+      expect(run.activeAfter).toEqual(run.activeBefore)
     },
-    /* Two real GC script runs after a full captured deploy: a workload
-       budget, as the file's other real-script cases carry. */
-    20_000,
+  )
+
+  test.skipIf(process.platform !== "linux")(
+    "artifact GC prunes past its boundary to three generations of each kind and preserves the active hard links",
+    async () => {
+      const run = await runArtifactGc(3)
+      expect(run.exitCode).toBe(0)
+      expect(generationsOf(run.before)).toEqual({ bun: 4, daemon: 4 })
+      expect(generationsOf(run.remaining)).toEqual({ bun: 3, daemon: 3 })
+      expect(run.activeAfter).toEqual(run.activeBefore)
+    },
   )
 
   test("crash recovery validates exact generations before mutation and GC never unlinks the active pair", async () => {

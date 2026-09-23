@@ -1,24 +1,19 @@
-import { expect, setDefaultTimeout, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import {
   chmod,
   link,
   mkdir,
   mkdtemp,
-  readFile,
   readdir,
   rename,
   rm,
+  stat,
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import {
-  CLEAN_RETIRED_LEGACY_PROVISION_FENCE,
-  PROVISION_GATE_SEAL_V1,
-  PROVISION_LOCK_SEAL_V1,
-  SEAL_LEGACY_PROVISION_GATE,
-} from "./provision-gate-seal"
+import { SEAL_LEGACY_PROVISION_GATE } from "./provision-gate-seal"
 import {
   type ProvisionLockIdentity,
   wrapProvisionLockCommands,
@@ -27,108 +22,82 @@ import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
 import { runTransactionCommand } from "./provision-lock-runner"
 import { withProvisionLockLease } from "./provision-lock-lease"
 import { runCutoverTransactionCommand } from "./provision-transition-runner"
+import {
+  expectRetiredFence,
+  expectedUid,
+  type Holder,
+  type LegacyFence,
+  legacyFence,
+  releaseHolder,
+  retireByHand,
+  startHolder,
+} from "./test-support/provision-fence"
 
-/* The Linux cases here run the real provision shell scripts: each forks and
-   execs a few hundred processes (stat, cmp, flock, sync; the post-seal case
-   alone is ~600 execs) through a blocking spawnSync. Alone they take 1-2.5 s;
-   beside the other four shards of `bun run test` on a 4-CPU machine the same
-   work passed Bun's 5 s default. The budget is for that workload — nothing
-   here waits on a clock — and a spawnSync that ran past it could not be
-   interrupted anyway, so the default only turned slow into failed. */
-setDefaultTimeout(20_000)
-
-type Holder = Bun.Subprocess<"pipe", "ignore", "pipe">
+/* These cases run the real provision shell scripts, and every process they
+   fork is real time on a loaded machine. The seal runs once, through a real
+   dual lease. The admission cases after it share one fence stood by hand to
+   the exact shape that real seal is held to (expectRetiredFence), so each
+   runs only the admission it asserts. */
 
 type CutoverFixture = Readonly<{
   directory: string
-  uid: string
-  legacy: ProvisionLockIdentity
+  legacy: LegacyFence
   persistent: ProvisionLockIdentity
-  legacyAnchor: string
-  legacyCandidate: string
   legacyHolder: Holder
   persistentHolder: Holder
 }>
 
-const waitForPath = async (path: string): Promise<void> => {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (await Bun.file(path).exists()) return
-    await Bun.sleep(5)
-  }
-  throw new Error(`Timed out waiting for ${path}`)
-}
-
-const startHolder = async (identity: ProvisionLockIdentity): Promise<Holder> => {
-  const holder = Bun.spawn([
-    "sh",
-    "-c",
-    HOLD_TRANSACTION_LOCK,
-    "tend-lock-holder",
-    identity.root,
-    identity.lockPath,
-    identity.uid,
-    identity.token,
-    identity.gatePath,
-  ], { stdin: "pipe", stdout: "ignore", stderr: "pipe" })
-  await waitForPath(identity.lockPath)
-  return holder
-}
-
-const releaseHolder = async (holder: Holder): Promise<void> => {
-  holder.stdin.end()
-  const exitCode = await holder.exited
-  if (exitCode !== 0) {
-    throw new Error(
-      `Provision holder exited ${exitCode}: ${await new Response(holder.stderr).text()}`,
-    )
-  }
-}
-
-const makeFixture = async (): Promise<CutoverFixture> => {
+/** Two private provision roots, each with its empty gate and a real holder:
+ *  the outer legacy lock and the inner persistent one. */
+const cutoverFixture = async (): Promise<CutoverFixture> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-cutover-runner-"))
-  const uid = String(process.getuid?.() ?? 0)
-  const legacyRoot = join(directory, "legacy")
+  const legacy = legacyFence(join(directory, "legacy"), "1".repeat(32))
   const persistentRoot = join(directory, "persistent")
-  const legacy = {
-    root: legacyRoot,
-    lockPath: join(legacyRoot, "provision.lock"),
-    gatePath: join(legacyRoot, "provision.gate"),
-    uid,
-    token: "1".repeat(32),
-  }
   const persistent = {
     root: persistentRoot,
     lockPath: join(persistentRoot, "provision.lock"),
     gatePath: join(persistentRoot, "provision.gate"),
-    uid,
+    uid: expectedUid,
     token: "2".repeat(32),
   }
   await Promise.all([
-    mkdir(legacyRoot, { mode: 0o700 }),
-    mkdir(persistentRoot, { mode: 0o700 }),
+    mkdir(legacy.root, { mode: 0o700 }),
+    mkdir(persistent.root, { mode: 0o700 }),
   ])
   await Promise.all([
-    writeFile(legacy.gatePath, "", { mode: 0o600 }),
+    writeFile(legacy.gate, "", { mode: 0o600 }),
     writeFile(persistent.gatePath, "", { mode: 0o600 }),
   ])
-  const legacyHolder = await startHolder(legacy)
-  const persistentHolder = await startHolder(persistent)
-  return {
-    directory,
-    uid,
-    legacy,
-    persistent,
-    legacyAnchor: join(
-      legacyRoot,
-      `provision.gate.unsealed-${legacy.token}`,
-    ),
-    legacyCandidate: join(legacyRoot, `provision.owner-${legacy.token}`),
-    legacyHolder,
-    persistentHolder,
-  }
+  const [legacyHolder, persistentHolder] = await Promise.all([
+    startHolder(legacy),
+    startHolder({
+      root: persistent.root,
+      lock: persistent.lockPath,
+      gate: persistent.gatePath,
+      token: persistent.token,
+      uid: persistent.uid,
+    }),
+  ])
+  return { directory, legacy, persistent, legacyHolder, persistentHolder }
 }
 
-const runWith = (
+const disposeFixture = async (fixture: CutoverFixture): Promise<void> => {
+  fixture.persistentHolder.kill()
+  fixture.legacyHolder.kill()
+  await Promise.allSettled([fixture.persistentHolder.exited, fixture.legacyHolder.exited])
+  await rm(fixture.directory, { recursive: true, force: true })
+}
+
+const legacyIdentity = (fixture: CutoverFixture): ProvisionLockIdentity => ({
+  root: fixture.legacy.root,
+  lockPath: fixture.legacy.lock,
+  gatePath: fixture.legacy.gate,
+  uid: fixture.legacy.uid,
+  token: fixture.legacy.token,
+})
+
+/** `argv` admitted under both locks by `runnerScript`, as a lease wraps it. */
+const admit = (
   fixture: CutoverFixture,
   runnerScript: typeof runTransactionCommand,
   argv: readonly string[],
@@ -136,48 +105,21 @@ const runWith = (
 ): ReturnType<typeof Bun.spawnSync> =>
   Bun.spawnSync([
     ...wrapProvisionLockCommands({
-      locks: [fixture.legacy, fixture.persistent],
+      locks: [legacyIdentity(fixture), fixture.persistent],
       holderScript: HOLD_TRANSACTION_LOCK,
       runnerScript,
       argv,
     }),
   ], options)
 
-const seal = (
-  fixture: CutoverFixture,
-): ReturnType<typeof Bun.spawnSync> =>
-  runWith(fixture, runCutoverTransactionCommand, [
-    "sh",
-    "-c",
-    SEAL_LEGACY_PROVISION_GATE,
-    "tend-test-seal-through-cutover-runner",
-    fixture.legacy.root,
-    fixture.legacy.lockPath,
-    fixture.legacy.gatePath,
-    fixture.uid,
-    fixture.legacy.token,
-    HOLD_TRANSACTION_LOCK,
-    "/proc",
-    fixture.persistent.gatePath,
-  ])
-
-const cleanRetiredFence = (fixture: CutoverFixture): void => {
-  const cleaned = Bun.spawnSync([
-    "sh",
-    "-c",
-    CLEAN_RETIRED_LEGACY_PROVISION_FENCE,
-    "tend-test-clean-cutover-runner",
-    fixture.legacy.root,
-    fixture.legacy.lockPath,
-    fixture.legacy.gatePath,
-    fixture.uid,
-    fixture.legacy.token,
-    "/proc",
-  ])
-  if (cleaned.exitCode !== 0) {
-    throw new Error(`Retired fence cleanup failed: ${cleaned.stderr}`)
-  }
-}
+/** A payload that only creates `path`: it ran exactly when `path` exists. */
+const payload = (path: string): readonly string[] => [
+  "sh",
+  "-c",
+  ': > "$1"',
+  "tend-test-cutover-payload",
+  path,
+]
 
 const executeLocal = async (
   argv: readonly string[],
@@ -198,36 +140,23 @@ const executeLocal = async (
   }
 }
 
-const cleanFixture = async (fixture: CutoverFixture): Promise<void> => {
-  await releaseHolder(fixture.persistentHolder)
-  await releaseHolder(fixture.legacyHolder)
-  if (await Bun.file(fixture.legacyAnchor).exists()) {
-    cleanRetiredFence(fixture)
-  }
-  await rm(fixture.directory, { recursive: true, force: true })
-}
-
 test.skipIf(process.platform !== "linux")(
-  "one real dual lease crosses the seal and retires legacy custody",
+  "one real dual lease seals the legacy gate through the cutover runner, and the old runner is refused behind it",
   async () => {
-    const fixture = await makeFixture()
-    const preSealPayload = join(fixture.directory, "pre-seal-payload")
+    const fixture = await cutoverFixture()
     const oldPayload = join(fixture.directory, "old-payload")
-    const currentPayload = join(fixture.directory, "current-payload")
+    const originalGate = (await stat(fixture.legacy.gate)).ino
 
     try {
       await withProvisionLockLease({
         targets: [
           {
-            identity: fixture.legacy,
+            identity: legacyIdentity(fixture),
             acquire: async () => ({
               exited: fixture.legacyHolder.exited,
               release: async () => {
-                await releaseHolder(fixture.legacyHolder)
-                expect(
-                  await Bun.file(fixture.persistent.lockPath).exists(),
-                ).toBe(false)
-                cleanRetiredFence(fixture)
+                expect(await Bun.file(fixture.persistent.lockPath).exists()).toBe(false)
+                expect(await releaseHolder(fixture.legacyHolder)).toBe(0)
               },
             }),
           },
@@ -236,10 +165,8 @@ test.skipIf(process.platform !== "linux")(
             acquire: async () => ({
               exited: fixture.persistentHolder.exited,
               release: async () => {
-                await releaseHolder(fixture.persistentHolder)
-                expect(await Bun.file(fixture.legacyCandidate).exists()).toBe(
-                  true,
-                )
+                expect(await releaseHolder(fixture.persistentHolder)).toBe(0)
+                expect(await Bun.file(fixture.legacy.candidate).exists()).toBe(true)
               },
             }),
           },
@@ -249,177 +176,143 @@ test.skipIf(process.platform !== "linux")(
         runnerScript: runCutoverTransactionCommand,
         lostError: () => new Error("cutover holder lost"),
         operation: async (lease) => {
-          const requireSuccess = async (argv: readonly string[]) => {
-            const answer = await lease.runRemote(argv)
-            expect(answer.exitCode, answer.stderr).toBe(0)
-            return answer
-          }
-          await requireSuccess([
-            "sh",
-            "-c",
-            ': > "$1"',
-            "tend-test-pre-seal-payload",
-            preSealPayload,
-          ])
-          expect(await Bun.file(preSealPayload).exists()).toBe(true)
-
-          const sealed = await requireSuccess([
+          /* Admitted on the pre-seal path (the gate is still empty), the
+             seal takes both gates exclusively and publishes the fence. */
+          const sealed = await lease.runRemote([
             "sh",
             "-c",
             SEAL_LEGACY_PROVISION_GATE,
             "tend-test-seal-through-cutover-lease",
             fixture.legacy.root,
-            fixture.legacy.lockPath,
-            fixture.legacy.gatePath,
-            fixture.uid,
+            fixture.legacy.lock,
+            fixture.legacy.gate,
+            fixture.legacy.uid,
             fixture.legacy.token,
             HOLD_TRANSACTION_LOCK,
             "/proc",
             fixture.persistent.gatePath,
           ])
-          expect(sealed.stdout).toBe("sealed-v1\n")
+          expect(sealed).toEqual({ exitCode: 0, stdout: "sealed-v1\n", stderr: "" })
+          await expectRetiredFence(fixture.legacy, fixture.legacyHolder, originalGate)
 
-          const oldClient = runWith(fixture, runTransactionCommand, [
-            "sh",
-            "-c",
-            ': > "$1"',
-            "tend-test-old-client-payload",
-            oldPayload,
-          ])
+          const oldClient = admit(fixture, runTransactionCommand, payload(oldPayload))
           expect(oldClient.exitCode).not.toBe(0)
           expect(await Bun.file(oldPayload).exists()).toBe(false)
+        },
+      })
 
-          await requireSuccess([
-            "sh",
-            "-c",
-            `set -eu
+      /* Released, each holder takes only what it owns: the legacy one its
+         candidate, leaving its anchor under the tombstones; the persistent
+         one its lock, leaving its empty gate. */
+      expect((await readdir(fixture.legacy.root)).sort()).toEqual([
+        "provision.gate",
+        `provision.gate.unsealed-${fixture.legacy.token}`,
+        "provision.lock",
+      ])
+      expect((await readdir(fixture.persistent.root)).sort()).toEqual(["provision.gate"])
+      expect(await Bun.file(fixture.persistent.gatePath).text()).toBe("")
+    } finally {
+      await disposeFixture(fixture)
+    }
+  },
+)
+
+describe.skipIf(process.platform !== "linux")("after the seal, the cutover runner", () => {
+  let fixture: CutoverFixture
+  let originalGate: number
+  beforeAll(async () => {
+    fixture = await cutoverFixture()
+    originalGate = await retireByHand(fixture.legacy)
+  })
+  afterAll(async () => {
+    if (fixture !== undefined) await disposeFixture(fixture)
+  })
+
+  test("stands on the exact retired fence the real seal publishes", async () => {
+    await expectRetiredFence(fixture.legacy, fixture.legacyHolder, originalGate)
+  })
+
+  test("admits a command holding the retired anchor and the persistent gate shared", async () => {
+    const ran = join(fixture.directory, "current-payload")
+    const admitted = admit(fixture, runCutoverTransactionCommand, [
+      "sh",
+      "-c",
+      `set -eu
 [ "/proc/$$/fd/9" -ef "$1" ]
 [ "/proc/$$/fd/8" -ef "$2" ]
 if flock -n -x "$1" true; then exit 1; fi
 if flock -n -x "$2" true; then exit 1; fi
 : > "$3"`,
-            "tend-test-current-client-payload",
-            fixture.legacyAnchor,
-            fixture.persistent.gatePath,
-            currentPayload,
-          ])
-          expect(await Bun.file(currentPayload).exists()).toBe(true)
-        },
-      })
+      "tend-test-current-client-payload",
+      fixture.legacy.anchor,
+      fixture.persistent.gatePath,
+      ran,
+    ])
+    expect({ exitCode: admitted.exitCode, stderr: admitted.stderr?.toString() })
+      .toEqual({ exitCode: 0, stderr: "" })
+    expect(await Bun.file(ran).exists()).toBe(true)
+  })
 
-      expect(await readFile(fixture.legacy.gatePath, "utf8")).toBe(
-        PROVISION_GATE_SEAL_V1,
-      )
-      expect(await readFile(fixture.legacy.lockPath, "utf8")).toBe(
-        PROVISION_LOCK_SEAL_V1,
-      )
-      expect((await readdir(fixture.legacy.root)).sort()).toEqual([
-        "provision.gate",
-        "provision.lock",
-      ])
-      expect((await readdir(fixture.persistent.root)).sort()).toEqual([
-        "provision.gate",
-      ])
-      expect(await readFile(fixture.persistent.gatePath, "utf8")).toBe("")
-    } finally {
-      fixture.persistentHolder.kill()
-      fixture.legacyHolder.kill()
-      await Promise.allSettled([
-        fixture.persistentHolder.exited,
-        fixture.legacyHolder.exited,
-      ])
-      await rm(fixture.directory, { recursive: true, force: true })
-    }
-  },
-)
-
-test.skipIf(process.platform !== "linux")(
-  "post-seal admission rejects substituted custody and malformed inner state",
-  async () => {
-    const fixture = await makeFixture()
-    const savedAnchor = `${fixture.legacyAnchor}.saved-test`
-    const savedCandidate = `${fixture.legacyCandidate}.saved-test`
-    const savedLock = `${fixture.legacy.lockPath}.saved-test`
-    const foreignCandidate = join(
-      fixture.legacy.root,
-      `provision.owner-${"3".repeat(32)}`,
-    )
-    const extraAnchor = join(fixture.legacy.root, "foreign-anchor-link")
-    const fakeBin = join(fixture.directory, "bin")
-    let caseNumber = 0
-    const refused = async (
-      options?: Parameters<typeof Bun.spawnSync>[1],
-    ): Promise<void> => {
-      const payload = join(fixture.directory, `refused-${caseNumber += 1}`)
-      const result = runWith(fixture, runCutoverTransactionCommand, [
-        "sh",
-        "-c",
-        ': > "$1"',
-        "tend-test-refused-cutover-payload",
-        payload,
-      ], options)
-      expect(result.exitCode).not.toBe(0)
-      expect(await Bun.file(payload).exists()).toBe(false)
-    }
-
-    try {
-      expect(seal(fixture).exitCode).toBe(0)
-
-      await writeFile(foreignCandidate, "foreign ownership\n", { mode: 0o600 })
-      try {
-        await refused()
-      } finally {
-        await rm(foreignCandidate)
-      }
-
+  /* Each change is made, refused and undone; the payload never runs. What a
+     change sets aside waits outside the legacy root, where it is no reserved
+     name, so the refusal is the change's own and not an inventory's. */
+  type Change = () => Promise<() => Promise<unknown>>
+  const refusals: ReadonlyArray<readonly [string, Change, (() => { env: Record<string, string | undefined> })?]> = [
+    ["another token's candidate beside the fence", async () => {
+      const foreign = join(fixture.legacy.root, `provision.owner-${"3".repeat(32)}`)
+      await writeFile(foreign, "foreign ownership\n", { mode: 0o600 })
+      return () => rm(foreign)
+    }],
+    ["an inventory whose find fails", async () => {
+      const fakeBin = join(fixture.directory, "bin")
       await mkdir(fakeBin, { mode: 0o700 })
-      await writeFile(join(fakeBin, "find"), "#!/bin/sh\nexit 23\n", {
-        mode: 0o700,
-      })
-      await refused({
-        env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ""}` },
-      })
-
-      await link(fixture.legacyAnchor, extraAnchor)
-      try {
-        await refused()
-      } finally {
-        await rm(extraAnchor)
+      await writeFile(join(fakeBin, "find"), "#!/bin/sh\nexit 23\n", { mode: 0o700 })
+      return () => rm(fakeBin, { recursive: true })
+    }, () => ({ env: { ...process.env, PATH: `${join(fixture.directory, "bin")}:${process.env.PATH ?? ""}` } })],
+    ["a second link to the anchor", async () => {
+      const extra = join(fixture.legacy.root, "foreign-anchor-link")
+      await link(fixture.legacy.anchor, extra)
+      return () => rm(extra)
+    }],
+    ["an anchor substituted by another empty file", async () => {
+      const saved = join(fixture.directory, "saved-anchor")
+      await rename(fixture.legacy.anchor, saved)
+      await writeFile(fixture.legacy.anchor, "", { mode: 0o600 })
+      return async () => {
+        await rm(fixture.legacy.anchor, { force: true })
+        await rename(saved, fixture.legacy.anchor)
       }
-
-      await rename(fixture.legacyAnchor, savedAnchor)
-      try {
-        await writeFile(fixture.legacyAnchor, "", { mode: 0o600 })
-        await refused()
-      } finally {
-        await rm(fixture.legacyAnchor, { force: true })
-        await rename(savedAnchor, fixture.legacyAnchor)
+    }],
+    ["the holder's candidate gone", async () => {
+      const saved = join(fixture.directory, "saved-candidate")
+      await rename(fixture.legacy.candidate, saved)
+      return () => rename(saved, fixture.legacy.candidate)
+    }],
+    ["a lock tombstone substituted by an empty file", async () => {
+      const saved = join(fixture.directory, "saved-lock")
+      await rename(fixture.legacy.lock, saved)
+      await writeFile(fixture.legacy.lock, "", { mode: 0o600 })
+      return async () => {
+        await rm(fixture.legacy.lock, { force: true })
+        await rename(saved, fixture.legacy.lock)
       }
-
-      await rename(fixture.legacyCandidate, savedCandidate)
-      try {
-        await refused()
-      } finally {
-        await rename(savedCandidate, fixture.legacyCandidate)
-      }
-
-      await rename(fixture.legacy.lockPath, savedLock)
-      try {
-        await writeFile(fixture.legacy.lockPath, "", { mode: 0o600 })
-        await refused()
-      } finally {
-        await rm(fixture.legacy.lockPath, { force: true })
-        await rename(savedLock, fixture.legacy.lockPath)
-      }
-
+    }],
+    ["a persistent gate that is not private", async () => {
       await chmod(fixture.persistent.gatePath, 0o644)
+      return () => chmod(fixture.persistent.gatePath, 0o600)
+    }],
+  ]
+  for (const [label, change, options] of refusals) {
+    test(`refuses ${label}`, async () => {
+      const ran = join(fixture.directory, `refused-${label.replaceAll(/\W+/g, "-")}`)
+      const undo = await change()
       try {
-        await refused()
+        const refused = admit(fixture, runCutoverTransactionCommand, payload(ran), options?.())
+        expect(refused.exitCode).not.toBe(0)
+        expect(await Bun.file(ran).exists()).toBe(false)
       } finally {
-        await chmod(fixture.persistent.gatePath, 0o600)
+        await undo()
       }
-    } finally {
-      await cleanFixture(fixture)
-    }
-  },
-)
+    })
+  }
+})
