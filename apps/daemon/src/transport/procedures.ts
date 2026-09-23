@@ -23,6 +23,7 @@ import type {
   ContextReloadReceipt,
   StationRow,
 } from "../contexts/context-hosting"
+import type { CredentialRow } from "../contexts/station-credentials"
 import type { SessionHost } from "../sessions/session-host"
 import type { MachineFileStore } from "../machines/machine-files"
 import type {
@@ -233,6 +234,14 @@ export const buildProcedures = (options: {
     customize(name: string): Promise<void>
     configure(name: string, values: Readonly<Record<string, unknown>>): Promise<void>
     repair(name: string): Promise<{ readonly sessionId: string }>
+  }
+  /** This host's provider credentials (CFG-05): the rows Settings ›
+   *  Credentials draws and the one way a value is entered. A value is taken
+   *  in and never answered back. */
+  credentials?: {
+    readonly machine: string
+    list(): Promise<readonly CredentialRow[]>
+    enter(input: { readonly name: string; readonly value: unknown }): Promise<void>
   }
   remoteHosting?: RemoteHostingController
   /** Every redial this daemon keeps — machines and the home link — started
@@ -671,6 +680,22 @@ export const buildProcedures = (options: {
       const values = expectRecord(body.values, "stations.configure values")
       if (!options.stations) throw new Error("Stations are unavailable on this daemon.")
       await options.stations.configure(name, values)
+    },
+    "credentials.list": async (input, execution) => {
+      requireUser(execution)
+      if (Object.keys(expectRecord(input, "credentials.list")).length > 0) {
+        speakably("credentials.list takes no input.")
+      }
+      if (!options.credentials) throw new Error("Credentials are unavailable on this daemon.")
+      return { machine: options.credentials.machine, credentials: await options.credentials.list() }
+    },
+    "credentials.enter": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "credentials.enter", ["name", "value"])
+      const name = expectString(body.name, "name")
+      if (!options.credentials) throw new Error("Credentials are unavailable on this daemon.")
+      await options.credentials.enter({ name, value: body.value })
+      return {}
     },
     "stations.repair": async (input, execution) => {
       requireUser(execution)

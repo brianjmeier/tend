@@ -552,6 +552,11 @@ const boot = bootDaemonWithRollback({
           return { sessionId: id }
         },
       },
+      credentials: {
+        machine: machineId,
+        list: () => hosting.credentials(),
+        enter: (input) => hosting.enterCredential(input),
+      },
       remoteHosting,
       ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),
       connections: {

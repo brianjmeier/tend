@@ -767,6 +767,40 @@ describe("the hosting procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("credentials.list answers this host's rows and credentials.enter stores one, the user's alone", async () => {
+    const entered: Array<{ name: string; value: unknown }> = []
+    const rows = [{ name: "LINEAR_API_KEY", entered: false, stations: [{ id: "day", writable: false }] }]
+    const { writer, procedures } = await openWorld({
+      credentials: {
+        machine: "brian@dev-brian",
+        list: async () => rows,
+        enter: async (input) => { entered.push(input) },
+      },
+    })
+    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", contextId: "workers", token: "t" } }
+
+    expect(await procedures["credentials.list"]({})).toEqual({ machine: "brian@dev-brian", credentials: rows })
+    expect(await procedures["credentials.enter"]({ name: "LINEAR_API_KEY", value: "lin_api_secret" })).toEqual({})
+    expect(entered).toEqual([{ name: "LINEAR_API_KEY", value: "lin_api_secret" }])
+
+    await expect(procedures["credentials.list"]({ all: true })).rejects.toThrow("credentials.list takes no input.")
+    await expect(procedures["credentials.enter"]({ value: "lin_api_secret" })).rejects.toThrow("name must be a non-empty string.")
+    await expect(procedures["credentials.enter"]({ name: "LINEAR_API_KEY", value: "lin_api_secret", force: true }))
+      .rejects.toThrow('credentials.enter does not know the key "force".')
+    await expect(procedures["credentials.list"]({}, agent)).rejects.toThrow(/cannot reach that procedure/)
+    await expect(procedures["credentials.enter"]({ name: "LINEAR_API_KEY", value: "lin_api_secret" }, agent))
+      .rejects.toThrow(/cannot reach that procedure/)
+    expect(entered).toHaveLength(1)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a daemon without a credential store answers that it has none", async () => {
+    const { writer, procedures } = await openWorld()
+    await expect(procedures["credentials.list"]({})).rejects.toThrow("Credentials are unavailable on this daemon.")
+    await expect(procedures["credentials.enter"]({ name: "X", value: "y" })).rejects.toThrow("Credentials are unavailable on this daemon.")
+    await runtime.dispose(); await writer.close()
+  })
+
   test("stations.repair spawns a repair session in the named station's directory", async () => {
     const repaired: string[] = []
     const { writer, procedures } = await openWorld({

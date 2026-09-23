@@ -5528,8 +5528,101 @@ describe("native stations from the shipped root", () => {
   })
 })
 
+describe("provider credentials", () => {
+  const credentialSource = (id: string, credentials: string) => `
+import { defineStation, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineStation({
+  id: ${JSON.stringify(id)},
+  title: ${JSON.stringify(id)},
+  machine: local({ terminal }),
+  credentials: ${credentials},
+  actions: {
+    read: {
+      description: "Read a credential",
+      input: { name: { type: "string" } },
+      async run(tend, input: { name: string }) { return { value: await tend.credentials.read(input.name) } },
+    },
+    rotate: {
+      description: "Write a credential back",
+      input: { name: { type: "string" }, value: { type: "string" } },
+      async run(tend, input: { name: string; value: string }) {
+        await tend.credentials.write(input.name, input.value)
+        return {}
+      },
+    },
+  },
+})
+`
+
+  test("a station reads what the person entered on this host, and refuses in the daemon's words before", async () => {
+    const { contextsRoot, host } = await openWorld()
+    await writeContextDirectory(contextsRoot, "day", credentialSource("day", '["LINEAR_API_KEY"]'))
+    await host.tick()
+
+    await expect(host.invokeAction("day", "read", { name: "LINEAR_API_KEY" })).rejects.toThrow(
+      'The credential "LINEAR_API_KEY" is not entered; enter it in Settings › Credentials.',
+    )
+    await host.enterCredential({ name: "LINEAR_API_KEY", value: "lin_api_entered" })
+
+    expect(await host.invokeAction("day", "read", { name: "LINEAR_API_KEY" })).toEqual({ value: "lin_api_entered" })
+  })
+
+  test("the writable station writes back into its host's 0600 store; a read-only one is refused", async () => {
+    const { contextsRoot, stateDirectory, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "day",
+      credentialSource("day", '[{ name: "GOOGLE_REFRESH_TOKEN", writable: true }]'),
+    )
+    await writeContextDirectory(contextsRoot, "backlog", credentialSource("backlog", '["GOOGLE_REFRESH_TOKEN"]'))
+    await host.tick()
+    await host.enterCredential({ name: "GOOGLE_REFRESH_TOKEN", value: "first" })
+
+    await host.invokeAction("day", "rotate", { name: "GOOGLE_REFRESH_TOKEN", value: "rotated" })
+    await expect(
+      host.invokeAction("backlog", "rotate", { name: "GOOGLE_REFRESH_TOKEN", value: "stolen" }),
+    ).rejects.toThrow('The credential "GOOGLE_REFRESH_TOKEN" is written back only by "day".')
+
+    const file = join(stateDirectory, "credentials", "GOOGLE_REFRESH_TOKEN")
+    expect(await readFile(file, "utf8")).toBe("rotated")
+    expect((await stat(file)).mode & 0o777).toBe(0o600)
+    expect(await host.invokeAction("backlog", "read", { name: "GOOGLE_REFRESH_TOKEN" })).toEqual({ value: "rotated" })
+  })
+
+  test("the host lists every declared credential once, with who declares it and whether it is entered", async () => {
+    const { contextsRoot, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "day",
+      credentialSource("day", '["LINEAR_API_KEY", { name: "GOOGLE_REFRESH_TOKEN", writable: true }]'),
+    )
+    await writeContextDirectory(contextsRoot, "backlog", credentialSource("backlog", '["LINEAR_API_KEY"]'))
+    await host.tick()
+    await host.enterCredential({ name: "LINEAR_API_KEY", value: "lin_api_entered" })
+
+    expect(await host.credentials()).toEqual([
+      { name: "GOOGLE_REFRESH_TOKEN", entered: false, stations: [{ id: "day", writable: true }] },
+      {
+        name: "LINEAR_API_KEY",
+        entered: true,
+        stations: [{ id: "backlog", writable: false }, { id: "day", writable: false }],
+      },
+    ])
+    await expect(host.enterCredential({ name: "JEV_KEY", value: "x" })).rejects.toThrow(
+      'No station on this host declares the credential "JEV_KEY".',
+    )
+  })
+})
+
 describe("station settings", () => {
-  const settingsSource = (id: string, title: string, settings: string) => `
+  const settingsSource =(id: string, title: string, settings: string) => `
 import { defineContext, local, setting, type Terminal } from "tend"
 const terminal: Terminal = {
   id: "fake",

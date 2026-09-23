@@ -306,6 +306,9 @@ export const makeTendHandle = (options: {
   managedWork?: ManagedWorkScope
   /** The station's admitted settings; an undeclared station reads `{}`. */
   settings?: Readonly<Record<string, unknown>>
+  /** The station's hand on its host's credential store; absent, both calls
+   *  refuse as unavailable. */
+  credentials?: Tend["credentials"]
   /** `actor` is who this handle runs for when an action invoked it (§6): the
    *  caller the daemon authenticated, never anything the input said. */
   loadContext?: (input: StationLoadInput, lease: MutationLease, actor?: StationChangeAuthor) => Promise<StationLoadReceipt>
@@ -358,6 +361,22 @@ export const makeTendHandle = (options: {
     })
   }
 
+  const credentialsUnreachable = (): never => {
+    if (options.owned === true) throw new Error("A session-owned context holds no credentials; its owner reads them.")
+    throw new Error("Credentials are unavailable on this daemon.")
+  }
+  const credentialStore = options.owned === true ? undefined : options.credentials
+  const credentials: Tend["credentials"] = {
+    read: async (name) => {
+      assertLive()
+      return (credentialStore ?? credentialsUnreachable()).read(name)
+    },
+    write: async (name, value) => {
+      assertLive()
+      return (credentialStore ?? credentialsUnreachable()).write(name, value)
+    },
+  }
+
   const stations: Tend["stations"] = {
     load: async input => {
       assertLive()
@@ -395,6 +414,7 @@ export const makeTendHandle = (options: {
     manage,
     draw: drawRegion,
     settings: Object.freeze({ ...(options.settings ?? {}) }),
+    credentials,
     stations,
     contexts: stations,
     board: {

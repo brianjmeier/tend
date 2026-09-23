@@ -60,6 +60,16 @@ import {
   settingsFileOf,
 } from "./station-settings"
 import {
+  credentialsDirectoryOf,
+  enterCredential,
+  listCredentials,
+  openCredentialFiles,
+  stationCredentials,
+  type CredentialBackend,
+  type CredentialRow,
+  type StationCredentialDeclarations,
+} from "./station-credentials"
+import {
   buildContextBundle,
   loadContextBundle,
 } from "./context-build"
@@ -113,6 +123,7 @@ import { writeOwnerFile } from "../state/owner-file"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { makeTendHandle } from "../sessions/tend-handle"
 import {
+  credentialDeclarationsOf,
   stationActionFacts,
   parseEvery,
   settingsOf,
@@ -496,6 +507,11 @@ export type ContextHost = {
   /** Write one station's settings file from the user's answers, then let the
    *  ordinary discovery pass carry the change as a pending version. */
   configureStation(name: string, values: unknown): Promise<void>
+  /** Settings › Credentials on this host: one row per credential a hosted
+   *  station declares, entered or not — never a value. */
+  credentials(): Promise<CredentialRow[]>
+  /** The person enters a value for a credential a station here declares. */
+  enterCredential(input: { readonly name: string; readonly value: unknown }): Promise<void>
   /** The brief a repair conversation opens with: the daemon's own sentence
    *  for a station that cannot run, the file that refused, and where its
    *  code lives. A shipped station refuses until it is customized. */
@@ -625,6 +641,9 @@ export const startContextHosting = (options: {
   /** Where a retiring activation's cleanup failure is spoken the moment it
    *  happens; the parent scope still retains it for the drain. */
   reportRetirementFailure?: (error: unknown) => void
+  /** This host's credential store; the 0600 files under the state
+   *  directory when nothing else is given. */
+  credentials?: CredentialBackend
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
   const hostingScope = options.runtime.scope("hosting")
@@ -632,6 +651,7 @@ export const startContextHosting = (options: {
      person's overlay laid over it. Nothing downstream knows it is composed. */
   const composedStationsRoot = join(stateDirectory, "stations")
   const machineId = options.machineId ?? "local"
+  const credentialBackend = options.credentials ?? openCredentialFiles(credentialsDirectoryOf(stateDirectory))
   const timers = options.timers ?? realTimers
   const pollIntervalMs = options.pollIntervalMs ?? 500
   const directories = new Map<string, DirectoryState>()
@@ -818,6 +838,11 @@ export const startContextHosting = (options: {
       owned: isOwned,
       sessionVerbs: options.sessions === undefined ? undefined : sessionVerbsFor,
       settings: ready.settings,
+      credentials: stationCredentials({
+        station: { stationId: config.id, credentials: credentialDeclarationsOf(config) },
+        backend: credentialBackend,
+        hosted: hostedCredentials,
+      }),
       prepareLoop:
         config.loop === undefined || everyMs === undefined
           ? undefined
@@ -891,6 +916,16 @@ export const startContextHosting = (options: {
     if (state.evaluated !== undefined) return state.evaluated.config.id
     return state.delegatedContextId
   }
+
+  /** Every station this host runs for itself, with what it declared. A
+   *  session-owned tree declares nothing: its handle holds no credentials. */
+  const hostedCredentials = (): StationCredentialDeclarations[] =>
+    [...directories.values()].flatMap((state) => {
+      const activation = state.activation
+      return activation === undefined || activation.ownerSessionId !== undefined
+        ? []
+        : [{ stationId: activation.config.id, credentials: credentialDeclarationsOf(activation.config) }]
+    })
 
   const activationOf = (contextId: string): Activation | undefined => {
     for (const state of hostedStates()) {
@@ -3723,6 +3758,8 @@ export const startContextHosting = (options: {
     stations,
     customizeStation,
     configureStation,
+    credentials: () => listCredentials(credentialBackend, hostedCredentials()),
+    enterCredential: (input) => enterCredential(credentialBackend, hostedCredentials(), input),
     repairBrief,
     hostOwned,
     releaseOwned,

@@ -743,6 +743,33 @@ test("contexts.host and contexts.release reach their daemon owner with the handl
   } finally { await writer.close() }
 })
 
+test("tend.credentials reaches the station's own store while live; a bare, retired or session-owned handle refuses", async () => {
+  const writer = await openSeededWriter()
+  const written: Array<[string, string]> = []
+  let retired = false
+  const credentials = {
+    read: async (name: string) => `value of ${name}`,
+    write: async (name: string, value: string) => { written.push([name, value]) },
+  }
+  const station = makeTendHandle({ contextId: "day", writer, revoked: () => retired, credentials })
+  const bare = makeTendHandle({ contextId: "day", writer })
+  const owned = makeTendHandle({ contextId: "wf-review", writer, owned: true, credentials })
+  try {
+    expect(await station.credentials.read("TOKEN")).toBe("value of TOKEN")
+    await station.credentials.write("TOKEN", "rotated")
+    expect(written).toEqual([["TOKEN", "rotated"]])
+    retired = true
+    await expect(station.credentials.read("TOKEN")).rejects.toThrow("retired")
+    await expect(station.credentials.write("TOKEN", "late")).rejects.toThrow("retired")
+    expect(written).toEqual([["TOKEN", "rotated"]])
+    await expect(bare.credentials.read("TOKEN")).rejects.toThrow("Credentials are unavailable on this daemon.")
+    await expect(bare.credentials.write("TOKEN", "x")).rejects.toThrow("Credentials are unavailable on this daemon.")
+    for (const call of [owned.credentials.read("TOKEN"), owned.credentials.write("TOKEN", "x")]) {
+      await expect(call).rejects.toThrow("A session-owned context holds no credentials; its owner reads them.")
+    }
+  } finally { await writer.close() }
+})
+
 let runtime: ReturnType<typeof createDaemonRuntime>
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())

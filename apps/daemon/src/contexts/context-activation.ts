@@ -31,6 +31,7 @@ export const prepareContextActivation = (options: {
   releaseContext?: Parameters<typeof makeTendHandle>[0]["releaseContext"]
   owned?: Parameters<typeof makeTendHandle>[0]["owned"]
   settings?: Parameters<typeof makeTendHandle>[0]["settings"]
+  credentials?: Parameters<typeof makeTendHandle>[0]["credentials"]
   prepareLoop?: (handle: Tend, scope: DaemonScope) => { host: LoopHost; prepareStart(): () => void }
 }): ContextActivationLifetime => {
   let installed = false
@@ -47,6 +48,7 @@ export const prepareContextActivation = (options: {
     releaseContext: options.releaseContext,
     owned: options.owned,
     settings: options.settings,
+    credentials: options.credentials,
     revoked: () => !installed || !scope.accepting,
     managedWork,
     actor,
