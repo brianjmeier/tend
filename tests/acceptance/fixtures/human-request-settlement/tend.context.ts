@@ -75,18 +75,21 @@ const transact = <T,>(tend: Tend<Draw>, run: (records: RequestRecord[], time: nu
   const result = (async () => {
     const path = join(await realpath(dirname(store)), basename(store))
     const lock = `${path}.lock`
-    const deadline = Date.now() + 2_000
-    let waiting = false
+    let deadline: number | undefined
     // Every activation uses the same private lock. Never steal a stale lock;
     // process-death recovery is deliberately outside this fixture's contract.
+    // A holder is waited out for two seconds of the fixture's clock, which
+    // moves only when the proof moves it.
     for (;;) {
       signal.throwIfAborted()
       try { await mkdir(lock, { mode: 0o700 }); break }
       catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
-        if (!waiting && commitBarrier) await writeFile(`${commitBarrier}.waiting`, "")
-        waiting = true
-        if (Date.now() >= deadline) throw new Error("The authored request store is busy.")
+        if (deadline === undefined) {
+          deadline = (await now()) + 2_000
+          if (commitBarrier) await writeFile(`${commitBarrier}.waiting`, "")
+        }
+        if ((await now()) >= deadline) throw new Error("The authored request store is busy.")
         await delay(5, undefined, { signal })
       }
     }
