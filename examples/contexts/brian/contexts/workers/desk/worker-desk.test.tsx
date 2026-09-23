@@ -178,6 +178,11 @@ function FakeConversation({ sessionId, attach, composerLead }: { readonly sessio
           field: the fake keeps the same order so the desk's card is proven
           to stand where the message is written. */}
       {composerLead === undefined ? null : <div data-composer-lead="">{composerLead}</div>}
+      {/* The field itself, as the kit's Composer draws it (`[data-composer]
+          textarea`): where ⌘J lands the focus (DK-01). */}
+      <div data-composer="">
+        <textarea aria-label="Message" rows={1} />
+      </div>
       <button type="button" onClick={() => setRead((held) => [...held, attach?.() ?? "(nothing)"])}>
         Send
       </button>
@@ -519,24 +524,79 @@ describe("the desk", () => {
     expect(daemon.of("filesRead")).toHaveLength(1)
   })
 
-  test("the conversation is a peer: it tucks whole, composer and all, and ⌘J asks for it back", () => {
+  test("the conversation is a peer: it tucks whole, composer and all, and ⌘J asks for it back — focused in its composer", async () => {
     const daemon = fakeDaemon()
     const settled: DeskArrangement[] = []
     const even: DeskArrangement = {
       opened: ["files", "board", "chat"],
       layout: { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] },
     }
-    const { view } = mountDesk({ daemon, arrangement: tuckedIn(even, "chat"), onArrangement: (next) => settled.push(next) })
+    const { view, rerender } = mountDesk({ daemon, arrangement: tuckedIn(even, "chat"), onArrangement: (next) => settled.push(next) })
     expect(view.queryByRole("region", { name: "Conversation" })).toBeNull()
     expect(view.container.querySelector("[data-region-stub='chat']")).not.toBeNull()
     /* The composer went with it — the cost the peer model accepts — and the
        conversation is held, so its draft is still there. */
     expect(view.container.querySelector("[data-region-held='chat'] [data-conversation]")).not.toBeNull()
+    const composer = () => view.container.querySelector("[data-desk-chat] [data-composer] textarea") as HTMLTextAreaElement
+    expect(document.activeElement).not.toBe(composer())
 
-    /* ⌘J is the desk's binding, not the window's: it answers where the
-       focus is, so two desks in split tiles do not both restore. */
+    /* ⌘J at the desk: it answers where the focus is. */
     fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "j", metaKey: true })
     expect(settled.at(-1)?.layout.tucked).toEqual([])
+    /* The owner lends the arrangement back, as the shell does, and the
+       focus lands in the composer — the whole point of the key: typing is
+       one keystroke away from any layout (§12a). */
+    rerender({ arrangement: settled.at(-1) })
+    await waitFor(() => expect(document.activeElement).toBe(composer()))
+  })
+
+  test("⌘J is the WINDOW's too: pressed with the focus nowhere near the desk — the sidebar, or no focus at all — it still brings the conversation back", async () => {
+    const daemon = fakeDaemon()
+    const settled: DeskArrangement[] = []
+    const even: DeskArrangement = {
+      opened: ["files", "board", "chat"],
+      layout: { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] },
+    }
+    const { view, rerender } = mountDesk({ daemon, arrangement: tuckedIn(even, "chat"), onArrangement: (next) => settled.push(next) })
+    /* The sidebar's search, say: a field outside the desk holds the focus. */
+    const elsewhere = document.createElement("input")
+    document.body.appendChild(elsewhere)
+    try {
+      elsewhere.focus()
+      fireEvent.keyDown(elsewhere, { key: "j", metaKey: true })
+      expect(settled.at(-1)?.layout.tucked).toEqual([])
+      rerender({ arrangement: settled.at(-1) })
+      const composer = view.container.querySelector("[data-desk-chat] [data-composer] textarea") as HTMLTextAreaElement
+      await waitFor(() => expect(document.activeElement).toBe(composer))
+    } finally {
+      elsewhere.remove()
+    }
+  })
+
+  test("two desks in split tiles: one press restores ONE conversation — the desk that last held the focus, and the first mounted until any has", () => {
+    const daemon = fakeDaemon()
+    const even: DeskArrangement = {
+      opened: ["files", "board", "chat"],
+      layout: { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] },
+    }
+    const settledA: DeskArrangement[] = []
+    const settledB: DeskArrangement[] = []
+    const a = mountDesk({ daemon, arrangement: tuckedIn(even, "chat"), onArrangement: (next) => settledA.push(next) })
+    const b = mountDesk({ daemon, arrangement: tuckedIn(even, "chat"), onArrangement: (next) => settledB.push(next) })
+    /* Nothing has held the focus yet: the first desk answers, alone. */
+    fireEvent.keyDown(document.body, { key: "j", metaKey: true })
+    expect(settledA).toHaveLength(1)
+    expect(settledB).toHaveLength(0)
+    /* The person worked in the second desk, then left it for the sidebar. */
+    ;(b.view.container.querySelector("[data-worker-desk] button") as HTMLButtonElement).focus()
+    ;(document.activeElement as HTMLElement).blur()
+    fireEvent.keyDown(document.body, { key: "j", metaKey: true })
+    expect(settledA).toHaveLength(1)
+    expect(settledB).toHaveLength(1)
+    /* A press INSIDE a desk is that desk's own, whatever was in front. */
+    fireEvent.keyDown(a.view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "j", metaKey: true })
+    expect(settledA).toHaveLength(2)
+    expect(settledB).toHaveLength(1)
   })
 
   test("a desk with no board is complete, not degraded: the board's door says the shell lent none, and nothing conjures one", () => {

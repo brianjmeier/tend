@@ -88,6 +88,7 @@ import { cueResource, draftStoreFor, randomId, resourceKey, sameResource, transp
 import { baseName, rangeWords, type DeskFiles, type DeskRange, type DeskReveal, type FileCueReceipt, type FilesGrepAnswer, type FilesSymbolsAnswer } from "../lib/desk-types"
 
 import { settleFile, type DeskArrangement, type DeskCapacity } from "./desk-arrangement"
+import { listenForCompose } from "./desk-compose-key"
 import { useDeskStanding, type Standing } from "./desk-standing"
 
 import { ROW_WORD, sessionLife } from "./worker-life"
@@ -703,6 +704,24 @@ function SessionDesk({
     setDoors(false)
     standing.toggle(key)
   }
+  /* ⌘J's whole answer (DK-01): the conversation back on the desk — opening,
+     not just untucking, so a desk whose conversation is not on it at all is
+     still one press from having it back — with the focus in its composer.
+     The composer is the shell's: the desk reaches for the field it renders
+     rather than owning focus, after the row has placed it. */
+  const compose = useCallback(() => {
+    openRegion("chat")
+    window.setTimeout(() => deskRef.current?.querySelector<HTMLTextAreaElement>("[data-desk-chat] textarea")?.focus(), 0)
+  }, [standing.open])
+  /* And from the rest of the window — the sidebar, a strip, no focus at
+     all — the same answer, by the desk that last held the focus. */
+  const composeRef = useRef(compose)
+  composeRef.current = compose
+  useEffect(() => {
+    const desk = deskRef.current
+    if (desk === null) return
+    return listenForCompose(desk, () => composeRef.current())
+  }, [])
 
   const boardDoor = BOARD_DOOR[Boards === undefined ? "unavailable" : standingOf("board")]
 
@@ -1169,9 +1188,10 @@ function SessionDesk({
       data-worker-desk={session.id}
       className="@container/desk flex min-h-0 min-w-0 flex-1 flex-col bg-paper text-ink"
       /* ⌘J brings the conversation back, focused in its composer, from any
-         arrangement (§12a). The binding is the DESK's, not the window's: two
-         desks in split tiles must not both answer one press, so it listens
-         where the focus already is. A shell-wide keymap is DK-02's. */
+         arrangement (§12a). Here it is the DESK's binding, answering where
+         the focus already is; the rest of the window is `listenForCompose`
+         above, which lets exactly one desk answer. A shell-wide keymap for
+         the other keys is DK-02's. */
       onKeyDown={(event) => {
         const command = event.metaKey || event.ctrlKey
         const key = event.key.toLowerCase()
@@ -1181,12 +1201,7 @@ function SessionDesk({
            already is. A shell-wide keymap is still owed. */
         if (command && key === "j") {
           event.preventDefault()
-          /* Opening, not just untucking: a desk whose conversation is not
-             on it at all is still one press from having it back. */
-          openRegion("chat")
-          /* The composer is the shell's: the desk reaches for the field it
-             renders rather than owning focus. After the row has placed it. */
-          window.setTimeout(() => deskRef.current?.querySelector<HTMLTextAreaElement>("[data-desk-chat] textarea")?.focus(), 0)
+          compose()
           return
         }
         if (command && key === "p") {

@@ -118,8 +118,13 @@ export function useDeskStanding({
   /* A tucked conversation that has moved since it was tucked. The wire has
      no per-conversation unread count, so the desk derives one: the revision
      the conversation stood at when it went to the rail, stamped in the same
-     transition that tucks it rather than watched by an effect afterwards. */
-  const [tuckedAt, setTuckedAt] = useState<number | null>(null)
+     transition that tucks it rather than watched by an effect afterwards.
+
+     A conversation that is ALREADY on the rail when the desk opens — a
+     remembered desk (DK-08), or an arrangement lent from outside — went
+     there at no transition this desk saw, so its moment is the open
+     itself: what the person has not seen is whatever comes after it. */
+  const [tuckedAt, setTuckedAt] = useState<number | null>(() => (regions.tucked.includes("chat") ? revision : null))
   /** The revision the conversation went to the rail at: none while it
    *  stands, the one it already had while it stays there, this one when it
    *  goes now. */

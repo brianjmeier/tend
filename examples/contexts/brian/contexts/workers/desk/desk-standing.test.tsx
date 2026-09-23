@@ -1,0 +1,92 @@
+/**
+ * The rail's activity dot, derived (DK-01): the wire carries no
+ * per-conversation unread count, so the desk remembers the conversation's
+ * revision at the moment it went to the rail and wears the dot while the
+ * live revision is past it. That moment is the tuck the hand makes — and,
+ * for a conversation that is ALREADY on the rail when the desk opens (a
+ * remembered desk, DK-08, or an arrangement lent from outside), the open
+ * itself.
+ */
+
+import "../lib/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, renderHook } from "@testing-library/react"
+
+import { restoreRegion, tuckRegion } from "tend/kit"
+
+import { settleLayout, writeArrangement, type DeskArrangement, type DeskCapacity } from "./desk-arrangement"
+import { useDeskStanding } from "./desk-standing"
+
+afterEach(cleanup)
+
+const whole: DeskCapacity = { files: true, board: true, chat: true }
+const even: DeskArrangement = {
+  opened: ["files", "board", "chat"],
+  layout: { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] },
+}
+const chatOnTheRail: DeskArrangement = settleLayout(even, { sizes: even.layout.sizes, tucked: ["chat"] })
+
+/** The desk as `worker-desk.tsx` mounts it, with the two facts these tests
+ *  turn: the conversation's revision, and what the daemon remembered. */
+const stand = ({ revision, remembered, given }: { readonly revision: number; readonly remembered?: string; readonly given?: DeskArrangement }) =>
+  renderHook(
+    (props: { readonly revision: number }) =>
+      useDeskStanding({
+        remembered,
+        revision: props.revision,
+        capacity: whole,
+        openOn: undefined,
+        given,
+        onArrangement: undefined,
+        rememberDesk: undefined,
+        tablet: false,
+      }),
+    { initialProps: { revision } },
+  )
+
+describe("the tucked conversation's activity dot", () => {
+  test("it wears the dot only once the revision has moved past the one it was tucked at, and loses it when it comes back", () => {
+    const desk = stand({ revision: 3, remembered: writeArrangement(even) })
+    expect(desk.result.current.chatActivity).toBe(false)
+    /* The hand tucks it at revision 3: nothing has happened since. */
+    act(() => desk.result.current.arrange(tuckRegion(desk.result.current.regions, "chat")))
+    expect(desk.result.current.standingOf("chat")).toBe("tucked")
+    expect(desk.result.current.chatActivity).toBe(false)
+    /* The agent speaks: the conversation moved while on the rail. */
+    desk.rerender({ revision: 4 })
+    expect(desk.result.current.chatActivity).toBe(true)
+    /* Back in the row, there is nothing unread about a region in view. */
+    act(() => desk.result.current.arrange(restoreRegion(desk.result.current.regions, "chat", desk.result.current.opened)))
+    expect(desk.result.current.standingOf("chat")).toBe("standing")
+    expect(desk.result.current.chatActivity).toBe(false)
+    desk.rerender({ revision: 5 })
+    expect(desk.result.current.chatActivity).toBe(false)
+    /* Tucked again, the clock starts from THIS revision, not the last one. */
+    act(() => desk.result.current.arrange(tuckRegion(desk.result.current.regions, "chat")))
+    expect(desk.result.current.chatActivity).toBe(false)
+    desk.rerender({ revision: 6 })
+    expect(desk.result.current.chatActivity).toBe(true)
+  })
+
+  test("a desk that OPENS with the conversation already on the rail (remembered, DK-08) counts from the revision it opened at", () => {
+    const desk = stand({ revision: 3, remembered: writeArrangement(chatOnTheRail) })
+    expect(desk.result.current.standingOf("chat")).toBe("tucked")
+    /* Nothing has happened since the open: no dot for the mere fact of
+       being on the rail. */
+    expect(desk.result.current.chatActivity).toBe(false)
+    desk.rerender({ revision: 4 })
+    expect(desk.result.current.chatActivity).toBe(true)
+    /* The stub's press brings it back and the dot goes with it. */
+    act(() => desk.result.current.open("chat"))
+    expect(desk.result.current.chatActivity).toBe(false)
+  })
+
+  test("the same for an arrangement lent from outside with the conversation on its rail", () => {
+    const desk = stand({ revision: 10, given: chatOnTheRail })
+    expect(desk.result.current.standingOf("chat")).toBe("tucked")
+    expect(desk.result.current.chatActivity).toBe(false)
+    desk.rerender({ revision: 11 })
+    expect(desk.result.current.chatActivity).toBe(true)
+  })
+})

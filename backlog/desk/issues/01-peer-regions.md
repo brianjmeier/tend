@@ -1,7 +1,7 @@
 # DK-01 — Size and tuck the desk's regions; retire the layout presets
 
 ID: DK-01
-Status: ready-for-agent
+Status: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: none
@@ -121,12 +121,21 @@ Two reviews raised these; they are real and none of them belongs in this ticket:
 
 ## Evidence
 
-At 1440×900, `visual.html?state=desk-workers&layout=x1workers`, driven through real pointer drags:
+At 1440×900, `visual.html?state=desk-workers&layout=x1workers&ui=cue`, driven through real pointer
+drags. **Re-shot 2026-09-23** against [DK-11](11-the-row-measures-itself.md)'s floors (560 · 560 · 280):
+a 1440 window with the sidebar gives the desk about 1196px, so three regions no longer stand across
+it — the row holds two, and the third is on the rail. Each frame is therefore two peers plus the
+rail, which is what the desk does at this width today; the earlier three-across frames cannot be
+reproduced on main.
 
-- [even](../evidence/dk-01-even.png) — three peers, two hairlines, no preset switcher in the header
-- [file-dominant](../evidence/dk-01-file-dominant.png) · [board-dominant](../evidence/dk-01-board-dominant.png)
-- [mid-drag](../evidence/dk-01-releasing.png) — the yielding region faded, *release to tuck* on it
-- [tucked](../evidence/dk-01-tucked.png) — Files on the right rail as a named stub
+- [even](../evidence/dk-01-even.png) — the file and the conversation at equal shares after the
+  divider's double-click, one hairline, no preset switcher in the header
+- [file-dominant](../evidence/dk-01-file-dominant.png) — the divider dragged right ·
+  [board-dominant](../evidence/dk-01-board-dominant.png) — the board beside the conversation, dragged
+  wide, Files on the rail
+- [mid-drag](../evidence/dk-01-releasing.png) — the yielding conversation faded, *release to tuck* on it
+- [tucked](../evidence/dk-01-tucked.png) — Files on the right rail as a named, keyed stub; the
+  conversation fills the desk
 
 ## Design reference
 
