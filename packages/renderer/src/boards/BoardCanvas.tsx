@@ -1662,6 +1662,8 @@ export function BoardCanvas({
   }
   const gestureRef = useRef<Gesture>(IDLE)
   const spaceHeld = useRef(false)
+  /* The Pencil probe (BD-42): read from the page once, not on every paint. */
+  const probing = useMemo(() => (probe ?? probeFromSearch(window.location.search)) === "pen", [probe])
 
   /* What the hand sent rides ahead of the snapshot: the board as drawn is
      the stored one with every unanswered patch applied. Answered ones
@@ -3193,7 +3195,7 @@ export function BoardCanvas({
       {/* The Pencil probe (BD-42), under `?probe=pen` alone: a card over the
           sheet's corner that takes no input and prints what the window
           received; the board beneath is as it is. */}
-      {(probe ?? probeFromSearch(window.location.search)) === "pen" ? <PenProbe {...(probeFrames === undefined ? {} : { frames: probeFrames })} /> : null}
+      {probing ? <PenProbe {...(probeFrames === undefined ? {} : { frames: probeFrames })} /> : null}
       {/* The 'new window' zone along the app's edge while the boards island
           is carried there (h4 detach): the drag stays inside the app. */}
       {edge === null ? null : (

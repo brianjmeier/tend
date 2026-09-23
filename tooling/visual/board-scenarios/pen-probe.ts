@@ -44,6 +44,13 @@ type Witness = {
 /** The 11-inch iPad Pro in Safari's landscape chrome: 1194 logical px wide, the page about 760 tall. */
 const SHORT_VIEWPORT = { width: 1194, height: 760 }
 
+/** The box the script taps and double-taps. */
+const intakeOf = async (board: Proof["board"]): Promise<Box> => {
+  const intake = await board.shapeBox("intake")
+  if (intake === null) throw new Error("the board holds no intake")
+  return intake
+}
+
 /** A wave across empty sheet below the fixture's shapes, as smoke draws it. */
 const waveOf = async (board: Proof["board"]) => {
   const svg = await board.svgBox()
@@ -58,8 +65,7 @@ const waveOf = async (board: Proof["board"]) => {
 /** Steps 1–5 with a finger and a pen; the pinch is `pinchOnChrome`, after the shots. */
 const withFingerAndPen = async ({ board, finger, pen, settle, page }: Proof): Promise<Witness> => {
   const wave = await waveOf(board)
-  const intake = await board.shapeBox("intake")
-  if (intake === null) throw new Error("the board holds no intake")
+  const intake = await intakeOf(board)
   /* 1. Handwriting. */
   await pen.stroke(wave, { tiltX: 30, tiltY: 10, forceAt: (t) => 0.2 + 0.7 * Math.sin(t * Math.PI) })
   await settle(300)
@@ -93,8 +99,7 @@ const pinchOnChrome = async ({ finger, settle, page }: Proof): Promise<void> => 
 
 const withMouse = async ({ board, mouse, page, keys, settle }: Proof): Promise<Witness> => {
   const wave = await waveOf(board)
-  const intake = await board.shapeBox("intake")
-  if (intake === null) throw new Error("the board holds no intake")
+  const intake = await intakeOf(board)
   /* 1. Handwriting, with the mouse. */
   await mouse.move(wave[0]!)
   await mouse.down()
@@ -143,9 +148,7 @@ const cardBackground = (page: Proof["page"]): Promise<string> => page.locator("[
 
 /** The band's fit at a size, against the box the script taps ("intake"), read where it stands now. */
 const checkFit = async (proof: Proof, where: string): Promise<void> => {
-  const intake = await proof.board.shapeBox("intake")
-  if (intake === null) throw new Error("the board holds no intake")
-  const fit = await fitOf(proof.page, intake)
+  const fit = await fitOf(proof.page, await intakeOf(proof.board))
   proof.fact(`probe band ${where}`, fit.box)
   proof.fact(`tapped box (intake) ${where}`, fit.tapped)
   proof.check(fit.inSheet, `the band stands inside the sheet ${where}`)

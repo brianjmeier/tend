@@ -220,6 +220,14 @@ const withoutKey = <K extends PropertyKey, V>(record: Readonly<Record<K, V>>, ke
   return rest as Readonly<Record<K, V>>
 }
 
+/** A pen's pressure and tilt, widened to take the sample in. */
+const penRanges = (state: ProbeState, sample: Extract<ProbeSample, { kind: "pointer" }>): ProbeState => ({
+  ...state,
+  pressure: widen(state.pressure, sample.pressure),
+  tiltX: widen(state.tiltX, sample.tiltX),
+  tiltY: widen(state.tiltY, sample.tiltY),
+})
+
 const rateKey = (pointerType: string, down: boolean): string => (down ? pointerType : `${pointerType} hover`)
 
 const moveStep = (state: ProbeState, sample: Extract<ProbeSample, { kind: "pointer" }>): ProbeState => {
@@ -236,8 +244,7 @@ const moveStep = (state: ProbeState, sample: Extract<ProbeSample, { kind: "point
     coalesced: held.coalesced + carried,
     coalescedMoves: held.coalescedMoves + (sample.coalesced === null ? 0 : 1),
   }
-  const pen = sample.pointerType === "pen" && down
-  return {
+  const moved: ProbeState = {
     ...state,
     rates: { ...state.rates, [key]: rate },
     runs: { ...state.runs, [sample.pointerId]: { t: sample.t, down } },
@@ -245,10 +252,8 @@ const moveStep = (state: ProbeState, sample: Extract<ProbeSample, { kind: "point
     predictedApi: presence(state.predictedApi, sample.predicted !== null),
     predictedMoves: state.predictedMoves + ((sample.predicted ?? 0) > 0 ? 1 : 0),
     predictedMost: Math.max(state.predictedMost, sample.predicted ?? 0),
-    pressure: pen ? widen(state.pressure, sample.pressure) : state.pressure,
-    tiltX: pen ? widen(state.tiltX, sample.tiltX) : state.tiltX,
-    tiltY: pen ? widen(state.tiltY, sample.tiltY) : state.tiltY,
   }
+  return sample.pointerType === "pen" && down ? penRanges(moved, sample) : moved
 }
 
 const contactStep = (state: ProbeState, sample: Extract<ProbeSample, { kind: "pointer" }>): ProbeState => {
@@ -275,14 +280,10 @@ const pointerStep = (state: ProbeState, sample: Extract<ProbeSample, { kind: "po
   switch (sample.type) {
     case "pointermove":
       return moveStep(contacts, sample)
-    case "pointerdown":
-      return {
-        ...contacts,
-        taps: contacts.taps + (sample.pointerType === "touch" ? 1 : 0),
-        pressure: sample.pointerType === "pen" ? widen(contacts.pressure, sample.pressure) : contacts.pressure,
-        tiltX: sample.pointerType === "pen" ? widen(contacts.tiltX, sample.tiltX) : contacts.tiltX,
-        tiltY: sample.pointerType === "pen" ? widen(contacts.tiltY, sample.tiltY) : contacts.tiltY,
-      }
+    case "pointerdown": {
+      const tapped = { ...contacts, taps: contacts.taps + (sample.pointerType === "touch" ? 1 : 0) }
+      return sample.pointerType === "pen" ? penRanges(tapped, sample) : tapped
+    }
     case "pointerup":
     case "pointercancel":
       /* The next move starts a fresh run: a pen that lifts and lands
@@ -323,6 +324,7 @@ export const probeStep = (state: ProbeState, sample: ProbeSample): ProbeState =>
 }
 
 const tenths = (n: number): number => Math.round(n * 10) / 10
+const hundredths = (n: number): number => Math.round(n * 100) / 100
 
 const rateOf = (rate: Rate, api: ApiPresence): MoveRate => {
   const plainHz = rate.intervals === 0 || rate.span <= 0 ? null : (rate.intervals / rate.span) * 1000
@@ -362,8 +364,8 @@ export const probeSummary = (state: ProbeState): ProbeSummary => {
     doubleClicks: state.doubleClicks,
     chrome: {
       pinched: state.maxScale > 1.001,
-      maxScale: Math.round(state.maxScale * 100) / 100,
-      gesture: { seen: state.gestured, maxScale: Math.round(state.gestureScale * 100) / 100 },
+      maxScale: hundredths(state.maxScale),
+      gesture: { seen: state.gestured, maxScale: hundredths(state.gestureScale) },
       rubberBanded: state.maxOverscroll > 0,
       maxOverscroll: Math.round(state.maxOverscroll),
       scrolled: state.scrolled,
