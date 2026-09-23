@@ -124,7 +124,7 @@ export type RunOutcome = {
   readonly shots: readonly string[]
 }
 
-const centre = (box: Box): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+export const centreOf = (box: Box): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
 const between = (from: Point, to: Point, t: number): Point => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
 
 const mouseOf = (page: Page): Mouse => ({
@@ -165,7 +165,7 @@ export const fingerOf = (dispatch: TouchDispatch, wait: (ms: number) => Promise<
   /* The fingers on the screen now, by id. A touchStart and a touchMove
      name every one of them; a touchEnd names the one that lifts. */
   const held = new Map<number, TouchPoint>()
-  const sendHeld = (type: "touchStart" | "touchMove"): Promise<void> => dispatch(type, [...held.values()])
+  const sendHeld = (type: Exclude<TouchEventType, "touchEnd">): Promise<void> => dispatch(type, [...held.values()])
   const finger: Finger = {
     down: async (at, { id = 1, radius } = {}) => {
       held.set(id, { x: at.x, y: at.y, id, ...(radius === undefined ? {} : { radiusX: radius, radiusY: radius }) })
@@ -199,8 +199,9 @@ export const fingerOf = (dispatch: TouchDispatch, wait: (ms: number) => Promise<
         { x: at.x - distance / 2 + shift.x * t, y: at.y + shift.y * t },
         { x: at.x + distance / 2 + shift.x * t, y: at.y + shift.y * t },
       ]
-      await finger.down(pair(fromDistance, 0)[0], { id: 1 })
-      await finger.down(pair(fromDistance, 0)[1], { id: 2 })
+      const [firstAt, secondAt] = pair(fromDistance, 0)
+      await finger.down(firstAt, { id: 1 })
+      await finger.down(secondAt, { id: 2 })
       for (let step = 1; step <= steps; step += 1) {
         const [first, second] = pair(fromDistance + (toDistance - fromDistance) * (step / steps), step / steps)
         held.set(1, { ...held.get(1)!, ...first })
@@ -333,8 +334,6 @@ const boardOf = (page: Page, profile: Profile): BoardReader => {
   return board
 }
 
-export const centreOf = centre
-
 /** Plays the scenario on the profile against the served harness, writing
  *  the video, the screenshots and facts.json under `outDir`. */
 export const runScenario = async (
@@ -368,6 +367,10 @@ export const runScenario = async (
   const failures: string[] = []
   const shots: string[] = []
   let shotCount = 0
+  const fail = (message: string): void => {
+    failures.push(message)
+    log(`  FAIL ${message}`)
+  }
   const proof: Proof = {
     page,
     profile,
@@ -401,12 +404,8 @@ export const runScenario = async (
       log(`  ${name}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
     },
     check: (condition, message) => {
-      if (condition) {
-        log(`  ok   ${message}`)
-        return
-      }
-      failures.push(message)
-      log(`  FAIL ${message}`)
+      if (condition) log(`  ok   ${message}`)
+      else fail(message)
     },
     timing: {
       reset: async () => {
@@ -436,15 +435,10 @@ export const runScenario = async (
     await page.evaluate(() => document.fonts.ready)
     await scenario.run(proof)
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    failures.push(message)
-    log(`  FAIL ${message}`)
+    fail(error instanceof Error ? error.message : String(error))
     await page.screenshot({ path: `${outDir}/${profile.name}--failed.png` }).catch(() => {})
   }
-  for (const message of pageErrors) {
-    failures.push(`page error: ${message}`)
-    log(`  FAIL page error: ${message}`)
-  }
+  for (const message of pageErrors) fail(`page error: ${message}`)
   const video = page.video()
   await context.close()
   let videoName: string | null = null

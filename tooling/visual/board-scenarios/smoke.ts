@@ -84,7 +84,7 @@ const withFingerAndPen = async (proof: Proof): Promise<void> => {
   await shot("finger-dragged")
 
   await board.tool("Pencil")
-  const shapesBefore = (await board.shapeIds()).length
+  const idsBefore = new Set(await board.shapeIds())
   const svg = await board.svgBox()
   /* A wave across empty sheet below the fixture's shapes, pressed harder
      towards its middle: the stroke stays inside the sheet on every profile. */
@@ -94,7 +94,6 @@ const withFingerAndPen = async (proof: Proof): Promise<void> => {
     x: start.x + (index / 79) * width,
     y: Math.min(svg.y + svg.height - 40, start.y + Math.sin(index / 6) * 18),
   }))
-  const idsBefore = new Set(await board.shapeIds())
   await timing.reset()
   await pointers.reset()
   await pen.stroke(points, { tiltX: 30, tiltY: 10, forceAt: (t) => 0.2 + 0.7 * Math.sin(t * Math.PI) })
@@ -105,9 +104,8 @@ const withFingerAndPen = async (proof: Proof): Promise<void> => {
   check(penSeen.pressure !== null && penSeen.pressure.min <= 0.3 && penSeen.pressure.max >= 0.8, "the pressure the page saw ran from light (≤ 0.3) to firm (≥ 0.8)")
   check(penSeen.tilts.join() === "30/10", "the page saw the pen's tilt, 30/10")
   const ids = await board.shapeIds()
-  const shapesAfter = ids.length
-  fact("shapes before and after the pen stroke", [shapesBefore, shapesAfter])
-  check(shapesAfter === shapesBefore + 1, "the pen stroke left one path on the board")
+  fact("shapes before and after the pen stroke", [idsBefore.size, ids.length])
+  check(ids.length === idsBefore.size + 1, "the pen stroke left one path on the board")
   const added = ids.find((id) => !idsBefore.has(id))
   const strokeWidth = added === undefined ? null : await board.strokeWidth(added)
   fact("the new path's stroke width (its mean pressure × 2 × the default 1.25)", strokeWidth)

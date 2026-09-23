@@ -50,9 +50,9 @@ if ("error" in scenario) {
   console.error(scenario.error)
   process.exit(2)
 }
-const profiles = (args.profiles === "all" ? scenario.profiles : args.profiles).map((name) => profileNamed(name))
+const profiles = (args.profiles === "all" ? scenario.profiles : args.profiles).map((name) => profileNamed(name)).filter((profile) => profile !== undefined)
 for (const profile of profiles) {
-  if (profile !== undefined && !scenario.profiles.includes(profile.name)) {
+  if (!scenario.profiles.includes(profile.name)) {
     console.error(`${scenario.name} does not play on ${profile.name}; it lists ${scenario.profiles.join(", ")}`)
     process.exit(2)
   }
@@ -80,7 +80,6 @@ const outcomes = []
 let completed = false
 try {
   for (const profile of profiles) {
-    if (profile === undefined) continue
     outcomes.push(await runScenario(browser, scenario, profile, served.base, runDir, (line) => console.log(line)))
   }
   completed = true
