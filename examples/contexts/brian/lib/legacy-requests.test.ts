@@ -72,6 +72,20 @@ describe("carrying the old queue into the daemon", () => {
 		expect(disk.has("workers", "start-ten-2") || disk.has("workers", "start-ten-3")).toBe(false);
 	});
 
+	test("a file the daemon refuses holds back none after it: the rest are carried, it stays on disk, and the refusal names it", async () => {
+		const disk = oldQueue();
+		/* The old queue had no size bound; the verb takes at most 16 KiB of input. */
+		disk.write({ ...delegation("start-ten-5", { state: "pending" }), openedAt: "2026-09-20T09:00:00.000Z", input: { role: "frontline", goal: "x".repeat(20 * 1024) } });
+		disk.write({ ...delegation("start-ten-6", { state: "pending" }), openedAt: "2026-09-20T09:30:00.000Z" });
+		const kit = requestTestKit({ contexts: ["backlog", "workers"] });
+		const queue = legacyQueue("workers", disk.root);
+		await expect(carryAsked(pass(kit, "backlog"), queue, ["delegate"], { answered: true }))
+			.rejects.toThrow(/^The old request queue's request could not be carried over — start-ten-5: A request's input is at most 16 KiB; this one is \d+ bytes\.$/);
+		expect(kit.props("workers").requests.map((request) => request.id)).toEqual(["start-ten-6"]);
+		expect(disk.has("workers", "start-ten-6")).toBe(false);
+		expect(disk.has("workers", "start-ten-5")).toBe(true);
+	});
+
 	test("a sender carries only its own, of the kinds it names; a file that does not read as a request is left alone", async () => {
 		const disk = oldQueue();
 		disk.write({ ...delegation("start-ten-4", { state: "pending" }), from: "planner" });

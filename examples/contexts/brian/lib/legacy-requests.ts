@@ -26,6 +26,7 @@ import { join } from "node:path";
 import type { ContextRequest } from "tend";
 
 import { isRecord, isTimestamp } from "./decode";
+import { messageOf } from "./errors";
 import { loadDurableFileSync } from "./durable-file";
 import { isMissing, stateRoot } from "./private-state";
 import { answerFor, type Outcome, type RequestPass } from "./request-pass";
@@ -106,17 +107,27 @@ export const asRequest = (file: LegacyRequest): ContextRequest => ({
 /** The sender's part: every request of `kinds` this context asked on the old
  *  queue is re-opened through the verb under its id. A pending one's file
  *  goes once the daemon holds it; an answered one's (when `answered`) stays
- *  for the receiver to answer through the verb, and goes with that answer. */
+ *  for the receiver to answer through the verb, and goes with that answer.
+ *  A file the daemon refuses — too big, a receiver full, an id taken — stays
+ *  on disk and holds back none after it; once every file has been tried,
+ *  the refusals are thrown together, each naming its file. */
 export const carryAsked = async (pass: RequestPass, queue: LegacyQueue, kinds: readonly string[], options: { answered: boolean }): Promise<void> => {
+	const refused: string[] = [];
 	for (const file of queue.list()) {
 		if (file.from !== pass.ctx.id || !kinds.includes(file.kind)) continue;
 		const pending = file.outcome.state === "pending";
 		if (!pending && !options.answered) continue;
-		if (!pass.ctx.asked.some((request) => request.id === file.id)) {
-			await pass.tend.requests.open({ to: file.to, kind: file.kind, input: file.input, id: file.id });
+		try {
+			if (!pass.ctx.asked.some((request) => request.id === file.id)) {
+				await pass.tend.requests.open({ to: file.to, kind: file.kind, input: file.input, id: file.id });
+			}
+		} catch (error) {
+			refused.push(`${file.id}: ${messageOf(error)}`);
+			continue;
 		}
 		if (pending) queue.remove(file.id);
 	}
+	if (refused.length > 0) throw new Error(`The old request queue's ${refused.length === 1 ? "request" : "requests"} could not be carried over — ${refused.join("; ")}`);
 };
 
 /** The receiver's part: a request of `kinds` the old queue already answered,

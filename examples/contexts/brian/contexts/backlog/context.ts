@@ -95,6 +95,16 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   }
   const worldOf = (standing: Store): verbs.World => ({ store: standing, io: standing.io })
 
+  /* The old queue's carry-over never fails the loop: a file the daemon
+     refuses stays on disk, and the refusal is said once, as it changes. */
+  let carryRefusal: string | null = null
+  const carryOld = async (pass: Parameters<typeof carryAsked>[0]) => {
+    let refusal: string | null = null
+    try { await carryAsked(pass, legacyQueue(workersId, legacyRequestsRoot()), [DELEGATE], { answered: true }) } catch (error) { refusal = messageOf(error) }
+    if (refusal !== null && refusal !== carryRefusal) console.error(`[${contextId}] ${refusal}`)
+    carryRefusal = refusal
+  }
+
   let facets: Facets | null = null
   const refreshFacets = async () => { facets = (await quietly(store.io.tickets.facets())) ?? facets }
 
@@ -175,7 +185,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
       run: async (tend, ctx) => {
         /* The delegations the old on-disk queue still holds are re-opened
            through the verb, answered ones included (SDK-08 carry-over). */
-        await quietly(carryAsked({ tend, ctx }, legacyQueue(workersId, legacyRequestsRoot()), [DELEGATE], { answered: true }))
+        await carryOld({ tend, ctx })
         const standing = await storeOf(tend as BacklogTend, ctx)
         await refreshFacets()
         await standing.tick()

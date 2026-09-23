@@ -8,7 +8,9 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { buildBrief, specBrief } from "./briefs"
+import { requestTestKit } from "tend/testing"
+
+import { BUILD_BRIEF_MAX_BYTES, buildBrief, specBrief } from "./briefs"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { EMPTY_MEMORY, type Mode, type Subject } from "./memory"
 import type { Settings } from "./settings"
@@ -112,6 +114,48 @@ describe("the build brief", () => {
       expect(brief).toContain("Holding is pushing the branch without opening the pull request: file `ready` with `summary`, `branch` and `why`")
       expect(brief).toContain("tells you `Open the pull request.`")
     }
+  })
+})
+
+describe("a build brief rides a delegate request, whose input is at most 16 KiB", () => {
+  /** Open the brief as Backlog's builders do: a delegate request to Workers, under the daemon's own rules and bounds. */
+  const delegated = async (brief: string) => {
+    const kit = requestTestKit({ contexts: ["backlog", "workers"] })
+    await kit.handle("backlog").open({
+      to: "workers", kind: "delegate",
+      input: { role: "frontline", goal: brief, refs: [{ kind: "ticket", id: "THE-9", url: "https://linear.app/the/issue/THE-9", target: { context: "backlog", desk: "THE-9" } }], workspace: { mode: "isolated", repository: "monorepo", branch: "main" } },
+    })
+    return (kit.props("workers").requests[0]!.input as { goal: string }).goal
+  }
+  /* Quotes, line breaks and wide characters weigh more as JSON than as text. */
+  const LONG_BODY = Array.from({ length: 900 }, (_, index) => `Step ${index}: "keep" the ✓ deadline\n`).join("")
+
+  test("a short ticket's brief carries its body whole", () => {
+    const brief = buildBrief(subject({ id: "THE-9", body: "When a deadline lands, emit one event." }, "on"), SETTINGS)
+    expect(brief).toContain("\nWhen a deadline lands, emit one event.\n")
+    expect(brief).not.toContain("runs on past what a brief can carry")
+  })
+
+  test("a long ticket's body is cut where the brief would overflow, saying where the rest is; the delegation is taken and the brief still ends with its report", async () => {
+    expect(new TextEncoder().encode(JSON.stringify(LONG_BODY)).length).toBeGreaterThan(16 * 1024)
+    const brief = buildBrief(subject({ id: "THE-9", body: LONG_BODY }, "on"), SETTINGS)
+    expect(new TextEncoder().encode(JSON.stringify(brief)).length).toBeLessThanOrEqual(BUILD_BRIEF_MAX_BYTES)
+    expect(brief).toContain("\nStep 0: \"keep\" the ✓ deadline\n")
+    expect(brief).not.toContain("Step 899:")
+    expect(brief).toContain("The ticket's body runs on past what a brief can carry: read it whole with `actions.backlog.read`.")
+    expect(brief).toContain("- kind `failed` with `reason` when you could not finish.")
+    expect(await delegated(brief)).toBe(brief)
+  })
+
+  test("words for the builder too long even without the body are cut last, saying so; the delegation is still taken", async () => {
+    const words = "Prefer the existing queue. ".repeat(900)
+    const brief = buildBrief(subject({ id: "THE-9", body: LONG_BODY }, "on", words), SETTINGS)
+    expect(new TextEncoder().encode(JSON.stringify(brief)).length).toBeLessThanOrEqual(BUILD_BRIEF_MAX_BYTES)
+    expect(brief).not.toContain("Step 0:")
+    expect(brief).toContain("The ticket's body runs on past what a brief can carry")
+    expect(brief).toContain("\nPrefer the existing queue. Prefer")
+    expect(brief).toContain("(These words ran past what a brief can carry and were cut here.)")
+    expect(await delegated(brief)).toBe(brief)
   })
 })
 
