@@ -11,6 +11,13 @@ const daemonSource = resolve(import.meta.dir, "../../apps/daemon/src")
    that leave room for the published child, the live generation and the
    next one, so the generations run the authority at its limit. */
 const DEFAULT_TEST_GRANTS = 4
+/* The round trip's hang bound. Its inner waits (the relay held and
+   released, the remote activation retired) stop early only if the mac
+   daemon exits, so this is what a daemon that lives but never answers
+   costs. The default run (6 generations) takes about 40 s alone; the
+   full-size opt-in run (TEND_TEST_PUBLICATION_GENERATIONS=260) about
+   eleven minutes, and only it keeps the fifteen. */
+const publicationRoundTripBudgetMs = process.env.TEND_TEST_PUBLICATION_GENERATIONS === undefined ? 180_000 : 900_000
 const peer = "brian@dev.internal"
 const terminal = 'const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})};'
 const childSource = `import {defineContext,ssh} from "tend"; ${terminal} let calls=0;
@@ -336,7 +343,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
     if (errors.length) throw new AggregateError(errors, "Owned daemon cleanup failed.")
   }
-}, 900_000)
+}, publicationRoundTripBudgetMs)
 
 test("two authority-owner processes stress 300 storage transitions", async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), "tend-authority-generations-"))
