@@ -1,0 +1,63 @@
+BD-23 drawing scorecard, before and after BD-31 and BD-30 (claude/board-place-and-reader)
+
+Before: origin/claude/board-drawing-scorecard-on-authoring @ b7bf63d4, `bun run board-scorecard`:
+
+case                           nodes  edges  cross  shared  through  diag%  leaders  overlaps  extent    px desk  px iPad  px phone  fill%  misranks
+01-guidance-sigterm-flowchart  6      5      0      0       0        0      0        0         238x890   12       12       10.3      6.4    1
+02-guidance-sigterm-patch      4      3      0      0       0        67     0        0         420x380   12       12       8.9       17.3   0
+03-flowchart-decision-loop     4      4      1      0       0        14     1        0         420x410   12       12       8.9       4.9    0
+04-architecture-lr             12     13     1      0       0        29     0        0         2378x250  6.9      4.8      1.6       5.8    1
+05-architecture-td             10     12     3      2       0        9      0        0         665x890   12       12       5.5       6.7    1
+06-comparison-options          5      4      2      1       0        10     4        1         438x570   12       12       8.5       5.8    0
+07-comparison-two-columns      8      1      0      0       0        0      0        0         480x260   12       12       7.8       14.1   0
+08-file-card-notes             4      3      0      0       0        20     0        0         440x324   12       12       6         5.3    0
+09-fanout-join-td              7      10     0      6       0        7      0        0         1200x410  12       9.4      3.1       6.4    0
+10-one-long-label              4      3      0      0       0        0      0        0         373x570   12       12       10        3.4    0
+11-beside-user-drawing         9      7      0      0       0        29     2        0         860x540   12       12       4.3       5.5    0
+12-revised-flowchart           6      7      1      0       0        12     2        0         746x570   12       12       5         5.8    0
+13-worker-lifecycle            14     16     0      3       0        9      3        0         420x2010  5.4      7.6      4.5       5.8    0
+14-two-diagrams                6      4      0      0       0        25     1        0         1130x250  12       10       3.3       5.5    0
+
+Before, scored with this branch's scorer (adds the covers column; same fixtures as b7bf63d4):
+
+case                           nodes  edges  cross  shared  through  diag%  leaders  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  covers
+01-guidance-sigterm-flowchart  6      5      0      0       0        0      0        0         238x890   12       12       10.3      6.4    1         0
+02-guidance-sigterm-patch      4      3      0      0       0        67     0        0         420x380   12       12       8.9       17.3   0         0
+03-flowchart-decision-loop     4      4      1      0       0        14     1        0         420x410   12       12       8.9       4.9    0         0
+04-architecture-lr             12     13     1      0       0        29     0        0         2378x250  6.9      4.8      1.6       5.8    1         0
+05-architecture-td             10     12     3      2       0        9      0        0         665x890   12       12       5.5       6.7    1         0
+06-comparison-options          5      4      2      1       0        10     4        1         438x570   12       12       8.5       5.8    0         0
+07-comparison-two-columns      8      1      0      0       0        0      0        0         480x260   12       12       7.8       14.1   0         0
+08-file-card-notes             4      3      0      0       0        20     0        0         440x324   12       12       6         5.3    0         0
+09-fanout-join-td              7      10     0      6       0        7      0        0         1200x410  12       9.4      3.1       6.4    0         0
+10-one-long-label              4      3      0      0       0        0      0        0         373x570   12       12       10        3.4    0         0
+11-beside-user-drawing         9      7      0      0       0        29     2        0         860x540   12       12       4.3       5.5    0         1
+12-revised-flowchart           6      7      1      0       0        12     2        0         746x570   12       12       5         5.8    0         0
+13-worker-lifecycle            14     16     0      3       0        9      3        0         420x2010  5.4      7.6      4.5       5.8    0         0
+14-two-diagrams                6      4      0      0       0        25     1        0         1130x250  12       10       3.3       5.5    0         0
+
+After: this branch, `bun run board-scorecard`:
+
+case                           nodes  edges  cross  shared  through  diag%  leaders  overlaps  extent    px desk  px iPad  px phone  fill%  misranks  covers
+01-guidance-sigterm-flowchart  6      5      0      0       0        0      0        0         238x890   12       12       10.3      6.4    1         0
+02-guidance-sigterm-patch      4      3      0      0       0        67     0        0         420x380   12       12       8.9       17.3   0         0
+03-flowchart-decision-loop     4      4      1      0       0        14     1        0         420x410   12       12       8.9       4.9    0         0
+04-architecture-lr             12     13     1      0       0        29     0        0         2378x250  6.9      4.8      1.6       5.8    1         0
+05-architecture-td             10     12     3      2       0        9      0        0         665x890   12       12       5.5       6.7    1         0
+06-comparison-options          5      4      2      1       0        10     4        1         438x570   12       12       8.5       5.8    0         0
+07-comparison-two-columns      8      1      0      0       0        0      0        0         480x260   12       12       7.8       14.1   0         0
+08-file-card-notes             4      3      0      0       0        20     0        0         440x324   12       12       6         5.3    0         0
+09-fanout-join-td              7      10     0      6       0        7      0        0         1200x410  12       9.4      3.1       6.4    0         0
+10-one-long-label              4      3      0      0       0        0      0        0         373x570   12       12       10        3.4    0         0
+11-beside-user-drawing         9      7      0      0       0        29     2        0         860x541   12       12       4.3       5.5    0         0
+12-revised-flowchart           6      7      1      0       0        12     2        0         746x570   12       12       5         5.8    0         0
+13-worker-lifecycle            14     16     0      3       0        9      3        0         420x2010  5.4      7.6      4.5       5.8    0         0
+14-two-diagrams                6      4      0      0       0        25     1        0         1130x250  12       10       3.3       5.5    0         0
+
+What moved: fixture 11 only (regenerated through tend/kit by `bun run board-scorecard:regenerate`).
+  covers 1 -> 0 (the helper's idea box no longer sits on the user's zig-zag)
+  extent 860x540 -> 860x540.6 (the half stroke of the ink; not a gated metric)
+  every other cell of every fixture is unchanged.
+
+Gate: packages/boards/src/drawing-scorecard.test.ts 'no fixture scores worse than its baseline on any metric'
+(covers is lower-is-better) passes, and the covers target is an assertion on all 14 fixtures.
