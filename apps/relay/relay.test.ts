@@ -230,7 +230,12 @@ describe("relay liveness", () => {
     })
     expect(response.status).toBe(200)
     expect(await response.text()).toContain("Install the Tend app")
-    await Bun.sleep(25)
+    /* A round trip on the home's own socket, not a wait: anything the relay
+       had sent the home for that request (a close, a pipe) is ordered
+       ahead of this pong. */
+    const pong = nextControl(home.socket, ["pong"])
+    home.socket.send(JSON.stringify({ t: "ping", nonce: 23 } satisfies RelayControl))
+    expect(await pong).toEqual({ t: "pong", nonce: 23 })
     expect(home.socket.readyState).toBe(WebSocket.OPEN)
   })
 })
@@ -1616,7 +1621,9 @@ describe("machine relay authentication deadline", () => {
     expect(reports).toContain("[tend relay] machine authentication timed out")
     release.resolve()
     await decided.promise
-    await Bun.sleep(25)
+    /* The client socket closed before the authority decided, so it can
+       deliver nothing more: no hello ever reached it. That the late
+       decision never made the machine routable is the relay's own fact. */
     expect(controls.some((control) => control.t === "hello")).toBe(false)
     await expectSealedPipeAway(
       relay,
