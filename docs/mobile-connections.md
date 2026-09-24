@@ -25,6 +25,16 @@ installation does not automatically add that key to this devbox. Automatic
 grant synchronization and an installation-wide phone surface remain outside
 this maintenance path.
 
+On a native phone selecting a sealed machine line, the local door now serves
+the mobile shell and its static assets from the native build. The mobile
+release builds those assets before packaging Android and iOS; a native build
+without them refuses the page. Only plain `/v1/` API paths go to the selected
+machine. Its executable `/v1/views` bundles stay blocked, so a machine's
+authored region uses the generic fallback until those views can run in an
+isolated frame with a bounded message bridge. Direct browser access to the
+maintenance machine remains the D037 exception described above. This native
+shell step does not lift D038's automatic multi-machine gate.
+
 ## Code ownership
 
 - `apps/mobile/bootstrap/pair-url.js` parses addresses, invitations and native

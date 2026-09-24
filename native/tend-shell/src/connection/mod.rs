@@ -16,6 +16,7 @@ pub mod proxy;
 pub mod seal;
 #[deny(clippy::let_underscore_must_use)]
 pub mod state;
+mod trusted_app;
 
 use std::sync::Arc;
 use std::path::{Path, PathBuf};

@@ -32,6 +32,7 @@ use hyper_util::rt::TokioIo;
 use tokio::net::TcpListener;
 
 use crate::connection::line::{LineBody, LineError, LineKeeper};
+use crate::connection::trusted_app;
 
 const HOP_HEADERS: &[&str] = &["connection", "keep-alive", "transfer-encoding", "upgrade", "content-length", "proxy-connection"];
 /// What would let an answer outlive its line in the browser's HTTP cache.
@@ -51,9 +52,27 @@ fn machine_api_path(path: &str) -> bool {
     if path.bytes().any(|byte| byte == b'%' || byte == b'\\' || !byte.is_ascii() || byte.is_ascii_uppercase() || byte.is_ascii_control()) || path.contains("//") { return false; }
     !path.split('/').any(|segment| segment == "." || segment == "..")
 }
-fn machine_route_guard(serves_home: bool, path: &str) -> Option<Response<Body>> {
-    (!serves_home && !machine_api_path(path)).then(|| plain(StatusCode::FORBIDDEN,
-        "A machine line serves only Tend API data; its page and views cannot run beside the phone key."))
+#[derive(Debug, PartialEq, Eq)]
+enum MachineRoute { Api, TrustedAsset, Refuse }
+
+fn machine_route(method: &str, path: &str) -> MachineRoute {
+    if machine_api_path(path) { MachineRoute::Api }
+    else if path.starts_with("/v1") { MachineRoute::Refuse }
+    else if method == "GET" { MachineRoute::TrustedAsset }
+    else { MachineRoute::Refuse }
+}
+
+fn trusted_asset_response_from(path: &str, files: &[(&str, &'static [u8])]) -> Response<Body> {
+    if files.is_empty() {
+        return plain(StatusCode::SERVICE_UNAVAILABLE, "This native build has no trusted mobile app.");
+    }
+    let Some(bytes) = trusted_app::asset_in(path, files) else { return plain(StatusCode::NOT_FOUND, "No bundled mobile asset at this path."); };
+    Response::builder().status(StatusCode::OK)
+        .header("content-type", trusted_app::content_type(path))
+        .header("cache-control", "no-store")
+        .header("x-content-type-options", "nosniff")
+        .body(Full::new(Bytes::from_static(bytes)).map_err(|never| match never {}).boxed())
+        .unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR, "The trusted mobile asset could not be served."))
 }
 fn harden_machine_response(response: hyper::http::response::Builder) -> hyper::http::response::Builder {
     /* A machine API answer navigated as a document has an opaque sandbox;
@@ -261,7 +280,13 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
         .path_and_query()
         .map(|pq| pq.as_str().to_string())
         .unwrap_or_else(|| "/".to_string());
-    if let Some(refused) = machine_route_guard(keeper.serves_home(), &path) { return Ok(refused); }
+    if !keeper.serves_home() {
+        match machine_route(&method, &path) {
+            MachineRoute::Api => {}
+            MachineRoute::TrustedAsset => return Ok(trusted_asset_response_from(request.uri().path(), trusted_app::TRUSTED_MOBILE_ASSETS)),
+            MachineRoute::Refuse => return Ok(plain(StatusCode::FORBIDDEN, "A machine line serves only Tend API data; its views cannot run beside the phone key.")),
+        }
+    }
     let mut headers: Vec<(String, String)> = request
         .headers()
         .iter()
@@ -355,12 +380,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn malicious_machine_script_is_refused_before_it_can_reach_the_key_origin() {
-        for path in ["/", "/assets/attacker.js", "/v1/views/workers/attacker"] {
-            assert_eq!(machine_route_guard(false, path).map(|answer| answer.status()), Some(StatusCode::FORBIDDEN), "{path}");
-        }
-        assert!(machine_route_guard(false, "/v1/health").is_none());
-        assert!(machine_route_guard(true, "/assets/app.js").is_none());
+    fn direct_machine_reload_uses_bundled_shell_and_never_machine_code() {
+        assert_eq!(machine_route("GET", "/"), MachineRoute::TrustedAsset);
+        assert_eq!(machine_route("GET", "/assets/app-123.js"), MachineRoute::TrustedAsset);
+        assert_eq!(machine_route("GET", "/v1/health"), MachineRoute::Api);
+        assert_eq!(machine_route("GET", "/v1/views/workers/bundle"), MachineRoute::Refuse);
+        assert_eq!(machine_route("GET", "/v1/%76iews/workers/bundle"), MachineRoute::Refuse);
+        assert_eq!(machine_route("POST", "/assets/app-123.js"), MachineRoute::Refuse);
+    }
+
+    #[tokio::test]
+    async fn direct_reload_reads_trusted_bytes_and_machine_view_js_stays_blocked() {
+        let files: &[(&str, &'static [u8])] = &[("/index.html", b"trusted-native-shell"), ("/assets/app.js", b"trusted-native-script")];
+        let page = trusted_asset_response_from("/", files);
+        assert_eq!(page.status(), StatusCode::OK);
+        assert_eq!(page.headers().get("content-type").and_then(|value| value.to_str().ok()), Some("text/html; charset=utf-8"));
+        assert_eq!(page.into_body().collect().await.expect("trusted body").to_bytes(), Bytes::from_static(b"trusted-native-shell"));
+        let script = trusted_asset_response_from("/assets/app.js", files);
+        assert_eq!(script.into_body().collect().await.expect("trusted script").to_bytes(), Bytes::from_static(b"trusted-native-script"));
+        assert_eq!(trusted_asset_response_from("/assets/attacker.js", files).status(), StatusCode::NOT_FOUND);
+        assert_eq!(machine_route("GET", "/v1/views/workers/attacker"), MachineRoute::Refuse);
         let hardened = harden_machine_response(Response::builder());
         let headers = hardened.headers_ref().expect("hardened headers");
         assert_eq!(headers.get("content-security-policy").and_then(|value| value.to_str().ok()), Some("sandbox; default-src 'none'; script-src 'none'"));
