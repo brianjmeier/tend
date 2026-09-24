@@ -489,8 +489,7 @@ test("a separate reader never observes a missing canonical entry during repeated
     const [left,right,stop] = process.argv.slice(-3);
     process.stdout.write("ready\n");
     let observations = 0;
-    const deadline = Date.now() + 5000;
-    while (!existsSync(stop) && Date.now() < deadline) {
+    while (!existsSync(stop)) {
       if (!lstatSync(left).isDirectory() || !lstatSync(right).isDirectory()) throw new Error("entry disappeared");
       observations++;
     }

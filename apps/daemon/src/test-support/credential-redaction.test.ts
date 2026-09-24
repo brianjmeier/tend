@@ -104,9 +104,8 @@ test("a credential's value never leaves its store: log, board, ledgers, answers,
     } finally { await reader.cancel() }
   }
   const until = async (ready: () => Promise<boolean>) => {
-    const deadline = Date.now() + 15_000
     while (!(await ready())) {
-      if (Date.now() > deadline) throw new Error(`The proof daemon never got there: ${await Promise.race([stderr, Bun.sleep(100).then(() => "")])}`)
+      if (child.exitCode !== null) throw new Error(`The proof daemon exited ${child.exitCode}: ${await stderr}`)
       await Bun.sleep(50)
     }
   }

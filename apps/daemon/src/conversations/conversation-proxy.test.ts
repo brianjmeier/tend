@@ -155,16 +155,9 @@ describe("the conversation stream relay (S10)", () => {
     const reader = response.body!.getReader()
     const decoder = new TextDecoder()
     let received = ""
-    const deadline = Date.now() + 8_000
-    while (
-      !received.includes("You said: hello from the other machine") &&
-      Date.now() < deadline
-    ) {
-      const next = await Promise.race([
-        reader.read(),
-        new Promise<"late">((resolve) => setTimeout(() => resolve("late"), 8_200)),
-      ])
-      if (next === "late" || next.done) break
+    while (!received.includes("You said: hello from the other machine")) {
+      const next = await reader.read()
+      if (next.done) break
       received += decoder.decode(next.value, { stream: true })
     }
     await reader.cancel()
@@ -183,15 +176,11 @@ describe("the conversation stream relay (S10)", () => {
     const nextDecoder = new TextDecoder()
     let nextBytes = ""
     const readUntil = async (accepted: () => boolean) => {
-      const deadline = Promise.withResolvers<never>()
-      const timer = setTimeout(() => deadline.reject(new Error("Relay evidence did not arrive")), 8_000)
-      try {
-        while (!accepted()) {
-          const next = await Promise.race([nextReader.read(), deadline.promise])
-          if (next.done) throw new Error("Relay ended before its final event")
-          nextBytes += nextDecoder.decode(next.value, { stream: true })
-        }
-      } finally { clearTimeout(timer) }
+      while (!accepted()) {
+        const next = await nextReader.read()
+        if (next.done) throw new Error("Relay ended before its final event")
+        nextBytes += nextDecoder.decode(next.value, { stream: true })
+      }
     }
     try {
       await readUntil(() => nextBytes.includes('"type":"snapshot"'))

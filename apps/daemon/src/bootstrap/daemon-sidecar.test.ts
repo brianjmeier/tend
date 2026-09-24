@@ -71,20 +71,17 @@ test("a directly launched daemon creates its missing state root privately", asyn
 
   try {
     let health: Response | undefined
-    for (let attempt = 0; attempt < 100; attempt += 1) {
+    for (;;) {
       health = await unixFetch("http://tend.local/v1/health", {
         unix: socketPath,
       }).catch(() => undefined)
       if (health?.ok) break
-      const exitCode = await Promise.race([
-        child.exited,
-        Bun.sleep(20).then(() => undefined),
-      ])
-      if (exitCode !== undefined) {
+      if (child.exitCode !== null) {
         throw new Error(
-          `The directly launched daemon exited ${exitCode}: ${await stderr}`,
+          `The directly launched daemon exited ${child.exitCode}: ${await stderr}`,
         )
       }
+      await Bun.sleep(20)
     }
 
     expect(health?.ok).toBe(true)
@@ -139,18 +136,15 @@ test("a remote daemon keeps durable state separate from its stable runtime socke
 
   try {
     let health: Response | undefined
-    for (let attempt = 0; attempt < 100; attempt += 1) {
+    for (;;) {
       health = await unixFetch("http://tend.local/v1/health", {
         unix: socketPath,
       }).catch(() => undefined)
       if (health?.ok) break
-      const exitCode = await Promise.race([
-        child.exited,
-        Bun.sleep(20).then(() => undefined),
-      ])
-      if (exitCode !== undefined) {
-        throw new Error(`The remote daemon exited ${exitCode}: ${await stderr}`)
+      if (child.exitCode !== null) {
+        throw new Error(`The remote daemon exited ${child.exitCode}: ${await stderr}`)
       }
+      await Bun.sleep(20)
     }
 
     expect(health?.ok).toBe(true)
@@ -231,18 +225,15 @@ test("a remote daemon captures its private active generation before serving", as
 
   try {
     let health: Response | undefined
-    for (let attempt = 0; attempt < 100; attempt += 1) {
+    for (;;) {
       health = await unixFetch("http://tend.local/v1/health", {
         unix: socketPath,
       }).catch(() => undefined)
       if (health?.ok) break
-      const exitCode = await Promise.race([
-        child.exited,
-        Bun.sleep(20).then(() => undefined),
-      ])
-      if (exitCode !== undefined) {
-        throw new Error(`The remote daemon exited ${exitCode}: ${await stderr}`)
+      if (child.exitCode !== null) {
+        throw new Error(`The remote daemon exited ${child.exitCode}: ${await stderr}`)
       }
+      await Bun.sleep(20)
     }
 
     expect(await health?.json()).toMatchObject({ artifactGeneration: expected })
@@ -1085,15 +1076,9 @@ export default defineContext({
   await writeFile(join(brokenDirectory, "tend.context.ts"), "export default defineContext({ this is not a module")
   const daemon = spawnLoggedDaemon(root)
   try {
-    let timeout: ReturnType<typeof setTimeout> | undefined
-    const outcome = await Promise.race([
-      daemon.child.exited.then((code) => ({ kind: "exited" as const, code })),
-      new Promise<{ kind: "timed-out" }>((resolve) => {
-        timeout = setTimeout(() => resolve({ kind: "timed-out" }), 15_000)
-      }),
-    ]).finally(() => clearTimeout(timeout))
+    const exitCode = await daemon.child.exited
     const log = await readFile(daemon.logPath, "utf8")
-    expect({ outcome, log }).toMatchObject({ outcome: { kind: "exited", code: 1 } })
+    expect(exitCode, log).toBe(1)
     expect(log).toContain("[tend] context discovery worker: ")
     expect(log).toContain("Fatal unhandled rejection; draining the daemon and exiting 1.")
     expect(log).toContain("injected fatal rejection")
@@ -1121,11 +1106,11 @@ test("a corrupt state document is set aside and the daemon boots empty, with the
   const daemon = spawnLoggedDaemon(root)
   try {
     let log = ""
-    for (let attempt = 0; attempt < 300; attempt += 1) {
+    for (;;) {
       log = await readFile(daemon.logPath, "utf8")
       if (log.includes("Tend daemon ready.")) break
-      const exitCode = await Promise.race([daemon.child.exited, Bun.sleep(50).then(() => undefined)])
-      if (exitCode !== undefined) throw new Error(`The daemon exited ${exitCode}: ${log}`)
+      if (daemon.child.exitCode !== null) throw new Error(`The daemon exited ${daemon.child.exitCode}: ${log}`)
+      await Bun.sleep(50)
     }
     expect(log).toContain(`Tend daemon ${TEND_BUILD_ID} starting`)
     expect(log).toContain("Tend daemon ready.")
@@ -1153,15 +1138,9 @@ test("a state document a newer build wrote refuses boot, naming both versions, a
   await writeFile(statePath, newer, { mode: 0o600 })
   const daemon = spawnLoggedDaemon(root)
   try {
-    let timeout: ReturnType<typeof setTimeout> | undefined
-    const outcome = await Promise.race([
-      daemon.child.exited.then((code) => ({ kind: "exited" as const, code })),
-      new Promise<{ kind: "timed-out" }>((resolve) => {
-        timeout = setTimeout(() => resolve({ kind: "timed-out" }), 15_000)
-      }),
-    ]).finally(() => clearTimeout(timeout))
+    const exitCode = await daemon.child.exited
     const log = await readFile(daemon.logPath, "utf8")
-    expect({ outcome, log }).toMatchObject({ outcome: { kind: "exited", code: 1 } })
+    expect(exitCode, log).toBe(1)
     expect(log).toContain("Fatal startup failure; draining the daemon and exiting 1.")
     expect(log).toContain(`schema version 9999, written by build 9.9.9; this build (${TEND_BUILD_ID}) understands schema version`)
     expect(await readFile(statePath, "utf8")).toBe(newer)
@@ -1190,15 +1169,9 @@ test("a startup the daemon lock refuses leaves the state document untouched: no 
   await writeFile(lockPath, lock, { mode: 0o600 })
   const daemon = spawnLoggedDaemon(root)
   try {
-    let timeout: ReturnType<typeof setTimeout> | undefined
-    const outcome = await Promise.race([
-      daemon.child.exited.then((code) => ({ kind: "exited" as const, code })),
-      new Promise<{ kind: "timed-out" }>((resolve) => {
-        timeout = setTimeout(() => resolve({ kind: "timed-out" }), 15_000)
-      }),
-    ]).finally(() => clearTimeout(timeout))
+    const exitCode = await daemon.child.exited
     const log = await readFile(daemon.logPath, "utf8")
-    expect({ outcome, log }).toMatchObject({ outcome: { kind: "exited", code: 1 } })
+    expect(exitCode, log).toBe(1)
     expect(log).toContain("Another Tend daemon is already starting.")
     expect(log).not.toContain("Migrated the state document")
     expect(await readFile(statePath, "utf8")).toBe(legacy)

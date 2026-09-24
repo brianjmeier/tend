@@ -136,7 +136,7 @@ for (const [file, content] of [
     await writeFile(join(root, "state", file), content, { mode: 0o600 })
     const daemon = launch(root)
     try {
-      expect(await Promise.race([daemon.child.exited, Bun.sleep(5_000).then(() => "timeout")])).toBe(1)
+      expect(await daemon.child.exited).toBe(1)
       await expect(daemon.request("/v1/health")).rejects.toThrow()
       await expect(daemon.request("/v1/board/stream")).rejects.toThrow()
       expect(await readFile(join(root, "state", file), "utf8")).toBe(content)

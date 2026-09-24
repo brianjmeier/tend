@@ -234,10 +234,12 @@ setInterval(() => {}, 1000)
   const outcome = exercise.then(() => undefined, error => error as { report: DaemonProbeReport })
   let state: { parent: number; cleanup: number | null } | undefined
   try {
-    const deadline = performance.now() + 5_000
     while (!state) {
       try { state = JSON.parse(await readFile(statePath, "utf8")) }
-      catch (error) { if (performance.now() >= deadline) throw error; await Bun.sleep(10) }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+        await Bun.sleep(10)
+      }
     }
     abort.abort()
     const error = await outcome

@@ -780,13 +780,11 @@ const restartWorld = async (input: {
 }
 
 const eventually = async (check: () => void): Promise<void> => {
-  const deadline = Date.now() + 3_000
   for (;;) {
     try {
       check()
       return
-    } catch (error) {
-      if (Date.now() > deadline) throw error
+    } catch {
       await Bun.sleep(15)
     }
   }

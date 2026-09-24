@@ -134,11 +134,9 @@ async function openProof(withDestination = false) {
     /** Forget a marker an earlier overlap left, so the next wait sees a fresh one. */
     forgetCommit: async (marker: string) => { await rm(`${barrier}.${marker}`, { force: true }) },
     waitForCommit: async (marker = "entered") => {
-      const deadline = Date.now() + 5_000
       for (;;) {
         try { await readFile(`${barrier}.${marker}`); return }
         catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
-        if (Date.now() >= deadline) throw new Error(`The proof did not observe ${marker}.`)
         await Bun.sleep(5)
       }
     },

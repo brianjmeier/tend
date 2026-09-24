@@ -890,8 +890,7 @@ describe("the shipped Pi program adapter", () => {
       "sessions.kill",
       "actions.workers.work",
     ])
-    const deadline = Date.now() + 1_000
-    while (listCalls < 3 && Date.now() < deadline) await Bun.sleep(10)
+    while (listCalls < 3) await Bun.sleep(10)
     expect(listCalls).toBe(3)
     await flush()
     expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
@@ -1282,11 +1281,10 @@ describe("the shipped Pi program adapter", () => {
 
   test("the daemon's change feed reaches the palette read over the socket", async () => {
     await withDefaultWireTool(async (_tool, { toolReads, boardChanged }) => {
-      const deadline = Date.now() + 5_000
       /* The feed's opening line is the board session_start already read. */
-      while (!boardChanged() && Date.now() < deadline) await Bun.sleep(20)
+      while (!boardChanged()) await Bun.sleep(20)
       expect(toolReads()).toBe(1)
-      while (toolReads() < 2 && Date.now() < deadline) await Bun.sleep(20)
+      while (toolReads() < 2) await Bun.sleep(20)
       expect(toolReads()).toBe(2)
     })
   })

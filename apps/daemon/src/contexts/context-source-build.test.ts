@@ -156,10 +156,14 @@ test("root disposal cleans compiler scratch after the worker has created it", as
   process.env.TMPDIR = root
   try {
     const source = valid({ "tend.view.tsx": 'export default function View() { return <div /> }', "candidates.ts": "// " + "p-[37px] ".repeat(1_000_000) })
-    const pending = build(source).then(() => "completed", () => "refused")
+    let buildResult: "completed" | "refused" | undefined
+    const pending = build(source).then(
+      () => { buildResult = "completed"; return buildResult },
+      () => { buildResult = "refused"; return buildResult },
+    )
     let compilerDirectory: string | undefined
-    const deadline = Date.now() + 10_000
-    while (!compilerDirectory && Date.now() < deadline) {
+    while (!compilerDirectory) {
+      if (buildResult !== undefined) throw new Error(`the build ${buildResult} before starting its compiler`)
       for (const name of await readdir(root)) {
         if (!name.startsWith("tend-context-discovery-")) continue
         for (const child of await readdir(join(root, name)).catch(() => [])) {

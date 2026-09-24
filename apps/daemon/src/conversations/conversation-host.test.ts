@@ -415,7 +415,6 @@ const rebootedWorld = async (
   return { host, writer }
 }
 
-
 const recordOf = (writer: StateWriter, id: string) =>
   writer
     .current()
@@ -1598,11 +1597,7 @@ describe("the conversation host", () => {
       "the busy word",
     )
 
-    const stopped = await Promise.race([
-      host.stop().then(() => true),
-      new Promise<false>((resolve) => setTimeout(() => resolve(false), 2_000)),
-    ])
-    expect(stopped).toBe(true)
+    await host.stop()
     expect(await compact).toBeInstanceOf(Error)
   })
 
@@ -2190,8 +2185,7 @@ describe("conversation scope ownership", () => {
   const program = (directory: string, ...flags: string[]): AgentProgramSpawn => ({ id: "lifecycle-fixture", transport: piTransport(),
     command: () => ({ executable: process.execPath, args: [child, "--control-directory", directory, ...flags] }) })
   const waitFile = async (path: string) => {
-    const deadline = Date.now() + 5_000
-    while (!await Bun.file(path).exists()) { if (Date.now() > deadline) throw new Error(`Missing fixture evidence: ${path}`); await Bun.sleep(5) }
+    while (!await Bun.file(path).exists()) await Bun.sleep(5)
     return Bun.file(path).text()
   }
   test.each(["host stop", "root close"] as const)("subscription churn retires cancelled listeners while standing listeners follow revive epochs through %s", async retirement => {

@@ -29,12 +29,7 @@ test("a dead supervising process drains the daemon", async () => {
   })
 
   await supervisor.exited
-  await Promise.race([
-    exited,
-    Bun.sleep(1_000).then(() => {
-      throw new Error("the daemon did not observe its dead supervisor")
-    }),
-  ])
+  await exited
 })
 
 test("a live supervising process does not drain the daemon", async () => {

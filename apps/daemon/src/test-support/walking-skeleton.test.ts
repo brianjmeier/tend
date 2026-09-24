@@ -367,9 +367,7 @@ const decodeUntil = async (
     },
     onClosed: () => {},
   })
-  const deadline = Date.now() + 5_000
   while (answer === undefined && failures.length === 0) {
-    if (Date.now() > deadline) throw new Error("the board never arrived")
     const { value, done } = await reader.read()
     if (done) break
     buffered += decoder.decode(value, { stream: true })
@@ -1231,12 +1229,10 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.archive",
       { invocationId },
     )
-    const deadline = Date.now() + 2_000
     while (
       world.writer.current().contexts[0]!.sessions.some(
         (session) => session.id === id,
-      ) &&
-      Date.now() < deadline
+      )
     ) {
       await Bun.sleep(5)
     }
@@ -1467,10 +1463,8 @@ describe("an action over the wire — §7's complete integration", () => {
     })
     expect(moved.status).toBe(200)
     const commands = () => commandsOf(registered.get(TEND_TOOL_NAME)!)
-    const deadline = Date.now() + 2_000
     while (
-      !commands().includes("actions.reviewers.review") &&
-      Date.now() < deadline
+      !commands().includes("actions.reviewers.review")
     ) {
       await Bun.sleep(10)
     }

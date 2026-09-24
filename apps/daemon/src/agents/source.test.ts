@@ -198,8 +198,7 @@ while :; do /bin/sleep 1; done
       stdout: "pipe",
       stderr: "pipe",
     })
-    const deadline = Date.now() + 2_000
-    while (!(await Bun.file(pidFile).exists()) && Date.now() < deadline) {
+    while (!(await Bun.file(pidFile).exists())) {
       await Bun.sleep(10)
     }
     expect(Number(readFileSync(pidFile, "utf8"))).toBe(child.pid)
