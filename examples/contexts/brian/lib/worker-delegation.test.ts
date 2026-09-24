@@ -267,3 +267,39 @@ test("a supervised Worker's brief names the one message verb and the choice it m
 	expect(supervised).toContain('A terminal report is "queue".')
 	expect(workerBrief({ goal: "Fix the thing." })).not.toContain("actions.workers.message")
 })
+
+/* ————— one request is one worker, across a restart (WC-13) ————— */
+
+test("a delegate request replayed after the process dropped between admission and its answer answers with the slot that request already started: one slot, one session (WC-13)", async () => {
+	const { roster, read } = rosterOf([])
+	const spawned: any[] = []
+	const sessions = new Proxy({
+		spawn: async (input: { displayName: string }) => { spawned.push(input); return { id: `sess-${spawned.length}` } },
+		draw: async () => {},
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const launches: Promise<unknown>[] = []
+	const tend = { sessions, manage: (work: () => { result: Promise<unknown> }) => { const launch = work().result; launches.push(launch); return launch } } as unknown as WorkerTend
+	let slots = 0
+	/* Each activation is a fresh controller over the same durable roster: nothing held in memory survives the drop. */
+	const activation = () => createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		createSlot: () => `slot-${++slots}`,
+		now: () => "2026-09-23T00:00:00.000Z",
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	const asked = { role: "frontline" as const, goal: "Work the block", origin: { kind: "context" as const, contextId: "day", goal: "Work the block" }, workspace: { mode: "attached" as const, cwd: "/work/day" }, requestId: "start-b-1-a" }
+	const first = await activation().enqueue(tend, { sessions: [] }, asked)
+	await Promise.all(launches)
+	const ctx = { sessions: read().filter((entry) => entry.sessionId !== undefined).map((entry) => glance(entry.sessionId)) as never[] }
+	const replayed = await activation().enqueue(tend, ctx, asked)
+	await Promise.all(launches)
+	expect(replayed.slot).toBe(first.slot)
+	expect(read().map((entry) => [entry.slot, entry.requestId, entry.sessionId])).toEqual([[first.slot, "start-b-1-a", "sess-1"]])
+	expect(spawned).toHaveLength(1)
+
+	/* Another request is another worker. */
+	const other = await activation().enqueue(tend, ctx, { ...asked, requestId: "start-b-2-a" })
+	expect(other.slot).not.toBe(first.slot)
+})

@@ -211,6 +211,7 @@ export const createWorkerLaunches = ({
 				throw new Error(`The worker delegation depth limit of ${depthLimit} has been reached.`);
 			}
 		}
+		const requestId = input.requestId === undefined ? undefined : boundedText(input.requestId, "delegate request id", 128);
 		const slot = createSlot();
 		const root = supervising?.root ?? slot;
 		const launch: WorkerLaunch = {
@@ -226,6 +227,8 @@ export const createWorkerLaunches = ({
 		// This atomic write is the acknowledgement boundary. No clone, remote
 		// command, or session process is touched before the recipe is durable.
 		return roster.mutate((current) => {
+			const requested = requestId === undefined ? undefined : current.find((entry) => entry.requestId === requestId);
+			if (requested !== undefined) return { entries: current, result: { slot: requested.slot } };
 			// A repeated recovery call must not race into two live replacements.
 			const existing = retryOf === undefined ? undefined : activeReplacementOf(current, retryOf, ctx.sessions);
 			if (existing) {
@@ -252,6 +255,7 @@ export const createWorkerLaunches = ({
 						launch,
 						createdAt: now(),
 						...(retryOf ? { retryOf } : {}),
+						...(requestId === undefined ? {} : { requestId }),
 					},
 				],
 				result: { slot },

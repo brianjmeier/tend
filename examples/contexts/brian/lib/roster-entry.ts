@@ -79,6 +79,8 @@ export type RosterEntry = {
 	result?: WorkerResult;
 	recipe?: WorkerLaunch;
 	retryOf?: string;
+	/** The durable request another context asked for this Worker by; one request is one Worker. */
+	requestId?: string;
 	cancelRequestedAt?: string;
 	/** The last naming pass: the conversation revision and item count it saw,
 	 *  and the title it settled on (absent when the model gave none or the

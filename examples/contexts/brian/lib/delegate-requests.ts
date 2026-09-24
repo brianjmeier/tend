@@ -64,7 +64,16 @@ const answerOf = async (pending: Request, launch: (request: Request<Delegation, 
 	catch (error) { return { refusal: messageOf(error) }; }
 };
 
-/** Workers' side: every pending request is launched on this tick and settled with its slot, or refused with the reason — one at a time, oldest first. */
+const isStillPending = (inbox: Inbox, id: string): boolean => inbox.status(id)?.outcome.state === "pending";
+
+/** One request answered, unless another tick answered it first: that answer stands, and this one is a no-op. */
+const answered = async (inbox: Inbox, pending: Request, launch: (request: Request<Delegation, Launched>) => Promise<Launched>): Promise<void> => {
+	if (!isStillPending(inbox, pending.id)) return;
+	const answer = await answerOf(pending, launch);
+	if (isStillPending(inbox, pending.id)) inbox.settle(pending.id, answer);
+};
+
+/** Workers' side: every pending request is launched on this tick and settled with its slot, or refused with the reason — one at a time, oldest first. The launch is idempotent on the request's id (WC-13), so a request replayed after a crash, or read pending by two ticks at once, answers with the one Worker it started. */
 export const launchRequested = async (inbox: Inbox, launch: (request: Request<Delegation, Launched>) => Promise<Launched>): Promise<void> => {
-	for (const pending of inbox.pending(DELEGATE)) inbox.settle(pending.id, await answerOf(pending, launch));
+	for (const pending of inbox.pending(DELEGATE)) await answered(inbox, pending, launch);
 };

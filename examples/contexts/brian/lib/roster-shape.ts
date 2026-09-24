@@ -225,6 +225,7 @@ const TEXT_FIELDS = [
 	"sessionId",
 	"createdAt",
 	"retryOf",
+	"requestId",
 	"cancelRequestedAt",
 	"restNotifiedAt",
 	"reportedToSupervisorAt",

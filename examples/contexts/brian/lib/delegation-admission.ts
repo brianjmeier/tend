@@ -45,6 +45,8 @@ export type DelegateWorkerInput = {
 	node?: string;
 	/** The stored handoff (lib/workflow-handoff) the session carries into that node; rides the launch too. */
 	handoff?: string;
+	/** The durable request another context asked for this Worker by (lib/delegate-requests): admission is idempotent on it, so a replay answers with the slot it already started. */
+	requestId?: string;
 };
 
 /** The same rule for prose, minus the two characters prose is made of. */

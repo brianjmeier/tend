@@ -277,8 +277,8 @@ export const createWorkersContext = (
 		return name;
 	};
 
-	/** A Worker another context asked for (Backlog's builder) is launched
-	 *  here as this context's own, and the request answered with its slot;
+	/** A Worker another context asked for (Backlog's builder, Day's Start) is launched
+	 *  here as this context's own, admitted once per request id, and the request answered with its slot;
 	 *  an unreadable inbox costs this tick's launches, never the loop. */
 	const launchRequests = (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) =>
 		launchRequested(inbox, async (request) => {
@@ -288,6 +288,7 @@ export const createWorkersContext = (
 				origin: { kind: "context", contextId: request.from, goal: request.input.goal.split("\n")[0] ?? request.input.goal },
 				workspace: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
 				refs: request.input.refs,
+				requestId: request.id,
 			});
 			return { slot: accepted.slot };
 		});

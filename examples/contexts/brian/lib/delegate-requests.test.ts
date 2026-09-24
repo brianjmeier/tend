@@ -81,4 +81,20 @@ describe("a builder asked of Workers", () => {
 		expect(inbox.status("odd-1")?.outcome).toMatchObject({ state: "refused", refusal: "Invalid delegate request." });
 		expect(delegations(inbox, "backlog").standing([])).toEqual([]);
 	});
+	test("two ticks that both read a request pending answer it once: the later answer is a no-op, not a refusal, and the rest of the tick goes on (WC-13)", async () => {
+		const inbox = requests("workers", { root: root() });
+		const day = delegations(inbox, "day");
+		day.open("start-b-1-a", delegation("ONE-1"));
+		day.open("start-b-2-a", delegation("ONE-2"));
+		let release = () => {};
+		const held = new Promise<void>((resolve) => { release = resolve; });
+		const launched: string[] = [];
+		const launch = async (request: { id: string }) => { launched.push(request.id); return { slot: `slot-${request.id}` }; };
+		const slow = launchRequested(inbox, async (request) => { await held; return launch(request); });
+		await launchRequested(inbox, launch);
+		release();
+		await slow;
+		expect(day.standing([]).map((standing) => [standing.id, standing.state])).toEqual([["start-b-1-a", "launched"], ["start-b-2-a", "launched"]]);
+		expect(launched).toEqual(["start-b-1-a", "start-b-2-a", "start-b-1-a"]);
+	});
 });
