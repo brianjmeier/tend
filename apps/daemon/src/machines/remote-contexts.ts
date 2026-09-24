@@ -61,6 +61,11 @@ export type {
 import { report as defaultReport } from "../runtime/report"
 import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
+import { gatewayDocumentAt } from "../phone/phone-gateway"
+import { createHomeGrantCapabilities } from "./home-grant-capabilities"
+import { createHomeMachineGrantSync } from "./home-machine-grant-sync"
+import { machineGrantProjectionOf } from "./machine-device-grants"
+import type { MachineGrantAuthority } from "./machine-grant-authority"
 
 type ShutdownOutcome =
   | { readonly ok: true }
@@ -200,6 +205,16 @@ export const createSshMachineGateway = (options: {
   const scope = options.runtime.scope("services").child(beginShutdown)
   const resolutions = scope.child()
   let provisionerStops: Promise<ShutdownOutcome[]> | undefined
+  let grantCapabilities: Promise<Awaited<ReturnType<typeof createHomeGrantCapabilities>>> | undefined
+  const grantAuthorityFor = async (machineId: string): Promise<{ authority: MachineGrantAuthority; token: string } | undefined> => {
+    if (options.stateDirectory === undefined || options.remoteRoot !== undefined) return undefined
+    const home = (await gatewayDocumentAt(options.stateDirectory).load()).home
+    if (home === undefined) return undefined
+    grantCapabilities ??= createHomeGrantCapabilities({ scope, stateDirectory: options.stateDirectory, installationId: home.id })
+    const owner = await grantCapabilities
+    const token = await owner.getOrCreate(machineId)
+    return { token, authority: { version: 1, machineId, installationId: home.id, capabilityDigest: owner.digest(token) } }
+  }
   function stopProvisioners() {
     if (provisionerStops !== undefined) return provisionerStops
     const completion = Promise.withResolvers<ShutdownOutcome[]>()
@@ -273,6 +288,7 @@ export const createSshMachineGateway = (options: {
       readRuntimeArchive,
       readDaemonBundle,
       managedFresh: options.remoteRoot === undefined,
+      readHomeGrantAuthority: async () => (await grantAuthorityFor(connection.id))?.authority,
       ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
       label: host,
       ...(options.stateDirectory === undefined
@@ -280,6 +296,7 @@ export const createSshMachineGateway = (options: {
         : { downgradeChoice: downgradeChoiceFor(options.stateDirectory, connection.id) }),
     })
     let client: DaemonChannelClient | undefined
+    let grantSync: ReturnType<typeof createHomeMachineGrantSync> | undefined
     let skew: BuildSkew | undefined
     const machine: RemoteMachineHandle = {
       id: connection.id,
@@ -332,6 +349,22 @@ export const createSshMachineGateway = (options: {
                 },
               }),
         })
+        if (grantSync === undefined && options.stateDirectory !== undefined) {
+          const grant = await grantAuthorityFor(connection.id)
+          if (grant !== undefined) {
+            const stateDirectory = options.stateDirectory
+            const connectedClient = client
+            grantSync = createHomeMachineGrantSync({
+              projection: async () => machineGrantProjectionOf(
+                await gatewayDocumentAt(stateDirectory).load(), connection.id, grant.authority.installationId),
+              send: projection => connectedClient.replaceMachineGrants!(projection, grant.token),
+              status: () => connectedClient.readMachineGrantStatus!(grant.token),
+            })
+          }
+        }
+        if (grantSync !== undefined) void grantSync.onReconnect().then(outcome => {
+          if (outcome.state === "pending") defaultReport(`[tend] device grants for "${connection.id}" remain pending at revision ${outcome.revision}.`)
+        }).catch(error => defaultReport(`[tend] device grants for "${connection.id}" could not be reconciled:`, error))
         return client
       },
       wrapAttach: (command) => connection.wrapAttach(command),

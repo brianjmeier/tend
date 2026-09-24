@@ -74,6 +74,8 @@ import { createConversationHost } from "../conversations/conversation-host"
 import { createMachineFileStore } from "../machines/machine-files"
 import { openMachineEndpointLedger } from "../machines/machine-endpoint-ledger"
 import { machinePhoneCatalog } from "../machines/machine-phone-catalog"
+import { loadMachineGrantAuthority } from "../machines/machine-grant-authority"
+import { createMachineGrantOwner } from "../machines/machine-device-grants"
 import { createSessionHost } from "../sessions/session-host"
 import { startRemoteHostingController } from "../machines/remote-hosting"
 import {
@@ -541,6 +543,17 @@ const boot = bootDaemonWithRollback({
           })
         : undefined
 
+    const grantAuthority = machineId !== "local" && stateDirectory === join(dirname(stateDirectory), "state")
+      ? await loadMachineGrantAuthority({ installationRoot: dirname(stateDirectory), expectedMachineId: machineId })
+      : undefined
+    const machineGrants = grantAuthority === undefined ? undefined : await createMachineGrantOwner({
+      scope: runtime.scope("services"), stateDirectory, machineId,
+      installationId: grantAuthority.installationId,
+      capabilityDigest: grantAuthority.capabilityDigest,
+      onCommitted: projection => gateway?.replaceMachineGrantVerifier(projection),
+    })
+    if (gateway !== undefined && machineGrants !== undefined) gateway.replaceMachineGrantVerifier(machineGrants.current())
+
     const composer = {
       note: (model: { provider: string; modelId: string }) =>
         writer.writeIfChanged((document) => noteRecentModel(document, model)).then(() => undefined),
@@ -607,6 +620,7 @@ const boot = bootDaemonWithRollback({
 
     let machineGatewayReady = false
     const server = await startDaemonServer({
+      ...(machineGrants === undefined ? {} : { machineGrants }),
       machineSealBinding: () => {
         if (!machineGatewayReady || machineCredential === undefined || gateway === undefined || !gateway.status().enabled) return undefined
         const fingerprint = gateway.status().fingerprint

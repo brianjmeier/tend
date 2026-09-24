@@ -90,6 +90,7 @@ import { preparePersistentServiceCandidate } from "./persistent-service-candidat
 import { preparePersistentRemoteRootCommand, publishPrivateRemoteFileCommand, stopLegacyRemoteDaemonCommand, withPersistentRemoteGate } from "./remote-maintenance-commands"
 import { decodeRemoteStateAuthorityProbe, remoteStateAuthorityProbeCommand } from "./remote-state-authority"
 import { REMOTE_STATE_MIGRATION_MODE_FLAG } from "./remote-state-migration-entry"
+import { encodeMachineGrantAuthority, machineGrantAuthorityPath, type MachineGrantAuthority } from "./machine-grant-authority"
 import { report } from "../runtime/report"
 import { throwFailures } from "../../../../packages/protocol/src/errors"
 
@@ -1094,6 +1095,9 @@ export const createRemoteDaemonProvisioner = (options: {
    *  persistent user service before a client is returned. Maintenance and
    *  bounded smoke callers leave this absent. */
   readonly managedFresh?: boolean
+  /** Optional home-issued verifier staged before the fresh service starts;
+   *  absent when no home/key-phone authority exists. Never a phone door. */
+  readonly readHomeGrantAuthority?: () => Promise<MachineGrantAuthority | undefined>
   readonly sleep?: (milliseconds: number) => Promise<void>
   /** The clock the readiness bounds are judged on; tests advance it. */
   readonly now?: () => number
@@ -2969,14 +2973,26 @@ export const createRemoteDaemonProvisioner = (options: {
             throw new Error("The remote systemd user manager must be running before Tend can install its managed user service.")
           }
         },
-        prepareCandidate: () => preparePersistentServiceCandidate({
-          source: daemonPlan,
-          service,
-          ownerUid: remoteUid,
-          descriptor: desired.descriptor,
-          token: freshToken,
-          runRemote: (argv, runOptions) => directRunRemote(argv, runOptions),
-        }),
+        prepareCandidate: async () => {
+          await preparePersistentServiceCandidate({
+            source: daemonPlan,
+            service,
+            ownerUid: remoteUid,
+            descriptor: desired.descriptor,
+            token: freshToken,
+            runRemote: (argv, runOptions) => directRunRemote(argv, runOptions),
+          })
+          const authority = await options.readHomeGrantAuthority?.()
+          if (authority !== undefined) {
+            if (authority.machineId !== options.connection.id) throw unavailable(options.connection.id)
+            const publication = publishPrivateRemoteFileCommand({
+              path: machineGrantAuthorityPath(service.daemon.root), ownerUid: remoteUid,
+              contents: encodeMachineGrantAuthority(authority), token: freshToken(),
+            })
+            const answer = await directRunRemote(publication.argv, { stdin: publication.stdin })
+            if (answer.exitCode !== 0) throw unavailable(options.connection.id, "refused", new Error("The machine grant authority could not be staged."))
+          }
+        },
         /* These are structural fences: the transient lease is already gone,
          * and no channel has been forwarded to the gateway or a context. */
         fenceUnpublishedClient: async () => {},

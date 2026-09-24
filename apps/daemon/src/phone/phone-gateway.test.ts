@@ -256,6 +256,27 @@ const fakeRoutes = (): ArmRoutes => ({
   health: () => Response.json({ status: "ready" }),
 })
 
+test("a machine swaps its live verifier after a committed grant revision and removes a revoked key", async () => {
+  const document = { enabled: false, port: DEFAULT_GATEWAY_PORT, devices: [], seal: TEST_SEAL }
+  let saves = 0
+  const machine = await createPhoneGateway({
+    scope: fixtureScope(), machineRoute: "a".repeat(26),
+    document: { load: async () => document, save: async () => { saves += 1 } },
+  })
+  const bootSaves = saves
+  const grant = { id: "device-a", name: "Alice", pairedAt: "2026-09-24T00:00:00.000Z",
+    jwk: { kty: "EC" as const, crv: "P-256" as const, x: "x".repeat(43), y: "y".repeat(43) } }
+  machine.replaceMachineGrantVerifier({ version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), revision: 1, grants: [grant] })
+  expect(machine.status().devices.map(device => device.id)).toEqual(["device-a"])
+  machine.replaceMachineGrantVerifier({ version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), revision: 2, grants: [] })
+  expect(machine.status().devices).toEqual([])
+  expect(saves).toBe(bootSaves)
+  await machine.stop()
+  const home = await createPhoneGateway({ scope: fixtureScope(), document: { load: async () => document, save: async () => {} } })
+  expect(() => home.replaceMachineGrantVerifier({ version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), revision: 1, grants: [grant] })).toThrow(/Only a machine/)
+  await home.stop()
+})
+
 test("the gateway serves unchanged launcher assets regardless of an obsolete relay base header", async () => {
   const html = "<html><head><title>Tend</title></head><body>app</body></html>"
   const gateway = await createPhoneGateway({

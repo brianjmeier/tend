@@ -1,4 +1,5 @@
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
+import { MACHINE_GRANT_PATH, decodeMachineGrantProjection, machineGrantDigest, type MachineGrantProjection, type MachineGrantReceipt } from "../machines/machine-device-grants"
 import { STREAM_OBJECT_ACCEPT, STREAM_INPUT_MAX_BYTES, isStreamObjectContentType } from "../../../../packages/protocol/src/stream-objects"
 /** Strict client for one local Unix socket, whether native or SSH-forwarded. */
 
@@ -50,9 +51,18 @@ type UnixFetch = (
   init: RequestInit & { readonly unix: string },
 ) => Promise<Response>
 
+const grantReceiptOf = (value: unknown): MachineGrantReceipt | undefined =>
+  isRecord(value) && Object.keys(value).sort().join(",") === "digest,revision,version" && value.version === 1 &&
+  Number.isSafeInteger(value.revision) && (value.revision as number) >= 0 &&
+  typeof value.digest === "string" && /^[0-9a-f]{64}$/.test(value.digest)
+    ? { version: 1, revision: value.revision as number, digest: value.digest }
+    : undefined
+
 export type DaemonChannelClient = {
   registerPublicationOwner?(input: { readonly version: 1; readonly ownerId: string; readonly machineId: string; readonly credential: string }, options?: { readonly signal?: AbortSignal }): Promise<{ readonly version: 1; readonly ownerId: string; readonly machineId: string }>
   readMachineSealBinding?(input: MachineSealBindingRequest, options?: { readonly signal?: AbortSignal }): Promise<MachineSealBinding>
+  replaceMachineGrants?(projection: MachineGrantProjection, homeToken: string, options?: { readonly signal?: AbortSignal }): Promise<MachineGrantReceipt>
+  readMachineGrantStatus?(homeToken: string, options?: { readonly signal?: AbortSignal }): Promise<MachineGrantReceipt>
   rpc(
     name: string,
     input: Record<string, unknown>,
@@ -581,6 +591,41 @@ export const createDaemonChannelClient = (options: {
         const binding = decodeMachineSealBinding(value, expected)
         if (binding === undefined) throw unavailable()
         return binding
+      })
+    },
+    replaceMachineGrants: async (input, homeToken, callOptions) => {
+      if (typeof homeToken !== "string" || !/^[0-9a-f]{64}$/.test(homeToken) || input.machineId !== options.machineId) throw unavailable()
+      let projection: MachineGrantProjection
+      try { projection = decodeMachineGrantProjection(input, { machineId: options.machineId, installationId: input.installationId }) }
+      catch { throw unavailable() }
+      const generation = options.transportFailure?.snapshot()
+      return bounded(callOptions?.signal, async signal => {
+        const response = await request(MACHINE_GRANT_PATH, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-tend-home-grant": homeToken },
+          body: JSON.stringify(projection), signal,
+        }, generation)
+        if (response.status !== 200 || contentType(response) !== "application/json") { await discardResponse(response); throw unavailable() }
+        const body = await readResponseBody(signal, generation, () => responseText(response, signal, 1024))
+        let parsed: unknown
+        try { parsed = JSON.parse(body) } catch { throw unavailable() }
+        const receipt = grantReceiptOf(parsed)
+        if (receipt === undefined || receipt.revision !== projection.revision || receipt.digest !== machineGrantDigest(projection)) throw unavailable()
+        return receipt
+      })
+    },
+    readMachineGrantStatus: async (homeToken, callOptions) => {
+      if (typeof homeToken !== "string" || !/^[0-9a-f]{64}$/.test(homeToken)) throw unavailable()
+      const generation = options.transportFailure?.snapshot()
+      return bounded(callOptions?.signal, async signal => {
+        const response = await request(MACHINE_GRANT_PATH, { method: "GET", headers: { "x-tend-home-grant": homeToken }, signal }, generation)
+        if (response.status !== 200 || contentType(response) !== "application/json") { await discardResponse(response); throw unavailable() }
+        const body = await readResponseBody(signal, generation, () => responseText(response, signal, 1024))
+        let parsed: unknown
+        try { parsed = JSON.parse(body) } catch { throw unavailable() }
+        const receipt = grantReceiptOf(parsed)
+        if (receipt === undefined) throw unavailable()
+        return receipt
       })
     },
     rpc: async (name, input, callOptions) => {

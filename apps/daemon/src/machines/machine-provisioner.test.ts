@@ -275,7 +275,7 @@ const fakeClock = () => {
 
 const silentLog = { info: () => {}, warn: () => {}, error: () => {} }
 
-const freshManagedFixture = (failure?: "linger" | "manager" | "candidate" | "migration" | "start" | "proof" | "clear" | "intent", initialAuthority: "fresh" | "legacy" = "fresh", initialIntent = false) => {
+const freshManagedFixture = (failure?: "linger" | "manager" | "candidate" | "migration" | "start" | "proof" | "clear" | "intent", initialAuthority: "fresh" | "legacy" = "fresh", initialIntent = false, grantAuthority?: { version: 1; machineId: string; installationId: string; capabilityDigest: string }) => {
   let fault = failure
   let authority: "fresh" | "legacy" | "persistent" = initialAuthority
   let transientStarted = false
@@ -330,6 +330,7 @@ const freshManagedFixture = (failure?: "linger" | "manager" | "candidate" | "mig
   const provisioner = createRemoteDaemonProvisioner({
     ...options(fake.connection, async () => defaultRuntime),
     managedFresh: true,
+    ...(grantAuthority === undefined ? {} : { readHomeGrantAuthority: async () => grantAuthority }),
   })
   return { fake, provisioner, authority: () => authority, transientStarted: () => transientStarted, persistentStarts: () => persistentStarts, freshIntent: () => freshIntent, clearFailure: () => { fault = undefined } }
 }
@@ -386,6 +387,19 @@ test("an exact fresh intent left before transient convergence is reused without 
   await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
   expect(fake.calls.some(call => call.argv[3] === "tend-maintenance-publish-private" && call.argv[4]?.endsWith("/managed-fresh-cutover-v1.intent"))).toBe(false)
   expect(freshIntent()).toBe(false)
+})
+
+test("a home grant verifier is staged before the transient stops, without a raw token or a phone endpoint", async () => {
+  const authority = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), capabilityDigest: "f".repeat(64) }
+  const { fake, provisioner } = freshManagedFixture(undefined, "fresh", false, authority)
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  const publication = fake.calls.findIndex(call => call.argv[3] === "tend-maintenance-publish-private" && call.argv[4]?.endsWith("/machine-grant-authority-v1.json"))
+  const stopped = fake.calls.findIndex(call => call.argv[3] === "tend-maintenance-stop-legacy")
+  expect(publication).toBeGreaterThanOrEqual(0)
+  expect(publication).toBeLessThan(stopped)
+  expect(String(fake.calls[publication]!.stdin)).toContain(authority.capabilityDigest)
+  expect(String(fake.calls[publication]!.stdin)).not.toContain("b".repeat(64))
+  expect(fake.calls.some(call => call.argv.some(word => /machine-endpoint-v1\.json|gateway\.json|relay\.url/.test(word)))).toBe(false)
 })
 
 test("a malformed saved fresh intent refuses before transient mutation or client admission", async () => {

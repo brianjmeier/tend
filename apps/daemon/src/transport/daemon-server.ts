@@ -1,4 +1,5 @@
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
+import { MACHINE_GRANT_MAX_BYTES, MACHINE_GRANT_PATH, MachineGrantCapabilityError, MachineGrantUnseededError, type MachineGrantOwner } from "../machines/machine-device-grants"
 import { MachineUnavailable } from "../machines/machine-failures"
 import { acceptsStreamObjects } from "../../../../packages/protocol/src/stream-objects"
 import { createConversationPager } from "../conversations/conversation-pages"
@@ -300,6 +301,8 @@ export const startDaemonServer = async (options: {
   procedures: Record<string, Procedure>
   /** Private managed-channel custody, outside the SDK and invocation ledger. */
   machineSealBinding?: (expected: MachineSealBindingRequest) => Omit<MachineSealBinding, "daemonInstanceId"> | undefined
+  /** Private managed-channel grant owner; never part of the SDK or phone arm. */
+  machineGrants?: MachineGrantOwner
   publicationRpc?: (method: "list" | "read" | "settle" | "references" | "reconcile-authority", credential: string, input: unknown) => Promise<unknown>
   /** Trusted managed socket only; deliberately outside the generic RPC bridge. */
   registerPublicationOwner?: (input: unknown) => Promise<unknown>
@@ -1328,6 +1331,59 @@ export const startDaemonServer = async (options: {
     return Response.json(binding, { headers: { "cache-control": "no-store" } })
   }
 
+  const handleMachineGrants: typeof handleRpc = async (request, _name, lifetime) => {
+    const owner = options.machineGrants
+    if (owner === undefined) return errorResponse("Machine grants are unavailable.", { status: 503, code: "machine-grants-unavailable" })
+    const token = request.headers.get("x-tend-home-grant") ?? ""
+    if (request.method === "GET") {
+      try { return Response.json(owner.status(token), { headers: { "cache-control": "no-store" } }) }
+      catch (error) {
+        if (error instanceof MachineGrantCapabilityError) return errorResponse("The home capability was refused.", { status: 403, code: "machine-grants-authority" })
+        if (error instanceof MachineGrantUnseededError) return errorResponse("The machine has not committed its first grant revision.", { status: 409, code: "machine-grants-unseeded" })
+        throw error
+      }
+    }
+    const reader = request.body?.getReader()
+    if (reader === undefined) return errorResponse("A machine grant projection is required.")
+    let cancellation: Promise<unknown> | undefined
+    const cancel = () => cancellation ??= reader.cancel().catch(error => { lifetime.cleanupFailure = { error } })
+    lifetime.cancelBody = cancel
+    let timedOut = false, size = 0
+    const expire = () => { timedOut = true; cancellation = cancel() }
+    const cancelTimeout = options.schedulePublicationBodyTimeout
+      ? options.schedulePublicationBodyTimeout(expire, 5_000)
+      : (() => { const timer = setTimeout(expire, 5_000); return () => clearTimeout(timer) })()
+    let input: unknown
+    let invalidStatus: 400 | 413 | undefined
+    try {
+      const chunks: Uint8Array[] = []
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (lifetime.signal.aborted || timedOut) throw new Error("The machine grant request timed out.")
+        if (done) break
+        size += value.byteLength
+        if (size > MACHINE_GRANT_MAX_BYTES) { invalidStatus = 413; throw new Error("The machine grant request exceeds its bound.") }
+        chunks.push(value)
+      }
+      input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size)))
+    } catch { invalidStatus ??= 400 }
+    finally {
+      cancelTimeout()
+      await cancel()
+      reader.releaseLock()
+      lifetime.cancelBody = undefined
+    }
+    if (lifetime.cleanupFailure !== undefined || !acceptingRpc || lifetime.signal.aborted) return infrastructureResponse()
+    if (invalidStatus !== undefined) return errorResponse("The machine grant projection is invalid or exceeds its bound.", { status: invalidStatus, code: "machine-grants-invalid" })
+    try {
+      const receipt = await owner.apply(input, token)
+      return Response.json(receipt, { headers: { "cache-control": "no-store" } })
+    } catch (error) {
+      if (error instanceof MachineGrantCapabilityError) return errorResponse("The home capability was refused.", { status: 403, code: "machine-grants-authority" })
+      return errorResponse(messageOf(error), { status: 409, code: "machine-grants-refused" })
+    }
+  }
+
   const admitRpc = (
     request: Request,
     name: string,
@@ -1392,6 +1448,14 @@ export const startDaemonServer = async (options: {
       if (request.method !== "POST" || new URL(request.url).search !== "" ||
           request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") return errorResponse("The machine binding request is invalid.")
       return admitRpc(request, "machine-seal-binding", undefined, handleMachineSealBinding)
+    }
+    if (pathname === MACHINE_GRANT_PATH) {
+      if (arm !== "socket" || request.headers.has("authorization")) return errorResponse("Machine grants belong to the private managed channel.", { status: 403, code: "machine-grants-private" })
+      if ((request.method !== "POST" && request.method !== "GET") || new URL(request.url).search !== "" ||
+          (request.method === "POST" && request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json")) {
+        return errorResponse("The machine grant request is invalid.")
+      }
+      return admitRpc(request, "machine-device-grants", undefined, handleMachineGrants)
     }
     if (pathname.startsWith(ATTACHMENT_ROUTE_PREFIX)) {
       if (!acceptingRpc) return infrastructureResponse()

@@ -1,0 +1,107 @@
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, beforeEach, expect, test } from "bun:test"
+
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { OwnerFileCommitUncertainError } from "../state/owner-file"
+import { createMachineGrantOwner, machineGrantProjectionOf, type MachineGrantProjection } from "./machine-device-grants"
+
+const machineId = "brian@dev.internal"
+const installationId = "a".repeat(26)
+const token = "b".repeat(64)
+const capabilityDigest = createHash("sha256").update(token).digest("hex")
+const jwk = { kty: "EC" as const, crv: "P-256" as const, x: "x".repeat(43), y: "y".repeat(43) }
+const grant = (id: string) => ({ id, name: id, pairedAt: "2026-09-24T00:00:00.000Z", jwk })
+const projection = (revision: number, grants = [grant("device-a")]): MachineGrantProjection => ({
+  version: 1, machineId, installationId, revision, grants,
+})
+
+let runtime: ReturnType<typeof createDaemonRuntime>
+let directory: string
+beforeEach(async () => {
+  runtime = createDaemonRuntime()
+  directory = await mkdtemp(join(tmpdir(), "tend-machine-grants-"))
+})
+afterEach(async () => {
+  await runtime.dispose()
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("a home capability commits only bounded public keys, then replaces the live verifier and acknowledges the exact revision", async () => {
+  const live: number[] = []
+  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest,
+    onCommitted: (next) => {
+      const disk = JSON.parse(readFileSync(join(directory, "machine-device-grants-v1.json"), "utf8")) as MachineGrantProjection
+      expect(disk).toEqual(next)
+      live.push(next.revision)
+    },
+  })
+  expect(await owner.apply(projection(1), token)).toEqual({ version: 1, revision: 1, digest: expect.stringMatching(/^[0-9a-f]{64}$/) })
+  expect(live).toEqual([1])
+  expect(owner.current().grants).toEqual([grant("device-a")])
+  expect(JSON.stringify(owner.current())).not.toContain("secret")
+  expect(await owner.apply(projection(2, []), token)).toEqual({ version: 1, revision: 2, digest: expect.any(String) })
+  expect(live).toEqual([1, 2])
+  expect(owner.current().grants).toEqual([])
+})
+
+test("stale, conflicting equal-revision, non-home and secret-bearing updates leave the verifier unchanged", async () => {
+  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
+  await owner.apply(projection(4), token)
+  expect(owner.status(token).revision).toBe(4)
+  expect(() => owner.status("c".repeat(64))).toThrow(/home capability/)
+  await expect(owner.apply(projection(3), token)).rejects.toThrow(/stale/)
+  await expect(owner.apply(projection(4, [grant("other")]), token)).rejects.toThrow(/conflicting/)
+  await expect(owner.apply(projection(5), "c".repeat(64))).rejects.toThrow(/home capability/)
+  await expect(owner.apply({ ...projection(5), grants: [{ ...grant("bad"), jwk: { ...jwk, d: "private" } }] }, token)).rejects.toThrow(/public/)
+  expect(owner.current()).toEqual(projection(4))
+  expect((await owner.apply(projection(4), token)).revision).toBe(4)
+})
+
+test("a first revision zero from a legacy home commits its existing public keys before acknowledgment", async () => {
+  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
+  expect(() => owner.status(token)).toThrow(/not committed/)
+  expect((await owner.apply(projection(0), token)).revision).toBe(0)
+  expect(owner.current().grants).toEqual([grant("device-a")])
+  expect(JSON.parse(readFileSync(join(directory, "machine-device-grants-v1.json"), "utf8"))).toEqual(projection(0))
+  await expect(owner.apply(projection(0, [grant("other")]), token)).rejects.toThrow(/conflicting/)
+})
+
+test("a failed or uncertain file replacement never publishes uncommitted grants; restart reconciles an uncertain commit", async () => {
+  const live: number[] = []
+  let fail: "before" | "uncertain" | null = "before"
+  const path = join(directory, "machine-device-grants-v1.json")
+  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest,
+    save: async (next) => {
+      if (fail === "before") throw new Error("write refused")
+      await writeFile(path, `${JSON.stringify(next)}\n`, { mode: 0o600 })
+      if (fail === "uncertain") throw new OwnerFileCommitUncertainError(path, new Error("directory sync refused"))
+    },
+    onCommitted: next => { live.push(next.revision) },
+  })
+  await expect(owner.apply(projection(1), token)).rejects.toThrow("write refused")
+  expect(owner.current().revision).toBe(0)
+  expect(live).toEqual([])
+  fail = "uncertain"
+  await expect(owner.apply(projection(1), token)).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
+  expect(owner.current().revision).toBe(0)
+  expect(live).toEqual([])
+  await expect(owner.apply(projection(2), token)).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
+  const reopened = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
+  expect(reopened.current()).toEqual(projection(1))
+})
+
+test("the home projection strips LAN credentials and refuses an over-bound or unversioned grant set", () => {
+  const home = { grantRevision: 6, devices: [
+    { id: "device-a", name: "device-a", pairedAt: "2026-09-24T00:00:00.000Z", credential: { kind: "publicKey" as const, jwk } },
+    { id: "lan", name: "LAN", pairedAt: "2026-09-24T00:00:00.000Z", credential: { kind: "secret" as const, digest: "d".repeat(64) } },
+  ] }
+  expect(machineGrantProjectionOf(home, machineId, installationId)).toEqual(projection(6))
+  expect(JSON.stringify(machineGrantProjectionOf(home, machineId, installationId))).not.toContain("digest")
+  expect(machineGrantProjectionOf({ ...home, grantRevision: undefined }, machineId, installationId).revision).toBe(0)
+  expect(() => machineGrantProjectionOf({ ...home, grantRevision: -1 }, machineId, installationId)).toThrow(/revision/)
+  expect(() => machineGrantProjectionOf({ grantRevision: 1, devices: Array.from({ length: 257 }, (_, n) => ({ id: `d-${n}`, name: `d-${n}`, pairedAt: "2026-09-24T00:00:00.000Z", credential: { kind: "publicKey" as const, jwk } })) }, machineId, installationId)).toThrow(/bound/)
+})

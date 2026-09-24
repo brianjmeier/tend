@@ -589,6 +589,8 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
 type DoorLabel = { readonly route: string | undefined; readonly direct: boolean; readonly secrets: boolean }
 
 export type PhoneGateway = {
+  /** Replace a machine's live key verifier after its grant owner commits. */
+  replaceMachineGrantVerifier(projection: import("../machines/machine-device-grants").MachineGrantProjection): void
   /** The gateway keeps the key and owns sealed answers; a carrier supplies bytes only. */
   openSealedPipe: import("./relay-link").SealedPipeFactory
   status(): GatewayStatus
@@ -1468,6 +1470,25 @@ export const createPhoneGateway = async (options: {
   }
 
   return {
+    replaceMachineGrantVerifier: (projection) => {
+      if (options.machineRoute === undefined) throw new Error("Only a machine gateway accepts projected device grants.")
+      if (!acceptingTransitions) return
+      const nextIds = new Set(projection.grants.map(grant => grant.id))
+      for (const device of document.devices) {
+        if (nextIds.has(device.id)) continue
+        sessions.endAllOf(device.id)
+        lastSeenWritten.delete(device.id)
+        for (const answer of deviceAnswers.values()) if (answer.deviceId === device.id) void answer.close().catch(error => report("[tend] a revoked machine device answer did not close cleanly:", error))
+      }
+      document = {
+        ...document,
+        grantRevision: projection.revision,
+        devices: projection.grants.map(grant => ({
+          id: grant.id, name: grant.name, pairedAt: grant.pairedAt,
+          credential: { kind: "publicKey" as const, jwk: grant.jwk },
+        })),
+      }
+    },
     status,
     setEnabled,
     mintCode: () => {

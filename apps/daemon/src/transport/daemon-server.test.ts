@@ -18,6 +18,7 @@ afterRuntime(() => runtime.dispose())
 import { afterEach, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { MachineUnavailable } from "../machines/machine-failures"
+import { createMachineGrantOwner, MACHINE_GRANT_PATH } from "../machines/machine-device-grants"
 import { mkdir, mkdtemp as createTemporaryDirectory, realpath, writeFile } from "node:fs/promises"
 import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
@@ -77,7 +78,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces" | "machineSealBinding" | "timers" | "listen"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "timers" | "listen"
   > = {},
   testRuntime = runtime,
 ) => {
@@ -3279,6 +3280,31 @@ test("machine seal binding refuses an unavailable owner or invalid public key", 
     const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, { machineSealBinding })
     expect((await call(socketPath, sealPath, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sealRequest) })).status).toBe(machineSealBinding === undefined || machineSealBinding() === undefined ? 503 : 409)
   }
+})
+
+test("machine grants accept only the home capability over the private managed socket, never a phone or relay carrier", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-grants-wire-"))
+  const homeToken = "b".repeat(64)
+  const owner = await createMachineGrantOwner({
+    scope: runtime.scope("services"), stateDirectory,
+    machineId: "brian@dev.internal", installationId: "a".repeat(26),
+    capabilityDigest: createHash("sha256").update(homeToken).digest("hex"),
+  })
+  const { server, socketPath } = await startTestDaemon({}, undefined, {}, undefined, { machineGrants: owner })
+  expect((await call(socketPath, MACHINE_GRANT_PATH, { method: "GET", headers: { "x-tend-home-grant": homeToken } })).status).toBe(409)
+  const update = { version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), revision: 1, grants: [] }
+  const request = { method: "POST", headers: { "content-type": "application/json", "x-tend-home-grant": homeToken }, body: JSON.stringify(update) }
+  const applied = await call(socketPath, MACHINE_GRANT_PATH, request)
+  expect(applied.status).toBe(200)
+  expect(await applied.json()).toEqual(owner.status(homeToken))
+  expect((await call(socketPath, MACHINE_GRANT_PATH, { ...request, headers: { ...request.headers, "x-tend-home-grant": "c".repeat(64) } })).status).toBe(403)
+  expect((await call(socketPath, MACHINE_GRANT_PATH, { ...request, headers: { ...request.headers, authorization: "Bearer agent" } })).status).toBe(403)
+  const status = await call(socketPath, MACHINE_GRANT_PATH, { method: "GET", headers: { "x-tend-home-grant": homeToken } })
+  expect(status.status).toBe(200)
+  expect(await status.json()).toEqual(owner.status(homeToken))
+  const gatewayRequest = new Request(`http://tend.local${MACHINE_GRANT_PATH}`, request)
+  expect((await server.arm.wire(gatewayRequest, MACHINE_GRANT_PATH, { deviceId: "phone", name: "Phone" })).status).toBe(403)
+  expect(owner.current().revision).toBe(1)
 })
 
 for (const retirement of ["timeout", "shutdown", "cancel-failure"] as const) {
