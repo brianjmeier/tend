@@ -150,3 +150,14 @@ refusal in the daemon's words naming the provider and where to enter it.
   `tend.credentials.read`. The renderer's stations.list decoder, which
   admitted `secret` but not `switch`, now admits `switch` and refuses
   `secret`.
+- 2026-09-24 — The last criterion is split into three follow-up tickets
+  (Brian's ruling q12 on the Day Rulings page), each of which moves its
+  provider onto this seam or records why not:
+  [ST-21](../../stations/issues/21-inference-key-as-credential.md) — ST-16's
+  inference key; [WC-14](../../workers-collaboration/issues/14-prs-variables-off-the-environment.md)
+  — PRs' `PRS_*` variables (none of them a secret, so it asks whether they
+  are settings or credentials);
+  [WC-15](../../workers-collaboration/issues/15-gcloud-sign-in-and-credentials.md)
+  — the Workers gcloud sign-in, whose token gcloud holds today. The
+  daemon-wide time zone Day's plan needs (T10) is filed beside this ticket
+  as [CFG-06](06-daemon-wide-time-zone.md) (ruling q05).
