@@ -1,4 +1,4 @@
-// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed and what Workers answered for each block's worker, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket, attaching a repository to a block that resolves none, Start (and Delegate to a worker, and Plan with a worker) asking Workers for a block's worker, and ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, later, lib/caller, lib/delegate-requests, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, names, north, repository, resolving, settings, start, store, time, undo.
+// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed and what Workers answered for each block's worker, lists each block on the back burner past a day for closure, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket, attaching a repository to a block that resolves none, Start (and Delegate to a worker, and Plan with a worker) asking Workers for a block's worker, Back-burner and Bring back, and ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, focus, later, lib/caller, lib/delegate-requests, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, names, north, repository, resolving, settings, start, store, time, undo.
 
 import { randomUUID } from "node:crypto"
 
@@ -7,6 +7,7 @@ import { defineStation, type InferActionInput, type Tend } from "tend"
 import { arrangeBlock, cutBlock, readName, type Block } from "./block"
 import { dropBlock, dropRow, filedState, fileRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
 import { dayDrawOf, railOf } from "./draw"
+import { backBurner, bringBack, closedState } from "./focus"
 import { callerOf } from "./lib/caller"
 import { delegations } from "./lib/delegate-requests"
 import { messageOf, quietly } from "./lib/errors"
@@ -134,6 +135,12 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     await store.save(heard.state)
     for (const id of heard.answered) workers.forget(id)
   })
+  /** One tick's closure list: the back-burner blocks past a day, saved when the list changed. */
+  const listClosures = () => inTurn(async () => {
+    const state = await store.load()
+    const closed = closedState(state, now())
+    if (closed !== state) await store.save(closed)
+  })
   /** The stamp saved first, what the press cut into the day told to the calendar, then each request opened: a request that never reaches Workers' inbox is asked again on the tick. */
   const askWorkers = async (tend: Tend<DayDraw>, ask: Asked, cut: readonly Block[] = []): Promise<Record<string, never>> => {
     await store.save(ask.state)
@@ -182,6 +189,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         await resolveNames()
         await fileAnswers()
         await quietly(hearStarts())
+        await listClosures()
         await drawn(tend)
       },
     },
@@ -289,6 +297,16 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
           const planned = planRow(await store.load(), input.id, railOf(clock, clock.dayOf(at), settings.hours), clock, at)
           return askWorkers(tend, askStart(planned.state, input.id, await names.read(), repositories, at), planned.cut)
         }),
+      },
+      backBurner: {
+        description: "Set a block whose worker runs beside the plan: it leaves today's focus, keeps its worker, and stands at the foot of the workers' lane wearing back-burner.",
+        input: rowInput, title: "Back-burner", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, (state, at) => withinDay(backBurner(state, input.id, at))),
+      },
+      bringBack: {
+        description: "Bring a back-burner block back into today's plan, where it stood.",
+        input: rowInput, title: "Bring back", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, (state, at) => withinDay(bringBack(state, input.id, at))),
       },
       undo: {
         description: "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it.",

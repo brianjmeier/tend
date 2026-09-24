@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { dayDrawOf } from "./draw"
+import { crumbOf } from "./presentation"
 import { NO_ITEMS, type Items } from "./lib/published-items"
 import type { LaterRow } from "./later"
 import { EMPTY_STATE, type State } from "./memory"
@@ -158,9 +159,11 @@ describe("the day as the daemon draws it", () => {
       }
     })
 
-    test("a block in progress keeps Park while its worker starts", () => {
+    test("a block in progress keeps Park while its worker starts, disabled with Later, saying why: Later holds only work that is not running", () => {
       const inProgress = drawnWith([accepted], utc("2026-09-21T16:30:00Z"))
-      expect(inProgress).toMatchObject({ headline: "Starting… · stop at useful", press: { action: "park" } })
+      const why = "It has a worker: Later holds only work that is not running."
+      expect(inProgress).toMatchObject({ headline: "Starting… · stop at useful", press: { action: "park", reason: why } })
+      expect(inProgress.menu.find((item) => item.action === "later")).toEqual({ label: "Later", action: "later", reason: why })
     })
 
     test("a refusal stands on the block's second line, amber, and Start is there again to ask anew", () => {
@@ -170,6 +173,52 @@ describe("the day as the daemon draws it", () => {
 
     test("the latest start is the one that stands; another block's says nothing of this one", () => {
       expect(drawnWith([{ ...accepted, block: "b-day" }])).toMatchObject({ headline: "Not started · stop at useful", press: { action: "start" } })
+    })
+  })
+
+  describe("a block on the back burner (A8)", () => {
+    const accepted = { state: "accepted" as const, requestId: "start-b-loop-a", slot: "slot-7", block: "b-loop", at: utc("2026-09-21T12:30:00Z") }
+    const burned = (leftFocusAt: number): State => ({ ...state, starts: [accepted], focus: [{ block: "b-loop", focusState: "back-burner", leftFocusAt }] })
+    const drawnAt = (at: number, leftFocusAt = utc("2026-09-21T12:44:00Z"), items = NO_ITEMS) => dayDrawOf(burned(leftFocusAt), clock, HOURS, at, items, REPOS)
+
+    test("it leaves Brian's lane — never positioned on the clock — and stands in the workers' lane as a row with no span", () => {
+      const drawn = drawnAt(NOW)
+      expect(drawn.blocks.map((block) => block.id)).toEqual(["b-day"])
+      expect(drawn.workers).toHaveLength(1)
+      expect(drawn.workers[0]).toMatchObject({ id: "b-loop", title: "Close the loop", span: null, spanLabel: "", standing: "back-burner", needsYou: false, edges: [], createdAt: accepted.at, children: [] })
+    })
+
+    test("it wears its live dot, the lowercase word and how long ago it left focus", () => {
+      expect(drawnAt(NOW).workers[0]).toMatchObject({ state: "working", word: "back-burner", age: "28m" })
+      expect(drawnAt(utc("2026-09-24T13:12:00Z"), utc("2026-09-21T12:44:00Z")).workers[0]!.age).toBe("3d")
+    })
+
+    test("its lead press is Bring back, a bare glyph; its ⋯ holds Open the session and Open the ticket, and never Back-burner", () => {
+      const ticket = { id: "t-10", key: "ONE-10", title: "Close the loop", isDone: false }
+      const items: Items = { source: "Tracker · ONE", publishedAt: NOW, items: [{ kind: "ticket", ...ticket, url: "https://tracker.example/ONE-10", repository: "tend" }] }
+      const named: State = { ...burned(utc("2026-09-21T12:44:00Z")), blocks: [state.blocks[0]!, { ...state.blocks[1]!, name: { kind: "ticket", ...ticket } }] }
+      const [row] = dayDrawOf(named, clock, HOURS, NOW, items, REPOS).workers
+      expect(row!.press).toEqual({ action: "bringBack", label: "Bring back", icon: "arrow_ur" })
+      expect(row!.menu).toEqual([
+        { label: "Open the session", action: "openSession", reason: "The session opens once Workers' roster lists the worker (B2)." },
+        { label: "Open the ticket", action: "openTicket", href: "https://tracker.example/ONE-10" },
+      ])
+      expect(row!.chips).toEqual(["ONE-10"])
+    })
+
+    test("the lane header counts it apart", () => {
+      expect(crumbOf(drawnAt(NOW)).lanes.workers).toEqual(["1", "1 back-burner"])
+    })
+
+    test("a back-burner block from another day still stands in the workers' lane: it cannot quietly become forever", () => {
+      const yesterday: State = { ...state, starts: [{ ...accepted, block: "b-yesterday" }], focus: [{ block: "b-yesterday", focusState: "back-burner", leftFocusAt: utc("2026-09-20T13:30:00Z") }] }
+      expect(dayDrawOf(yesterday, clock, HOURS, NOW, NO_ITEMS, REPOS).workers.map((row) => [row.id, row.age])).toEqual([["b-yesterday", "23h"]])
+    })
+
+    test("brought back, it stands in Brian's lane again where it was, and the workers' lane is empty", () => {
+      const drawn = dayDrawOf({ ...burned(NOW), focus: [] }, clock, HOURS, NOW, NO_ITEMS, REPOS)
+      expect(drawn.blocks.map((block) => block.id)).toEqual(["b-day", "b-loop"])
+      expect(drawn.workers).toEqual([])
     })
   })
 

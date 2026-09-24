@@ -1,4 +1,4 @@
-// later.ts — what is on Brian's radar but not today, and never running: a row is an item the publisher published (a ticket, a project) or a line of text — an idea — stamped with when it came here, `parked` when Park set it aside. The acts over it and the day, each one entry in the edit history: Later takes a block out of today, Park sets aside the block in progress, Plan puts a row back into today at the first empty time from now (the rule `+` cuts by), Drop takes a block or a row away. Filing an idea as a ticket is a durable `file-ticket` request in the publisher's inbox (lib/requests, idempotent by the row's id), opened on Brian's press and read back on a later tick — the tracker is the publisher's business, never Day's. Imports block, cutting, lib/decode, lib/published-items, names, time, undo; types from lib/requests and memory. No Tend import; nothing here reaches node.
+// later.ts — what is on Brian's radar but not today, and never running — a block with a worker asked for or running is refused, pointed at Back-burner: a row is an item the publisher published (a ticket, a project) or a line of text — an idea — stamped with when it came here, `parked` when Park set it aside. The acts over it and the day, each one entry in the edit history: Later takes a block out of today, Park sets aside the block in progress, Plan puts a row back into today at the first empty time from now (the rule `+` cuts by), Drop takes a block or a row away. Filing an idea as a ticket is a durable `file-ticket` request in the publisher's inbox (lib/requests, idempotent by the row's id), opened on Brian's press and read back on a later tick — the tracker is the publisher's business, never Day's. Imports block, cutting, lib/decode, lib/published-items, names, start, time, undo; types from lib/requests and memory. No Tend import; nothing here reaches node.
 
 import { decodeName, encodeName, isInProgress, titleOf, type Block, type BlockName } from "./block"
 import { cutByPlus, hasLength, type Span } from "./cutting"
@@ -7,6 +7,7 @@ import { decodeResolved, FILE_TICKET, type FileTicket } from "./lib/published-it
 import type { Inbox, Outcome } from "./lib/requests"
 import type { State } from "./memory"
 import { nameOfItem } from "./names"
+import { isStarting, startOf } from "./start"
 import { writtenOf, type Instant, type PlanningClock } from "./time"
 import { acted, LATER_UNTOUCHED } from "./undo"
 
@@ -41,8 +42,9 @@ const rowOf = (block: Block, at: Instant, isParked: boolean): LaterRow => ({ id:
 
 const logged = (state: State, at: Instant, what: string): State["log"] => [...state.log, { at, what }]
 
-/** A block out of today into Later, as a row: one act, the block and the row in one entry. */
+/** A block out of today into Later, as a row: one act, the block and the row in one entry. A block with a worker asked for or running never goes. */
 const intoLater = (state: State, block: Block, row: LaterRow, words: { what: string; log: string }, at: Instant): Moved => {
+  if (isStarting(startOf(state.starts, block.id))) throw new Error(`${titleOf(block.name)} has a worker: Later holds only work that is not running; Back-burner sets it beside the plan.`)
   const moved = { ...state, blocks: state.blocks.filter((each) => each.id !== block.id), later: [...state.later, row], log: logged(state, at, words.log) }
   return { state: acted(state, moved, { what: words.what, before: [block], after: [], later: { before: [], after: [row] } }, at), dropped: [block] }
 }

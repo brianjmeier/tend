@@ -2078,7 +2078,7 @@ const backlogContexts: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached · day-starting · day-start-refused · day-planned-worker); layout=d1day
+/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached · day-starting · day-start-refused · day-planned-worker · day-back-burner · day-back-burner-asks); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
    examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
    draw is the one the context will publish once the projection lands: the
@@ -2116,7 +2116,11 @@ const backlogContexts: readonly TendBoardStation[] = [
    day-starting is the morning just after Start on Close the loop (A7): it
    reads Starting…, its Start gone and Delegate waiting; day-start-refused is
    Workers' refusal standing on it, Start back; day-planned-worker is just
-   after Plan with a worker on Retire Planner.
+   after Plan with a worker on Retire Planner. day-back-burner is the
+   morning at 10:40 after Back-burner on Backlog intake at 10:12 (A8): off
+   the clock, at the foot with the decoder, Bring back to lead;
+   day-back-burner-asks is the morning with the decoder needing Brian,
+   lifted to the head of the foot and counted.
    `ui=carry:<block>:<px>` over any of them
    holds a block carried <px> down (negative: up), `ui=stretch:<block>:<px>`
    its end edge, and `ui=drop:<block>:<px>` lets it go there so what the
@@ -2338,6 +2342,19 @@ const dayPlannedWorker: DayDrawLike = {
   ...dayPlanned,
   blocks: [dayMorning.blocks[0]!, dayBlock("l-4266", "Retire Planner", "11:30", "12:30", { chips: ["THE-4266"], headline: "Starting…", menu: STARTING_MENU }), dayMorning.blocks[1]!],
   corner: NO_DAY_CORNER,
+}
+/* A8: the morning at 10:40, Backlog intake set on the back burner at 10:12 — off the clock, at the foot with the decoder, Bring back to lead; and the morning with the decoder back-burner needing Brian, lifted to the head of the foot. */
+const BRING_BACK_PRESS = { action: "bringBack", label: "Bring back", icon: "arrow_ur" } as const
+const dayBackBurner: DayDrawLike = {
+  ...dayScene("10:40", dayMorning.blocks, [
+    dayMorning.workers[0]!,
+    dayWorker("intake", "Backlog intake", { standing: "back-burner", word: "back-burner", age: "28m", createdAt: dayAt("11:00"), chips: ["monorepo"], press: BRING_BACK_PRESS, menu: FOOT_MENU }),
+    ...besideThePlan,
+  ]),
+}
+const dayBackBurnerAsks: DayDrawLike = {
+  ...dayMorning,
+  workers: dayMorning.workers.map((row) => (row.id === "decoder" ? { ...row, needsYou: true, state: "needs" as const, word: "needs you" } : row)),
 }
 const dayNorths: DayDrawLike = { ...dayMorning, norths: [TEND_NORTH, SHARING_NORTH] }
 const dayStale: DayDrawLike = { ...dayMorning, sources: ["Google Calendar", `${DAY_SOURCE} 42m old`] }
@@ -2883,6 +2900,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-start-refused": ready(dayContextsOf(dayStartRefused), "light", s2Pins),
   "day-start-refused-dark": ready(dayContextsOf(dayStartRefused), "dark", s2Pins),
   "day-planned-worker": ready(dayContextsOf(dayPlannedWorker), "light", s2Pins),
+  "day-back-burner": ready(dayContextsOf(dayBackBurner), "light", s2Pins),
+  "day-back-burner-dark": ready(dayContextsOf(dayBackBurner), "dark", s2Pins),
+  "day-back-burner-asks": ready(dayContextsOf(dayBackBurnerAsks), "light", s2Pins),
+  "day-back-burner-asks-dark": ready(dayContextsOf(dayBackBurnerAsks), "dark", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
   "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
   "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
@@ -3201,7 +3222,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view, the station behind it so Settings in the header ⋯ opens its sheet (A6); a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker"].map((name) => [name, dayClientOptions])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark"].map((name) => [name, dayClientOptions])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-late": dayRefusing(DAY_LATE_REFUSAL),
   /* Day across the clocks' shift: its daemon refuses the move into the hour that does not happen. */

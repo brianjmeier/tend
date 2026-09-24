@@ -973,3 +973,45 @@ describe("⌘Z and ⌘⇧Z", () => {
     expect(dispatched).toEqual([{ action: "undo", input: {} }])
   })
 })
+
+describe("Back-burner and Bring back (A8)", () => {
+  const BRING_BACK = { action: "bringBack", label: "Bring back", icon: "arrow_ur" } as const
+  const READS = [{ label: "Open the session", action: "openSession" }, { label: "Open the ticket", action: "openTicket" }]
+  const burned: DayDrawLike = {
+    ...draw,
+    workers: draw.workers.map((row) => {
+      if (row.id === "decoder") return { ...row, press: BRING_BACK, menu: READS }
+      if (row.id === "intake") return { ...row, menu: [{ label: "Back-burner", action: "backBurner" }, ...READS] }
+      return row
+    }),
+  }
+  const footRows = (view: ReturnType<typeof render>) => qa(view, '[data-foot-group] [data-depth="1"]')
+
+  test("Back-burner in a workers' block's ⋯ asks the daemon with the block's id", () => {
+    const { view, dispatched } = mount(burned)
+    fireEvent.click(q(view, '[data-worker="intake"]').querySelector('button[aria-label="More"]') as HTMLElement)
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Back-burner", "Open the session", "Open the ticket"])
+    fireEvent.click(view.getByRole("menuitem", { name: "Back-burner" }))
+    expect(dispatched).toEqual([{ action: "backBurner", input: { id: "intake" } }])
+  })
+
+  test("a back-burner row at the foot leads with Bring back, a bare glyph, and wears its word and its age", () => {
+    const { view, dispatched } = mount(burned)
+    const decoder = footRows(view).find((row) => row.textContent?.includes("Speed up the board decoder"))!
+    expect(decoder.textContent).toContain("back-burner")
+    expect(decoder.textContent).toContain("3d")
+    const lead = decoder.querySelector('button[aria-label="Bring back"]') as HTMLElement
+    expect(lead.textContent).toBe("")
+    fireEvent.click(lead)
+    expect(dispatched).toEqual([{ action: "bringBack", input: { id: "decoder" } }])
+  })
+
+  test("a back-burner row that needs Brian is lifted to the head of the foot and counted as needing him, never hidden", () => {
+    const asks: DayDrawLike = { ...burned, workers: burned.workers.map((row) => (row.id === "decoder" ? { ...row, needsYou: true, state: "needs", word: "needs you" } : row)) }
+    const { view } = mount(asks)
+    const rows = footRows(view)
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("Speed up the board decoder"), expect.stringContaining("Review #3268")])
+    expect(rows[0]!.querySelector('[data-state="needs"]')).not.toBeNull()
+    expect(qa(view, "[data-lane-head]")[1]!.querySelector("[data-facts]")?.textContent).toBe("2 need you · 2 working · 1 outside")
+  })
+})

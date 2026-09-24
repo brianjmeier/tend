@@ -5,7 +5,7 @@ import type { Item, Items } from "./lib/published-items"
 import { repositoriesOf } from "./lib/managed-repositories"
 import { EMPTY_STATE } from "./memory"
 import { attachRepository, NO_WORKSPACE, workspaceOf, type DayRepositories } from "./repository"
-import { LATER_UNTOUCHED } from "./undo"
+import { FOCUS_UNTOUCHED, LATER_UNTOUCHED } from "./undo"
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 
@@ -65,7 +65,7 @@ describe("attaching a repository by hand", () => {
     const attached = attachRepository(day, "b-1", "tend", CATALOG, at("10:12"))
     expect(attached.blocks).toEqual([{ ...LOOP, repository: "tend" }])
     expect(attached.log).toEqual([{ at: at("10:12"), what: "repository attached · Close the loop · tend" }])
-    expect(attached.undo.entries).toEqual([{ what: "attached tend to Close the loop", before: [LOOP], after: [{ ...LOOP, repository: "tend" }], later: LATER_UNTOUCHED }])
+    expect(attached.undo.entries).toEqual([{ what: "attached tend to Close the loop", before: [LOOP], after: [{ ...LOOP, repository: "tend" }], later: LATER_UNTOUCHED, focus: FOCUS_UNTOUCHED }])
   })
 
   test("only a repository Workers manages, and only to a block in the day", () => {

@@ -1,16 +1,20 @@
-// undo.ts — the edit history ⌘Z walks: one entry per act of Brian's hand, holding every block and every row of Later the act touched as each stood before and after, so an act that moved four blocks, or took a block out of today into Later, goes back as one; a position in it, undo walking back and redo forward, a fresh act dropping everything ahead; 200 entries at most, the oldest falling off, never reset at the day's turn. A step is a unit: its outbound half (the calendar's writes) goes first and the local half follows, and a step whose outbound failed lands nothing and says why. Types from block, later, memory and time. No Tend import; nothing here reaches node.
+// undo.ts — the edit history ⌘Z walks: one entry per act of Brian's hand, holding every block, every row of Later and every back-burner stamp the act touched as each stood before and after, so an act that moved four blocks, or took a block out of today into Later, goes back as one; a position in it, undo walking back and redo forward, a fresh act dropping everything ahead; 200 entries at most, the oldest falling off, never reset at the day's turn. A step is a unit: its outbound half (the calendar's writes) goes first and the local half follows, and a step whose outbound failed lands nothing and says why. Types from block, focus, later, memory and time. No Tend import; nothing here reaches node.
 
 import type { Block, BlockName } from "./block"
+import type { FocusStamp } from "./focus"
 import type { LaterRow } from "./later"
 import type { State } from "./memory"
 import type { Instant } from "./time"
 
 /** What an act did to one collection: each thing it touched as it stood before and as it stood after — absent from one side, it was added or taken away. */
 export type Sides<T> = { before: T[]; after: T[] }
-/** One act: the words the corner names it by, every block it touched before and after, and every row of Later. */
-export type Entry = { what: string; before: Block[]; after: Block[]; later: Sides<LaterRow> }
+/** One act: the words the corner names it by, every block it touched before and after, every row of Later, and every back-burner stamp. */
+export type Entry = { what: string; before: Block[]; after: Block[]; later: Sides<LaterRow>; focus: Sides<FocusStamp> }
+/** An act as its author hands it over: the collections it left alone may go unsaid. */
+export type Act = { what: string; before: Block[]; after: Block[]; later?: Sides<LaterRow>; focus?: Sides<FocusStamp> }
 
 export const LATER_UNTOUCHED: Sides<LaterRow> = { before: [], after: [] }
+export const FOCUS_UNTOUCHED: Sides<FocusStamp> = { before: [], after: [] }
 export type Direction = "undo" | "redo"
 /** The last thing the stack saw: an act, or a step either way — refused with its reason when its outbound failed — and the blocks it touched. */
 export type Last = { kind: "act" | Direction; isRefused: boolean; what: string; reason: string; ids: string[]; at: Instant }
@@ -23,18 +27,22 @@ export const NO_LAST: Last = { kind: "act", isRefused: false, what: "", reason: 
 export const EMPTY_UNDO: UndoStack = { entries: [], position: 0, last: NO_LAST }
 
 /** A step either way: the entry it walks over, the side of it the step puts back — its blocks and its rows of Later — and the position it leaves. */
-export type Step = { direction: Direction; entry: Entry; to: Block[]; laterTo: LaterRow[]; position: number }
+export type Step = { direction: Direction; entry: Entry; to: Block[]; laterTo: LaterRow[]; focusTo: FocusStamp[]; position: number }
 
-export const NO_STEP: Step = { direction: "undo", entry: { what: "", before: [], after: [], later: LATER_UNTOUCHED }, to: [], laterTo: [], position: 0 }
+export const NO_STEP: Step = { direction: "undo", entry: { what: "", before: [], after: [], later: LATER_UNTOUCHED, focus: FOCUS_UNTOUCHED }, to: [], laterTo: [], focusTo: [], position: 0 }
 
 /** The calls a step's outbound half makes, one per block it touched, by the calendar seam's own verbs. */
 export type Outbound = { kind: "blockCut" | "blockMoved" | "blockDropped"; block: Block }
 
 const idsIn = (sides: Sides<{ id: string }>): string[] => [...new Set([...sides.before, ...sides.after].map((each) => each.id))]
-const idsOf = (entry: Entry): string[] => [...new Set([...idsIn(entry), ...idsIn(entry.later)])]
+const stampedIn = (sides: Sides<FocusStamp>): string[] => [...sides.before, ...sides.after].map((stamp) => stamp.block)
+const idsOf = (entry: Entry): string[] => [...new Set([...idsIn(entry), ...idsIn(entry.later), ...stampedIn(entry.focus)])]
+
+const entryOf = (act: Act): Entry => ({ what: act.what, before: act.before, after: act.after, later: act.later ?? LATER_UNTOUCHED, focus: act.focus ?? FOCUS_UNTOUCHED })
 
 /** The day after an act, its entry pushed at the position: everything ahead of the position dropped, the oldest entry past the height fallen off. */
-export const acted = (before: State, after: State, entry: Entry, at: Instant): State => {
+export const acted = (before: State, after: State, act: Act, at: Instant): State => {
+  const entry = entryOf(act)
   const entries = [...before.undo.entries.slice(0, before.undo.position), entry].slice(-UNDO_HEIGHT)
   return { ...after, undo: { entries, position: entries.length, last: { kind: "act", isRefused: false, what: entry.what, reason: "", ids: idsOf(entry), at } } }
 }
@@ -43,11 +51,11 @@ export const stepOf = (stack: UndoStack, direction: Direction): Step => {
   if (direction === "undo") {
     const entry = stack.entries[stack.position - 1]
     if (entry === undefined) return NO_STEP
-    return { direction, entry, to: entry.before, laterTo: entry.later.before, position: stack.position - 1 }
+    return { direction, entry, to: entry.before, laterTo: entry.later.before, focusTo: entry.focus.before, position: stack.position - 1 }
   }
   const entry = stack.entries[stack.position]
   if (entry === undefined) return NO_STEP
-  return { direction, entry, to: entry.after, laterTo: entry.later.after, position: stack.position + 1 }
+  return { direction, entry, to: entry.after, laterTo: entry.later.after, focusTo: entry.focus.after, position: stack.position + 1 }
 }
 
 /** A collection with a step's side put back: each thing it touched as that side had it, keeping the name the publisher gave it since; one that side lacks gone, one only that side has added. */
@@ -64,6 +72,12 @@ const putBack = <T extends { id: string; name: BlockName }>(standing: readonly T
   return [...kept, ...to.filter((each) => !present.has(each.id))]
 }
 
+/** The back-burner stamps with a step's side put back: each block's stamp as that side had it, none where it had none. */
+const stampsPutBack = (standing: readonly FocusStamp[], sides: Sides<FocusStamp>, to: readonly FocusStamp[]): FocusStamp[] => {
+  const touched = new Set(stampedIn(sides))
+  return [...standing.filter((stamp) => !touched.has(stamp.block)), ...to]
+}
+
 const blocksAfter = (blocks: readonly Block[], step: Step): Block[] => putBack(blocks, step.entry, step.to)
 
 export const PAST: Record<Direction, string> = { undo: "undone", redo: "redone" }
@@ -74,6 +88,7 @@ export const steppedState = (state: State, step: Step, at: Instant): State => {
     ...state,
     blocks: blocksAfter(state.blocks, step),
     later: putBack(state.later, step.entry.later, step.laterTo),
+    focus: stampsPutBack(state.focus, step.entry.focus, step.focusTo),
     log: [...state.log, { at, what: `${PAST[step.direction]} · ${step.entry.what}` }],
     undo: { ...state.undo, position: step.position, last: { kind: step.direction, isRefused: false, what: step.entry.what, reason: "", ids: idsOf(step.entry), at } },
   }

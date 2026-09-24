@@ -77,6 +77,21 @@ describe("Park sets aside the block Brian is in", () => {
   })
 })
 
+describe("Later holds only work that is not running", () => {
+  const running: State = { ...day, starts: [{ state: "accepted", requestId: "r-1", slot: "slot-7", block: "b-day", at: at("09:05") }, { state: "asked", requestId: "r-2", block: "b-loop", at: at("09:06") }] }
+
+  test("Later or Park on a block whose worker runs, or is asked for, is refused with the reason, pointing at Back-burner", () => {
+    expect(() => toLater(running, "b-day", at("10:12"))).toThrow("Bring the Day station to life has a worker: Later holds only work that is not running; Back-burner sets it beside the plan.")
+    expect(() => parkBlock(running, "b-day", clock, at("10:12"))).toThrow("Bring the Day station to life has a worker")
+    expect(() => toLater(running, "b-loop", at("10:12"))).toThrow("Close the loop has a worker")
+  })
+
+  test("a block whose worker Workers refused holds none, and goes to Later as any other", () => {
+    const refused: State = { ...day, starts: [{ state: "refused", requestId: "r-3", refusal: "No slot.", block: "b-loop", at: at("09:06") }] }
+    expect(toLater(refused, "b-loop", at("10:12")).state.later.map((row) => row.id)).toEqual(["l-4266", "b-loop"])
+  })
+})
+
 describe("Plan puts a row into today", () => {
   test("a block with an end at the first empty time from now — an hour on the quarter, stopping at the next block — named as the row was; the row leaves Later", () => {
     const planned = planRow({ ...day, later: [TICKET, IDEA] }, "l-idea", RAIL, clock, at("10:12"))

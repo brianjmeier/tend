@@ -1,18 +1,19 @@
-// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one, and the edit history ⌘Z walks with its position. Every time in it is an instant; a planning day is a key, never a time. Imports block, later, lib/decode, north, start, time and undo. No Tend import; nothing here reaches node.
+// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, and the edit history ⌘Z walks with its position. Every time in it is an instant; a planning day is a key, never a time. Imports block, focus, later, lib/decode, north, start, time and undo. No Tend import; nothing here reaches node.
 
 import { decodeName, encodeName, type Block } from "./block"
+import { decodeClosing, decodeFocus, encodeClosing, encodeFocus, type Closing, type FocusStamp } from "./focus"
 import { decodeLaterRow, encodeLaterRow, type LaterRow } from "./later"
 import { boundedLine, isRecord, isString, isStringArray, isTimestamp } from "./lib/decode"
 import { decodeApproval, decodeNorth, encodeApproval, encodeNorth, type North, type NorthApproval } from "./north"
 import { decodeStart, encodeStart, type WorkerStart } from "./start"
 import { isPlanningDay, writtenOf, type Instant, type PlanningDay } from "./time"
-import { EMPTY_UNDO, LATER_UNTOUCHED, type Entry, type Last, type Sides, type UndoStack } from "./undo"
+import { EMPTY_UNDO, FOCUS_UNTOUCHED, LATER_UNTOUCHED, type Entry, type Last, type Sides, type UndoStack } from "./undo"
 
 export type { Block } from "./block"
 export type LogLine = { at: Instant; what: string }
-export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[] }
+export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[] }
 
-export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, norths: [], approvals: [], undo: EMPTY_UNDO, starts: [] }
+export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [] }
 export const STATE = { name: "day.json" }
 
 type Written<T> = { [K in keyof T]: T[K] extends Instant ? string : T[K] }
@@ -30,6 +31,7 @@ const encodeEntry = (entry: Entry) => ({
   before: entry.before.map(encodeBlock),
   after: entry.after.map(encodeBlock),
   later: { before: entry.later.before.map(encodeLaterRow), after: entry.later.after.map(encodeLaterRow) },
+  focus: { before: entry.focus.before.map(encodeFocus), after: entry.focus.after.map(encodeFocus) },
 })
 
 const encodeUndo = (undo: UndoStack) => ({ entries: undo.entries.map(encodeEntry), position: undo.position, last: { ...undo.last, ids: [...undo.last.ids], at: writtenOf(undo.last.at) } })
@@ -43,6 +45,8 @@ export const encodeState = (state: State) => ({
   approvals: state.approvals.map(encodeApproval),
   undo: encodeUndo(state.undo),
   starts: state.starts.map(encodeStart),
+  focus: state.focus.map(encodeFocus),
+  closure: state.closure.map(encodeClosing),
 })
 
 const REPOSITORY_AT_MOST = 200
@@ -88,9 +92,16 @@ const laterSidesOf = (value: unknown): Sides<LaterRow> => {
   return { before: value.before.map(decodeLaterRow), after: value.after.map(decodeLaterRow) }
 }
 
+/** The back-burner stamps an entry touched; an entry written before back-burner touched none. */
+const focusSidesOf = (value: unknown): Sides<FocusStamp> => {
+  if (value === undefined) return FOCUS_UNTOUCHED
+  if (!isRecord(value) || !Array.isArray(value.before) || !Array.isArray(value.after)) throw new Error(`An entry in ${STATE.name}'s edit history holds back-burner stamps that are not: before and after.`)
+  return { before: value.before.map(decodeFocus), after: value.after.map(decodeFocus) }
+}
+
 const entryOf = (value: unknown): Entry => {
   if (!isRecord(value) || !isString(value.what) || !Array.isArray(value.before) || !Array.isArray(value.after)) throw new Error(`An entry in ${STATE.name}'s edit history is not one: it names the act and holds the blocks it touched, before and after.`)
-  return { what: value.what, before: value.before.map(blockOf), after: value.after.map(blockOf), later: laterSidesOf(value.later) }
+  return { what: value.what, before: value.before.map(blockOf), after: value.after.map(blockOf), later: laterSidesOf(value.later), focus: focusSidesOf(value.focus) }
 }
 
 const isLast = (value: unknown): value is Written<Last> =>
@@ -117,5 +128,7 @@ export const decodeState = (value: unknown): State => {
     approvals: listOf(value.approvals).map(decodeApproval),
     undo: undoOf(value.undo),
     starts: listOf(value.starts).map(decodeStart),
+    focus: listOf(value.focus).map(decodeFocus),
+    closure: listOf(value.closure).map(decodeClosing),
   }
 }

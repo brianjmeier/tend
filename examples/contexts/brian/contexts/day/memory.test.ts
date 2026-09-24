@@ -14,7 +14,7 @@ const STATE: State = {
   norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: utc("2026-09-23T12:05:00Z"), revision: 1, history: [{ line: "One working station flow, end to end.", at: utc("2026-09-23T12:05:00Z") }] }],
   approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: utc("2026-09-23T12:05:00Z") }],
   undo: {
-    entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "", repository: "" }], later: { before: [], after: [{ ...IDEA, at: utc("2026-09-23T13:18:00Z") }] } }],
+    entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "", repository: "" }], later: { before: [], after: [{ ...IDEA, at: utc("2026-09-23T13:18:00Z") }] }, focus: { before: [], after: [] } }],
     position: 1,
     last: { kind: "act", isRefused: false, what: "cut Close the loop 14:00 – 15:30", reason: "", ids: ["b1"], at: utc("2026-09-23T12:10:00Z") },
   },
@@ -22,6 +22,8 @@ const STATE: State = {
     { state: "refused", requestId: "start-b1-a", refusal: "The repository is not managed here: nowhere.", block: "b1", at: utc("2026-09-23T12:11:00Z") },
     { state: "accepted", requestId: "start-b1-b", slot: "slot-7", block: "b1", at: utc("2026-09-23T12:13:00Z") },
   ],
+  focus: [],
+  closure: [],
 }
 
 describe("nothing in the store is a wall-clock string", () => {
@@ -35,7 +37,7 @@ describe("nothing in the store is a wall-clock string", () => {
       norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: "2026-09-23T12:05:00.000Z", revision: 1, history: [{ line: "One working station flow, end to end.", at: "2026-09-23T12:05:00.000Z" }] }],
       approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: "2026-09-23T12:05:00.000Z" }],
       undo: {
-        entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "", repository: "" }], later: { before: [], after: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }] } }],
+        entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "", repository: "" }], later: { before: [], after: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }] }, focus: { before: [], after: [] } }],
         position: 1,
         last: { kind: "act", isRefused: false, what: "cut Close the loop 14:00 – 15:30", reason: "", ids: ["b1"], at: "2026-09-23T12:10:00.000Z" },
       },
@@ -43,6 +45,8 @@ describe("nothing in the store is a wall-clock string", () => {
         { state: "refused", requestId: "start-b1-a", refusal: "The repository is not managed here: nowhere.", block: "b1", at: "2026-09-23T12:11:00.000Z" },
         { state: "accepted", requestId: "start-b1-b", slot: "slot-7", block: "b1", at: "2026-09-23T12:13:00.000Z" },
       ],
+      focus: [],
+      closure: [],
     })
     expect(decodeState(JSON.parse(JSON.stringify(written)))).toEqual(STATE)
   })

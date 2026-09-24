@@ -1,6 +1,7 @@
-// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (one whose block resolves no repository says `Start needs a repository` on its second line instead, its Start disabled saying so), a block whose worker Workers is asked for, or accepted into a slot, reading `Starting…` with no Start, one Workers refused saying why — each with Later, Re-plan, Delegate to a worker (live while its workspace resolves and no worker is starting), Attach a repository (while it resolves none), Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, Plan with a worker (waiting on a repository where the row places none), File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). Workers and the rail's state arrive with later slices. Imports block, names, presentation, repository, start, undo; types from later, lib/published-items, memory, north, settings, time.
+// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (one whose block resolves no repository says `Start needs a repository` on its second line instead, its Start disabled saying so), a block whose worker Workers is asked for, or accepted into a slot, reading `Starting…` with no Start, one Workers refused saying why — each with Later, Re-plan, Delegate to a worker (live while its workspace resolves and no worker is starting), Attach a repository (while it resolves none), Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, Plan with a worker (waiting on a repository where the row places none), File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). The workers' lane holds the blocks set on the back burner — never on the clock, each with its live dot, `back-burner`, how long since it left focus, Bring back to lead and Open the session and Open the ticket behind its ⋯ — and a block in progress whose worker runs keeps Park and Later waiting, since Later holds only work that is not running; the rest of that lane and the rail's state arrive with later slices. Imports block, focus, names, presentation, repository, start, undo; types from later, lib/published-items, memory, north, settings, time.
 
 import { blockStateOf, blockWordsOf, type BlockStateWord, chipsOf, isNameDone, projectChipOf, titleOf, type Block, type BlockName } from "./block"
+import { focusOf, isBackBurner, type FocusStamp } from "./focus"
 import type { LaterRow } from "./later"
 import type { Item, Items } from "./lib/published-items"
 import type { State } from "./memory"
@@ -8,7 +9,7 @@ import { latestName, linkOf } from "./names"
 import type { North } from "./north"
 import { isResolved, workspaceOf, type DayRepositories } from "./repository"
 import { isStarting, startOf, type WorkerStart } from "./start"
-import { NO_CORNER, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress } from "./presentation"
+import { NO_CORNER, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation"
 import type { WorkingHours } from "./settings"
 import type { Instant, LocalTime, PlanningClock, PlanningDay } from "./time"
 import { PAST, type Direction, type Last } from "./undo"
@@ -39,6 +40,9 @@ const START: DrawnPress = { action: "start", label: "Start", icon: "bolt" }
 const START_NEEDS_REPOSITORY: DrawnPress = { ...START, reason: `${NEEDS_REPOSITORY}.` }
 const PLAN: DrawnPress = { action: "plan", label: "Plan", icon: "clock" }
 const LATER_ITEM: DrawnMenuItem = { label: "Later", action: "later" }
+const HAS_A_WORKER = "It has a worker: Later holds only work that is not running."
+const BRING_BACK: DrawnPress = { action: "bringBack", label: "Bring back", icon: "arrow_ur" }
+const OPEN_SESSION_ITEM: DrawnMenuItem = { label: "Open the session", action: "openSession", reason: "The session opens once Workers' roster lists the worker (B2)." }
 const REPLAN_ITEM: DrawnMenuItem = { label: "Re-plan", action: "replan", reason: "Re-planning by keyboard is not built: a drag on the block moves it, a drag on its edge resizes it." }
 const DELEGATE_ITEM: DrawnMenuItem = { label: "Delegate to a worker", action: "delegate" }
 const PLAN_WITH_WORKER_ITEM: DrawnMenuItem = { label: "Plan with a worker", action: "planWithWorker" }
@@ -61,8 +65,8 @@ const attachItemOf = (repositories: DayRepositories): DrawnMenuItem => {
   return { ...ATTACH, choice: { field: "repository", options: names.map((name) => ({ value: name, label: name })) } }
 }
 
-/** The audit's order: the acts — attaching a repository beside Delegate while the block resolves none — then what reads the block, then Drop. */
-const blockMenuOf = (link: string, delegate: DrawnMenuItem, attach: DrawnMenuItem[]): DrawnMenuItem[] => [LATER_ITEM, REPLAN_ITEM, delegate, ...attach, ...openTicketOf(link), CALENDAR_ITEM, DROP_ITEM]
+/** The audit's order: the acts — Later waiting while the block has a worker, attaching a repository beside Delegate while the block resolves none — then what reads the block, then Drop. */
+const blockMenuOf = (link: string, later: DrawnMenuItem, delegate: DrawnMenuItem, attach: DrawnMenuItem[]): DrawnMenuItem[] => [later, REPLAN_ITEM, delegate, ...attach, ...openTicketOf(link), CALENDAR_ITEM, DROP_ITEM]
 
 /** Where a block stands for asking a worker: on its way already, with nowhere to start, done, or free to ask. */
 type Delegable = "starting" | "unplaced" | "done" | "free"
@@ -80,9 +84,10 @@ const delegableOf = (isOnItsWay: boolean, isUnplaced: boolean, word: BlockStateW
   return word === "Done" ? "done" : "free"
 }
 
-/** The lead: none for a block not begun whose worker is on its way — it asks for one — else Start waiting on a repository, else the state's own. */
+/** The lead: none for a block not begun whose worker is on its way — it asks for one — Park waiting while one is, else Start waiting on a repository, else the state's own. */
 const blockPressOf = (word: BlockStateWord, needsRepository: boolean, isOnItsWay: boolean): DrawnPress | null => {
   if (isOnItsWay && word === "Not started") return null
+  if (isOnItsWay && word === "In progress") return { ...PARK, reason: HAS_A_WORKER }
   return needsRepository ? START_NEEDS_REPOSITORY : BLOCK_PRESS[word]
 }
 
@@ -110,8 +115,34 @@ const blockDrawn = (clock: PlanningClock, now: Instant, items: Items, state: Sta
     word: "",
     age: "",
     press: blockPressOf(word, needsRepository, isOnItsWay),
-    menu: blockMenuOf(linkOf(named.name, items), DELEGATE_BY[delegableOf(isOnItsWay, isUnplaced, word)], isAttachable ? [attachItemOf(repositories)] : []),
+    menu: blockMenuOf(linkOf(named.name, items), isOnItsWay ? { ...LATER_ITEM, reason: HAS_A_WORKER } : LATER_ITEM, DELEGATE_BY[delegableOf(isOnItsWay, isUnplaced, word)], isAttachable ? [attachItemOf(repositories)] : []),
   }
+}
+
+/** A block on the back burner, as the workers' lane draws it at its foot: never on the clock, its live dot, how long since it left focus, Bring back to lead. */
+const backBurnerDrawn = (now: Instant, items: Items, state: State) => (stamp: FocusStamp): DrawnWorker[] => {
+  const block = state.blocks.find((each) => each.id === stamp.block)
+  if (block === undefined) return []
+  const name = latestName(block.name, items)
+  return [{
+    id: block.id,
+    title: titleOf(name),
+    span: null,
+    spanLabel: "",
+    state: "working",
+    word: "back-burner",
+    headline: "",
+    headlineTone: "none",
+    chips: chipsOf(name),
+    age: ageOf(now - stamp.leftFocusAt),
+    press: BRING_BACK,
+    menu: [OPEN_SESSION_ITEM, ...openTicketOf(linkOf(name, items))],
+    standing: "back-burner",
+    needsYou: false,
+    edges: [],
+    createdAt: startOf(state.starts, block.id).at,
+    children: [],
+  }]
 }
 
 const countOf = (name: BlockName): string[] => {
@@ -230,9 +261,9 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     sources: sourcesOf(items, now),
     names: items.items.map(nameDrawn(items.source)),
     afk: "off",
-    blocks: state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end)).map(blockDrawn(clock, now, items, state, repositories)),
+    blocks: state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end) && !isBackBurner(focusOf(state.focus, block.id))).map(blockDrawn(clock, now, items, state, repositories)),
     later: state.later.map(laterDrawn(clock, now, items, repositories)),
-    workers: [],
+    workers: state.focus.filter(isBackBurner).flatMap(backBurnerDrawn(now, items, state)),
     corner: cornerOf(state.undo.last, now),
   }
 }

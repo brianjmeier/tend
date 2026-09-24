@@ -449,6 +449,20 @@ describe("the Day scenes", () => {
     expect(getVisualClientOptions("day-starting")?.fetchViewBundle).toBeDefined()
   })
 
+  test("A8: day-back-burner is the morning at 10:40 after Back-burner on Backlog intake at 10:12 — at the foot, off the clock, wearing its word, its age and Bring back, counted apart; day-back-burner-asks lifts a back-burner row that needs Brian", () => {
+    type Row = { id: string; span: unknown; standing: string; word: string; age: string; state: string; needsYou: boolean; press: { action: string; label: string; icon: string } | null; menu: { label: string }[]; children: Row[] }
+    const workers = (name: string) => (dayOf(name) as unknown as { workers: Row[] }).workers
+    const intake = workers("day-back-burner").find((row) => row.id === "intake")!
+    expect(dayOf("day-back-burner").day.nowLabel).toBe("10:40")
+    expect(intake).toMatchObject({ span: null, standing: "back-burner", word: "back-burner", age: "28m", state: "working", press: { action: "bringBack", label: "Bring back", icon: "arrow_ur" }, children: [] })
+    expect(intake.menu.map((item) => item.label)).toEqual(["Open the session", "Open the ticket"])
+    expect(workers("day").find((row) => row.id === "intake")!.menu.map((item) => item.label)).toEqual(["Back-burner", "Open the session", "Open the ticket"])
+    expect(workers("day-back-burner").filter((row) => row.standing === "back-burner")).toHaveLength(2)
+    expect(workers("day-back-burner-asks").find((row) => row.id === "decoder")).toMatchObject({ standing: "back-burner", needsYou: true, state: "needs", word: "needs you", press: { action: "bringBack" } })
+    expect(getVisualState("day-back-burner-dark").settings?.appearance).toBe("dark")
+    expect(getVisualClientOptions("day-back-burner-asks")?.fetchViewBundle).toBeDefined()
+  })
+
   test("day-empty is the first run: no north, no block, no worker", () => {
     const draw = dayOf("day-empty")
     expect(draw.norths).toEqual([])

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { textName, type Block } from "./block"
 import { EMPTY_STATE, type State } from "./memory"
-import { acted, LATER_UNTOUCHED, NO_STEP, outboundOf, refusedStep, stepOf, steppedState, UNDO_HEIGHT } from "./undo"
+import { acted, FOCUS_UNTOUCHED, LATER_UNTOUCHED, NO_STEP, outboundOf, refusedStep, stepOf, steppedState, UNDO_HEIGHT } from "./undo"
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 
@@ -22,7 +22,7 @@ const redo = (state: State, when = "10:31"): State => steppedState(state, stepOf
 describe("every act pushes one entry at the position", () => {
   test("an act is one entry, and the corner names it", () => {
     const after = cut(EMPTY_STATE, LOOP)
-    expect(after.undo.entries).toEqual([{ what: "cut b-loop", before: [], after: [LOOP], later: LATER_UNTOUCHED }])
+    expect(after.undo.entries).toEqual([{ what: "cut b-loop", before: [], after: [LOOP], later: LATER_UNTOUCHED, focus: FOCUS_UNTOUCHED }])
     expect(after.undo.position).toBe(1)
     expect(after.undo.last).toEqual({ kind: "act", isRefused: false, what: "cut b-loop", reason: "", ids: ["b-loop"], at: at("10:12") })
   })

@@ -709,3 +709,80 @@ describe("Start a worker from a block (A7)", () => {
     expect(workers.pending(DELEGATE)).toEqual([])
   })
 })
+
+describe("Back-burner and Bring back (A8)", () => {
+  const user = { ...props, caller: { kind: "user" as const } }
+  const INTAKE: Block = { id: "b-intake", name: { kind: "text", line: "Backlog intake", isResolving: false }, start: utc("2026-09-21T14:00:00Z"), end: utc("2026-09-21T16:00:00Z"), reason: "", repository: "tend" }
+  const ACCEPTED = { state: "accepted" as const, requestId: "start-b-intake-a", slot: "slot-7", block: "b-intake", at: utc("2026-09-21T12:30:00Z") }
+  const stationWith = async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    await createDayStore(path).save({ ...EMPTY_STATE, blocks: [INTAKE], starts: [ACCEPTED] })
+    const clock = { at: utc("2026-09-21T13:12:00Z") }
+    const calls: string[] = []
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+      now: () => clock.at,
+      names: await namesOf(),
+      calendar: { blockCut: async (block) => { calls.push(`cut ${block.id}`) }, blockMoved: async (block) => { calls.push(`moved ${block.id}`) }, blockDropped: async (block) => { calls.push(`dropped ${block.id}`) } },
+    })
+    const run = async (verb: string, input: Record<string, string> = {}) => {
+      const draws: DayDraw[] = []
+      await station.actions![verb]!.run(tendOf(draws), input as never, user)
+      return draws.at(-1)!
+    }
+    const tick = async () => {
+      const draws: DayDraw[] = []
+      await station.loop!.run(tendOf(draws), props)
+      return draws.at(-1)!
+    }
+    return { station, path, clock, calls, run, tick }
+  }
+
+  test("both are Brian's presses on the block pressed", async () => {
+    const { station } = await stationWith()
+    for (const [verb, title] of [["backBurner", "Back-burner"], ["bringBack", "Bring back"]] as const) {
+      expect(station.actions?.[verb]).toMatchObject({ access: "user", title })
+      expect(Object.keys(station.actions![verb]!.input)).toEqual(["id"])
+    }
+  })
+
+  test("Back-burner stamps the block on disk, moves it to the workers' lane foot wearing back-burner, and tells the calendar nothing", async () => {
+    const { path, calls, run } = await stationWith()
+    const drawn = await run("backBurner", { id: "b-intake" })
+    expect((await createDayStore(path).load()).focus).toEqual([{ block: "b-intake", focusState: "back-burner", leftFocusAt: utc("2026-09-21T13:12:00Z") }])
+    expect(drawn.blocks).toEqual([])
+    expect(drawn.workers.map((row) => [row.id, row.standing, row.word, row.press?.action])).toEqual([["b-intake", "back-burner", "back-burner", "bringBack"]])
+    expect(drawn.corner.words).toBe("back-burnered Backlog intake")
+    expect(calls).toEqual([])
+  })
+
+  test("Bring back puts it in Brian's lane again, and ⌘Z walks each press back one at a time", async () => {
+    const { path, run } = await stationWith()
+    await run("backBurner", { id: "b-intake" })
+    const brought = await run("bringBack", { id: "b-intake" })
+    expect(brought.blocks.map((block) => block.id)).toEqual(["b-intake"])
+    expect(brought.workers).toEqual([])
+    const undone = await run("undo")
+    expect(undone.workers.map((row) => row.id)).toEqual(["b-intake"])
+    expect((await createDayStore(path).load()).undo.position).toBe(1)
+    expect((await run("undo")).workers).toEqual([])
+  })
+
+  test("a block with no worker running is refused with the reason, and nothing is stamped", async () => {
+    const { path, run } = await stationWith()
+    await createDayStore(path).save({ ...EMPTY_STATE, blocks: [INTAKE] })
+    await expect(run("backBurner", { id: "b-intake" })).rejects.toThrow("Backlog intake has no worker running")
+    expect((await createDayStore(path).load()).focus).toEqual([])
+  })
+
+  test("the tick puts a block on the back burner past a day on the closure list, once, and it stays drawn with its age", async () => {
+    const { path, clock, run, tick } = await stationWith()
+    await run("backBurner", { id: "b-intake" })
+    clock.at = utc("2026-09-22T13:13:00Z")
+    const drawn = await tick()
+    const stored = await createDayStore(path).load()
+    expect(stored.closure).toEqual([{ block: "b-intake", leftFocusAt: utc("2026-09-21T13:12:00Z"), listedAt: utc("2026-09-22T13:13:00Z") }])
+    expect(drawn.workers[0]).toMatchObject({ id: "b-intake", age: "1d" })
+    await tick()
+    expect((await createDayStore(path).load()).log.filter((line) => line.what.startsWith("back-burner past a day"))).toHaveLength(1)
+  })
+})
