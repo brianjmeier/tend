@@ -5248,7 +5248,7 @@ describe("the walking skeleton", () => {
     await writeContextDirectory(contextsRoot, "workers", staticContextSource("workers", "Workers"))
     await host.tick()
     await createSessionBoards({ writer }).patch(
-      { context: "workers", board: "plan", ops: [{ op: "add", shape: boardRect("parser") }] },
+      { context: "workers", board: "plan", create: true, ops: [{ op: "add", shape: boardRect("parser") }] },
       { kind: "user" },
     )
     const drawn = boardsOf(writer, "workers")
@@ -5267,7 +5267,7 @@ describe("the walking skeleton", () => {
     await writeContextDirectory(world.contextsRoot, "workers", staticContextSource("workers", "Workers"))
     await world.host.tick()
     await createSessionBoards({ writer: world.writer }).patch(
-      { context: "workers", board: "plan", ops: [{ op: "add", shape: boardRect("parser") }] },
+      { context: "workers", board: "plan", create: true, ops: [{ op: "add", shape: boardRect("parser") }] },
       { kind: "user" },
     )
     const drawn = boardsOf(world.writer, "workers")
