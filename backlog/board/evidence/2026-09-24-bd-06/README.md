@@ -1,0 +1,85 @@
+# BD-06 — visual proof, 2026-09-24
+
+A move and a resize draw the real shape, and its arrows follow every frame.
+The branch's `move-drag` scenario runs on the desk (1440×1000) and on the iPad
+landscape (1366×1024) and portrait (1024×1366) profiles. Each profile uses
+**a mouse, a finger and a pen** (CDP touch and CDP pen), and the board is read
+**mid-gesture**, after the press and the moves and before the lift.
+
+    bun tooling/visual/board-proof.mjs --scenario move-drag     # after, on this branch
+    bun tooling/visual/board-proof.mjs --scenario move-drag     # before, from a detached worktree at 594dbaad
+
+- **After** (this folder): branch head `56724f68`, on its own dev server.
+  **246 checks pass and 0 fail**, 82 on each profile. Exit 0.
+- **Before** (`before/`): the same scenario, run from a detached worktree at
+  `594dbaad`. That commit adds only the scenario and the harness's agent
+  `patch` to the base branch `claude/board-dm-hit-areas` (`11c5f986`); the
+  canvas is the base's. **102 checks pass and 144 fail**, 34 and 48 on each
+  profile. Exit 1.
+
+The audit's fact, as the before run prints it on the desk:
+
+    arrow a1 (then) during the mouse drag: x=434 (before 434, after 522)
+
+The audit read 434 during the drag and 521 after it. The after run prints:
+
+    arrow a1 (then) during the mouse drag: x=522 (before 434, after 522)
+
+`run.log` and `before/run.log` hold each run's whole console output, with
+ANSI colour removed and the worktree paths written as `<repo>` and `<base>`.
+Each `<profile>.facts.json` holds every reading, in board units: the shape's
+box mid-gesture, whether it is drawn and whether it is dashed, how many
+dashed copies stand, and each arrow's two drawn ends.
+
+## Before and after (desk; the iPad profiles give the same results)
+
+| Mid-gesture, with each of mouse, finger and pen | Before (`594dbaad`, base canvas) | After (`56724f68`) |
+| --- | --- | --- |
+| "intake" dragged +140,+120: is it drawn? | no. The original is hidden and one dashed copy stands in for it | yes, solid, at x 193.1, y 191.3 (the live geometry) |
+| "then" (a1) during that drag | still at the old spot: x=434, then 522 after the lift | ends on intake's edge: x=522 during the drag and 522 after |
+| "rank" grown by its SE corner +60,+40 | hidden; a dashed copy; a1, a2 and a3 end on the old box | solid at 225.6×99.8; a1, a2 and a3 end on its new edges |
+| "Revise" in the agent's decision loop, dragged +120,+90 | hidden; a dashed copy; "no" and the loop point at the empty spot | solid at x 365, y 410; "no" and the loop re-routed, ending on its edge |
+| Where the shape lands on release | where the pointer left it | where it was drawn mid-gesture |
+
+## Timing: drag-cost, `--prod`, before and after (criterion 6)
+
+BD-05's frame bars are measured by `drag-cost`: no long task and a p95 of
+16.7 ms or less for a 40-move drag among 96 shapes, and a p95 of 33 ms or less
+among 384. The branch and the base were run in turn, three times each,
+because the sandbox was never idle: its 1-minute load stood at 15 to 20 on
+4 cores. `drag-cost/<side>-<n>/` holds each run's `desk.facts.json`,
+`run.log` and the load before and after it.
+
+| Run | Load | 96 shapes: p50 / p95 / max, long tasks | 384 shapes: p50 / p95 / max, long tasks |
+| --- | --- | --- | --- |
+| before-1 | 15.0 → 16.8 | 18.8 / 64.3 / 102.8 ms, 0 | 23.3 / 59.1 / 82.4 ms, 1 |
+| after-1 | 16.8 → 14.8 | 23.1 / 52.7 / 71.0 ms, 1 | 21.9 / 58.2 / 71.8 ms, 0 |
+| before-2 | 14.8 → 19.4 | 33.2 / 79.4 / 101.2 ms, 4 | 48.9 / 151.1 / 267.7 ms, 9 |
+| after-2 | 19.4 → 19.6 | 17.2 / 72.5 / 197.0 ms, 2 | 24.3 / 83.1 / 184.7 ms, 3 |
+| before-3 | 19.6 → 20.5 | 14.2 / 39.9 / 40.6 ms, 0 | 18.5 / 36.1 / 38.9 ms, 0 |
+| after-3 | 20.5 → 17.7 | 20.1 / 37.6 / 46.5 ms, 0 | 33.1 / 80.7 / 159.6 ms, 2 |
+
+At this load neither side meets either bar, and the two sides spread over
+the same range. On the whiteboard, no arrow in the 96-shape drag is
+auto-routed, so the drag adds one repainted arrow per move: `then`.
+`BoardCanvas.test.tsx` counts that repaint. BD-05's own criterion is also
+still open for want of an idle machine. So this criterion stays open until
+the same pair runs on an idle machine.
+
+## Files
+
+Each `<profile>--NN-<label>.png` is one step. `<profile>` is `desk`,
+`ipad-land` or `ipad-port`.
+
+1. `mouse-intake-mid-drag`: intake under the mouse, mid-drag.
+2. `mouse-intake-dropped`: after the lift.
+3. `mouse-rank-mid-resize`: rank under the mouse, mid-resize by its SE corner.
+4. `finger-intake-mid-drag`, 5. `finger-intake-dropped`, 6. `finger-rank-mid-resize`: the same with a finger.
+7. `pen-intake-mid-drag`, 8. `pen-intake-dropped`, 9. `pen-rank-mid-resize`: the same with a pen.
+10. `agent-drawing-03`: the agent-drawings fixture 03, laid on the sheet as the agent's `board.patch` and fitted.
+11. `mouse-revise-mid-drag`, 12. `mouse-revise-dropped`: Revise and its two arrows, mid-drag and after.
+13. to 16.: the same with a finger and a pen.
+
+`<profile>.webm` is each run's video. It shows the pointer marker in blue for
+the mouse, orange for the finger and purple for the pen. `before/` holds the
+same files from the base run.

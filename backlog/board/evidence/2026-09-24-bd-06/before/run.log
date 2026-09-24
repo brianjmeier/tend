@@ -1,0 +1,502 @@
+harness http://127.0.0.1:5173/ (vite dev)
+move-drag: a move and a resize show the real shape and its arrows follow every frame, with a mouse, a finger and a pen: intake dragged +140,+120 with "then" ending on its edge mid-drag, rank grown by its SE corner with a1–a3 on its edges, and Revise in the agent's decision loop (fixture 03) dragged with both its arrows
+move-drag on desk (1440×1000, mouse)
+  ok   the board holds intake
+  shot mouse-intake-mid-drag
+  mouse drag of intake, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":434.28570556640625}}}
+  FAIL mouse drag of intake: the shape itself is drawn mid-gesture
+  ok   mouse drag of intake: it is drawn solid, not dashed
+  FAIL mouse drag of intake: no dashed copy stands in for it (there were 1)
+  FAIL mouse drag of intake: it stands at the live geometry {"x":193.125,"y":191.25,"w":160,"h":56}
+  FAIL mouse drag of intake: a1 ends on its edge
+  arrow a1 (then) during the mouse drag: x=434 (before 434, after 522)
+  FAIL mouse drag: "then" follows intake during the drag, standing where it lands on release
+  ok   mouse drag: intake lands where it was drawn
+  shot mouse-intake-dropped
+  ok   the board holds rank
+  ok   a mouse tap picked rank
+  ok   rank wears a SE handle under the mouse
+  shot mouse-rank-mid-resize
+  mouse resize of rank by its SE corner, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":434.28570556640625},"a2":{"from":{"x":460,"y":88},"to":{"x":560,"y":88},"left":672},"a3":{"from":{"x":380,"y":116},"to":{"x":380,"y":200},"left":595.2000122070312}}}
+  FAIL mouse resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  ok   mouse resize of rank by its SE corner: it is drawn solid, not dashed
+  FAIL mouse resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  FAIL mouse resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":225.625,"h":99.75}
+  FAIL mouse resize of rank by its SE corner: a1 ends on its edge
+  FAIL mouse resize of rank by its SE corner: a2 ends on its edge
+  FAIL mouse resize of rank by its SE corner: a3 ends on its edge
+  ok   mouse resize: rank keeps the size it was drawn at
+  pointers mouse drag and resize: {"events":41,"doubleClicks":0,"pointerTypes":["mouse"],"pressure":{"min":0.5,"max":0.5},"tilts":["0/0"],"widestContact":1}
+  ok   the mouse's gestures reached the page as mouse pointer events
+  ok   the board holds intake
+  shot finger-intake-mid-drag
+  finger drag of intake, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":434.28570556640625}}}
+  FAIL finger drag of intake: the shape itself is drawn mid-gesture
+  ok   finger drag of intake: it is drawn solid, not dashed
+  FAIL finger drag of intake: no dashed copy stands in for it (there were 1)
+  FAIL finger drag of intake: it stands at the live geometry {"x":193.125,"y":191.25,"w":160,"h":56}
+  FAIL finger drag of intake: a1 ends on its edge
+  arrow a1 (then) during the finger drag: x=434 (before 434, after 522)
+  FAIL finger drag: "then" follows intake during the drag, standing where it lands on release
+  ok   finger drag: intake lands where it was drawn
+  shot finger-intake-dropped
+  ok   the board holds rank
+  ok   a finger tap picked rank
+  ok   rank wears a SE handle under the finger
+  shot finger-rank-mid-resize
+  finger resize of rank by its SE corner, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":434.28570556640625},"a2":{"from":{"x":460,"y":88},"to":{"x":560,"y":88},"left":672},"a3":{"from":{"x":380,"y":116},"to":{"x":380,"y":200},"left":595.2000122070312}}}
+  FAIL finger resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  ok   finger resize of rank by its SE corner: it is drawn solid, not dashed
+  FAIL finger resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  FAIL finger resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":225.625,"h":99.75}
+  FAIL finger resize of rank by its SE corner: a1 ends on its edge
+  FAIL finger resize of rank by its SE corner: a2 ends on its edge
+  FAIL finger resize of rank by its SE corner: a3 ends on its edge
+  ok   finger resize: rank keeps the size it was drawn at
+  pointers finger drag and resize: {"events":38,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the finger's gestures reached the page as touch pointer events
+  ok   the board holds intake
+  shot pen-intake-mid-drag
+  pen drag of intake, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":434.28570556640625}}}
+  FAIL pen drag of intake: the shape itself is drawn mid-gesture
+  ok   pen drag of intake: it is drawn solid, not dashed
+  FAIL pen drag of intake: no dashed copy stands in for it (there were 1)
+  FAIL pen drag of intake: it stands at the live geometry {"x":193.125,"y":191.25,"w":160,"h":56}
+  FAIL pen drag of intake: a1 ends on its edge
+  arrow a1 (then) during the pen drag: x=434 (before 434, after 522)
+  FAIL pen drag: "then" follows intake during the drag, standing where it lands on release
+  ok   pen drag: intake lands where it was drawn
+  shot pen-intake-dropped
+  ok   the board holds rank
+  ok   a pen tap picked rank
+  ok   rank wears a SE handle under the pen
+  shot pen-rank-mid-resize
+  pen resize of rank by its SE corner, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":434.28570556640625},"a2":{"from":{"x":460,"y":88},"to":{"x":560,"y":88},"left":672},"a3":{"from":{"x":380,"y":116},"to":{"x":380,"y":200},"left":595.2000122070312}}}
+  FAIL pen resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  ok   pen resize of rank by its SE corner: it is drawn solid, not dashed
+  FAIL pen resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  FAIL pen resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":225.625,"h":99.75}
+  FAIL pen resize of rank by its SE corner: a1 ends on its edge
+  FAIL pen resize of rank by its SE corner: a2 ends on its edge
+  FAIL pen resize of rank by its SE corner: a3 ends on its edge
+  ok   pen resize: rank keeps the size it was drawn at
+  pointers pen drag and resize: {"events":38,"doubleClicks":0,"pointerTypes":["pen"],"pressure":{"min":0.5,"max":0.5},"tilts":["30/10"],"widestContact":1}
+  ok   the pen's gestures reached the page as pen pointer events
+  ok   the agent's decision loop (fixture 03) is on the sheet
+  shot agent-drawing-03
+  ok   the sheet holds Revise
+  shot mouse-revise-mid-drag
+  mouse drag of Revise, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"review:0:edge:2":{"from":{"x":126.04895104895104,"y":230.17482517482517},"to":{"x":263.59375,"y":320},"left":524.0489501953125},"review:0:edge:3":{"from":{"x":245,"y":365},"to":{"x":175,"y":45},"left":573}}}
+  FAIL mouse drag of Revise: the shape itself is drawn mid-gesture
+  ok   mouse drag of Revise: it is drawn solid, not dashed
+  FAIL mouse drag of Revise: no dashed copy stands in for it (there were 1)
+  FAIL mouse drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  FAIL mouse drag of Revise: review:0:edge:2 ends on its edge
+  FAIL mouse drag of Revise: review:0:edge:3 ends on its edge
+  Revise's arrows after the mouse drag (board units): {"review:0:edge:2":{"from":{"x":125.0244778067885,"y":230.70169712793734},"to":{"x":386.8,"y":410},"left":523.0244750976562},"review:0:edge:3":{"from":{"x":365,"y":455},"to":{"x":175,"y":45},"left":573}}
+  shot mouse-revise-dropped
+  ok   the sheet holds Revise
+  shot finger-revise-mid-drag
+  finger drag of Revise, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"review:0:edge:2":{"from":{"x":126.04895104895104,"y":230.17482517482517},"to":{"x":263.59375,"y":320},"left":524.0489501953125},"review:0:edge:3":{"from":{"x":245,"y":365},"to":{"x":175,"y":45},"left":573}}}
+  FAIL finger drag of Revise: the shape itself is drawn mid-gesture
+  ok   finger drag of Revise: it is drawn solid, not dashed
+  FAIL finger drag of Revise: no dashed copy stands in for it (there were 1)
+  FAIL finger drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  FAIL finger drag of Revise: review:0:edge:2 ends on its edge
+  FAIL finger drag of Revise: review:0:edge:3 ends on its edge
+  Revise's arrows after the finger drag (board units): {"review:0:edge:2":{"from":{"x":125.0244778067885,"y":230.70169712793734},"to":{"x":386.8,"y":410},"left":523.0244750976562},"review:0:edge:3":{"from":{"x":365,"y":455},"to":{"x":175,"y":45},"left":573}}
+  shot finger-revise-dropped
+  ok   the sheet holds Revise
+  shot pen-revise-mid-drag
+  pen drag of Revise, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"review:0:edge:2":{"from":{"x":126.04895104895104,"y":230.17482517482517},"to":{"x":263.59375,"y":320},"left":524.0489501953125},"review:0:edge:3":{"from":{"x":245,"y":365},"to":{"x":175,"y":45},"left":573}}}
+  FAIL pen drag of Revise: the shape itself is drawn mid-gesture
+  ok   pen drag of Revise: it is drawn solid, not dashed
+  FAIL pen drag of Revise: no dashed copy stands in for it (there were 1)
+  FAIL pen drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  FAIL pen drag of Revise: review:0:edge:2 ends on its edge
+  FAIL pen drag of Revise: review:0:edge:3 ends on its edge
+  Revise's arrows after the pen drag (board units): {"review:0:edge:2":{"from":{"x":125.0244778067885,"y":230.70169712793734},"to":{"x":386.8,"y":410},"left":523.0244750976562},"review:0:edge:3":{"from":{"x":365,"y":455},"to":{"x":175,"y":45},"left":573}}
+  shot pen-revise-dropped
+move-drag on ipad-land (1366×1024, touch and pen)
+  ok   the board holds intake
+  shot mouse-intake-mid-drag
+  mouse drag of intake, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":424}}}
+  FAIL mouse drag of intake: the shape itself is drawn mid-gesture
+  ok   mouse drag of intake: it is drawn solid, not dashed
+  FAIL mouse drag of intake: no dashed copy stands in for it (there were 1)
+  FAIL mouse drag of intake: it stands at the live geometry {"x":204.7058823529412,"y":201.1764705882353,"w":160,"h":56}
+  FAIL mouse drag of intake: a1 ends on its edge
+  arrow a1 (then) during the mouse drag: x=424 (before 424, after 512)
+  FAIL mouse drag: "then" follows intake during the drag, standing where it lands on release
+  ok   mouse drag: intake lands where it was drawn
+  shot mouse-intake-dropped
+  ok   the board holds rank
+  ok   a mouse tap picked rank
+  ok   rank wears a SE handle under the mouse
+  shot mouse-rank-mid-resize
+  mouse resize of rank by its SE corner, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":424},"a2":{"from":{"x":460,"y":88},"to":{"x":560,"y":88},"left":645},"a3":{"from":{"x":380,"y":116},"to":{"x":380,"y":200},"left":573.5999755859375}}}
+  FAIL mouse resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  ok   mouse resize of rank by its SE corner: it is drawn solid, not dashed
+  FAIL mouse resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  FAIL mouse resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.58823529411765,"h":103.05882352941177}
+  FAIL mouse resize of rank by its SE corner: a1 ends on its edge
+  FAIL mouse resize of rank by its SE corner: a2 ends on its edge
+  FAIL mouse resize of rank by its SE corner: a3 ends on its edge
+  ok   mouse resize: rank keeps the size it was drawn at
+  pointers mouse drag and resize: {"events":41,"doubleClicks":0,"pointerTypes":["mouse"],"pressure":{"min":0.5,"max":0.5},"tilts":["0/0"],"widestContact":1}
+  ok   the mouse's gestures reached the page as mouse pointer events
+  ok   the board holds intake
+  shot finger-intake-mid-drag
+  finger drag of intake, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":424}}}
+  FAIL finger drag of intake: the shape itself is drawn mid-gesture
+  ok   finger drag of intake: it is drawn solid, not dashed
+  FAIL finger drag of intake: no dashed copy stands in for it (there were 1)
+  FAIL finger drag of intake: it stands at the live geometry {"x":204.7058823529412,"y":201.1764705882353,"w":160,"h":56}
+  FAIL finger drag of intake: a1 ends on its edge
+  arrow a1 (then) during the finger drag: x=424 (before 424, after 512)
+  FAIL finger drag: "then" follows intake during the drag, standing where it lands on release
+  ok   finger drag: intake lands where it was drawn
+  shot finger-intake-dropped
+  ok   the board holds rank
+  ok   a finger tap picked rank
+  ok   rank wears a SE handle under the finger
+  shot finger-rank-mid-resize
+  finger resize of rank by its SE corner, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":424},"a2":{"from":{"x":460,"y":88},"to":{"x":560,"y":88},"left":645},"a3":{"from":{"x":380,"y":116},"to":{"x":380,"y":200},"left":573.5999755859375}}}
+  FAIL finger resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  ok   finger resize of rank by its SE corner: it is drawn solid, not dashed
+  FAIL finger resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  FAIL finger resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.58823529411765,"h":103.05882352941177}
+  FAIL finger resize of rank by its SE corner: a1 ends on its edge
+  FAIL finger resize of rank by its SE corner: a2 ends on its edge
+  FAIL finger resize of rank by its SE corner: a3 ends on its edge
+  ok   finger resize: rank keeps the size it was drawn at
+  pointers finger drag and resize: {"events":38,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the finger's gestures reached the page as touch pointer events
+  ok   the board holds intake
+  shot pen-intake-mid-drag
+  pen drag of intake, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":424}}}
+  FAIL pen drag of intake: the shape itself is drawn mid-gesture
+  ok   pen drag of intake: it is drawn solid, not dashed
+  FAIL pen drag of intake: no dashed copy stands in for it (there were 1)
+  FAIL pen drag of intake: it stands at the live geometry {"x":204.7058823529412,"y":201.1764705882353,"w":160,"h":56}
+  FAIL pen drag of intake: a1 ends on its edge
+  arrow a1 (then) during the pen drag: x=424 (before 424, after 512)
+  FAIL pen drag: "then" follows intake during the drag, standing where it lands on release
+  ok   pen drag: intake lands where it was drawn
+  shot pen-intake-dropped
+  ok   the board holds rank
+  ok   a pen tap picked rank
+  ok   rank wears a SE handle under the pen
+  shot pen-rank-mid-resize
+  pen resize of rank by its SE corner, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":424},"a2":{"from":{"x":460,"y":88},"to":{"x":560,"y":88},"left":645},"a3":{"from":{"x":380,"y":116},"to":{"x":380,"y":200},"left":573.5999755859375}}}
+  FAIL pen resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  ok   pen resize of rank by its SE corner: it is drawn solid, not dashed
+  FAIL pen resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  FAIL pen resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.58823529411765,"h":103.05882352941177}
+  FAIL pen resize of rank by its SE corner: a1 ends on its edge
+  FAIL pen resize of rank by its SE corner: a2 ends on its edge
+  FAIL pen resize of rank by its SE corner: a3 ends on its edge
+  ok   pen resize: rank keeps the size it was drawn at
+  pointers pen drag and resize: {"events":38,"doubleClicks":0,"pointerTypes":["pen"],"pressure":{"min":0.5,"max":0.5},"tilts":["30/10"],"widestContact":1}
+  ok   the pen's gestures reached the page as pen pointer events
+  ok   the agent's decision loop (fixture 03) is on the sheet
+  shot agent-drawing-03
+  ok   the sheet holds Revise
+  shot mouse-revise-mid-drag
+  mouse drag of Revise, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"review:0:edge:2":{"from":{"x":126.04895104895104,"y":230.17482517482517},"to":{"x":263.59375,"y":320},"left":501.5489501953125},"review:0:edge:3":{"from":{"x":245,"y":365},"to":{"x":175,"y":45},"left":550.5}}}
+  FAIL mouse drag of Revise: the shape itself is drawn mid-gesture
+  ok   mouse drag of Revise: it is drawn solid, not dashed
+  FAIL mouse drag of Revise: no dashed copy stands in for it (there were 1)
+  FAIL mouse drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  FAIL mouse drag of Revise: review:0:edge:2 ends on its edge
+  FAIL mouse drag of Revise: review:0:edge:3 ends on its edge
+  Revise's arrows after the mouse drag (board units): {"review:0:edge:2":{"from":{"x":125.0244778067885,"y":230.70169712793734},"to":{"x":386.8,"y":410},"left":500.52447509765625},"review:0:edge:3":{"from":{"x":365,"y":455},"to":{"x":175,"y":45},"left":550.5}}
+  shot mouse-revise-dropped
+  ok   the sheet holds Revise
+  shot finger-revise-mid-drag
+  finger drag of Revise, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"review:0:edge:2":{"from":{"x":126.04895104895104,"y":230.17482517482517},"to":{"x":263.59375,"y":320},"left":501.5489501953125},"review:0:edge:3":{"from":{"x":245,"y":365},"to":{"x":175,"y":45},"left":550.5}}}
+  FAIL finger drag of Revise: the shape itself is drawn mid-gesture
+  ok   finger drag of Revise: it is drawn solid, not dashed
+  FAIL finger drag of Revise: no dashed copy stands in for it (there were 1)
+  FAIL finger drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  FAIL finger drag of Revise: review:0:edge:2 ends on its edge
+  FAIL finger drag of Revise: review:0:edge:3 ends on its edge
+  Revise's arrows after the finger drag (board units): {"review:0:edge:2":{"from":{"x":125.0244778067885,"y":230.70169712793734},"to":{"x":386.8,"y":410},"left":500.52447509765625},"review:0:edge:3":{"from":{"x":365,"y":455},"to":{"x":175,"y":45},"left":550.5}}
+  shot finger-revise-dropped
+  ok   the sheet holds Revise
+  shot pen-revise-mid-drag
+  pen drag of Revise, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"review:0:edge:2":{"from":{"x":126.04895104895104,"y":230.17482517482517},"to":{"x":263.59375,"y":320},"left":501.5489501953125},"review:0:edge:3":{"from":{"x":245,"y":365},"to":{"x":175,"y":45},"left":550.5}}}
+  FAIL pen drag of Revise: the shape itself is drawn mid-gesture
+  ok   pen drag of Revise: it is drawn solid, not dashed
+  FAIL pen drag of Revise: no dashed copy stands in for it (there were 1)
+  FAIL pen drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  FAIL pen drag of Revise: review:0:edge:2 ends on its edge
+  FAIL pen drag of Revise: review:0:edge:3 ends on its edge
+  Revise's arrows after the pen drag (board units): {"review:0:edge:2":{"from":{"x":125.0244778067885,"y":230.70169712793734},"to":{"x":386.8,"y":410},"left":500.52447509765625},"review:0:edge:3":{"from":{"x":365,"y":455},"to":{"x":175,"y":45},"left":550.5}}
+  shot pen-revise-dropped
+move-drag on ipad-port (1024×1366, touch and pen)
+  ok   the board holds intake
+  shot mouse-intake-mid-drag
+  mouse drag of intake, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":176.22857666015625}}}
+  FAIL mouse drag of intake: the shape itself is drawn mid-gesture
+  ok   mouse drag of intake: it is drawn solid, not dashed
+  FAIL mouse drag of intake: no dashed copy stands in for it (there were 1)
+  FAIL mouse drag of intake: it stands at the live geometry {"x":204.4295302013423,"y":200.93959731543623,"w":160,"h":56}
+  FAIL mouse drag of intake: a1 ends on its edge
+  arrow a1 (then) during the mouse drag: x=176 (before 176, after 264)
+  FAIL mouse drag: "then" follows intake during the drag, standing where it lands on release
+  ok   mouse drag: intake lands where it was drawn
+  shot mouse-intake-dropped
+  ok   the board holds rank
+  ok   a mouse tap picked rank
+  ok   rank wears a SE handle under the mouse
+  shot mouse-rank-mid-resize
+  mouse resize of rank by its SE corner, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":176.22857666015625},"a2":{"from":{"x":460,"y":88},"to":{"x":560,"y":88},"left":397.6000061035156},"a3":{"from":{"x":380,"y":116},"to":{"x":380,"y":200},"left":326.08001708984375}}}
+  FAIL mouse resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  ok   mouse resize of rank by its SE corner: it is drawn solid, not dashed
+  FAIL mouse resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  FAIL mouse resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.46979865771812,"h":102.97986577181209}
+  FAIL mouse resize of rank by its SE corner: a1 ends on its edge
+  FAIL mouse resize of rank by its SE corner: a2 ends on its edge
+  FAIL mouse resize of rank by its SE corner: a3 ends on its edge
+  ok   mouse resize: rank keeps the size it was drawn at
+  pointers mouse drag and resize: {"events":41,"doubleClicks":0,"pointerTypes":["mouse"],"pressure":{"min":0.5,"max":0.5},"tilts":["0/0"],"widestContact":1}
+  ok   the mouse's gestures reached the page as mouse pointer events
+  ok   the board holds intake
+  shot finger-intake-mid-drag
+  finger drag of intake, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":176.22857666015625}}}
+  FAIL finger drag of intake: the shape itself is drawn mid-gesture
+  ok   finger drag of intake: it is drawn solid, not dashed
+  FAIL finger drag of intake: no dashed copy stands in for it (there were 1)
+  FAIL finger drag of intake: it stands at the live geometry {"x":204.4295302013423,"y":200.93959731543623,"w":160,"h":56}
+  FAIL finger drag of intake: a1 ends on its edge
+  arrow a1 (then) during the finger drag: x=176 (before 176, after 264)
+  FAIL finger drag: "then" follows intake during the drag, standing where it lands on release
+  ok   finger drag: intake lands where it was drawn
+  shot finger-intake-dropped
+  ok   the board holds rank
+  ok   a finger tap picked rank
+  ok   rank wears a SE handle under the finger
+  shot finger-rank-mid-resize
+  finger resize of rank by its SE corner, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":176.22857666015625},"a2":{"from":{"x":460,"y":88},"to":{"x":560,"y":88},"left":397.6000061035156},"a3":{"from":{"x":380,"y":116},"to":{"x":380,"y":200},"left":326.08001708984375}}}
+  FAIL finger resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  ok   finger resize of rank by its SE corner: it is drawn solid, not dashed
+  FAIL finger resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  FAIL finger resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.46979865771812,"h":102.97986577181209}
+  FAIL finger resize of rank by its SE corner: a1 ends on its edge
+  FAIL finger resize of rank by its SE corner: a2 ends on its edge
+  FAIL finger resize of rank by its SE corner: a3 ends on its edge
+  ok   finger resize: rank keeps the size it was drawn at
+  pointers finger drag and resize: {"events":38,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the finger's gestures reached the page as touch pointer events
+  ok   the board holds intake
+  shot pen-intake-mid-drag
+  pen drag of intake, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":176.22857666015625}}}
+  FAIL pen drag of intake: the shape itself is drawn mid-gesture
+  ok   pen drag of intake: it is drawn solid, not dashed
+  FAIL pen drag of intake: no dashed copy stands in for it (there were 1)
+  FAIL pen drag of intake: it stands at the live geometry {"x":204.4295302013423,"y":200.93959731543623,"w":160,"h":56}
+  FAIL pen drag of intake: a1 ends on its edge
+  arrow a1 (then) during the pen drag: x=176 (before 176, after 264)
+  FAIL pen drag: "then" follows intake during the drag, standing where it lands on release
+  ok   pen drag: intake lands where it was drawn
+  shot pen-intake-dropped
+  ok   the board holds rank
+  ok   a pen tap picked rank
+  ok   rank wears a SE handle under the pen
+  shot pen-rank-mid-resize
+  pen resize of rank by its SE corner, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"a1":{"from":{"x":200,"y":88},"to":{"x":300,"y":88},"left":176.22857666015625},"a2":{"from":{"x":460,"y":88},"to":{"x":560,"y":88},"left":397.6000061035156},"a3":{"from":{"x":380,"y":116},"to":{"x":380,"y":200},"left":326.08001708984375}}}
+  FAIL pen resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  ok   pen resize of rank by its SE corner: it is drawn solid, not dashed
+  FAIL pen resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  FAIL pen resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.46979865771812,"h":102.97986577181209}
+  FAIL pen resize of rank by its SE corner: a1 ends on its edge
+  FAIL pen resize of rank by its SE corner: a2 ends on its edge
+  FAIL pen resize of rank by its SE corner: a3 ends on its edge
+  ok   pen resize: rank keeps the size it was drawn at
+  pointers pen drag and resize: {"events":38,"doubleClicks":0,"pointerTypes":["pen"],"pressure":{"min":0.5,"max":0.5},"tilts":["30/10"],"widestContact":1}
+  ok   the pen's gestures reached the page as pen pointer events
+  ok   the agent's decision loop (fixture 03) is on the sheet
+  shot agent-drawing-03
+  ok   the sheet holds Revise
+  shot mouse-revise-mid-drag
+  mouse drag of Revise, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"review:0:edge:2":{"from":{"x":126.04895104895104,"y":230.17482517482517},"to":{"x":263.59375,"y":320},"left":254.0489501953125},"review:0:edge:3":{"from":{"x":245,"y":365},"to":{"x":175,"y":45},"left":303}}}
+  FAIL mouse drag of Revise: the shape itself is drawn mid-gesture
+  ok   mouse drag of Revise: it is drawn solid, not dashed
+  FAIL mouse drag of Revise: no dashed copy stands in for it (there were 1)
+  FAIL mouse drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  FAIL mouse drag of Revise: review:0:edge:2 ends on its edge
+  FAIL mouse drag of Revise: review:0:edge:3 ends on its edge
+  Revise's arrows after the mouse drag (board units): {"review:0:edge:2":{"from":{"x":125.0244778067885,"y":230.70169712793734},"to":{"x":386.8,"y":410},"left":253.02447509765625},"review:0:edge:3":{"from":{"x":365,"y":455},"to":{"x":175,"y":45},"left":303}}
+  shot mouse-revise-dropped
+  ok   the sheet holds Revise
+  shot finger-revise-mid-drag
+  finger drag of Revise, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"review:0:edge:2":{"from":{"x":126.04895104895104,"y":230.17482517482517},"to":{"x":263.59375,"y":320},"left":254.0489501953125},"review:0:edge:3":{"from":{"x":245,"y":365},"to":{"x":175,"y":45},"left":303}}}
+  FAIL finger drag of Revise: the shape itself is drawn mid-gesture
+  ok   finger drag of Revise: it is drawn solid, not dashed
+  FAIL finger drag of Revise: no dashed copy stands in for it (there were 1)
+  FAIL finger drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  FAIL finger drag of Revise: review:0:edge:2 ends on its edge
+  FAIL finger drag of Revise: review:0:edge:3 ends on its edge
+  Revise's arrows after the finger drag (board units): {"review:0:edge:2":{"from":{"x":125.0244778067885,"y":230.70169712793734},"to":{"x":386.8,"y":410},"left":253.02447509765625},"review:0:edge:3":{"from":{"x":365,"y":455},"to":{"x":175,"y":45},"left":303}}
+  shot finger-revise-dropped
+  ok   the sheet holds Revise
+  shot pen-revise-mid-drag
+  pen drag of Revise, mid-gesture (board units): {"drawn":false,"dashed":false,"box":null,"previews":1,"lines":{"review:0:edge:2":{"from":{"x":126.04895104895104,"y":230.17482517482517},"to":{"x":263.59375,"y":320},"left":254.0489501953125},"review:0:edge:3":{"from":{"x":245,"y":365},"to":{"x":175,"y":45},"left":303}}}
+  FAIL pen drag of Revise: the shape itself is drawn mid-gesture
+  ok   pen drag of Revise: it is drawn solid, not dashed
+  FAIL pen drag of Revise: no dashed copy stands in for it (there were 1)
+  FAIL pen drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  FAIL pen drag of Revise: review:0:edge:2 ends on its edge
+  FAIL pen drag of Revise: review:0:edge:3 ends on its edge
+  Revise's arrows after the pen drag (board units): {"review:0:edge:2":{"from":{"x":125.0244778067885,"y":230.70169712793734},"to":{"x":386.8,"y":410},"left":253.02447509765625},"review:0:edge:3":{"from":{"x":365,"y":455},"to":{"x":175,"y":45},"left":303}}
+  shot pen-revise-dropped
+
+FAIL move-drag on desk: <base>/.cache/board-proof/move-drag/desk.webm, 16 screenshots
+  - mouse drag of intake: the shape itself is drawn mid-gesture
+  - mouse drag of intake: no dashed copy stands in for it (there were 1)
+  - mouse drag of intake: it stands at the live geometry {"x":193.125,"y":191.25,"w":160,"h":56}
+  - mouse drag of intake: a1 ends on its edge
+  - mouse drag: "then" follows intake during the drag, standing where it lands on release
+  - mouse resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  - mouse resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  - mouse resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":225.625,"h":99.75}
+  - mouse resize of rank by its SE corner: a1 ends on its edge
+  - mouse resize of rank by its SE corner: a2 ends on its edge
+  - mouse resize of rank by its SE corner: a3 ends on its edge
+  - finger drag of intake: the shape itself is drawn mid-gesture
+  - finger drag of intake: no dashed copy stands in for it (there were 1)
+  - finger drag of intake: it stands at the live geometry {"x":193.125,"y":191.25,"w":160,"h":56}
+  - finger drag of intake: a1 ends on its edge
+  - finger drag: "then" follows intake during the drag, standing where it lands on release
+  - finger resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  - finger resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  - finger resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":225.625,"h":99.75}
+  - finger resize of rank by its SE corner: a1 ends on its edge
+  - finger resize of rank by its SE corner: a2 ends on its edge
+  - finger resize of rank by its SE corner: a3 ends on its edge
+  - pen drag of intake: the shape itself is drawn mid-gesture
+  - pen drag of intake: no dashed copy stands in for it (there were 1)
+  - pen drag of intake: it stands at the live geometry {"x":193.125,"y":191.25,"w":160,"h":56}
+  - pen drag of intake: a1 ends on its edge
+  - pen drag: "then" follows intake during the drag, standing where it lands on release
+  - pen resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  - pen resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  - pen resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":225.625,"h":99.75}
+  - pen resize of rank by its SE corner: a1 ends on its edge
+  - pen resize of rank by its SE corner: a2 ends on its edge
+  - pen resize of rank by its SE corner: a3 ends on its edge
+  - mouse drag of Revise: the shape itself is drawn mid-gesture
+  - mouse drag of Revise: no dashed copy stands in for it (there were 1)
+  - mouse drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  - mouse drag of Revise: review:0:edge:2 ends on its edge
+  - mouse drag of Revise: review:0:edge:3 ends on its edge
+  - finger drag of Revise: the shape itself is drawn mid-gesture
+  - finger drag of Revise: no dashed copy stands in for it (there were 1)
+  - finger drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  - finger drag of Revise: review:0:edge:2 ends on its edge
+  - finger drag of Revise: review:0:edge:3 ends on its edge
+  - pen drag of Revise: the shape itself is drawn mid-gesture
+  - pen drag of Revise: no dashed copy stands in for it (there were 1)
+  - pen drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  - pen drag of Revise: review:0:edge:2 ends on its edge
+  - pen drag of Revise: review:0:edge:3 ends on its edge
+FAIL move-drag on ipad-land: <base>/.cache/board-proof/move-drag/ipad-land.webm, 16 screenshots
+  - mouse drag of intake: the shape itself is drawn mid-gesture
+  - mouse drag of intake: no dashed copy stands in for it (there were 1)
+  - mouse drag of intake: it stands at the live geometry {"x":204.7058823529412,"y":201.1764705882353,"w":160,"h":56}
+  - mouse drag of intake: a1 ends on its edge
+  - mouse drag: "then" follows intake during the drag, standing where it lands on release
+  - mouse resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  - mouse resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  - mouse resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.58823529411765,"h":103.05882352941177}
+  - mouse resize of rank by its SE corner: a1 ends on its edge
+  - mouse resize of rank by its SE corner: a2 ends on its edge
+  - mouse resize of rank by its SE corner: a3 ends on its edge
+  - finger drag of intake: the shape itself is drawn mid-gesture
+  - finger drag of intake: no dashed copy stands in for it (there were 1)
+  - finger drag of intake: it stands at the live geometry {"x":204.7058823529412,"y":201.1764705882353,"w":160,"h":56}
+  - finger drag of intake: a1 ends on its edge
+  - finger drag: "then" follows intake during the drag, standing where it lands on release
+  - finger resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  - finger resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  - finger resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.58823529411765,"h":103.05882352941177}
+  - finger resize of rank by its SE corner: a1 ends on its edge
+  - finger resize of rank by its SE corner: a2 ends on its edge
+  - finger resize of rank by its SE corner: a3 ends on its edge
+  - pen drag of intake: the shape itself is drawn mid-gesture
+  - pen drag of intake: no dashed copy stands in for it (there were 1)
+  - pen drag of intake: it stands at the live geometry {"x":204.7058823529412,"y":201.1764705882353,"w":160,"h":56}
+  - pen drag of intake: a1 ends on its edge
+  - pen drag: "then" follows intake during the drag, standing where it lands on release
+  - pen resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  - pen resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  - pen resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.58823529411765,"h":103.05882352941177}
+  - pen resize of rank by its SE corner: a1 ends on its edge
+  - pen resize of rank by its SE corner: a2 ends on its edge
+  - pen resize of rank by its SE corner: a3 ends on its edge
+  - mouse drag of Revise: the shape itself is drawn mid-gesture
+  - mouse drag of Revise: no dashed copy stands in for it (there were 1)
+  - mouse drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  - mouse drag of Revise: review:0:edge:2 ends on its edge
+  - mouse drag of Revise: review:0:edge:3 ends on its edge
+  - finger drag of Revise: the shape itself is drawn mid-gesture
+  - finger drag of Revise: no dashed copy stands in for it (there were 1)
+  - finger drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  - finger drag of Revise: review:0:edge:2 ends on its edge
+  - finger drag of Revise: review:0:edge:3 ends on its edge
+  - pen drag of Revise: the shape itself is drawn mid-gesture
+  - pen drag of Revise: no dashed copy stands in for it (there were 1)
+  - pen drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  - pen drag of Revise: review:0:edge:2 ends on its edge
+  - pen drag of Revise: review:0:edge:3 ends on its edge
+FAIL move-drag on ipad-port: <base>/.cache/board-proof/move-drag/ipad-port.webm, 16 screenshots
+  - mouse drag of intake: the shape itself is drawn mid-gesture
+  - mouse drag of intake: no dashed copy stands in for it (there were 1)
+  - mouse drag of intake: it stands at the live geometry {"x":204.4295302013423,"y":200.93959731543623,"w":160,"h":56}
+  - mouse drag of intake: a1 ends on its edge
+  - mouse drag: "then" follows intake during the drag, standing where it lands on release
+  - mouse resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  - mouse resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  - mouse resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.46979865771812,"h":102.97986577181209}
+  - mouse resize of rank by its SE corner: a1 ends on its edge
+  - mouse resize of rank by its SE corner: a2 ends on its edge
+  - mouse resize of rank by its SE corner: a3 ends on its edge
+  - finger drag of intake: the shape itself is drawn mid-gesture
+  - finger drag of intake: no dashed copy stands in for it (there were 1)
+  - finger drag of intake: it stands at the live geometry {"x":204.4295302013423,"y":200.93959731543623,"w":160,"h":56}
+  - finger drag of intake: a1 ends on its edge
+  - finger drag: "then" follows intake during the drag, standing where it lands on release
+  - finger resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  - finger resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  - finger resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.46979865771812,"h":102.97986577181209}
+  - finger resize of rank by its SE corner: a1 ends on its edge
+  - finger resize of rank by its SE corner: a2 ends on its edge
+  - finger resize of rank by its SE corner: a3 ends on its edge
+  - pen drag of intake: the shape itself is drawn mid-gesture
+  - pen drag of intake: no dashed copy stands in for it (there were 1)
+  - pen drag of intake: it stands at the live geometry {"x":204.4295302013423,"y":200.93959731543623,"w":160,"h":56}
+  - pen drag of intake: a1 ends on its edge
+  - pen drag: "then" follows intake during the drag, standing where it lands on release
+  - pen resize of rank by its SE corner: the shape itself is drawn mid-gesture
+  - pen resize of rank by its SE corner: no dashed copy stands in for it (there were 1)
+  - pen resize of rank by its SE corner: it stands at the live geometry {"x":300,"y":60,"w":230.46979865771812,"h":102.97986577181209}
+  - pen resize of rank by its SE corner: a1 ends on its edge
+  - pen resize of rank by its SE corner: a2 ends on its edge
+  - pen resize of rank by its SE corner: a3 ends on its edge
+  - mouse drag of Revise: the shape itself is drawn mid-gesture
+  - mouse drag of Revise: no dashed copy stands in for it (there were 1)
+  - mouse drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  - mouse drag of Revise: review:0:edge:2 ends on its edge
+  - mouse drag of Revise: review:0:edge:3 ends on its edge
+  - finger drag of Revise: the shape itself is drawn mid-gesture
+  - finger drag of Revise: no dashed copy stands in for it (there were 1)
+  - finger drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  - finger drag of Revise: review:0:edge:2 ends on its edge
+  - finger drag of Revise: review:0:edge:3 ends on its edge
+  - pen drag of Revise: the shape itself is drawn mid-gesture
+  - pen drag of Revise: no dashed copy stands in for it (there were 1)
+  - pen drag of Revise: it stands at the live geometry {"x":365,"y":410,"w":175,"h":90}
+  - pen drag of Revise: review:0:edge:2 ends on its edge
+  - pen drag of Revise: review:0:edge:3 ends on its edge
+output: <base>/.cache/board-proof/move-drag

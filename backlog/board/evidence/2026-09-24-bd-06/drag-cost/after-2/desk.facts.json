@@ -1,0 +1,61 @@
+{
+  "profile": "desk",
+  "ok": false,
+  "facts": {
+    "shapes painted": 384,
+    "timing 96-shape press": "inputs 1 · to paint p50 20.2 ms p95 20.2 ms max 20.2 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "timing 96-shape drag, 40 moves": "inputs 40 · to paint p50 17.2 ms p95 72.5 ms max 197 ms · long tasks 2 (251 ms, worst 191 ms)",
+    "timing 96-shape release": "inputs 1 · to paint p50 79.2 ms p95 79.2 ms max 79.2 ms · long tasks 1 (72 ms, worst 72 ms)",
+    "96-shape press and release, ms to paint": {
+      "press": 20.2,
+      "release": 79.2,
+      "releaseLongTasks": 1
+    },
+    "intake before the 96-shape drag": {
+      "x": 40,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "intake after the 96-shape drag": {
+      "x": 258.75,
+      "y": 235,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "timing 384-shape press": "inputs 1 · to paint p50 226.9 ms p95 226.9 ms max 226.9 ms · long tasks 1 (208 ms, worst 208 ms)",
+    "timing 384-shape drag, 40 moves": "inputs 40 · to paint p50 24.3 ms p95 83.1 ms max 184.7 ms · long tasks 3 (254 ms, worst 135 ms)",
+    "timing 384-shape release": "inputs 1 · to paint p50 765.5 ms p95 765.5 ms max 765.5 ms · long tasks 1 (741 ms, worst 741 ms)",
+    "384-shape press and release, ms to paint": {
+      "press": 226.9,
+      "release": 765.5,
+      "releaseLongTasks": 1
+    },
+    "intake before the 384-shape drag": {
+      "x": 258.75,
+      "y": 235,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "intake after the 384-shape drag": {
+      "x": 477.5,
+      "y": 410,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    }
+  },
+  "failures": [
+    "no long task (50 ms or more) during the 96-shape drag's moves (there were 2, worst 191 ms)",
+    "event-to-paint p95 over the 96-shape drag's moves is 16.7 ms or less (it was 72.5 ms)",
+    "event-to-paint p95 over the 384-shape drag's moves is 33 ms or less (it was 83.1 ms)"
+  ],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-96-shape-after-drag.png",
+    "desk--02-384-shape-after-drag.png"
+  ]
+}

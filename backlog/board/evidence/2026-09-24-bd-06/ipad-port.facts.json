@@ -1,0 +1,461 @@
+{
+  "profile": "ipad-port",
+  "ok": true,
+  "facts": {
+    "mouse drag of intake, mid-gesture (board units)": {
+      "drawn": true,
+      "dashed": false,
+      "box": {
+        "x": 204.42953491210938,
+        "y": 200.93959045410156,
+        "w": 160,
+        "h": 56
+      },
+      "previews": 0,
+      "lines": {
+        "a1": {
+          "from": {
+            "x": 303.41619686800897,
+            "y": 200.93959731543623
+          },
+          "to": {
+            "x": 361.0133333333333,
+            "y": 116
+          },
+          "left": 264.28009033203125
+        }
+      }
+    },
+    "arrow a1 (then) during the mouse drag": "x=264 (before 176, after 264)",
+    "mouse resize of rank by its SE corner, mid-gesture (board units)": {
+      "drawn": true,
+      "dashed": false,
+      "box": {
+        "x": 300,
+        "y": 60,
+        "w": 230.4698028564453,
+        "h": 102.97986602783203
+      },
+      "previews": 0,
+      "lines": {
+        "a1": {
+          "from": {
+            "x": 200,
+            "y": 94.36508297340305
+          },
+          "to": {
+            "x": 300,
+            "y": 102.32143669015686
+          },
+          "left": 176.22857666015625
+        },
+        "a2": {
+          "from": {
+            "x": 530.469798657718,
+            "y": 99.95985433670631
+          },
+          "to": {
+            "x": 562.1975415999657,
+            "y": 96.78526599199886
+          },
+          "left": 457.6000061035156
+        },
+        "a3": {
+          "from": {
+            "x": 399.6633470448149,
+            "y": 162.9798657718121
+          },
+          "to": {
+            "x": 388.46774193548384,
+            "y": 200
+          },
+          "left": 335.6536560058594
+        }
+      }
+    },
+    "pointers mouse drag and resize": {
+      "events": 41,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "mouse"
+      ],
+      "pressure": {
+        "min": 0.5,
+        "max": 0.5
+      },
+      "tilts": [
+        "0/0"
+      ],
+      "widestContact": 1
+    },
+    "finger drag of intake, mid-gesture (board units)": {
+      "drawn": true,
+      "dashed": false,
+      "box": {
+        "x": 204.42953491210938,
+        "y": 200.93959045410156,
+        "w": 160,
+        "h": 56
+      },
+      "previews": 0,
+      "lines": {
+        "a1": {
+          "from": {
+            "x": 303.41619686800897,
+            "y": 200.93959731543623
+          },
+          "to": {
+            "x": 361.0133333333333,
+            "y": 116
+          },
+          "left": 264.28009033203125
+        }
+      }
+    },
+    "arrow a1 (then) during the finger drag": "x=264 (before 176, after 264)",
+    "finger resize of rank by its SE corner, mid-gesture (board units)": {
+      "drawn": true,
+      "dashed": false,
+      "box": {
+        "x": 300,
+        "y": 60,
+        "w": 230.4698028564453,
+        "h": 102.97986602783203
+      },
+      "previews": 0,
+      "lines": {
+        "a1": {
+          "from": {
+            "x": 200,
+            "y": 94.36508297340305
+          },
+          "to": {
+            "x": 300,
+            "y": 102.32143669015686
+          },
+          "left": 176.22857666015625
+        },
+        "a2": {
+          "from": {
+            "x": 530.4697986577181,
+            "y": 99.95985433670631
+          },
+          "to": {
+            "x": 562.1975415999657,
+            "y": 96.78526599199886
+          },
+          "left": 457.6000061035156
+        },
+        "a3": {
+          "from": {
+            "x": 399.6633470448149,
+            "y": 162.9798657718121
+          },
+          "to": {
+            "x": 388.46774193548384,
+            "y": 200
+          },
+          "left": 335.6536560058594
+        }
+      }
+    },
+    "pointers finger drag and resize": {
+      "events": 38,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "touch"
+      ],
+      "pressure": {
+        "min": 1,
+        "max": 1
+      },
+      "tilts": [
+        "0/0"
+      ],
+      "widestContact": 2
+    },
+    "pen drag of intake, mid-gesture (board units)": {
+      "drawn": true,
+      "dashed": false,
+      "box": {
+        "x": 204.42953491210938,
+        "y": 200.93959045410156,
+        "w": 160,
+        "h": 56
+      },
+      "previews": 0,
+      "lines": {
+        "a1": {
+          "from": {
+            "x": 303.41619686800897,
+            "y": 200.93959731543623
+          },
+          "to": {
+            "x": 361.0133333333333,
+            "y": 116
+          },
+          "left": 264.28009033203125
+        }
+      }
+    },
+    "arrow a1 (then) during the pen drag": "x=264 (before 176, after 264)",
+    "pen resize of rank by its SE corner, mid-gesture (board units)": {
+      "drawn": true,
+      "dashed": false,
+      "box": {
+        "x": 300,
+        "y": 60,
+        "w": 230.4698028564453,
+        "h": 102.97986602783203
+      },
+      "previews": 0,
+      "lines": {
+        "a1": {
+          "from": {
+            "x": 200,
+            "y": 94.36508297340305
+          },
+          "to": {
+            "x": 300,
+            "y": 102.32143669015686
+          },
+          "left": 176.22857666015625
+        },
+        "a2": {
+          "from": {
+            "x": 530.4697986577181,
+            "y": 99.95985433670631
+          },
+          "to": {
+            "x": 562.1975415999657,
+            "y": 96.78526599199886
+          },
+          "left": 457.6000061035156
+        },
+        "a3": {
+          "from": {
+            "x": 399.6633470448149,
+            "y": 162.9798657718121
+          },
+          "to": {
+            "x": 388.46774193548384,
+            "y": 200
+          },
+          "left": 335.6536560058594
+        }
+      }
+    },
+    "pointers pen drag and resize": {
+      "events": 38,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "pen"
+      ],
+      "pressure": {
+        "min": 0.5,
+        "max": 0.5
+      },
+      "tilts": [
+        "30/10"
+      ],
+      "widestContact": 1
+    },
+    "mouse drag of Revise, mid-gesture (board units)": {
+      "drawn": true,
+      "dashed": false,
+      "box": {
+        "x": 365,
+        "y": 410,
+        "w": 175,
+        "h": 90
+      },
+      "previews": 0,
+      "lines": {
+        "review:0:edge:2": {
+          "from": {
+            "x": 125.0244778067885,
+            "y": 230.70169712793734
+          },
+          "to": {
+            "x": 386.8,
+            "y": 410
+          },
+          "left": 253.02447509765625
+        },
+        "review:0:edge:3": {
+          "from": {
+            "x": 365,
+            "y": 455
+          },
+          "to": {
+            "x": 175,
+            "y": 45
+          },
+          "left": 303
+        }
+      }
+    },
+    "Revise's arrows after the mouse drag (board units)": {
+      "review:0:edge:2": {
+        "from": {
+          "x": 125.0244778067885,
+          "y": 230.70169712793734
+        },
+        "to": {
+          "x": 386.8,
+          "y": 410
+        },
+        "left": 253.02447509765625
+      },
+      "review:0:edge:3": {
+        "from": {
+          "x": 365,
+          "y": 455
+        },
+        "to": {
+          "x": 175,
+          "y": 45
+        },
+        "left": 303
+      }
+    },
+    "finger drag of Revise, mid-gesture (board units)": {
+      "drawn": true,
+      "dashed": false,
+      "box": {
+        "x": 365,
+        "y": 410,
+        "w": 175,
+        "h": 90
+      },
+      "previews": 0,
+      "lines": {
+        "review:0:edge:2": {
+          "from": {
+            "x": 125.0244778067885,
+            "y": 230.70169712793734
+          },
+          "to": {
+            "x": 386.8,
+            "y": 410
+          },
+          "left": 253.02447509765625
+        },
+        "review:0:edge:3": {
+          "from": {
+            "x": 365,
+            "y": 455
+          },
+          "to": {
+            "x": 175,
+            "y": 45
+          },
+          "left": 303
+        }
+      }
+    },
+    "Revise's arrows after the finger drag (board units)": {
+      "review:0:edge:2": {
+        "from": {
+          "x": 125.0244778067885,
+          "y": 230.70169712793734
+        },
+        "to": {
+          "x": 386.8,
+          "y": 410
+        },
+        "left": 253.02447509765625
+      },
+      "review:0:edge:3": {
+        "from": {
+          "x": 365,
+          "y": 455
+        },
+        "to": {
+          "x": 175,
+          "y": 45
+        },
+        "left": 303
+      }
+    },
+    "pen drag of Revise, mid-gesture (board units)": {
+      "drawn": true,
+      "dashed": false,
+      "box": {
+        "x": 365,
+        "y": 410,
+        "w": 175,
+        "h": 90
+      },
+      "previews": 0,
+      "lines": {
+        "review:0:edge:2": {
+          "from": {
+            "x": 125.0244778067885,
+            "y": 230.70169712793734
+          },
+          "to": {
+            "x": 386.8,
+            "y": 410
+          },
+          "left": 253.02447509765625
+        },
+        "review:0:edge:3": {
+          "from": {
+            "x": 365,
+            "y": 455
+          },
+          "to": {
+            "x": 175,
+            "y": 45
+          },
+          "left": 303
+        }
+      }
+    },
+    "Revise's arrows after the pen drag (board units)": {
+      "review:0:edge:2": {
+        "from": {
+          "x": 125.0244778067885,
+          "y": 230.70169712793734
+        },
+        "to": {
+          "x": 386.8,
+          "y": 410
+        },
+        "left": 253.02447509765625
+      },
+      "review:0:edge:3": {
+        "from": {
+          "x": 365,
+          "y": 455
+        },
+        "to": {
+          "x": 175,
+          "y": 45
+        },
+        "left": 303
+      }
+    }
+  },
+  "failures": [],
+  "video": "ipad-port.webm",
+  "shots": [
+    "ipad-port--01-mouse-intake-mid-drag.png",
+    "ipad-port--02-mouse-intake-dropped.png",
+    "ipad-port--03-mouse-rank-mid-resize.png",
+    "ipad-port--04-finger-intake-mid-drag.png",
+    "ipad-port--05-finger-intake-dropped.png",
+    "ipad-port--06-finger-rank-mid-resize.png",
+    "ipad-port--07-pen-intake-mid-drag.png",
+    "ipad-port--08-pen-intake-dropped.png",
+    "ipad-port--09-pen-rank-mid-resize.png",
+    "ipad-port--10-agent-drawing-03.png",
+    "ipad-port--11-mouse-revise-mid-drag.png",
+    "ipad-port--12-mouse-revise-dropped.png",
+    "ipad-port--13-finger-revise-mid-drag.png",
+    "ipad-port--14-finger-revise-dropped.png",
+    "ipad-port--15-pen-revise-mid-drag.png",
+    "ipad-port--16-pen-revise-dropped.png"
+  ]
+}
