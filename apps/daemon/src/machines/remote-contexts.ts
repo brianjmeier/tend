@@ -272,6 +272,7 @@ export const createSshMachineGateway = (options: {
       readArtifactDescriptor,
       readRuntimeArchive,
       readDaemonBundle,
+      managedFresh: options.remoteRoot === undefined,
       ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
       label: host,
       ...(options.stateDirectory === undefined

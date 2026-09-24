@@ -10,14 +10,22 @@ start after a host reboot.
 ## Fresh persistent transaction
 
 `managed-persistent-setup.ts` now owns the safety order, but its SSH adapter is
-not wired into ordinary provisioning yet. The inert candidate command sequence
-is extracted into `persistent-service-candidate.ts` and is used by D037; this
-does not invoke D037's closed-Mac coordinator from the ordinary path. The
-ordinary managed SSH connection should complete this transaction before
-returning its daemon client to any context. Resolve calls for the same machine
-share one admission promise. Existing persistent installations keep the
-current adoption path; non-fresh legacy installations use a separately
-reviewed migration path and are never silently reclassified as fresh.
+wired into ordinary fresh provisioning. The inert candidate command sequence
+is extracted into `persistent-service-candidate.ts` and is used by D037; the
+ordinary path does not invoke D037's closed-Mac coordinator. The managed SSH
+connection completes this transaction before returning its daemon client to
+any context. Deploy calls for the same machine share the provisioner's one
+in-flight promise. Existing persistent installations keep the current adoption
+path; bona fide legacy installations keep their existing transient path until
+a separately reviewed migration is built.
+
+An exact owner-only `managed-fresh-cutover-v1.intent` is published in the
+persistent installation root before a fresh transient is started. It remains
+through rollback to a running transient. A later daemon resumes the fresh
+cutover from that exact `legacy + intent` state before admitting a client,
+while a mismatched or malformed intent fails closed. Exact persistent adoption
+retires the intent; a lost retirement answer is completed on the next
+adoption. No phone credential or grant is published in this setup.
 
 1. Prove canonical SSH account, runtime prerequisites, empty persistent
    authority, and a running systemd user manager with linger enabled. The

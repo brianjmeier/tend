@@ -1,4 +1,5 @@
-/** Bounded remote mutations used only by the D037 maintenance bootstrap. */
+/** Bounded remote mutations shared by D037 maintenance and fresh managed
+ * persistent setup. Their callers own admission and rollback separately. */
 
 import { createHash } from "node:crypto"
 

@@ -147,7 +147,7 @@ const fakeConnection = (
     signal?: AbortSignal,
   ) => SshCommandResult | Promise<SshCommandResult> = () => result(0),
   forwardAnswer: () => void | Promise<void> = () => {},
-  authority: "legacy" | "persistent" = "legacy",
+  authority: "fresh" | "legacy" | "persistent" | (() => "fresh" | "legacy" | "persistent") = "legacy",
   recoverAnswer: () => SshCommandResult = () => result(0, "valid\n"),
   recoveryMutationAnswer: () => SshCommandResult = () => result(0),
 ) => {
@@ -177,7 +177,7 @@ const fakeConnection = (
         return result(0, passwdRecord)
       }
       if (command[3] === "tend-remote-state-authority") {
-        return result(0, `${authority}-v1\n`)
+        return result(0, `${typeof authority === "function" ? authority() : authority}-v1\n`)
       }
       if (command[3] === "tend-root-inspect") return rootInspection
       if (command[3] === "tend-gate-inspect") return result(0)
@@ -274,6 +274,177 @@ const fakeClock = () => {
 }
 
 const silentLog = { info: () => {}, warn: () => {}, error: () => {} }
+
+const freshManagedFixture = (failure?: "linger" | "manager" | "candidate" | "migration" | "start" | "proof" | "clear" | "intent", initialAuthority: "fresh" | "legacy" = "fresh", initialIntent = false) => {
+  let fault = failure
+  let authority: "fresh" | "legacy" | "persistent" = initialAuthority
+  let transientStarted = false
+  let persistentStarts = 0
+  let freshIntent = initialIntent
+  let clearAttempts = 0
+  const fake = fakeConnection((argv) => {
+    if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+    if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+    if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+    if (argv[0] === "curl") {
+      if (authority === "persistent") return persistentStarts > (fault === "proof" ? 1 : 0) ? result(0, health()) : result(7)
+      return transientStarted ? result(0, health()) : result(7)
+    }
+    if (argv[0] === "loginctl") return fault === "linger" ? result(1) : result(0, "yes\n")
+    if (argv[3] === "tend-managed-fresh-intent") {
+      if (fault === "intent" && argv[4] !== "clear") return result(1)
+      if (argv[4] === "clear") {
+        if (fault === "clear" && ++clearAttempts === 1) return result(1)
+        freshIntent = false
+        return result(0, "cleared-v1\n")
+      }
+      return result(0, freshIntent ? "present-v1\n" : "missing-v1\n")
+    }
+    if (argv[3] === "tend-maintenance-publish-private" && argv[4]?.endsWith("/managed-fresh-cutover-v1.intent")) {
+      freshIntent = true
+    }
+    if (argv.includes("show-environment")) return fault === "manager" ? result(1) : result(0)
+    if (argv[3] === "tend-user-service-unit-proof") return result(0)
+    if (argv[3] === "tend-user-service-install" && fault === "candidate") return result(1)
+    if (argv[3] === "tend-active-generation-proof") {
+      return result(0, `active-generation-v1\nruntime ${defaultDescriptor.runtime.sha256} ${defaultDescriptor.runtime.bytes}\ndaemon ${defaultDescriptor.daemonBundle.sha256} ${defaultDescriptor.daemonBundle.bytes}\n`)
+    }
+    if (argv.includes("--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID")) {
+      return result(0, "UnitFileState=enabled\nLoadState=loaded\nFragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service\nDropInPaths=\nNeedDaemonReload=no\nActiveState=active\nSubState=running\nMainPID=4242\n")
+    }
+    if (argv.includes("--tend-remote-state-migration-v1")) {
+      if (fault === "migration") return result(1)
+      authority = "persistent"
+      transientStarted = false
+      return result(0, "tend-remote-state-migration-v1 published\n")
+    }
+    if (argv.includes("systemctl") && argv.includes("start")) {
+      if (fault === "start") return result(1)
+      persistentStarts += 1
+    }
+    if (argv[3] === "tend-maintenance-stop-legacy") transientStarted = false
+    if (argv[3] === "tend-start") { transientStarted = true; authority = "legacy" }
+    if (argv[3] === "tend-artifact-state") return result(2)
+    return result(0)
+  }, result(2), () => result(0), () => {}, () => authority)
+  const provisioner = createRemoteDaemonProvisioner({
+    ...options(fake.connection, async () => defaultRuntime),
+    managedFresh: true,
+  })
+  return { fake, provisioner, authority: () => authority, transientStarted: () => transientStarted, persistentStarts: () => persistentStarts, freshIntent: () => freshIntent, clearFailure: () => { fault = undefined } }
+}
+
+test("ordinary fresh managed SSH converges once to an inert persistent service with no phone door; restart adopts it", async () => {
+  const { fake, provisioner, authority, freshIntent } = freshManagedFixture()
+  const first = provisioner.deploy()
+  const second = provisioner.deploy()
+  expect(second).toBe(first)
+  await expect(first).resolves.toMatchObject({ machineId: fake.connection.id })
+  expect(fake.calls.filter(call => call.argv[3] === "tend-user-service-install")).toHaveLength(1)
+  expect(fake.calls.some(call => call.argv.includes("--tend-remote-state-migration-v1"))).toBe(true)
+  expect(fake.calls.some(call => call.argv.some(word => /gateway\.json|relay\.url|machine-endpoint/.test(word)))).toBe(false)
+  expect(fake.forwards).toHaveLength(1)
+  expect(authority()).toBe("persistent")
+  const intentWrite = fake.calls.findIndex(call => call.argv[3] === "tend-maintenance-publish-private" && call.argv[4]?.endsWith("/managed-fresh-cutover-v1.intent"))
+  const transientStart = fake.calls.findIndex(call => call.argv[3] === "tend-start")
+  expect(intentWrite).toBeGreaterThanOrEqual(0)
+  expect(intentWrite).toBeLessThan(transientStart)
+  expect(freshIntent()).toBe(false)
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  expect(fake.calls.filter(call => call.argv[3] === "tend-user-service-install")).toHaveLength(1)
+})
+
+test.each(["linger", "manager"] as const)("a missing %s prerequisite refuses fresh persistence without a privilege step", async (missing) => {
+  const { fake, provisioner, freshIntent, clearFailure, authority } = freshManagedFixture(missing)
+  await expect(provisioner.deploy()).rejects.toThrow(missing === "linger" ? /linger enabled/ : /systemd user manager/)
+  expect(fake.calls.some(call => call.argv[0] === "sudo")).toBe(false)
+  expect(fake.calls.some(call => call.argv[3] === "tend-user-service-install")).toBe(false)
+  expect(fake.forwards).toEqual([])
+  expect(freshIntent()).toBe(true)
+  /* The first attempt now left a healthy transient behind. The next resolve
+   * must not mistake that legacy authority for a completed managed install. */
+  const next = await provisioner.deploy().catch((error: unknown) => error)
+  expect(next).toBeInstanceOf(Error)
+  expect((next as Error).message).toMatch(missing === "linger" ? /linger enabled/ : /systemd user manager/)
+  expect(fake.forwards).toEqual([])
+  clearFailure()
+  const afterRestart = createRemoteDaemonProvisioner({ ...options(fake.connection, async () => defaultRuntime), managedFresh: true })
+  await expect(afterRestart.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  expect(authority()).toBe("persistent")
+  expect(freshIntent()).toBe(false)
+})
+
+test("a bona fide legacy transient without a fresh intent keeps its existing no-phone behavior", async () => {
+  const { fake, provisioner, freshIntent } = freshManagedFixture(undefined, "legacy")
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  expect(freshIntent()).toBe(false)
+  expect(fake.calls.some(call => call.argv[3] === "tend-maintenance-publish-private")).toBe(false)
+})
+
+test("an exact fresh intent left before transient convergence is reused without a second publication", async () => {
+  const { fake, provisioner, freshIntent } = freshManagedFixture(undefined, "fresh", true)
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  expect(fake.calls.some(call => call.argv[3] === "tend-maintenance-publish-private" && call.argv[4]?.endsWith("/managed-fresh-cutover-v1.intent"))).toBe(false)
+  expect(freshIntent()).toBe(false)
+})
+
+test("a malformed saved fresh intent refuses before transient mutation or client admission", async () => {
+  const { fake, provisioner } = freshManagedFixture("intent")
+  const refusal = await provisioner.deploy().catch((error: unknown) => error)
+  expect(refusal).toBeInstanceOf(MachineUnavailable)
+  expect((refusal as MachineUnavailable).cause).toHaveProperty("message", "The managed fresh cutover intent is missing its exact owner or expected content.")
+  expect(fake.calls.some(call => call.argv[3] === "tend-start")).toBe(false)
+  expect(fake.forwards).toEqual([])
+})
+
+test("a rejected state publication restores the exact transient service and returns no client", async () => {
+  const { fake, provisioner, transientStarted, authority } = freshManagedFixture("migration")
+  const failure = await provisioner.deploy().catch((error: unknown) => error)
+  expect(failure).toBeInstanceOf(MachineUnavailable)
+  expect((failure as MachineUnavailable).cause).toHaveProperty("message", "The fresh managed state migration was refused.")
+  expect(fake.calls.some(call => call.argv[3] === "tend-maintenance-stop-legacy")).toBe(true)
+  expect(fake.calls.filter(call => call.argv[3] === "tend-start")).toHaveLength(2)
+  expect(transientStarted()).toBe(true)
+  expect(authority()).toBe("legacy")
+  expect(fake.forwards).toEqual([])
+})
+
+test("a rejected inert candidate never stops the healthy transient or publishes a client", async () => {
+  const { fake, provisioner, transientStarted, authority } = freshManagedFixture("candidate")
+  await expect(provisioner.deploy()).rejects.toThrow(/persistent candidate/)
+  expect(fake.calls.some(call => call.argv[3] === "tend-maintenance-stop-legacy")).toBe(false)
+  expect(transientStarted()).toBe(true)
+  expect(authority()).toBe("legacy")
+  expect(fake.forwards).toEqual([])
+})
+
+test("a failed persistent start after migration restores only the published authority and reports both failures", async () => {
+  const { fake, provisioner, authority } = freshManagedFixture("start")
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(AggregateError)
+  expect(authority()).toBe("persistent")
+  expect(fake.calls.filter(call => call.argv[3] === "tend-start")).toHaveLength(1)
+  expect(fake.forwards).toEqual([])
+})
+
+test("a failed first persistent proof retries the published owner but does not admit a client", async () => {
+  const { fake, provisioner, authority, persistentStarts } = freshManagedFixture("proof")
+  await expect(provisioner.deploy()).rejects.toThrow(/persistent service/)
+  expect(authority()).toBe("persistent")
+  expect(persistentStarts()).toBe(2)
+  expect(fake.forwards).toEqual([])
+})
+
+test("an interrupted post-proof intent retirement is finished on persistent restart adoption", async () => {
+  const { fake, provisioner, authority, freshIntent } = freshManagedFixture("clear")
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(authority()).toBe("persistent")
+  expect(freshIntent()).toBe(true)
+  expect(fake.forwards).toEqual([])
+  const afterRestart = createRemoteDaemonProvisioner({ ...options(fake.connection, async () => defaultRuntime), managedFresh: true })
+  await expect(afterRestart.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  expect(freshIntent()).toBe(false)
+  expect(fake.forwards).toHaveLength(1)
+})
 
 const recordingLog = () => {
   const lines: Array<{ level: "info" | "warn" | "error"; message: string; detail?: unknown }> = []

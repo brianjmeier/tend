@@ -84,6 +84,12 @@ import {
   observePersistentActiveCustody,
   type PersistentActiveCustody,
 } from "./persistent-active-custody"
+import { runManagedPersistentSetup } from "./managed-persistent-setup"
+import { managedFreshIntent, managedFreshIntentCommand, managedFreshIntentPresenceCommand, type ManagedFreshIntent } from "./managed-fresh-cutover-intent"
+import { preparePersistentServiceCandidate } from "./persistent-service-candidate"
+import { preparePersistentRemoteRootCommand, publishPrivateRemoteFileCommand, stopLegacyRemoteDaemonCommand, withPersistentRemoteGate } from "./remote-maintenance-commands"
+import { decodeRemoteStateAuthorityProbe, remoteStateAuthorityProbeCommand } from "./remote-state-authority"
+import { REMOTE_STATE_MIGRATION_MODE_FLAG } from "./remote-state-migration-entry"
 import { report } from "../runtime/report"
 import { throwFailures } from "../../../../packages/protocol/src/errors"
 
@@ -1084,6 +1090,10 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly readArtifactDescriptor: () => Promise<LinuxArtifactDescriptor>
   readonly readRuntimeArchive: () => Promise<Uint8Array<ArrayBuffer>>
   readonly readDaemonBundle: () => Promise<Uint8Array<ArrayBuffer>>
+  /** Normal managed SSH installs alone: a fresh transient first becomes a
+   *  persistent user service before a client is returned. Maintenance and
+   *  bounded smoke callers leave this absent. */
+  readonly managedFresh?: boolean
   readonly sleep?: (milliseconds: number) => Promise<void>
   /** The clock the readiness bounds are judged on; tests advance it. */
   readonly now?: () => number
@@ -1967,6 +1977,15 @@ export const createRemoteDaemonProvisioner = (options: {
     }
 
     let persistentService: RemoteUserServicePlan | undefined
+    let freshService: RemoteUserServicePlan | undefined
+    let freshIntentRecord: ManagedFreshIntent | undefined
+    let persistentIntentRecord: ManagedFreshIntent | undefined
+    const clearManagedIntent = async (service: RemoteUserServicePlan, intent: ManagedFreshIntent): Promise<void> => {
+      const cleared = await directRunRemote(managedFreshIntentCommand("clear", service, remoteUid, intent))
+      if (cleared.exitCode !== 0 || cleared.stdout !== "cleared-v1\n") {
+        throw unavailable(options.connection.id, "refused", new Error("The proven managed cutover intent could not be retired."))
+      }
+    }
     if (options.remoteRoot === undefined) {
       const homeAnswer = await directRunRemote(
         [
@@ -1992,6 +2011,45 @@ export const createRemoteDaemonProvisioner = (options: {
       } catch (error) {
         if (isStoppedCancellation(error)) throw error
         throw unavailable(options.connection.id)
+      }
+      if (options.managedFresh === true) {
+        const presence = await directRunRemote(managedFreshIntentPresenceCommand(fence.service, remoteUid))
+        if (presence.exitCode !== 0 || !/^(missing|present)-v1\n$/.test(presence.stdout)) {
+          throw unavailable(options.connection.id, "refused", new Error("The managed fresh cutover intent is missing its exact owner or expected content."))
+        }
+        const present = presence.stdout === "present-v1\n"
+        if (fence.authority === "fresh" || present) {
+          const desired = await readDesiredArtifact()
+          const intent = managedFreshIntent({
+            service: fence.service,
+            ownerUid: remoteUid,
+            machineId: options.connection.id,
+            generation: desired.generation,
+          })
+          if (present) {
+            const exact = await directRunRemote(managedFreshIntentCommand("observe", fence.service, remoteUid, intent))
+            if (exact.exitCode !== 0 || exact.stdout !== "present-v1\n") {
+              throw unavailable(options.connection.id, "refused", new Error("The managed fresh cutover intent is missing its exact owner or expected content."))
+            }
+          }
+          if (fence.authority === "fresh" && !present) {
+            const prepared = await directRunRemote(preparePersistentRemoteRootCommand({ daemon: fence.service.daemon, ownerUid: remoteUid }))
+            if (prepared.exitCode !== 0) throw unavailable(options.connection.id, "refused", new Error("The managed installation root could not be prepared safely."))
+            const publication = publishPrivateRemoteFileCommand({
+              path: intent.path, ownerUid: remoteUid, contents: intent.text,
+              token: crypto.randomUUID().replaceAll("-", ""),
+            })
+            const written = await directRunRemote(publication.argv, { stdin: publication.stdin })
+            if (written.exitCode !== 0) throw unavailable(options.connection.id, "refused", new Error("The managed fresh cutover intent could not be published."))
+          }
+          /* Only an exact marker makes an interrupted transient a resumable
+           * fresh setup; a bona fide legacy install keeps its old path. */
+          if (fence.authority === "fresh" || fence.authority === "legacy") {
+            freshIntentRecord = intent
+            freshService = fence.service
+          }
+          if (fence.authority === "persistent") persistentIntentRecord = intent
+        }
       }
       if (fence.authority === "persistent") {
         const desired = await readDesiredArtifact()
@@ -2026,6 +2084,9 @@ export const createRemoteDaemonProvisioner = (options: {
                 remoteUid,
               ))
             ) {
+              if (persistentIntentRecord !== undefined) {
+                await clearManagedIntent(fence.service, persistentIntentRecord)
+              }
               return forwardDaemon(fence.service.daemon.socket.path)
             }
             persistentService = fence.service
@@ -2821,7 +2882,7 @@ export const createRemoteDaemonProvisioner = (options: {
         retainedMaintenanceFailure = error
       }
     }
-    await withProvisionLockLease({
+    const convergeTransient = () => withProvisionLockLease({
       targets: [
         {
           identity: {
@@ -2865,6 +2926,115 @@ export const createRemoteDaemonProvisioner = (options: {
         }
       },
     })
+    if (freshService === undefined) await convergeTransient()
+    if (persistentIntentRecord !== undefined) {
+      if (persistentService === undefined) throw unavailable(options.connection.id)
+      const desired = await readDesiredArtifact()
+      await provePersistentRemoteDaemonAdoption({
+        service: persistentService,
+        expectedActiveIdentity: {
+          runtimeDigest: desired.descriptor.runtime.sha256,
+          runtimeBytes: desired.descriptor.runtime.bytes,
+          bundleDigest: desired.descriptor.daemonBundle.sha256,
+          bundleBytes: desired.descriptor.daemonBundle.bytes,
+        },
+        expectedHealth: { buildId: options.buildId, generation: desired.generation },
+      }, directRunRemote)
+      await clearManagedIntent(persistentService, persistentIntentRecord)
+    }
+    if (freshService !== undefined) {
+      const service = freshService
+      const desired = await readDesiredArtifact()
+      const expected = {
+        activeIdentity: {
+          runtimeDigest: desired.descriptor.runtime.sha256,
+          runtimeBytes: desired.descriptor.runtime.bytes,
+          bundleDigest: desired.descriptor.daemonBundle.sha256,
+          bundleBytes: desired.descriptor.daemonBundle.bytes,
+        },
+        health: { buildId: options.buildId, generation: desired.generation },
+      }
+      const freshToken = () => crypto.randomUUID().replaceAll("-", "")
+      await runManagedPersistentSetup({
+        /* This one per-machine deployment promise owns the transient lease,
+         * its release, and the later cutover before any client is forwarded. */
+        convergeTransient,
+        provePersistentPrerequisites: async () => {
+          const linger = await directRunRemote(service.preflight.linger)
+          if (linger.exitCode !== 0 || linger.stdout !== "yes\n") {
+            throw new Error("The remote account needs linger enabled before Tend can install its managed user service.")
+          }
+          const manager = await directRunRemote(service.preflight.manager)
+          if (manager.exitCode !== 0) {
+            throw new Error("The remote systemd user manager must be running before Tend can install its managed user service.")
+          }
+        },
+        prepareCandidate: () => preparePersistentServiceCandidate({
+          source: daemonPlan,
+          service,
+          ownerUid: remoteUid,
+          descriptor: desired.descriptor,
+          token: freshToken,
+          runRemote: (argv, runOptions) => directRunRemote(argv, runOptions),
+        }),
+        /* These are structural fences: the transient lease is already gone,
+         * and no channel has been forwarded to the gateway or a context. */
+        fenceUnpublishedClient: async () => {},
+        unfenceUnpublishedClient: async () => {},
+        releaseTransientConvergence: async () => {},
+        stopTransient: () => requireSuccess(stopLegacyRemoteDaemonCommand({ daemon: daemonPlan, ownerUid: remoteUid })),
+        migrate: async () => {
+          const migration = await directRunRemote(withPersistentRemoteGate({
+            daemon: service.daemon,
+            ownerUid: remoteUid,
+            argv: [
+              daemonPlan.active.runtimePath,
+              daemonPlan.active.bundlePath,
+              REMOTE_STATE_MIGRATION_MODE_FLAG,
+              remoteUid,
+              daemonPlan.stateDirectory,
+              service.daemon.stateDirectory,
+              freshToken(),
+            ],
+          }))
+          if (migration.exitCode !== 0 || !/^tend-remote-state-migration-v1 (published|adopted)\n$/.test(migration.stdout)) {
+            throw unavailable(options.connection.id, "refused", new Error("The fresh managed state migration was refused."))
+          }
+        },
+        startPersistent: () => requireSuccess(service.lifecycle.start),
+        provePersistent: async () => {
+          await awaitPersistentAdoption(service, expected, REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS)
+          if (freshIntentRecord === undefined) throw unavailable(options.connection.id)
+          await clearManagedIntent(service, freshIntentRecord)
+        },
+        restoreTransient: async () => {
+          /* A migration may have committed before its answer was lost. Ask
+           * the machine which authority stands; never start a second legacy
+           * writer beside a published persistent state. */
+          const observed = await directRunRemote(remoteStateAuthorityProbeCommand({
+            remoteUid,
+            legacyStateDirectory: daemonPlan.stateDirectory,
+            persistentStateDirectory: service.daemon.stateDirectory,
+          }))
+          const authority = decodeRemoteStateAuthorityProbe(observed.exitCode, observed.stdout)
+          if (authority === "persistent") {
+            await requireSuccess(service.lifecycle.start)
+            await awaitPersistentAdoption(service, expected, REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS)
+            return
+          }
+          if (authority !== "legacy") throw unavailable(options.connection.id)
+          const health = await directRunRemote(remoteDaemonHealthCommand(daemonPlan.socket.path))
+          const identity = health.exitCode === 0 ? decodeRemoteDaemonHealthIdentity(health) : undefined
+          if (identity?.buildId === options.buildId && identity.artifactGeneration === desired.generation) return
+          const started = await directRunRemote([
+            "sh", "-c", START_DETACHED_PROVISION_COMMAND, "tend-start",
+            ...daemonPlan.process.launcherArgv,
+          ])
+          if (started.exitCode !== 0 || !/^[1-9][0-9]{0,9}\n$/.test(started.stdout)) throw unavailable(options.connection.id)
+          await awaitStarted(daemonPlan.socket.path, daemonPlan.stateDirectory)
+        },
+      })
+    }
     return forwardDaemon(socketPath)
   }
 

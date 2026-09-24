@@ -365,6 +365,7 @@ test.each([[false, false], [false, true], [true, false], [true, true]])("SSH gat
       if (command.includes("tend-remote-state-authority")) {
         return sshAnswer(0, "legacy-v1\n")
       }
+      if (command.includes("tend-managed-fresh-intent")) return sshAnswer(0, "missing-v1\n")
       if (command.includes("tend-root-inspect")) return sshAnswer(0)
       if (command.includes("tend-gate-inspect")) return sshAnswer(0)
       if (command.includes("tend-lock-inspect")) {
@@ -515,6 +516,7 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
       if (command.includes("tend-remote-state-authority")) {
         return sshAnswer(0, "legacy-v1\n")
       }
+      if (command.includes("tend-managed-fresh-intent")) return sshAnswer(0, "missing-v1\n")
       if (command.includes("tend-root-inspect")) return sshAnswer(0)
       if (command.includes("tend-gate-inspect")) return sshAnswer(0)
       if (command.includes("tend-lock-inspect")) {
