@@ -216,7 +216,7 @@ export const stackLayout = (record: WorkflowRecord, width: number): StackLayout 
 
 /* ————— marks ————— */
 
-/** The board's open tip (board-geometry `arrowHeadPoints`): 9 back, ±4 across, following the last segment. */
+/** The board's open tip (board-line-ends `arrowHeadPoints`): 9 back, ±4 across, following the last segment. */
 export const arrowHead = (route: readonly Pt[]): string => {
 	const tip = route[route.length - 1];
 	if (tip === undefined) return "";

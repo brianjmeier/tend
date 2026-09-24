@@ -780,6 +780,53 @@ describe("the hand behind a selection", () => {
       boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "set", id: "a", fields: { size: "m" } }] }, user),
     ).rejects.toThrow(/unknown key "size"/)
   })
+
+  test("the ends (BD-58): every head and the dash ride add, replace and set on arrows and lines, board.read answers them exactly, a set back to the default removes them, and a wrong value refuses by name", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const patch = (ops: unknown[]) => boards.patch({ session: "sess-plan", board: "plan", ops: ops as never }, user)
+    const shapes = () => boardsOf("sess-plan")?.plan.shapes
+    await boards.patch(
+      {
+        session: "sess-plan",
+        board: "plan",
+        create: true,
+        ops: [
+          { op: "add", shape: rect("a") },
+          { op: "add", shape: rect("b", 300) },
+          { op: "add", shape: { id: "ab", kind: "arrow", from: "a", to: "b", fromHead: "diamond", toHead: "triangle", dash: true } },
+          { op: "add", shape: { id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, toHead: "filled-diamond" } },
+        ],
+      },
+      user,
+    )
+    /* Stored and read back exactly, the arrow routed like any. */
+    expect(shapes()?.[2]).toEqual({ id: "ab", kind: "arrow", from: "a", to: "b", fromHead: "diamond", toHead: "triangle", dash: true, route: "auto" })
+    expect(shapes()?.[3]).toEqual({ id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, toHead: "filled-diamond" })
+    const read = await boards.read({ session: "sess-plan", board: "plan" }, user)
+    const answered = "boards" in read ? read.boards.plan : undefined
+    if (answered === undefined || !("shapes" in answered)) throw new Error("a full board read, not an image or an unchanged stub")
+    expect(answered.shapes[2]).toMatchObject({ fromHead: "diamond", toHead: "triangle", dash: true })
+    expect(answered.shapes[3]).toMatchObject({ toHead: "filled-diamond" })
+    /* A set changes the ends alone; back to the default, the field is gone. */
+    await patch([{ op: "set", id: "ab", fields: { fromHead: "arrow", toHead: "none" } }])
+    expect(shapes()?.[2]).toMatchObject({ fromHead: "arrow", toHead: "none", dash: true })
+    await patch([{ op: "set", id: "ab", fields: { fromHead: "none", toHead: "arrow", dash: false } }])
+    expect(shapes()?.[2]).toEqual({ id: "ab", kind: "arrow", from: "a", to: "b", route: "auto" })
+    await patch([{ op: "set", id: "l", fields: { toHead: "none", dash: true } }])
+    expect(shapes()?.[3]).toEqual({ id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, dash: true })
+    /* A replace carries them whole. */
+    await patch([{ op: "replace", shape: { id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, fromHead: "triangle" } }])
+    expect(shapes()?.[3]).toEqual({ id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, fromHead: "triangle" })
+    /* The image draws the heads the canvas draws. */
+    const image = boardToSvg(boardsOf("sess-plan")!.plan)
+    expect(image.svg).toMatch(/<polygon data-arrowtail="l" data-head="triangle"/)
+    /* Refused by name: an unknown head, a dash that is not true, the fields on a box. */
+    await expect(patch([{ op: "set", id: "ab", fields: { toHead: "circle" } }])).rejects.toThrow(/toHead must be one of none, arrow, triangle, diamond, filled-diamond/)
+    await expect(patch([{ op: "set", id: "ab", fields: { dash: "6 4" } }])).rejects.toThrow(/dash must be true, or absent for a solid stroke/)
+    await expect(patch([{ op: "add", shape: { id: "x", kind: "line", from: "a", to: "b", dash: false } }])).rejects.toThrow(/dash must be true/)
+    await expect(patch([{ op: "set", id: "a", fields: { toHead: "arrow" } }])).rejects.toThrow(/unknown key "toHead"/)
+    await writer.close()
+  })
 })
 
 describe("board.read", () => {

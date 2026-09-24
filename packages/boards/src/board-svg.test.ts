@@ -127,6 +127,35 @@ describe("boardToSvg", () => {
     expect(image.svg).not.toContain("<line")
   })
 
+  test("the ends (BD-58): every head draws at either end from the one drawer, a hollow head wears the paper, a filled one the ink, the shaft stops at a closed head's base, and a dash dashes the shaft alone", () => {
+    const heads = ["arrow", "triangle", "diamond", "filled-diamond"] as const
+    const image = boardToSvg(
+      board([
+        ...heads.map((head, index) => ({ id: `to-${head}`, kind: "line" as const, from: { x: 0, y: index * 40 }, to: { x: 100, y: index * 40 }, toHead: head })),
+        ...heads.map((head, index) => ({ id: `from-${head}`, kind: "arrow" as const, from: { x: 200, y: index * 40 }, to: { x: 300, y: index * 40 }, fromHead: head, toHead: "none" as const, color: "brick" as const })),
+        { id: "dashed", kind: "line", from: { x: 0, y: 200 }, to: { x: 100, y: 200 }, dash: true },
+        { id: "dashed-arrow", kind: "arrow", from: { x: 200, y: 200 }, to: { x: 300, y: 200 }, dash: true, toHead: "triangle" },
+        { id: "both", kind: "arrow", from: { x: 0, y: 240 }, to: { x: 100, y: 240 }, fromHead: "diamond" },
+      ]),
+    )
+    /* At the `to` end: the open arrow's shaft reaches the tip, a closed head's stops at its base. */
+    expect(image.svg).toMatch(/<line x1="0" y1="0" x2="100" y2="0"[^>]*\/><polyline data-arrowhead="to-arrow" data-head="arrow" points="91,4 100,0 91,-4"[^>]*fill="none"/)
+    expect(image.svg).toMatch(/<line x1="0" y1="40" x2="88" y2="40"[^>]*\/><polygon data-arrowhead="to-triangle" data-head="triangle" points="100,40 88,35 88,45" stroke="#000" stroke-width="1.25" fill="#fff"/)
+    expect(image.svg).toMatch(/<line x1="0" y1="80" x2="84" y2="80"[^>]*\/><polygon data-arrowhead="to-diamond" data-head="diamond" points="100,80 92,75 84,80 92,85" stroke="#000"[^>]*fill="#fff"/)
+    expect(image.svg).toMatch(/<line x1="0" y1="120" x2="84" y2="120"[^>]*\/><polygon data-arrowhead="to-filled-diamond" data-head="filled-diamond" points="100,120 92,115 84,120 92,125" stroke="#000"[^>]*fill="#000"/)
+    /* At the `from` end the same heads point back out of the start, in the shape's colour, with nothing at `to`. */
+    expect(image.svg).toMatch(/<line x1="200" y1="0" x2="300" y2="0"[^>]*\/><polyline data-arrowtail="from-arrow" data-head="arrow" points="209,-4 200,0 209,4"[^>]*stroke="#a2543f"/)
+    expect(image.svg).toMatch(/<line x1="212" y1="40" x2="300" y2="40"[^>]*\/><polygon data-arrowtail="from-triangle"[^>]*points="200,40 212,45 212,35" stroke="#a2543f"[^>]*fill="#fff"/)
+    expect(image.svg).toMatch(/<line x1="216" y1="80" x2="300" y2="80"[^>]*\/><polygon data-arrowtail="from-diamond"/)
+    expect(image.svg).toMatch(/<polygon data-arrowtail="from-filled-diamond"[^>]*stroke="#a2543f"[^>]*fill="#a2543f"/)
+    for (const head of heads) expect(image.svg).not.toContain(`data-arrowhead="from-${head}"`)
+    /* The dash: 6 on, 4 off in stroke widths, on the shaft and never on a head. */
+    expect(image.svg).toMatch(/<line x1="0" y1="200" x2="100" y2="200"[^>]*stroke-dasharray="7.5 5"\/>/)
+    expect(image.svg).toMatch(/<line x1="200" y1="200" x2="288" y2="200"[^>]*stroke-dasharray="7.5 5"\/><polygon data-arrowhead="dashed-arrow"(?:(?!dasharray)[^>])*\/>/)
+    /* Two heads: today's arrow at `to`, a diamond at `from`. */
+    expect(image.svg).toMatch(/<line x1="16" y1="240" x2="100" y2="240"[^>]*\/><polyline data-arrowhead="both" data-head="arrow"[^>]*\/><polygon data-arrowtail="both" data-head="diamond"/)
+  })
+
   test("a named colour inks the stroke and the label; text size and bold reach the image", () => {
     const image = boardToSvg(
       board([

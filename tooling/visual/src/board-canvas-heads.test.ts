@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { arrowRoute } from "../../../packages/renderer/src/boards/BoardCanvas"
-import { arrowHeadPoints, boardArrowRoute, type BoardPoint, type BoardShape } from "../../../packages/boards/src/board-geometry"
+import { boardArrowRoute, type BoardPoint, type BoardShape } from "../../../packages/boards/src/board-geometry"
+import { arrowHeadPoints } from "../../../packages/boards/src/board-line-ends"
 import { routeBoard } from "../../../packages/boards/src/board-route"
 
 /**

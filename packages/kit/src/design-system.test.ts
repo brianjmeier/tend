@@ -116,11 +116,16 @@ describe("the one stylesheet (slice 6 ratchet)", () => {
 })
 
 
+const luminance = (hex: string): number => {
+  const channels = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255)
+  return channels.reduce((sum, channel, index) => sum + (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][index]!, 0)
+}
+const contrastRatio = (first: string, second: string): number => {
+  const [low, high] = [luminance(first), luminance(second)].sort((a, b) => a - b)
+  return (high! + 0.05) / (low! + 0.05)
+}
+
 test("secondary text remains readable on every solid application surface in both appearances", () => {
-  const luminance = (hex: string): number => {
-    const channels = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255)
-    return channels.reduce((sum, channel, index) => sum + (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][index]!, 0)
-  }
   for (const selector of ["@theme", ':root[data-appearance="dark"]']) {
     const start = stylesheet.indexOf(selector + " {")
     const block = stylesheet.slice(start, stylesheet.indexOf("}", start))
@@ -136,4 +141,31 @@ test("secondary text remains readable on every solid application surface in both
       }
     }
   }
+})
+
+/* BD-58: an arrow's head and dash are drawn in the shape's colour, and a
+   hollow head is filled with the paper. Every board colour must read as a
+   graphic on the sheet's paper in both appearances (WCAG 1.4.11, 3:1), or a
+   head drawn in it would vanish — and the paper the canvas fills a hollow
+   head with is the surface the boxes stand on. */
+test("every board colour reads on the board's paper in both appearances, and the paper is the surface", () => {
+  const blockOf = (selector: string): string => {
+    const start = stylesheet.indexOf(`${selector} {`)
+    return stylesheet.slice(start, stylesheet.indexOf("\n}", start))
+  }
+  const BOARD_COLOURS = ["ink", "accent", "green", "amber", "brick", "muted"] as const
+  for (const [appearance, selector] of [["light", "@theme"], ["dark", ':root[data-appearance="dark"]']] as const) {
+    const block = blockOf(selector)
+    const hex = (name: string): string => {
+      const value = block.match(new RegExp(`--color-${name}: (#[0-9a-f]{6});`))?.[1]
+      if (value === undefined) throw new Error(`Missing ${selector} ${name}`)
+      return value
+    }
+    const paper = hex("surface")
+    for (const colour of BOARD_COLOURS) {
+      expect(contrastRatio(hex(colour), paper), `${appearance}: ${colour} on the paper`).toBeGreaterThanOrEqual(3)
+    }
+  }
+  /* The one paper token the board names is the surface. */
+  expect(stylesheet).toContain("--color-board-paper: var(--color-surface);")
 })

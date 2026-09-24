@@ -47,6 +47,18 @@ describe("describeBoards", () => {
     ).toBe("curve arrow 0,0 → 240,0 via 2 points")
   })
 
+  test("an arrow's or a line's ends and dash are named in its line, and only when it wears them (BD-58)", () => {
+    expect(shapeLine({ id: "ab", kind: "arrow", from: "a", to: "b", fromHead: "diamond" })).toBe("ab arrow a → b ends diamond→arrow")
+    expect(shapeLine({ id: "ab", kind: "arrow", from: "a", to: "b", toHead: "triangle", dash: true, text: "is a" })).toBe('ab arrow a → b ends none→triangle dashed "is a"')
+    expect(shapeLine({ id: "l", kind: "line", from: "a", to: "b", dash: true })).toBe("l line a → b dashed")
+    expect(shapeLine({ id: "l", kind: "line", from: "a", to: "b", toHead: "filled-diamond" })).toBe("l line a → b ends none→filled-diamond")
+    expect(shapeLine({ id: "l", kind: "line", from: "a", to: "b" })).toBe("l line a → b")
+    /* A change to the ends alone is a change the delta prints. */
+    const before = describeBoards({ plan: plan(1, [{ id: "ab", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 9, y: 0 } }]) }, new Map())
+    const after = describeBoards({ plan: plan(2, [{ id: "ab", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 9, y: 0 }, toHead: "diamond" }]) }, before.next)
+    expect(after.text).toContain("ab arrow 0,0 → 9,0 ends none→diamond")
+  })
+
   test("a file card's line names the file and nothing else — it pins no lines and no revision (DK-04)", () => {
     expect(
       shapeLine({

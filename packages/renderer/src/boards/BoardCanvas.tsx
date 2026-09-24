@@ -98,7 +98,6 @@ import type { SessionOpening } from "../../../kit/src/index"
 
 import {
   BOARD_PATH_WIDTH_DEFAULT,
-  arrowHeadPoints,
   BOARD_PATH_WIDTH_MAX,
   isLineKind,
   renderedArrowRoute,
@@ -133,6 +132,8 @@ import type {
 import { TAB_DRAG_SLOP_PX } from "./own-window"
 import { nextBoardName, selectorOf, startBoard } from "./board-commands"
 import { applyOpsLocally, boardPainter, type PendingPatch } from "./apply-ops"
+import { boardLineDrawing } from "../../../boards/src/board-line-ends"
+import { EndsControl, endsModelOf, LineHeads, setEndsOps, swapEndsOps, toggleDashOps } from "./line-ends"
 import { BoardViewerChips } from "./BoardHands"
 import { useBoardPresence, type PresenceTimers } from "./presence"
 import { probeFromSearch, type ProbeMode } from "./pen-probe"
@@ -1214,28 +1215,33 @@ const Shape = memo(({
     case "line": {
       const route = arrowRoute(shape, byId)
       if (route === undefined) return null
-      const from = route[0]!
-      const to = route[route.length - 1]!
       const mid = routeMidpoint(route)
       const label = boardArrowLabel(shape, mid, painted.shapes)
-      const head = shape.kind === "arrow" ? arrowHeadPoints(route) : []
+      /* The heads and the shaft from the one drawer the agent's image
+         draws from (BD-58): the shaft stops at a closed head's base, and a
+         dashed stroke dashes the shaft alone. */
+      const drawing = boardLineDrawing(shape, route)
+      const { shaft } = drawing
+      const dash = drawing.dash === undefined ? {} : { strokeDasharray: drawing.dash.join(" ") }
       return (
         <g {...common}>
           {extent === undefined ? null : <SelectionRing box={extent} pad={pad} presence={presence} />}
-          {route.length > 2 ? (
+          {shaft.length < 2 ? null : shaft.length > 2 ? (
             <polyline
               className="fill-none"
-              points={route.map((point) => `${point.x},${point.y}`).join(" ")}
+              points={shaft.map((point) => `${point.x},${point.y}`).join(" ")}
+              {...dash}
             />
           ) : (
             <line
-              x1={from.x}
-              y1={from.y}
-              x2={to.x}
-              y2={to.y}
+              x1={shaft[0]!.x}
+              y1={shaft[0]!.y}
+              x2={shaft[1]!.x}
+              y2={shaft[1]!.y}
+              {...dash}
             />
           )}
-          {head.length === 0 ? null : <polyline data-arrowhead={shape.id} points={head.map((point) => `${point.x},${point.y}`).join(" ")} className="fill-none" />}
+          <LineHeads id={shape.id} drawing={drawing} fill={selected && !presence ? "fill-accent" : fill} />
           {!shape.text || label.leader === undefined ? null : <line x1={label.leader.from.x} y1={label.leader.from.y} x2={label.leader.to.x} y2={label.leader.to.y} className="stroke-muted stroke-[0.75]" strokeDasharray="2 3" />}
           <Label x={label.x} y={label.y} lines={!editing && shape.text ? label.lines : []} fill={fill} halo />
           {glance === undefined ? null : (
@@ -2890,6 +2896,14 @@ export function BoardCanvas({
     if (textShapes.length === 0) return
     patch(textShapes.map((shape) => ({ op: "set", id: shape.id, fields }) as BoardOp))
   }
+  /* The Ends control (BD-58) acts on the selection's arrows and lines: one
+     patch of a `set` per line, so one undo step; a mixed selection shows
+     "mixed" and lands together on the next choice. */
+  const lineShapes = selectedShapes.filter(isLine)
+  const endsModel = endsModelOf(lineShapes)
+  const setEnds = (ops: readonly BoardOp[]) => {
+    if (ops.length > 0) patch(ops)
+  }
   const linkBox = islandModel.box
   const relink = (picked: string) => {
     if (linkBox === undefined) return
@@ -3483,7 +3497,7 @@ export function BoardCanvas({
             link verbs by the box's state · Duplicate · Delete. */}
         {commenting || islandPlace === undefined || editor !== undefined ? null : (
           <div ref={islandRef} className="absolute z-[4]" style={{ left: islandPlace.left, top: islandPlace.top }} data-island="">
-            <Island className={(islandWrapped.current = islandPlace.narrow) ? "h-auto max-w-[calc(100vw-16px)] flex-wrap justify-center gap-y-1 py-1" : undefined}>
+            <Island className={`touch:h-auto${(islandWrapped.current = islandPlace.narrow) ? " h-auto max-w-[calc(100vw-16px)] flex-wrap justify-center gap-y-1 py-1" : ""}`}>
               <span className="text-meta text-muted">{islandModel.count} selected</span>
               <IslandRule />
               <span className="flex items-center gap-[7px]" role="group" aria-label="Colour">
@@ -3507,6 +3521,18 @@ export function BoardCanvas({
                   B
                 </IslandKey>
               </span>
+              {endsModel === undefined ? null : (
+                <>
+                  <IslandRule />
+                  <EndsControl
+                    model={endsModel}
+                    onFrom={(head) => setEnds(setEndsOps(lineShapes, { fromHead: head }))}
+                    onTo={(head) => setEnds(setEndsOps(lineShapes, { toHead: head }))}
+                    onSwap={() => setEnds(swapEndsOps(lineShapes))}
+                    onDash={() => setEnds(toggleDashOps(lineShapes, endsModel))}
+                  />
+                </>
+              )}
               <IslandRule />
               <span className="flex gap-[10px]">
                 {islandModel.verbs.map((verb) => (

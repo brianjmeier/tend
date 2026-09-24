@@ -1508,6 +1508,119 @@ describe("the Board", () => {
     expect(added.shape.color).toBe("brick")
   })
 
+  describe("the ends (BD-58)", () => {
+    const dressed: BoardRecord = {
+      ...board,
+      shapes: [
+        ...board.shapes,
+        { id: "l", kind: "line", from: { x: 0, y: 600 }, to: { x: 100, y: 600 }, fromHead: "diamond", toHead: "triangle", dash: true },
+        { id: "fd", kind: "arrow", from: { x: 0, y: 650 }, to: { x: 100, y: 650 }, toHead: "filled-diamond", color: "brick" },
+      ],
+      selection: [],
+    }
+    const query = (view: ReturnType<typeof render>, selector: string) => view.container.querySelector(selector)
+
+    test("every head draws from the one drawer: a hollow head wears the paper, a filled one the shape's colour, the shaft stops at a closed head's base, the dash dashes the shaft alone", () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: dressed })} />)
+      /* An arrow without fields draws as it always has: one open head at `to`, the whole shaft. */
+      expect(query(view, '[data-shape="free"] [data-arrowhead]')?.getAttribute("data-head")).toBe("arrow")
+      expect(query(view, '[data-shape="free"] [data-arrowtail]')).toBeNull()
+      expect(query(view, '[data-shape="free"] line')?.getAttribute("x2")).toBe("50")
+      /* The line: a diamond at `from`, a triangle at `to`, both filled with the surface; the shaft between their bases, dashed 6 on 4 off in stroke widths. */
+      const line = query(view, '[data-shape="l"]')!
+      expect(line.querySelector("[data-arrowtail]")?.tagName.toLowerCase()).toBe("polygon")
+      expect(line.querySelector("[data-arrowtail]")?.getAttribute("data-head")).toBe("diamond")
+      expect(line.querySelector("[data-arrowtail]")?.getAttribute("class")).toBe("fill-surface")
+      expect(line.querySelector("[data-arrowhead]")?.getAttribute("data-head")).toBe("triangle")
+      expect(line.querySelector("[data-arrowhead]")?.getAttribute("class")).toBe("fill-surface")
+      expect(line.querySelector("[data-arrowhead]")?.getAttribute("points")).toBe("100,600 88,595 88,605")
+      const shaft = line.querySelector("line")!
+      expect([shaft.getAttribute("x1"), shaft.getAttribute("x2")]).toEqual(["16", "88"])
+      expect(shaft.getAttribute("stroke-dasharray")).toBe("7.5 5")
+      expect(line.querySelector("[data-arrowhead]")?.getAttribute("stroke-dasharray")).toBeNull()
+      /* The filled diamond wears the stroke's colour. */
+      expect(query(view, '[data-shape="fd"] [data-arrowhead]')?.getAttribute("class")).toBe("fill-brick")
+      expect(query(view, '[data-shape="fd"] line')?.getAttribute("x2")).toBe("84")
+      expect(query(view, '[data-shape="fd"] line')?.getAttribute("stroke-dasharray")).toBeNull()
+    })
+
+    test("selecting an arrow shows the Ends control; a head, a swap and the dash are each one patch of the whole selection and one undo step; a mixed selection shows mixed and lands together", async () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...dressed, selection: ["free"] } })} />)
+      const island = () => view.getByRole("toolbar", { name: "Selection" })
+      const ends = () => within(island()).getByRole("group", { name: "Ends" })
+      const from = () => within(ends()).getByRole("combobox", { name: "From end" }) as HTMLSelectElement
+      const to = () => within(ends()).getByRole("combobox", { name: "To end" }) as HTMLSelectElement
+      const dash = () => within(ends()).getByRole("button", { name: "Dash" })
+      /* A plain arrow reads as today's drawing: none → arrow, solid. */
+      expect(from().value).toBe("none")
+      expect(to().value).toBe("arrow")
+      expect(dash().getAttribute("aria-pressed")).toBe("false")
+      expect([...to().options].map((option) => option.textContent)).toEqual(["None", "Arrow", "Triangle", "Diamond", "Filled diamond"])
+      /* A head: one set, painted at once. */
+      fireEvent.change(to(), { target: { value: "triangle" } })
+      expect(it.patches[0]?.ops).toEqual([{ op: "set", id: "free", fields: { toHead: "triangle" } }])
+      expect(query(view, '[data-shape="free"] [data-arrowhead]')?.getAttribute("data-head")).toBe("triangle")
+      expect(to().value).toBe("triangle")
+      fireEvent.change(from(), { target: { value: "filled-diamond" } })
+      expect(it.patches[1]?.ops).toEqual([{ op: "set", id: "free", fields: { fromHead: "filled-diamond" } }])
+      expect(query(view, '[data-shape="free"] [data-arrowtail]')?.getAttribute("data-head")).toBe("filled-diamond")
+      /* Swap: each end takes the other's head. */
+      fireEvent.click(within(ends()).getByRole("button", { name: "Swap ends" }))
+      expect(it.patches[2]?.ops).toEqual([{ op: "set", id: "free", fields: { fromHead: "triangle", toHead: "filled-diamond" } }])
+      expect(from().value).toBe("triangle")
+      expect(to().value).toBe("filled-diamond")
+      /* The dash toggles on, then off — off reaches the daemon as `dash: false`, which removes the field. */
+      fireEvent.click(dash())
+      expect(it.patches[3]?.ops).toEqual([{ op: "set", id: "free", fields: { dash: true } }])
+      expect(dash().getAttribute("aria-pressed")).toBe("true")
+      expect(query(view, '[data-shape="free"] line')?.getAttribute("stroke-dasharray")).toBe("7.5 5")
+      fireEvent.click(dash())
+      expect(it.patches[4]?.ops).toEqual([{ op: "set", id: "free", fields: { dash: false } }])
+      expect(query(view, '[data-shape="free"] line')?.getAttribute("stroke-dasharray")).toBeNull()
+      /* Each choice was one undo step: ⌘Z restores the prior ends exactly, one patch per press. */
+      fireEvent.keyDown(window, { key: "z", metaKey: true })
+      expect(it.patches[5]?.ops).toEqual([{ op: "replace", shape: { id: "free", kind: "arrow", from: { x: 0, y: 200 }, to: { x: 50, y: 200 }, fromHead: "triangle", toHead: "filled-diamond", dash: true } }])
+      fireEvent.keyDown(window, { key: "z", metaKey: true })
+      expect(it.patches[6]?.ops).toEqual([{ op: "replace", shape: { id: "free", kind: "arrow", from: { x: 0, y: 200 }, to: { x: 50, y: 200 }, fromHead: "triangle", toHead: "filled-diamond" } }])
+      fireEvent.keyDown(window, { key: "z", metaKey: true })
+      expect(it.patches[7]?.ops).toEqual([{ op: "replace", shape: { id: "free", kind: "arrow", from: { x: 0, y: 200 }, to: { x: 50, y: 200 }, fromHead: "filled-diamond", toHead: "triangle" } }])
+      expect(from().value).toBe("filled-diamond")
+      /* A selection of several: the differing ends read as mixed, and one choice sets all of them in one patch. */
+      view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...dressed, selection: ["free", "l", "fd", "intake"] } })} />)
+      expect(island().textContent).toContain("4 selected")
+      expect(from().value).toBe("")
+      expect(from().options[0]?.textContent).toBe("Mixed")
+      expect(dash().getAttribute("aria-pressed")).toBe("mixed")
+      fireEvent.change(to(), { target: { value: "diamond" } })
+      expect(it.patches[8]?.ops).toEqual([
+        { op: "set", id: "free", fields: { toHead: "diamond" } },
+        { op: "set", id: "l", fields: { toHead: "diamond" } },
+        { op: "set", id: "fd", fields: { toHead: "diamond" } },
+      ])
+      expect(to().value).toBe("diamond")
+      fireEvent.click(dash())
+      /* Mixed: the next press dashes every one of them. */
+      expect(it.patches[9]?.ops).toEqual([
+        { op: "set", id: "free", fields: { dash: true } },
+        { op: "set", id: "l", fields: { dash: true } },
+        { op: "set", id: "fd", fields: { dash: true } },
+      ])
+      expect(dash().getAttribute("aria-pressed")).toBe("true")
+      fireEvent.click(within(ends()).getByRole("button", { name: "Swap ends" }))
+      expect(it.patches[10]?.ops).toEqual([
+        { op: "set", id: "free", fields: { fromHead: "diamond", toHead: "filled-diamond" } },
+        { op: "set", id: "l", fields: { fromHead: "diamond", toHead: "diamond" } },
+        { op: "set", id: "fd", fields: { fromHead: "diamond", toHead: "none" } },
+      ])
+      /* A box alone shows no Ends control. */
+      view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...dressed, selection: ["intake"] } })} />)
+      expect(within(island()).queryByRole("group", { name: "Ends" })).toBeNull()
+      await Promise.resolve()
+    })
+  })
+
   test("the zoom pill reads the camera and offers fit and 1:1; ⇧1 and ⇧0 do the same", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)

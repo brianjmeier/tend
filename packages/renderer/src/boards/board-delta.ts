@@ -6,7 +6,8 @@
  * and diffs against it; nothing kept means "list it all".
  */
 
-import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
+import type { BoardLineShape, BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
+import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 
 /** Pinned equal to the daemon's `TEND_BOARD_DELTA_HEADER` by test. */
 export const BOARD_DELTA_HEADER = "[tend board]"
@@ -49,6 +50,14 @@ const anchor = (value: unknown): string =>
 const isPoint = (value: unknown): value is { x: number; y: number } =>
   typeof value === "object" && value !== null && "x" in value && "y" in value
 
+/** What an arrow or a line wears beyond its anchors (BD-58), only when it
+ *  wears anything: the heads as `ends <from>→<to>`, and `dashed`. */
+const ends = (shape: BoardLineShape): string => {
+  const worn = lineHeadsOf(shape)
+  const heads = shape.fromHead === undefined && shape.toHead === undefined ? "" : ` ends ${worn.from}→${worn.to}`
+  return `${heads}${shape.dash === true ? " dashed" : ""}`
+}
+
 /** One shape as one line. */
 export const shapeLine = (shape: BoardShape): string => {
   const link = shape.link === undefined ? "" : ` link ${shape.link.session}`
@@ -63,10 +72,10 @@ export const shapeLine = (shape: BoardShape): string => {
       const via = shape.points === undefined || shape.points.length === 0
         ? ""
         : ` via ${shape.points.length} point${shape.points.length === 1 ? "" : "s"}`
-      return `${shape.id} arrow ${anchor(shape.from)} → ${anchor(shape.to)}${via}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
+      return `${shape.id} arrow ${anchor(shape.from)} → ${anchor(shape.to)}${via}${ends(shape)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
     }
     case "line":
-      return `${shape.id} line ${anchor(shape.from)} → ${anchor(shape.to)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
+      return `${shape.id} line ${anchor(shape.from)} → ${anchor(shape.to)}${ends(shape)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
     /* One card, one line: the file it names, and the lines it points at
        when it points at some. */
     case "html":

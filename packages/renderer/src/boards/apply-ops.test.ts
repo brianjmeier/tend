@@ -11,6 +11,7 @@ import type { BoardPoint, BoardRecord, BoardShape } from "../../../boards/src/bo
 import { BOARD_ROUTE_MARGIN_PX } from "../../../boards/src/board-route"
 import { applyOpsLocally, boardPainter, type PendingPatch } from "./apply-ops"
 import { penDown, penMove, penUp, type PenWorld } from "./pen"
+import { duplicateOps } from "./pen"
 
 const box = (id: string, x: number, y: number, text?: string): BoardShape => ({
   id,
@@ -94,6 +95,28 @@ describe("the board's ops, applied locally", () => {
     expect(after.route).toBe("auto")
     expect(after.points ?? []).not.toEqual(before)
     for (const point of after.points ?? []) expect(insideMargin(shapeOf(moved, "between"), point)).toBe(false)
+  })
+
+  test("the ends ride a set and a replace, and a set back to the default removes the field, as the daemon does (BD-58)", () => {
+    const held: BoardRecord = {
+      revision: 1,
+      shapes: [{ id: "l", kind: "line", from: { x: 0, y: 0 }, to: { x: 100, y: 0 } }, { id: "a", kind: "arrow", from: { x: 0, y: 50 }, to: { x: 100, y: 50 } }],
+    }
+    const dressed = applyOpsLocally(held, [
+      { op: "set", id: "l", fields: { fromHead: "diamond", toHead: "triangle", dash: true } },
+      { op: "set", id: "a", fields: { toHead: "filled-diamond" } },
+    ])
+    expect(shapeOf(dressed, "l")).toEqual({ id: "l", kind: "line", from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, fromHead: "diamond", toHead: "triangle", dash: true })
+    expect(shapeOf(dressed, "a")).toEqual({ id: "a", kind: "arrow", from: { x: 0, y: 50 }, to: { x: 100, y: 50 }, toHead: "filled-diamond" })
+    const plain = applyOpsLocally(dressed, [
+      { op: "set", id: "l", fields: { fromHead: "none", toHead: "none", dash: false } },
+      { op: "set", id: "a", fields: { toHead: "arrow" } },
+    ])
+    expect(plain?.shapes).toEqual(held.shapes)
+    /* The copy the island duplicates keeps the ends with the shape. */
+    const copies = duplicateOps(dressed!.shapes, new Set(["l"]), () => "l2").ops
+    expect(copies).toHaveLength(1)
+    expect(copies[0]).toMatchObject({ op: "add", shape: { id: "l2", kind: "line", fromHead: "diamond", toHead: "triangle", dash: true } })
   })
 
   test("an arrow the author gave points, or handed back to itself, is the author's own", () => {

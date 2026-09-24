@@ -183,9 +183,20 @@ you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
 - \`rect\` / \`ellipse\` / \`diamond\`: \`{id, kind, x, y, w, h, text?}\`
 - \`text\`: \`{id, kind, x, y, text, wrapWidth?, size?, bold?}\` — \`size\` is \`s\` | \`m\` |
   \`l\` (12 / 16 / 24 px; absent is \`s\`), \`bold\` is true or false
-- \`arrow\`: \`{id, kind, from, to, points?, route?, text?}\` — \`from\`/\`to\` is
-  a point \`{x, y}\` or another shape's id
-- \`line\`: \`{id, kind, from, to, text?}\` — the same anchors, without a head
+- \`arrow\`: \`{id, kind, from, to, points?, route?, fromHead?, toHead?, dash?, text?}\`
+  — \`from\`/\`to\` is a point \`{x, y}\` or another shape's id
+- \`line\`: \`{id, kind, from, to, fromHead?, toHead?, dash?, text?}\` — the same
+  anchors, without a head
+- **The ends.** \`fromHead\` and \`toHead\` are each \`none\`, \`arrow\`,
+  \`triangle\` (hollow), \`diamond\` (hollow) or \`filled-diamond\`; \`dash: true\`
+  dashes the stroke. **Absent is today's drawing:** an arrow without \`toHead\`
+  wears the open arrow at \`to\` and nothing at \`from\`; a line wears nothing;
+  without \`dash\` the stroke is solid. Class relations and ER relationships
+  are these: inheritance a hollow \`triangle\` at the parent, aggregation a
+  hollow \`diamond\` and composition a \`filled-diamond\` at the owner,
+  dependency and realization a \`dash\`. \`set {id, fields: {fromHead, toHead,
+  dash}}\` changes them alone; setting one back to its default (\`none\`,
+  an arrow's \`arrow\`, \`dash: false\`) removes it.
 - \`path\`: \`{id, kind, points: [{x, y}, ...]}\` — the user's freehand; you
   rarely need it
 - \`file\`: \`{id, kind, x, y, w, h, source: {machine, root, path}, range?, revision?}\`

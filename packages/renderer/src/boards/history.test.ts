@@ -131,3 +131,28 @@ describe("the history", () => {
     expect(applyOpsLocally(back, redone.ops!)!.shapes).toEqual(repointed.shapes)
   })
 })
+
+test("a change to an arrow's ends undoes to the prior ends exactly, and a swap of several is one step (BD-58)", () => {
+  const plain: BoardShape = { id: "ab", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 100, y: 0 } }
+  const dressed: BoardShape = { id: "cd", kind: "line", from: { x: 0, y: 40 }, to: { x: 100, y: 40 }, fromHead: "diamond", toHead: "triangle", dash: true }
+  const held: BoardRecord = { revision: 1, shapes: [plain, dressed] }
+  /* One patch for the whole selection: a set per shape. */
+  const swap = [
+    { op: "set" as const, id: "ab", fields: { fromHead: "arrow", toHead: "none" } },
+    { op: "set" as const, id: "cd", fields: { fromHead: "triangle", toHead: "diamond" } },
+  ]
+  const recorded = record(EMPTY_HISTORY, held, swap)
+  expect(recorded.undo).toHaveLength(1)
+  const after = applyOpsLocally(held, swap)!
+  expect(after.shapes[0]).toEqual({ ...plain, fromHead: "arrow", toHead: "none" })
+  expect(after.shapes[1]).toEqual({ ...dressed, fromHead: "triangle", toHead: "diamond" })
+  const undone = takeUndo(recorded, after)
+  expect(undone.ops).toEqual([{ op: "replace", shape: dressed }, { op: "replace", shape: plain }])
+  expect(applyOpsLocally(after, undone.ops!)!.shapes).toEqual([plain, dressed])
+  /* A dash toggled off is a removal, and its undo puts `dash: true` back whole. */
+  const solid = [{ op: "set" as const, id: "cd", fields: { dash: false } }]
+  const undash = record(EMPTY_HISTORY, held, solid)
+  const solidBoard = applyOpsLocally(held, solid)!
+  expect(solidBoard.shapes[1]).toEqual({ id: "cd", kind: "line", from: { x: 0, y: 40 }, to: { x: 100, y: 40 }, fromHead: "diamond", toHead: "triangle" })
+  expect(applyOpsLocally(solidBoard, takeUndo(undash, solidBoard).ops!)!.shapes[1]).toEqual(dressed)
+})

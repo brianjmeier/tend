@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { arrowHeadPoints, boardArrowRoute, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
+import { boardArrowRoute, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
+import { arrowHeadPoints, boardLineDrawing } from "./board-line-ends"
 import {
   BOARD_ROUTE_CHANNEL_PX,
   BOARD_ROUTE_MARGIN_PX,
@@ -219,6 +220,41 @@ describe("routeArrow", () => {
     const words: BoardShape = { id: "t", kind: "text", x: 180, y: 30, text: "the middle of it all" }
     const arrow = auto("a", "b")
     expect(routeArrow(arrow, [a, b, words, arrow])!.length).toBeGreaterThan(0)
+  })
+})
+
+describe("the ends on a routed arrow (BD-58)", () => {
+  test("the shaft stops at the base of a hollow head, off the box's side, and the router leaves the head room", () => {
+    const shapes: BoardShape[] = [a, b, { ...auto("a", "b"), toHead: "triangle", fromHead: "diamond" }]
+    const board = routeBoard({ revision: 1, shapes })
+    const arrow = board.shapes[2] as Extract<BoardShape, { kind: "arrow" }>
+    expect(arrow).toMatchObject({ toHead: "triangle", fromHead: "diamond" })
+    const route = boardArrowRoute(arrow, new Map(board.shapes.map((shape) => [shape.id, shape])))!
+    const drawing = boardLineDrawing(arrow, route)
+    /* The route itself still reaches both boxes' sides. */
+    expect(route[0]!.x).toBe(60)
+    expect(route.at(-1)!.x).toBe(400)
+    /* The shaft ends 12 short of b's side and starts 16 clear of a's. */
+    expect(drawing.shaft.at(-1)!.x).toBe(388)
+    expect(drawing.shaft[0]!.x).toBe(76)
+    expect(drawing.to?.base).toEqual({ x: 388, y: 30 })
+    expect(drawing.from?.base).toEqual({ x: 76, y: 30 })
+    /* The stem the router keeps clear of every side is longer than any head. */
+    expect(BOARD_ROUTE_MARGIN_PX).toBeGreaterThanOrEqual(16)
+  })
+
+  test("a bent route's head follows its last leg and its shaft is cut back along the polyline", () => {
+    const wall = rect("wall", 150, -40, 40, 140)
+    const shapes: BoardShape[] = [a, b, wall, { ...auto("a", "b"), toHead: "diamond" }]
+    const board = routeBoard({ revision: 1, shapes })
+    const arrow = board.shapes[3] as Extract<BoardShape, { kind: "arrow" }>
+    expect(arrow.points?.length).toBeGreaterThan(0)
+    const route = boardArrowRoute(arrow, new Map(board.shapes.map((shape) => [shape.id, shape])))!
+    const drawing = boardLineDrawing(arrow, route)
+    const tip = route.at(-1)!
+    const last = drawing.shaft.at(-1)!
+    expect(Math.hypot(tip.x - last.x, tip.y - last.y)).toBeCloseTo(16, 6)
+    expect(drawing.to?.points[0]).toEqual(tip)
   })
 })
 

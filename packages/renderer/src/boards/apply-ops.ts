@@ -13,7 +13,7 @@
  * returns it fitted and routed.
  */
 
-import { isBoxKind, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
+import { isBoxKind, mergeShapeFields, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import { layoutBoardText } from "../../../boards/src/board-layout"
 import { routeBoard } from "../../../boards/src/board-route"
 import { fitBoxToText } from "../../../boards/src/board-text"
@@ -70,7 +70,7 @@ export const applyOpsLocally = (
         held = {
           ...held,
           shapes: held.shapes.map((shape) =>
-            shape.id === op.id ? ({ ...shape, ...op.fields,
+            shape.id === op.id ? ({ ...mergeShapeFields(shape, op.fields),
               ...(shape.kind === "arrow" && Object.hasOwn(op.fields, "points") && !Object.hasOwn(op.fields, "route") ? { route: "hand" } : {}),
             } as BoardShape) : shape,
           ),

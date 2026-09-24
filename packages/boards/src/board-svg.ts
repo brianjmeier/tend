@@ -10,9 +10,9 @@
  */
 
 import { boardArrowLabel } from "./board-layout"
+import { boardLineDrawing } from "./board-line-ends"
 import {
   BOARD_PATH_WIDTH_DEFAULT,
-  arrowHeadPoints,
   renderedArrowRoute,
   type BoardAnchor,
   type BoardColor,
@@ -50,6 +50,9 @@ const COLOR_HEX: Record<BoardColor, string> = {
   muted: "#5d5955",
 }
 const inkOf = (shape: BoardShape): string => COLOR_HEX[shape.color ?? "ink"]
+/** The sheet, and what a hollow head is filled with so the shaft does not
+ *  show through it: the image's one paper. */
+const PAPER = "#fff"
 
 const escape = (text: string): string =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
@@ -213,8 +216,9 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
   }
   const bodies: string[] = []
   const selected = new Set(board.selection ?? [])
+  const drawnInk = (shape: BoardShape): string => (selected.has(shape.id) ? "#3b82f6" : inkOf(shape))
   const stroke = (shape: BoardShape) =>
-    `stroke="${selected.has(shape.id) ? "#3b82f6" : inkOf(shape)}" stroke-width="${
+    `stroke="${drawnInk(shape)}" stroke-width="${
       shape.kind === "path" && shape.width !== undefined ? shape.width : BOARD_PATH_WIDTH_DEFAULT
     }" fill="none"`
   for (const shape of board.shapes) {
@@ -307,15 +311,29 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         if (ends === undefined) break
         const route = renderedArrowRoute(shape, ends.from, ends.to)
         for (const point of route) take(point.x, point.y)
-        bodies.push(
-          route.length > 2
-            ? `<polyline points="${route.map((point) => `${round(point.x)},${round(point.y)}`).join(" ")}" ${stroke(shape)} stroke-linejoin="round" stroke-linecap="round"/>`
-            : `<line x1="${round(ends.from.x)}" y1="${round(ends.from.y)}" x2="${round(ends.to.x)}" y2="${round(ends.to.y)}" ${stroke(shape)}/>`,
-        )
-        if (shape.kind === "arrow") {
-          const head = arrowHeadPoints(route)
-          for (const point of head) take(point.x, point.y)
-          if (head.length > 0) bodies.push(`<polyline data-arrowhead="${escape(shape.id)}" points="${head.map((point) => `${round(point.x)},${round(point.y)}`).join(" ")}" ${stroke(shape)} stroke-linejoin="round" stroke-linecap="round"/>`)
+        /* The heads and the shaft from the one drawer the canvas draws from
+           (BD-58): the shaft stops at the base of a closed head, a hollow
+           head is filled with the paper, a dashed stroke dashes the shaft
+           alone. */
+        const drawing = boardLineDrawing(shape, route)
+        const dash = drawing.dash === undefined ? "" : ` stroke-dasharray="${drawing.dash.map(round).join(" ")}"`
+        const points = (line: readonly Point[]) => line.map((point) => `${round(point.x)},${round(point.y)}`).join(" ")
+        if (drawing.shaft.length >= 2) {
+          bodies.push(
+            drawing.shaft.length > 2
+              ? `<polyline points="${points(drawing.shaft)}" ${stroke(shape)} stroke-linejoin="round" stroke-linecap="round"${dash}/>`
+              : `<line x1="${round(drawing.shaft[0]!.x)}" y1="${round(drawing.shaft[0]!.y)}" x2="${round(drawing.shaft[1]!.x)}" y2="${round(drawing.shaft[1]!.y)}" ${stroke(shape)}${dash}/>`,
+          )
+        }
+        for (const [end, head] of [["arrowhead", drawing.to], ["arrowtail", drawing.from]] as const) {
+          if (head === undefined) continue
+          for (const point of head.points) take(point.x, point.y)
+          const ink = drawnInk(shape)
+          bodies.push(
+            head.closed
+              ? `<polygon data-${end}="${escape(shape.id)}" data-head="${head.kind}" points="${points(head.points)}" stroke="${ink}" stroke-width="${BOARD_PATH_WIDTH_DEFAULT}" fill="${head.fill === "paper" ? PAPER : ink}" stroke-linejoin="round"/>`
+              : `<polyline data-${end}="${escape(shape.id)}" data-head="${head.kind}" points="${points(head.points)}" ${stroke(shape)} stroke-linejoin="round" stroke-linecap="round"/>`,
+          )
         }
         if (shape.text !== undefined && shape.text !== "") {
           const label = boardArrowLabel(shape, routeMidpoint(route), board.shapes)
@@ -342,7 +360,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
   const height = empty ? 90 : Math.max(1, Math.ceil(maxY - minY + MARGIN * 2))
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${round(x)} ${round(y)} ${width} ${height}" width="${width}" height="${height}">` +
-    `<rect x="${round(x)}" y="${round(y)}" width="${width}" height="${height}" fill="#fff"/>` +
+    `<rect x="${round(x)}" y="${round(y)}" width="${width}" height="${height}" fill="${PAPER}"/>` +
     bodies.join("") +
     `</svg>`
   return { svg, width, height }

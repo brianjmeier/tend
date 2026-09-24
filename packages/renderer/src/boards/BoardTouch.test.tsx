@@ -9,7 +9,7 @@
 import { setCoarsePointer } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
@@ -234,6 +234,48 @@ describe("picking a drawing tool lets the selection go", () => {
     const again = render(<BoardCanvas viewer={TEST_HAND} client={bare.client} session={session()} companion="tablet" />)
     fireEvent.click(again.getByRole("button", { name: "Pencil" }))
     expect(bare.patches).toHaveLength(0)
+  })
+})
+
+describe("the Ends control under a finger (BD-58)", () => {
+  const withArrow = (): TendBoardSession => {
+    const it = session()
+    const plan = it.conversation!.boards!.plan!
+    return {
+      ...it,
+      conversation: {
+        ...it.conversation!,
+        boards: {
+          plan: {
+            ...plan,
+            shapes: [...plan.shapes, { id: "ab", kind: "arrow", from: { x: 40, y: 200 }, to: { x: 200, y: 200 } }],
+            selection: ["ab"],
+            selectedBy: "user",
+          },
+        },
+      },
+    }
+  }
+
+  test("every key of the control offers a 44 px hit area on a tablet or a phone, and a finger's tap is one patch", () => {
+    for (const companion of ["tablet", "phone"] as const) {
+      const it = world()
+      const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withArrow()} companion={companion} />)
+      const island = view.getByRole("toolbar", { name: "Selection" })
+      const ends = within(island).getByRole("group", { name: "Ends" })
+      for (const key of [...ends.querySelectorAll("button, select")]) {
+        expect(key.className, `${companion}: ${key.getAttribute("aria-label")}`).toContain("touch:min-h-11")
+        expect(key.className).toContain("touch:min-w-11")
+      }
+      /* The island lets its height follow the finger-sized keys. */
+      expect(island.className).toContain("touch:h-auto")
+      const dash = within(ends).getByRole("button", { name: "Dash" })
+      fireEvent.pointerDown(dash, finger(3))
+      fireEvent.pointerUp(dash, { ...finger(3), buttons: 0 })
+      fireEvent.click(dash)
+      expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "ab", fields: { dash: true } }]])
+      cleanup()
+    }
   })
 })
 

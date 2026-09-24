@@ -360,3 +360,27 @@ test("a revision lists what its source said that the drawing does not show", () 
   expect(plan.patch.ops).toEqual([])
   expect(plan.unsaid).toEqual(["not drawn: the comment %% keep", "not drawn: A --> B is dotted; it is drawn as a plain arrow"])
 })
+
+/* BD-58: a head or a dash set by hand on a flowchart arrow has no flowchart
+   spelling. The read-back lists it beside the source, and a revision keeps
+   it on the arrow, whether the arrow stays or takes a new label. */
+test("a head or dash set by hand on a flowchart arrow is unsaid and survives a revision", () => {
+  const board = drawn()
+  const dressed: FullBoard = {
+    ...board,
+    shapes: board.shapes.map((shape) =>
+      shape.id === "flow:0:edge:1" ? { ...shape, toHead: "triangle" as const, dash: true as const }
+      : shape.id === "flow:0:edge:2" ? { ...shape, fromHead: "filled-diamond" as const }
+      : shape,
+    ),
+  }
+  const read = flowchartSource(dressed, "flow")
+  expect(read.source).toBe(flowchartSource(board, "flow").source)
+  expect(read.unsaid).toEqual(["C is green", "B --> C has ends none → triangle", "B --> C is dashed", "B --> D has ends filled-diamond → arrow", "D --> A is routed by hand"])
+  /* The same source: nothing to do, the ends untouched. */
+  expect(revise(dressed, read.source).plan.patch.ops).toEqual([])
+  /* A new label on the dressed arrow: replaced in place, its ends riding along. */
+  const { after } = revise(dressed, read.source.replace("B -->|yes| C", "B -->|ok| C"))
+  expect(shapeById(after, "flow:0:edge:1")).toMatchObject({ text: "ok", toHead: "triangle", dash: true })
+  expect(shapeById(after, "flow:0:edge:2")).toMatchObject({ fromHead: "filled-diamond" })
+})

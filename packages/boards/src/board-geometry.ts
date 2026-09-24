@@ -54,6 +54,30 @@ export type BoardTextSize = (typeof BOARD_TEXT_SIZES)[number]
 export const BOARD_ARROW_ROUTES = Object.freeze(["auto", "hand"] as const)
 export type BoardArrowRoute = (typeof BOARD_ARROW_ROUTES)[number]
 
+/** What an arrow or a line wears at an end (BD-58): nothing, the open
+ *  arrow boards have always drawn, a hollow triangle, a hollow diamond or
+ *  a filled one. Absent keeps today's drawing: an arrow's `to` end wears
+ *  the open arrow, every other end nothing. */
+export const BOARD_LINE_HEADS = Object.freeze(["none", "arrow", "triangle", "diamond", "filled-diamond"] as const)
+export type BoardLineHead = (typeof BOARD_LINE_HEADS)[number]
+
+/** The head an absent `toHead` means, per kind: an arrow points, a line does not. */
+export const BOARD_LINE_HEAD_DEFAULT: Readonly<Record<"arrow" | "line", BoardLineHead>> = Object.freeze({
+  arrow: "arrow",
+  line: "none",
+})
+
+/** The ends and the stroke an arrow or a line may carry beyond its anchors. */
+export type BoardLineEnds = {
+  /** The head at `from`; absent is none. */
+  fromHead?: BoardLineHead
+  /** The head at `to`; absent is the kind's own default. */
+  toHead?: BoardLineHead
+  /** A dashed stroke; absent is solid. Only ever `true` on the wire — a
+   *  `set` to `false` removes the field rather than storing it. */
+  dash?: true
+}
+
 /** Where a file card points: a machine, a root on it, and a path under that
  *  root. Three names the board keeps and never interprets. */
 export type BoardFileSource = {
@@ -107,14 +131,14 @@ export type BoardShape =
        *  existed means) says the points are the author's own. */
       route?: BoardArrowRoute
       text?: string
-    })
+    } & BoardLineEnds)
   | (ShapeBase & {
-      /** A line is an arrow without a head. */
+      /** A line is an arrow without a head — until its ends are given one. */
       kind: "line"
       from: BoardAnchor
       to: BoardAnchor
       text?: string
-    })
+    } & BoardLineEnds)
   | (ShapeBase & {
       kind: "path"
       points: BoardPoint[]
@@ -260,26 +284,6 @@ export const renderedArrowRoute = (
   return shape.kind === "arrow" && shape.route === "auto"
     ? roundCorners(whole)
     : smoothBoardPoints(whole)
-}
-
-/** An open tip following the last distinct segment of the actual painted
- * route. Explicit geometry avoids SVG marker orientation differences between
- * browsers and rasterizers, including coincident terminal waypoints. */
-export const arrowHeadPoints = (route: readonly BoardPoint[]): BoardPoint[] => {
-  const tip = route.at(-1)
-  if (tip === undefined) return []
-  for (let index = route.length - 2; index >= 0; index--) {
-    const before = route[index]!
-    const length = Math.hypot(tip.x - before.x, tip.y - before.y)
-    if (length < 1e-6) continue
-    const dx = (tip.x - before.x) / length, dy = (tip.y - before.y) / length
-    return [
-      { x: tip.x - dx * 9 - dy * 4, y: tip.y - dy * 9 + dx * 4 },
-      { ...tip },
-      { x: tip.x - dx * 9 + dy * 4, y: tip.y - dy * 9 - dx * 4 },
-    ]
-  }
-  return []
 }
 
 /** A polyline's length. */
@@ -628,6 +632,24 @@ const decodeFileRange = (
   return { from, to }
 }
 
+const LINE_END_KEYS = ["fromHead", "toHead", "dash"] as const
+
+/** A `set`'s fields merged onto the standing shape, ready for the decoder —
+ *  with an end set back to its default REMOVED rather than stored (BD-58):
+ *  `fromHead: "none"`, `toHead` at the kind's own default, `dash: false`.
+ *  Absent is the one spelling of today's drawing, so a shape whose ends were
+ *  changed and changed back reads exactly as it did before. Every other
+ *  field merges as it always has. */
+export const mergeShapeFields = (standing: BoardShape, fields: Readonly<Record<string, unknown>>): Record<string, unknown> => {
+  const merged: Record<string, unknown> = { ...standing, ...fields }
+  if (isLineKind(standing.kind)) {
+    if (merged.fromHead === "none") delete merged.fromHead
+    if (merged.toHead === BOARD_LINE_HEAD_DEFAULT[standing.kind]) delete merged.toHead
+    if (merged.dash === false) delete merged.dash
+  }
+  return merged
+}
+
 /** One shape, whole and exact for its kind. The geometry is checked for
  *  being numbers, never for making sense: a zero-width rect is a drawing. */
 export const decodeBoardShape = (
@@ -663,6 +685,23 @@ export const decodeBoardShape = (
           ),
         }
       : {}
+  /* The ends (BD-58): each head one of the five names, the dash only ever
+     `true` — `false` is refused, because absent is the one spelling of a
+     solid stroke and a `set` to false removes the field instead. */
+  const lineEnds = (): BoardLineEnds => {
+    if (Object.hasOwn(value, "dash") && value.dash !== true) {
+      refuse(`${where}.dash must be true, or absent for a solid stroke`)
+    }
+    return {
+      ...(Object.hasOwn(value, "fromHead")
+        ? { fromHead: expectOneOf(value.fromHead, BOARD_LINE_HEADS, `${where}.fromHead`, refuse) }
+        : {}),
+      ...(Object.hasOwn(value, "toHead")
+        ? { toHead: expectOneOf(value.toHead, BOARD_LINE_HEADS, `${where}.toHead`, refuse) }
+        : {}),
+      ...(Object.hasOwn(value, "dash") ? { dash: true as const } : {}),
+    }
+  }
   switch (kind as BoardShapeKind) {
     case "rect":
     case "ellipse":
@@ -712,7 +751,7 @@ export const decodeBoardShape = (
       }
     }
     case "arrow": {
-      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", "points", "route"], where, refuse)
+      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", "points", "route", ...LINE_END_KEYS], where, refuse)
       if (Object.hasOwn(value, "points") && !Array.isArray(value.points)) {
         refuse(`${where}.points must be an array`)
       }
@@ -731,16 +770,18 @@ export const decodeBoardShape = (
         ...(Object.hasOwn(value, "route")
           ? { route: expectOneOf(value.route, BOARD_ARROW_ROUTES, `${where}.route`, refuse) }
           : {}),
+        ...lineEnds(),
         ...optionalText(),
       }
     }
     case "line": {
-      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color"], where, refuse)
+      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", ...LINE_END_KEYS], where, refuse)
       return {
         ...base(),
         kind: "line",
         from: decodeAnchor(value.from, `${where}.from`, refuse),
         to: decodeAnchor(value.to, `${where}.to`, refuse),
+        ...lineEnds(),
         ...optionalText(),
       }
     }

@@ -30,6 +30,7 @@ import {
   cloneBoard,
   decodeBoardShape,
   isBoxKind,
+  mergeShapeFields,
   type BoardRecord,
   type BoardShape,
   type BoardSelector,
@@ -622,8 +623,9 @@ export const applyBoardPatch = (
           Object.hasOwn(op.fields, "points") && !Object.hasOwn(op.fields, "route")
           ? { ...op.fields, route: "hand" }
           : op.fields
+        // An end set back to its default is removed, not stored (BD-58).
         const merged = decodeBoardShape(
-          { ...standing, ...fields },
+          mergeShapeFields(standing, fields),
           `${where}.fields`,
           refuse,
         )

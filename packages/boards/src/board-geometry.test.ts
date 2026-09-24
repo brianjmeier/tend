@@ -1,5 +1,6 @@
-import { arrowHeadPoints } from "./board-geometry"
 import { describe, expect, test } from "bun:test"
+
+import { arrowHeadPoints } from "./board-line-ends"
 
 import {
   BOARD_MAX_CARD_CHARS,
@@ -17,6 +18,7 @@ import {
   decodeBoard,
   decodeBoards,
   decodeBoardShape,
+  mergeShapeFields,
   type BoardRecord,
   type BoardShape,
   routeMidpoint,
@@ -129,6 +131,42 @@ describe("decodeBoardShape", () => {
     expect(() =>
       decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, size: "m" }, "s", refuse),
     ).toThrow(/unknown key "size"/)
+  })
+
+  test("the ends: every head at either end and a dash decode and clone on arrows and lines; a wrong value, dash false, and the fields on any other kind are refused (BD-58)", () => {
+    const heads = ["none", "arrow", "triangle", "diamond", "filled-diamond"] as const
+    for (const kind of ["arrow", "line"] as const) {
+      for (const head of heads) {
+        for (const shape of [
+          { id: "e", kind, from: "a", to: { x: 9, y: 9 }, fromHead: head },
+          { id: "e", kind, from: "a", to: { x: 9, y: 9 }, toHead: head },
+          { id: "e", kind, from: "a", to: { x: 9, y: 9 }, fromHead: head, toHead: head, dash: true as const },
+        ] satisfies BoardShape[]) {
+          expect(decodeBoardShape(JSON.parse(JSON.stringify(shape)), "s", refuse)).toEqual(shape)
+          expect(cloneBoardShape(shape)).toEqual(shape)
+        }
+      }
+      expect(() => decodeBoardShape({ id: "e", kind, from: "a", to: "b", toHead: "circle" }, "s", refuse)).toThrow(
+        /s\.toHead must be one of none, arrow, triangle, diamond, filled-diamond/,
+      )
+      expect(() => decodeBoardShape({ id: "e", kind, from: "a", to: "b", fromHead: "open" }, "s", refuse)).toThrow(/s\.fromHead must be one of/)
+      expect(() => decodeBoardShape({ id: "e", kind, from: "a", to: "b", dash: false }, "s", refuse)).toThrow(/s\.dash must be true, or absent for a solid stroke/)
+      expect(() => decodeBoardShape({ id: "e", kind, from: "a", to: "b", dash: "6 4" }, "s", refuse)).toThrow(/s\.dash must be true/)
+    }
+    expect(() => decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, toHead: "arrow" }, "s", refuse)).toThrow(/unknown key "toHead"/)
+    expect(() => decodeBoardShape({ id: "p", kind: "path", points: [], dash: true }, "s", refuse)).toThrow(/unknown key "dash"/)
+  })
+
+  test("a set of an end back to its default removes the field; every other field merges as before (BD-58)", () => {
+    const arrow: BoardShape = { id: "e", kind: "arrow", from: "a", to: "b", fromHead: "diamond", toHead: "triangle", dash: true, text: "then" }
+    expect(mergeShapeFields(arrow, { toHead: "arrow", fromHead: "none", dash: false })).toEqual({ id: "e", kind: "arrow", from: "a", to: "b", text: "then" })
+    expect(mergeShapeFields(arrow, { toHead: "none" })).toEqual({ ...arrow, toHead: "none" })
+    const line: BoardShape = { id: "l", kind: "line", from: "a", to: "b", toHead: "arrow" }
+    expect(mergeShapeFields(line, { toHead: "none", dash: true })).toEqual({ id: "l", kind: "line", from: "a", to: "b", dash: true })
+    expect(mergeShapeFields(line, { toHead: "arrow", text: "x" })).toEqual({ ...line, text: "x" })
+    /* Not a line: the fields merge untouched, and the decoder refuses them by name. */
+    const box: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 }
+    expect(mergeShapeFields(box, { x: 5, dash: false })).toEqual({ ...box, x: 5, dash: false })
   })
 
   test("text, path and curved-arrow lengths are bounded, not trimmed", () => {

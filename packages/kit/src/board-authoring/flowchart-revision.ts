@@ -1,3 +1,4 @@
+import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, isBoxKind } from "../../../boards/src/board-geometry"
 import {
@@ -138,6 +139,13 @@ export function flowchartSource(board: BoardReadBoard, namespace: string): { sou
       lines.push(`  ${from} ${link}${text} ${to}`)
       if (arrow.color !== undefined) unsaid.push(`${from} ${link} ${to} is ${arrow.color}`)
       if (arrow.kind === "arrow" && arrow.route === "hand" && from !== to) unsaid.push(`${from} --> ${to} is routed by hand`)
+      /* The ends (BD-58) have no flowchart spelling: named beside the
+         source, and kept on the arrow through a revision. */
+      if (arrow.fromHead !== undefined || arrow.toHead !== undefined) {
+        const heads = lineHeadsOf(arrow)
+        unsaid.push(`${from} ${link} ${to} has ends ${heads.from} → ${heads.to}`)
+      }
+      if (arrow.dash === true) unsaid.push(`${from} ${link} ${to} is dashed`)
     }
     blocks.push(lines.join("\n"))
   }

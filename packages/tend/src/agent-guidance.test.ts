@@ -68,3 +68,20 @@ test("the board guidance takes the Mermaid agents write: no ban on edge chains (
   expect(prose).not.toContain("one directed edge per statement")
   expect(prose).toContain("chains, `&`, link text")
 })
+
+/* BD-58: the ends an arrow or a line may wear, in the skill and in
+   board.patch's own description, with the rule that absent is today's drawing. */
+test("the board skill and board.patch's description name fromHead, toHead and dash, and say absent is today's drawing", () => {
+  const board = TEND_BOARD_SKILL.replace(/\s+/g, " ")
+  expect(board).toContain("- `arrow`: `{id, kind, from, to, points?, route?, fromHead?, toHead?, dash?, text?}`")
+  expect(board).toContain("- `line`: `{id, kind, from, to, fromHead?, toHead?, dash?, text?}`")
+  expect(board).toContain("`fromHead` and `toHead` are each `none`, `arrow`, `triangle` (hollow), `diamond` (hollow) or `filled-diamond`; `dash: true` dashes the stroke")
+  expect(board).toContain("**Absent is today's drawing:** an arrow without `toHead` wears the open arrow at `to` and nothing at `from`; a line wears nothing; without `dash` the stroke is solid")
+  expect(board).toContain("setting one back to its default (`none`, an arrow's `arrow`, `dash: false`) removes it")
+  const patch = TEND_TOOL_DEFINITIONS.find((tool) => tool.name === "board.patch")!
+  expect(patch.description).toContain("arrow {id, kind, from, to, points?, route?, fromHead?, toHead?, dash?, text?}")
+  expect(patch.description).toContain("line {id, kind, from, to, fromHead?, toHead?, dash?, text?}")
+  expect(patch.description).toContain("fromHead and toHead are each none|arrow|triangle|diamond|filled-diamond (triangle and diamond hollow) and dash: true dashes the stroke")
+  expect(patch.description).toContain("absent is today's drawing")
+  expect(patch.description).toContain("a set of one back to its default (none, an arrow's arrow, dash: false) removes it")
+})
