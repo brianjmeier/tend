@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test"
 import type { BoardPoint, BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { BOARD_ROUTE_MARGIN_PX } from "../../../boards/src/board-route"
 import { applyOpsLocally, boardPainter, type PendingPatch } from "./apply-ops"
+import { penDown, penMove, penUp, type PenWorld } from "./pen"
 
 const box = (id: string, x: number, y: number, text?: string): BoardShape => ({
   id,
@@ -109,6 +110,60 @@ describe("the board's ops, applied locally", () => {
     expect(arrowOf(next, "held").route).toBe("hand")
     expect(arrowOf(next, "held").points).toBeUndefined()
     expect(arrowOf(next, "loose").route).toBeUndefined()
+  })
+})
+
+/* BD-08: an arrow's end re-pointed by its handle. The pen sends only the
+   end; the applier routes an auto arrow again for where it now goes, and
+   leaves a hand route's points as the hand left them. */
+describe("a re-pointed arrow end", () => {
+  const centre = (board: BoardRecord, anchor: string | BoardPoint): BoardPoint => {
+    if (typeof anchor !== "string") return anchor
+    const shape = shapeOf(board, anchor)
+    return shape.kind === "rect" ? { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 } : { x: 0, y: 0 }
+  }
+  /** The pen's `set` for dragging `id`'s `to` handle onto `at`. */
+  const repoint = (board: BoardRecord, id: string, at: BoardPoint) => {
+    const w: PenWorld = {
+      shapes: board.shapes,
+      selection: new Set([id]),
+      ends: (line) => ({ from: centre(board, line.from), to: centre(board, line.to) }),
+    }
+    const line = arrowOf(board, id)
+    const held = penMove(penDown("select", w, { at: centre(board, line.to), shift: false, endpoint: { id, end: "to" } }), w, at)
+    const effect = penUp("select", held, w, at)
+    return effect.kind === "patch" ? effect.ops : []
+  }
+
+  test("an auto-routed arrow re-routes after a re-point, around what stands between it and its new end", () => {
+    const standing: BoardRecord = {
+      revision: 1,
+      shapes: [box("a", 0, 0), box("between", 200, 0), box("b", 400, 0), box("wall", 200, 200), box("c", 400, 200)],
+    }
+    const routed = applyOpsLocally(standing, [{ op: "add", shape: { id: "a1", kind: "arrow", from: "a", to: "b" } }])!
+    const before = arrowOf(routed, "a1").points ?? []
+    const ops = repoint(routed, "a1", { x: 450, y: 230 })
+    expect(ops).toEqual([{ op: "set", id: "a1", fields: { to: "c" } }])
+    const after = arrowOf(applyOpsLocally(routed, ops), "a1")
+    expect(after.to).toBe("c")
+    expect(after.route).toBe("auto")
+    expect(after.points ?? []).not.toEqual(before)
+    const moved = applyOpsLocally(routed, ops)!
+    for (const point of after.points ?? []) {
+      expect(insideMargin(shapeOf(moved, "wall"), point)).toBe(false)
+      expect(insideMargin(shapeOf(moved, "between"), point)).toBe(false)
+    }
+  })
+
+  test("a hand-routed arrow keeps its points after a re-point", () => {
+    const mine: BoardPoint[] = [{ x: 250, y: -80 }]
+    const standing: BoardRecord = {
+      revision: 1,
+      shapes: [box("a", 0, 0), box("b", 400, 0), box("c", 400, 200), { id: "a1", kind: "arrow", from: "a", to: "b", points: mine, route: "hand" }],
+    }
+    const ops = repoint(standing, "a1", { x: 450, y: 230 })
+    const after = arrowOf(applyOpsLocally(standing, ops), "a1")
+    expect(after).toEqual({ id: "a1", kind: "arrow", from: "a", to: "c", points: mine, route: "hand" })
   })
 })
 

@@ -2167,6 +2167,178 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
   })
 })
 
+describe("an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08)", () => {
+  /* intake → rank by "then", along y = 20 from intake's right side to
+     rank's left; deliver, an ellipse, and "gate", a diamond, below; the
+     text "note" to the left. */
+  const ends: BoardRecord = {
+    name: "ends",
+    revision: 2,
+    shapes: [
+      { id: "intake", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "intake" },
+      { id: "rank", kind: "rect", x: 300, y: 0, w: 100, h: 40, text: "rank" },
+      { id: "deliver", kind: "ellipse", x: 300, y: 200, w: 100, h: 60, text: "deliver" },
+      { id: "gate", kind: "diamond", x: 0, y: 200, w: 120, h: 80 },
+      { id: "note", kind: "text", x: -200, y: 100, text: "model: sol" },
+      { id: "a1", kind: "arrow", from: "intake", to: "rank", text: "then" },
+    ],
+    selection: ["a1"],
+  }
+  const mount = (scale = 1, record: BoardRecord = ends) => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: record })} initialCamera={{ x: 40, y: 30, scale }} />)
+    const onScreen = (point: { x: number; y: number }) => ({ x: point.x * scale + 40, y: point.y * scale + 30 })
+    return { ...it, view, svg: view.getByRole("img", { name: record.name ?? "" }), onScreen }
+  }
+  const halos = (svg: Element) => [...svg.querySelectorAll("[data-bind-target]")]
+  const numberOf = (element: Element, name: string) => Number(element.getAttribute(name))
+
+  test("the one selected arrow wears a round handle at each end, where its line is drawn, each with its zone; a line does too", () => {
+    const { svg } = mount()
+    const handles = [...svg.querySelectorAll("[data-endpoint]:not([data-hit])")]
+    expect(handles.map((handle) => handle.getAttribute("data-endpoint"))).toEqual(["from", "to"])
+    expect(handles.map((handle) => [numberOf(handle, "cx"), numberOf(handle, "cy")])).toEqual([[100, 20], [300, 20]])
+    expect(svg.querySelectorAll("[data-endpoint][data-hit]")).toHaveLength(2)
+    cleanup()
+    const line = mount(1, { ...ends, shapes: ends.shapes.map((shape) => (shape.id === "a1" ? { id: "a1", kind: "line", from: "intake", to: { x: 250, y: 120 } } : shape)) })
+    expect([...line.svg.querySelectorAll("[data-endpoint]:not([data-hit])")].map((handle) => handle.getAttribute("data-endpoint"))).toEqual(["from", "to"])
+    cleanup()
+    /* A box, or two shapes, wear none. */
+    expect(mount(1, { ...ends, selection: ["intake"] }).svg.querySelector("[data-endpoint]")).toBeNull()
+  })
+
+  for (const scale of [1, 2]) {
+    test(`at ${scale * 100} %, dragging "then"'s to handle outlines deliver — one halo, 2 screen px, in the selection colour, outside its rim — none over the sheet or over intake; the release binds it to deliver`, async () => {
+      const { svg, patches, onScreen } = mount(scale)
+      const handle = svg.querySelector('[data-endpoint="to"]:not([data-hit])')!
+      const from = onScreen({ x: 300, y: 20 })
+      fireEvent.pointerDown(handle, { clientX: from.x, clientY: from.y, button: 0, buttons: 1, pointerId: 1 })
+      const over = (point: { x: number; y: number }) => {
+        const at = onScreen(point)
+        fireEvent.pointerMove(svg, { clientX: at.x, clientY: at.y, buttons: 1, pointerId: 1 })
+      }
+      over({ x: 350, y: 230 })
+      const [halo, ...more] = halos(svg)
+      expect(more).toEqual([])
+      expect(halo!.getAttribute("data-bind-target")).toBe("deliver")
+      expect(halo!.getAttribute("class")).toContain("stroke-accent")
+      expect(halo!.getAttribute("class")).toContain("fill-none")
+      expect(numberOf(halo!, "stroke-width") * scale).toBeCloseTo(2, 6)
+      /* The stroke's inner edge stands 3 screen px outside the rim. */
+      expect((numberOf(halo!, "rx") - numberOf(halo!, "stroke-width") / 2 - 50) * scale).toBeCloseTo(3, 6)
+      expect((numberOf(halo!, "ry") - numberOf(halo!, "stroke-width") / 2 - 30) * scale).toBeCloseTo(3, 6)
+      /* The handles stand down, and the arrow is drawn to deliver. */
+      expect(svg.querySelector("[data-endpoint]")).toBeNull()
+      expect(svg.querySelector("[data-preview]")).toBeNull()
+      over({ x: 200, y: 140 })
+      expect(halos(svg)).toEqual([])
+      over({ x: 50, y: 20 })
+      expect(halos(svg)).toEqual([])
+      over({ x: 350, y: 230 })
+      const up = onScreen({ x: 350, y: 230 })
+      fireEvent.pointerUp(svg, { clientX: up.x, clientY: up.y, pointerId: 1 })
+      await Promise.resolve()
+      expect(halos(svg)).toEqual([])
+      expect(patches.map((sent) => sent.ops)).toEqual([[{ op: "set", id: "a1", fields: { to: "deliver" } }]])
+    })
+  }
+
+  test("a diamond's halo follows its facets; over the other end's shape there is none", () => {
+    const { svg } = mount()
+    const handle = svg.querySelector('[data-endpoint="from"]:not([data-hit])')!
+    fireEvent.pointerDown(handle, { clientX: 140, clientY: 50, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 100, clientY: 300, buttons: 1, pointerId: 1 })
+    const diamond = halos(svg)[0]!
+    expect(diamond.tagName.toLowerCase()).toBe("polygon")
+    expect(diamond.getAttribute("data-bind-target")).toBe("gate")
+    /* The top vertex is above the diamond's, the facets moved 4 px out
+       (the 3 px gap and half the halo) along their normals. */
+    const [top] = diamond.getAttribute("points")!.split(" ").map((pair) => pair.split(",").map(Number))
+    const grow = 1 + 4 * Math.hypot(1 / 60, 1 / 40)
+    expect(top![0]).toBeCloseTo(60, 6)
+    expect(top![1]).toBeCloseTo(240 - 40 * grow, 6)
+    fireEvent.pointerMove(svg, { clientX: 390, clientY: 50, buttons: 1, pointerId: 1 })
+    /* Over rank, the other end's shape — refused: no halo. */
+    expect(halos(svg)).toEqual([])
+    fireEvent.pointerUp(svg, { clientX: 390, clientY: 50, pointerId: 1 })
+  })
+
+  test("mid-drag the re-pointed arrow is drawn on the route its release will get, routed once a frame", async () => {
+    const it = world()
+    const waiting: (() => void)[] = []
+    const frames = (callback: () => void) => {
+      waiting.push(callback)
+      return () => void waiting.splice(waiting.indexOf(callback), 1)
+    }
+    /* "far" stands beyond rank: "then" re-pointed there is routed round rank. */
+    const record: BoardRecord = { ...ends, shapes: [...ends.shapes, { id: "far", kind: "rect", x: 600, y: 0, w: 100, h: 40 }] }
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: record })} initialCamera={{ x: 40, y: 30, scale: 1 }} liveFrames={frames} />)
+    const svg = view.getByRole("img", { name: "ends" })
+    const handle = svg.querySelector('[data-endpoint="to"]:not([data-hit])')!
+    fireEvent.pointerDown(handle, { clientX: 340, clientY: 50, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 690, clientY: 50, buttons: 1, pointerId: 1 })
+    act(() => {
+      for (const callback of waiting.splice(0)) callback()
+    })
+    const drawn = svg.querySelector('[data-shape="a1"] > polyline:not([data-arrowhead])')?.getAttribute("points")
+    fireEvent.pointerUp(svg, { clientX: 690, clientY: 50, pointerId: 1 })
+    await Promise.resolve()
+    expect(it.patches[0]!.ops).toEqual([{ op: "set", id: "a1", fields: { to: "far" } }])
+    const sent = applyOpsLocally(record, it.patches[0]!.ops as never)!
+    const arrow = sent.shapes.find((shape) => shape.id === "a1") as Extract<BoardShape, { kind: "arrow" }>
+    expect(arrow.route).toBe("auto")
+    expect(arrow.points?.length ?? 0).toBeGreaterThan(0)
+    const settled = arrowEnds(arrow, new Map(sent.shapes.map((shape) => [shape.id, shape])))!
+    expect(drawn).toBe(renderedArrowRoute(arrow, settled.from, settled.to).map((point) => `${point.x},${point.y}`).join(" "))
+  })
+
+  test("Esc mid-drag drops the re-point: nothing is sent and the selection stays", async () => {
+    const { svg, patches } = mount()
+    const handle = svg.querySelector('[data-endpoint="to"]:not([data-hit])')!
+    fireEvent.pointerDown(handle, { clientX: 340, clientY: 50, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 390, clientY: 260, buttons: 1, pointerId: 1 })
+    expect(halos(svg)).toHaveLength(1)
+    fireEvent.keyDown(document.body, { key: "Escape" })
+    expect(halos(svg)).toEqual([])
+    fireEvent.pointerMove(svg, { clientX: 395, clientY: 262, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(svg, { clientX: 395, clientY: 262, pointerId: 1 })
+    await Promise.resolve()
+    expect(patches).toEqual([])
+    expect(svg.querySelectorAll("[data-endpoint]:not([data-hit])")).toHaveLength(2)
+  })
+
+  test("a finger holds the end through 8 screen px and lets it go at 12", async () => {
+    const { svg, patches, onScreen } = mount(2)
+    const drag = (px: number) => {
+      const handle = svg.querySelector('[data-endpoint="to"]:not([data-hit])')!
+      const from = onScreen({ x: 300, y: 20 })
+      fireEvent.pointerDown(handle, { clientX: from.x, clientY: from.y, button: 0, buttons: 1, pointerId: 2, pointerType: "touch" })
+      fireEvent.pointerMove(svg, { clientX: from.x - px, clientY: from.y, buttons: 1, pointerId: 2, pointerType: "touch" })
+      fireEvent.pointerUp(svg, { clientX: from.x - px, clientY: from.y, pointerId: 2, pointerType: "touch" })
+    }
+    drag(8)
+    await Promise.resolve()
+    expect(patches).toEqual([])
+    drag(12)
+    await Promise.resolve()
+    expect(patches.map((sent) => sent.ops)).toEqual([[{ op: "set", id: "a1", fields: { to: { x: 294, y: 20 } } }]])
+  })
+
+  test("while a new arrow is drawn, the shape under its end is outlined — a text label too, so a bind to it shows", () => {
+    const { view, svg } = mount(1, { ...ends, selection: [] })
+    fireEvent.click(view.getByRole("button", { name: "Arrow" }))
+    fireEvent.pointerDown(svg, { clientX: 90, clientY: 50, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 390, clientY: 260, buttons: 1, pointerId: 1 })
+    expect(halos(svg).map((halo) => halo.getAttribute("data-bind-target"))).toEqual(["deliver"])
+    fireEvent.pointerMove(svg, { clientX: 500, clientY: 400, buttons: 1, pointerId: 1 })
+    expect(halos(svg)).toEqual([])
+    /* Over the text: it is the one outlined, so an accidental bind shows. */
+    fireEvent.pointerMove(svg, { clientX: -150, clientY: 125, buttons: 1, pointerId: 1 })
+    expect(halos(svg).map((halo) => halo.getAttribute("data-bind-target"))).toEqual(["note"])
+    fireEvent.pointerUp(svg, { clientX: 500, clientY: 400, pointerId: 1 })
+  })
+})
+
 describe("the Pencil probe (BD-42)", () => {
   const TABLET = { kind: "tablet", name: "iPad" } as const
   const pen = { pointerId: 7, pointerType: "pen", button: 0, buttons: 1 }
@@ -2366,11 +2538,15 @@ describe("hit areas in screen pixels", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: routed })} />)
     const svg = view.getByRole("img", { name: "routed" })
-    const { squares, hits } = handlesOf(svg)
+    const { squares } = handlesOf(svg)
+    /* The arrow's two ends carry zones of their own besides (BD-08). */
+    const hits = [...svg.querySelectorAll("[data-waypoint][data-hit]")]
+    const endZones = [...svg.querySelectorAll("[data-endpoint][data-hit]")]
     expect(squares.map((square) => square.getAttribute("data-waypoint"))).toEqual(["0", "1"])
     expect(hits.map((hit) => hit.getAttribute("data-waypoint"))).toEqual(["0", "1"])
+    expect(endZones.map((hit) => hit.getAttribute("data-endpoint"))).toEqual(["from", "to"])
     for (const square of squares) expect(sideOf(square, routedCamera.scale)).toBeCloseTo(7, 6)
-    for (const hit of hits) {
+    for (const hit of [...hits, ...endZones]) {
       expect(hit.getAttribute("class")).toContain("fill-transparent")
       expect(sideOf(hit, routedCamera.scale)).toBeCloseTo(24, 6)
     }

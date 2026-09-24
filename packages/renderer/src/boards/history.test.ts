@@ -9,6 +9,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { applyOpsLocally } from "./apply-ops"
+import { penDown, penMove, penUp, type PenWorld } from "./pen"
 import { applies, dropRefused, EMPTY_HISTORY, HISTORY_DEPTH, inverseOf, record, takeRedo, takeUndo } from "./history"
 
 const a: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "a" }
@@ -104,5 +105,29 @@ describe("the history", () => {
     }
     expect(history.undo).toHaveLength(HISTORY_DEPTH)
     expect(history.undo[0]?.forward[0]).toMatchObject({ shape: { id: "n5" } })
+  })
+
+  test("one undo takes back a re-pointed arrow end whole, and one redo puts it back (BD-08)", () => {
+    const arrow: BoardShape = { id: "ab", kind: "arrow", from: "a", to: "b", points: [{ x: 150, y: -40 }], route: "hand" }
+    const drawn: BoardRecord = { revision: 3, shapes: [a, b, c, arrow], selection: ["ab"] }
+    /* The pen re-points ab's `to` from b onto the text c. */
+    const w: PenWorld = {
+      shapes: drawn.shapes,
+      selection: new Set(["ab"]),
+      ends: () => ({ from: { x: 100, y: 20 }, to: { x: 200, y: 20 } }),
+    }
+    const held = penMove(penDown("select", w, { at: { x: 200, y: 20 }, shift: false, endpoint: { id: "ab", end: "to" } }), w, { x: 10, y: 105 })
+    const effect = penUp("select", held, w, { x: 10, y: 105 })
+    expect(effect).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: "c" } }] })
+    const forward = effect.kind === "patch" ? effect.ops : []
+    const history = record(EMPTY_HISTORY, drawn, forward)
+    const repointed = applyOpsLocally(drawn, forward)!
+    expect(repointed.shapes.find((shape) => shape.id === "ab")).toMatchObject({ to: "c", points: [{ x: 150, y: -40 }] })
+    const undone = takeUndo(history, repointed)
+    expect(undone.ops).toHaveLength(1)
+    const back = applyOpsLocally(repointed, undone.ops!)!
+    expect(back.shapes).toEqual(drawn.shapes)
+    const redone = takeRedo(undone.history, back)
+    expect(applyOpsLocally(back, redone.ops!)!.shapes).toEqual(repointed.shapes)
   })
 })

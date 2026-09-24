@@ -35,9 +35,17 @@ const anchoredTo = (line: Line, ids: ReadonlySet<string>): boolean =>
   (typeof line.from === "string" && ids.has(line.from)) || (typeof line.to === "string" && ids.has(line.to))
 
 /** The auto-routed arrows a live gesture re-routes: those with an end on a
- *  held shape, never one the hand holds itself (its points travel with it). */
-const attachedRoutes = (shapes: readonly BoardShape[], held: ReadonlySet<string>): Arrow[] =>
-  shapes.filter((shape): shape is Arrow => shape.kind === "arrow" && shape.route === "auto" && !held.has(shape.id) && anchoredTo(shape, held))
+ *  held shape, never one the hand holds with its route (its points travel
+ *  with it); and a held one that comes without a route — an arrow whose
+ *  end is being re-pointed (BD-08) — routed for where it now goes. */
+const attachedRoutes = (shapes: readonly BoardShape[], moving: readonly BoardShape[]): Arrow[] => {
+  const held = new Set(moving.map((shape) => shape.id))
+  const auto = (shape: BoardShape): shape is Arrow => shape.kind === "arrow" && shape.route === "auto"
+  return [
+    ...shapes.filter((shape): shape is Arrow => auto(shape) && !held.has(shape.id) && anchoredTo(shape, held)),
+    ...moving.filter((shape): shape is Arrow => auto(shape) && shape.points === undefined),
+  ]
+}
 
 /* An arrow given a route: no points when the router found none. */
 const routedAs = (arrow: Arrow, points: BoardPoint[] | undefined): Arrow => {
@@ -66,9 +74,8 @@ export const liveBoardOf = (
     }
   }
   const next = shapes.map((shape): BoardShape => {
-    const live = byId.get(shape.id)
-    if (live !== undefined) return live
-    return routes.has(shape.id) && shape.kind === "arrow" ? routedAs(shape, routes.get(shape.id)) : shape
+    const standing = byId.get(shape.id) ?? shape
+    return routes.has(standing.id) && standing.kind === "arrow" ? routedAs(standing, routes.get(standing.id)) : standing
   })
   return { shapes: next, touched }
 }
@@ -145,7 +152,7 @@ export const frameRouter = ({ route, frame, onStale }: { readonly route: ArrowRo
     routes: (shapes, moving) => {
       if (moving.length === 0) return NO_ROUTES
       if (held !== undefined && held.base === shapes && sameHeld(held.moving, moving)) return held.routes
-      const arrows = attachedRoutes(shapes, new Set(moving.map((shape) => shape.id)))
+      const arrows = attachedRoutes(shapes, moving)
       if (arrows.length === 0) return NO_ROUTES
       if (!due) {
         cancel ??= frame(tick)

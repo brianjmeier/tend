@@ -151,8 +151,10 @@ import {
   type HistoryEntry,
 } from "./history"
 import {
+  bindTargetOf,
   cornersOf,
   duplicateOps,
+  endpointLineOf,
   erasingOf,
   extentOf,
   IDLE,
@@ -164,6 +166,7 @@ import {
   normalizeBox,
   nudgeOps,
   hitIn,
+  penCancel,
   penDown,
   penMove,
   penUp,
@@ -175,6 +178,7 @@ import {
   stillPressedShape,
   waypointArrowOf,
   type Corner,
+  type End,
   type Ends,
   type Gesture,
   type PenWorld,
@@ -1384,6 +1388,44 @@ const zoneOf = (at: BoardPoint, half: number, corner?: Corner): Box => {
   }
 }
 
+/** The handles a press landed on. */
+type HandlesPressed = Pick<Press, "handle" | "group" | "waypoint" | "endpoint">
+
+/** The bind target's halo (BD-08): 2 screen px wide, in the selection's
+ *  colour, with a 3 px gap outside the shape's outline, so it reads on a
+ *  filled box. A box is followed by its own outline; any other shape by
+ *  its extent. */
+const BIND_HALO_PX = 2
+const BIND_GAP_PX = 3
+const BindTarget = ({ shape, extent, scale }: { readonly shape: BoardShape; readonly extent: Box | undefined; readonly scale: number }) => {
+  const width = BIND_HALO_PX / scale
+  /* The stroke's centre line: the gap, then half the halo. */
+  const out = (BIND_GAP_PX + BIND_HALO_PX / 2) / scale
+  const common = {
+    "data-bind-target": shape.id,
+    className: "pointer-events-none fill-none stroke-accent",
+    strokeWidth: width,
+  }
+  if (shape.kind === "ellipse") {
+    return <ellipse {...common} cx={shape.x + shape.w / 2} cy={shape.y + shape.h / 2} rx={shape.w / 2 + out} ry={shape.h / 2 + out} />
+  }
+  if (shape.kind === "diamond") {
+    /* Each facet moved `out` along its normal: the half-diagonals grow by
+       the same factor. */
+    const a = shape.w / 2
+    const b = shape.h / 2
+    const grow = a > 0 && b > 0 ? 1 + out * Math.hypot(1 / a, 1 / b) : 1
+    const cx = shape.x + a
+    const cy = shape.y + b
+    return <polygon {...common} points={`${cx},${cy - b * grow} ${cx + a * grow},${cy} ${cx},${cy + b * grow} ${cx - a * grow},${cy}`} />
+  }
+  const box = isResizable(shape) || shape.kind === "file" ? { x: shape.x, y: shape.y, w: shape.w, h: shape.h } : extent
+  if (box === undefined) return null
+  /* Round where the shape is: a box's corner (a card's is rounder). */
+  const radius = shape.kind === "file" ? 8 : shape.kind === "rect" ? 6 : 0
+  return <rect {...common} x={box.x - out} y={box.y - out} width={box.w + out * 2} height={box.h + out * 2} rx={radius + out} />
+}
+
 /** A handle's invisible zone (BD-10): a transparent rect around the
  *  visible square, wider than it, carrying the same name, so the
  *  browser's hit test gives a press near the handle to the handle. The
@@ -2091,7 +2133,10 @@ export function BoardCanvas({
       switch (command.kind) {
         case "escape":
           event.preventDefault()
-          if (linkPicker || boardMenu !== undefined || zoomMenu || coloursOpen) closeFloating()
+          /* Mid-drag, Esc drops the gesture: its release sends nothing
+             (BD-08), and the selection stays. */
+          if (gestureRef.current.kind !== "idle" && gestureRef.current.kind !== "pan") holdGesture(penCancel(gestureRef.current))
+          else if (linkPicker || boardMenu !== undefined || zoomMenu || coloursOpen) closeFloating()
           else if (selection.size > 0) select([])
           else if (tool !== "select") setTool("select")
           return
@@ -2221,6 +2266,12 @@ export function BoardCanvas({
   /* One selected arrow with a route of its own wears a handle per
      waypoint: grabbing one hands the route to the person. */
   const waypointArrow = waypointArrowOf(shapes, selection)
+  /* The one selected arrow or line wears a handle at each end (BD-08):
+     drag one and that end is re-pointed. */
+  const endpointLine = endpointLineOf(shapes, selection)
+  const endpointEnds = endpointLine === undefined ? undefined : arrowEnds(endpointLine, byId)
+  const endHandles: readonly { readonly end: End; readonly point: BoardPoint }[] =
+    endpointEnds === undefined ? [] : [{ end: "from", point: endpointEnds.from }, { end: "to", point: endpointEnds.to }]
 
   const openEditorOn = (shape: BoardShape) => {
     /* A path has no words; an evidence card's are the retained bytes, and a
@@ -2316,19 +2367,20 @@ export function BoardCanvas({
    *  (a handle's square or its wider zone, BD-10): a corner of the one
    *  resizable shape or of the multi-selection's box, or a waypoint of
    *  the one selected arrow. */
-  const handlesPressed = (event: React.PointerEvent<SVGSVGElement>): Pick<Press, "handle" | "group" | "waypoint"> => {
+  const handlesPressed = (event: React.PointerEvent<SVGSVGElement>): HandlesPressed => {
     const target = event.target as Element | null
     /* Duck-typed on purpose: the test DOM bridges HTMLElement, not Element. */
     /* On a tiny box even the visible squares overlap. Use the nearest
        corner for both square and zone presses, not SVG paint order. */
-    return (target?.closest?.("[data-hit], [data-handle], [data-waypoint]") ?? null) === null
+    return (target?.closest?.("[data-hit], [data-handle], [data-waypoint], [data-endpoint]") ?? null) === null
       ? {}
       : zonePressed(toBoard(event), worldFor(event.pointerType))
   }
-  const handleNamed = (corner: Corner | null, waypointIndex: number | undefined): Pick<Press, "handle" | "group" | "waypoint"> => ({
+  const handleNamed = (corner: Corner | null, waypointIndex: number | undefined, end?: End): HandlesPressed => ({
     ...(corner === null || handled === undefined ? {} : { handle: { id: handled.id, corner } }),
     ...(corner === null || groupBox === undefined ? {} : { group: corner }),
     ...(waypointArrow === undefined || waypointIndex === undefined ? {} : { waypoint: { id: waypointArrow.id, index: waypointIndex } }),
+    ...(endpointLine === undefined || (end !== "from" && end !== "to") ? {} : { endpoint: { id: endpointLine.id, end } }),
   })
   /** A press in a handle's zone (BD-10). The zone is the handle's only
    *  where it adds reach: its own square always grabs it, and the nearest
@@ -2337,11 +2389,12 @@ export function BoardCanvas({
    *  to what the pointer reaches beneath it: another shape, or the body
    *  of a selected one — a small shape stays draggable by its body — and
    *  keeps only a selected line's own reach, which its waypoints sit on. */
-  const zonePressed = (at: BoardPoint, reached: PenWorld): Pick<Press, "handle" | "group" | "waypoint"> => {
+  const zonePressed = (at: BoardPoint, reached: PenWorld): HandlesPressed => {
     const box = cornerBox
-    const handles: { readonly corner: Corner | null; readonly index?: number; readonly point: BoardPoint }[] = [
+    const handles: { readonly corner: Corner | null; readonly index?: number; readonly end?: End; readonly point: BoardPoint }[] = [
       ...(box === undefined ? [] : Object.entries(cornersOf(box)).map(([corner, point]) => ({ corner: corner as Corner, point }))),
       ...(waypointArrow?.points ?? []).map((point, index) => ({ corner: null, index, point })),
+      ...endHandles.map(({ end, point }) => ({ corner: null, end, point })),
     ]
     const apart = (point: BoardPoint) => Math.max(Math.abs(point.x - at.x), Math.abs(point.y - at.y))
     const nearest = handles.reduce<(typeof handles)[number] | undefined>(
@@ -2362,7 +2415,7 @@ export function BoardCanvas({
       const under = hitIn(reached, at)
       if (under !== undefined && !(selection.has(under.id) && (isLine(under) || under.kind === "path"))) return {}
     }
-    return handleNamed(nearest.corner, nearest.index)
+    return handleNamed(nearest.corner, nearest.index, nearest.end)
   }
   const touchDown = (event: React.PointerEvent<SVGSVGElement>): boolean => {
     if (event.pointerType !== "touch") return false
@@ -2376,7 +2429,7 @@ export function BoardCanvas({
       const at = toBoard(event)
       const fingerWorld = worldFor(event.pointerType)
       const handles = handlesPressed(event)
-      const onHandle = handles.handle !== undefined || handles.group !== undefined || handles.waypoint !== undefined
+      const onHandle = handles.handle !== undefined || handles.group !== undefined || handles.waypoint !== undefined || handles.endpoint !== undefined
       const under = hitIn(fingerWorld, at)
       if (under === undefined && !onHandle) {
         fingerTool.current = "hand"
@@ -2610,6 +2663,12 @@ export function BoardCanvas({
   const live = held.length === 0 ? undefined : liveBoardOf(paintedShapes, held, liveRouter.routes(paintedShapes, held))
   const livePainted = live === undefined ? painted : paintedOf(live.shapes)
   const erasing = erasingOf(gesture)
+  const bindTargetId = bindTargetOf(gesture)
+  const bindTarget = bindTargetId === undefined ? undefined : livePainted.byId.get(bindTargetId)
+  const bindTargetExtent =
+    bindTarget === undefined || isBox(bindTarget) || bindTarget.kind === "html" || bindTarget.kind === "file"
+      ? undefined
+      : extentOf({ shapes: livePainted.shapes, selection, ends: (line) => arrowEnds(line, livePainted.byId) }, new Set([bindTarget.id]))
   /* Half a handle's square, and half its zone, in board units. */
   const handleSize = screenToBoard(HANDLE_PX[handleHand] / 2, camera.scale)
   const handleReach = screenToBoard(HANDLE_HIT_PX[handleHand] / 2, camera.scale)
@@ -3021,6 +3080,9 @@ export function BoardCanvas({
                 {(waypointArrow?.points ?? []).map((point, index) => (
                   <HandleZone key={index} box={zoneOf(point, handleReach)} className="cursor-move" attributes={{ "data-waypoint": index }} />
                 ))}
+                {endHandles.map(({ end, point }) => (
+                  <HandleZone key={end} box={zoneOf(point, handleReach)} className="cursor-move" attributes={{ "data-endpoint": end }} />
+                ))}
               </g>
             ) : null}
             {paintedShapes.map((standing) => {
@@ -3112,6 +3174,22 @@ export function BoardCanvas({
                     rx={2 / camera.scale}
                   />
                 ))}
+            {/* An arrow's or a line's ends (BD-08): round, where the
+                waypoints are square — drag one onto another shape. */}
+            {!handlesShown
+              ? null
+              : endHandles.map(({ end, point }) => (
+                  <circle
+                    key={end}
+                    data-endpoint={end}
+                    className="cursor-move fill-surface stroke-accent stroke-[1.5]"
+                    cx={point.x}
+                    cy={point.y}
+                    r={handleSize}
+                  />
+                ))}
+            {/* The shape an end would bind to, outlined (BD-08). */}
+            {bindTarget === undefined ? null : <BindTarget shape={bindTarget} extent={bindTargetExtent} scale={camera.scale} />}
           </svg>
           <span
             ref={penDot}

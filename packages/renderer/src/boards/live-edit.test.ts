@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test"
 
 import { BOARD_MAX_HTML_CHARS, type BoardShape } from "../../../boards/src/board-geometry"
 import { routeArrow } from "../../../boards/src/board-route"
-import { frameRouter, type ArrowRouter } from "./live-edit"
+import { frameRouter, liveBoardOf, type ArrowRouter } from "./live-edit"
 
 const counted = () => {
   const waiting: (() => void)[] = []
@@ -92,5 +92,28 @@ describe("the frame router", () => {
     expect(it.waiting()).toBe(1)
     it.play()
     expect(it.routed).toEqual(["r1"])
+  })
+
+  test("an auto-routed arrow held without its route — an end being re-pointed (BD-08) — is routed for where it now goes, once a frame", () => {
+    const it = counted()
+    const a: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40 }
+    const block: BoardShape = { id: "block", kind: "rect", x: 150, y: -20, w: 40, h: 200 }
+    const c: BoardShape = { id: "c", kind: "rect", x: 300, y: 100, w: 100, h: 40 }
+    const r1: BoardShape = { id: "r1", kind: "arrow", from: "a", to: { x: 60, y: 300 }, route: "auto", points: [{ x: 50, y: 170 }] }
+    const shapes = [a, block, c, r1]
+    const repointed: BoardShape = { id: "r1", kind: "arrow", from: "a", to: "c", route: "auto" }
+    let live = liveBoardOf(shapes, [repointed], it.router.routes(shapes, [repointed]))
+    it.onPaint(() => { live = liveBoardOf(shapes, [repointed], it.router.routes(shapes, [repointed])) })
+    expect(it.routed).toEqual([])
+    it.play()
+    expect(it.routed).toEqual(["r1"])
+    const drawn = live.shapes.find((shape) => shape.id === "r1")
+    expect(drawn?.kind === "arrow" ? drawn.points?.length ?? 0 : 0).toBeGreaterThan(0)
+    expect(drawn).toEqual({ ...repointed, points: routeArrow(repointed, shapes)! })
+    /* A held arrow that carries its route (a move) is not routed. */
+    const moved: BoardShape = { ...r1, from: { x: 10, y: 10 } }
+    it.router.reset()
+    expect(it.router.routes(shapes, [moved]).size).toBe(0)
+    expect(it.waiting()).toBe(0)
   })
 })

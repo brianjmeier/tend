@@ -10,13 +10,18 @@ import { describe, expect, test } from "bun:test"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
 import { BOARD_MAX_PATH_POINTS, renderedArrowRoute, routeMidpoint, type BoardShape } from "../../../boards/src/board-geometry"
 import {
+  bindAt,
+  bindTargetOf,
   DEFAULT_BOX,
+  END_SLOP_PX,
+  endpointLineOf,
   duplicateOps,
   extentOf,
   hitShape,
   IDLE,
   moveOp,
   nudgeOps,
+  penCancel,
   penDown,
   penMove,
   penUp,
@@ -33,6 +38,7 @@ import {
   stillPressedShape,
   TOOL_KEYS,
   TOOLS,
+  type Pointer,
   type PenWorld,
 } from "./pen"
 
@@ -965,5 +971,157 @@ describe("the pen", () => {
         ops: [{ op: "set", id: "r", fields: { points: [nudged], route: "hand" } }],
       })
     }
+  })
+  describe("an arrow's ends are re-pointed by their handles (BD-08)", () => {
+    /* A (0..100 × 0..40) → B (200..280 × 0..40) along y = 20, drawn from
+       A's right side to B's left; C stands below, clear of the line. */
+    const A: BoardShape = { id: "A", kind: "rect", x: 0, y: 0, w: 100, h: 40 }
+    const B: BoardShape = { id: "B", kind: "rect", x: 200, y: 0, w: 80, h: 40 }
+    const C: BoardShape = { id: "C", kind: "rect", x: 200, y: 200, w: 80, h: 40 }
+    const ab: BoardShape = { id: "ab", kind: "arrow", from: "A", to: "B", text: "then" }
+    const drawnEnds = new Map([["ab", { from: { x: 100, y: 20 }, to: { x: 200, y: 20 } }]])
+    const endsWorld = (line: BoardShape, extra: BoardShape[] = [], scale = 1): PenWorld => ({
+      shapes: [A, B, C, ...extra, line],
+      selection: new Set([line.id]),
+      ends: (drawn) => drawnEnds.get(drawn.id) ?? { from: { x: 100, y: 20 }, to: { x: 200, y: 20 } },
+      reach: reachFor("mouse", scale),
+      slop: slopAt(scale),
+    })
+    /** Press an end's handle, move through `path`, release at the last point. */
+    const drag = (w: PenWorld, end: "from" | "to", path: { x: number; y: number }[], pointerType: Pointer = "mouse") => {
+      const line = endpointLineOf(w.shapes, w.selection)!
+      const at = w.ends(line as Extract<BoardShape, { kind: "arrow" | "line" }>)![end]
+      let held = penDown("select", w, { at, shift: false, pointerType, endpoint: { id: line.id, end } })
+      for (const point of path) held = penMove(held, w, point)
+      return { held, up: penUp("select", held, w, path.at(-1) ?? at) }
+    }
+
+    test("the one selected arrow or line wears the end handles; a group or a box does not", () => {
+      expect(endpointLineOf([A, B, ab], new Set(["ab"]))?.id).toBe("ab")
+      const line: BoardShape = { id: "l", kind: "line", from: "A", to: { x: 0, y: 300 } }
+      expect(endpointLineOf([A, line], new Set(["l"]))?.id).toBe("l")
+      expect(endpointLineOf([A, B, ab], new Set(["ab", "A"]))).toBeUndefined()
+      expect(endpointLineOf([A, B, ab], new Set(["A"]))).toBeUndefined()
+    })
+
+    test("the to handle dropped on a box binds it there; on empty sheet it is a free point; the from handle likewise; Esc sends nothing", () => {
+      const w = endsWorld(ab)
+      const onC = drag(w, "to", [{ x: 210, y: 60 }, { x: 240, y: 220 }])
+      expect(onC.up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: "C" } }] })
+      /* While it stands over C, C is the shape outlined. */
+      expect(bindTargetOf(onC.held)).toBe("C")
+      const onSheet = drag(w, "to", [{ x: 210, y: 60 }, { x: 330, y: 120 }])
+      expect(onSheet.up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: { x: 330, y: 120 } } }] })
+      expect(bindTargetOf(onSheet.held)).toBeUndefined()
+      const fromOnC = drag(w, "from", [{ x: 150, y: 90 }, { x: 230, y: 210 }])
+      expect(fromOnC.up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { from: "C" } }] })
+      const fromOnSheet = drag(w, "from", [{ x: 60, y: 90 }, { x: 40, y: 150 }])
+      expect(fromOnSheet.up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { from: { x: 40, y: 150 } } }] })
+      /* Esc mid-drag: the gesture is gone, and the release sends nothing. */
+      const cancelled = penCancel(drag(w, "to", [{ x: 240, y: 220 }]).held)
+      expect(bindTargetOf(cancelled)).toBeUndefined()
+      expect(previewOf(cancelled, w)).toEqual([])
+      expect(penUp("select", cancelled, w, { x: 240, y: 220 })).toEqual({ kind: "none" })
+    })
+
+    test("mid-drag the arrow is drawn with its end where it would land: at the target, or at the pointer", () => {
+      const w = endsWorld(ab)
+      /* Between two shapes with no route of its own, the release hands it
+         to the router (the daemon's law): it is drawn routed already. */
+      expect(previewOf(drag(w, "to", [{ x: 240, y: 220 }]).held, w)).toEqual([{ ...ab, to: "C", route: "auto" }])
+      expect(previewOf(drag(w, "to", [{ x: 330, y: 120 }]).held, w)).toEqual([{ ...ab, to: { x: 330, y: 120 } }])
+      const line: BoardShape = { id: "ab", kind: "line", from: "A", to: "B" }
+      const lw = endsWorld(line)
+      expect(previewOf(drag(lw, "to", [{ x: 240, y: 220 }]).held, lw)).toEqual([{ ...line, to: "C" }])
+    })
+
+    test("the end holds until the pointer travels past the slop on screen: 3 px for a mouse, 10 for a finger or a pen, at any zoom", () => {
+      /* Leftwards from B's left side, along the arrow's own line, is empty
+         sheet: a detached end lands as a free point there. */
+      const cases: { pointer: Pointer; still: number; moved: number }[] = [
+        { pointer: "mouse", still: 2, moved: 4 },
+        { pointer: "touch", still: 8, moved: 12 },
+        { pointer: "pen", still: 8, moved: 12 },
+      ]
+      expect(END_SLOP_PX).toEqual({ mouse: 3, touch: 10, pen: 10 })
+      for (const scale of [0.5, 1, 2]) {
+        const w = endsWorld(ab, [], scale)
+        for (const { pointer, still, moved } of cases) {
+          const short = { x: 200 - screenToBoard(still, scale), y: 20 }
+          const held = drag(w, "to", [short], pointer)
+          expect(held.up).toEqual({ kind: "none" })
+          expect(previewOf(held.held, w)).toEqual([ab])
+          expect(bindTargetOf(held.held)).toBeUndefined()
+          const far = { x: 200 - screenToBoard(moved, scale), y: 20 }
+          const detached = drag(w, "to", [far], pointer)
+          expect(detached.up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: far } }] })
+          /* Once let go, it stays let go: back within the slop, the end
+             follows the pointer. */
+          const back = drag(w, "to", [far, short], pointer)
+          expect(back.up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: short } }] })
+        }
+      }
+    })
+
+    test("a still press on an end handle only picks: nothing is sent", () => {
+      const w = endsWorld(ab)
+      expect(drag(w, "to", []).up).toEqual({ kind: "none" })
+      /* Dropped back onto the shape it was bound to: nothing changed. */
+      expect(drag(w, "to", [{ x: 240, y: 90 }, { x: 240, y: 20 }]).up).toEqual({ kind: "none" })
+    })
+
+    test("dropped on the shape its other end holds, it is refused: no outline there, and the arrow unchanged", () => {
+      const w = endsWorld(ab)
+      const onA = drag(w, "to", [{ x: 150, y: 80 }, { x: 50, y: 20 }])
+      expect(bindTargetOf(onA.held)).toBeUndefined()
+      expect(onA.up).toEqual({ kind: "none" })
+      const fromOnB = drag(w, "from", [{ x: 150, y: 80 }, { x: 240, y: 20 }])
+      expect(bindTargetOf(fromOnB.held)).toBeUndefined()
+      expect(fromOnB.up).toEqual({ kind: "none" })
+      expect(bindAt(w, { x: 50, y: 20 }, "ab", "A")).toEqual({ kind: "refused" })
+    })
+
+    test("a hand route keeps its points and only the moved end changes; an auto route is drawn without its old route", () => {
+      const bends = [{ x: 150, y: -40 }, { x: 180, y: -40 }]
+      for (const hand of [{ ...ab, points: bends, route: "hand" as const }, { ...ab, points: bends }]) {
+        const w = endsWorld(hand)
+        const { held, up } = drag(w, "to", [{ x: 240, y: 220 }])
+        expect(up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: "C" } }] })
+        expect(previewOf(held, w)).toEqual([{ ...hand, to: "C" }])
+      }
+      const auto = { ...ab, points: bends, route: "auto" as const }
+      const w = endsWorld(auto)
+      const { held, up } = drag(w, "to", [{ x: 240, y: 220 }])
+      expect(up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: "C" } }] })
+      expect(previewOf(held, w)).toEqual([{ ...ab, route: "auto", to: "C" }])
+    })
+
+    test("a line re-points the same way, and never onto a line bound to it", () => {
+      const line: BoardShape = { id: "ab", kind: "line", from: "A", to: "B" }
+      /* "hang" is a line from the middle of ab down to C: binding ab's end
+         to hang would make a loop, so hang is passed over. */
+      const hang: BoardShape = { id: "hang", kind: "line", from: "ab", to: { x: 150, y: 300 } }
+      const w: PenWorld = { ...endsWorld(line, [hang]), ends: (drawn) => (drawn.id === "hang" ? { from: { x: 150, y: 20 }, to: { x: 150, y: 300 } } : { from: { x: 100, y: 20 }, to: { x: 200, y: 20 } }) }
+      expect(drag(w, "to", [{ x: 240, y: 220 }]).up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: "C" } }] })
+      const overHang = drag(w, "to", [{ x: 180, y: 150 }, { x: 150, y: 150 }])
+      expect(bindTargetOf(overHang.held)).toBeUndefined()
+      expect(overHang.up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: { x: 150, y: 150 } } }] })
+    })
+
+    test("while a new arrow is drawn, the shape under its end is the one outlined — never the shape it starts from", () => {
+      const w = endsWorld(ab)
+      let held = penDown("arrow", w, { at: { x: 240, y: 220 }, shift: false })
+      held = penMove(held, w, { x: 250, y: 230 })
+      expect(bindTargetOf(held)).toBeUndefined()
+      held = penMove(held, w, { x: 50, y: 20 })
+      expect(bindTargetOf(held)).toBe("A")
+      held = penMove(held, w, { x: 150, y: 120 })
+      expect(bindTargetOf(held)).toBeUndefined()
+      expect(penUp("arrow", penMove(held, w, { x: 50, y: 20 }), w, { x: 50, y: 20 }, id)).toEqual({
+        kind: "patch",
+        ops: [{ op: "add", shape: { id: "s-new001", kind: "arrow", from: "C", to: "A" } }],
+        select: ["s-new001"],
+      })
+    })
   })
 })
