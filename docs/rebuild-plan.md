@@ -166,9 +166,13 @@ crate lives in `native/tend-shell/`, with `desktop/` supervision and a shared
 `tests/acceptance/` contains cross-feature scenarios. Unit tests are colocated.
 See `architecture.md` for the detailed map and dependency rules.
 
-Gates: `bun run test` (the five shards: core, contexts, machines, ui,
-examples) and `bun run test:gate` (real binaries, sidecars, bounds and every
-`*.gate.ts`) both run on every pull request; the gate also runs on main, on
+Gates: plain `bun test` remains the ordinary whole-tree suite, with no
+`--pass-with-no-tests`. The faster CI workflow runs the same ordinary tests
+through `bun run test` (five shards: core, contexts, machines, ui, examples)
+and runs real binaries, sidecars, bounds and every `*.gate.ts` through
+`bun run test:gate`. The shard runner refuses unclaimed files, missing gate
+entries and any requested shard with no tests; a missing suite cannot pass.
+Both CI commands run on every pull request; the gate also runs on main, on
 every tag, nightly and by hand. The whole pipeline targets under five minutes
 with a seven-minute ceiling — not yet verified. Also `bun run check-types`,
 `bun run check-deps`, desktop, mobile and sidecar builds, and Cargo tests in
