@@ -132,6 +132,8 @@ fn connection_capability(origin: &str) -> tauri::ipc::CapabilityBuilder {
         .window("main")
         .permission("pairing:allow-open-scanner")
         .permission("pairing:allow-open-code")
+        .permission("pairing:allow-sync-destinations")
+        .permission("pairing:allow-switch-destination")
 }
 
 /// Only the bundled launcher grants native pairing handoff access to a selected origin.
@@ -235,6 +237,7 @@ pub fn run() {
             crate::connection::line_alive,
             crate::connection::line_state,
             crate::connection::close_line,
+            crate::connection::saved_destinations,
             take_opened_url
         ])
         .plugin(
@@ -244,7 +247,9 @@ pub fn run() {
                     open_code,
                     pairing_draft,
                     return_to_connection,
-                    allow_connection
+                    allow_connection,
+                    crate::connection::sync_destinations,
+                    crate::connection::switch_destination
                 ])
                 .build(),
         );
@@ -344,6 +349,9 @@ mod tests {
                     .resolve_access("plugin:pairing|open_code", "main", "main", &remote)
                     .is_none()
             );
+            for command in ["plugin:pairing|sync_destinations", "plugin:pairing|switch_destination"] {
+                assert!(authority.resolve_access(command, "main", "main", &remote).is_none(), "unselected {command} on {address}");
+            }
             authority
                 .add_capability(connection_capability(&connection_origin(address).unwrap()))
                 .unwrap();
@@ -358,6 +366,9 @@ mod tests {
                     .resolve_access("plugin:pairing|open_code", "main", "main", &remote)
                     .is_some()
             );
+            for command in ["plugin:pairing|sync_destinations", "plugin:pairing|switch_destination"] {
+                assert!(authority.resolve_access(command, "main", "main", &remote).is_some(), "selected {command} on {address}");
+            }
             for command in [
                 "plugin:barcode-scanner|scan",
                 "plugin:pairing|return_to_connection",

@@ -9,7 +9,7 @@
  * so the composition is proven without the entry's boot side effects.
  */
 
-import { useEffect } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 
 import { TendApp } from "../../../../packages/renderer/src/app/App"
 import { createPageTendClient, OUTDATED_SENTENCE, type StreamTimers } from "../../../../packages/renderer/src/client/page-client"
@@ -21,6 +21,8 @@ import { Icon } from "../../../../packages/kit/src/index"
 import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
 import { wirePath } from "../../../../packages/renderer/src/shell/wire-path"
 import { MobilePairingScreen } from "./MobilePairingScreen"
+import { rememberHomeMachineLines } from "./machine-destinations"
+import type { SealedDestination } from "../../bootstrap/connection-model.js"
 import type { TendClientPort } from "../../../../packages/protocol/src/client"
 
 export interface PairedRootPorts {
@@ -30,6 +32,10 @@ export interface PairedRootPorts {
   readonly credential: DeviceCredentialPort
   /** The page's transport — every route (pairing, session, stream, heartbeat) rides it. */
   readonly fetch: FetchLike
+  /** The key origin's destination catalog. The native shell has a separate catalog. */
+  readonly storage?: Storage
+  readonly syncNativeDestinations?: (home: SealedDestination, machines: readonly SealedDestination[]) => Promise<void>
+  readonly switchNativeDestination?: (toHome: boolean) => Promise<boolean>
   /** The page's hash at boot, and how to strip it once read. */
   readonly hash: string
   readonly replaceHash: () => void
@@ -46,6 +52,16 @@ export interface PairedRootPorts {
 export const pagePorts = (page: Window): Omit<PairedRootPorts, "credential"> => ({
   isolateMachineViews: page.document.querySelector('meta[name="tend-isolated-machine-views"][content="required"]') !== null,
   fetch: (input, init) => page.fetch(input, init),
+  storage: page.localStorage,
+  syncNativeDestinations: typeof (page as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core?.invoke === "function"
+    ? async (home, machines) => { await (page as Window & { __TAURI__: { core: { invoke: (command: string, args: object) => Promise<unknown> } } }).__TAURI__.core.invoke("plugin:pairing|sync_destinations", {
+      home: { lines: home.lines, fingerprint: home.fingerprint },
+      machines: machines.map(machine => ({ lines: machine.lines, fingerprint: machine.fingerprint })),
+    }) }
+    : undefined,
+  switchNativeDestination: typeof (page as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core?.invoke === "function"
+    ? async toHome => Boolean(await (page as Window & { __TAURI__: { core: { invoke: (command: string, args: object) => Promise<unknown> } } }).__TAURI__.core.invoke("plugin:pairing|switch_destination", { toHome }))
+    : undefined,
   reload: () => page.location.reload(),
   skewStore: page.sessionStorage,
   hash: page.location.hash,
@@ -91,7 +107,7 @@ export function PairedRoot(ports: PairedRootPorts) {
         />
       )
     case "paired":
-      return <PairedPhoneApp client={pairing.state.client} fetch={ports.fetch} />
+      return <PairedPhoneApp client={pairing.state.client} fetch={ports.fetch} storage={ports.storage} syncNative={ports.syncNativeDestinations} switchNative={ports.switchNativeDestination} isMachine={ports.isolateMachineViews === true} />
     case "outdated":
       return <AppOutdated />
   }
@@ -111,7 +127,31 @@ function AppOutdated() {
   )
 }
 
-function PairedPhoneApp({ client, fetch: doFetch }: { readonly client: TendClientPort; readonly fetch: FetchLike }) {
+function PairedPhoneApp({ client, fetch: doFetch, storage, syncNative, switchNative, isMachine }: { readonly client: TendClientPort; readonly fetch: FetchLike; readonly storage?: Storage; readonly syncNative?: (home: SealedDestination, machines: readonly SealedDestination[]) => Promise<void>; readonly switchNative?: (toHome: boolean) => Promise<boolean>; readonly isMachine: boolean }) {
+  const state = useSyncExternalStore(client.subscribe, client.getState)
+  const status = state.status
+  const previousStatus = useRef<string | null>(null)
+  useEffect(() => {
+    if (status === "ready" && previousStatus.current !== "ready" && storage !== undefined) {
+      void rememberHomeMachineLines({ storage, fetch: doFetch, ...(syncNative === undefined ? {} : { syncNative }) })
+    }
+    previousStatus.current = status
+  }, [status, storage, doFetch, syncNative])
+  useEffect(() => {
+    if (switchNative === undefined) return
+    const toHome = isMachine && status === "ready"
+    const toMachine = !isMachine && status === "unavailable" && state.issue.code === "daemon-unavailable"
+    if (!toHome && !toMachine) return
+    let active = true, pending = false
+    const attempt = () => {
+      if (!active || pending) return
+      pending = true
+      void switchNative(toHome).catch(() => false).finally(() => { pending = false })
+    }
+    attempt()
+    const interval = setInterval(attempt, toHome ? 30_000 : 15_000)
+    return () => { active = false; clearInterval(interval) }
+  }, [switchNative, isMachine, status, state.status === "unavailable" ? state.issue.code : undefined])
   useEffect(
     () =>
       installPhoneConnection({

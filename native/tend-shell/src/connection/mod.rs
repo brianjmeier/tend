@@ -34,7 +34,33 @@ pub struct Held(tokio::sync::Mutex<Option<Selection>>);
 struct Origin { group: String, port: u16 }
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Origins { version: u8, origins: Vec<Origin> }
+struct Origins { version: u8, origins: Vec<Origin>, #[serde(default, skip_serializing_if = "Option::is_none")] catalog: Option<NativeCatalog> }
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NativeDestination { lines: Vec<String>, fingerprint: String }
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NativeCatalog { home: NativeDestination, machines: Vec<NativeDestination> }
+
+fn catalog_valid(catalog: &NativeCatalog) -> bool {
+    if catalog.machines.len() > 32 || catalog.home.lines.len() != 1 { return false; }
+    let Ok((group, _)) = selection_identity(&catalog.home.lines, &catalog.home.fingerprint) else { return false; };
+    if !group.starts_with("installation:") || line_audience(&catalog.home.lines, &catalog.home.fingerprint) != Some(format!("{HOME_ROUTE}.{}", catalog.home.fingerprint)) { return false; }
+    let mut routes = std::collections::HashSet::new();
+    catalog.machines.iter().all(|machine| {
+        if machine.lines.len() != 1 { return false; }
+        let Ok((machine_group, _)) = selection_identity(&machine.lines, &machine.fingerprint) else { return false; };
+        let Some(audience) = line_audience(&machine.lines, &machine.fingerprint) else { return false; };
+        machine_group == group && !audience.starts_with("home.") && routes.insert(audience)
+    })
+}
+
+fn catalog_from_selected_home(catalog: &NativeCatalog, selected_endpoint: &str, page: &tauri::Url, door: &tauri::Url) -> bool {
+    catalog_valid(catalog) && page.origin() == door.origin() &&
+        selection_identity(&catalog.home.lines, &catalog.home.fingerprint).is_ok_and(|(_, endpoint)| endpoint == selected_endpoint)
+}
 
 fn origin_error() -> String { "The saved secure connection origins were refused; no replacement origin was opened.".into() }
 
@@ -115,9 +141,9 @@ impl OriginIndex {
             if bytes.len() > 131072 || !same_file(metadata, &file.metadata().map_err(|_| origin_error())?) { return Err(origin_error()); }
             let decoded: Origins = serde_json::from_slice(&bytes).map_err(|_| origin_error())?;
             let mut groups = std::collections::HashSet::new(); let mut ports = std::collections::HashSet::new();
-            if decoded.version != 1 || decoded.origins.len() > 256 || decoded.origins.iter().any(|origin| origin.port < 1024 || origin.group.is_empty() || origin.group.len() > 4096 || !groups.insert(&origin.group) || !ports.insert(origin.port)) { return Err(origin_error()); }
+            if decoded.version != 1 || decoded.origins.len() > 256 || decoded.origins.iter().any(|origin| origin.port < 1024 || origin.group.is_empty() || origin.group.len() > 4096 || !groups.insert(&origin.group) || !ports.insert(origin.port)) || decoded.catalog.as_ref().is_some_and(|catalog| !catalog_valid(catalog)) { return Err(origin_error()); }
             decoded
-        } else { Origins { version: 1, origins: Vec::new() } };
+        } else { Origins { version: 1, origins: Vec::new(), catalog: None } };
         let mut index = Self { path, directory, before, value };
         if index.before.is_none() {
             index.save()?;
@@ -230,6 +256,65 @@ fn trusted_launcher(label: &str, url: &tauri::Url) -> bool {
 }
 
 impl Held {
+    pub(crate) async fn sync_catalog(&self, root: &Path, page: &tauri::Url, catalog: NativeCatalog) -> Result<(), String> {
+        if !catalog_valid(&catalog) { return Err("The machine destination catalog is invalid.".into()); }
+        let slot = self.0.lock().await;
+        let current = slot.as_ref().ok_or_else(|| "No home line is selected.".to_string())?;
+        let current_url = tauri::Url::parse(&current.door.url()).map_err(|error| error.to_string())?;
+        if !catalog_from_selected_home(&catalog, &current.endpoint, page, &current_url) {
+            return Err("Only the selected home may publish machine destinations.".into());
+        }
+        let mut index = OriginIndex::read(root)?;
+        if !index.value.origins.iter().any(|origin| origin.group == current.group && origin.port == current.door.address.port()) { return Err(origin_error()); }
+        index.value.catalog = Some(catalog);
+        index.save()
+    }
+
+    pub(crate) async fn switch_catalog(&self, root: &Path, page: &tauri::Url, to_home: bool) -> Result<Option<String>, String> {
+        let catalog = OriginIndex::read(root)?.value.catalog.ok_or_else(|| "No home machine catalog is saved.".to_string())?;
+        let slot = self.0.lock().await;
+        let current = slot.as_ref().ok_or_else(|| "No secure connection is selected.".to_string())?;
+        let current_url = tauri::Url::parse(&current.door.url()).map_err(|error| error.to_string())?;
+        if page.origin() != current_url.origin() { return Err("Only the selected Tend app may change destinations.".into()); }
+        let (_, home_endpoint) = selection_identity(&catalog.home.lines, &catalog.home.fingerprint)?;
+        let is_home = current.endpoint == home_endpoint;
+        if is_home == to_home { return Ok(None); }
+        if !is_home && !catalog.machines.iter().any(|machine| selection_identity(&machine.lines, &machine.fingerprint).is_ok_and(|(_, endpoint)| endpoint == current.endpoint)) {
+            return Err("The selected machine is not in the home catalog.".into());
+        }
+        drop(slot);
+        let candidates = if to_home { vec![catalog.home] } else { catalog.machines };
+        for candidate in candidates {
+            if let Ok(url) = self.open(root, candidate.lines, candidate.fingerprint).await { return Ok(Some(url)); }
+        }
+        Ok(None)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn sync_destinations(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>, home: NativeDestination, machines: Vec<NativeDestination>) -> Result<(), String> {
+    if window.label() != "main" { return Err("Only the phone app may publish machine destinations.".into()); }
+    let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    held.sync_catalog(&root, &window.url().map_err(|error| error.to_string())?, NativeCatalog { home, machines }).await
+}
+
+#[tauri::command]
+pub(crate) fn saved_destinations(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<Option<NativeCatalog>, String> {
+    if !trusted_launcher(window.label(), &window.url().map_err(|error| error.to_string())?) { return Err("Only the bundled Tend launcher may read machine destinations.".into()); }
+    let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    Ok(OriginIndex::read(&root)?.value.catalog)
+}
+
+#[tauri::command]
+pub(crate) async fn switch_destination(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>, to_home: bool) -> Result<bool, String> {
+    if window.label() != "main" { return Err("Only the phone app may change destinations.".into()); }
+    let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    let Some(url) = held.switch_catalog(&root, &window.url().map_err(|error| error.to_string())?, to_home).await? else { return Ok(false); };
+    window.navigate(tauri::Url::parse(&url).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
+    Ok(true)
+}
+
+impl Held {
     /// The path is supplied by AppHandle in production, never by the WebView.
     pub async fn open(&self, root: &Path, lines: Vec<String>, fingerprint: String) -> Result<String, String> {
         let (group, endpoint) = selection_identity(&lines, &fingerprint)?;
@@ -335,6 +420,23 @@ mod tests {
     const PIN: &str = "abcdefghijklmnopqrstuvwxyz234567";
     const INSTALLATION: &str = "abcdefghijklmnopqrstuvwxyz";
     const MACHINE: &str = "bcdefghijklmnopqrstuvwxyza";
+
+    #[test]
+    fn native_catalog_accepts_only_home_and_same_installation_pinned_machine_routes() {
+        let home = NativeDestination { lines: vec![format!("wss://relay.test/h/{INSTALLATION}/pipe")], fingerprint: PIN.into() };
+        let machine = NativeDestination { lines: vec![format!("wss://relay.test/i/{INSTALLATION}/m/{MACHINE}/pipe")], fingerprint: PIN.into() };
+        assert!(catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![machine.clone()] }));
+        assert!(!catalog_valid(&NativeCatalog { home: machine.clone(), machines: vec![] }));
+        assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![NativeDestination { lines: vec![format!("wss://relay.test/i/{MACHINE}/m/{MACHINE}/pipe")], ..machine.clone() }] }));
+        assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![NativeDestination { lines: vec![format!("wss://other.test/i/{INSTALLATION}/m/{MACHINE}/pipe")], ..machine.clone() }] }));
+        assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![machine.clone(), machine] }));
+        let catalog = NativeCatalog { home: home.clone(), machines: vec![] };
+        let endpoint = selection_identity(&home.lines, &home.fingerprint).unwrap().1;
+        let page = tauri::Url::parse("http://127.0.0.1:9137/").unwrap();
+        assert!(catalog_from_selected_home(&catalog, &endpoint, &page, &page));
+        assert!(!catalog_from_selected_home(&catalog, &endpoint, &tauri::Url::parse("http://127.0.0.1:9138/").unwrap(), &page));
+        assert!(!catalog_from_selected_home(&catalog, &format!("{}#{}", home.lines[0], "d".repeat(32)), &page, &page));
+    }
 
     #[test]
     fn home_and_machine_share_only_their_derived_installation_origin() {

@@ -30,6 +30,8 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
     if (command === "plugin:pairing|return_to_connection" || command === "plugin:barcode-scanner|cancel") return;
     if (command.endsWith("permissions")) return { camera: permission };
     if (command === "take_opened_url") return options.incoming ?? null;
+    if (command === "saved_destinations") return options.catalog ?? null;
+    if (command === "open_line" && options.openLine) return options.openLine(args);
     if (command === "open_line" && options.local) return options.local;
     if (command === "plugin:pairing|allow_connection") {
       if (options.grantError) throw new Error("Native permission unavailable");
@@ -407,4 +409,23 @@ test("a cached pinned machine reconnects through its exact sealed route without 
   expect(view.departures).toEqual(["http://127.0.0.1:9137/"]);
   expect(view.fetches).toEqual([]);
   expect(view.probes).toEqual([]);
+});
+
+test("a cold launch reads the native home catalog and opens a pinned machine when home is away", async () => {
+  const installation = "a".repeat(26), route = "b".repeat(26);
+  const home = { lines: [`wss://tend-relay.tend-relay.workers.dev/h/${installation}/pipe`], fingerprint: "c".repeat(32) };
+  const machine = { lines: [`wss://tend-relay.tend-relay.workers.dev/i/${installation}/m/${route}/pipe`], fingerprint: "d".repeat(32) };
+  const view = await launcher("", "granted", {
+    fresh: true,
+    catalog: { home, machines: [machine] },
+    openLine: async ({ lines }) => {
+      if (lines[0] === home.lines[0]) throw new Error("home away");
+      if (lines[0] === machine.lines[0]) return "http://127.0.0.1:9137/";
+      throw new Error("unexpected line");
+    },
+  });
+  await tick();
+  expect(view.requests.filter(request => request.command === "open_line").map(request => request.args)).toEqual([home, machine]);
+  expect(view.departures).toEqual(["http://127.0.0.1:9137/"]);
+  expect(JSON.parse(view.window.localStorage.getItem("tend.home-line"))).toEqual({ kind: "sealed", ...home });
 });

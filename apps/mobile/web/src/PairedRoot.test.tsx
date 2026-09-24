@@ -198,3 +198,57 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
   expect(store.held()).toEqual(device)
   expect(calls).toEqual(["POST /v1/session"])
 })
+
+test("a ready paired home refreshes its machine destinations once per connection", async () => {
+  const arm = networkArm()
+  const store = memoryStore()
+  store.write({ deviceId: "phone-1", credential: { kind: "secret", token: "s".repeat(48) } })
+  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
+  const installation = "a".repeat(26), route = "b".repeat(26)
+  let lineCalls = 0
+  const fetch: FetchLike = async (path, init) => {
+    if (path === "/v1/lines") {
+      lineCalls += 1
+      return Response.json({ fingerprint: "c".repeat(32), lines: [{ kind: "relay", url: `wss://relay.example/h/${installation}/pipe` }], machines: [{ machineId: "brian@devbox", routeId: route, fingerprint: "d".repeat(32), line: `wss://relay.example/i/${installation}/m/${route}/pipe` }] })
+    }
+    return arm.fetch(path, init)
+  }
+  render(<PairedRoot credential={credential} fetch={fetch} storage={window.localStorage} hash="" replaceHash={() => {}} userAgent="iPhone" />)
+  await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
+  await act(async () => { arm.stream().snapshot([], 1) })
+  await waitFor(() => expect(lineCalls).toBe(1))
+  expect(JSON.parse(window.localStorage.getItem("tend.machine-lines")!)).toEqual([{ kind: "sealed", lines: [`wss://relay.example/i/${installation}/m/${route}/pipe`], fingerprint: "d".repeat(32) }])
+  await act(async () => { arm.stream().snapshot([], 2) })
+  expect(lineCalls).toBe(1)
+})
+
+test("a home outage asks the native catalog for a machine and a ready machine probes home", async () => {
+  const arm = networkArm()
+  const store = memoryStore()
+  store.write({ deviceId: "phone-1", credential: { kind: "secret", token: "s".repeat(48) } })
+  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
+  const switches: boolean[] = []
+  let firstStream = true
+  const fetch: FetchLike = (path, init) => {
+    if (path === "/v1/board/stream") {
+      if (!firstStream) return Promise.resolve(new Response("away", { status: 503 }))
+      firstStream = false
+    }
+    return arm.fetch(path, init)
+  }
+  const timers = { setTimeout: (callback: () => void) => setTimeout(callback, 1), clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>) }
+  const view = render(<PairedRoot credential={credential} fetch={fetch} timers={timers} hash="" replaceHash={() => {}} userAgent="iPhone" switchNativeDestination={async toHome => { switches.push(toHome); return false }} />)
+  await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
+  await act(async () => { arm.stream().snapshot([], 1) })
+  expect(switches).toEqual([])
+  await act(async () => { arm.stream().end() })
+  await waitFor(() => expect(switches).toContain(false))
+  view.unmount()
+
+  const machineArm = networkArm()
+  const machineView = render(<PairedRoot credential={credential} fetch={machineArm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" isolateMachineViews switchNativeDestination={async toHome => { switches.push(toHome); return false }} />)
+  await waitFor(() => expect(machineArm.calls).toContain("GET /v1/board/stream"))
+  await act(async () => { machineArm.stream().snapshot([], 1) })
+  await waitFor(() => expect(switches).toContain(true))
+  machineView.unmount()
+})

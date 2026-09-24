@@ -9,6 +9,8 @@ fn main() {
             "pairing_draft",
             "return_to_connection",
             "allow_connection",
+            "sync_destinations",
+            "switch_destination",
         ]),
     ))
     .expect("the native shell build configuration is valid");

@@ -129,6 +129,14 @@ const openSealed = async (line, fragment, remember) => {
     local = await invoke("open_line", { lines: line.lines, fingerprint: line.fingerprint });
     await prepareConnection(local);
   } catch (error) {
+    if (destinations.home()?.lines[0] === line.lines[0]) {
+      const fallback = destinations.fallbackFromHome();
+      if (fallback !== null) {
+        opening = false;
+        void open({ destination: fallback, remember: true });
+        return;
+      }
+    }
     fail(`Tend could not be reached. Reconnecting… (${String(error).slice(0, 120)})`);
     scheduleReopen();
     return;
@@ -370,6 +378,15 @@ const start = async () => {
   if (canScan && handoff) {
     void scan();
     return;
+  }
+  if (canSeal) {
+    try {
+      const catalog = await invoke("saved_destinations");
+      if (catalog?.home && Array.isArray(catalog.machines)) {
+        destinations.remember({ kind: "sealed", ...catalog.home });
+        destinations.rememberMachines(catalog.machines.map(machine => ({ kind: "sealed", ...machine })));
+      }
+    } catch { /* A corrupt or unavailable native catalog never invents a destination. */ }
   }
   if (typeof invoke === "function" && typeof listen === "function") {
     try {
