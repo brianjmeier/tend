@@ -13,7 +13,12 @@ export const hasLength = (span: Span): boolean => span.end > span.start
 
 const within = (at: number, rail: Span): number => Math.min(rail.end, Math.max(rail.start, at))
 
-const toQuarter = (at: number, rail: Span, round: (quarters: number) => number): number => within(rail.start + round((at - rail.start) / QUARTER) * QUARTER, rail)
+const quarterOf = (at: number, rail: Span, round: (quarters: number) => number): number => rail.start + round((at - rail.start) / QUARTER) * QUARTER
+
+const toQuarter = (at: number, rail: Span, round: (quarters: number) => number): number => within(quarterOf(at, rail, round), rail)
+
+/** Whether an instant is one the rail shows, its two ends included. */
+export const isOnRail = (at: number, rail: Span): boolean => at >= rail.start && at <= rail.end
 
 /** The instant a distance down the lane stands on, exactly. */
 export const underThePointer = (offsetPx: number, rail: Span, hourPx: number): number => rail.start + (offsetPx / hourPx) * HOUR
@@ -55,13 +60,13 @@ export const cutByPlus = (blocks: readonly Span[], rail: Span, now: number): Spa
   return { start: empty.start, end: Math.min(empty.start + HOUR, empty.end) }
 }
 
-const isWithin = (span: Span, rail: Span): boolean => span.start >= rail.start && span.end <= rail.end
+const isWithin = (span: Span, rail: Span): boolean => isOnRail(span.start, rail) && isOnRail(span.end, rail)
 
 /** A block carried from one instant to another: start and end together, the start on the quarter hour, its length kept. A block wholly on the rail stays on it; one that runs past it moves by the same quarters, held to nothing. */
 export const movedBy = (block: Span, from: number, to: number, rail: Span): Span => {
   const length = block.end - block.start
-  const onQuarter = rail.start + Math.round((block.start + to - from - rail.start) / QUARTER) * QUARTER
-  const start = isWithin(block, rail) ? Math.min(rail.end - length, Math.max(rail.start, onQuarter)) : onQuarter
+  const onQuarter = quarterOf(block.start + to - from, rail, Math.round)
+  const start = isWithin(block, rail) ? within(onQuarter, { start: rail.start, end: rail.end - length }) : onQuarter
   return { start, end: start + length }
 }
 

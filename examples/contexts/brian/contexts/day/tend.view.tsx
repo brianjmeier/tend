@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, TimeBand, useControls } from "tend/kit";
 
-import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, movedBy, NO_SPAN, onTheRail, resizedTo, type Span, underThePointer } from "./cutting";
+import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPAN, onTheRail, resizedTo, type Span, underThePointer } from "./cutting";
 import { matchesOf, type Pick } from "./names";
 import { type BlockGroup, myLaneOf, workersLaneOf } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
@@ -312,18 +312,33 @@ function Block({ block, controls, more, depth = 0, isOneLine = false }: { readon
 
 type PickUp = (block: DrawnBlock) => (event: ReactPointerEvent<HTMLElement>) => void;
 
-const isShown = (at: number, rail: Span): boolean => at >= rail.start && at <= rail.end;
+/** While a pointer is held, the window's moves go to `move` and its release, or its loss, to `up`. */
+const usePointerHeld = (isHeld: boolean, move: (event: PointerEvent) => void, up: () => void): void => {
+	useEffect(() => {
+		if (!isHeld) return;
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", up);
+		window.addEventListener("pointercancel", up);
+		return () => {
+			window.removeEventListener("pointermove", move);
+			window.removeEventListener("pointerup", up);
+			window.removeEventListener("pointercancel", up);
+		};
+	});
+};
+
+const isOneLineOf = (span: Span, rail: DayDrawLike["day"]["rail"]): boolean => railSpanOf(span, rail).height < TWO_LINES_PX;
 
 /** A block alone on the rail, an edge to carry wherever the rail shows one; one too short for two lines stands on one, at its true height. */
 function BlockBand({ block, rail, isCarried, controls, more, pickUp }: { readonly block: DrawnBlock; readonly rail: DayDrawLike["day"]["rail"]; readonly isCarried: boolean; readonly controls: Controls; readonly more: More; readonly pickUp: PickUp }) {
-	const isOneLine = railSpanOf(block.span, rail).height < TWO_LINES_PX;
+	const isOneLine = isOneLineOf(block.span, rail);
 	return (
 		<TimeBand span={block.span} data-block={block.id} className={cx(isOneLine ? "flex items-center" : "min-h-fit", isCarried && "opacity-50")} onPointerDown={pickUp(block)}>
-			{isShown(block.span.start, rail) ? <div data-edge="start" className={cx(EDGE, "top-0")} /> : null}
+			{isOnRail(block.span.start, rail) ? <div data-edge="start" className={cx(EDGE, "top-0")} /> : null}
 			<div className="min-w-0 flex-1">
 				<Block block={block} controls={controls} more={more} isOneLine={isOneLine} />
 			</div>
-			{isShown(block.span.end, rail) ? <div data-edge="end" className={cx(EDGE, "bottom-0")} /> : null}
+			{isOnRail(block.span.end, rail) ? <div data-edge="end" className={cx(EDGE, "bottom-0")} /> : null}
 		</TimeBand>
 	);
 }
@@ -367,44 +382,20 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 	const offsetOf = (clientY: number): number => clientY - (lane.current?.getBoundingClientRect().top ?? 0);
 	const instantAt = (clientY: number, round: boolean): number => (round ? onTheRail(offsetOf(clientY), rail, RAIL_HOUR_PX) : underThePointer(offsetOf(clientY), rail, RAIL_HOUR_PX));
 
-	useEffect(() => {
-		if (!hasLength(drag.empty)) return;
-		const move = (event: PointerEvent) => {
-			if (!drag.isDragging && Math.abs(event.clientY - drag.y) < DRAG_SLOP_PX) return;
-			if (!drag.isDragging) setDrag({ ...drag, isDragging: true });
-			setDraft(cutByDrag(drag.from, instantAt(event.clientY, true), drag.empty));
-		};
-		const up = () => setDrag(NO_DRAG);
-		window.addEventListener("pointermove", move);
-		window.addEventListener("pointerup", up);
-		window.addEventListener("pointercancel", up);
-		return () => {
-			window.removeEventListener("pointermove", move);
-			window.removeEventListener("pointerup", up);
-			window.removeEventListener("pointercancel", up);
-		};
-	});
+	usePointerHeld(hasLength(drag.empty), (event) => {
+		if (!drag.isDragging && Math.abs(event.clientY - drag.y) < DRAG_SLOP_PX) return;
+		if (!drag.isDragging) setDrag({ ...drag, isDragging: true });
+		setDraft(cutByDrag(drag.from, instantAt(event.clientY, true), drag.empty));
+	}, () => setDrag(NO_DRAG));
 
-	useEffect(() => {
-		if (!hasLength(carry.span)) return;
-		const landing = (clientY: number): Span => (carry.edge === "move" ? movedBy(carry.span, carry.from, instantAt(clientY, false), rail) : resizedTo(carry.span, carry.edge, instantAt(clientY, true)));
-		const move = (event: PointerEvent) => {
-			if (!carry.isCarrying && Math.abs(event.clientY - carry.y) < DRAG_SLOP_PX) return;
-			setCarry({ ...carry, isCarrying: true, to: landing(event.clientY) });
-		};
-		const up = () => {
-			const hasMoved = carry.isCarrying && (carry.to.start !== carry.span.start || carry.to.end !== carry.span.end);
-			if (hasMoved) controls.run("arrange", "arrange", { id: carry.id, start: carry.to.start, end: carry.to.end });
-			setCarry(NO_CARRY);
-		};
-		window.addEventListener("pointermove", move);
-		window.addEventListener("pointerup", up);
-		window.addEventListener("pointercancel", up);
-		return () => {
-			window.removeEventListener("pointermove", move);
-			window.removeEventListener("pointerup", up);
-			window.removeEventListener("pointercancel", up);
-		};
+	const landing = (clientY: number): Span => (carry.edge === "move" ? movedBy(carry.span, carry.from, instantAt(clientY, false), rail) : resizedTo(carry.span, carry.edge, instantAt(clientY, true)));
+	usePointerHeld(hasLength(carry.span), (event) => {
+		if (!carry.isCarrying && Math.abs(event.clientY - carry.y) < DRAG_SLOP_PX) return;
+		setCarry({ ...carry, isCarrying: true, to: landing(event.clientY) });
+	}, () => {
+		const hasMoved = carry.isCarrying && (carry.to.start !== carry.span.start || carry.to.end !== carry.span.end);
+		if (hasMoved) controls.run("arrange", "arrange", { id: carry.id, start: carry.to.start, end: carry.to.end });
+		setCarry(NO_CARRY);
 	});
 
 	if (draw === null) {
@@ -480,7 +471,7 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 								),
 							)}
 							{carry.isCarrying ? (
-								<TimeBand span={carry.to} data-carry={carry.id} className={cx("pointer-events-none z-20 border-line-strong shadow-pop", railSpanOf(carry.to, draw.day.rail).height < TWO_LINES_PX && "flex items-center")}>
+								<TimeBand span={carry.to} data-carry={carry.id} className={cx("pointer-events-none z-20 border-line-strong shadow-pop", isOneLineOf(carry.to, draw.day.rail) && "flex items-center")}>
 									<div className="min-w-0 flex-1">
 										<Row name={carry.title} state={carry.state} word="" age="" trailing={spanCell(spanLabelOf(carry.to))} />
 									</div>

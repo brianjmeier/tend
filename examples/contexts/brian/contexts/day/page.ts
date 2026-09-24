@@ -22,24 +22,25 @@ const groupStateOf = (blocks: readonly DrawnBlock[]): LifeState => {
   return "resting"
 }
 
+const endOf = (blocks: readonly DrawnBlock[]): number => Math.max(...blocks.map((block) => block.span.end))
+
 const groupOf = (blocks: readonly DrawnBlock[]): BlockGroup => ({
   id: blocks.length === 1 ? blocks[0]!.id : `group:${blocks[0]!.id}`,
-  span: { start: blocks[0]!.span.start, end: Math.max(...blocks.map((block) => block.span.end)) },
+  span: { start: blocks[0]!.span.start, end: endOf(blocks) },
   blocks,
   title: countWord(blocks.length, "block"),
   state: groupStateOf(blocks),
 })
 
-const sharesTime = (runs: readonly DrawnBlock[][], block: DrawnBlock): boolean => {
-  const last = runs.at(-1)
-  return last !== undefined && block.span.start < Math.max(...last.map((member) => member.span.end))
+export const myLaneOf = (blocks: readonly DrawnBlock[]): BlockGroup[] => {
+  const runs: DrawnBlock[][] = []
+  for (const block of [...blocks].sort(byStart)) {
+    const last = runs.at(-1)
+    if (last !== undefined && block.span.start < endOf(last)) last.push(block)
+    else runs.push([block])
+  }
+  return runs.map(groupOf)
 }
-
-export const myLaneOf = (blocks: readonly DrawnBlock[]): BlockGroup[] =>
-  [...blocks]
-    .sort(byStart)
-    .reduce<DrawnBlock[][]>((runs, block) => (sharesTime(runs, block) ? [...runs.slice(0, -1), [...runs.at(-1)!, block]] : [...runs, [block]]), [])
-    .map(groupOf)
 
 export type WorkersLane = { readonly positioned: readonly DrawnWorker[]; readonly foot: readonly DrawnWorker[] }
 export type LaneCounts = { readonly total: number; readonly needYou: number; readonly working: number; readonly backBurner: number; readonly outside: number }

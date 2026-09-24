@@ -1,7 +1,8 @@
-// block.ts — a block in my lane: a start, an end and a name — a ticket or a project as its source published it (the key it prints, its tickets inside it, done or not), or a line of text — and nothing else; no budget. The cut that adds one, the move or resize that carries one by hand, and the words a block wears: its title, its chips, its tickets, and `State · fact · fact` with the decider's reason after the dot. Imports lib/decode; types from memory, time and tend/kit. No Tend value; nothing here reaches node.
+// block.ts — a block in my lane: a start, an end and a name — a ticket or a project as its source published it (the key it prints, its tickets inside it, done or not), or a line of text — and nothing else; no budget. The cut that adds one, the move or resize that carries one by hand, and the words a block wears: its title, its chips, its tickets, and `State · fact · fact` with the decider's reason after the dot. Imports cutting, lib/decode; types from memory, time and tend/kit. No Tend value; nothing here reaches node.
 
 import type { LifeState } from "tend/kit"
 
+import { isOnRail } from "./cutting"
 import { boundedLine, isRecord, isString } from "./lib/decode"
 import type { State } from "./memory"
 import type { Instant, PlanningClock } from "./time"
@@ -45,8 +46,6 @@ type Edge = "start" | "end"
 export type Arranged = { state: State; moved: Block[] }
 
 const EDGES: readonly Edge[] = ["start", "end"]
-
-const isOnRail = (at: Instant, rail: Span): boolean => at >= rail.start && at <= rail.end
 
 /** A move or a resize: the block's two new instants and nothing else of it. An edge moves only to where the rail shows it; an edge that stays may stand anywhere. */
 export const arrangeBlock = (state: State, id: string, span: Span, rail: Span, clock: PlanningClock, at: Instant): Arranged => {
