@@ -56,9 +56,10 @@
 import { HtmlShape, type HtmlElementTarget, type HtmlFrame, type HtmlPointerFacts, type HtmlShapeHooks, type HtmlWheelFacts } from "./HtmlShape"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
+import { strokeHaloOf } from "./bind-halo"
 import type { BoardComment, BoardCommentState, BoardCommentTarget } from "../../../boards/src/board-comments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
 import {
@@ -1393,11 +1394,11 @@ type HandlesPressed = Pick<Press, "handle" | "group" | "waypoint" | "endpoint">
 
 /** The bind target's halo (BD-08): 2 screen px wide, in the selection's
  *  colour, with a 3 px gap outside the shape's outline, so it reads on a
- *  filled box. A box is followed by its own outline; any other shape by
- *  its extent. */
+ *  filled box. A stroke target follows its route; text follows its extent. */
 const BIND_HALO_PX = 2
 const BIND_GAP_PX = 3
-const BindTarget = ({ shape, extent, scale }: { readonly shape: BoardShape; readonly extent: Box | undefined; readonly scale: number }) => {
+const BindTarget = ({ shape, extent, route, label, scale }: { readonly shape: BoardShape; readonly extent: Box | undefined; readonly route?: readonly BoardPoint[]; readonly label?: Box; readonly scale: number }) => {
+  const maskId = `bind-halo-${useId().replaceAll(":", "")}`
   const width = BIND_HALO_PX / scale
   /* The stroke's centre line: the gap, then half the halo. */
   const out = (BIND_GAP_PX + BIND_HALO_PX / 2) / scale
@@ -1405,6 +1406,30 @@ const BindTarget = ({ shape, extent, scale }: { readonly shape: BoardShape; read
     "data-bind-target": shape.id,
     className: "pointer-events-none fill-none stroke-accent",
     strokeWidth: width,
+  }
+  if (shape.kind === "arrow" || shape.kind === "line" || shape.kind === "path") {
+    const halo = strokeHaloOf(shape, route, scale)
+    if (halo === undefined) return null
+    return (
+      <>
+        <defs>
+          <mask id={maskId} maskUnits="userSpaceOnUse" x={halo.mask.x} y={halo.mask.y} width={halo.mask.w} height={halo.mask.h}>
+            <rect x={halo.mask.x} y={halo.mask.y} width={halo.mask.w} height={halo.mask.h} fill="white" />
+            {halo.parts.map((points, index) => (
+              <polyline key={index} points={points} fill="none" stroke="black" strokeWidth={halo.cutWidth} strokeLinecap="round" strokeLinejoin="round" />
+            ))}
+          </mask>
+        </defs>
+        <g data-bind-target={shape.id} className="pointer-events-none fill-none stroke-accent">
+          <g mask={`url(#${maskId})`}>
+            {halo.parts.map((points, index) => (
+              <polyline key={index} points={points} strokeWidth={halo.ringWidth} strokeLinecap="round" strokeLinejoin="round" />
+            ))}
+          </g>
+          {label === undefined ? null : <rect x={label.x - out} y={label.y - out} width={label.w + 2 * out} height={label.h + 2 * out} strokeWidth={width} rx={out} />}
+        </g>
+      </>
+    )
   }
   if (shape.kind === "ellipse") {
     return <ellipse {...common} cx={shape.x + shape.w / 2} cy={shape.y + shape.h / 2} rx={shape.w / 2 + out} ry={shape.h / 2 + out} />
@@ -2669,6 +2694,13 @@ export function BoardCanvas({
     bindTarget === undefined || isBox(bindTarget) || bindTarget.kind === "html" || bindTarget.kind === "file"
       ? undefined
       : extentOf({ shapes: livePainted.shapes, selection, ends: (line) => arrowEnds(line, livePainted.byId) }, new Set([bindTarget.id]))
+  const bindTargetRoute = bindTarget !== undefined && isLine(bindTarget) ? arrowRoute(bindTarget, livePainted.byId) : undefined
+  const bindTargetLabel = bindTarget !== undefined && isLine(bindTarget) && bindTarget.text?.trim() && bindTargetRoute !== undefined
+    ? (() => {
+        const label = boardArrowLabel(bindTarget, routeMidpoint(bindTargetRoute), livePainted.shapes)
+        return { x: label.x - label.width / 2, y: label.y - label.height / 2, w: label.width, h: label.height }
+      })()
+    : undefined
   /* Half a handle's square, and half its zone, in board units. */
   const handleSize = screenToBoard(HANDLE_PX[handleHand] / 2, camera.scale)
   const handleReach = screenToBoard(HANDLE_HIT_PX[handleHand] / 2, camera.scale)
@@ -3189,7 +3221,7 @@ export function BoardCanvas({
                   />
                 ))}
             {/* The shape an end would bind to, outlined (BD-08). */}
-            {bindTarget === undefined ? null : <BindTarget shape={bindTarget} extent={bindTargetExtent} scale={camera.scale} />}
+            {bindTarget === undefined ? null : <BindTarget shape={bindTarget} extent={bindTargetExtent} route={bindTargetRoute} label={bindTargetLabel} scale={camera.scale} />}
           </svg>
           <span
             ref={penDot}

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 720 480">
+  <rect width="720" height="480" fill="#fff"/>
+  <text x="36" y="55" font-family="sans-serif" font-size="20" fill="#222">Bind halos follow the stroke</text>
+  <text x="36" y="103" font-family="sans-serif" font-size="15" fill="#555">Diagonal line</text>
+  <mask id="diagonal-cut" maskUnits="userSpaceOnUse" x="143.25" y="163.25" width="133.5" height="133.5">
+    <rect x="143.25" y="163.25" width="133.5" height="133.5" fill="white"/>
+    <polyline points="150,170 270,290" fill="none" stroke="black" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </mask>
+  <polyline points="150,170 270,290" fill="none" stroke="#5755db" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round" mask="url(#diagonal-cut)"/>
+  <polyline points="150,170 270,290" fill="none" stroke="#222" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="390" y="103" font-family="sans-serif" font-size="15" fill="#555">Zigzag path</text>
+  <mask id="zigzag-cut" maskUnits="userSpaceOnUse" x="437.75" y="192.75" width="134.5" height="74.5">
+    <rect x="437.75" y="192.75" width="134.5" height="74.5" fill="white"/>
+    <polyline points="445,200 505,260 565,200" fill="none" stroke="black" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </mask>
+  <polyline points="445,200 505,260 565,200" fill="none" stroke="#5755db" stroke-width="12.5" stroke-linecap="round" stroke-linejoin="round" mask="url(#zigzag-cut)"/>
+  <polyline points="445,200 505,260 565,200" fill="none" stroke="#222" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="36" y="420" font-family="sans-serif" font-size="14" fill="#555">Each accent contour is 2 px thick, 3 px clear of the ink, including rounded endpoints and bends.</text>
+</svg>

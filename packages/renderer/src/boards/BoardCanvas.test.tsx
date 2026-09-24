@@ -2263,6 +2263,38 @@ describe("an arrow's ends are re-pointed by their handles, and the shape an end 
     fireEvent.pointerUp(svg, { clientX: 390, clientY: 50, pointerId: 1 })
   })
 
+  test.each([0.5, 2])("at %s×, a line and a zigzag path get a halo beside their stroke, not around their bounds", async (scale) => {
+    const targets: Array<{ shape: BoardShape; at: { x: number; y: number }; points: string; ink: number }> = [
+      { shape: { id: "diagonal", kind: "line", from: { x: 460, y: 180 }, to: { x: 540, y: 260 } }, at: { x: 500, y: 220 }, points: "460,180 540,260", ink: 1.5 },
+      { shape: { id: "zigzag", kind: "path", points: [{ x: 460, y: 300 }, { x: 500, y: 340 }, { x: 540, y: 300 }], width: 2.5 }, at: { x: 500, y: 340 }, points: "460,300 500,340 540,300", ink: 2.5 },
+    ]
+    for (const { shape, at, points, ink } of targets) {
+      const { view, svg, patches, onScreen } = mount(scale, { ...ends, shapes: [...ends.shapes, shape] })
+      const handle = svg.querySelector('[data-endpoint="to"]:not([data-hit])')!
+      const start = onScreen({ x: 300, y: 20 })
+      const target = onScreen(at)
+      fireEvent.pointerDown(handle, { clientX: start.x, clientY: start.y, button: 0, buttons: 1, pointerId: 1 })
+      fireEvent.pointerMove(svg, { clientX: target.x, clientY: target.y, buttons: 1, pointerId: 1 })
+      const [halo, ...rest] = halos(svg)
+      expect(rest).toEqual([])
+      expect(halo?.getAttribute("data-bind-target")).toBe(shape.id)
+      expect(halo?.tagName.toLowerCase()).toBe("g")
+      const ring = halo!.querySelector("polyline")!
+      expect(ring.getAttribute("points")).toBe(points)
+      const maskId = halo!.querySelector("g[mask]")?.getAttribute("mask")?.match(/^url\(#(.+)\)$/)?.[1]
+      expect(maskId).toBeDefined()
+      const cut = document.getElementById(maskId!)!.querySelector("polyline")!
+      expect(cut.getAttribute("points")).toBe(points)
+      expect((Number(cut.getAttribute("stroke-width")) - ink) * scale / 2).toBeCloseTo(3, 6)
+      expect((Number(ring.getAttribute("stroke-width")) - Number(cut.getAttribute("stroke-width"))) * scale / 2).toBeCloseTo(2, 6)
+      fireEvent.pointerUp(svg, { clientX: target.x, clientY: target.y, pointerId: 1 })
+      await Promise.resolve()
+      expect(patches[0]?.ops).toEqual([{ op: "set", id: "a1", fields: { to: shape.id } }])
+      expect(halos(svg)).toEqual([])
+      view.unmount()
+    }
+  })
+
   test("mid-drag the re-pointed arrow is drawn on the route its release will get, routed once a frame", async () => {
     const it = world()
     const waiting: (() => void)[] = []

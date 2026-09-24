@@ -1,5 +1,27 @@
 # BD-08 — visual proof, 2026-09-24
 
+## Additive line/path halo repair
+
+The bind target's line, arrow and ink-path halo now follows the painted
+stroke (and an arrow's open head) instead of drawing a rectangle around its
+bounds. A luminance mask cuts out the ink plus 3 screen px; the remaining
+accent contour is 2 screen px thick at every zoom. An arrow's label keeps a
+separate rounded rectangle, because the label itself is a bind hit area.
+
+![Diagonal line and zigzag path halo](line-path-halo.png)
+
+[`line-path-halo.svg`](line-path-halo.svg) is a standalone rendering of the
+same mask and widths that `bind-halo.ts` supplies; it is a geometry proof,
+not a new app screenshot. The behavior-first `BoardCanvas.test.tsx` case
+checks that a dragged endpoint binds to the line/path and that the one halo
+element carries their route, cutout, 3 px gap and 2 px stroke at 50% and
+200% zoom. The new pure geometry tests and the existing pen, history and
+live-routing tests pass (63 tests). The canvas test could not load in this
+isolated checkout because the available `node_modules` lacks Base UI; no
+dependency was installed. The pre-existing desk/iPad captures below prove
+the other target shapes and pointer modes; a real app line/path capture
+remains for the next equipped visual run.
+
 A selected arrow or line wears a handle at each end. Dragging one re-points
 that end, and the shape it would bind to wears a halo. The `arrow-ends`
 scenario runs on the desk (1440×1000) and on the iPad landscape (1366×1024)
