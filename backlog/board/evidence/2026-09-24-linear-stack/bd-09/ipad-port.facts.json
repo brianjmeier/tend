@@ -1,0 +1,27 @@
+{
+  "profile": "ipad-port",
+  "ok": true,
+  "facts": {
+    "intake and rank top, mid-drag (board units)": {
+      "intake": 60,
+      "rank": 60,
+      "guides": 1,
+      "scale": 0.8514285714285714
+    },
+    "intake after release (board units)": {
+      "x": 40,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    }
+  },
+  "failures": [],
+  "video": "ipad-port.webm",
+  "shots": [
+    "ipad-port--01-initially-aligned.png",
+    "ipad-port--02-off-line.png",
+    "ipad-port--03-near-aligned-mid-drag.png",
+    "ipad-port--04-aligned-after-release.png"
+  ]
+}
