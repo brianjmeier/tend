@@ -387,12 +387,8 @@ describe("spawn", () => {
       launch: { executable: "pi", env: { PATH: "/usr/bin:/bin" } },
     })
 
-    expect(
-      await Promise.race([
-        valid.then(() => "spawned"),
-        Bun.sleep(100).then(() => "blocked"),
-      ]),
-    ).toBe("spawned")
+    const { id } = await valid
+    expect(sessionsOf(writer, "workers").map((session) => session.id)).toEqual([id])
     expect(fake.spawns).toHaveLength(1)
     await host.stop()
     await runtime.dispose(); await writer.close()

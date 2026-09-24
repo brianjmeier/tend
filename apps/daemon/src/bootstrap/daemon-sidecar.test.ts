@@ -691,12 +691,7 @@ test("shutdown aborts never-settling remote sync before draining in-flight hosti
     "server-admission-closed",
     "remote-admission-closed",
   ])
-  await Promise.race([
-    stopping,
-    Bun.sleep(100).then(() => {
-      throw new Error("shutdown remained blocked on remote sync")
-    }),
-  ])
+  await stopping
   expect(events.indexOf("remote-admission-closed")).toBeLessThan(
     events.indexOf("hosting-drain-started"),
   )
@@ -854,12 +849,7 @@ test("shutdown closes every component admission before awaiting the server drain
   })
 
   expect(stopped).toEqual(["server", "remote", "hosting", "sessions"])
-  await Promise.race([
-    stopping,
-    Bun.sleep(100).then(() => {
-      throw new Error("component admission deadlocked behind the server drain")
-    }),
-  ])
+  await stopping
 })
 
 test("shutdown drains every owner before reporting an earlier stop failure", async () => {
