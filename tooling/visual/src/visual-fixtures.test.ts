@@ -363,6 +363,24 @@ describe("the Day scenes", () => {
     expect(getVisualState("day-gap-dark").settings?.appearance).toBe("dark")
   })
 
+  test("day-undo is the morning just after Close the loop was moved to 14:00: the corner names the move with Undo; day-undone is the same after ⌘Z, the corner offering Redo", () => {
+    type Cornered = { blocks: { id: string; spanLabel: string }[]; corner: { key: string; words: string; press: { action: string; label: string } } }
+    const moved = dayOf("day-undo") as unknown as Cornered
+    expect(moved.blocks.map((block) => [block.id, block.spanLabel])).toContainEqual(["b-loop", "14:00 – 16:00"])
+    expect(moved.corner).toMatchObject({ words: "moved Close the loop to 14:00", press: { action: "undo", label: "Undo" } })
+    const undone = dayOf("day-undone") as unknown as Cornered
+    expect(undone.blocks.map((block) => [block.id, block.spanLabel])).toContainEqual(["b-loop", "13:00 – 15:00"])
+    expect(undone.corner).toMatchObject({ words: "undone · moved Close the loop to 14:00", press: { action: "redo", label: "Redo" } })
+    expect(getVisualState("day-undo-dark").settings?.appearance).toBe("dark")
+    expect((dayOf("day") as unknown as Cornered).corner.key).toBe("")
+  })
+
+  test("day-undo-refused is ⌘Z the calendar refused: the move stands, its row says why, and the corner offers Undo again", () => {
+    const draw = dayOf("day-undo-refused") as unknown as { blocks: { id: string; spanLabel: string; headline: string; headlineTone: string }[]; corner: { words: string; reason: string; press: { action: string } } }
+    expect(draw.blocks.find((block) => block.id === "b-loop")).toMatchObject({ spanLabel: "14:00 – 16:00", headline: "Not started · Google refused the write.", headlineTone: "warn" })
+    expect(draw.corner).toMatchObject({ words: "moved Close the loop to 14:00 · not undone", reason: "Google refused the write.", press: { action: "undo" } })
+  })
+
   test("day-empty is the first run: no north, no block, no worker", () => {
     const draw = dayOf("day-empty")
     expect(draw.norths).toEqual([])

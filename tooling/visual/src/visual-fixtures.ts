@@ -33,7 +33,7 @@ import type {
   DeskReveal,
 } from "../../../examples/contexts/brian/lib/desk-types"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/contexts/brian/contexts/backlog/presentation"
-import type { DayDrawLike, DrawnBlock as DayBlock, DrawnChild as DayChild, DrawnName as DayName, DrawnNorth as DayNorth, DrawnWorker as DayWorker } from "../../../examples/contexts/brian/contexts/day/presentation"
+import { NO_CORNER as NO_DAY_CORNER, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnWorker as DayWorker } from "../../../examples/contexts/brian/contexts/day/presentation"
 import type { PassedEntry, WorkflowNode, WorkflowRecord } from "../../../examples/contexts/brian/contexts/workers/workflows/workflow-record"
 import type { PrsDrawLike } from "../../../examples/contexts/brian/contexts/prs/presentation"
 import type { Row as PrRow } from "../../../examples/contexts/brian/contexts/prs/view"
@@ -2078,7 +2078,7 @@ const backlogContexts: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap); layout=d1day
+/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap · day-undo · day-undone · day-undo-refused); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
    examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
    draw is the one the context will publish once the projection lands: the
@@ -2100,7 +2100,13 @@ const backlogContexts: readonly TendBoardStation[] = [
    runs past the rail's end, and its daemon refuses a move that would carry
    the hidden edge further off it; day-gap is the Sunday Madrid's clocks go
    forward, its rail seven hours across the shift, and its daemon refuses a
-   move into the hour that does not happen. `ui=carry:<block>:<px>` over any of them
+   move into the hour that does not happen. day-undo is day-cut just after
+   Close the loop was dragged to 14:00, the corner naming the move with
+   Undo (A3a; the Suggestion stands its eight seconds, longer under the
+   pointer); day-undone is the same morning after ⌘Z, the corner offering
+   Redo; day-undo-refused is ⌘Z the calendar refused — the move stands,
+   its row says why, and the corner offers Undo again.
+   `ui=carry:<block>:<px>` over any of them
    holds a block carried <px> down (negative: up), `ui=stretch:<block>:<px>`
    its end edge, and `ui=drop:<block>:<px>` lets it go there so what the
    daemon answers shows.
@@ -2156,6 +2162,7 @@ const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly D
   afk: "off",
   blocks,
   workers,
+  corner: NO_DAY_CORNER,
 })
 const dayMorning = dayScene("10:12", [
   dayBlock("b-day", "Bring the Day station to life", "09:00", "11:30", {
@@ -2224,6 +2231,25 @@ const dayGap: DayDrawLike = {
   ], []),
   zone: "Europe/Madrid",
   day: { label: "Sun 29 Mar", now: gapAt("04:12"), nowLabel: "04:12", rail: { start: Date.parse("2026-03-29T01:00:00+01:00"), end: gapAt("09:00"), hours: 7 }, hours: ["01:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00"] },
+}
+const DAY_UNDO_AT = dayAt("10:12")
+const DAY_MOVED = "moved Close the loop to 14:00"
+const DAY_UNDO_PRESS: DayCorner["press"] = { action: "undo", label: "Undo", icon: "chevron_l" }
+const DAY_REFUSED = "Google refused the write."
+const dayLoopAt = (from: string, to: string, over: Partial<DayBlock> = {}): DayBlock => dayBlock("b-loop", "Close the loop", from, to, { headline: "Not started", menu: [], ...over })
+const dayUndo: DayDrawLike = {
+  ...dayCut,
+  blocks: [dayCut.blocks[0]!, dayCut.blocks[1]!, dayLoopAt("14:00", "16:00")],
+  corner: { key: `act:${DAY_UNDO_AT}`, words: DAY_MOVED, reason: "", press: DAY_UNDO_PRESS },
+}
+const dayUndone: DayDrawLike = {
+  ...dayCut,
+  corner: { key: `undo:${DAY_UNDO_AT}`, words: `undone · ${DAY_MOVED}`, reason: "", press: { action: "redo", label: "Redo", icon: "chevron_r" } },
+}
+const dayUndoRefused: DayDrawLike = {
+  ...dayUndo,
+  blocks: [dayCut.blocks[0]!, dayCut.blocks[1]!, dayLoopAt("14:00", "16:00", { headline: `Not started · ${DAY_REFUSED}`, headlineTone: "warn" })],
+  corner: { key: `undo:${DAY_UNDO_AT}`, words: `${DAY_MOVED} · not undone`, reason: DAY_REFUSED, press: DAY_UNDO_PRESS },
 }
 const dayNorths: DayDrawLike = { ...dayMorning, norths: [TEND_NORTH, SHARING_NORTH] }
 const dayStale: DayDrawLike = { ...dayMorning, sources: ["Google Calendar", `${DAY_SOURCE} 42m old`] }
@@ -2747,6 +2773,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-late": ready(dayContextsOf(dayLate), "light", s2Pins),
   "day-gap": ready(dayContextsOf(dayGap), "light", s2Pins),
   "day-gap-dark": ready(dayContextsOf(dayGap), "dark", s2Pins),
+  "day-undo": ready(dayContextsOf(dayUndo), "light", s2Pins),
+  "day-undo-dark": ready(dayContextsOf(dayUndo), "dark", s2Pins),
+  "day-undone": ready(dayContextsOf(dayUndone), "light", s2Pins),
+  "day-undo-refused": ready(dayContextsOf(dayUndoRefused), "light", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
   "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
   "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
@@ -3049,7 +3079,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view; a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undo-refused"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-late": dayRefusing(DAY_LATE_REFUSAL),
   /* Day across the clocks' shift: its daemon refuses the move into the hour that does not happen. */

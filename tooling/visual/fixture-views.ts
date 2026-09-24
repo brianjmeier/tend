@@ -35,7 +35,7 @@ const builds: readonly { readonly id: string; readonly viewPath: string; readonl
   { id: "brian-workers", viewPath: join(examplesDirectory, "brian", "contexts", "workers", "tend.view.tsx"), optional: true },
   /* Brian's Backlog view (state=backlog). */
   { id: "brian-backlog", viewPath: join(examplesDirectory, "brian", "contexts", "backlog", "tend.view.tsx"), optional: true },
-  /* Brian's Day view (state=day, day-norths, day-crowded, day-noon, day-back, day-cut, day-empty, day-group, day-late). */
+  /* Brian's Day view (state=day, day-norths, day-crowded, day-noon, day-back, day-cut, day-empty, day-group, day-late, day-gap, day-undo, day-undone, day-undo-refused). */
   { id: "brian-day", viewPath: join(examplesDirectory, "brian", "contexts", "day", "tend.view.tsx"), optional: true },
 ]
 for (const { id, viewPath, optional } of builds) {
