@@ -6,6 +6,7 @@ import { boardArrowRoute, type BoardPoint, type BoardRecord, type BoardShape } f
 import { arrowHeadPoints, boardLineDrawing } from "./board-line-ends"
 import {
   BOARD_ROUTE_CHANNEL_PX,
+  BOARD_ROUTE_HEAD_GAP_PX,
   BOARD_ROUTE_MARGIN_PX,
   BOARD_ROUTE_MAX_COORDS,
   routeArrow,
@@ -239,8 +240,55 @@ describe("the ends on a routed arrow (BD-58)", () => {
     expect(drawing.shaft[0]!.x).toBe(76)
     expect(drawing.to?.base).toEqual({ x: 388, y: 30 })
     expect(drawing.from?.base).toEqual({ x: 76, y: 30 })
-    /* The stem the router keeps clear of every side is longer than any head. */
-    expect(BOARD_ROUTE_MARGIN_PX).toBeGreaterThanOrEqual(16)
+  })
+
+  test("on bent routes every head lies on its last straight leg: the stem the router keeps is room for the longest head, at either end", () => {
+    /* Each head at each end, on arrows forced around a wall: the head's
+       whole outline — its base included — stands on the straight leg into
+       its tip, never across a rounded bend. (The open arrow at `to` is
+       today's drawing and rounds as it always has.) */
+    let checked = 0
+    for (const head of ["triangle", "diamond", "filled-diamond"] as const) {
+      for (const [wallY, wallH] of [[-40, 140], [-100, 150], [-20, 200]] as const) {
+        const wall = rect("wall", 150, wallY, 40, wallH)
+        const shapes: BoardShape[] = [a, b, wall, { ...auto("a", "b"), fromHead: head, toHead: head }]
+        const board = routeBoard({ revision: 1, shapes })
+        const arrow = board.shapes[3] as Extract<BoardShape, { kind: "arrow" }>
+        const route = boardArrowRoute(arrow, new Map(board.shapes.map((shape) => [shape.id, shape])))!
+        expect(bends(route)).toBeGreaterThan(0)
+        const drawing = boardLineDrawing(arrow, route)
+        for (const [outline, tip, before] of [[drawing.to!, route.at(-1)!, route.at(-2)!], [drawing.from!, route[0]!, route[1]!]] as const) {
+          const leg = Math.hypot(tip.x - before.x, tip.y - before.y)
+          /* How far back along the leg the outline reaches from its tip. */
+          const reach = Math.max(...outline.points.map((point) => ((tip.x - point.x) * (tip.x - before.x) + (tip.y - point.y) * (tip.y - before.y)) / leg))
+          expect({ head, wallY, leg, fits: reach <= leg + 1e-6 }).toEqual({ head, wallY, leg, fits: true })
+          checked += 1
+        }
+      }
+    }
+    expect(checked).toBe(18)
+  })
+
+  test("ends that wear a diamond on one side of a box stand far enough apart for their heads not to touch; today's heads keep the channel", () => {
+    /* Two arrows routed around a wall and one straight shaft all end on
+       the hub's left side. */
+    const shapes = (head?: "diamond"): BoardShape[] => [
+      rect("hub", 400, 100, 120, 60), rect("wall", 200, -100, 30, 180), rect("s", 0, 110, 60, 40),
+      rect("s0", 0, -60, 60, 40), rect("s1", 0, 0, 60, 40),
+      ...["s0", "s1", "s"].map((from, index): BoardShape => ({ ...auto(from, "hub", `e${index}`), ...(head === undefined ? {} : { toHead: head }) })),
+    ]
+    const ends = (board: BoardRecord) => {
+      const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
+      return board.shapes.filter((shape) => shape.kind === "arrow").map((shape) => boardArrowRoute(shape as Extract<BoardShape, { kind: "arrow" }>, byId)!.at(-1)!)
+    }
+    const today = ends(routeBoard({ revision: 1, shapes: shapes() }))
+    expect(today.map((end) => [end.x, Math.round(end.y)])).toEqual([[400, 110], [400, 120], [400, 130]])
+    const dressed = ends(routeBoard({ revision: 1, shapes: shapes("diamond") }))
+    const ys = dressed.map((end) => end.y).sort((p, q) => p - q)
+    expect(dressed.every((end) => end.x === 400)).toBe(true)
+    for (let index = 1; index < ys.length; index += 1) {
+      expect(ys[index]! - ys[index - 1]!).toBeGreaterThanOrEqual(10 + BOARD_ROUTE_HEAD_GAP_PX)
+    }
   })
 
   test("a bent route's head follows its last leg and its shaft is cut back along the polyline", () => {

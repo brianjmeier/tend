@@ -64,9 +64,21 @@ const NUDGE: Readonly<Record<string, readonly [number, number]>> = {
   ArrowDown: [0, 1],
 }
 
-export const sheetCommandOf = (event: SheetKeyEvent, editable: boolean): SheetCommand | null => {
+/** Where focus stands: outside any field (`false`), in a field that holds
+ *  text of its own (`true`), or on a choice — a `<select>` — which keeps
+ *  the letters and the arrows for its options but has no text to undo, so
+ *  the sheet's history chords still reach the sheet (BD-58: a head just
+ *  picked in the Ends control is undone with ⌘Z where focus stays). */
+export type SheetFocus = boolean | "choice"
+
+export const sheetCommandOf = (event: SheetKeyEvent, editable: SheetFocus): SheetCommand | null => {
   const command = event.metaKey === true || event.ctrlKey === true
-  if (event.key === "Escape") return editable ? null : { kind: "escape" }
+  if (event.key === "Escape") return editable !== false ? null : { kind: "escape" }
+  if (editable === "choice") {
+    if (!command || event.altKey === true) return null
+    const history = sheetCommandOf(event, false)
+    return history?.kind === "undo" || history?.kind === "redo" ? history : null
+  }
   if (editable) return null
   const letter = event.key.length === 1 ? event.key.toLowerCase() : ""
   if (command && event.altKey !== true) {

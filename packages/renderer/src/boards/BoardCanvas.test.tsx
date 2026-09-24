@@ -22,7 +22,7 @@ import { createFakeTendClient, type TendBoardStation, type TendBoardSession } fr
 import { TOOL_GLYPH, TOOL_LETTER } from "../sheet/sheet-keys"
 import { routeArrow, routeBoard } from "../../../boards/src/board-route"
 import { applyOpsLocally } from "./apply-ops"
-import { arrowEnds, BoardCanvas, fitCamera, sessionStateWord, wheelCamera } from "./BoardCanvas"
+import { arrowEnds, BoardCanvas, boundsOf, fitCamera, islandPlaceOf, sessionStateWord, wheelCamera } from "./BoardCanvas"
 import { TOOL_KEYS, type Tool } from "./pen"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -1545,6 +1545,44 @@ describe("the Board", () => {
       expect(query(view, '[data-shape="fd"] line')?.getAttribute("stroke-dasharray")).toBeNull()
     })
 
+    test("an island whose row is wider than the sheet wraps and stays inside it; one that fits stands on one row by the selection", () => {
+      /* 1440 px with the conversation panel open leaves the sheet ~720 px;
+         the island with the Ends control is ~800 px on one row. */
+      const at = { top: { left: 600, top: 300 }, bottom: { left: 700, top: 360 } }
+      const wide = islandPlaceOf(at, { width: 720, height: 800 }, { width: 800, height: 32 }, 800)
+      expect(wide.narrow).toBe(true)
+      expect(wide.maxWidth).toBe(704)
+      expect(wide.left).toBeGreaterThanOrEqual(8)
+      expect(wide.left + Math.min(800, wide.maxWidth)).toBeLessThanOrEqual(720 - 8)
+      /* Wrapped to two rows, it stands above the selection within the sheet. */
+      const wrapped = islandPlaceOf(at, { width: 720, height: 800 }, { width: 704, height: 72 }, 800)
+      expect(wrapped).toEqual({ left: 8, top: 300 - 16 - 72, narrow: true, maxWidth: 704 })
+      /* At 1920 the same row fits: no wrap, its left edge on the handle. */
+      const fits = islandPlaceOf(at, { width: 1600, height: 900 }, { width: 800, height: 32 }, 800)
+      expect(fits).toEqual({ left: 600 - 3.5, top: 300 - 16 - 32, narrow: false, maxWidth: 1584 })
+      /* Near the sheet's right edge a row that fits slides left, never past the edge. */
+      const edge = islandPlaceOf({ top: { left: 1100, top: 300 }, bottom: { left: 1150, top: 360 } }, { width: 1200, height: 900 }, { width: 800, height: 32 }, 800)
+      expect(edge.narrow).toBe(false)
+      expect(edge.left + 800).toBe(1200 - 8)
+    })
+
+    test("a bound arrow selected alone, its boxes not, has the island and the Ends control, and a choice patches it alone", () => {
+      /* How an agent's diagram joins its boxes: `a1` runs intake → deliver. */
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...dressed, selection: ["a1"] } })} />)
+      const island = view.getByRole("toolbar", { name: "Selection" })
+      const ends = within(island).getByRole("group", { name: "Ends" })
+      expect((within(ends).getByRole("combobox", { name: "To end" }) as HTMLSelectElement).value).toBe("arrow")
+      fireEvent.change(within(ends).getByRole("combobox", { name: "From end" }), { target: { value: "diamond" } })
+      expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "a1", fields: { fromHead: "diamond" } }]])
+      /* The island stands over the arrow's own ends, resolved against the whole board: intake's right side to deliver's left. */
+      const a1 = board.shapes.find((shape) => shape.id === "a1")!
+      const box = boundsOf([a1], board.shapes)!
+      expect(box.x).toBeLessThanOrEqual(100)
+      expect(box.x + box.w).toBeGreaterThanOrEqual(200)
+      expect(boundsOf([board.shapes.find((shape) => shape.id === "a1")!])).toBeUndefined()
+    })
+
     test("selecting an arrow shows the Ends control; a head, a swap and the dash are each one patch of the whole selection and one undo step; a mixed selection shows mixed and lands together", async () => {
       const it = world()
       const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...dressed, selection: ["free"] } })} />)
@@ -1587,6 +1625,27 @@ describe("the Board", () => {
       fireEvent.keyDown(window, { key: "z", metaKey: true })
       expect(it.patches[7]?.ops).toEqual([{ op: "replace", shape: { id: "free", kind: "arrow", from: { x: 0, y: 200 }, to: { x: 50, y: 200 }, fromHead: "filled-diamond", toHead: "triangle" } }])
       expect(from().value).toBe("filled-diamond")
+      /* A head picked with the keyboard's focus left on its select: ⌘Z,
+         pressed where focus stands, undoes that pick (the select keeps its
+         letters and arrows, but has no text of its own to undo), and ⌘⇧Z
+         puts it back. */
+      from().focus()
+      expect(document.activeElement).toBe(from())
+      fireEvent.change(from(), { target: { value: "diamond" } })
+      expect(it.patches[8]?.ops).toEqual([{ op: "set", id: "free", fields: { fromHead: "diamond" } }])
+      expect(document.activeElement).toBe(from())
+      fireEvent.keyDown(from(), { key: "z", metaKey: true })
+      expect(it.patches[9]?.ops).toEqual([{ op: "replace", shape: { id: "free", kind: "arrow", from: { x: 0, y: 200 }, to: { x: 50, y: 200 }, fromHead: "filled-diamond", toHead: "triangle" } }])
+      expect(from().value).toBe("filled-diamond")
+      fireEvent.keyDown(from(), { key: "z", metaKey: true, shiftKey: true })
+      expect(it.patches[10]?.ops).toEqual([{ op: "set", id: "free", fields: { fromHead: "diamond" } }])
+      expect(from().value).toBe("diamond")
+      /* A bare letter on the select stays the select's: no tool, no editor, no patch. */
+      fireEvent.keyDown(from(), { key: "t" })
+      expect(it.patches).toHaveLength(11)
+      fireEvent.keyDown(from(), { key: "z", metaKey: true })
+      expect(from().value).toBe("filled-diamond")
+      from().blur()
       /* A selection of several: the differing ends read as mixed, and one choice sets all of them in one patch. */
       view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...dressed, selection: ["free", "l", "fd", "intake"] } })} />)
       expect(island().textContent).toContain("4 selected")
@@ -1594,7 +1653,7 @@ describe("the Board", () => {
       expect(from().options[0]?.textContent).toBe("Mixed")
       expect(dash().getAttribute("aria-pressed")).toBe("mixed")
       fireEvent.change(to(), { target: { value: "diamond" } })
-      expect(it.patches[8]?.ops).toEqual([
+      expect(it.patches[12]?.ops).toEqual([
         { op: "set", id: "free", fields: { toHead: "diamond" } },
         { op: "set", id: "l", fields: { toHead: "diamond" } },
         { op: "set", id: "fd", fields: { toHead: "diamond" } },
@@ -1602,14 +1661,14 @@ describe("the Board", () => {
       expect(to().value).toBe("diamond")
       fireEvent.click(dash())
       /* Mixed: the next press dashes every one of them. */
-      expect(it.patches[9]?.ops).toEqual([
+      expect(it.patches[13]?.ops).toEqual([
         { op: "set", id: "free", fields: { dash: true } },
         { op: "set", id: "l", fields: { dash: true } },
         { op: "set", id: "fd", fields: { dash: true } },
       ])
       expect(dash().getAttribute("aria-pressed")).toBe("true")
       fireEvent.click(within(ends()).getByRole("button", { name: "Swap ends" }))
-      expect(it.patches[10]?.ops).toEqual([
+      expect(it.patches[14]?.ops).toEqual([
         { op: "set", id: "free", fields: { fromHead: "diamond", toHead: "filled-diamond" } },
         { op: "set", id: "l", fields: { fromHead: "diamond", toHead: "diamond" } },
         { op: "set", id: "fd", fields: { fromHead: "diamond", toHead: "none" } },

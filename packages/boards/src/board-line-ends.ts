@@ -13,6 +13,7 @@
  */
 
 import {
+  BOARD_HEAD_SIZE,
   BOARD_LINE_HEAD_DEFAULT,
   BOARD_PATH_WIDTH_DEFAULT,
   type BoardLineHead,
@@ -39,16 +40,16 @@ export type BoardHeadOutline = {
   base: BoardPoint
 }
 
-/** Each head's size at the default stroke, in board px: how far it reaches
- *  back from the tip and how far each wing stands off the shaft. The open
- *  arrow is exactly the head boards drew before ends existed. A heavier
+/** Each head's size, from the geometry every renderer shares. A heavier
  *  stroke wears a head scaled with it. */
-const HEAD_SIZE: Readonly<Record<BoardDrawnHead, { length: number; wing: number }>> = Object.freeze({
-  arrow: { length: 9, wing: 4 },
-  triangle: { length: 12, wing: 5 },
-  diamond: { length: 16, wing: 5 },
-  "filled-diamond": { length: 16, wing: 5 },
-})
+const HEAD_SIZE = BOARD_HEAD_SIZE
+
+/** How far a head reaches back from its tip and how wide it stands across
+ *  the shaft, for a stroke of `width`: what the router leaves it (BD-58). */
+export const boardHeadSpan = (kind: BoardDrawnHead, width: number = BOARD_PATH_WIDTH_DEFAULT): { length: number; width: number } => {
+  const scale = width / BOARD_PATH_WIDTH_DEFAULT
+  return { length: HEAD_SIZE[kind].length * scale, width: 2 * HEAD_SIZE[kind].wing * scale }
+}
 
 /** The dash, in stroke widths: 6 on, 4 off. */
 export const BOARD_DASH_PATTERN = Object.freeze([6, 4] as const)

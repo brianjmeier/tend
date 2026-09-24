@@ -1,6 +1,7 @@
 /** Collision-free placement of free text, shared by committed and optimistic
  * board patches. Widen an implicit wrap before moving the author's anchor. */
 import { boardArrowRoute, routeLength, segmentEntersRect, segmentsCross, type BoardLineShape, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
+import { boardLineDrawing } from "./board-line-ends"
 import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, textShapeLines, wrapBoardText } from "./board-text"
 
 export type BoardBounds = { x0: number; y0: number; x1: number; y1: number }
@@ -170,6 +171,13 @@ const segmentDistance = (p: BoardPoint, a: BoardPoint, b: BoardPoint): number =>
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
 }
 
+const pointsBounds = (points: readonly BoardPoint[]): BoardBounds => ({
+  x0: Math.min(...points.map((p) => p.x)),
+  y0: Math.min(...points.map((p) => p.y)),
+  x1: Math.max(...points.map((p) => p.x)),
+  y1: Math.max(...points.map((p) => p.y)),
+})
+
 const insideBounds = (p: BoardPoint, r: BoardBounds): boolean => p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1
 
 /** The distance from a segment to a rectangle: 0 when it touches or enters it. */
@@ -294,9 +302,14 @@ const placeLabel = ({ arrow, route, leavesDiamond }: Placing, scene: LabelScene,
   // longer than the arrow, when it sits over the whole of it.
   const length = routeLength(route)
   const ends = length > Math.max(width, height) ? [route[0], route.at(-1)].filter((end): end is BoardPoint => end !== undefined) : []
+  // Nor the whole of a closed head (BD-58): a triangle or a diamond
+  // reaches 12 or 16 px back from its tip, and the label leaves it be.
+  const drawing = ends.length === 0 ? undefined : boardLineDrawing(arrow, route)
+  const heads = [drawing?.from, drawing?.to].flatMap((head) => (head === undefined || !head.closed ? [] : [pointsBounds(head.points)]))
   const clear = (c: BoardPoint, strict: boolean): boolean => {
     const bounds = boundsAt(c)
     if (ends.some((end) => insideBounds(end, bounds))) return false
+    if (heads.some((head) => head.x0 < bounds.x1 && bounds.x0 < head.x1 && head.y0 < bounds.y1 && bounds.y0 < head.y1)) return false
     if (scene.boxes.some((box) => labelMeets(bounds, box))) return false
     if (placed.some((other) => labelsMeet(bounds, other))) return false
     if (others.some((s) => boxGap(s, bounds) < LABEL_CLEAR_PX && segmentToBounds(s.a, s.b, bounds) < LABEL_CLEAR_PX)) return false

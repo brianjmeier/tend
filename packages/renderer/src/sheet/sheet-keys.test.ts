@@ -38,6 +38,20 @@ describe("the sheet's keys", () => {
     expect(sheetCommandOf({ key: "a", metaKey: true }, true)).toBeNull()
   })
 
+  test("on a choice (a select) only the history chords reach the sheet: its letters, arrows, Delete and Esc stay the select's (BD-58)", () => {
+    expect(sheetCommandOf({ key: "z", metaKey: true }, "choice")).toEqual({ kind: "undo" })
+    expect(sheetCommandOf({ key: "z", ctrlKey: true }, "choice")).toEqual({ kind: "undo" })
+    expect(sheetCommandOf({ key: "Z", metaKey: true, shiftKey: true }, "choice")).toEqual({ kind: "redo" })
+    expect(sheetCommandOf({ key: "y", ctrlKey: true }, "choice")).toEqual({ kind: "redo" })
+    expect(sheetCommandOf({ key: "a", metaKey: true }, "choice")).toBeNull()
+    expect(sheetCommandOf({ key: "d", metaKey: true }, "choice")).toBeNull()
+    expect(sheetCommandOf({ key: "z", metaKey: true, altKey: true }, "choice")).toBeNull()
+    expect(sheetCommandOf({ key: "t" }, "choice")).toBeNull()
+    expect(sheetCommandOf({ key: "ArrowDown" }, "choice")).toBeNull()
+    expect(sheetCommandOf({ key: "Delete" }, "choice")).toBeNull()
+    expect(sheetCommandOf({ key: "Escape" }, "choice")).toBeNull()
+  })
+
   test("⌘ chords the sheet does not own, and ⌥ anything, pass", () => {
     expect(sheetCommandOf({ key: "k", metaKey: true }, false)).toBeNull()
     expect(sheetCommandOf({ key: "r", altKey: true }, false)).toBeNull()

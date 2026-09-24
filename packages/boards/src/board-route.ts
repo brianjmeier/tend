@@ -31,6 +31,14 @@ import {
 } from "./board-geometry"
 import { BOARD_LABEL_OWN_MARGIN_PX, boardShapeBounds as obstacleRect } from "./board-layout"
 import { BOARD_LABEL_CHAR_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, wrapBoardText } from "./board-text"
+import { boardHeadSpan, lineHeadsOf } from "./board-line-ends"
+
+/** How wide the closed head an arrow wears at one end stands across its
+ *  shaft; 0 for none or today's open arrow. */
+const closedHeadSpan = (arrow: BoardLineShape, end: "from" | "to"): number => {
+  const head = lineHeadsOf(arrow)[end]
+  return head === "none" || head === "arrow" ? 0 : boardHeadSpan(head).width
+}
 
 /** How far a route stands off the shapes it passes — and how far a port sits
  *  outside the side it leaves, so the shaft meets the stroke square on. */
@@ -55,6 +63,9 @@ export const BOARD_ROUTE_SHARED_WITHIN_PX = 4
 /** How far apart two arrows run when they share a corridor, and how far
  *  apart two straight arrows between the same boxes are drawn (BD-28). */
 export const BOARD_ROUTE_CHANNEL_PX = 8
+/** The clear space between two closed heads (BD-58) that share a side:
+ *  their ports stand a head's width and this far apart. */
+export const BOARD_ROUTE_HEAD_GAP_PX = 4
 
 type Rect = { x0: number; y0: number; x1: number; y1: number }
 
@@ -573,8 +584,8 @@ type Turn = { turn: number; reach: number }
 /** An end that uses a side of a box: a routed arrow's port, or where a
  *  straight arrow's shaft meets the side (fixed). */
 type SideUse = Turn & (
-  | { kind: "routed"; working: Working; end: "start" | "end"; along: number }
-  | { kind: "straight"; along: number })
+  | { kind: "routed"; working: Working; end: "start" | "end"; along: number; head: number }
+  | { kind: "straight"; along: number; head: number })
 
 const sideKey = (id: string, side: Side) => `${id}\u0000${side}`
 
@@ -634,7 +645,7 @@ const straightContact = (box: Box, toward: BoardPoint): { side: Side; along: num
  *  and its neighbours, never onto it. */
 const spreadPorts = (
   working: readonly Working[],
-  straight: readonly { index: number; setting: Setting }[],
+  straight: readonly { index: number; setting: Setting; arrow: BoardLineShape }[],
   pairs: ReadonlyMap<number, readonly BoardPoint[]>,
 ): Map<Working, { start?: Port; end?: Port }> => {
   const uses = new Map<string, { box: Box; side: Side; members: SideUse[] }>()
@@ -649,7 +660,7 @@ const spreadPorts = (
     if (found.start?.side !== undefined && setting.start.box !== undefined) {
       const side = found.start.side
       useOf(setting.start.box, side).members.push({
-        kind: "routed", working: item, end: "start", along: found.start.along,
+        kind: "routed", working: item, end: "start", along: found.start.along, head: closedHeadSpan(item.arrow, "from"),
         ...turnOf(found.full, side, setting.end.center),
       })
     }
@@ -657,21 +668,21 @@ const spreadPorts = (
       const side = found.end.side
       const reversed = [...found.full].reverse()
       useOf(setting.end.box, side).members.push({
-        kind: "routed", working: item, end: "end", along: found.end.along,
+        kind: "routed", working: item, end: "end", along: found.end.along, head: closedHeadSpan(item.arrow, "to"),
         ...turnOf(reversed, side, setting.start.center),
       })
     }
   }
-  for (const { index, setting } of straight) {
+  for (const { index, setting, arrow } of straight) {
     const offset = pairs.get(index)
-    for (const [terminal, other, at] of [[setting.start, setting.end, offset?.[0]], [setting.end, setting.start, offset?.at(-1)]] as const) {
+    for (const [terminal, other, at, end] of [[setting.start, setting.end, offset?.[0], "from"], [setting.end, setting.start, offset?.at(-1), "to"]] as const) {
       if (terminal.box === undefined) continue
       const contact = straightContact(terminal.box, other.center)
       if (contact === undefined) continue
       // An offset pair leaves where its own shaft does, not the centres' line.
       const along = at === undefined ? contact.along : alongOf(contact.side, at)
       useOf(terminal.box, contact.side).members.push({
-        kind: "straight", along, reach: 0,
+        kind: "straight", along, reach: 0, head: closedHeadSpan(arrow, end),
         turn: Math.sign(Math.round(alongOf(contact.side, other.center) - along)),
       })
     }
@@ -695,15 +706,18 @@ const spreadPorts = (
       else gaps[gap]!.push(member)
     }
     const spacing = (at: number, count: number) => (bounds[at + 1]! - bounds[at]!) / (count + 1)
+    // Ends that wear a triangle or a diamond (BD-58) stand far enough apart
+    // for their heads not to touch; today's open heads keep the channel.
+    const apart = Math.max(BOARD_ROUTE_CHANNEL_PX, ...members.map((member) => (member.head === 0 ? 0 : member.head + BOARD_ROUTE_HEAD_GAP_PX)))
     // A gap too narrow for its ends a channel apart hands the end nearest a
     // neighbour to it, when the neighbour has room: a crossing at the box
     // reads better than two ends on one point.
     for (let pass = 0; pass < members.length; pass += 1) {
-      const at = gaps.findIndex((ends, index) => ends.length > 0 && spacing(index, ends.length) < BOARD_ROUTE_CHANNEL_PX)
+      const at = gaps.findIndex((ends, index) => ends.length > 0 && spacing(index, ends.length) < apart)
       if (at < 0) break
       const room = (index: number) => (index < 0 || index >= gaps.length ? -1 : spacing(index, gaps[index]!.length + 1))
       const to = room(at - 1) >= room(at + 1) ? at - 1 : at + 1
-      if (room(to) < BOARD_ROUTE_CHANNEL_PX) break
+      if (room(to) < apart) break
       if (to < at) gaps[to]!.push(gaps[at]!.shift()!)
       else gaps[to]!.unshift(gaps[at]!.pop()!)
     }
@@ -826,6 +840,9 @@ const moveRun = (run: Run, to: number, boxes: readonly Rect[]): boolean => {
   // corner takes half of it and the head is drawn across the bend.
   const intoHead = (points: readonly BoardPoint[]) => Math.hypot(points[last]!.x - points[last - 1]!.x, points[last]!.y - points[last - 1]!.y)
   if (intoHead(next) < Math.min(intoHead(full), BOARD_ROUTE_MARGIN_PX) - EPS) return false
+  // So does the leg out of a head worn at `from` (BD-58).
+  const outOfTail = (points: readonly BoardPoint[]) => Math.hypot(points[1]!.x - points[0]!.x, points[1]!.y - points[0]!.y)
+  if (lineHeadsOf(item.arrow).from !== "none" && outOfTail(next) < Math.min(outOfTail(full), BOARD_ROUTE_MARGIN_PX) - EPS) return false
   // The legs either side keep their direction and some length.
   for (const [p, q, was, wasQ] of [
     [next[run.at - 1], next[run.at], full[run.at - 1], a],

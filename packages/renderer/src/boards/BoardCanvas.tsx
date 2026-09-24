@@ -93,7 +93,7 @@ import type { ToolName } from "../../../kit/src/icons"
 import { edgeBandOf, edgeOf, type WindowEdge } from "../sheet/detach"
 import { ISLAND_WORD, islandModelOf, type IslandVerb as IslandVerbName } from "../sheet/island-verbs"
 import { linkOpeningOf } from "../sheet/link-open"
-import { sheetCommandOf, TOOL_GLYPH } from "../sheet/sheet-keys"
+import { sheetCommandOf, TOOL_GLYPH, type SheetFocus } from "../sheet/sheet-keys"
 import type { SessionOpening } from "../../../kit/src/index"
 
 import {
@@ -440,9 +440,12 @@ export const arrowRoute = (
 }
 
 /** The drawing's extent: every shape's box, lines by their resolved ends,
- *  paths by their points, text by a nominal line. Nothing = undefined. */
-export const boundsOf = (shapes: readonly BoardShape[]): Box | undefined => {
-  const byId = new Map(shapes.map((shape) => [shape.id, shape]))
+ *  paths by their points, text by a nominal line. Nothing = undefined.
+ *  A line's anchors and its label resolve against `board` — the whole
+ *  board, for a selection's box: an arrow bound to boxes that are not
+ *  selected still has its ends (BD-58). */
+export const boundsOf = (shapes: readonly BoardShape[], board: readonly BoardShape[] = shapes): Box | undefined => {
+  const byId = new Map(board.map((shape) => [shape.id, shape]))
   let minX = Number.POSITIVE_INFINITY
   let minY = Number.POSITIVE_INFINITY
   let maxX = Number.NEGATIVE_INFINITY
@@ -477,7 +480,7 @@ export const boundsOf = (shapes: readonly BoardShape[]): Box | undefined => {
         if (route === undefined) break
         for (const point of route) take(point.x, point.y)
         if (shape.text) {
-          const label = boardArrowLabel(shape, routeMidpoint(route), shapes)
+          const label = boardArrowLabel(shape, routeMidpoint(route), board)
           take(label.x - label.width / 2, label.y - label.height / 2)
           take(label.x + label.width / 2, label.y + label.height / 2)
         }
@@ -487,6 +490,34 @@ export const boundsOf = (shapes: readonly BoardShape[]): Box | undefined => {
   }
   if (!Number.isFinite(minX) || !Number.isFinite(minY)) return undefined
   return { x: minX, y: minY, w: Math.max(0, maxX - minX), h: Math.max(0, maxY - minY) }
+}
+
+/** Where the selection's island stands on the sheet (h4), in screen px:
+ *  its left edge on the selection's handle (4px out) and its foot 16px
+ *  above the selection's box — flipped beneath when the top has no room —
+ *  kept inside the sheet and above the tool strip. `size` is the island as
+ *  it last stood; `natural` its one row's width, measured while unwrapped
+ *  (the island's box is `w-max`, so an island placed near the sheet's
+ *  right edge still measures its whole row, not the room left beside it).
+ *  It wraps (`narrow`, ledger 180 a) when that row would not fit the sheet,
+ *  and a wrapped island is held to the sheet's width (`maxWidth`). */
+export const islandPlaceOf = (
+  selection: { readonly top: { left: number; top: number }; readonly bottom: { left: number; top: number } },
+  room: { readonly width: number; readonly height: number },
+  size: { readonly width: number; readonly height: number },
+  natural: number,
+): { left: number; top: number; narrow: boolean; maxWidth: number } => {
+  const maxWidth = Math.max(0, room.width - 2 * ISLAND_MARGIN_PX)
+  const narrow = natural > maxWidth
+  const width = Math.min(size.width, maxWidth)
+  let left = selection.top.left - HANDLE_PX
+  left = Math.max(ISLAND_MARGIN_PX, Math.min(room.width - width - ISLAND_MARGIN_PX, left))
+  let y = selection.top.top - ISLAND_GAP_PX - size.height
+  if (y < ISLAND_MARGIN_PX) y = selection.bottom.top + ISLAND_GAP_PX
+  /* The tool strip keeps the sheet's foot; the island stops above it. */
+  const floor = room.height - size.height - ISLAND_MARGIN_PX - ISLAND_PALETTE_RESERVE_PX
+  y = Math.max(ISLAND_MARGIN_PX, Math.min(floor, y))
+  return { left, top: y, narrow, maxWidth }
 }
 
 /** The camera that shows the whole drawing with a margin, centered, zoom
@@ -2253,9 +2284,16 @@ export function BoardCanvas({
       updateSnapModifier(event)
       if (event.defaultPrevented || event.isComposing) return
       const target = event.target
-      const editable =
+      /* A select is a choice, not a text field: it keeps its letters and
+         arrows, but ⌘Z after a pick (the Ends control's heads) undoes the
+         pick on the sheet, where focus stays. */
+      const editable: SheetFocus =
         target instanceof HTMLElement &&
-        target.closest("input, textarea, select, [contenteditable], [data-ask], .terminal-panel, [data-terminal], [role='dialog'], [role='alertdialog']") !== null
+        target.closest("input, textarea, [contenteditable], [data-ask], .terminal-panel, [data-terminal], [role='dialog'], [role='alertdialog']") !== null
+          ? true
+          : target instanceof HTMLElement && target.closest("select") !== null
+            ? "choice"
+            : false
       if (event.key === "Escape" && editorRef.current !== undefined) {
         event.preventDefault()
         setEditor(undefined)
@@ -2842,7 +2880,7 @@ export function BoardCanvas({
      space, kept inside the sheet — and flipped beneath when the top has
      no room. Measured after it mounts; a guess before. */
   const selectedShapes = shapes.filter((shape) => selection.has(shape.id))
-  const island = selectedShapes.length === 0 || gesture.kind !== "idle" || agentSelection !== undefined ? undefined : boundsOf(selectedShapes)
+  const island = selectedShapes.length === 0 || gesture.kind !== "idle" || agentSelection !== undefined ? undefined : boundsOf(selectedShapes, shapes)
   useLayoutEffect(() => {
     const element = islandRef.current
     if (element === null) return
@@ -2859,27 +2897,14 @@ export function BoardCanvas({
       height: sheetRect === undefined || sheetRect.height === 0 ? FALLBACK_VIEWPORT.height : sheetRect.height,
     }
   }
-  const islandPlace = (() => {
-    if (island === undefined) return undefined
-    const room = sheetRoom()
-    const top = toScreen({ x: island.x, y: island.y })
-    const bottom = toScreen({ x: island.x + island.w, y: island.y + island.h })
-    /* Drawn: the island's left edge on the selection's handle (4px out),
-       its foot 16px above the box — and never over the handles' zones
-       (BD-10), which reach 22px out under a finger or a pen. */
-    let left = top.left - HANDLE_PX.fine / 2
-    left = Math.max(ISLAND_MARGIN_PX, Math.min(room.width - islandSize.width - ISLAND_MARGIN_PX, left))
-    const gap = Math.max(ISLAND_GAP_PX, HANDLE_HIT_PX[handleHand] / 2)
-    let y = top.top - gap - islandSize.height
-    if (y < ISLAND_MARGIN_PX) y = bottom.top + gap
-    /* The tool strip keeps the sheet's foot; the island stops above it. */
-    const floor = room.height - islandSize.height - ISLAND_MARGIN_PX - ISLAND_PALETTE_RESERVE_PX
-    y = Math.max(ISLAND_MARGIN_PX, Math.min(floor, y))
-    /* The island wraps when its one row would not fit the sheet (ledger
-       180 a): the row's natural width is remembered while it stands
-       unwrapped, so the wrapped measure never argues it back. */
-    return { left, top: y, narrow: room.width < islandNatural.current + 2 * ISLAND_MARGIN_PX }
-  })()
+  const islandPlace = island === undefined
+    ? undefined
+    : islandPlaceOf(
+        { top: toScreen({ x: island.x, y: island.y }), bottom: toScreen({ x: island.x + island.w, y: island.y + island.h }) },
+        sheetRoom(),
+        islandSize,
+        islandNatural.current,
+      )
   const islandRaw = islandModelOf(selectedShapes, (id) => glanceOf(id, resolveSession?.(id), names.current.get(id)).gone)
   /* Delegate… only where an intake can answer it (never in a window of its own). */
   const islandModel = onDelegate === undefined ? { ...islandRaw, verbs: islandRaw.verbs.filter((verb) => verb !== "delegate") } : islandRaw
@@ -2943,7 +2968,7 @@ export function BoardCanvas({
 
   /* The presence label (h4): the agent's dashed amber outline wears its
      hand — 'pi · <what>' — at the outline's top-right corner. */
-  const presenceBox = agentSelection === undefined || selectedShapes.length === 0 ? undefined : boundsOf(selectedShapes)
+  const presenceBox = agentSelection === undefined || selectedShapes.length === 0 ? undefined : boundsOf(selectedShapes, shapes)
   const presencePlace =
     presenceBox === undefined
       ? undefined
@@ -3496,8 +3521,14 @@ export function BoardCanvas({
         {/* The selection island: N selected · swatches · S M L · B · the
             link verbs by the box's state · Duplicate · Delete. */}
         {commenting || islandPlace === undefined || editor !== undefined ? null : (
-          <div ref={islandRef} className="absolute z-[4]" style={{ left: islandPlace.left, top: islandPlace.top }} data-island="">
-            <Island className={`touch:h-auto${(islandWrapped.current = islandPlace.narrow) ? " h-auto max-w-[calc(100vw-16px)] flex-wrap justify-center gap-y-1 py-1" : ""}`}>
+          <div
+            ref={islandRef}
+            className="absolute z-[4] w-max"
+            style={{ left: islandPlace.left, top: islandPlace.top, ...(islandPlace.narrow ? { maxWidth: islandPlace.maxWidth } : {}) }}
+            data-island=""
+            data-island-narrow={islandPlace.narrow ? "" : undefined}
+          >
+            <Island className={`touch:h-auto${(islandWrapped.current = islandPlace.narrow) ? " h-auto max-w-full flex-wrap justify-center gap-y-1 py-1" : ""}`}>
               <span className="text-meta text-muted">{islandModel.count} selected</span>
               <IslandRule />
               <span className="flex items-center gap-[7px]" role="group" aria-label="Colour">

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { boardArrowRoute, routeMidpoint, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 import { BOARD_TEXT_GAP, boardArrowLabel, boardShapeBounds, createBoundsIndex, layoutBoardText, type BoardBounds } from "./board-layout"
+import { boardLineDrawing } from "./board-line-ends"
 import { textShapeLines } from "./board-text"
 
 const note: BoardShape = { id: "selfreview", kind: "text", x: 40, y: 560, text: "Orchestrator self-review (Fable died on LiteLLM 24h budget): 4 findings FIXED in 3f6bc15 — prompt↔parser blocker, marker spoof/overwrite, --no-index escape; review posted on PR #3407", size: "s" }
@@ -188,6 +189,27 @@ test("a label on its shaft never hangs over its arrow's end; one longer than its
   }
   const short: Line = { id: "s", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 40, y: 0 }, text: "a label much wider than its arrow" }
   expect(boardArrowLabel(short, { x: 20, y: 0 }, [short])).toMatchObject({ x: 20, y: 0, leader: undefined })
+})
+
+test("a label leaves room for its arrow's closed heads: no part of a triangle or a diamond lies under it (BD-58)", () => {
+  /* Short free stretches either side of a box: a label that only kept off
+     the tips could sit on the 16 px of a diamond behind one. */
+  const heads = ["triangle", "diamond", "filled-diamond"] as const
+  let tried = 0
+  for (const head of heads) for (const span of [120, 160, 200, 260]) for (const text of ["uses", "Review\nthis change", "owns"]) {
+    const connector: Line = { id: "c", kind: "arrow", from: { x: 0, y: 100 }, to: { x: span, y: 100 }, text, fromHead: head, toHead: head }
+    const shapes: BoardShape[] = [{ id: "box", kind: "rect", x: span / 2 - 30, y: 50, w: 60, h: 100 }, connector]
+    const rect = rectOf(boardArrowLabel(connector, { x: span / 2, y: 100 }, shapes))
+    const route = [connector.from, connector.to] as BoardPoint[]
+    const drawing = boardLineDrawing(connector, route)
+    for (const outline of [drawing.from!, drawing.to!]) {
+      const xs = outline.points.map((p) => p.x), ys = outline.points.map((p) => p.y)
+      const meets = Math.min(...xs) < rect.x1 && rect.x0 < Math.max(...xs) && Math.min(...ys) < rect.y1 && rect.y0 < Math.max(...ys)
+      expect({ head, span, text, meets }).toEqual({ head, span, text, meets: false })
+      tried += 1
+    }
+  }
+  expect(tried).toBe(72)
 })
 
 test("a label is kept clear of another arrow's shaft, not of the box around the shaft", () => {

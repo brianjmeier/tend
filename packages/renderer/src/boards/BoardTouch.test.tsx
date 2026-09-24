@@ -10,9 +10,14 @@ import { setCoarsePointer } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { compile } from "tailwindcss"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
+import { installScreenMark } from "../../../kit/src/screen"
+import { setScreenWidth } from "../../test-support/test-dom"
 import { BoardCanvas, fitCamera, pathWidthOf } from "./BoardCanvas"
 
 const TEST_HAND = { kind: "tablet", name: "iPad" } as const
@@ -238,7 +243,7 @@ describe("picking a drawing tool lets the selection go", () => {
 })
 
 describe("the Ends control under a finger (BD-58)", () => {
-  const withArrow = (): TendBoardSession => {
+  const withArrow = (selection: readonly string[] = ["ab"]): TendBoardSession => {
     const it = session()
     const plan = it.conversation!.boards!.plan!
     return {
@@ -248,8 +253,12 @@ describe("the Ends control under a finger (BD-58)", () => {
         boards: {
           plan: {
             ...plan,
-            shapes: [...plan.shapes, { id: "ab", kind: "arrow", from: { x: 40, y: 200 }, to: { x: 200, y: 200 } }],
-            selection: ["ab"],
+            shapes: [
+              ...plan.shapes,
+              { id: "ab", kind: "arrow", from: { x: 40, y: 200 }, to: { x: 200, y: 200 } },
+              { id: "cd", kind: "line", from: { x: 40, y: 260 }, to: { x: 200, y: 260 }, fromHead: "diamond" },
+            ],
+            selection: [...selection],
             selectedBy: "user",
           },
         },
@@ -257,23 +266,92 @@ describe("the Ends control under a finger (BD-58)", () => {
     }
   }
 
-  test("every key of the control offers a 44 px hit area on a tablet or a phone, and a finger's tap is one patch", () => {
+  /** The app's one stylesheet, compiled by Tailwind for exactly the
+   *  classes these elements wear: what the browser would be handed. */
+  const compiledFor = async (elements: readonly Element[]): Promise<string> => {
+    const base = join(import.meta.dir, "../../../kit/src")
+    const compiler = await compile(readFileSync(join(base, "design-system.css"), "utf8"), {
+      base,
+      loadStylesheet: async (id: string, from: string) => ({ path: id, base: from, content: readFileSync(Bun.resolveSync(id, from), "utf8") }),
+    })
+    return compiler.build([...new Set(elements.flatMap((element) => [...element.classList]))])
+  }
+
+  /** The rules of that sheet that reach `element` as the document stands
+   *  now, and the box they give it: `min-height` and `min-width` in px,
+   *  `var(--spacing)` resolved from the same sheet. A variant is written
+   *  `.cls:is(:root[data-tablet] *, …)`; each of its arms is asked of the
+   *  element as `:root[data-tablet] .cls`. */
+  const minBoxOf = (css: string, element: Element): { height: number; width: number } => {
+    const spacing = Number(/--spacing:\s*([\d.]+)px/.exec(css)?.[1])
+    const px = (value: string): number => {
+      const calc = /calc\(var\(--spacing\)\s*\*\s*([\d.]+)\)/.exec(value)
+      if (calc !== null) return spacing * Number(calc[1])
+      const plain = /^([\d.]+)px$/.exec(value.trim())
+      return plain === null ? 0 : Number(plain[1])
+    }
+    const reaches = (selector: string): boolean => {
+      const variant = /^(.*?):is\((.*)\)$/.exec(selector)
+      if (variant === null) return element.matches(selector)
+      return variant[2]!.split(",").some((arm) => element.matches(`${arm.trim().replace(/\s*\*$/, "")} ${variant[1]}`))
+    }
+    const box = { height: 0, width: 0 }
+    for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!selector!.trim().startsWith(".") || !reaches(selector!.trim())) continue
+      for (const [, property, value] of body!.matchAll(/(min-height|min-width):\s*([^;]+);/g)) {
+        if (property === "min-height") box.height = Math.max(box.height, px(value!))
+        else box.width = Math.max(box.width, px(value!))
+      }
+    }
+    return box
+  }
+
+  test("on the iPad and the phone the stylesheet gives every key of the control a 44 px hit area, and on the desk it does not", async () => {
+    for (const [screen, width, height, hitArea] of [["tablet", 1024, 1366, 44], ["phone", 390, 844, 44], ["desk", 1440, 900, 0]] as const) {
+      setScreenWidth(width, height)
+      const unmark = installScreenMark()
+      const it = world()
+      const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withArrow()} companion={screen === "desk" ? undefined : screen} />)
+      const ends = within(view.getByRole("toolbar", { name: "Selection" })).getByRole("group", { name: "Ends" })
+      const keys = [...ends.querySelectorAll("button, select")]
+      expect(keys.map((key) => key.getAttribute("aria-label"))).toEqual(["From end", "Swap ends", "To end", "Dash"])
+      const css = await compiledFor(keys)
+      for (const key of keys) {
+        const box = minBoxOf(css, key)
+        expect({ screen, key: key.getAttribute("aria-label"), height: box.height >= 44, width: box.width >= 44 })
+          .toEqual({ screen, key: key.getAttribute("aria-label"), height: hitArea === 44, width: hitArea === 44 })
+      }
+      unmark()
+      cleanup()
+    }
+    setScreenWidth(1440)
+  })
+
+  test("a finger's tap on a key is one patch for the one arrow selected, and one patch for every line of a selection of several", () => {
     for (const companion of ["tablet", "phone"] as const) {
       const it = world()
       const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withArrow()} companion={companion} />)
-      const island = view.getByRole("toolbar", { name: "Selection" })
-      const ends = within(island).getByRole("group", { name: "Ends" })
-      for (const key of [...ends.querySelectorAll("button, select")]) {
-        expect(key.className, `${companion}: ${key.getAttribute("aria-label")}`).toContain("touch:min-h-11")
-        expect(key.className).toContain("touch:min-w-11")
+      const tap = (name: string) => {
+        const key = within(within(view.getByRole("toolbar", { name: "Selection" })).getByRole("group", { name: "Ends" })).getByRole("button", { name })
+        fireEvent.pointerDown(key, finger(3))
+        fireEvent.pointerUp(key, { ...finger(3), buttons: 0 })
+        fireEvent.click(key)
       }
-      /* The island lets its height follow the finger-sized keys. */
-      expect(island.className).toContain("touch:h-auto")
-      const dash = within(ends).getByRole("button", { name: "Dash" })
-      fireEvent.pointerDown(dash, finger(3))
-      fireEvent.pointerUp(dash, { ...finger(3), buttons: 0 })
-      fireEvent.click(dash)
+      tap("Dash")
       expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "ab", fields: { dash: true } }]])
+      /* Two lines and the box selected: the finger's swap sets both lines in one patch. */
+      view.rerender(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withArrow(["ab", "cd", "intake"])} companion={companion} />)
+      tap("Swap ends")
+      expect(it.patches.map((patch) => patch.ops)[1]).toEqual([
+        { op: "set", id: "ab", fields: { fromHead: "arrow", toHead: "none" } },
+        { op: "set", id: "cd", fields: { fromHead: "none", toHead: "diamond" } },
+      ])
+      tap("Dash")
+      expect(it.patches.map((patch) => patch.ops)[2]).toEqual([
+        { op: "set", id: "ab", fields: { dash: true } },
+        { op: "set", id: "cd", fields: { dash: true } },
+      ])
+      expect(it.patches).toHaveLength(3)
       cleanup()
     }
   })

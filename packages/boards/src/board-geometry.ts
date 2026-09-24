@@ -62,6 +62,17 @@ export const BOARD_LINE_HEADS = Object.freeze(["none", "arrow", "triangle", "dia
 export type BoardLineHead = (typeof BOARD_LINE_HEADS)[number]
 
 /** The head an absent `toHead` means, per kind: an arrow points, a line does not. */
+/** Each drawn head's size at the default stroke, in board px: how far it
+ *  reaches back from its tip and how far each wing stands off the shaft.
+ *  The open arrow is exactly the head boards drew before ends existed
+ *  (BD-58); `board-line-ends.ts` draws from these. */
+export const BOARD_HEAD_SIZE: Readonly<Record<Exclude<BoardLineHead, "none">, { readonly length: number; readonly wing: number }>> = Object.freeze({
+  arrow: { length: 9, wing: 4 },
+  triangle: { length: 12, wing: 5 },
+  diamond: { length: 16, wing: 5 },
+  "filled-diamond": { length: 16, wing: 5 },
+})
+
 export const BOARD_LINE_HEAD_DEFAULT: Readonly<Record<"arrow" | "line", BoardLineHead>> = Object.freeze({
   arrow: "arrow",
   line: "none",
@@ -229,6 +240,9 @@ const pathWithin = (points: BoardPoint[]): BoardPoint[] => {
 export const roundCorners = (
   points: readonly BoardPoint[],
   radius = BOARD_ROUTE_CORNER_PX,
+  /** How much of the first and the last leg stays straight: a head worn
+   *  there (BD-58) stands on a straight leg, never across a bend. */
+  straight: { readonly start: number; readonly end: number } = { start: 0, end: 0 },
 ): BoardPoint[] => {
   if (points.length < 3) return [...points]
   const rounded: BoardPoint[] = [{ x: points[0]!.x, y: points[0]!.y }]
@@ -238,7 +252,9 @@ export const roundCorners = (
     const after = points[index + 1]!
     const inLength = Math.hypot(corner.x - before.x, corner.y - before.y)
     const outLength = Math.hypot(after.x - corner.x, after.y - corner.y)
-    const arc = Math.min(radius, inLength / 2, outLength / 2)
+    let arc = Math.min(radius, inLength / 2, outLength / 2)
+    if (index === 1 && straight.start > 0) arc = Math.max(0, Math.min(arc, inLength - straight.start))
+    if (index === points.length - 2 && straight.end > 0) arc = Math.max(0, Math.min(arc, outLength - straight.end))
     if (!(arc > 0)) {
       rounded.push({ x: corner.x, y: corner.y })
       continue
@@ -281,9 +297,12 @@ export const renderedArrowRoute = (
   const points = shape.kind === "arrow" ? shape.points : undefined
   if (points === undefined || points.length === 0) return [from, to]
   const whole = [from, ...points, to]
-  return shape.kind === "arrow" && shape.route === "auto"
-    ? roundCorners(whole)
-    : smoothBoardPoints(whole)
+  if (!(shape.kind === "arrow" && shape.route === "auto")) return smoothBoardPoints(whole)
+  /* A head that is not today's drawing keeps its length of the leg it
+     stands on straight; today's arrows round exactly as before. */
+  const reach = (head: BoardLineHead | undefined, today: BoardLineHead): number =>
+    head === undefined || head === today || head === "none" ? 0 : BOARD_HEAD_SIZE[head].length
+  return roundCorners(whole, BOARD_ROUTE_CORNER_PX, { start: reach(shape.fromHead, "none"), end: reach(shape.toHead, "arrow") })
 }
 
 /** A polyline's length. */
