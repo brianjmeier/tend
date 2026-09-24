@@ -827,10 +827,13 @@ const OTHER_END: Readonly<Record<End, End>> = { from: "to", to: "from" }
 /** The line whose ends wear handles (BD-08): the one selected shape, when
  *  it is an arrow or a line. */
 export const endpointLineOf = (shapes: readonly BoardShape[], selection: ReadonlySet<string>): LineShape | undefined => {
-  if (selection.size !== 1) return undefined
-  const only = shapes.find((shape) => selection.has(shape.id))
+  const only = onlySelected(shapes, selection)
   return only !== undefined && isLine(only) ? only : undefined
 }
+
+/** The one selected shape, when exactly one is selected. */
+const onlySelected = (shapes: readonly BoardShape[], selection: ReadonlySet<string>): BoardShape | undefined =>
+  selection.size === 1 ? shapes.find((shape) => selection.has(shape.id)) : undefined
 
 /** The line `line` and every line bound to it, or to a line bound to it:
  *  binding `line`'s end to one of them would make a loop that resolves to
@@ -858,8 +861,7 @@ const boundTo = (shapes: readonly BoardShape[], line: string): ReadonlySet<strin
 export type BindAt = { readonly kind: "shape"; readonly id: string } | { readonly kind: "sheet" } | { readonly kind: "refused" }
 export const bindAt = (world: PenWorld, at: BoardPoint, line: string | undefined, other: BoardAnchor | undefined): BindAt => {
   const loops = line === undefined ? undefined : boundTo(world.shapes, line)
-  const shapes = loops === undefined ? world.shapes : world.shapes.filter((shape) => !loops.has(shape.id))
-  const under = hitShape(shapes, at, world.ends, world.reach)
+  const under = hitIn(loops === undefined ? world : { ...world, shapes: world.shapes.filter((shape) => !loops.has(shape.id)) }, at)
   if (under === undefined) return { kind: "sheet" }
   return typeof other === "string" && other === under.id ? { kind: "refused" } : { kind: "shape", id: under.id }
 }
@@ -871,8 +873,7 @@ export const waypointArrowOf = (
   shapes: readonly BoardShape[],
   selection: ReadonlySet<string>,
 ): Extract<BoardShape, { kind: "arrow" }> | undefined => {
-  if (selection.size !== 1) return undefined
-  const only = shapes.find((shape) => selection.has(shape.id))
+  const only = onlySelected(shapes, selection)
   return only?.kind === "arrow" && only.points !== undefined && only.points.length > 0 ? only : undefined
 }
 
@@ -1210,11 +1211,10 @@ export const penUp = (
       /* A press that never travelled past the slop only picks: the arrow is
          already the selection, so nothing changes (BD-08). */
       const standing = endMoved(gesture, world, at)
-      if (!standing.detached) return { kind: "none" }
+      /* Onto the shape the other end holds: refused, the arrow unchanged. */
+      if (!standing.detached || standing.refused) return { kind: "none" }
       const line = world.shapes.find((shape) => shape.id === gesture.id)
       if (line === undefined || !isLine(line)) return { kind: "none" }
-      /* Onto the shape the other end holds: refused, the arrow unchanged. */
-      if (standing.refused) return { kind: "none" }
       const anchor: BoardAnchor = standing.target ?? standing.to
       if (typeof anchor === "string" && anchor === line[gesture.end]) return { kind: "none" }
       return { kind: "patch", ops: [{ op: "set", id: line.id, fields: { [gesture.end]: anchor } }] }
