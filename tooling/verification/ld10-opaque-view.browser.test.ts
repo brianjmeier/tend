@@ -150,6 +150,8 @@ browserProof("the built view runtime imports machine source only inside its opaq
       })
     })
     expect(observed).toMatchObject({ attack: { origin: "null", vault: "SecurityError", parentVault: "SecurityError" } })
+    await page.frameLocator("iframe").getByText("Isolated region").waitFor({ state: "visible" })
+    expect(await page.frameLocator("iframe").getByText("Isolated region").count()).toBe(1)
     expect(frameAssetHeaders.some(headers => headers.origin === "null")).toBe(true)
   } finally { await browser.close() }
 }, 20_000)
