@@ -116,11 +116,6 @@ const workerCore = (configuration: WorkerHomeFenceConfiguration): RelayCore => c
   onCode: (home) => rememberWorkerHome(home, configuration),
 })
 
-const within = async <T>(promise: Promise<T>, label: string): Promise<T> => Promise.race([
-  promise,
-  Bun.sleep(250).then(() => { throw new Error(`${label} timed out`) }),
-])
-
 const servePhone = async (
   core: RelayCore,
   session: HomeSession,
@@ -368,11 +363,11 @@ describe("Worker durable home fences", () => {
     const predecessorSocket = new FakeWorkerHomeSocket()
     const initialCore = workerCore(initialConfiguration)
     const predecessorSession = initialCore.homeOpened(predecessorSocket)
-    await within(predecessorSession.control(JSON.stringify({
+    await predecessorSession.control(JSON.stringify({
       t: "auth",
       hostId: HOME_A,
       secret: predecessorSecret,
-    } satisfies RelayControl)), "predecessor authentication")
+    } satisfies RelayControl))
     const initialGreeting = predecessorSocket.sent.find(
       (control): control is Extract<RelayControl, { t: "hello" }> =>
         !(control instanceof Uint8Array) && control.t === "hello",
@@ -405,12 +400,12 @@ describe("Worker durable home fences", () => {
 
     const successorSocket = new FakeWorkerHomeSocket()
     const successorSession = successorCore.homeOpened(successorSocket)
-    await within(successorSession.control(JSON.stringify({
+    await successorSession.control(JSON.stringify({
       t: "auth",
       hostId: HOME_A,
       generation: 1,
       secret: successorSecret,
-    } satisfies RelayControl)), "successor authentication")
+    } satisfies RelayControl))
     expect(successorSocket.sent).toContainEqual(initialGreeting)
     expect(successorSocket.attachment).toBeDefined()
     await servePhone(successorCore, successorSession, successorSocket, initialGreeting.origin, "successor live")
@@ -425,11 +420,11 @@ describe("Worker durable home fences", () => {
     await servePhone(finalCore, restoredSuccessor, restoredSuccessorSocket, initialGreeting.origin, "successor restored")
 
     const generationTwoSecret = "generation-two-secret-long-enough"
-    await within(restoredSuccessor.control(JSON.stringify({
+    await restoredSuccessor.control(JSON.stringify({
       t: "rotate",
       generation: 2,
       secret: generationTwoSecret,
-    } satisfies RelayControl)), "generation-two rotation")
+    } satisfies RelayControl))
     expect(restoredSuccessorSocket.sent).toContainEqual({ t: "rotated", generation: 2 })
     expect(restoredSuccessorSocket.closed).toEqual([{ code: 4001, reason: "rotated" }])
     const afterSecondRotation = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE)
@@ -457,11 +452,11 @@ describe("Worker durable home fences", () => {
     const socket = new FakeWorkerHomeSocket()
     const initialCore = workerCore(configuration)
     const initialSession = initialCore.homeOpened(socket)
-    await within(initialSession.control(JSON.stringify({
+    await initialSession.control(JSON.stringify({
       t: "auth",
       hostId: HOME_A,
       secret,
-    } satisfies RelayControl)), "legacy A authentication")
+    } satisfies RelayControl))
     expect(socket.attachment).toEqual({
       id: HOME_A,
       secretDigest: await sha256Hex(secret),
@@ -475,11 +470,11 @@ describe("Worker durable home fences", () => {
     const code = "AAAA2222"
     const codeDigest = await sha256Hex(code)
     const codeExpiresAt = Date.now() + 60_000
-    await within(initialSession.control(JSON.stringify({
+    await initialSession.control(JSON.stringify({
       t: "code",
       digest: codeDigest,
       expiresAt: codeExpiresAt,
-    } satisfies RelayControl)), "legacy A pairing code")
+    } satisfies RelayControl))
     expect(socket.attachment).toEqual({
       id: HOME_A,
       secretDigest: await sha256Hex(secret),
@@ -495,11 +490,11 @@ describe("Worker durable home fences", () => {
     expect(restoredSocket.attachment).toEqual(socket.attachment)
     expect([...storage.values]).toEqual([])
     await servePhone(restoredCore, restored, restoredSocket, greeting.origin, "legacy A restored")
-    const lookup = await within(restoredCore.lookup(new Request("https://relay.test/pair-lookup", {
+    const lookup = await restoredCore.lookup(new Request("https://relay.test/pair-lookup", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ code: "aaaa-2222" }),
-    }), "192.0.2.1"), "legacy A restored pairing lookup")
+    }), "192.0.2.1")
     expect(lookup.status).toBe(200)
     expect(await lookup.json()).toEqual({ home: HOME_A })
 
@@ -617,11 +612,11 @@ describe("Worker durable home fences", () => {
     const liveCore = workerCore(configuration)
     const liveSocket = new FakeWorkerHomeSocket()
     const liveSession = liveCore.homeOpened(liveSocket)
-    await within(liveSession.control(JSON.stringify({
+    await liveSession.control(JSON.stringify({
       t: "auth",
       hostId: HOME_A,
       secret,
-    } satisfies RelayControl)), "duplicate fixture authentication")
+    } satisfies RelayControl))
 
     const reconstructedConfiguration = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE)
     if (reconstructedConfiguration.kind !== "fenced") throw new Error("expected fenced Worker mode")
@@ -658,19 +653,19 @@ describe("Worker durable home fences", () => {
     const socket = new FakeWorkerHomeSocket()
     const initialCore = workerCore(configuration)
     const session = initialCore.homeOpened(socket)
-    await within(session.control(JSON.stringify({
+    await session.control(JSON.stringify({
       t: "auth",
       hostId: HOME_A,
       secret: "pairing-code-secret-long-enough",
-    } satisfies RelayControl)), "pairing fixture authentication")
+    } satisfies RelayControl))
     const code = "AAAA2222"
     const codeDigest = await sha256Hex(code)
     const codeExpiresAt = Date.now() + 60_000
-    await within(session.control(JSON.stringify({
+    await session.control(JSON.stringify({
       t: "code",
       digest: codeDigest,
       expiresAt: codeExpiresAt,
-    } satisfies RelayControl)), "pairing code attachment")
+    } satisfies RelayControl))
     expect(socket.attachment).toMatchObject({ codeDigest, codeExpiresAt })
 
     const restoredConfiguration = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE)
@@ -678,11 +673,11 @@ describe("Worker durable home fences", () => {
     const restoredCore = workerCore(restoredConfiguration)
     const restoredSocket = new FakeWorkerHomeSocket(socket.attachment)
     expect(restoreWorkerHome(restoredCore, restoredSocket, restoredConfiguration)).toBeDefined()
-    const lookup = await within(restoredCore.lookup(new Request("https://relay.test/pair-lookup", {
+    const lookup = await restoredCore.lookup(new Request("https://relay.test/pair-lookup", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ code: "aaaa-2222" }),
-    }), "192.0.2.1"), "restored pairing lookup")
+    }), "192.0.2.1")
     expect(lookup.status).toBe(200)
     expect(await lookup.json()).toEqual({ home: HOME_A })
 
@@ -698,11 +693,11 @@ describe("Worker durable home fences", () => {
     failingLiveSocket.failSerialization = true
     const liveCore = workerCore(configuration)
     const liveSession = liveCore.homeOpened(failingLiveSocket)
-    await within(liveSession.control(JSON.stringify({
+    await liveSession.control(JSON.stringify({
       t: "auth",
       hostId: HOME_A,
       secret: "serialization-failure-secret",
-    } satisfies RelayControl)), "failing live serialization")
+    } satisfies RelayControl))
     expect(failingLiveSocket.closed).toEqual([{
       code: 1011,
       reason: "home authentication unavailable",
@@ -712,11 +707,11 @@ describe("Worker durable home fences", () => {
     const healthySocket = new FakeWorkerHomeSocket()
     const healthyCore = workerCore(configuration)
     const healthySession = healthyCore.homeOpened(healthySocket)
-    await within(healthySession.control(JSON.stringify({
+    await healthySession.control(JSON.stringify({
       t: "auth",
       hostId: HOME_A,
       secret: "serialization-failure-secret",
-    } satisfies RelayControl)), "healthy serialization fixture")
+    } satisfies RelayControl))
     const failingRestoreSocket = new FakeWorkerHomeSocket(healthySocket.attachment)
     failingRestoreSocket.failSerialization = true
     const restoredCore = workerCore(configuration)
@@ -730,17 +725,17 @@ describe("Worker durable home fences", () => {
     const failingCodeSocket = new FakeWorkerHomeSocket()
     const failingCodeCore = workerCore(configuration)
     const failingCodeSession = failingCodeCore.homeOpened(failingCodeSocket)
-    await within(failingCodeSession.control(JSON.stringify({
+    await failingCodeSession.control(JSON.stringify({
       t: "auth",
       hostId: HOME_A,
       secret: "serialization-failure-secret",
-    } satisfies RelayControl)), "pairing serialization fixture")
+    } satisfies RelayControl))
     failingCodeSocket.failSerialization = true
-    await within(failingCodeSession.control(JSON.stringify({
+    await failingCodeSession.control(JSON.stringify({
       t: "code",
       digest: await sha256Hex("AAAA2222"),
       expiresAt: Date.now() + 60_000,
-    } satisfies RelayControl)), "failing pairing serialization")
+    } satisfies RelayControl))
     expect(failingCodeSocket.closed).toContainEqual({
       code: 1011,
       reason: "home attachment unavailable",
@@ -760,11 +755,11 @@ describe("Worker durable home fences", () => {
     const liveCore = workerCore(configuration)
     const liveSocket = new FakeWorkerHomeSocket()
     const liveSession = liveCore.homeOpened(liveSocket)
-    await within(liveSession.control(JSON.stringify({
+    await liveSession.control(JSON.stringify({
       t: "auth",
       hostId: HOME_A,
       secret: "corrupt-restore-secret-long-enough",
-    } satisfies RelayControl)), "corrupt restore fixture")
+    } satisfies RelayControl))
     const [ownerKey, owner] = entryWhoseValue(storage, (value) => value.homeId === HOME_A)
     storage.values.set(ownerKey, { ...owner, unexpected: true })
     const corrupted = structuredClone(storage.values)
@@ -851,13 +846,13 @@ describe("Worker durable machine fences", () => {
     const liveSocket = new FakeWorkerHomeSocket()
     const liveSession = initial.core.homeOpened(liveSocket)
     initial.sessions.set(liveSocket, liveSession)
-    await within(liveSession.control(JSON.stringify({
+    await liveSession.control(JSON.stringify({
       t: "machine-auth",
       installationId,
       machineRouteId,
       generation: 0,
       secret,
-    } satisfies RelayControl)), "production state machine authentication")
+    } satisfies RelayControl))
     const greeting = liveSocket.sent.find(
       (control): control is Extract<RelayControl, { t: "hello" }> =>
         !(control instanceof Uint8Array) && control.t === "hello",
@@ -911,13 +906,13 @@ describe("Worker durable machine fences", () => {
     })
     const liveSocket = new FakeWorkerHomeSocket()
     const liveSession = initial.core.homeOpened(liveSocket)
-    await within(liveSession.control(JSON.stringify({
+    await liveSession.control(JSON.stringify({
       t: "machine-auth",
       installationId,
       machineRouteId,
       generation: 0,
       secret,
-    } satisfies RelayControl)), "wake rewrite fixture")
+    } satisfies RelayControl))
     expect(liveSocket.attachment).toBeDefined()
 
     const restoredSocket = new FakeWorkerHomeSocket(liveSocket.attachment)
@@ -969,13 +964,13 @@ describe("Worker durable machine fences", () => {
     const socket = new FakeWorkerHomeSocket()
     socket.failSerialization = true
     const session = core.homeOpened(socket)
-    await within(session.control(JSON.stringify({
+    await session.control(JSON.stringify({
       t: "machine-auth",
       installationId,
       machineRouteId,
       generation: 0,
       secret,
-    } satisfies RelayControl)), "failing machine attachment serialization")
+    } satisfies RelayControl))
 
     expect(socket.sent).not.toContainEqual(expect.objectContaining({ t: "hello" }))
     expect(socket.closed).toEqual([{

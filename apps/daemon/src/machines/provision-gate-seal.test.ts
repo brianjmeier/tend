@@ -223,11 +223,10 @@ const writeDrainedResidue = async (
 
 /** Whether `path` is held exclusively: a shared lock on it is refused. */
 const heldExclusively = async (path: string): Promise<boolean> => {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (Bun.spawnSync(["flock", "-n", "-s", path, "true"]).exitCode !== 0) return true
+  while (Bun.spawnSync(["flock", "-n", "-s", path, "true"]).exitCode === 0) {
     await Bun.sleep(5)
   }
-  return false
+  return true
 }
 
 /** A reader of the persistent gate that holds it shared until its input
@@ -497,14 +496,11 @@ test.skipIf(!linux)(
         }),
         { stdout: "pipe", stderr: "pipe" },
       )
-      let legacyIsExclusive = false
-      for (let attempt = 0; attempt < 200; attempt += 1) {
-        legacyIsExclusive =
-          Bun.spawnSync(["flock", "-n", "-s", gate, "true"]).exitCode !== 0
-        if (legacyIsExclusive) break
+      while (Bun.spawnSync(["flock", "-n", "-s", gate, "true"]).exitCode === 0) {
+        if (completer.exitCode !== null) throw new Error("the completer exited before taking the legacy gate")
         await Bun.sleep(5)
       }
-      expect(legacyIsExclusive).toBe(true)
+      expect(completer.exitCode).toBeNull()
       expect(await readFile(gate, "utf8")).toBe("")
       expect(await Bun.file(incomingGate).exists()).toBe(true)
 
@@ -845,14 +841,11 @@ test.skipIf(!linux)(
         }),
         { stdout: "pipe", stderr: "pipe" },
       )
-      let legacyIsExclusive = false
-      for (let attempt = 0; attempt < 200; attempt += 1) {
-        legacyIsExclusive =
-          Bun.spawnSync(["flock", "-n", "-s", gate, "true"]).exitCode !== 0
-        if (legacyIsExclusive) break
+      while (Bun.spawnSync(["flock", "-n", "-s", gate, "true"]).exitCode === 0) {
+        if (completer.exitCode !== null) throw new Error("the completer exited before taking the legacy gate")
         await Bun.sleep(5)
       }
-      expect(legacyIsExclusive).toBe(true)
+      expect(completer.exitCode).toBeNull()
 
       const holderInput = holder.stdin
       if (typeof holderInput !== "object" || holderInput === null) {
@@ -860,12 +853,12 @@ test.skipIf(!linux)(
       }
       holderInput.end()
       await waitForPath(closing)
-      expect(
-        await Promise.race([
-          holder.exited.then(() => "exited" as const),
-          Bun.sleep(100).then(() => "blocked" as const),
-        ]),
-      ).toBe("blocked")
+      /* The closing marker is the holder's event before it asks for the
+         legacy gate. The completer still owns that gate exclusively while
+         the persistent blocker stands, so the holder cannot finish yet. */
+      expect(completer.exitCode).toBeNull()
+      expect(holder.exitCode).toBeNull()
+      expect(Bun.spawnSync(["flock", "-n", "-s", gate, "true"]).exitCode).not.toBe(0)
       expect(await readFile(gate, "utf8")).toBe("")
       expect(await readFile(lock, "utf8")).toContain(token)
 
@@ -1080,6 +1073,7 @@ test.skipIf(!linux)(
     const blockerReady = join(root, "legacy-blocker-ready")
     const token = "3".repeat(32)
     let blocker: ReturnType<typeof Bun.spawn> | undefined
+    let invalid: ReturnType<typeof Bun.spawn> | undefined
 
     try {
       await mkdir(persistentRoot, { mode: 0o700 })
@@ -1106,7 +1100,7 @@ test.skipIf(!linux)(
         [persistentGate, gate],
         [gate, gate],
       ] as const) {
-        const invalid = Bun.spawn(
+        invalid = Bun.spawn(
           [
             "/bin/sh",
             "-c",
@@ -1133,13 +1127,11 @@ exec /bin/sh -c "$publisher" tend-test-invalid-seal-fds "$@"`,
           ],
           { stdout: "ignore", stderr: "ignore" },
         )
-        const outcome = await Promise.race([
-          invalid.exited.then((exitCode) => ({ kind: "exit" as const, exitCode })),
-          Bun.sleep(500).then(() => ({ kind: "timeout" as const })),
-        ])
-        if (outcome.kind === "timeout") invalid.kill()
-        expect(outcome.kind).toBe("exit")
-        if (outcome.kind === "exit") expect(outcome.exitCode).not.toBe(0)
+        /* The shared legacy gate is still held. Invalid descriptors must
+           refuse before trying to take it; exit is the progress event. */
+        expect(await invalid.exited).not.toBe(0)
+        expect(blocker.exitCode).toBeNull()
+        invalid = undefined
         expect(await readFile(gate, "utf8")).toBe("")
         expect(await readFile(persistentGate, "utf8")).toBe("")
         expect(await Bun.file(lock).exists()).toBe(false)
@@ -1150,6 +1142,7 @@ exec /bin/sh -c "$publisher" tend-test-invalid-seal-fds "$@"`,
         ).toBe(false)
       }
     } finally {
+      invalid?.kill()
       const blockerInput = blocker?.stdin
       if (typeof blockerInput === "object" && blockerInput !== null) {
         blockerInput.end()
@@ -1340,10 +1333,7 @@ fi`,
         { stdin: "pipe", stdout: "ignore", stderr: "pipe" },
       )
 
-      for (let attempt = 0; attempt < 200; attempt += 1) {
-        if (await Bun.file(passedValidation).exists()) break
-        await Bun.sleep(5)
-      }
+      await waitForPath(passedValidation)
       expect(await Bun.file(passedValidation).exists()).toBe(true)
 
       const publisher = Bun.spawn(

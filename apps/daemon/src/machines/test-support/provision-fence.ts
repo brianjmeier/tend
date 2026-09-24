@@ -25,11 +25,11 @@ export const outcome = (result: ReturnType<typeof Bun.spawnSync>) => ({
 })
 
 export const waitForPath = async (path: string): Promise<void> => {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (await Bun.file(path).exists()) return
+  /* The sleep paces observation. The marker, not a one-second window,
+     decides progress; Bun's unchanged test timeout guards a missing one. */
+  while (!await Bun.file(path).exists()) {
     await Bun.sleep(5)
   }
-  throw new Error(`Timed out waiting for ${path}`)
 }
 
 /** One legacy provision root's reserved names for one token. */

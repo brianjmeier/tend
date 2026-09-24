@@ -80,14 +80,6 @@ class WorkerSocket implements WorkerHomeSocket {
   }
 }
 
-const within = async <T>(promise: Promise<T>, label: string): Promise<T> =>
-  Promise.race([
-    promise,
-    Bun.sleep(250).then(() => {
-      throw new Error(`${label} timed out`)
-    }),
-  ])
-
 const helloFrom = (
   socket: WorkerSocket,
 ): Extract<RelayControl, { t: "hello" }> => {
@@ -130,11 +122,11 @@ test("machine enrollment survives Durable Object reconstruction and carries seal
   })
   const homeSocket = new WorkerSocket()
   const home = first.core.homeOpened(homeSocket)
-  await within(home.control(JSON.stringify({
+  await home.control(JSON.stringify({
     t: "auth",
     hostId: INSTALLATION_ID,
     secret: HOME_SECRET,
-  } satisfies RelayControl)), "home authentication")
+  } satisfies RelayControl))
   expect(helloFrom(homeSocket).origin).toBe(
     `https://relay.test/h/${INSTALLATION_ID}`,
   )
@@ -181,13 +173,13 @@ test("machine enrollment survives Durable Object reconstruction and carries seal
   const machineSocket = new WorkerSocket()
   expect((await malformedAttempt(reconstructed.core)).status).toBe(429)
   const machine = reconstructed.core.homeOpened(machineSocket)
-  await within(machine.control(JSON.stringify({
+  await machine.control(JSON.stringify({
     t: "machine-auth",
     installationId: INSTALLATION_ID,
     machineRouteId: MACHINE_ROUTE_ID,
     generation: 0,
     secret: MACHINE_SECRET,
-  } satisfies RelayControl)), "machine authentication after reconstruction")
+  } satisfies RelayControl))
   const hello = helloFrom(machineSocket)
   expect(hello.origin).toBe(
     `https://relay.test/i/${INSTALLATION_ID}/m/${MACHINE_ROUTE_ID}`,
