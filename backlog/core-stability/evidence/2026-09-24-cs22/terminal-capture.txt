@@ -1,0 +1,47 @@
+CS-22 head da6c718db: changed-file one-pass (local sockets)
+5 tests failed:
+(fail) a failed first remote preparation remains identifiable and retries without a restart [5230.88ms]
+  ^ this test timed out after 5000ms.
+(fail) the walking skeleton > a queued reload promotes its exact captured pair and leaves a newer passing pair pending [5529.09ms]
+  ^ this test timed out after 5000ms.
+(fail) the walking skeleton > duplicate queued reloads cannot both acknowledge the same pending pair [5440.11ms]
+  ^ this test timed out after 5000ms.
+(fail) the walking skeleton > a cross-directory id claim appearing while reload is queued refuses the stale target [5011.89ms]
+  ^ this test timed out after 5000ms.
+(fail) the walking skeleton > successful view history is bounded while the newest immutable href stays served [5422.15ms]
+  ^ this test timed out after 5000ms.
+
+ 1606 pass
+ 46 skip
+ 5 fail
+ 4 errors
+ 9440 expect() calls
+Ran 1657 tests across 72 files. [707.39s]
+
+Loaded eight-file 20x (local sockets)
+
+ 3780 pass
+ 740 skip
+ 0 fail
+ 18640 expect() calls
+Ran 4520 tests across 8 files. [32.92s]
+
+Loaded seven-file 20x (local sockets)
+
+ 1120 pass
+ 0 fail
+ 8920 expect() calls
+Ran 1120 tests across 7 files. [57.23s]
+
+Loaded native Linux provision-fence 20x
+
+ 740 pass
+ 0 fail
+ 4400 expect() calls
+Ran 740 tests across 1 file. [22.26s]
+
+Representative companion run counts
+ui runs 1450
+core runs 1440
+examples runs 1617
+contexts runs 22
