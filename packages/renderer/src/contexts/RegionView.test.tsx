@@ -548,6 +548,11 @@ describe("RegionView", () => {
     fireEvent.click(await within(b).findByRole("menuitemradio", { name: "Claude Code" }))
     fireEvent.click(within(b).getByRole("button", { name: "Start B" }))
     expect(within(b).getByRole("button", { name: "Waiting to start…" }).hasAttribute("disabled")).toBe(true)
+    const submittedProvider = within(b).getByRole("button", { name: "Provider: Claude Code" })
+    expect(submittedProvider.getAttribute("aria-disabled")).toBe("true")
+    fireEvent.click(submittedProvider)
+    expect(within(b).queryByRole("menu", { name: "Provider" })).toBeNull()
+    expect(within(b).getByRole("button", { name: "Provider: Claude Code" })).toBeDefined()
     expect(dispatched).toEqual([{ action: "validateA", start: { program: "codex" } }])
     fireEvent.click(view.getByRole("button", { name: "Stop" }))
     expect(dispatched[1]).toEqual({ action: "stop", start: { program: "codex" } })
@@ -564,6 +569,73 @@ describe("RegionView", () => {
       ? [{ action: "spawnA", start: { program: "codex" } }, { action: "spawnB", start: { program: "claude-code" } }]
       : [{ action: "spawnB", start: { program: "claude-code" } }])
     if (outcome === "rejection") await waitFor(() => expect(within(a).getByText("Validation failed.")).toBeDefined())
+  })
+
+  for (const outcome of ["success", "rejection"] as const) test(`A's late session does not close B before B's ${outcome}`, async () => {
+    const dispatched: Array<{ action: string; start: { program: string } | undefined }> = []
+    let finishA: (() => void) | undefined
+    let finishB: ((failure?: Error) => void) | undefined
+    let landA: (() => void) | undefined
+    const client: Parameters<typeof RegionView>[0]["client"] = {
+      fetchViewBundle: () => Promise.resolve(globalsReactSource(
+        `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]
+         export default (props) => runtime.createElement("div", null,
+           runtime.createElement(ui.RegionIntake,
+             { label: "New A", submitLabel: "Start A", onSubmit: () => props.dispatch("spawnA", {}) },
+             runtime.createElement("p", null, "A fields")),
+           runtime.createElement(ui.RegionIntake,
+             { label: "New B", submitLabel: "Start B", onSubmit: () => props.dispatch("spawnB", {}) },
+             runtime.createElement("p", null, "B fields")))`,
+      )),
+      dispatchAction: (_contextId, action, _input, start) => {
+        dispatched.push({ action, start })
+        return new Promise((resolve, reject) => {
+          if (action === "spawnA") finishA = () => resolve({})
+          else finishB = (failure) => failure === undefined ? resolve({}) : reject(failure)
+        })
+      },
+      contextPrograms: async () => ({ currentProgram: "pi", programs: [
+        { id: "pi", label: "Pi", state: "ready", available: true },
+        { id: "claude-code", label: "Claude Code", state: "installed", available: true },
+      ] }),
+    }
+    const context = aContext("late-arrival", "fp1", { agent: "pi", agentLabel: "Pi" })
+    function Host() {
+      const [slot, setSlot] = useState<HTMLElement | null>(null)
+      const [sessions, setSessions] = useState<TendBoardStation["sessions"]>([])
+      landA = () => setSessions([aSession("arrived-A", "A")])
+      const current = { ...context, sessions }
+      return (
+        <TendViewProvider runtime={{ context: current, titleId: "region-title-0" }}>
+          <span data-title-actions-for="late-arrival" ref={setSlot} />
+          <RegionView context={current} client={client} revision={1} titleActions={slot} addsSessions />
+        </TendViewProvider>
+      )
+    }
+    const view = render(<Host />)
+    await waitFor(() => expect(view.getByRole("button", { name: "New A" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "New A" }))
+    fireEvent.click(view.getByRole("button", { name: "Start A" }))
+    fireEvent.click(view.getByRole("button", { name: "New B" }))
+    const b = view.getByRole("dialog", { name: "New B" })
+    fireEvent.click(within(b).getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(await within(b).findByRole("menuitemradio", { name: "Claude Code" }))
+    fireEvent.click(within(b).getByRole("button", { name: "Start B" }))
+    expect(dispatched.map(({ action }) => action)).toEqual(["spawnA"])
+    expect(within(b).getByRole("button", { name: "Waiting to start…" })).toBeDefined()
+    finishA?.()
+    await waitFor(() => expect(dispatched.map(({ action }) => action)).toEqual(["spawnA", "spawnB"]))
+    expect(dispatched[1]?.start).toEqual({ program: "claude-code" })
+    expect(within(b).getByRole("button", { name: "Start B…" })).toBeDefined()
+    await act(async () => landA?.())
+    expect(view.getByRole("dialog", { name: "New B" })).toBe(b)
+    expect(within(b).getByRole("button", { name: "Start B…" })).toBeDefined()
+    finishB?.(outcome === "rejection" ? new Error("B failed.") : undefined)
+    if (outcome === "success") await waitFor(() => expect(view.queryByRole("dialog", { name: "New B" })).toBeNull())
+    else {
+      await waitFor(() => expect(within(b).getByText("B failed.")).toBeDefined())
+      expect(within(b).getByRole("button", { name: "Provider: Claude Code" })).toBeDefined()
+    }
   })
 
   test("a queued submit that throws synchronously releases the next queued start", async () => {

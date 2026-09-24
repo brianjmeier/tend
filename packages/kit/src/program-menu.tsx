@@ -343,6 +343,7 @@ export function ProgramPicker({
   intervalMs,
   timers,
   row = false,
+  blocked = false,
 }: {
   readonly contextId: string
   /** The station's declared agent — the default — with its face. */
@@ -353,18 +354,21 @@ export function ProgramPicker({
   readonly load: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly intervalMs?: number
   readonly timers?: ProgramMenuTimers
+  /** A submitted intake keeps the program it sent; its picker cannot change until that answer settles. */
+  readonly blocked?: boolean
   /** A phone form's row: the picker is the whole 44px line — the field's
    *  word, the mark, a chevron — as every other choice row of the form. */
   readonly row?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  useEffect(() => { if (blocked) setOpen(false) }, [blocked])
   const container = useRef<HTMLDivElement | null>(null)
   /* On the phone the rows stand in a bottom sheet, as every menu of the
      intake screen's other rows does (h7); the sheet lives on the body, and
      a press on it or on its scrim is the picker's by use-dismiss's rule. */
   const phone = useScreen().kind === "phone"
   const availability = useProgramAvailability({
-    open,
+    open: open && !blocked,
     active: true,
     key: contextId,
     load,
@@ -372,7 +376,7 @@ export function ProgramPicker({
     ...(timers === undefined ? {} : { timers }),
   })
   useDismiss(
-    open,
+    open && !blocked,
     (target) => target instanceof Node && (container.current?.contains(target) ?? false),
     () => setOpen(false),
   )
@@ -390,13 +394,14 @@ export function ProgramPicker({
       className={cx("relative flex items-center", row ? "mx-4 h-11 border-b border-line" : "shrink-0")}
       data-start-picker={contextId}
     >
-      <ProgramTrigger face={face} open={open} row={row} onPress={() => setOpen((held) => !held)} />
-      {open ? (
+      <ProgramTrigger face={face} open={open && !blocked} blocked={blocked} row={row} onPress={() => setOpen((held) => !held)} />
+      {open && !blocked ? (
         <ProgramMenu
           rows={availability.rows}
           currentId={currentId}
           placement={phone ? "sheet" : "below"}
           onChoose={(row) => {
+            if (blocked) return
             onPick(row.id)
             setOpen(false)
           }}

@@ -557,10 +557,15 @@ export function RegionIntake({
      and not on the answer. The ids standing at the submit; null while
      nothing is in flight. */
   const awaited = useRef<ReadonlySet<string> | null>(null)
+  /* A queued submit can see an earlier submit's session arrive after it
+     begins. Without an authored identity for that arrival, its own answer
+     is the safe close signal; immediate starts still close early on arrival. */
+  const queuedSubmit = useRef(false)
   const sessions = useRef(context.sessions)
   sessions.current = context.sessions
   const close = useCallback(() => {
     awaited.current = null
+    queuedSubmit.current = false
     setOpen(false)
     setProgram(null)
     setQueued(false)
@@ -586,6 +591,7 @@ export function RegionIntake({
     setPending(true)
     setQueued(false)
     setRefusal(undefined)
+    queuedSubmit.current = false
     awaited.current = new Set(context.sessions.map((session) => session.id))
     /* The pick rides the dispatches this submit makes (AG-03): the view's
        submit runs inside the start's own run, which holds the pick until
@@ -594,8 +600,9 @@ export function RegionIntake({
     const answer = new Promise<unknown>((resolve) => {
       resolve(start === undefined ? onSubmit() : start.run(program, onSubmit, (phase) => {
         const waiting = phase === "queued"
+        if (waiting) queuedSubmit.current = true
         setQueued(waiting)
-        awaited.current = waiting ? null : new Set(sessions.current.map((session) => session.id))
+        awaited.current = queuedSubmit.current ? null : new Set(sessions.current.map((session) => session.id))
       }))
     })
     void answer.then(
@@ -622,7 +629,7 @@ export function RegionIntake({
      bottom sheet, as every other choice row of the screen opens. */
   const programPicker =
     start === undefined ? null : (
-      <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} row={phone} />
+      <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} row={phone} blocked={pending} />
     )
   const picker =
     programPicker === null || phone ? programPicker : (
