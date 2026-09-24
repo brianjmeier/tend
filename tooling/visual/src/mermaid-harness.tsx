@@ -9,7 +9,10 @@
  *
  * A fixture is fetched from `./fixtures/<name>` — the gate serves the
  * type table's directory there. The renderer is on `window.tendDiagrams`
- * so the gate can ask it what Mermaid registered.
+ * so the gate can ask it what Mermaid registered, and the secured
+ * configuration as Mermaid holds it after a render is
+ * `window.tendSecuredConfig()`, so the gate can prove a hostile source
+ * changed none of it.
  */
 
 import "../../../packages/kit/src/design-system.css"
@@ -19,13 +22,17 @@ import { createRoot } from "react-dom/client"
 import type { BoardRecord, BoardShape } from "../../../packages/boards/src/board-geometry"
 import { installScreenMark } from "../../../packages/kit/src/screen"
 import { BoardCanvas } from "../../../packages/renderer/src/boards/BoardCanvas"
-import { mermaidRenderer } from "../../../packages/renderer/src/boards/mermaid-render"
+import { loadMermaid, mermaidRenderer, SECURED_KEYS } from "../../../packages/renderer/src/boards/mermaid-render"
 import type { TendBoardSession } from "../../../packages/protocol/src/client"
 import { createVisualTendClient } from "./visual-client"
 import { getVisualState } from "./visual-fixtures"
 
 installScreenMark()
 ;(window as unknown as { tendDiagrams: typeof mermaidRenderer }).tendDiagrams = mermaidRenderer
+/* Lazily, like Mermaid itself: the probe names Mermaid's API, and the
+   entry chunk must hold no word of it. */
+;(window as unknown as { tendSecuredConfig: () => Promise<Record<string, unknown>> }).tendSecuredConfig = () =>
+  import("./secured-config").then((probe) => probe.securedConfig(loadMermaid(), SECURED_KEYS))
 
 const params = new URLSearchParams(window.location.search)
 document.documentElement.dataset.appearance = params.get("appearance") === "dark" ? "dark" : "light"

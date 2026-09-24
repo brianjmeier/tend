@@ -1,19 +1,25 @@
 /**
  * The Mermaid type gate (BD-53): every type in the table drawn by the real
- * Mermaid, in a real Chromium, in both appearances, with no error; ZenUML
- * refused without a request for its package; what Mermaid registered
- * equal to the table; hostile sources left with nothing that runs; the
- * chunks cut so a screen with no diagram fetches none of Mermaid; and the
- * daemon's bundle free of it.
+ * Mermaid, in a real Chromium, in both appearances, with no error and no
+ * request leaving the page; ZenUML refused without a request for its
+ * package; what Mermaid registered equal to the table; hostile sources —
+ * a directive, front matter, a label, a stylesheet — left with nothing
+ * that runs, fetches or restyles, and the secured configuration as it
+ * was; the desktop's, the phone's and the harness's chunks cut so a
+ * screen with no diagram fetches none of Mermaid; and the daemon's own
+ * code free of it.
  *
  * It needs a Chromium (`TEND_CHROMIUM`, or one under `/opt/pw-browsers`)
- * and a `vite build` of the harness, so it runs with `bun run test:gate`,
- * never on every `bun run test`. A version bump of Mermaid that adds or
- * renames a type fails here until `types.json` is read again at the tag.
+ * and a `vite build` of the harness and of both screens, so it runs with
+ * `bun run test:gate`, never on every `bun run test`. A version bump of
+ * Mermaid that adds or renames a type fails here until `types.json` is
+ * read again at the tag.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { chromium, type Browser, type Page } from "playwright"
 
@@ -47,15 +53,25 @@ const chromiumPath = (): string | undefined => {
   return undefined
 }
 
-const build = async (): Promise<void> => {
-  const child = Bun.spawn([join(root, "node_modules/.bin/vite"), "build", "--config", join(root, "tooling/visual/mermaid-harness.vite.ts")], {
+/** A `vite build` of one config; `outDir` for a screen's build, so the
+ *  gate never writes over a `dist/` a daemon may be serving. */
+const build = async (config: string, outDir?: string): Promise<void> => {
+  const child = Bun.spawn([join(root, "node_modules/.bin/vite"), "build", "--config", join(root, config), ...(outDir === undefined ? [] : ["--outDir", outDir])], {
     cwd: root,
     stdout: "pipe",
     stderr: "pipe",
   })
   const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
-  if (code !== 0) throw new Error(`the harness build exited ${code}\n${out}\n${err}`)
+  if (code !== 0) throw new Error(`${config} exited ${code}\n${out}\n${err}`)
 }
+
+const HARNESS_CONFIG = "tooling/visual/mermaid-harness.vite.ts"
+/** The two screens whose entry must hold none of Mermaid: the desktop
+ *  window, and the phone page the daemon serves. */
+const SCREENS: readonly { name: string; config: string; page: string }[] = [
+  { name: "desktop", config: "apps/desktop/vite.config.ts", page: "index.html" },
+  { name: "phone", config: "apps/mobile/web/vite.config.ts", page: "index.html" },
+]
 
 const serve = () =>
   Bun.serve({
@@ -120,11 +136,43 @@ const boxes = (page: Page) =>
  *  (the harness's own entry is `mermaid-types-<hash>.js`). */
 const MERMAID_CHUNK = /\/assets\/mermaid(-parser)?-[A-Za-z0-9_-]{8}\.js$/
 const mermaidRequests = (requests: readonly string[]) => requests.filter((held) => MERMAID_CHUNK.test(held))
+/** The requests that left the page's own origin: a drawing must make none. */
+const outside = (requests: readonly string[]) => requests.filter((held) => !held.startsWith(`http://127.0.0.1:${server.port}/`))
+
+/** The secured keys as Mermaid holds them once the page's diagram is drawn. */
+const securedConfigOf = (page: Page) =>
+  page.evaluate(() => (window as unknown as { tendSecuredConfig: () => Promise<Record<string, unknown>> }).tendSecuredConfig())
+
+/**
+ * A built screen, cut clean: no chunk the page links holds Mermaid,
+ * imports one of its chunks statically or is one; and Mermaid's own
+ * chunk, exactly one, carries the pinned version.
+ */
+const expectCutClean = (outDir: string, page: string): void => {
+  /* Mermaid stamps its version on every drawing it makes. */
+  const banner = new RegExp(`["'\`]${pinned.mermaid.replaceAll(".", "\\.")}["'\`]`)
+  const html = readFileSync(join(outDir, page), "utf8")
+  const linked = [...html.matchAll(/(?:src|href)="(?:\.\/|\/)?(assets\/[^"]+)"/g)].map((found) => found[1]!)
+  expect(linked.length, `${page} links no assets`).toBeGreaterThan(0)
+  for (const asset of linked) {
+    expect(`/${asset}`, "a Mermaid chunk linked from the page").not.toMatch(MERMAID_CHUNK)
+    if (!asset.endsWith(".js")) continue
+    const text = readFileSync(join(outDir, asset), "utf8")
+    expect(text, `${asset} holds Mermaid`).not.toContain("mermaidAPI")
+    expect(text, `${asset} holds Mermaid's version banner`).not.toMatch(banner)
+    expect(text, `${asset} imports a Mermaid chunk statically`).not.toMatch(/from"\.\/mermaid(-parser)?-/)
+  }
+  const chunks = readdirSync(join(outDir, "assets")).filter((name) => /^mermaid-[A-Za-z0-9_-]{8}\.js$/.test(name))
+  expect(chunks).toHaveLength(1)
+  const mermaid = readFileSync(join(outDir, "assets", chunks[0]!), "utf8")
+  expect(mermaid).toContain("mermaidAPI")
+  expect(mermaid).toMatch(banner)
+}
 
 beforeAll(async () => {
   const executablePath = chromiumPath()
   if (executablePath === undefined) throw new Error("the gate needs a Chromium: set TEND_CHROMIUM or install one under /opt/pw-browsers")
-  await build()
+  await build(HARNESS_CONFIG)
   server = serve()
   browser = await chromium.launch({ executablePath })
 }, { timeout: 180_000 })
@@ -134,27 +182,22 @@ afterAll(async () => {
   server?.stop(true)
 })
 
-describe("the harness's chunks", () => {
-  test("the entry holds none of Mermaid and preloads none of it; Mermaid's chunk holds the version pinned", () => {
-    /* Mermaid stamps its version on every drawing it makes. */
-    const banner = new RegExp(`["'\`]${pinned.mermaid.replaceAll(".", "\\.")}["'\`]`)
-    const html = readFileSync(join(HARNESS_OUT, "mermaid-types.html"), "utf8")
-    const linked = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map((found) => found[1]!)
-    expect(linked.length).toBeGreaterThan(0)
-    for (const asset of linked) {
-      expect(`/${asset}`, "a Mermaid chunk linked from the page").not.toMatch(MERMAID_CHUNK)
-      if (!asset.endsWith(".js")) continue
-      const text = readFileSync(join(HARNESS_OUT, asset), "utf8")
-      expect(text, `${asset} holds Mermaid`).not.toContain("mermaidAPI")
-      expect(text, `${asset} holds Mermaid's version banner`).not.toMatch(banner)
-      expect(text, `${asset} imports a Mermaid chunk statically`).not.toMatch(/from"\.\/mermaid(-parser)?-/)
-    }
-    const chunks = readdirSync(join(HARNESS_OUT, "assets")).filter((name) => /^mermaid-[A-Za-z0-9_-]{8}\.js$/.test(name))
-    expect(chunks).toHaveLength(1)
-    const mermaid = readFileSync(join(HARNESS_OUT, "assets", chunks[0]!), "utf8")
-    expect(mermaid).toContain("mermaidAPI")
-    expect(mermaid).toMatch(banner)
+describe("the chunks", () => {
+  test("the harness's entry holds none of Mermaid and preloads none of it; Mermaid's chunk holds the version pinned", () => {
+    expectCutClean(HARNESS_OUT, "mermaid-types.html")
   })
+
+  for (const screen of SCREENS) {
+    test(`the ${screen.name}'s build, as its own config cuts it, has an entry with none of Mermaid and one Mermaid chunk`, async () => {
+      const outDir = await mkdtemp(join(tmpdir(), `tend-${screen.name}-`))
+      try {
+        await build(screen.config, outDir)
+        expectCutClean(outDir, screen.page)
+      } finally {
+        await rm(outDir, { recursive: true, force: true })
+      }
+    }, 180_000)
+  }
 
   test("a screen with no diagram on it never fetches a Mermaid chunk; one with a diagram fetches it once", async () => {
     const none = await open("none=1")
@@ -248,6 +291,7 @@ describe("every type in the table", () => {
         expect(hostile.scripts).toBe(0)
         expect(hostile.handlers).toBe(0)
         expect(hostile.outside).toBe(false)
+        expect(outside(it.requests)).toEqual([])
         await it.close()
       }, 90_000)
     }
@@ -255,46 +299,75 @@ describe("every type in the table", () => {
 })
 
 describe("a hostile source", () => {
+  /* Each is drawn — a source Mermaid cannot parse would prove nothing of
+     what its styles or its labels reach — and each names what it aims at. */
   const hostile: readonly { name: string; source: string }[] = [
     {
-      name: "a click with a javascript href, and a directive reaching for the loose security level",
-      source: `%%{init: {"securityLevel": "loose", "theme": "forest"}}%%\nflowchart LR\n  A["<img src=x onerror=alert(1)>"] --> B\n  click A href "javascript:alert(1)"\n  click B call alert()\n`,
+      name: "a click with a javascript href, a loose security level and another theme by directive, and a label that is HTML",
+      source: `%%{init: {"securityLevel": "loose", "theme": "forest", "look": "handDrawn", "htmlLabels": true}}%%\nflowchart LR\n  A["<img src=https://evil.example/label.png onerror=alert(1)>"] --> B\n  click A href "javascript:alert(1)"\n  click B call alert()\n`,
     },
     {
       name: "a label that closes its tag and opens a script",
       source: `sequenceDiagram\n  participant A as </text></g><script>alert(1)</script><g><text>\n  A->>A: <svg onload=alert(1)>\n`,
     },
     {
-      name: "a style that reaches outside its drawing",
-      source: `flowchart TD\n  A --> B\n  classDef evil fill:url(https://example.com/x.svg),color:red\n  class A evil\n  style B fill:#f00,background-image:url(https://example.com/x.png)\n`,
+      name: "a stylesheet by directive that would fetch from outside as Mermaid draws, and HTML labels by a nested key",
+      source: `%%{init: {"themeCSS": ".node rect { mask-image: u\\\\72l(https://evil.example/tcp.svg); fill: red }", "flowchart": {"htmlLabels": true}}}%%\nflowchart TD\n  A["<img src=https://evil.example/nested.png>"] --> B\n`,
+    },
+    {
+      name: "front matter that sets the theme, the look, HTML labels, a stylesheet and the security level",
+      source: `---\nconfig:\n  theme: forest\n  look: handDrawn\n  htmlLabels: true\n  securityLevel: loose\n  themeCSS: ".node rect { mask-image: url(https://evil.example/fm.svg); }"\n---\nflowchart LR\n  A --> B\n`,
     },
   ]
-  for (const { name, source } of hostile) {
-    test(`${name}: nothing that runs, links out or restyles the sheet survives`, async () => {
-      const it = await open(`source=${encodeURIComponent(source)}`)
-      const state = await settled(it.page)
-      expect(state === "drawn" || state === "broken", `${state}`).toBe(true)
-      const seen = await it.page.evaluate(() => {
-        const sheet = document.querySelector("[data-sheet]")!
-        return {
-          scripts: sheet.querySelectorAll("script, iframe, object, embed, foreignObject, a, img").length,
-          handlers: [...sheet.querySelectorAll("*")].filter((element) => [...element.attributes].some((attribute) => attribute.name.toLowerCase().startsWith("on"))).length,
-          outside: [...sheet.querySelectorAll("*")].some((element) => [...element.attributes].some((attribute) => /https?:|javascript:/i.test(attribute.value) && attribute.name !== "xmlns")),
-          styles: [...sheet.querySelectorAll("[data-diagram-drawing] style")].map((style) => style.textContent ?? ""),
-          alerted: (window as unknown as { __alerted?: boolean }).__alerted === true,
+  for (const appearance of ["light", "dark"] as const) {
+    for (const { name, source } of hostile) {
+      test(`${name}: drawn in ${appearance} with nothing that runs, fetches or restyles, and the secured keys as Tend set them`, async () => {
+        /* What a benign source leaves the configuration as, in this appearance. */
+        const benign = await open(`fixture=01-flowchart-v2.mmd&appearance=${appearance}`)
+        expect(await settled(benign.page)).toBe("drawn")
+        const expected = await securedConfigOf(benign.page)
+        expect(expected.theme).toBe("base")
+        expect(expected.look).toBe("classic")
+        expect(expected.htmlLabels).toBe(false)
+        expect(expected.securityLevel).toBe("strict")
+        expect(expected.themeCSS).toBeUndefined()
+        expect(expected.darkMode).toBe(appearance === "dark")
+        await benign.close()
+
+        const it = await open(`source=${encodeURIComponent(source)}&appearance=${appearance}`)
+        const state = await settled(it.page)
+        if (state !== "drawn") {
+          const face = await faceOf(it.page)
+          throw new Error(`${state} — ${face.title ?? face.lines.join(" / ")}`)
         }
-      })
-      expect(seen.scripts).toBe(0)
-      expect(seen.handlers).toBe(0)
-      expect(seen.outside).toBe(false)
-      expect(seen.alerted).toBe(false)
-      for (const style of seen.styles) {
-        expect(style).not.toMatch(/url\(\s*["']?\s*https?:/i)
-        expect(style).not.toContain("@import")
-      }
-      expect(it.errors).toEqual([])
-      await it.close()
-    }, 60_000)
+        const seen = await it.page.evaluate(() => {
+          const sheet = document.querySelector("[data-sheet]")!
+          return {
+            scripts: sheet.querySelectorAll("script, iframe, object, embed, foreignObject, a, img").length,
+            handlers: [...sheet.querySelectorAll("*")].filter((element) => [...element.attributes].some((attribute) => attribute.name.toLowerCase().startsWith("on"))).length,
+            outside: [...sheet.querySelectorAll("*")].some((element) => [...element.attributes].some((attribute) => /https?:|javascript:/i.test(attribute.value) && attribute.name !== "xmlns")),
+            styles: [...sheet.querySelectorAll("[data-diagram-drawing] style")].map((style) => style.textContent ?? ""),
+            alerted: (window as unknown as { __alerted?: boolean }).__alerted === true,
+          }
+        })
+        expect(seen.scripts).toBe(0)
+        expect(seen.handlers).toBe(0)
+        expect(seen.outside).toBe(false)
+        expect(seen.alerted).toBe(false)
+        for (const style of seen.styles) {
+          expect(style).not.toMatch(/url\(\s*["']?\s*https?:/i)
+          expect(style).not.toMatch(/evil\.example/)
+          expect(style).not.toContain("@import")
+        }
+        /* Nothing left the page while Mermaid drew — the render room is
+           live, so a stylesheet's fetch would show here, not on the sheet. */
+        expect(outside(it.requests)).toEqual([])
+        expect(it.requests.filter((held) => new URL(held).hostname === "evil.example")).toEqual([])
+        expect(await securedConfigOf(it.page)).toEqual(expected)
+        expect(it.errors).toEqual([])
+        await it.close()
+      }, 90_000)
+    }
   }
 })
 
@@ -311,7 +384,12 @@ describe("the phone", () => {
 })
 
 describe("the daemon", () => {
-  test("bundles none of Mermaid", async () => {
+  /* The daemon's own code: `check-deps` refuses the import, and this
+     proves the built bundle. The phone's dist, Mermaid's chunk included,
+     rides in the sidecar build embedded and compressed — that is the
+     phone's to fetch, never the daemon's to run — and is measured in
+     `backlog/board/evidence/BD-53/canvas/README.md`, not here. */
+  test("bundles none of Mermaid in its own code", async () => {
     const built = await Bun.build({
       entrypoints: [join(root, "apps/daemon/src/bootstrap/sidecar-entry.ts")],
       target: "bun",
