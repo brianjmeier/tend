@@ -49,8 +49,8 @@ describe("the Mermaid the board carries", () => {
     expect(ZENUML_REFUSAL).toBe("ZenUML is not supported on the board")
   })
 
-  test("a directive in the source may not reset the look, the theme or the security", () => {
-    for (const key of ["securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "theme", "themeVariables", "darkMode", "look", "fontFamily", "htmlLabels", "deterministicIds"]) {
+  test("a directive in the source may not reset the look, the theme, the security, or write a stylesheet into the drawing", () => {
+    for (const key of ["securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "theme", "themeVariables", "themeCSS", "darkMode", "look", "fontFamily", "htmlLabels", "deterministicIds"]) {
       expect(SECURED_KEYS).toContain(key)
     }
   })

@@ -48,8 +48,11 @@ export const MERMAID_LOAD_FAILURE = "Mermaid could not load"
 export const NO_DIAGRAM_TYPE = "No diagram type detected"
 export const SOURCE_TOO_LONG = `The source is over ${BOARD_MAX_MERMAID_CHARS.toLocaleString("en-US")} characters`
 
-/** The configuration keys a source's own `%%{init}%%` may not override:
- *  Mermaid's defaults, and the look the board gives every diagram. */
+/** The configuration keys a source's own `%%{init}%%` or front matter may
+ *  not override: Mermaid's defaults, the look the board gives every
+ *  diagram, and `themeCSS` — a stylesheet Mermaid would write into the
+ *  drawing as it draws, before `cleanMermaidSvg` sees it, so a `url(…)` in
+ *  it would fetch from the render room. */
 export const SECURED_KEYS: readonly string[] = [
   "secure",
   "securityLevel",
@@ -59,6 +62,7 @@ export const SECURED_KEYS: readonly string[] = [
   "maxEdges",
   "theme",
   "themeVariables",
+  "themeCSS",
   "darkMode",
   "look",
   "fontFamily",
