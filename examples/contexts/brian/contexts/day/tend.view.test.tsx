@@ -891,6 +891,51 @@ describe("blocks over the same time", () => {
     expect(dispatched).toEqual([{ action: "arrange", input: { id: "b-wire", start: at("16:00"), end: at("17:00") } }])
   })
 
+  test("each block in the group carries its own two edges; the band over them has none of its own", () => {
+    const { view } = mount(folded)
+    const group = q(view, '[data-group="group:b-loop"]')
+    expect([...group.querySelectorAll("[data-edge]")].map((edge) => `${edge.closest("[data-member]")?.getAttribute("data-member")}:${edge.getAttribute("data-edge")}`)).toEqual(["b-loop:start", "b-loop:end", "b-wire:start", "b-wire:end"])
+  })
+
+  test("a block's edge in the group moves by the pointer's travel, to the quarter hour; dropped, it asks the daemon for its two instants", () => {
+    const { view, dispatched } = mount(folded)
+    carry(view, q(view, '[data-member="b-wire"] [data-edge="end"]'), hour, 1.75 * hour + 5)
+    const carried = q(view, '[data-carry="b-wire"]')
+    expect(carried.textContent).toContain("14:30 – 16:15")
+    expect([carried.style.top, carried.style.height]).toEqual([`${5.5 * hour}px`, `${1.75 * hour}px`])
+    fireEvent.pointerUp(window, {})
+    expect(dispatched).toEqual([{ action: "arrange", input: { id: "b-wire", start: at("14:30"), end: at("16:15") } }])
+  })
+
+  test("a block's edge in the group keeps it a quarter hour and on the rail", () => {
+    const { view, dispatched } = mount(folded)
+    carry(view, q(view, '[data-member="b-wire"] [data-edge="start"]'), hour, 3 * hour)
+    fireEvent.pointerUp(window, {})
+    carry(view, q(view, '[data-member="b-loop"] [data-edge="end"]'), hour, 5 * hour)
+    fireEvent.pointerUp(window, {})
+    expect(dispatched).toEqual([
+      { action: "arrange", input: { id: "b-wire", start: at("15:15"), end: at("15:30") } },
+      { action: "arrange", input: { id: "b-loop", start: at("13:00"), end: at("17:00") } },
+    ])
+  })
+
+  test("a resize that leaves the other block's time leaves the group when the daemon draws it apart", () => {
+    const { view, dispatched } = mount(folded)
+    carry(view, q(view, '[data-member="b-wire"] [data-edge="start"]'), hour, 1.5 * hour)
+    fireEvent.pointerUp(window, {})
+    expect(dispatched).toEqual([{ action: "arrange", input: { id: "b-wire", start: at("15:00"), end: at("15:30") } }])
+    view.unmount()
+    const apart = mount({ ...draw, blocks: [...draw.blocks, { ...wire, span: { start: at("15:00"), end: at("15:30") } }] }).view
+    expect(apart.container.querySelector("[data-group]")).toBeNull()
+    expect(q(apart, '[data-block="b-wire"]')).not.toBeNull()
+  })
+
+  test("an edge of a grouped block the rail does not show has nothing to carry it by", () => {
+    const late = block("b-late", "Past the rail", "2026-09-21T19:00:00Z", "2026-09-21T21:00:00Z", "16:00 – 18:00", { headline: "Not started" })
+    const { view } = mount({ ...folded, blocks: [...draw.blocks, { ...wire, span: { start: at("16:00"), end: at("17:00") } }, late] })
+    expect([...q(view, '[data-member="b-late"]').querySelectorAll("[data-edge]")].map((edge) => edge.getAttribute("data-edge"))).toEqual(["start"])
+  })
+
   const carry = (view: ReturnType<typeof render>, from: HTMLElement, fromY: number, toY: number) => {
     fireEvent.pointerDown(from, { button: 0, clientY: fromY, pointerId: 1 })
     fireEvent.pointerMove(window, { clientY: toY })

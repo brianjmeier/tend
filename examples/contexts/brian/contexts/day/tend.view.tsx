@@ -3,14 +3,14 @@ import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type 
 
 import { messageOf } from "./lib/errors";
 import { openOutside } from "./lib/open-outside";
-import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPAN, onTheRail, resizedTo, type Span, underThePointer } from "./cutting";
+import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPAN, onTheRail, resizedBy, type Span, underThePointer } from "./cutting";
 import { matchesOf, type Pick } from "./names";
 import { type BlockGroup, myLaneOf, workersLaneOf } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
 import { AFK_MODES, crumbOf, headerMenuOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker, type DrawnWrapUp } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail, ↻ and Day's own ⋯ — Settings opens the station's settings sheet in place, the kit's, on the stage's hand; Wrap up now asks the daemon as the band's pill does; the rest wait on their stories, disabled saying what is missing (the shell's ⋯ takes only daemon actions, so Day's stands beside ↻); the legend closes the page. A lead press or a ⋯ item that waits on its story is drawn in its place, disabled with the reason as its tooltip. A ⋯ item that is a choice (Attach a repository) gives way, where its menu stood, to its options; the one chosen goes to the daemon with the row. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it (`page.ts`); one dragged out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Across both lanes at the Wrap up time stands its band: the time, the headline the daemon wrote, a worded pill with the moon (⌘⇧W too), and ⋯ holding Skip tonight, Change the time — the settings sheet again — and the report its story owns. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Plan with a worker, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. A click on a block or a row only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail, ↻ and Day's own ⋯ — Settings opens the station's settings sheet in place, the kit's, on the stage's hand; Wrap up now asks the daemon as the band's pill does; the rest wait on their stories, disabled saying what is missing (the shell's ⋯ takes only daemon actions, so Day's stands beside ↻); the legend closes the page. A lead press or a ⋯ item that waits on its story is drawn in its place, disabled with the reason as its tooltip. A ⋯ item that is a choice (Attach a repository) gives way, where its menu stood, to its options; the one chosen goes to the daemon with the row. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge by the pointer's travel, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it carrying its own two edges, the band's none (`page.ts`); one dragged or resized out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Across both lanes at the Wrap up time stands its band: the time, the headline the daemon wrote, a worded pill with the moon (⌘⇧W too), and ⋯ holding Skip tonight, Change the time — the settings sheet again — and the report its story owns. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Plan with a worker, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. A click on a block or a row only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
@@ -436,14 +436,16 @@ function BlockBand({ block, rail, isCarried, isSelected, controls, more, pickUp,
 	);
 }
 
-/** Blocks over the same time: one band over them all, its head counting them, each block a row inside it with its own span, carried by its body alone. */
-function GroupBand({ group, label, carried, selected, controls, more, pickUp, select }: { readonly group: BlockGroup; readonly label: string; readonly carried: string; readonly selected: string; readonly controls: Controls; readonly more: More; readonly pickUp: PickUp; readonly select: Select }) {
+/** Blocks over the same time: one band over them all, its head counting them, each block a row inside it with its own span, carried by its body or by its own edges wherever the rail shows them; the band's edges carry nothing. */
+function GroupBand({ group, label, rail, carried, selected, controls, more, pickUp, select }: { readonly group: BlockGroup; readonly label: string; readonly rail: DayDrawLike["day"]["rail"]; readonly carried: string; readonly selected: string; readonly controls: Controls; readonly more: More; readonly pickUp: PickUp; readonly select: Select }) {
 	return (
 		<TimeBand span={group.span} data-group={group.id} className="min-h-fit">
 			<Row name={group.title} state={group.state} word="" age="" trailing={spanCell(label)} />
 			{group.blocks.map((block) => (
-				<div key={block.id} data-member={block.id} className={cx(carried === block.id && "opacity-50")} onPointerDown={pickUp(block)} onClick={select(block.id)}>
+				<div key={block.id} data-member={block.id} className={cx("relative", carried === block.id && "opacity-50")} onPointerDown={pickUp(block)} onClick={select(block.id)}>
+					{isOnRail(block.span.start, rail) ? <div data-edge="start" className={cx(EDGE, "top-0")} /> : null}
 					<Block block={block} controls={controls} more={more} depth={1} isSelected={selected === block.id} />
+					{isOnRail(block.span.end, rail) ? <div data-edge="end" className={cx(EDGE, "bottom-0")} /> : null}
 				</div>
 			))}
 		</TimeBand>
@@ -566,7 +568,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		setDraft(cutByDrag(drag.from, instantAt(event.clientY, true), drag.empty));
 	}, () => setDrag(NO_DRAG));
 
-	const landing = (clientY: number): Span => (carry.edge === "move" ? movedBy(carry.span, carry.from, instantAt(clientY, false), rail) : resizedTo(carry.span, carry.edge, instantAt(clientY, true)));
+	const landing = (clientY: number): Span => (carry.edge === "move" ? movedBy(carry.span, carry.from, instantAt(clientY, false), rail) : resizedBy(carry.span, carry.edge, carry.from, instantAt(clientY, false), rail));
 	usePointerHeld(hasLength(carry.span), (event) => {
 		if (!carry.isCarrying && Math.abs(event.clientY - carry.y) < DRAG_SLOP_PX) return;
 		setCarry({ ...carry, isCarrying: true, to: landing(event.clientY) });
@@ -662,7 +664,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 								group.blocks.length === 1 ? (
 									<BlockBand key={group.id} block={group.blocks[0]!} rail={draw.day.rail} isCarried={carried === group.id} isSelected={selected === group.id} controls={controls} more={more} pickUp={pickUp} select={select} />
 								) : (
-									<GroupBand key={group.id} group={group} label={spanLabelOf(group.span)} carried={carried} selected={selected} controls={controls} more={more} pickUp={pickUp} select={select} />
+									<GroupBand key={group.id} group={group} label={spanLabelOf(group.span)} rail={draw.day.rail} carried={carried} selected={selected} controls={controls} more={more} pickUp={pickUp} select={select} />
 								),
 							)}
 							{carry.isCarrying ? (

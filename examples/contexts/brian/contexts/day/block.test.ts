@@ -139,6 +139,13 @@ describe("a block carried by hand", () => {
     expect(arrangeBlock(DAY, "b-wire", { start: at("14:30"), end: at("15:00") }, RAIL, clock, at("10:12")).state.blocks.map((block) => block.id)).toEqual(["b-wire", "b-loop"])
   })
 
+  test("a block over another resizes as any block does: one entry in the edit history, its two new instants and nothing else", () => {
+    const over = arrangeBlock(DAY, "b-wire", { start: at("14:30"), end: at("15:30") }, RAIL, clock, at("10:12")).state
+    const apart = arrangeBlock(over, "b-wire", { start: at("15:00"), end: at("15:30") }, RAIL, clock, at("10:14"))
+    expect(apart.moved).toEqual([{ ...WIRE, start: at("15:00"), end: at("15:30") }])
+    expect(apart.state.undo.entries.at(-1)).toEqual({ what: "resized Wire the cut to 15:00 – 15:30", before: [{ ...WIRE, start: at("14:30"), end: at("15:30") }], after: [{ ...WIRE, start: at("15:00"), end: at("15:30") }], later: LATER_UNTOUCHED, focus: FOCUS_UNTOUCHED })
+  })
+
   test("an edge carried off the rail is refused with the reason; an edge already off it may stay there, or come onto it", () => {
     const late: Block = { ...LOOP, start: at("16:00"), end: at("18:00") }
     const day = { ...EMPTY_STATE, blocks: [late] }

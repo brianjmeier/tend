@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, movedBy, NO_SPAN, onTheRail, resizedTo, underThePointer } from "./cutting"
+import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, movedBy, NO_SPAN, onTheRail, resizedBy, resizedTo, underThePointer } from "./cutting"
 
 const utc = (iso: string): number => Date.parse(iso)
 /** Monday 21 September 2026 in Buenos Aires, three hours behind UTC. */
@@ -115,6 +115,16 @@ describe("a block's edge carried by the pointer", () => {
   test("never past the other edge: a block keeps a quarter hour", () => {
     expect(resizedTo(block, "start", at("16:00"))).toEqual({ start: at("14:45"), end: at("15:00") })
     expect(resizedTo(block, "end", at("12:00"))).toEqual({ start: at("13:00"), end: at("13:15") })
+  })
+
+  test("an edge picked up anywhere moves by the pointer's travel, to the quarter hour: a row in a group holds its edges away from their hours", () => {
+    expect(resizedBy(block, "end", at("09:40"), at("10:27"), RAIL)).toEqual({ start: at("13:00"), end: at("15:45") })
+    expect(resizedBy(block, "start", at("16:00"), at("15:08"), RAIL)).toEqual({ start: at("12:15"), end: at("15:00") })
+  })
+
+  test("an edge carried by its travel stays on the rail and keeps the block a quarter hour", () => {
+    expect(resizedBy(block, "end", at("09:00"), at("12:00"), RAIL)).toEqual({ start: at("13:00"), end: at("17:00") })
+    expect(resizedBy(block, "start", at("09:00"), at("12:00"), RAIL)).toEqual({ start: at("14:45"), end: at("15:00") })
   })
 })
 

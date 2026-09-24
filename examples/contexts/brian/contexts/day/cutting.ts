@@ -73,3 +73,6 @@ export const movedBy = (block: Span, from: number, to: number, rail: Span): Span
 /** One edge of a block carried to an instant already on the rail; the other stays, and the block keeps a quarter hour. */
 export const resizedTo = (block: Span, edge: "start" | "end", at: number): Span =>
   edge === "start" ? { start: Math.min(at, block.end - QUARTER), end: block.end } : { start: block.start, end: Math.max(at, block.start + QUARTER) }
+
+/** One edge of a block carried by the pointer's travel from wherever it was picked up, to the quarter hour, held to the rail; the other stays, and the block keeps a quarter hour. */
+export const resizedBy = (block: Span, edge: "start" | "end", from: number, to: number, rail: Span): Span => resizedTo(block, edge, toQuarter(block[edge] + to - from, rail, Math.round))

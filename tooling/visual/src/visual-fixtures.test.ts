@@ -344,6 +344,13 @@ describe("the Day scenes", () => {
     expect(getVisualState("day-group-dark").settings?.appearance).toBe("dark")
   })
 
+  test("day-group-resized is day-group after Wire the cut's start was carried to 15:00 (A4b): the two stand apart and the corner names the resize with Undo, light and dark", () => {
+    const draw = dayOf("day-group-resized") as unknown as { blocks: { id: string; spanLabel: string }[]; corner: { words: string; press: { action: string } } }
+    expect(draw.blocks.map((block) => [block.id, block.spanLabel])).toEqual([["b-day", "09:00 – 11:30"], ["b-loop", "13:00 – 15:00"], ["b-4410", "15:00 – 15:30"]])
+    expect([draw.corner.words, draw.corner.press.action]).toEqual(["resized Wire the cut into the day to 15:00 – 15:30", "undo"])
+    expect(getVisualState("day-group-resized-dark").settings?.appearance).toBe("dark")
+  })
+
   test("day-late holds a block that runs past the rail, and its daemon refuses a move that would carry the hidden edge further off it", async () => {
     const draw = dayOf("day-late") as unknown as { blocks: { id: string; spanLabel: string }[] }
     expect(draw.blocks.map((block) => [block.id, block.spanLabel])).toContainEqual(["b-late", "16:00 – 18:00"])

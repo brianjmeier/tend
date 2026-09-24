@@ -2078,7 +2078,7 @@ const backlogContexts: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached · day-starting · day-start-refused · day-planned-worker · day-back-burner · day-back-burner-asks · day-wrap-up · day-wrapped · day-wrap-skipped · day-wrap-up-default); layout=d1day
+/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-group-resized · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached · day-starting · day-start-refused · day-planned-worker · day-back-burner · day-back-burner-asks · day-wrap-up · day-wrapped · day-wrap-skipped · day-wrap-up-default); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
    examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
    draw is the one the context will publish once the projection lands: the
@@ -2096,7 +2096,10 @@ const backlogContexts: readonly TendBoardStation[] = [
    label is data, so it may say Linear here and nowhere in Day's code;
    day-stale is the morning with that projection 42 minutes old.
    day-group is day-cut after Wire the cut was dragged over Close the loop
-   (A4): the two stand as one band over both; day-late holds a block that
+   (A4): the two stand as one band over both, each row carrying its own
+   two edges (A4b); day-group-resized is the same morning just after Wire
+   the cut's start was carried to 15:00, the two apart again and the corner
+   naming the resize with Undo; day-late holds a block that
    runs past the rail's end, and its daemon refuses a move that would carry
    the hidden edge further off it; day-gap is the Sunday Madrid's clocks go
    forward, its rail seven hours across the shift, and its daemon refuses a
@@ -2288,6 +2291,12 @@ const dayGap: DayDrawLike = {
 const DAY_UNDO_AT = dayAt("10:12")
 const DAY_MOVED = "moved Close the loop to 14:00"
 const DAY_UNDO_PRESS: DayCorner["press"] = { action: "undo", label: "Undo", icon: "chevron_l" }
+const DAY_GROUP_RESIZED = "resized Wire the cut into the day to 15:00 – 15:30"
+const dayGroupResized: DayDrawLike = {
+  ...dayGroup,
+  blocks: [dayGroup.blocks[0]!, dayGroup.blocks[1]!, dayBlock("b-4410", "Wire the cut into the day", "15:00", "15:30", { chips: ["THE-4410"], headline: "Not started", menu: [] })],
+  corner: { key: `act:${DAY_UNDO_AT}`, words: DAY_GROUP_RESIZED, reason: "", press: DAY_UNDO_PRESS },
+}
 const DAY_REFUSED = "Google refused the write."
 const dayLoopAt = (from: string, to: string, over: Partial<DayBlock> = {}): DayBlock => dayBlock("b-loop", "Close the loop", from, to, { headline: "Not started", menu: [], ...over })
 const dayUndo: DayDrawLike = {
@@ -2902,6 +2911,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-stale": ready(dayContextsOf(dayStale), "light", s2Pins),
   "day-group": ready(dayContextsOf(dayGroup), "light", s2Pins),
   "day-group-dark": ready(dayContextsOf(dayGroup), "dark", s2Pins),
+  "day-group-resized": ready(dayContextsOf(dayGroupResized), "light", s2Pins),
+  "day-group-resized-dark": ready(dayContextsOf(dayGroupResized), "dark", s2Pins),
   "day-late": ready(dayContextsOf(dayLate), "light", s2Pins),
   "day-gap": ready(dayContextsOf(dayGap), "light", s2Pins),
   "day-gap-dark": ready(dayContextsOf(dayGap), "dark", s2Pins),
@@ -3256,7 +3267,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view, the station behind it so Settings in the header ⋯ opens its sheet (A6); a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default"].map((name) => [name, dayClientOptions])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default"].map((name) => [name, dayClientOptions])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-late": dayRefusing(DAY_LATE_REFUSAL),
   /* Day across the clocks' shift: its daemon refuses the move into the hour that does not happen. */

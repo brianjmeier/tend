@@ -398,7 +398,8 @@ if (ui in PRESSED_BY_UI || ui.startsWith("press:")) {
    carries it <px> down (negative: up), held there so it stands where it
    would land (A4); `ui=stretch:<block>:<px>` carries its end edge instead;
    `ui=drop:<block>:<px>` carries it and lets it go, so what the daemon
-   answers shows. A block in a group is picked up by its own row. */
+   answers shows. A block in a group is picked up by its own row, and
+   stretched by its own row's end edge (A4b). */
 const CARRIED_BY_UI: Readonly<Record<string, { readonly handle: string; readonly isDropped: boolean }>> = {
   carry: { handle: "", isDropped: false },
   stretch: { handle: " [data-edge='end']", isDropped: false },
@@ -409,7 +410,7 @@ if (carryVerb in CARRIED_BY_UI) {
   const { handle, isDropped } = CARRIED_BY_UI[carryVerb]!
   const pointer = (type: string, clientY: number) => new PointerEvent(type, { bubbles: true, button: 0, clientY, pointerId: 1 })
   const pick = (attempt: number) => {
-    const target = document.querySelector<HTMLElement>(`[data-block="${carriedBlock}"]${handle}, [data-member="${carriedBlock}"] [data-hand]`)
+    const target = document.querySelector<HTMLElement>(`[data-block="${carriedBlock}"]${handle}, [data-member="${carriedBlock}"]${handle || " [data-hand]"}`)
     if (target === null) {
       if (attempt < 60) window.setTimeout(() => pick(attempt + 1), 50)
       return
