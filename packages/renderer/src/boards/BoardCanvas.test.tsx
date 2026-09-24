@@ -9,7 +9,7 @@ import "../../test-support/test-dom"
 import { setCoarsePointer, setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, createEvent, fireEvent, render, within } from "@testing-library/react"
 
 import { TOOL_TITLE } from "../../../kit/src/board"
 import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/src/board-card"
