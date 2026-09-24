@@ -50,12 +50,11 @@ await deliveryState(${JSON.stringify(path)}).exclusive(async (state, save) => {
   const child = Bun.spawn([process.execPath, script], { stdin: "ignore", stdout: "ignore", stderr: "pipe" })
   const stderr = new Response(child.stderr).text()
   try {
-    const deadline = Date.now() + 5_000
     for (;;) {
       try { await stat(ready); break }
       catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
-        if (Date.now() >= deadline) throw new Error("The child did not persist its intent.")
+        if (child.exitCode !== null) throw new Error(`The child exited ${child.exitCode} before persisting its intent: ${await stderr}`)
         await Bun.sleep(10)
       }
     }

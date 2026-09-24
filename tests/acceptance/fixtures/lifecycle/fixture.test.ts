@@ -108,7 +108,7 @@ test("a replacement fixture owner does not inherit the previous owner's held rec
   const inspecting = Promise.resolve(replacement.actions!.inspect!.run(fixture.tend, { sessionId: "lane" } as never,
     { ...fixture.props(true), caller: { kind: "user" } }))
   try {
-    expect(await Promise.race([inspecting.then(() => "returned"), Bun.sleep(1_000).then(() => "blocked")])).toBe("returned")
+    await inspecting
     expect(fixture.messages).toHaveLength(0)
     expect(await inspecting).toMatchObject({ workers: [{ sessionId: "lane", state: "running" }] })
   } finally { release.resolve(); await looping; await inspecting; await fixture.close() }

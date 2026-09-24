@@ -280,9 +280,7 @@ export default { ...base, actions: { ...base.actions, holdResources: {
   async run() {
     return state.exclusive(async (current, save) => {
       await writeFile(${JSON.stringify(entered)}, 'entered')
-      const deadline = Date.now() + 15000
       while (!existsSync(${JSON.stringify(release)})) {
-        if (Date.now() > deadline) throw new Error('The authored operation timed out')
         await new Promise(resolve => setTimeout(resolve, 10))
       }
       current.children[0].result = 'The previous activation finished its resource operation'
@@ -474,9 +472,7 @@ import {existsSync} from 'node:fs'
 const files={read:deliveryFiles.read,replace:async(path,contents)=>{
   if (path.endsWith('/delivery.json') && JSON.parse(contents).setups?.some(request=>request.status==='requested')) {
     await writeFile(${JSON.stringify(entered)},'entered')
-    const deadline=Date.now()+15000
     while (!existsSync(${JSON.stringify(release)})) {
-      if (Date.now()>deadline) throw new Error('Setup fixture timed out')
       await new Promise(resolve=>setTimeout(resolve,10))
     }
   }

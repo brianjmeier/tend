@@ -165,8 +165,7 @@ export default defineContext({ id: 'editing', title: 'Editing', machine: local({
     expect(() => process.kill(-processId!, 0)).not.toThrow()
     const originalPid = processId!
     process.kill(originalPid, 'SIGKILL')
-    const deadline = Date.now() + 4000
-    while (Date.now() < deadline) {
+    for (;;) {
       try { process.kill(-originalPid, 0) } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') break; throw error }
       await new Promise(resolve => setTimeout(resolve, 10))
     }

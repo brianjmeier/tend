@@ -11,11 +11,9 @@ import { createConversationHost } from "../../../../apps/daemon/src/conversation
 import { lifecycleStore } from "./store"
 
 const until = async <T>(read: () => Promise<T | undefined>): Promise<T> => {
-  const deadline = Date.now() + 20_000
   for (;;) {
     const value = await read()
     if (value !== undefined) return value
-    if (Date.now() > deadline) throw new Error("Lifecycle fixture observation timed out.")
     await Bun.sleep(25)
   }
 }

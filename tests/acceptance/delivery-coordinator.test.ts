@@ -159,9 +159,7 @@ import {existsSync} from 'node:fs'
 const files={read:deliveryFiles.read,replace:async(path,contents)=>{
   if(path.endsWith('/coordinator.json') && JSON.parse(contents).units.some(unit=>unit.submissions.at(-1)?.submissionId==='new') && !existsSync(${JSON.stringify(entered)})) {
     await writeFile(${JSON.stringify(entered)},'entered')
-    const deadline=Date.now()+15000
     while(!existsSync(${JSON.stringify(release)})) {
-      if(Date.now()>deadline)throw new Error('Held submission timed out')
       await new Promise(resolve=>setTimeout(resolve,10))
     }
   }

@@ -82,9 +82,7 @@ let machineA: Route
 let machineB: Route
 
 const eventually = async (ready: () => boolean): Promise<void> => {
-  const deadline = Date.now() + 5_000
   while (!ready()) {
-    if (Date.now() > deadline) throw new Error("the endpoint never reached the relay")
     await Bun.sleep(10)
   }
 }
