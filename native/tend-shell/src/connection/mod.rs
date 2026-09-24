@@ -26,8 +26,10 @@ use tauri::{Manager, State};
 struct Selection { group: String, endpoint: String, keeper: Arc<line::LineKeeper>, door: proxy::LocalDoor }
 
 /// One serialized origin/endpoint owner. Browser keys remain in WebView storage.
+/// The second lock records explicit choices, including ones still waiting for
+/// the async selection lock, so an automatic catalog probe cannot win later.
 #[derive(Default)]
-pub struct Held(tokio::sync::Mutex<Option<Selection>>);
+pub struct Held(tokio::sync::Mutex<Option<Selection>>, std::sync::Mutex<u64>);
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -267,6 +269,28 @@ fn trusted_launcher(label: &str, url: &tauri::Url) -> bool {
 }
 
 impl Held {
+    fn selection_epoch(&self) -> u64 {
+        *self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn begin_explicit_selection(&self) {
+        let mut epoch = self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *epoch = epoch.wrapping_add(1);
+    }
+
+    /// The navigation and its audience check are one native decision. An
+    /// explicit open/close records its intent under the same lock before it
+    /// waits for the line, so a later user choice cannot be overwritten by an
+    /// automatic page navigation based on a stale catalog read.
+    async fn navigate_if_epoch<F>(&self, expected: u64, endpoint: &str, navigate: F) -> Result<bool, String>
+    where F: FnOnce() -> Result<(), String> {
+        let slot = self.0.lock().await;
+        let epoch = self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *epoch != expected || slot.as_ref().is_none_or(|current| current.endpoint != endpoint) { return Ok(false); }
+        navigate()?;
+        Ok(true)
+    }
+
     pub(crate) async fn sync_catalog(&self, root: &Path, page: &tauri::Url, catalog: NativeCatalog) -> Result<(), String> {
         if !catalog_valid(&catalog) { return Err("The machine destination catalog is invalid.".into()); }
         let slot = self.0.lock().await;
@@ -282,10 +306,11 @@ impl Held {
         index.save()
     }
 
-    pub(crate) async fn switch_catalog(&self, root: &Path, page: &tauri::Url, to_home: bool) -> Result<Option<String>, String> {
+    pub(crate) async fn switch_catalog(&self, root: &Path, page: &tauri::Url, to_home: bool) -> Result<Option<(String, u64, String)>, String> {
         let catalog = OriginIndex::read(root)?.value.catalog.ok_or_else(|| "No home machine catalog is saved.".to_string())?;
         let slot = self.0.lock().await;
         let current = slot.as_ref().ok_or_else(|| "No secure connection is selected.".to_string())?;
+        let expected_epoch = self.selection_epoch();
         let current_url = tauri::Url::parse(&current.door.url()).map_err(|error| error.to_string())?;
         if page.origin() != current_url.origin() { return Err("Only the selected Tend app may change destinations.".into()); }
         let (_, home_endpoint) = selection_identity(&catalog.home.lines, &catalog.home.fingerprint)?;
@@ -297,7 +322,12 @@ impl Held {
         drop(slot);
         let candidates = if to_home { vec![catalog.home] } else { catalog.machines };
         for candidate in candidates {
-            if let Ok(url) = self.open(root, candidate.lines, candidate.fingerprint).await { return Ok(Some(url)); }
+            let (_, endpoint) = selection_identity(&candidate.lines, &candidate.fingerprint)?;
+            match self.open_if_epoch(root, candidate.lines, candidate.fingerprint, Some(expected_epoch)).await {
+                Ok(Some(url)) => return Ok(Some((url, expected_epoch, endpoint))),
+                Ok(None) => return Ok(None),
+                Err(_) => {}
+            }
         }
         Ok(None)
     }
@@ -321,33 +351,43 @@ pub(crate) fn saved_destinations(app: tauri::AppHandle, window: tauri::WebviewWi
 pub(crate) async fn switch_destination(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>, to_home: bool) -> Result<bool, String> {
     if window.label() != "main" { return Err("Only the phone app may change destinations.".into()); }
     let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
-    let Some(url) = held.switch_catalog(&root, &window.url().map_err(|error| error.to_string())?, to_home).await? else { return Ok(false); };
-    window.navigate(tauri::Url::parse(&url).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
-    Ok(true)
+    let Some((url, epoch, endpoint)) = held.switch_catalog(&root, &window.url().map_err(|error| error.to_string())?, to_home).await? else { return Ok(false); };
+    let url = tauri::Url::parse(&url).map_err(|error| error.to_string())?;
+    held.navigate_if_epoch(epoch, &endpoint, || window.navigate(url).map_err(|error| error.to_string())).await
 }
 
 impl Held {
     /// The path is supplied by AppHandle in production, never by the WebView.
     pub async fn open(&self, root: &Path, lines: Vec<String>, fingerprint: String) -> Result<String, String> {
+        self.open_if_epoch(root, lines, fingerprint, None).await?
+            .ok_or_else(|| "The secure selection was superseded.".to_string())
+    }
+
+    async fn open_if_epoch(&self, root: &Path, lines: Vec<String>, fingerprint: String, expected: Option<u64>) -> Result<Option<String>, String> {
         let (group, endpoint) = selection_identity(&lines, &fingerprint)?;
         let mut slot = self.0.lock().await;
+        if expected.is_some_and(|epoch| self.selection_epoch() != epoch) { return Ok(None); }
         let mut index = OriginIndex::read(root)?;
         if let Some(current) = slot.as_ref() {
             if !index.value.origins.iter().any(|origin| origin.group == current.group && origin.port == current.door.address.port()) { return Err(origin_error()); }
             if current.group == group && current.endpoint == endpoint {
                 current.keeper.line().await.map_err(|error| error.to_string())?;
-                return Ok(current.door.url());
+                return Ok(expected.is_none_or(|epoch| self.selection_epoch() == epoch).then(|| current.door.url()));
             }
         }
         let keeper = Arc::new(line::LineKeeper::new(lines, fingerprint));
         keeper.line().await.map_err(|error| error.to_string())?;
+        if expected.is_some_and(|epoch| self.selection_epoch() != epoch) {
+            keeper.close().await;
+            return Ok(None);
+        }
         let result = async {
             if let Some(current) = slot.as_mut() {
                 if current.group == group {
                     if !index.value.origins.iter().any(|origin| origin.group == group && origin.port == current.door.address.port()) { return Err(origin_error()); }
                     current.door.replace_keeper(keeper.clone()).await.map_err(|error| error.to_string())?;
                     current.keeper = keeper.clone(); current.endpoint = endpoint;
-                    return Ok(current.door.url());
+                    return Ok(Some(current.door.url()));
                 }
             }
             let port = index.value.origins.iter().find(|origin| origin.group == group).map(|origin| origin.port);
@@ -375,10 +415,10 @@ impl Held {
             let door = proxy::open_listener(keeper.clone(), listener).await.map_err(|error| error.to_string())?;
             let url = door.url();
             *slot = Some(Selection { group, endpoint, keeper: keeper.clone(), door });
-            Ok(url)
+            Ok(Some(url))
         }.await;
         if result.is_err() { keeper.close().await; }
-        result
+        result.map(|url| if expected.is_none_or(|epoch| self.selection_epoch() == epoch) { url } else { None })
     }
 
     pub async fn close(&self) {
@@ -393,6 +433,7 @@ impl Held {
 #[tauri::command]
 pub(crate) async fn open_line(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>, lines: Vec<String>, fingerprint: String) -> Result<String, String> {
     if !trusted_launcher(window.label(), &window.url().map_err(|error| error.to_string())?) { return Err("Only the bundled Tend launcher may select a secure connection.".into()); }
+    held.begin_explicit_selection();
     let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
     held.open(&root, lines, fingerprint).await
 }
@@ -423,6 +464,7 @@ pub(crate) async fn line_state(held: State<'_, Held>) -> Result<state::Connectio
 #[tauri::command]
 pub(crate) async fn close_line(window: tauri::WebviewWindow, held: State<'_, Held>) -> Result<(), String> {
     if !trusted_launcher(window.label(), &window.url().map_err(|error| error.to_string())?) { return Err("Only the bundled Tend launcher may close a secure connection.".into()); }
+    held.begin_explicit_selection();
     held.close().await;
     Ok(())
 }
@@ -435,6 +477,42 @@ mod tests {
     const PIN: &str = "abcdefghijklmnopqrstuvwxyz234567";
     const INSTALLATION: &str = "abcdefghijklmnopqrstuvwxyz";
     const MACHINE: &str = "bcdefghijklmnopqrstuvwxyza";
+
+    #[tokio::test]
+    async fn an_explicit_choice_after_a_catalog_read_cancels_the_stale_automatic_open() {
+        let held = Held::default();
+        let expected = held.selection_epoch();
+        held.begin_explicit_selection();
+        let root = std::env::temp_dir().join(format!("tend-stale-switch-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+        let result = held.open_if_epoch(
+            &root,
+            vec![format!("wss://relay.test/h/{INSTALLATION}/pipe")],
+            PIN.into(),
+            Some(expected),
+        ).await.unwrap();
+        assert!(result.is_none());
+        assert!(!root.exists(), "the stale automatic choice must not even prepare an origin");
+    }
+
+    #[tokio::test]
+    async fn an_explicit_choice_after_automatic_open_suppresses_its_page_navigation() {
+        let held = Held::default();
+        let lines = vec![format!("wss://relay.test/h/{INSTALLATION}/pipe")];
+        let (group, endpoint) = selection_identity(&lines, PIN).unwrap();
+        let keeper = Arc::new(LineKeeper::new(lines, PIN.into()));
+        let door = proxy::open(keeper.clone()).await.unwrap();
+        *held.0.lock().await = Some(Selection { group, endpoint: endpoint.clone(), keeper, door });
+        let expected = held.selection_epoch();
+        let mut first_navigation = false;
+        assert!(held.navigate_if_epoch(expected, &endpoint, || { first_navigation = true; Ok(()) }).await.unwrap());
+        assert!(first_navigation, "the matching selected route may navigate");
+        held.begin_explicit_selection();
+        let mut navigated = false;
+        let accepted = held.navigate_if_epoch(expected, &endpoint, || { navigated = true; Ok(()) }).await.unwrap();
+        assert!(!accepted);
+        assert!(!navigated, "a stale automatic result may not navigate the visible page");
+        held.close().await;
+    }
 
     #[test]
     fn native_catalog_accepts_only_home_and_same_installation_pinned_machine_routes() {
