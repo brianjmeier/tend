@@ -26,6 +26,7 @@ import {
   DEVICE_UNPAIRED_CODE,
   SESSION_EXPIRED_CODE,
   SESSION_PROOF_OUTDATED_CODE,
+  SESSION_PROOF_OUTDATED_SENTENCE,
 } from "../../../protocol/src/phone-gateway-wire"
 import { createBoardStreamByteConsumer } from "../boards/board-stream"
 import { createChatStreamConsumer } from "../chat/chat-stream"
@@ -80,7 +81,7 @@ const windowTimers: StreamTimers = {
 export { DEVICE_UNPAIRED_CODE, SESSION_EXPIRED_CODE, SESSION_PROOF_OUTDATED_CODE }
 /** What the phone says when its app signs a proof older than the daemon
  *  accepts (LD-10a). Never "pair again": the key and the pairing stand. */
-export const OUTDATED_SENTENCE = "This phone's Tend app is out of date. Update Tend on this phone, then open it again."
+export const OUTDATED_SENTENCE = SESSION_PROOF_OUTDATED_SENTENCE
 /** A session is renewed this long before the daemon would end it. */
 export const SESSION_RENEW_AHEAD_MS = 10 * 60_000
 

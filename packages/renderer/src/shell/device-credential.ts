@@ -29,6 +29,7 @@ import type { FetchLike } from "./pairing"
 import {
   decodeLineAudience,
   decodeSessionAnswer,
+  isSealFingerprint,
   LINE_AUDIENCE_HEADER,
   SESSION_PROOF_OUTDATED_CODE,
   SESSION_PROOF_VERSION,
@@ -53,12 +54,10 @@ export type StoredDevice = {
   readonly home?: { readonly fingerprint: string }
 }
 
-const SEAL_FINGERPRINT = /^[a-z2-7]{32}$/
-
 /** The home a stored record names — nothing at all when it names none. */
 const homeOf = (parsed: Record<string, unknown>): { home?: { readonly fingerprint: string } } => {
   const home = parsed.home as Record<string, unknown> | undefined
-  return typeof home?.fingerprint === "string" && SEAL_FINGERPRINT.test(home.fingerprint)
+  return isSealFingerprint(home?.fingerprint)
     ? { home: { fingerprint: home.fingerprint } }
     : {}
 }

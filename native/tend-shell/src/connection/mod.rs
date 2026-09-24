@@ -163,6 +163,9 @@ impl OriginIndex {
 
 fn routing_id(value: &str) -> bool { value.len() == 26 && value.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) }
 
+/// A seal fingerprint as the lines pin it: 32 lowercase base32 characters.
+fn seal_pin(fingerprint: &str) -> bool { fingerprint.len() == 32 && fingerprint.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) }
+
 /// The route a proof names for the installation's home.
 pub const HOME_ROUTE: &str = "home";
 
@@ -172,7 +175,7 @@ pub const HOME_ROUTE: &str = "home";
 /// door stamps it on the session nonce's answer; none when the lines name no
 /// single route.
 pub fn line_audience(lines: &[String], fingerprint: &str) -> Option<String> {
-    if fingerprint.len() != 32 || !fingerprint.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) { return None; }
+    if !seal_pin(fingerprint) { return None; }
     let mut route: Option<String> = None;
     for line in lines {
         let url = tauri::Url::parse(line).ok()?;
@@ -189,7 +192,7 @@ pub fn line_audience(lines: &[String], fingerprint: &str) -> Option<String> {
 }
 
 fn selection_identity(lines: &[String], fingerprint: &str) -> Result<(String, String), String> {
-    if lines.is_empty() || lines.len() > 16 || fingerprint.len() != 32 || !fingerprint.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) { return Err("The secure connection identity is invalid.".into()); }
+    if lines.is_empty() || lines.len() > 16 || !seal_pin(fingerprint) { return Err("The secure connection identity is invalid.".into()); }
     let mut group: Option<String> = None; let mut home = false; let mut machine = false; let mut normalized = Vec::new();
     for line in lines {
         if line.len() > 2048 { return Err("The secure connection route is too long.".into()); }

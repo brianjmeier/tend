@@ -72,6 +72,7 @@ import {
   PAIR_REFUSED_CODE,
   SESSION_EXPIRED_CODE,
   SESSION_PROOF_OUTDATED_CODE,
+  SESSION_PROOF_OUTDATED_SENTENCE,
   SESSION_REFUSED_CODE,
   type GatewayAddress,
   type GatewayDoor,
@@ -1008,6 +1009,8 @@ export const createPhoneGateway = async (options: {
 
   const unpairedResponse = (): Response =>
     errorResponse("This phone is not paired with Tend.", { status: 401, code: DEVICE_UNPAIRED_CODE })
+  const refusedResponse = (): Response =>
+    errorResponse("That proof did not open a session.", { status: 403, code: SESSION_REFUSED_CODE })
 
   const serveSession = async (request: Request, via: DoorLabel): Promise<Response> => {
     const body = await readJsonBody(request)
@@ -1018,24 +1021,17 @@ export const createPhoneGateway = async (options: {
     }
     const device = deviceById(body.deviceId)
     if (device === undefined) return unpairedResponse()
-    if (proof.kind === "secret" && !via.secrets) {
-      return errorResponse("That proof did not open a session.", { status: 403, code: SESSION_REFUSED_CODE })
-    }
+    if (proof.kind === "secret" && !via.secrets) return refusedResponse()
     if (proof.kind === "outdated") {
       /* 426, never 401 or 403: a page from before the audience reads those
          as a device to forget, and this one keeps its key and its pairing. */
-      return errorResponse("This phone's Tend app is out of date. Update Tend on this phone, then open it again.", {
+      return errorResponse(SESSION_PROOF_OUTDATED_SENTENCE, {
         status: 426,
         code: SESSION_PROOF_OUTDATED_CODE,
       })
     }
     const outcome = await sessions.open(device, proof, audienceAt(via))
-    if (outcome.kind === "refused") {
-      return errorResponse("That proof did not open a session.", {
-        status: 403,
-        code: SESSION_REFUSED_CODE,
-      })
-    }
+    if (outcome.kind === "refused") return refusedResponse()
     /* The phone's previous session, if it still carried one, is over. */
     const previous = sessionCookieOf(request.headers.get("cookie"))
     if (previous !== undefined) sessions.end(previous)

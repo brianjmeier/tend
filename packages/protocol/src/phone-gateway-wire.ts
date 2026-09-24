@@ -187,6 +187,10 @@ export const SESSION_REFUSED_CODE = "session-refused"
 /** A signed proof in a format older than the current one: the phone's Tend
  *  app needs updating. Its key and its pairing stand. */
 export const SESSION_PROOF_OUTDATED_CODE = "session-proof-outdated"
+/** What the gateway and the phone both say for that refusal. Never "pair
+ *  again": the key and the pairing stand. */
+export const SESSION_PROOF_OUTDATED_SENTENCE =
+  "This phone's Tend app is out of date. Update Tend on this phone, then open it again."
 export const PAIR_REFUSED_CODE = "pair-refused"
 export const PAIR_BURNT_CODE = "pair-burnt"
 export const ORIGIN_REFUSED_CODE = "origin-refused"
