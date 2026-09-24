@@ -59,7 +59,7 @@ export const focusablesIn = (container: HTMLElement): readonly HTMLElement[] =>
 
 /** Focus rests nowhere in particular: on the body, on nothing, or on an
  *  element that has left the document (an overlay that just closed). */
-const focusIsDropped = (): boolean => {
+export const focusIsDropped = (): boolean => {
   const active = document.activeElement
   return active === null || active === document.body || !active.isConnected
 }

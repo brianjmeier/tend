@@ -22,6 +22,7 @@ import { paletteOf, type ModelChoice } from "../sessions/use-chat"
 import { closingVerbs, contextMenuItems, type ContextMenuVerbs } from "./menus"
 import { sessionState } from "./sidebar-model"
 import { useDismiss } from "./use-dismiss"
+import { focusIsDropped } from "../../../kit/src/use-dismiss"
 
 /** An authored subtitle, or generic session and machine facts. */
 export const subtitleOf = (context: TendBoardStation, machine: string | undefined): string => {
@@ -185,6 +186,17 @@ export function ContextPage({
   )
   const closeRequests = useCallback(() => setRequestsOpen(false), [])
   useDismiss(requestsOpen, insideRequests, closeRequests)
+  /* The overlays' focus contract (use-dismiss): the list leaving with focus
+     inside it — Escape, a press outside — hands focus back to the count
+     that opened it. The count itself, not whatever held focus as the list
+     opened: a click in WebKit leaves a button unfocused. */
+  const requestCountRef = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (!requestsOpen) return
+    return () => {
+      if (focusIsDropped()) requestCountRef.current?.focus()
+    }
+  }, [requestsOpen])
   useEffect(() => {
     setRequests(null)
   }, [requestsOpen, context.id])
@@ -310,6 +322,7 @@ export function ContextPage({
         {requestWords.length === 0 ? null : (
           <span ref={requestsRef} className="relative inline-flex">
             <button
+              ref={requestCountRef}
               type="button"
               data-request-count
               aria-expanded={requestsOpen}

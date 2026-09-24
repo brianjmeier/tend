@@ -382,5 +382,28 @@ describe("the requests a station holds (SDK-08)", () => {
     expect(document.activeElement).toBe(refuse)
     fireEvent.keyDown(refuse, { key: "Escape" })
     expect(document.querySelector("[data-request-list]")).toBeNull()
+    /* The list leaves with focus inside it: focus goes back to the count that opened it, never to the page's top. */
+    expect(document.activeElement).toBe(view.getByRole("button", { name: "2 requests waiting" }))
+  })
+
+  test("a press outside that closes the list while a row's Refuse holds focus hands focus back to the count", async () => {
+    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => requests })
+    const view = render(
+      <ContextPage
+        context={context({ requests: { waiting: 2, asked: 0 } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={() => {}}
+        now={() => NOW}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    await view.findByText("from backlog")
+    view.getByRole("button", { name: "Refuse babysit from backlog" }).focus()
+    fireEvent.pointerDown(view.getByText("the body"))
+    expect(document.querySelector("[data-request-list]")).toBeNull()
+    expect(document.activeElement).toBe(view.getByRole("button", { name: "2 requests waiting" }))
   })
 })
