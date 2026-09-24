@@ -22,7 +22,7 @@ import { messageOf, quietly } from "./lib/errors"
 import { activationOf } from "./lib/lane-session"
 import { mailboxOf } from "./lib/lanes/mailbox"
 import { DELEGATE } from "./lib/delegate-requests"
-import { answerCarried, carryAsked, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
+import { afterCarry, answerCarried, carryAsked, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { createManagedCommandRunner } from "./lib/managed-command"
 import { FILE_TICKET, ITEMS_FILE, publishItems, RESOLVE_NAME } from "./lib/published-items"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
@@ -97,13 +97,21 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   const worldOf = (standing: Store): verbs.World => ({ store: standing, io: standing.io })
 
   /* The old queue's carry-over never fails the loop: a file the daemon
-     refuses stays on disk, and the refusal is said once, as it changes. */
+     refuses stays on disk, and the refusal is said once, as it changes.
+     Answers the pass's props with what it re-opened among what Backlog
+     asked, so the builders read on this same pass stand on their rows. */
   let carryRefusal: string | null = null
-  const carryOld = async (pass: Parameters<typeof carryAsked>[0]) => {
-    let refusal: string | null = null
-    try { await carryAsked(pass, legacyQueue(workersId, legacyRequestsRoot()), [DELEGATE], { answered: true }) } catch (error) { refusal = messageOf(error) }
+  const carryOld = async (tend: RequestPass["tend"], ctx: StationProps): Promise<StationProps> => {
+    let refusal: string | null
+    let carried: StationProps = ctx
+    try {
+      const done = await carryAsked({ tend, ctx }, legacyQueue(workersId, legacyRequestsRoot()), [DELEGATE], { answered: true })
+      refusal = done.refusal
+      carried = afterCarry(ctx, done)
+    } catch (error) { refusal = messageOf(error) }
     if (refusal !== null && refusal !== carryRefusal) console.error(`[${contextId}] ${refusal}`)
     carryRefusal = refusal
+    return carried
   }
 
   let facets: Facets | null = null
@@ -194,10 +202,11 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     machine: profile.execution.machine(),
     loop: {
       every: "30s",
-      run: async (tend, ctx) => {
+      run: async (tend, props) => {
         /* The delegations the old on-disk queue still holds are re-opened
-           through the verb, answered ones included (SDK-08 carry-over). */
-        await carryOld({ tend, ctx })
+           through the verb, answered ones included (SDK-08 carry-over); the
+           rest of the pass reads them among what Backlog asked. */
+        const ctx = await carryOld(tend, props)
         const standing = await storeOf(tend as BacklogTend, ctx)
         await refreshFacets()
         await standing.tick()

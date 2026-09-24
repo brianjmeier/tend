@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 import { requestTestKit, type RequestTestKit } from "tend/testing";
 
-import { answerCarried, carryAsked, legacyQueue, type LegacyRequest } from "./legacy-requests";
+import { afterCarry, answerCarried, carryAsked, legacyQueue, type LegacyRequest } from "./legacy-requests";
 import type { RequestPass } from "./request-pass";
 
 const oldQueue = () => {
@@ -41,13 +41,17 @@ describe("carrying the old queue into the daemon", () => {
 		const disk = oldQueue();
 		disk.write(delegation("start-ten-1", { state: "pending" }));
 		const kit = requestTestKit({ contexts: ["backlog", "workers"] });
-		await carryAsked(pass(kit, "backlog"), legacyQueue("workers", disk.root), ["delegate"], { answered: true });
+		/* The props were read before the carry: the pass after it counts what it re-opened among what this context asked. */
+		const before = pass(kit, "backlog");
+		const carried = await carryAsked(before, legacyQueue("workers", disk.root), ["delegate"], { answered: true });
 		expect(kit.props("workers").requests.map((request) => [request.id, request.from, request.input])).toEqual([
 			["start-ten-1", { kind: "context", contextId: "backlog" }, { role: "frontline", goal: "start-ten-1" }],
 		]);
+		expect(carried).toEqual({ opened: kit.props("backlog").asked, refusal: null });
+		expect(afterCarry(before.ctx, carried).asked).toEqual(kit.props("backlog").asked);
 		expect(disk.has("workers", "start-ten-1")).toBe(false);
 		/* A second pass has nothing left to carry. */
-		await carryAsked(pass(kit, "backlog"), legacyQueue("workers", disk.root), ["delegate"], { answered: true });
+		expect(await carryAsked(pass(kit, "backlog"), legacyQueue("workers", disk.root), ["delegate"], { answered: true })).toEqual({ opened: [], refusal: null });
 		expect(kit.standing).toHaveLength(1);
 	});
 
@@ -79,8 +83,9 @@ describe("carrying the old queue into the daemon", () => {
 		disk.write({ ...delegation("start-ten-6", { state: "pending" }), openedAt: "2026-09-20T09:30:00.000Z" });
 		const kit = requestTestKit({ contexts: ["backlog", "workers"] });
 		const queue = legacyQueue("workers", disk.root);
-		await expect(carryAsked(pass(kit, "backlog"), queue, ["delegate"], { answered: true }))
-			.rejects.toThrow(/^The old request queue's request could not be carried over — start-ten-5: A request's input is at most 16 KiB; this one is \d+ bytes\.$/);
+		const carried = await carryAsked(pass(kit, "backlog"), queue, ["delegate"], { answered: true });
+		expect(carried.refusal).toMatch(/^The old request queue's request could not be carried over — start-ten-5: A request's input is at most 16 KiB; this one is \d+ bytes\.$/);
+		expect(carried.opened.map((request) => request.id)).toEqual(["start-ten-6"]);
 		expect(kit.props("workers").requests.map((request) => request.id)).toEqual(["start-ten-6"]);
 		expect(disk.has("workers", "start-ten-6")).toBe(false);
 		expect(disk.has("workers", "start-ten-5")).toBe(true);

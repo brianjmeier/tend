@@ -22,6 +22,7 @@ import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
+import { answerCarried, legacyQueue } from "./lib/legacy-requests"
 import { FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME } from "./lib/published-items"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
@@ -384,4 +385,42 @@ test("a file-ticket the old on-disk queue already answered is answered through t
   expect(asked.find((request) => request.id === "file-l-1")?.outcome).toMatchObject({ state: "settled", result: filed })
   expect(asked.find((request) => request.id === "stray-1")?.outcome).toMatchObject({ state: "refused", refusal: "Backlog reads no delegate requests." })
   expect(existsSync(join(old, "file-l-1.json"))).toBe(false)
+})
+
+test("a builder asked on the old on-disk queue stays on its row through the upgrade's first pass: the carried request stands for it, so Start asks Workers for no second builder", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
+  await f.loop()
+  await f.invoke("keep", { id: "THE-1" })
+  await f.invoke("start", { id: "THE-1" })
+  await f.loop()
+  const [asked] = f.requests.props("backlog").asked
+  expect(asked).toMatchObject({ kind: "delegate", to: "workers", outcome: { state: "pending" } })
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { handle: asked!.id } } })
+  /* Before the upgrade the ask stood on the old queue, and Workers had launched it into slot-1. */
+  const old = join(f.state, "tend", "requests", "workers")
+  mkdirSync(old, { recursive: true })
+  writeFileSync(join(old, `${asked!.id}.json`), JSON.stringify({ id: asked!.id, kind: "delegate", from: "backlog", to: "workers", input: asked!.input, openedAt: asked!.openedAt, outcome: { state: "settled", result: { slot: "slot-1" }, at: "2026-09-15T10:01:00.000Z" } }))
+  /* The upgraded daemon holds no request yet; Backlog, built again over the same state root, carries it. */
+  const daemon = requestTestKit({ contexts: ["backlog", "workers"] })
+  const entries = [{ slot: "slot-1", sessionId: "sess-builder", role: "frontline" as const, supervisor: null, root: "slot-1", origin: { kind: "context" as const, contextId: "backlog", goal: "Build THE-1" }, goal: "Build THE-1" }]
+  const listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
+  const again = createBacklogContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
+    now: () => NOW + 60_000,
+    entries: async () => entries,
+    workers: { workspacesFor: () => f.workspaces },
+    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async () => listed[0]!, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c1", create: async () => "x", update: async () => {} }),
+  })
+  const draws: BacklogDraw[] = []
+  const tend = { draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), requests: daemon.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>
+  const ctx = (): ActionProps => ({ machine: "m", id: "backlog", title: "Backlog", sessions: f.kit.props().map((session) => ({ ...session, machine: "m" })), ...daemon.props("backlog"), caller: { kind: "user" } })
+  await again.loop!.run(tend, ctx())
+  expect(daemon.props("backlog").asked.map((request) => request.id)).toEqual([asked!.id])
+  expect(draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { handle: asked!.id } } })
+  /* Workers answers the carried request as its file says; Backlog finds the builder in slot-1, and Start asks for no second one. */
+  const workers = { tend: { requests: daemon.handle("workers") }, ctx: { id: "workers", ...daemon.props("workers") } }
+  await answerCarried(workers, legacyQueue("workers", join(f.state, "tend", "requests")), ["delegate"])
+  await again.loop!.run(tend, ctx())
+  expect(draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { id: "sess-builder", handle: asked!.id } } })
+  await expect(Promise.resolve(again.actions!.start!.run(tend, { id: "THE-1" } as never, ctx()))).rejects.toThrow("a builder is on it")
+  expect(daemon.props("backlog").asked.map((request) => request.id)).toEqual([asked!.id])
 })

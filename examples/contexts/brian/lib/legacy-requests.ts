@@ -104,14 +104,26 @@ export const asRequest = (file: LegacyRequest): ContextRequest => ({
 	outcome: file.outcome,
 });
 
+/** What a sender's carry-over did: the requests it re-opened, as the daemon
+ *  now holds them, and the files the daemon refused, said in one line. */
+export type Carried = { opened: ContextRequest[]; refusal: string | null };
+
+/** The pass as it stands after the carry: the props were read before it, so
+ *  what it re-opened joins what they say this context asked — a protocol
+ *  that reads `ctx.asked` later in the same pass then counts it, never asking
+ *  again for what the old queue already asked. */
+export const afterCarry = <C extends RequestPass["ctx"]>(ctx: C, carried: Carried): C =>
+	carried.opened.length === 0 ? ctx : { ...ctx, asked: [...ctx.asked, ...carried.opened] };
+
 /** The sender's part: every request of `kinds` this context asked on the old
  *  queue is re-opened through the verb under its id. A pending one's file
  *  goes once the daemon holds it; an answered one's (when `answered`) stays
  *  for the receiver to answer through the verb, and goes with that answer.
  *  A file the daemon refuses — too big, a receiver full, an id taken — stays
- *  on disk and holds back none after it; once every file has been tried,
- *  the refusals are thrown together, each naming its file. */
-export const carryAsked = async (pass: RequestPass, queue: LegacyQueue, kinds: readonly string[], options: { answered: boolean }): Promise<void> => {
+ *  on disk and holds back none after it; once every file has been tried, the
+ *  refusals are answered together, each naming its file. */
+export const carryAsked = async (pass: RequestPass, queue: LegacyQueue, kinds: readonly string[], options: { answered: boolean }): Promise<Carried> => {
+	const opened: ContextRequest[] = [];
 	const refused: string[] = [];
 	for (const file of queue.list()) {
 		if (file.from !== pass.ctx.id || !kinds.includes(file.kind)) continue;
@@ -120,6 +132,7 @@ export const carryAsked = async (pass: RequestPass, queue: LegacyQueue, kinds: r
 		try {
 			if (!pass.ctx.asked.some((request) => request.id === file.id)) {
 				await pass.tend.requests.open({ to: file.to, kind: file.kind, input: file.input, id: file.id });
+				opened.push(...(await pass.tend.requests.list({ id: file.id })).requests);
 			}
 		} catch (error) {
 			refused.push(`${file.id}: ${messageOf(error)}`);
@@ -127,7 +140,8 @@ export const carryAsked = async (pass: RequestPass, queue: LegacyQueue, kinds: r
 		}
 		if (pending) queue.remove(file.id);
 	}
-	if (refused.length > 0) throw new Error(`The old request queue's ${refused.length === 1 ? "request" : "requests"} could not be carried over — ${refused.join("; ")}`);
+	const refusal = refused.length === 0 ? null : `The old request queue's ${refused.length === 1 ? "request" : "requests"} could not be carried over — ${refused.join("; ")}`;
+	return { opened, refusal };
 };
 
 /** The receiver's part: a request of `kinds` the old queue already answered,

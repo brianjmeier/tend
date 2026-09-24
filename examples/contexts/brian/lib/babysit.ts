@@ -172,7 +172,8 @@ export const createPrBabysitting = (to: string) => {
 	   unless a claim on its PR or its session already stands; the rest were
 	   spent. */
 	const carryOver = async (input: Advance, legacy: LegacyQueue, isDestination: boolean): Promise<void> => {
-		await carryAsked(input.pass, legacy, [BABYSIT], { answered: false });
+		const { refusal } = await carryAsked(input.pass, legacy, [BABYSIT], { answered: false });
+		if (refusal !== null) throw new Error(refusal);
 		if (!isDestination) return;
 		let holding: Held<Handoff>[] | null = null;
 		for (const file of legacy.list()) {
