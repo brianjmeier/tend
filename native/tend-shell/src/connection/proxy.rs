@@ -50,12 +50,12 @@ fn plain_v1_path(path: &str) -> bool {
     /* The daemon and browser may decode or normalize in different orders.
        Admit one plain spelling only; an encoded slash, dot or letter could
        turn an apparently safe API path into executable /v1/views. */
-    if path.bytes().any(|byte| byte == b'%' || byte == b'\\' || !byte.is_ascii() || byte.is_ascii_uppercase() || byte.is_ascii_control()) || path.contains("//") { return false; }
+    if path.bytes().any(|byte| byte == b'%' || byte == b'\\' || !byte.is_ascii() || byte.is_ascii_control()) || path.contains("//") { return false; }
     !path.split('/').any(|segment| segment == "." || segment == "..")
 }
 fn machine_api_path(path: &str) -> bool {
     let path = path.split('?').next().unwrap_or(path);
-    plain_v1_path(path) && path != "/v1/views" && !path.starts_with("/v1/views/")
+    plain_v1_path(path) && !path.bytes().any(|byte| byte.is_ascii_uppercase()) && path != "/v1/views" && !path.starts_with("/v1/views/")
 }
 fn machine_view_data_path(path: &str) -> bool {
     let path = path.split('?').next().unwrap_or(path);
@@ -413,7 +413,9 @@ mod tests {
         assert_eq!(machine_route("GET", "/assets/app-123.js"), MachineRoute::TrustedAsset);
         assert_eq!(machine_route("GET", "/v1/health"), MachineRoute::Api);
         assert_eq!(machine_route("GET", "/v1/views/workers/bundle"), MachineRoute::ViewData);
+        assert_eq!(machine_route("GET", "/v1/views/Workers/ABC123"), MachineRoute::ViewData);
         assert_eq!(machine_route("GET", "/v1/%76iews/workers/bundle"), MachineRoute::Refuse);
+        assert_eq!(machine_route("GET", "/v1/Health"), MachineRoute::Refuse);
         assert_eq!(machine_route("POST", "/assets/app-123.js"), MachineRoute::Refuse);
         let local = "http://127.0.0.1:41873";
         assert!(origin_admitted(Some("null"), Some("cross-site"), local, true));

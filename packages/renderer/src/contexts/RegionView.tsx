@@ -25,6 +25,7 @@ import type { ConversationPresentation } from "../../../kit/src/conversation"
 import {
   Component,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentType,
@@ -644,68 +645,70 @@ function IsolatedRegionView({ context, client, onPresentationSettled }: RegionVi
   const isolated = client.isolatedViews!
   const frame = useRef<HTMLIFrameElement | null>(null)
   const channel = useRef<ReturnType<typeof openIsolatedViewChannel> | null>(null)
+  const sentHref = useRef<string | null>(null)
   const [ready, setReady] = useState(false)
   const [loaded, setLoaded] = useState<{ href: string; source: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const href = context.view?.href ?? null
+  const retire = (message: string) => {
+    channel.current?.close()
+    channel.current = null
+    setReady(false)
+    setError(message)
+    if (context.view !== null) onPresentationSettled?.(context.view.fingerprint)
+  }
 
   useEffect(() => {
     if (href === null) return
     let live = true
     void isolated.fetchBundle(href).then(
       source => { if (live) setLoaded({ href, source }) },
-      failure => { if (live) { setError(speakable(failure)); onPresentationSettled?.(context.view!.fingerprint) } },
+      failure => { if (live) retire(speakable(failure)) },
     )
     return () => { live = false }
-  }, [href, isolated, context.view, onPresentationSettled])
+  }, [href, isolated])
 
   useEffect(() => {
     if (!ready || loaded?.href !== href || frame.current === null || channel.current === null) return
     const props = regionPropsOf(context, () => Promise.reject(new Error("The isolated view action port is not ready.")), noStage)
     const region = { draw: props.draw, sessions: props.sessions, frame: props.frame }
     if (!viewPayloadFits(loaded.source, { context, region })) {
-      setError("The isolated view exceeds its message bound.")
-      onPresentationSettled?.(context.view!.fingerprint)
+      retire("The isolated view exceeds its message bound.")
       return
     }
-    channel.current.port.postMessage({ kind: "render", source: loaded.source, context, region })
+    if (sentHref.current === href) channel.current.port.postMessage({ kind: "update", context, region })
+    else {
+      channel.current.port.postMessage({ kind: "load", href, source: loaded.source, context, region })
+      sentHref.current = href
+    }
   }, [ready, loaded, href, context, onPresentationSettled])
 
-  useEffect(() => () => channel.current?.close(), [])
+  useLayoutEffect(() => () => { channel.current?.close(); channel.current = null }, [])
 
   return (
     <>
       {error === null ? null : <div role="alert">{error}<DefaultContextView /></div>}
-      <iframe
+      {error === null && <iframe
         ref={frame}
         title={`${context.title} isolated view`}
         src={isolated.frameUrl}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
         className="min-h-[480px] w-full border-0"
-        style={{ display: error === null ? undefined : "none" }}
-        onError={() => {
-          setError("The trusted isolated frame could not load.")
-          if (context.view !== null) onPresentationSettled?.(context.view.fingerprint)
-        }}
+        onError={() => retire("The trusted isolated frame could not load.")}
         onLoad={() => {
           if (channel.current !== null) {
-            channel.current.close()
-            setError("The isolated view navigated away from its trusted frame.")
-            if (context.view !== null) onPresentationSettled?.(context.view.fingerprint)
+            retire("The isolated view navigated away from its trusted frame.")
             return
           }
           if (frame.current === null) return
           channel.current = openIsolatedViewChannel(frame.current, context.id, client.dispatchAction, status => {
-            if (status.kind === "error") {
-              setError(status.message)
-              if (context.view !== null) onPresentationSettled?.(context.view.fingerprint)
-            }
+            if (status.kind === "error") retire(status.message)
             else { setError(null); if (context.view !== null) onPresentationSettled?.(context.view.fingerprint) }
           })
           setReady(true)
         }}
-      />
+      />}
     </>
   )
 }
@@ -713,5 +716,5 @@ function IsolatedRegionView({ context, client, onPresentationSettled }: RegionVi
 export function RegionView(props: RegionViewProps) {
   return props.client.isolatedViews === undefined
     ? <OrdinaryRegionView {...props} />
-    : <IsolatedRegionView {...props} />
+    : <IsolatedRegionView key={props.context.view?.href ?? "none"} {...props} />
 }

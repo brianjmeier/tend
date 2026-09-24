@@ -83,12 +83,18 @@ browserProof("the built view runtime imports machine source only inside its opaq
   expect(built.success).toBe(true)
   const bridgeSource = await built.outputs[0]!.text()
   const dist = new URL("../../apps/mobile/web/dist/", import.meta.url).pathname
+  expect(await readFile(join(dist, "isolated-view.html"), "utf8")).toContain('rel="stylesheet"')
   const machineSource = `let vault = "opened", parentVault = "read";
     try { indexedDB.open("tend-phone-vault"); } catch (error) { vault = error.name; }
     try { void parent.indexedDB; } catch (error) { parentVault = error.name; }
     parent.postMessage({kind:"attack-result", origin:self.origin, vault, parentVault}, "*");
     const React = globalThis[Symbol.for("tend.view.react")];
-    export default function Region() { return React.createElement("p", null, "Isolated region"); }`
+    globalThis.viewImports = (globalThis.viewImports ?? 0) + 1;
+    export default function Region(props) {
+      const [count, setCount] = React.useState(0);
+      return React.createElement("button", {className:"bg-paper text-ink", onClick:()=>setCount(count+1)},
+        "Isolated region " + count + " imports " + globalThis.viewImports + " draw " + (props.draw?.value ?? 0));
+    }`
   const browser = await chromium.launch({ headless: true })
   try {
     const page = await browser.newPage()
@@ -133,15 +139,23 @@ browserProof("the built view runtime imports machine source only inside its opaq
         frame.setAttribute("sandbox", "allow-scripts")
         frame.src = "/isolated-view.html"
         const timer = setTimeout(() => reject(new Error("The isolated view did not render.")), 8_000)
+        let reportFailure!: (message: string) => void
+        ;(window as Window & { viewFailure?: Promise<string>; renderedCount?: number }).viewFailure =
+          new Promise((answer) => { reportFailure = answer })
+        ;(window as Window & { renderedCount?: number }).renderedCount = 0
         const attack = new Promise<unknown>((answer) => window.addEventListener("message", (event) => {
           if (event.data?.kind === "attack-result") answer(event.data)
         }))
         frame.onload = () => {
           const channel = bridge.openIsolatedViewChannel(frame, "workers", async () => ({ accepted: true }), status => {
-            if (status.kind === "error") { clearTimeout(timer); reject(new Error(status.message)) }
-            else { clearTimeout(timer); void attack.then(value => resolve({ attack: value })) }
+            if (status.kind === "error") { clearTimeout(timer); reportFailure(status.message); reject(new Error(status.message)) }
+            else {
+              ;(window as Window & { renderedCount?: number }).renderedCount = ((window as Window & { renderedCount?: number }).renderedCount ?? 0) + 1
+              clearTimeout(timer); void attack.then(value => resolve({ attack: value }))
+            }
           })
-          void fetch("/v1/views/workers/bundle").then(response => response.text()).then(source => channel.port.postMessage({ kind: "render", source,
+          ;(window as Window & { viewPort?: MessagePort }).viewPort = channel.port
+          void fetch("/v1/views/workers/bundle").then(response => response.text()).then(source => channel.port.postMessage({ kind: "load", href: "/v1/views/workers/bundle", source,
             context: { id: "workers", title: "Workers", sessions: [], draw: null, frame: null, view: null },
             region: { draw: null, sessions: [], frame: null },
           }))
@@ -150,8 +164,24 @@ browserProof("the built view runtime imports machine source only inside its opaq
       })
     })
     expect(observed).toMatchObject({ attack: { origin: "null", vault: "SecurityError", parentVault: "SecurityError" } })
-    await page.frameLocator("iframe").getByText("Isolated region").waitFor({ state: "visible" })
-    expect(await page.frameLocator("iframe").getByText("Isolated region").count()).toBe(1)
+    const region = page.frameLocator("iframe").getByRole("button", { name: "Isolated region 0 imports 1 draw 0" })
+    await region.waitFor({ state: "visible" })
+    expect(await region.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(247, 247, 245)")
+    await region.click()
+    await page.frameLocator("iframe").getByRole("button", { name: "Isolated region 1 imports 1 draw 0" }).waitFor({ state: "visible" })
+    await page.evaluate(() => (window as Window & { viewPort?: MessagePort }).viewPort!.postMessage({ kind: "update",
+      context: { id: "workers", title: "Workers", sessions: [], draw: { value: 2 }, frame: null, view: null },
+      region: { draw: { value: 2 }, sessions: [], frame: null },
+    }))
+    await page.frameLocator("iframe").getByRole("button", { name: "Isolated region 1 imports 1 draw 2" }).waitFor({ state: "visible" })
+    const renderedBeforeError = await page.evaluate(() => (window as Window & { renderedCount?: number }).renderedCount)
+    await page.evaluate(() => (window as Window & { viewPort?: MessagePort }).viewPort!.postMessage({ kind: "load", href: "/v1/views/workers/bad",
+      source: 'export default function Region(){ throw new Error("render exploded") }',
+      context: { id: "workers", title: "Workers", sessions: [], draw: null, frame: null, view: null },
+      region: { draw: null, sessions: [], frame: null },
+    }))
+    expect(await page.evaluate(() => (window as Window & { viewFailure?: Promise<string> }).viewFailure!)).toBe("render exploded")
+    expect(await page.evaluate(() => (window as Window & { renderedCount?: number }).renderedCount)).toBe(renderedBeforeError)
     expect(frameAssetHeaders.some(headers => headers.origin === "null")).toBe(true)
   } finally { await browser.close() }
 }, 20_000)

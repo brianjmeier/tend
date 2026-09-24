@@ -31,8 +31,9 @@ release builds those assets before packaging Android and iOS; a native build
 without them refuses the page. Only plain `/v1/` API paths go to the selected
 machine. An exact `/v1/views/<context>/<fingerprint>` response is retyped as
 inert text at the native door and imported only in a sandboxed, opaque-origin
-frame. The trusted frame carries its own React and kit runtime and receives
-bounded draw/session data; its only parent message is a bounded action on that
+frame. The trusted frame carries its own React, kit runtime and design-system
+sheet. It imports a bundle once per href and updates draw/session props without
+remounting the component. Its only parent message is a bounded action on that
 same context. Direct browser access to the maintenance machine remains the
 D037 exception described above. This native
 shell step does not lift D038's automatic multi-machine gate.
