@@ -97,7 +97,9 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			every: "30s",
 			run: async (tend, ctx) => {
 				const standing = await storeOf(tend as PrsTend, ctx);
-				await answerGitHubRequests(tend.requests, ctx.requests, githubRunnerOf(tend as PrsTend));
+				await answerGitHubRequests(tend.requests, ctx.requests, githubRunnerOf(tend as PrsTend), {
+					workers: profile.state.contextId("workers"), repository,
+				});
 				await babysitting.advance({
 					pass: { tend, ctx },
 					sessions: ctx.sessions,

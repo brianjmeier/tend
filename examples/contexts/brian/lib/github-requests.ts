@@ -14,9 +14,22 @@ const MAX_RESULT_BYTES = 16 * 1024;
 
 type Requests = Pick<Tend["requests"], "open" | "list" | "forget" | "settle">;
 type Command = { argv: string[]; options?: Pick<ManagedCommandOptions, "cwd" | "timeoutMs" | "source"> };
+export type GitHubRequestPolicy = { workers: string; repository: string };
 
-const commandOf = (value: unknown): Command | null => {
+/* Only the two reads Workers currently asks of PRs. The receiver checks the
+ * whole argv: gh accepts flags that can run commands or change output fields. */
+const allowed = (argv: readonly string[], repository: string): boolean => {
+	const number = (value: string | undefined) => value !== undefined && /^[1-9][0-9]*$/.test(value);
+	if (argv[0] !== "gh" || argv[1] !== "pr" || !number(argv[3])) return false;
+	if (argv[2] === "view") return argv.length === 8 && argv[4] === "--repo" && argv[5] === repository && argv[6] === "--json" && argv[7] === "number,headRefName,author,state";
+	if (argv[2] === "checks") return (argv.length === 6 && argv[4] === "--json" && argv[5] === "name,state") ||
+		(argv.length === 8 && argv[4] === "--repo" && argv[5] === repository && argv[6] === "--json" && argv[7] === "name,state");
+	return false;
+};
+
+const commandOf = (value: unknown, repository: string): Command | null => {
 	if (!isRecord(value) || !Array.isArray(value.argv) || value.argv[0] !== "gh" || !value.argv.every((part) => typeof part === "string")) return null;
+	if (!allowed(value.argv as string[], repository)) return null;
 	if (value.options !== undefined && (!isRecord(value.options) ||
 		(value.options.cwd !== undefined && typeof value.options.cwd !== "string") ||
 		(value.options.timeoutMs !== undefined && (typeof value.options.timeoutMs !== "number" || !Number.isSafeInteger(value.options.timeoutMs) || value.options.timeoutMs <= 0)) ||
@@ -31,8 +44,7 @@ const resultOf = (value: unknown): ManagedCommandResult | null =>
 		: null;
 
 /** The pending answer is read from the SDK's durable record. A timed-out or
- * retired caller leaves it standing. Writes require a stable caller key and
- * keep their answers so a retry can read the same outcome without re-running. */
+ * retired caller leaves it standing; only read-only commands are admitted. */
 export const routedGitHubRunner = (
 	requests: Requests,
 	to: string,
@@ -40,13 +52,12 @@ export const routedGitHubRunner = (
 	sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 	signal?: AbortSignal,
 ): ManagedCommandRunner => ({
-	run: async (argv, options) => {
+		run: async (argv, options) => {
 		if (argv[0] !== "gh") return base.run(argv, options);
+		if (!isGitHubRead(argv)) throw new Error("Workers can ask PRs only for GitHub reads.");
 		if (options?.env !== undefined) throw new Error("A routed GitHub command cannot carry environment overrides.");
-		const read = isGitHubRead(argv);
-		if (!read && options?.requestId === undefined) throw new Error("A routed GitHub write needs a stable requestId for retries.");
 		if (signal?.aborted) throw new Error("The GitHub request's context activation ended.");
-		const { id } = await requests.open({ to, kind: GITHUB_REQUEST, ...(options?.requestId === undefined ? {} : { id: options.requestId }), input: { argv: [...argv], ...(options === undefined ? {} : { options: {
+		const { id } = await requests.open({ to, kind: GITHUB_REQUEST, input: { argv: [...argv], ...(options === undefined ? {} : { options: {
 			...(options.cwd === undefined ? {} : { cwd: options.cwd }),
 			...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
 			...(options.source === undefined ? {} : { source: options.source }),
@@ -57,17 +68,17 @@ export const routedGitHubRunner = (
 			const { requests: visible } = await requests.list({ id });
 			const outcome = visible[0]?.outcome;
 			if (outcome?.state === "refused") {
-				if (read) await requests.forget({ id });
+				await requests.forget({ id });
 				throw new Error(outcome.refusal);
 			}
 			if (outcome?.state === "settled") {
 				const result = resultOf(outcome.result);
-				if (read) await requests.forget({ id });
+				await requests.forget({ id });
 				if (result === null) throw new Error("PRs returned an invalid GitHub command result.");
 				return result;
 			}
 			if (visible.length === 0) throw new Error("The GitHub request disappeared before PRs answered it.");
-			if (Date.now() >= deadline) throw new Error(`GitHub request ${id} is still pending after 3 minutes; it may still run in PRs. Retry a write with the same requestId.`);
+			if (Date.now() >= deadline) throw new Error(`GitHub request ${id} is still pending after 3 minutes; PRs may still answer it.`);
 			await sleep(POLL_MS);
 		}
 	},
@@ -78,12 +89,17 @@ export const answerGitHubRequests = async (
 	requests: Requests,
 	pending: readonly ContextRequest[],
 	runner: ManagedCommandRunner,
+	policy: GitHubRequestPolicy,
 ): Promise<void> => {
 	for (const request of pending) {
 		if (request.kind !== GITHUB_REQUEST) continue;
-		const command = commandOf(request.input);
+		if (request.from.kind !== "context" || request.from.contextId !== policy.workers) {
+			await settleOnce(requests, request.id, { refusal: "Only the Workers context may ask PRs to read GitHub." });
+			continue;
+		}
+		const command = commandOf(request.input, policy.repository);
 		if (command === null) {
-			await settleOnce(requests, request.id, { refusal: "Invalid GitHub command request." });
+			await settleOnce(requests, request.id, { refusal: "PRs reads only Workers' allowed GitHub commands." });
 			continue;
 		}
 		let answer: { result: ManagedCommandResult } | { refusal: string };

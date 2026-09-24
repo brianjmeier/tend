@@ -16,8 +16,6 @@ export type ManagedCommandOptions = {
 	timeoutMs?: number;
 	/** Stable telemetry label for the code path that requested the command. */
 	source?: string;
-	/** Stable key across retries of a routed GitHub write. */
-	requestId?: string;
 };
 
 export interface ManagedCommandRunner {
