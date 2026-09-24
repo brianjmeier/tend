@@ -21,9 +21,11 @@ landscape (1366×1024) and portrait (1024×1366) profiles. Each profile uses
     bun tooling/visual/board-proof.mjs --scenario move-drag     # after, on this branch
     bun tooling/visual/board-proof.mjs --scenario move-drag     # before, from a detached worktree at 594dbaad
 
-- **After** (this folder): commit `3cda209a`, the review fixes on top of
-  `56724f68`, on its own dev server. **246 checks pass and 0 fail**, 82 on
-  each profile. Exit 0. From `3cda209a`, a routed arrow is re-routed only in
+- **After** (this folder): the branch head `bb54d883`, the simplify pass on
+  top of the review fixes (`3cda209a`) and the fix (`56724f68`), on its own
+  dev server. **246 checks pass and 0 fail**, 82 on each profile. Exit 0.
+  This run replaced the earlier one at `3cda209a`: both gave the same 246
+  passes, and all three `<profile>.facts.json` files are byte-identical. From `3cda209a`, a routed arrow is re-routed only in
   the frame's own paint, once a frame; the scenario reads the board after the
   moves have painted, so Revise's two routed arrows end on its live edge.
   `56724f68` gave the same 246 passes.
@@ -31,7 +33,8 @@ landscape (1366×1024) and portrait (1024×1366) profiles. Each profile uses
   `594dbaad`. That commit adds only the scenario and the harness's agent
   `patch` to the base branch `claude/board-dm-hit-areas` (`11c5f986`); the
   canvas is the base's. **102 checks pass and 144 fail**, 34 and 48 on each
-  profile. Exit 1.
+  profile. Exit 1. It was run again beside the head run above and gave the
+  same counts and byte-identical facts.
 
 The audit's fact, as the before run prints it on the desk:
 
@@ -49,7 +52,7 @@ dashed copies stand, and each arrow's two drawn ends.
 
 ## Before and after (desk; the iPad profiles give the same results)
 
-| Mid-gesture, with each of mouse, finger and pen | Before (`594dbaad`, base canvas) | After (`56724f68`) |
+| Mid-gesture, with each of mouse, finger and pen | Before (`594dbaad`, base canvas) | After (`bb54d883`) |
 | --- | --- | --- |
 | "intake" dragged +140,+120: is it drawn? | no. The original is hidden and one dashed copy stands in for it | yes, solid, at x 193.1, y 191.3 (the live geometry) |
 | "then" (a1) during that drag | still at the old spot: x=434, then 522 after the lift | ends on intake's edge: x=522 during the drag and 522 after |
