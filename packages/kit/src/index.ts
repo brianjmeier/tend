@@ -197,6 +197,7 @@ export {
   type DeskProps,
   type IntakePrefill,
   type IntakeRequest,
+  type RegionStart,
   type LinkVariant,
   type RegionProps,
   type RegionStage,
@@ -242,3 +243,14 @@ export {
   type RevisionInput,
   type RevisionSummary,
 } from "./board-authoring"
+export {
+  faceOfRow,
+  ProgramMenu,
+  ProgramPicker,
+  ProgramTrigger,
+  PROVIDER_REFRESH_MS,
+  stateLineOf,
+  useProgramAvailability,
+  type ProgramAvailability,
+  type ProgramMenuTimers,
+} from "./program-menu"

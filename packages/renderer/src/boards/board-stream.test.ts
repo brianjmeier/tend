@@ -30,6 +30,20 @@ test("a context's defaults ride the snapshot exactly, and a stray key inside the
   ).toEqual([])
 })
 
+test("a context's declared agent rides the snapshot as a program id (AG-03); an empty or non-string one refuses the frame", () => {
+  const decodeOne = (context: unknown) => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(snapshotLine({ revision: 1, contexts: [context] }, 2))
+    return world
+  }
+  expect(decodeOne(wireContext({ agent: "claude-code" })).snapshots[0]?.contexts[0]?.agent).toBe("claude-code")
+  expect("agent" in (decodeOne(wireContext()).snapshots[0]?.contexts[0] ?? {})).toBe(false)
+  expect(decodeOne(wireContext({ agent: "" })).snapshots).toEqual([])
+  expect(decodeOne(wireContext({ agent: 7 })).snapshots).toEqual([])
+})
+
 test("a context's owner rides the snapshot as its session id; a non-string owner refuses the frame", () => {
   const decodeOne = (context: unknown) => {
     const world = collect()

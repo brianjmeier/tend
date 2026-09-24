@@ -244,6 +244,13 @@ const decodeDefaults = (value: unknown): WireContext["defaults"] => {
   }
 }
 
+/** A declared agent's catalog id (AG-03): one non-empty string. */
+const expectProgramId = (value: unknown): string => {
+  const id = expectString(value)
+  if (id === "") refuse()
+  return id
+}
+
 const CONTEXT_REQUIRED_KEYS = [
   "id",
   "title",
@@ -266,6 +273,7 @@ const decodeContext = (value: unknown): WireContext => {
       key !== "icon" &&
       key !== "actions" &&
       key !== "ownerSessionId" &&
+      key !== "agent" &&
       key !== "requests"
     ) {
       refuse()
@@ -306,6 +314,7 @@ const decodeContext = (value: unknown): WireContext => {
       : {}),
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeActions(record.actions) } : {}),
+    ...(Object.hasOwn(record, "agent") ? { agent: expectProgramId(record.agent) } : {}),
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId) } : {}),
     ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, "context.requests", () => refuse()) } : {}),
     id: expectString(record.id),

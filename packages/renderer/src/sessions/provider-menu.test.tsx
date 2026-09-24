@@ -46,7 +46,7 @@ test("the menu reads immediately while open, refreshes after each settlement, an
   }
   const { rerender } = renderHook(
     (props) => useProgramAvailability({ ...props, load, intervalMs: 40, timers: clock.timers }),
-    { initialProps: { open: true, active: true, sessionId: "s1" } },
+    { initialProps: { open: true, active: true, key: "s1" } },
   )
   await waitFor(() => expect(calls).toBe(1))
   /* The next read waits one interval after the first settles, never overlapping. */
@@ -55,7 +55,7 @@ test("the menu reads immediately while open, refreshes after each settlement, an
   await waitFor(() => expect(calls).toBe(2))
   await waitFor(() => expect(clock.pending()).toEqual([40]))
   /* Closing clears the wait: nothing is left to read again. */
-  rerender({ open: false, active: true, sessionId: "s1" })
+  rerender({ open: false, active: true, key: "s1" })
   expect(clock.pending()).toEqual([])
   expect(calls).toBe(2)
 })
@@ -67,7 +67,7 @@ test("closing never reads while the dropdown is shut", async () => {
     calls += 1
     return answer("pi", [])
   }
-  renderHook(() => useProgramAvailability({ open: false, active: true, sessionId: "s1", load, intervalMs: 10, timers: clock.timers }))
+  renderHook(() => useProgramAvailability({ open: false, active: true, key: "s1", load, intervalMs: 10, timers: clock.timers }))
   await act(async () => {})
   expect(calls).toBe(0)
   expect(clock.pending()).toEqual([])
@@ -80,7 +80,7 @@ test("a hidden surface reads nothing", async () => {
     calls += 1
     return answer("pi", [])
   }
-  renderHook(() => useProgramAvailability({ open: true, active: false, sessionId: "s1", load, intervalMs: 10, timers: clock.timers }))
+  renderHook(() => useProgramAvailability({ open: true, active: false, key: "s1", load, intervalMs: 10, timers: clock.timers }))
   await act(async () => {})
   expect(calls).toBe(0)
   expect(clock.pending()).toEqual([])
@@ -94,10 +94,10 @@ test("a read that settles after close never paints", async () => {
     })
   const { result, rerender } = renderHook(
     (props) => useProgramAvailability({ ...props, load, intervalMs: 1000 }),
-    { initialProps: { open: true, active: true, sessionId: "s1" } },
+    { initialProps: { open: true, active: true, key: "s1" } },
   )
   await waitFor(() => expect(release).not.toBe(undefined))
-  rerender({ open: false, active: true, sessionId: "s1" })
+  rerender({ open: false, active: true, key: "s1" })
   await act(async () => {
     release(answer("pi", [row("pi", true)]))
   })
@@ -113,11 +113,11 @@ test("changing the session clears rows and drops the old session's late answer",
     })
   const { result, rerender } = renderHook(
     (props) => useProgramAvailability({ ...props, load, intervalMs: 1000 }),
-    { initialProps: { open: true, active: true, sessionId: "s1" } },
+    { initialProps: { open: true, active: true, key: "s1" } },
   )
   await waitFor(() => expect(pending.has("s1")).toBe(true))
   current = "s2"
-  rerender({ open: true, active: true, sessionId: "s2" })
+  rerender({ open: true, active: true, key: "s2" })
   expect(result.current.rows).toEqual([])
   await waitFor(() => expect(pending.has("s2")).toBe(true))
   await act(async () => {
@@ -139,7 +139,7 @@ test("a failed read keeps the previous rows and surfaces the error while open", 
     throw new Error("the machine is unreachable")
   }
   const { result } = renderHook(() =>
-    useProgramAvailability({ open: true, active: true, sessionId: "s1", load, intervalMs: 20 }),
+    useProgramAvailability({ open: true, active: true, key: "s1", load, intervalMs: 20 }),
   )
   await waitFor(() => expect(result.current.rows.map((entry) => entry.id)).toEqual(["pi"]))
   await waitFor(() => expect(result.current.error).toBe("the machine is unreachable"))
@@ -153,7 +153,7 @@ test("a read already in flight when a switch is accepted never overwrites the ac
       release = resolve
     })
   const { result } = renderHook(() =>
-    useProgramAvailability({ open: true, active: true, sessionId: "s1", load, intervalMs: 1000 }),
+    useProgramAvailability({ open: true, active: true, key: "s1", load, intervalMs: 1000 }),
   )
   await waitFor(() => expect(release).not.toBeNull())
   await act(async () => {

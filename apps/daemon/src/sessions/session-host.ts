@@ -259,6 +259,11 @@ export type UserSessionVerbs = {
   transcript: ConversationTranscriptReader
   agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
+  /** Every program a context's machine offers, for a session that does not
+   *  exist yet (AG-03): the rows the start picker shows, with the context's
+   *  declared agent as `currentProgram` — what a spawn that names no
+   *  program starts on. */
+  contextPrograms(input: { contextId: string }): Promise<ConversationProgramsAnswer>
 }
 
 export type AgentIdentity = {
@@ -387,6 +392,10 @@ export type ConversationCustody = {
   /** Every program the session's owning context offers, judged by
    *  executable presence against the launch the record would run. */
   programs(id: string, programs: readonly AgentProgram[]): Promise<ConversationProgramsAnswer>
+  /** The same judgement for a conversation not yet spawned (AG-03): each
+   *  candidate against the launch a fresh session would run, with the
+   *  context's declared agent as the current program. */
+  contextPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
   transcript(id: string): ConversationState | undefined
   /** The durable transcript off the program's own file, shaped by its
    *  transport (SDK-03 design §3), for resting reads. The transport is the
@@ -1188,6 +1197,29 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     return conversationsOr().programs(input.id, programs)
   }
 
+  const contextPrograms = async (
+    input: { contextId: string },
+  ): Promise<ConversationProgramsAnswer> => {
+    const contextId = input.contextId
+    if (typeof contextId !== "string" || contextId === "") {
+      speakably("contexts.programs needs a contextId.")
+    }
+    if (!writer.current().contexts.some((candidate) => candidate.id === contextId)) {
+      speakably(`The context "${contextId}" is not on the board.`)
+    }
+    const agent = hostingPort?.agentProgram(contextId)
+    if (agent === undefined) {
+      speakably(
+        `The context "${contextId}" declares no agent program — a conversation needs one: machine: local({ terminal, agent: pi() }).`,
+      )
+    }
+    const programs = hostingPort?.agentPrograms(contextId)
+    if (programs === undefined) {
+      speakably("The daemon hosting this context does not offer its machine's agent programs.")
+    }
+    return conversationsOr().contextPrograms(programs, agent.id)
+  }
+
   /** The credential, laid over the recorded launch: minted at spawn,
    *  re-minted at revive, never part of the record itself. */
   const withCredential = (launch: Launch, token: string): Launch => ({
@@ -1493,8 +1525,18 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
     }
     if (input.kind === "conversation") {
-      const program = hostingPort?.agentProgram(contextId)
+      /* The program the conversation starts on (AG-03): the one the spawn
+         names, from the context's catalog — a name the context does not
+         offer refuses before anything launches — else the declared agent. */
+      const named = input.conversation.program
+      const program =
+        named === undefined
+          ? hostingPort?.agentProgram(contextId)
+          : programNamed(contextId, named)
       if (program === undefined) {
+        if (named !== undefined) {
+          speakably(`The context "${contextId}" does not offer a program "${named}".`)
+        }
         speakably(
           `The context "${contextId}" declares no agent program — a conversation needs one: machine: local({ terminal, agent: pi() }).`,
         )
@@ -2862,6 +2904,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       transcript: conversationTranscript as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input),
       programs: (input) => conversationPrograms(input),
+      contextPrograms: (input) => contextPrograms(input),
       archived: () =>
         writer.current().archived.map((entry) => ({
           contextId: entry.contextId,

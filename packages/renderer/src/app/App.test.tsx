@@ -696,15 +696,23 @@ describe("a context's own view", () => {
 
   /* The region's own + lands on the page's header, worded — the strip's +
      makes a tab and looks like one; this one makes a plan and says so. */
-  test("a view's + rides the page's header as a worded press, and opens its panel there", async () => {
+  test("a view's + rides the page's header as a worded press, and opens its panel there — with the provider picker when the station declares an agent (AG-03)", async () => {
     const client = createFakeTendClient(
       ready([
         {
           ...aContext("planner", "Planner", []),
+          agent: "pi",
           view: { href: "/v1/views/planner/addfp", fingerprint: "addfp" },
         },
       ]),
       {
+        contextPrograms: async () => ({
+          currentProgram: "pi",
+          programs: [
+            { id: "pi", label: "Pi", state: "ready", available: true },
+            { id: "codex", label: "Codex", state: "missing", available: false, reason: "Codex is not installed." },
+          ],
+        }),
         fetchViewBundle: async () =>
           [
             `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
@@ -723,6 +731,11 @@ describe("a context's own view", () => {
         fireEvent.click(add)
     expect(view.getByRole("dialog", { name: "New plan" })).toBeDefined()
     expect(view.getByText("choices")).toBeDefined()
+    /* The same picker a conversation has, wearing the station's agent; the
+       missing program is blocked with its reason. */
+    fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
+    await waitFor(() => expect(view.getByRole("menuitemradio", { name: "Codex" }).getAttribute("aria-disabled")).toBe("true"))
+    expect(view.getByRole("menu", { name: "Provider" }).textContent).toContain("Codex is not installed.")
   })
 })
 

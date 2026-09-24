@@ -233,6 +233,10 @@ export const buildProcedures = (options: {
   machineFiles?: Pick<MachineFileStore, "upload" | "discard">
   drawContext(contextId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
+  /** `contexts.start` (AG-03): a context's action run as the user's way to
+   *  start a session, with the program they picked — a conversation the
+   *  action spawns without naming one starts on it. */
+  startAction?(contextId: string, action: string, input: unknown, program: string): Promise<unknown>
   reloadContext(
     contextId: string,
     expectedFingerprint: string,
@@ -696,6 +700,25 @@ export const buildProcedures = (options: {
               }
             })()
       await user.configureContext(contextId, { model })
+    },
+    /* The start picker's read (AG-03): what a context's machine offers a
+       session that does not exist yet, the declared agent as the current
+       program. */
+    "contexts.programs": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "contexts.programs", ["contextId"])
+      return user.contextPrograms({ contextId: expectString(body.contextId, "contextId") })
+    },
+    /* The start itself (AG-03): the context's own action, dispatched as
+       `actions.<context>.<action>` would be, bound to the picked program. */
+    "contexts.start": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "contexts.start", ["contextId", "action", "input", "program"])
+      const contextId = expectString(body.contextId, "contextId")
+      const action = expectString(body.action, "action")
+      const program = expectString(body.program, "program")
+      if (options.startAction === undefined) throw new Error("Context actions are unavailable on this daemon.")
+      return options.startAction(contextId, action, body.input ?? {}, program)
     },
     "host.release": async (input, execution) => {
       requireUser(execution)

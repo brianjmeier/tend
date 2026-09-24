@@ -774,7 +774,7 @@ describe("the sidebar and the panes", () => {
     const workers = state.snapshot!.contexts[0]!
     const owner = { ...workers.sessions[0]!, conversation: { ...workers.sessions[0]!.conversation!, boards: { proof: { name: "diagram-proof", revision: 2, selection: ["c1"], shapes: [{ id: "c1", kind: "rect" as const, x: 0, y: 0, w: 200, h: 96, text: "rank by project" }] } } } }
     const contexts = [
-      { ...workers, sessions: [owner, ...workers.sessions.slice(1)], view: { href: "/v1/views/workers/intakefp", fingerprint: "intakefp" } },
+      { ...workers, agent: "pi", sessions: [owner, ...workers.sessions.slice(1)], view: { href: "/v1/views/workers/intakefp", fingerprint: "intakefp" } },
       ...state.snapshot!.contexts.slice(1),
     ]
     /* The context's view, as production has it: `present` is the view's own
@@ -808,6 +808,11 @@ describe("the sidebar and the panes", () => {
       link: { session: "w1", board: "proof", shape: "c1" },
     })
     expect(view.getByRole("dialog", { name: "New worker" })).toBeDefined()
+    /* Delegate… offers the same provider picker every start does (AG-03),
+       wearing the station's agent. */
+    const picker = view.getByRole("dialog", { name: "New worker" }).querySelector("[data-start-picker] button")
+    expect(picker?.getAttribute("aria-label")).toBe("Provider: pi")
+    expect(picker?.querySelector("[data-program-mark]")?.getAttribute("data-program-mark")).toBe("pi")
     /* The drawing is untouched: the shape stays selected and unlinked. */
     expect(view.container.querySelector("[data-link-chip]")).toBeNull()
   })

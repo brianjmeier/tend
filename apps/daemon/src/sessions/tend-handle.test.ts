@@ -559,6 +559,28 @@ describe("the shared JSON carrying boundary", () => {
 })
 
 describe("session verbs before sessions land", () => {
+  test("a handle bound to a start (contexts.start, AG-03) puts the picked program on a conversation spawn that names none — never on a named one or a terminal launch", async () => {
+    const writer = await openSeededWriter()
+    const calls: unknown[] = []
+    const verbs: SessionVerbs = {
+      ...sessionVerbsRefusing(),
+      spawn: async (input) => { calls.push(input); return { id: "s" } },
+    }
+    const bound = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope(), start: { program: "codex" } })
+    await bound.sessions.spawn({ displayName: "Picked", conversation: { prompt: "go" } })
+    await bound.sessions.spawn({ displayName: "Named", conversation: { program: "pi" } })
+    await bound.sessions.spawn({ displayName: "Shell", launch: { executable: "sh" } })
+    const plain = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
+    await plain.sessions.spawn({ displayName: "Unbound", conversation: {} })
+    expect(calls).toEqual([
+      { displayName: "Picked", conversation: { prompt: "go", program: "codex" } },
+      { displayName: "Named", conversation: { program: "pi" } },
+      { displayName: "Shell", launch: { executable: "sh" } },
+      { displayName: "Unbound", conversation: {} },
+    ])
+    await writer.close()
+  })
+
   test("spawn and rename forward authored subtitle identity without reinterpretation", async () => {
     const writer = await openSeededWriter()
     const calls: unknown[] = []

@@ -3791,6 +3791,76 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a conversation spawn that names a program starts on it, from the context's catalog; one the context does not offer refuses before anything launches (AG-03)", async () => {
+    const { writer, host } = await openWorld()
+    const spawns: Array<{ displayName: string; program: string }> = []
+    const programOf = (id: string) => ({
+      id,
+      label: id,
+      command: () => ({ executable: id, args: [] as string[] }),
+      transport: piTransport(),
+    })
+    const pi = programOf("pi")
+    const claude = programOf("claude-code")
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake", agent: "pi" }),
+        agentProgram: () => pi,
+        agentPrograms: () => [pi, claude],
+      }),
+    )
+    host.wireConversations({
+      spawnInto: async (_contextId: string, input: { displayName: string; program: { id: string } }) => {
+        spawns.push({ displayName: input.displayName, program: input.program.id })
+        return { id: `conv-${spawns.length}` }
+      },
+    } as never)
+    const user = host.userVerbs()
+    await user.spawnInto("planner", { displayName: "Default", conversation: {} })
+    await user.spawnInto("planner", { displayName: "Picked", conversation: { program: "claude-code" } })
+    await expect(
+      user.spawnInto("planner", { displayName: "Unknown", conversation: { program: "kimi" } }),
+    ).rejects.toThrow('The context "planner" does not offer a program "kimi".')
+    expect(spawns).toEqual([
+      { displayName: "Default", program: "pi" },
+      { displayName: "Picked", program: "claude-code" },
+    ])
+    expect(writer.current().contexts.find((context) => context.id === "planner")?.sessions).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("contexts.programs judges the context's catalog for a session not yet started, with the declared agent current; a context without an agent refuses (AG-03)", async () => {
+    const { writer, host } = await openWorld()
+    const asked: Array<{ programs: string[]; defaultProgram: string }> = []
+    const programOf = (id: string) => ({
+      id,
+      label: id,
+      command: () => ({ executable: id, args: [] as string[] }),
+      transport: piTransport(),
+    })
+    const pi = programOf("pi")
+    const codex = programOf("codex")
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: (contextId) => (contextId === "planner" ? { machine: "local", terminal: "fake", agent: "pi" } : { machine: "local", terminal: "fake" }),
+        agentProgram: (contextId) => (contextId === "planner" ? pi : undefined),
+        agentPrograms: (contextId) => (contextId === "planner" ? [pi, codex] : []),
+      }),
+    )
+    host.wireConversations({
+      contextPrograms: async (programs: Array<{ id: string }>, defaultProgram: string) => {
+        asked.push({ programs: programs.map((program) => program.id), defaultProgram })
+        return { currentProgram: defaultProgram, programs: [] }
+      },
+    } as never)
+    const user = host.userVerbs()
+    expect(await user.contextPrograms({ contextId: "planner" })).toEqual({ currentProgram: "pi", programs: [] })
+    expect(asked).toEqual([{ programs: ["pi", "codex"], defaultProgram: "pi" }])
+    await expect(user.contextPrograms({ contextId: "workers" })).rejects.toThrow(/declares no agent program/)
+    await expect(user.contextPrograms({ contextId: "nowhere" })).rejects.toThrow(/not on the board/)
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a spawn with a link writes the session and the shape's link in one accept; a bad link launches nothing", async () => {
     const { writer, host, fake } = await openWorld()
     await writer.write((document) => ({

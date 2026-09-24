@@ -67,6 +67,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
   } as never)
   return {
     writer,
+    sessions,
     reloads,
     hosted,
     releases,
@@ -993,6 +994,80 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["contexts.configure"](
         { contextId: "workers", model: null },
+        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      ),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("contexts.start runs the context's action bound to the picked program, for the user alone (AG-03)", async () => {
+    const started: Array<{ contextId: string; action: string; input: unknown; program: string }> = []
+    const { writer, procedures } = await openWorld({
+      startAction: async (contextId, action, input, program) => {
+        started.push({ contextId, action, input, program })
+        return { id: "sess-new" }
+      },
+    })
+    expect(
+      await procedures["contexts.start"]({ contextId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" }),
+    ).toEqual({ id: "sess-new" })
+    /* No input is an empty input, as the action route has it. */
+    await procedures["contexts.start"]({ contextId: "workers", action: "delegate", program: "pi" })
+    expect(started).toEqual([
+      { contextId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" },
+      { contextId: "workers", action: "delegate", input: {}, program: "pi" },
+    ])
+    await expect(procedures["contexts.start"]({ action: "delegate", program: "pi" })).rejects.toThrow(/contextId/)
+    await expect(procedures["contexts.start"]({ contextId: "workers", program: "pi" })).rejects.toThrow(/action/)
+    await expect(procedures["contexts.start"]({ contextId: "workers", action: "delegate" })).rejects.toThrow(/program/)
+    await expect(procedures["contexts.start"]({ contextId: "workers", action: "delegate", program: "" })).rejects.toThrow(/program must be a non-empty string/)
+    await expect(procedures["contexts.start"]({ contextId: "workers", action: "delegate", program: "pi", goal: "x" })).rejects.toThrow(/goal/)
+    await expect(
+      procedures["contexts.start"](
+        { contextId: "workers", action: "delegate", program: "pi" },
+        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      ),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    expect(started).toHaveLength(2)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("contexts.programs answers the start picker from the context's catalog, for the user alone (AG-03)", async () => {
+    const { writer, procedures, sessions } = await openWorld()
+    const program = (id: string) => ({
+      id,
+      label: id,
+      command: () => ({ executable: id, args: [] as string[] }),
+      transport: { kind: "child", framing: "ndjson", probe: [], encode: () => [], decode: () => ({ events: [], memo: null }) },
+    })
+    const pi = program("pi")
+    sessions.wireHosting({
+      declaredFacts: () => ({ machine: "local", terminal: "fake", agent: "pi" }),
+      agentProgram: () => pi as never,
+      agentPrograms: () => [pi, program("codex")] as never,
+      runArrival: async () => {},
+      declaresSessionLifecycle: () => false,
+      runSessionRemoval: async () => {},
+      runSessionRestore: async () => {},
+    })
+    sessions.wireConversations({
+      contextPrograms: async (programs: Array<{ id: string }>, defaultProgram: string) => ({
+        currentProgram: defaultProgram,
+        programs: programs.map((entry) => ({ id: entry.id, label: entry.id, state: "installed", available: true })),
+      }),
+    } as never)
+    expect(await procedures["contexts.programs"]({ contextId: "workers" })).toEqual({
+      currentProgram: "pi",
+      programs: [
+        { id: "pi", label: "pi", state: "installed", available: true },
+        { id: "codex", label: "codex", state: "installed", available: true },
+      ],
+    })
+    await expect(procedures["contexts.programs"]({})).rejects.toThrow(/contextId/)
+    await expect(procedures["contexts.programs"]({ contextId: "workers", id: "x" })).rejects.toThrow(/id/)
+    await expect(
+      procedures["contexts.programs"](
+        { contextId: "workers" },
         { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)

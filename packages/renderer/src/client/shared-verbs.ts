@@ -408,6 +408,7 @@ export interface ProcedurePorts {
   readonly machineFiles: TendClientPort["machineFiles"]
   readonly chatVerbs: ChatVerbs
   readonly dispatchAction: TendClientPort["dispatchAction"]
+  readonly contextPrograms: TendClientPort["contextPrograms"]
   readonly gateway: TendGatewayPort
   readonly composer: TendClientPort["composer"]
 }
@@ -569,8 +570,15 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     },
     /* The §8 dispatcher: the context's own action route, the answer's JSON
        as the resolution, a refusal's speakable sentence as the rejection. */
-    dispatchAction: async (contextId, action, input) =>
-      (await call(`actions.${contextId}.${action}`, input)) as object,
+    dispatchAction: async (contextId, action, input, start) =>
+      (start === undefined
+        ? await call(`actions.${contextId}.${action}`, input)
+        : await call("contexts.start", { contextId, action, input, program: start.program })) as object,
+    /* The start picker's read (AG-03), decoded like the conversation's. */
+    contextPrograms: async (contextId, signal): Promise<ConversationProgramsAnswer> =>
+      decodeConversationProgramsAnswer(await call("contexts.programs", { contextId }, signal), "contexts.programs", (message) => {
+        throw new Error(`The daemon answered contexts.programs with a malformed list: ${message}.`)
+      }),
     /* The phone gateway's governance (mobile §1): four socket-only
        procedures, each answering the whole status. */
     gateway: {

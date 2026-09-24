@@ -96,6 +96,13 @@ const expectString = (value: unknown, where: string): string => {
   return value
 }
 
+/** A declared agent's catalog id (AG-03): one non-empty string. */
+const expectProgramId = (value: unknown, where: string): string => {
+  const id = expectString(value, where)
+  if (id === "") refuse(`${where} must be a non-empty program id`)
+  return id
+}
+
 const expectBoolean = (value: unknown, where: string): boolean => {
   if (typeof value !== "boolean") refuse(`${where} must be a boolean`)
   return value
@@ -279,7 +286,7 @@ const decodeContext = (value: unknown, where: string): TendBoardStation => {
       "sessions",
       "frame",
     ],
-    ["defaults", "boards", "icon", "actions", "ownerSessionId", "requests"],
+    ["defaults", "boards", "icon", "actions", "agent", "ownerSessionId", "requests"],
     where,
   )
   let defaults: TendBoardStation["defaults"]
@@ -371,6 +378,7 @@ const decodeContext = (value: unknown, where: string): TendBoardStation => {
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) } : {}),
     ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, `${where}.requests`, refuse) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeContextActions(record.actions, `${where}.actions`) } : {}),
+    ...(Object.hasOwn(record, "agent") ? { agent: expectProgramId(record.agent, `${where}.agent`) } : {}),
   }
 }
 

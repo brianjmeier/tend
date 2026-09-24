@@ -1128,6 +1128,11 @@ export type ConversationHost = {
    *  launch the record would run: executable presence only, no child, no
    *  write. The current id is the record's own `program`. */
   programs(id: string, programs: readonly AgentProgram[]): Promise<ConversationProgramsAnswer>
+  /** The same judgement for a conversation not yet spawned (AG-03): each
+   *  candidate against the launch a fresh session would run — no session
+   *  overrides, the daemon's own directory — with the context's declared
+   *  agent as the current program. */
+  contextPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
   /** The in-memory snapshot — defined only while a child is running; a
    *  resting session is served from its durable transcript. */
   transcript(id: string): ConversationState | undefined
@@ -3782,6 +3787,38 @@ export const createConversationHost = (options: {
     return { currentProgram: run.program, programs: rows }
   }
 
+  /* A session that does not exist yet has no record, no launch overrides
+     and no resume: the candidates are judged as a fresh spawn would launch
+     them, in the daemon's own directory. The launch-file paths are computed
+     under a name shaped like a session's (the launch-file store admits no
+     other) that no session wears — a real id is `sess-` and thirteen hex
+     characters or dashes — and nothing is written there. */
+  const UNSTARTED_SESSION_ID = "sess-unstarted"
+  const contextPrograms = async (
+    candidates: readonly AgentProgram[],
+    defaultProgram: string,
+  ): Promise<ConversationProgramsAnswer> => {
+    const inherited = captureInherited()
+    const actualCwd = await canonicalLaunchCwd(daemonCwd(), undefined)
+    const rows = await programAvailability({
+      root: conversationsDirectory,
+      sessionId: UNSTARTED_SESSION_ID,
+      programs: candidates,
+      currentProgram: defaultProgram,
+      stateDir: stateDirOf(UNSTARTED_SESSION_ID),
+      cwd: actualCwd,
+      launchEnvironment: launchEnvironment(inherited, undefined),
+      environmentFor: (derived) => effectiveEnv(inherited, derived, undefined, ""),
+      pathFor: (derived) => derived?.PATH ?? inheritedPath ?? inherited.PATH,
+      statusEnvironmentFor: (derived) => {
+        const path = derived?.PATH ?? inheritedPath ?? inherited.PATH
+        return Object.freeze({ ...inherited, ...derived, ...(path === undefined ? {} : { PATH: path }) })
+      },
+      status: programStatus,
+    })
+    return { currentProgram: defaultProgram, programs: rows }
+  }
+
   const transcript = (id: string): ConversationState | undefined =>
     running.get(id)?.state
 
@@ -3933,6 +3970,7 @@ export const createConversationHost = (options: {
     configure: admitted(configure),
     agentInfo: admitted(agentInfo),
     programs: admitted(programs),
+    contextPrograms: admitted(contextPrograms),
     transcript,
     subscribe,
     bootReconcile: admitted(bootReconcile),

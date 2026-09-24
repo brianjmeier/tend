@@ -27,3 +27,4 @@ Current source checked during cleanup:
 ## Tickets
 
 - [AG-01 — Support a first agent program beyond Pi](issues/01-first-non-pi-agent.md)
+- [AG-03 — Pick the agent program when a session starts](issues/03-pick-agent-at-start.md)

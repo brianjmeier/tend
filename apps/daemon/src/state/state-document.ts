@@ -476,6 +476,10 @@ export type ContextRecord = {
   icon?: string
   /** The definition's titled actions, for ⌘K and the +. */
   actions?: ContextActionFacts[]
+  /** The declared agent program's catalog id (AG-03): what a new
+   *  conversation starts on unless its start names another. Absent when
+   *  the definition declares no agent. */
+  agent?: string
   /** The context's region draw — opaque. */
   draw: unknown
   view: { href: string; fingerprint: string } | null
@@ -629,6 +633,7 @@ export type WireContext = {
   defaults?: ContextDefaults
   icon?: string
   actions?: ContextActionFacts[]
+  agent?: string
   draw: unknown
   view: { href: string; fingerprint: string } | null
   pendingVersion: { fingerprint: string } | null
@@ -733,6 +738,7 @@ export const projectContext = (context: ContextRecord): WireContext => ({
   ...(context.actions === undefined
     ? {}
     : { actions: context.actions.map((action) => ({ ...action })) }),
+  ...(context.agent === undefined ? {} : { agent: context.agent }),
   draw: context.draw,
   view: context.view === null ? null : { ...context.view },
   pendingVersion:
@@ -1467,6 +1473,13 @@ const expectStamp = (value: unknown, where: string): string => {
 
 /** A context's icon is drawn by name: a name the kit has no glyph for would
  *  print as nothing at all, so the decoder refuses it (ledger 177). */
+/** A declared agent's catalog id: one non-empty string. */
+const expectProgramId = (value: unknown, where: string): string => {
+  const id = expectString(value, where)
+  if (id === "") refuse(`${where} must be a non-empty program id`)
+  return id
+}
+
 const expectIconName = (value: unknown, where: string): string => {
   const name = expectString(value, where)
   if (!isIconName(name)) {
@@ -1601,7 +1614,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards", "icon", "actions", "ownerSessionId"],
+    ["updatedRevision", "defaults", "boards", "icon", "actions", "agent", "ownerSessionId"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1625,6 +1638,9 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       : {}),
     ...(Object.hasOwn(record, "actions")
       ? { actions: decodeContextActions(record.actions, `${where}.actions`) }
+      : {}),
+    ...(Object.hasOwn(record, "agent")
+      ? { agent: expectProgramId(record.agent, `${where}.agent`) }
       : {}),
     ...(Object.hasOwn(record, "ownerSessionId")
       ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) }

@@ -88,7 +88,7 @@ import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { DefaultContextView } from "../shell/DefaultContextView"
 import { useNow } from "../shell/clock"
 import { DeskStage } from "../boards/DeskStage"
-import { RegionView } from "../contexts/RegionView"
+import { RegionView, useRegionStart } from "../contexts/RegionView"
 import { SessionSurface } from "../sessions/SessionSurface"
 import { Stage } from "../boards/Stage"
 import {
@@ -254,6 +254,10 @@ function ContextRegion({
   readonly applyContextConfiguration?: (targets: readonly { readonly contextId: string; readonly key: string }[]) => Promise<void>
 }) {
   const now = useNow()
+  /* The default interior's hand on this context's actions — the same
+     dispatcher a custom view receives as props (§8) — with the start
+     picker's hands beside it (AG-03), and the stage's hands on its rows. */
+  const { dispatch, start } = useRegionStart(context, client)
   const runtime: TendViewRuntime = {
     context,
     titleId: `context-title-${index}`,
@@ -264,10 +268,8 @@ function ContextRegion({
     /* The board's one door out, installed once by whoever booted the
        renderer. */
     openExternal: openExternalHref,
-    /* The default interior's hand on this context's actions — the same
-       dispatcher a custom view receives as props (§8) — and the stage's
-       hands on its rows. */
-    dispatch: (action, input) => client.dispatchAction(context.id, action, input),
+    dispatch,
+    ...(start === undefined ? {} : { start }),
     ...(reloadContexts === undefined ? {} : { reloadContexts }),
     ...(applyContextConfiguration === undefined ? {} : { applyContextConfiguration }),
     stage,

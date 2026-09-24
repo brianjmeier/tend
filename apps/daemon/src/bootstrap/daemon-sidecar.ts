@@ -549,6 +549,8 @@ const boot = bootDaemonWithRollback({
       machineFiles,
       drawContext: (contextId, view) => hosting.drawContext(contextId, view),
       actionTools: (audience) => hosting.actionTools(audience),
+      startAction: (contextId, action, input, program) =>
+        hosting.invokeAction(contextId, action, input, undefined, { program }),
       reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
         hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
       releaseMachinePin: (contextId) => hosting.releaseMachinePin(contextId),

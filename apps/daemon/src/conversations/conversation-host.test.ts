@@ -2015,6 +2015,51 @@ describe("program availability through the host", () => {
     expect(seen).not.toContain("TEND_SOCKET")
   })
 
+  test("contextPrograms judges every candidate for a session not yet started — no record, no child, no write — with the declared agent current (AG-03)", async () => {
+    const { host, writer, directory } = await world()
+    const bin = join(directory, "start-bin")
+    mkdirSync(bin, { recursive: true })
+    const present = join(bin, "peer-present")
+    writeFileSync(present, "#!/bin/sh\nexit 0\n")
+    await chmod(present, 0o755)
+    const peers: AgentProgram[] = [
+      {
+        id: "fake-pi",
+        label: "Fake Pi",
+        transport: fakeProgram.transport,
+        command: () => ({ executable: "peer-present", args: [], env: { PATH: bin } }),
+      },
+      {
+        id: "ghost",
+        label: "Ghost",
+        install: "install ghost from its site",
+        transport: fakeProgram.transport,
+        command: () => ({ executable: "peer-ghost", args: [], env: { PATH: bin } }),
+      },
+      /* A program that ships launch files is judged like any other: the
+         file paths are only named, under a session-shaped name no session
+         wears, and nothing is prepared. */
+      {
+        id: "guided",
+        label: "Guided",
+        files: { "guide.md": "# Be kind\n" },
+        transport: fakeProgram.transport,
+        command: ({ files }) => ({ executable: "peer-present", args: [files?.["guide.md"] ?? "no-file"], env: { PATH: bin } }),
+      },
+    ]
+    const before = writer.current().revision
+    const answer = await host.contextPrograms(peers, "fake-pi")
+    expect(answer.currentProgram).toBe("fake-pi")
+    expect(answer.programs).toEqual([
+      { id: "fake-pi", label: "Fake Pi", state: "installed", available: true },
+      { id: "ghost", label: "Ghost", state: "missing", available: false, reason: 'Ghost is not installed: "peer-ghost" is not on the launch PATH — install ghost from its site.' },
+      { id: "guided", label: "Guided", state: "installed", available: true },
+    ])
+    expect(writer.current().revision).toBe(before)
+    expect(writer.current().contexts[0]?.sessions).toEqual([])
+    expect(existsSync(join(directory, "conversations", "sess-unstarted.launch-files"))).toBe(false)
+  })
+
   test("a record whose program left the catalog names it without inventing a row", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Orphan", program: fakeProgram })

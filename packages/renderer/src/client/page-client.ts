@@ -661,6 +661,7 @@ export const createPageTendClient = (
       : fetchViewBundleRaw(href),
     ...(options.isolateMachineViews ? { isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: (href: string) => fetchViewBundleRaw(href) } } : {}),
     dispatchAction: ports.dispatchAction,
+    contextPrograms: ports.contextPrograms,
     gateway: ports.gateway,
     composer: ports.composer,
   }

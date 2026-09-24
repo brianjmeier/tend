@@ -192,6 +192,20 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   },
 }
 
+/** What `contexts.start` binds an action's dispatch to (AG-03). */
+export type SessionStart = { readonly program: string }
+
+/** The spawn as the action wrote it, wearing the start's program when it is
+ *  a conversation that names none — never a terminal launch, never a named
+ *  program. */
+export const startOn = <Input extends Parameters<SessionVerbs["spawn"]>[0]>(
+  input: Input,
+  start: SessionStart | undefined,
+): Input =>
+  start === undefined || input.conversation === undefined || input.conversation.program !== undefined
+    ? input
+    : { ...input, conversation: { ...input.conversation, program: start.program } }
+
 export const makeTendHandle = (options: {
   contextId: string
   writer: StateWriter
@@ -220,6 +234,11 @@ export const makeTendHandle = (options: {
   /** A session-owned context's handle: its reach is a Worker's, so every
    *  `contexts.*` verb refuses with that reason rather than as a daemon gap. */
   owned?: boolean
+  /** The program the person picked when they started a session through
+   *  this handle's action (AG-03, `contexts.start`): a conversation the
+   *  action spawns without naming a program starts on it. A spawn that
+   *  names one keeps its word. */
+  start?: SessionStart
 }): Tend => {
   const { contextId, writer } = options
   const assertReach = () => {
@@ -371,7 +390,7 @@ export const makeTendHandle = (options: {
     sessions: {
       spawn: async (input) => {
         assertLive()
-        return sessionVerbs.spawn(input)
+        return sessionVerbs.spawn(startOn(input, options.start))
       },
       kill: async (id) => {
         assertLive()

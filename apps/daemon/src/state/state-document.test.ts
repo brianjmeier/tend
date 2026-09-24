@@ -1266,6 +1266,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
           ...workers,
           icon: "users",
           actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }],
+          agent: "pi",
           sessions: [
             {
               ...workers.sessions[0]!,
@@ -1292,6 +1293,10 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     const wire = projectContext(extended.contexts[0]!)
     expect(wire.icon).toBe("users")
     expect(wire.actions).toEqual([{ name: "delegate", title: "New worker…", primary: true, takesInput: true }])
+    /* The declared agent (AG-03) rides as its program id, or not at all. */
+    expect(wire.agent).toBe("pi")
+    expect("agent" in projectContext(workers)).toBe(false)
+    expect(() => decodeStateDocument(JSON.parse(JSON.stringify({ ...extended, contexts: [{ ...extended.contexts[0]!, agent: "" }] })))).toThrow(/contexts\[0\]\.agent must be a non-empty program id/)
     expect(wire.sessions[0]).toMatchObject({ createdAt: "2026-09-03T10:00:00.000Z", lastActiveAt: "2026-09-03T11:00:00.000Z" })
     expect(wire.sessions[1]?.parentId).toBe(workers.sessions[0]!.id)
     expect(projectSnapshot(extended).composer).toEqual({ recents: [{ provider: "litellm", modelId: "kimi" }] })

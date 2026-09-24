@@ -699,6 +699,44 @@ test("a context's defaults ride the wire exactly, and a stray key inside them re
   await expect(read({ thinking: "high" })).rejects.toThrow(/unreachable/)
 })
 
+test("a remote context's declared agent rides the wire as a program id and refuses as anything else (AG-03)", async () => {
+  const context = (agent: unknown) => ({
+    id: "chats",
+    title: "Chats",
+    updatedRevision: 1,
+    draw: null,
+    view: null,
+    pendingVersion: null,
+    sessions: [],
+    frame: null,
+    ...(agent === undefined ? {} : { agent }),
+  })
+  const read = async (agent: unknown) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () => ndjson([
+        envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+        envelope(1, { type: "status", status: "ready" }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(agent)] } }),
+      ]),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: (snapshot) => {
+        seen.push("agent" in (snapshot.contexts[0] ?? {}) ? snapshot.contexts[0]?.agent : "absent")
+      },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  expect(await read("codex")).toEqual(["codex"])
+  expect(await read(undefined)).toEqual(["absent"])
+  await expect(read(7)).rejects.toThrow()
+  await expect(read("")).rejects.toThrow()
+})
+
 test("a remote context's owner session rides the wire as a string and refuses as anything else", async () => {
   const context = (ownerSessionId: unknown) => ({
     id: "wf-review",

@@ -1,14 +1,15 @@
 import type { LoopHost } from "./loop-host"
 import { createManagedWorkScope } from "./managed-work"
-import { makeTendHandle, retiredActivationError } from "../sessions/tend-handle"
+import { makeTendHandle, retiredActivationError, type SessionStart } from "../sessions/tend-handle"
 import type { StationChangeAuthor, Tend } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 
 export type ContextActivationLifetime = {
   readonly handle: Tend
   /** The same activation's handle, running for the caller an action was
-   *  invoked by — what a `contexts.load` from that action is authored as. */
-  handleFor(actor: StationChangeAuthor): Tend
+   *  invoked by — what a `contexts.load` from that action is authored as —
+   *  and, for a `contexts.start`, bound to the program the person picked. */
+  handleFor(actor: StationChangeAuthor, start?: SessionStart): Tend
   /** Install only in the writer's synchronous publication handoff. */
   install(): void
   /** Start the prepared loop after the committed activation pin is saved. */
@@ -40,7 +41,7 @@ export const prepareContextActivation = (options: {
   let installed = false
   const scope = options.scope.child()
   const managedWork = createManagedWorkScope({ scope, retirementError: retiredActivationError(options.contextId) })
-  const handleFor = (actor?: StationChangeAuthor): Tend => makeTendHandle({
+  const handleFor = (actor?: StationChangeAuthor, start?: SessionStart): Tend => makeTendHandle({
     contextId: options.contextId,
     writer: options.writer,
     sessionVerbs: options.sessionVerbs,
@@ -55,6 +56,7 @@ export const prepareContextActivation = (options: {
     revoked: () => !installed || !scope.accepting,
     managedWork,
     actor,
+    ...(start === undefined ? {} : { start }),
   })
   const handle = handleFor()
   let loop: ReturnType<NonNullable<typeof options.prepareLoop>> | undefined

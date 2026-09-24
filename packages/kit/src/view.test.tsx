@@ -11,9 +11,15 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { useState, type ReactNode } from "react"
 
 import type { TendBoardStation } from "../../protocol/src/client"
-import { RegionActions, RegionIntake, Switch, TendViewProvider, useSelection } from "./index"
+import type { ConversationProgram } from "../../tend/src/handle"
+import { RegionActions, RegionIntake, Switch, TendViewProvider, useSelection, type RegionStart } from "./index"
 
-afterEach(cleanup)
+const realMatchMedia = window.matchMedia
+
+afterEach(() => {
+  cleanup()
+  window.matchMedia = realMatchMedia
+})
 
 const aContext = (overrides: Partial<TendBoardStation> = {}): TendBoardStation => ({
   id: "workers",
@@ -321,5 +327,173 @@ describe("the kit's switch", () => {
     const still = inert.getByRole("switch", { name: "Allow connections" })
     expect(still.getAttribute("aria-checked")).toBe("false")
     expect(still.getAttribute("aria-disabled")).toBe("true")
+  })
+})
+
+/* ————— the start picker (AG-03) ————— */
+
+/** The station's catalog as `contexts.programs` answers it: the declared
+ *  agent ready, one program missing with the daemon's sentence, one more
+ *  installed. */
+const CATALOG: readonly ConversationProgram[] = [
+  { id: "pi", label: "Pi", state: "ready", available: true },
+  { id: "codex", label: "Codex", state: "missing", available: false, reason: 'Codex is not installed: "codex" is not on the launch PATH.' },
+  { id: "claude-code", label: "Claude Code", state: "installed", available: true },
+]
+
+/** A region whose context declares an agent: the runtime lends the picker
+ *  its read and the binding, and records every binding it is handed. */
+function WithStart({ children, bound }: { readonly children: ReactNode; readonly bound: Array<string | null> }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const start: RegionStart = {
+    agent: "pi",
+    programs: async () => ({ currentProgram: "pi", programs: CATALOG }),
+    bind: (program) => {
+      bound.push(program)
+    },
+  }
+  return (
+    <TendViewProvider runtime={{ context: aContext({ agent: "pi" }), titleId: "context-title-0", titleActions: slot, addsSessions: true, start }}>
+      <span data-title-actions-for="workers" ref={setSlot} />
+      {children}
+    </TendViewProvider>
+  )
+}
+
+/** The phone: the screen hook reads `matchMedia`, so a phone-wide answer
+ *  is a phone. Restored after each test. */
+const phoneScreen = () => {
+  window.matchMedia = ((query: string) => ({
+    matches: query === "(max-width: 699px)",
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    onchange: null,
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+}
+
+describe("the intake's provider picker (AG-03)", () => {
+  test("wears the station's agent by its mark before any read, and a submit without a pick binds nothing", async () => {
+    const bound: Array<string | null> = []
+    const order: string[] = []
+    const view = render(
+      <WithStart bound={bound}>
+        <RegionIntake
+          label="New worker"
+          submitLabel="Delegate"
+          onSubmit={() => {
+            order.push(`submit:${String(bound.at(-1))}`)
+            return Promise.resolve({})
+          }}
+        >
+          <input aria-label="Goal" />
+        </RegionIntake>
+      </WithStart>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    expect(view.getByText("Program")).toBeDefined()
+    /* Icon first (Brian, 2026-09-23): the trigger is the mark and a chevron;
+       the name is its tooltip and accessible name only. */
+    const trigger = view.getByRole("button", { name: "Provider: pi" })
+    expect(trigger.getAttribute("title")).toBe("pi")
+    expect(trigger.querySelector("[data-program-mark]")?.getAttribute("data-program-mark")).toBe("pi")
+    expect(trigger.textContent).toBe("")
+    fireEvent.click(view.getByRole("button", { name: "Delegate" }))
+    await waitFor(() => expect(order).toEqual(["submit:null"]))
+    expect(bound).toEqual([null, null])
+  })
+
+  test("lists the station's catalog with the unavailable program blocked and its reason visible; a pick rides the submit's dispatches and is forgotten with the card", async () => {
+    const bound: Array<string | null> = []
+    const order: string[] = []
+    let submit: () => Promise<unknown> = () => Promise.resolve({})
+    const view = render(
+      <WithStart bound={bound}>
+        <RegionIntake label="New worker" submitLabel="Delegate" onSubmit={() => submit()}>
+          <input aria-label="Goal" />
+        </RegionIntake>
+      </WithStart>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
+    const menu = await view.findByRole("menu", { name: "Provider" })
+    const rowNamed = (name: string) => view.getByRole("menuitemradio", { name })
+    await waitFor(() => expect(rowNamed("Pi")).toBeDefined())
+    expect(rowNamed("Pi").getAttribute("aria-checked")).toBe("true")
+    expect(rowNamed("Codex").getAttribute("aria-disabled")).toBe("true")
+    expect(menu.textContent).toContain('Codex is not installed: "codex" is not on the launch PATH.')
+    expect(rowNamed("Claude Code").getAttribute("aria-disabled")).toBeNull()
+    /* The read names the current program (its label, not its id); a
+       blocked row is pressed and nothing changes. */
+    expect(view.getByRole("button", { name: "Provider: Pi" })).toBeDefined()
+    fireEvent.click(rowNamed("Codex"))
+    expect(view.getByRole("menu", { name: "Provider" })).toBeDefined()
+    expect(view.getByRole("button", { name: "Provider: Pi" })).toBeDefined()
+    fireEvent.click(rowNamed("Claude Code"))
+    expect(view.queryByRole("menu")).toBeNull()
+    const picked = view.getByRole("button", { name: "Provider: Claude Code" })
+    expect(picked.querySelector("[data-program-mark]")?.getAttribute("data-program-mark")).toBe("claude-code")
+    /* The pick is bound before the view's submit runs and untied once it
+       settles — a refusal unties it too, and keeps the pick on the open
+       card. */
+    submit = () => {
+      order.push(`submit:${String(bound.at(-1))}`)
+      return Promise.reject(new Error("The clone is busy."))
+    }
+    fireEvent.click(view.getByRole("button", { name: "Delegate" }))
+    await waitFor(() => expect(view.getByText("The clone is busy.")).toBeDefined())
+    expect(order).toEqual(["submit:claude-code"])
+    expect(bound).toEqual(["claude-code", null])
+    expect(view.getByRole("button", { name: "Provider: Claude Code" })).toBeDefined()
+    submit = () => {
+      order.push(`submit:${String(bound.at(-1))}`)
+      return Promise.resolve({})
+    }
+    fireEvent.click(view.getByRole("button", { name: "Delegate" }))
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    expect(order).toEqual(["submit:claude-code", "submit:claude-code"])
+    expect(bound).toEqual(["claude-code", null, "claude-code", null])
+    /* The next intake starts on the station's agent again. */
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    expect(view.getByRole("button", { name: "Provider: pi" })).toBeDefined()
+  })
+
+  test("a context declaring no agent gets no picker", () => {
+    const view = render(
+      <WithSlot>
+        <RegionIntake label="Open shell" submitLabel="Open shell" onSubmit={() => Promise.resolve({})}>
+          <input aria-label="Machine" />
+        </RegionIntake>
+      </WithSlot>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Open shell" }))
+    expect(view.getByRole("dialog", { name: "Open shell" })).toBeDefined()
+    expect(view.queryByText("Program")).toBeNull()
+    expect(view.queryByRole("button", { name: /^Provider:/ })).toBeNull()
+  })
+
+  test("on the phone the picker is a row of the intake screen, the same trigger and the same rows", async () => {
+    phoneScreen()
+    const bound: Array<string | null> = []
+    const view = render(
+      <WithStart bound={bound}>
+        <RegionIntake label="New worker" submitLabel="Delegate" onSubmit={() => Promise.resolve({})}>
+          <input aria-label="Goal" />
+        </RegionIntake>
+      </WithStart>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    const screen = view.getByRole("dialog", { name: "New worker" })
+    expect(screen.hasAttribute("data-intake-screen")).toBe(true)
+    expect(view.getByText("Program")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
+    await waitFor(() => expect(view.getByRole("menuitemradio", { name: "Codex" }).getAttribute("aria-disabled")).toBe("true"))
+    fireEvent.click(view.getByRole("menuitemradio", { name: "Claude Code" }))
+    expect(view.getByRole("button", { name: "Provider: Claude Code" })).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Delegate" }))
+    await waitFor(() => expect(bound).toEqual(["claude-code", null]))
   })
 })

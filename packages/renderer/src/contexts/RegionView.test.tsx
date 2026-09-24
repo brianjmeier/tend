@@ -13,7 +13,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { StrictMode } from "react"
+import { StrictMode, useState } from "react"
 
 import { buildContextViewModule } from "../../../../apps/daemon/src/contexts/context-view"
 import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
@@ -147,6 +147,7 @@ const recordingClient = (sourceFor: (href: string) => Promise<string>) => {
         dispatched.push({ contextId, action, input })
         return { ok: true }
       },
+      contextPrograms: () => Promise.reject(new Error("No programs are offered here.")),
     },
   }
 }
@@ -370,6 +371,65 @@ const globalsReactSource = (body: string) =>
   ].join("\n")
 
 describe("RegionView", () => {
+  test("a context declaring an agent lends its intake the start picker, and the pick rides the submit's dispatch as its start (AG-03)", async () => {
+    const dispatched: Array<{ action: string; input: object; start: { program: string } | undefined }> = []
+    const reads: string[] = []
+    const client: Parameters<typeof RegionView>[0]["client"] = {
+      fetchViewBundle: () =>
+        Promise.resolve(
+          globalsReactSource(
+            `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]
+             export default (props) => runtime.createElement(ui.RegionIntake,
+               { label: "New chat", submitLabel: "Start", onSubmit: () => props.dispatch("chat", { goal: "hi" }) },
+               runtime.createElement("p", null, "fields"))`,
+          ),
+        ),
+      dispatchAction: async (_contextId, action, input, start) => {
+        dispatched.push({ action, input, start })
+        return {}
+      },
+      contextPrograms: async (contextId) => {
+        reads.push(contextId)
+        return {
+          currentProgram: "pi",
+          programs: [
+            { id: "pi", label: "Pi", state: "ready", available: true },
+            { id: "claude-code", label: "Claude Code", state: "installed", available: true },
+          ],
+        }
+      },
+    }
+    const context = aContext("start-picker", "fp1", { agent: "pi" })
+    function Host() {
+      const [slot, setSlot] = useState<HTMLElement | null>(null)
+      return (
+        <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+          <span data-title-actions-for="start-picker" ref={setSlot} />
+          <RegionView context={context} client={client} revision={1} titleActions={slot} addsSessions />
+        </TendViewProvider>
+      )
+    }
+    const view = render(<Host />)
+    await waitFor(() => expect(view.getByRole("button", { name: "New chat" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "New chat" }))
+    /* Nothing is read until the picker opens; the trigger already wears the
+       declared agent from the snapshot. */
+    expect(reads).toEqual([])
+    fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
+    await waitFor(() => expect(view.getByRole("menuitemradio", { name: "Claude Code" })).toBeDefined())
+    expect(reads).toEqual(["start-picker"])
+    fireEvent.click(view.getByRole("menuitemradio", { name: "Claude Code" }))
+    fireEvent.click(view.getByRole("button", { name: "Start" }))
+    await waitFor(() => expect(dispatched).toHaveLength(1))
+    expect(dispatched[0]).toEqual({ action: "chat", input: { goal: "hi" }, start: { program: "claude-code" } })
+    /* The next start, unpicked, is the plain dispatch: the station's agent. */
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    fireEvent.click(view.getByRole("button", { name: "New chat" }))
+    fireEvent.click(view.getByRole("button", { name: "Start" }))
+    await waitFor(() => expect(dispatched).toHaveLength(2))
+    expect(dispatched[1]?.start).toBeUndefined()
+  })
+
   test("the view runtime offers configuration application", async () => {
     const applyContextConfiguration = () => Promise.resolve()
     const world = recordingClient(() =>
@@ -525,6 +585,7 @@ describe("RegionView", () => {
     )
     const client = {
       fetchViewBundle: world.client.fetchViewBundle,
+      contextPrograms: world.client.contextPrograms,
       dispatchAction: () =>
         Promise.reject(new Error("The action needs its url.")),
     }
@@ -561,6 +622,7 @@ describe("RegionView", () => {
       )
       const client = {
         fetchViewBundle: world.client.fetchViewBundle,
+        contextPrograms: world.client.contextPrograms,
         dispatchAction: () => Promise.reject(new Error(sentence)),
       }
       const view = renderRegion(aContext(`refused-spawn-${sentences.indexOf(sentence)}`, "fp1"), client)

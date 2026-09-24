@@ -1523,6 +1523,18 @@ own object rides opaque in `detail`, the deal a draw gets. The rules:
   whose shipped terminal is missing refuses the same way before its
   adapter is called. Nothing is global: no frame, no activation warning
   for an agent program.
+- **A session starts on the program the person picks (AG-03).** A
+  conversation spawn may name its `program` by catalog id, one the
+  context's machine offers; absent, the declared agent. The user's
+  `contexts.programs` read judges that catalog for a session not yet
+  started (the declared agent as `currentProgram`), and `contexts.start`
+  runs a context's action bound to the picked program: a conversation the
+  action spawns without naming one starts on it, a named spawn and a
+  terminal launch are untouched. Both are context-addressed and follow the
+  context to the machine holding it. The board snapshot carries each
+  context's declared agent as `agent`, so every intake — the station's +,
+  ⌘K, Delegate… from a shape, the phone — draws the one provider picker
+  before any read.
 - **The facts move with the turns.** At every settle the daemon re-reads
   the transcript through `history` and the program's facts through
   `describe`, so a context percentage, a model or an effort the turn

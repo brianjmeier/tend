@@ -1199,6 +1199,7 @@ export const createTauriTendClient = (
     },
     fetchViewBundle: (href) => fetchViewBundleOverBridge(invoke, href),
     dispatchAction: ports.dispatchAction,
+    contextPrograms: ports.contextPrograms,
     gateway: ports.gateway,
     composer: ports.composer,
     refreshSettings,

@@ -208,6 +208,12 @@ export interface TendModelRef {
   readonly modelId: string
 }
 
+/** What a session start picks (AG-03): the catalog id of the program a
+ *  conversation the action spawns starts on. */
+export interface TendSessionStart {
+  readonly program: string
+}
+
 /** The user's defaults on a context: what its new sessions wear when the
  *  spawn names nothing. Absent means the agent profile decides. */
 export interface TendContextDefaults {
@@ -233,6 +239,10 @@ export interface TendBoardStation {
   readonly icon?: string
   /** The definition's titled actions, for ⌘K and the +. */
   readonly actions?: readonly TendContextAction[]
+  /** The catalog id of the agent program the definition declares (AG-03):
+   *  what a new conversation starts on, and the start picker's default.
+   *  Absent when the context declares no agent, so nothing here offers one. */
+  readonly agent?: string
   /** The context's own whiteboards, by id — a drawing that outlives any one
    *  of its conversations (a PR's board), exactly as a conversation carries
    *  its own. Absent when the context holds none. */
@@ -787,12 +797,19 @@ export interface TendClientPort {
   readonly isolatedViews?: { readonly frameUrl: string; readonly fetchBundle: (href: string) => Promise<string> }
   /** A view's hand on its own context's actions (§8): rides
    *  `actions.<contextId>.<action>` and rejects with the daemon's
-   *  speakable sentence. */
+   *  speakable sentence. With `start`, the same action rides
+   *  `contexts.start` (AG-03): a conversation it spawns without naming a
+   *  program starts on the picked one. */
   readonly dispatchAction: (
     contextId: string,
     action: string,
     input: object,
+    start?: TendSessionStart,
   ) => Promise<object>
+  /** The start picker's read (AG-03): `contexts.programs` — every program
+   *  the context's machine offers a session that does not exist yet, each
+   *  with where it stands, and the declared agent as `currentProgram`. */
+  readonly contextPrograms: (contextId: string, signal?: AbortSignal) => Promise<ConversationProgramsAnswer>
   /** The phone gateway's governance (mobile §1). */
   readonly gateway: TendGatewayPort
   /** The composer's recents (ledger 59). */
@@ -843,7 +860,9 @@ export interface FakeTendClientOptions {
     contextId: string,
     action: string,
     input: object,
+    start?: TendSessionStart,
   ) => Promise<object>
+  readonly contextPrograms?: TendClientPort["contextPrograms"]
   readonly gateway?: TendGatewayPort
   /** The composer verbs; absent, the fake moves the model to the head of
    *  its own snapshot's recents and republishes. */
@@ -1044,6 +1063,7 @@ export const createFakeTendClient = (
     chat: options.chat ?? chatUnavailable,
     fetchViewBundle: options.fetchViewBundle ?? noDaemon,
     dispatchAction: options.dispatchAction ?? noDaemon,
+    contextPrograms: options.contextPrograms ?? chatUnavailableRefusal,
     gateway: options.gateway ?? gatewayUnavailable,
     composer: options.composer ?? {
       recent: (model) => {

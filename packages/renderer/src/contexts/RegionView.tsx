@@ -24,8 +24,10 @@ import type { ConversationPresentation } from "../../../kit/src/conversation"
 
 import {
   Component,
+  useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentType,
@@ -37,7 +39,7 @@ import type { TendBoardStation, TendClientPort } from "../../../protocol/src/cli
 import { openExternalHref } from "../platform/external-links"
 import { DefaultContextView } from "../shell/DefaultContextView"
 import { useNow } from "../shell/clock"
-import { HeaderState, TendViewProvider, type DeskProps, type HeaderStateAction, type RegionProps, type RegionStage, type SessionAffordances } from "../../../kit/src/index"
+import { HeaderState, TendViewProvider, type DeskProps, type HeaderStateAction, type RegionProps, type RegionStage, type RegionStart, type SessionAffordances } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
 import { useTimers } from "../../../kit/src/clock"
 import { publishContextViewRuntime } from "./tend-view-runtime"
@@ -164,6 +166,42 @@ export const noStage: RegionStage = {
     console.warn(`No stage here to open "${key}" on.`)
   },
   close: () => {},
+}
+
+/**
+ * A region's dispatcher and its start picker's hands (AG-03). The context's
+ * declared agent makes the picker: its rows are `contexts.programs`, and
+ * `bind` ties the dispatches an intake's submit makes to the picked
+ * program — read at each call, so the view's own `dispatch` needs no
+ * re-render to carry it — until `bind(null)`. A context declaring no agent
+ * gets the plain dispatcher and no picker.
+ */
+export const useRegionStart = (
+  context: Pick<TendBoardStation, "id" | "agent">,
+  client: Pick<TendClientPort, "dispatchAction" | "contextPrograms">,
+): { readonly dispatch: RegionProps["dispatch"]; readonly start: RegionStart | undefined } => {
+  const bound = useRef<string | null>(null)
+  const contextId = context.id
+  const agent = context.agent
+  const dispatch = useCallback<RegionProps["dispatch"]>(
+    (action, input) =>
+      client.dispatchAction(contextId, action, input, bound.current === null ? undefined : { program: bound.current }),
+    [client, contextId],
+  )
+  const start = useMemo<RegionStart | undefined>(
+    () =>
+      agent === undefined
+        ? undefined
+        : {
+            agent,
+            programs: (signal) => client.contextPrograms(contextId, signal),
+            bind: (program) => {
+              bound.current = program
+            },
+          },
+    [agent, client, contextId],
+  )
+  return { dispatch, start }
 }
 
 /** The §8 props, built from a snapshot context — one builder for the region
@@ -332,7 +370,7 @@ function OrdinaryRegionView({
   applyContextConfiguration,
 }: {
   readonly context: TendBoardStation
-  readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchAction" | "isolatedViews">
+  readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchAction" | "contextPrograms" | "isolatedViews">
   /** The snapshot's monotonic revision — a loader retry/reset signal, never
    *  part of the context-authored RegionProps. */
   readonly revision: number
@@ -358,6 +396,9 @@ function OrdinaryRegionView({
   readonly reloadContexts?: (contextIds: readonly string[]) => Promise<void>
   readonly applyContextConfiguration?: (targets: readonly { readonly contextId: string; readonly key: string }[]) => Promise<void>
 }) {
+  /* The dispatcher and the start picker's hands (AG-03), on the live
+     context: its id never moves between the versions a region may show. */
+  const { dispatch, start } = useRegionStart(context, client)
   /* The shell's one minute clock, lent to the view so its rows' ages move
      on an idle board (ledger 210 #11) — one tick for the window, never a
      timer per row. */
@@ -561,8 +602,6 @@ function OrdinaryRegionView({
         ? lastCompatible.current
         : loaded
   const renderedContext = compatible.context
-  const dispatch: RegionProps["dispatch"] = (action, input) =>
-    client.dispatchAction(renderedContext.id, action, input)
 
   /* The stage is lent as the module can honor it: a region whose module
      exports no Desk is told so in the console and nothing moves — the
@@ -603,6 +642,7 @@ function OrdinaryRegionView({
            only how it gets to a kit that may not import it. */
         openExternal: openExternalHref,
         dispatch,
+        ...(start === undefined ? {} : { start }),
         /* The crash fallback's rows open through the same stage (codex #8). */
         stage,
         now,

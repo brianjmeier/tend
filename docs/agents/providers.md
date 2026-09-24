@@ -24,8 +24,29 @@ The menu is on a settled conversation and on a resting one. On a resting
 conversation it says so: *Switching wakes this conversation on the program
 you choose.*
 
-Choosing the program at spawn time is not built yet; it is an open
-question on PR #282.
+## Picking the program when a session starts
+
+Every way to start a session offers the same picker the Provider menu is
+(AG-03, Brian's ruling of 2026-09-23): the station's **+** (its
+new-session action), ⌘K's row for it, **Delegate…** from a shape on a
+board, and the phone's intake screen. The intake's first field, *Program*,
+is the picker: the program's mark and a chevron, wearing the station's
+declared `agent` until you pick another, with the name in the tooltip and
+the accessible name only. Opening it reads `contexts.programs` — the
+context's catalog judged for a session that does not exist yet, exactly as
+`sessions.programs` judges it for a conversation — so each row carries the
+same states as the table below, and a program you cannot start on is
+dimmed with its reason. Nothing is read until the picker opens, and every
+new intake starts on the station's agent again.
+
+A pick rides the start: the intake's submit runs the station's own action
+through `contexts.start` instead of `actions.<context>.<action>`, and a
+conversation that action spawns without naming a program starts on the one
+you picked. A spawn that names its own `program` keeps its word, and a
+terminal launch is untouched. A station that declares no `agent` gets no
+picker, since it offers nothing to pick. The board snapshot carries each
+context's declared agent as `agent`, which is how the picker is right from
+the first paint.
 
 ## A conversation is shown by its program's mark
 

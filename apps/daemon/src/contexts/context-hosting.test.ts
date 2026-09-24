@@ -2386,6 +2386,47 @@ describe("the walking skeleton", () => {
     )
   })
 
+  test("a context declaring an agent records it on the board, and a start through its action binds the conversation it spawns to the picked program from the machine's catalog (AG-03)", async () => {
+    const { contextsRoot, writer, host, sessions } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "chats",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      import { pi } from "tend/agents"
+      const terminal: Terminal = {
+        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+        kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "chats", title: "Chats", machine: local({ terminal, agent: pi() }),
+        actions: {
+          chat: {
+            description: "Start a conversation", input: {},
+            async run(tend) { return tend.sessions.spawn({ displayName: "Chat", conversation: {} }) },
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+    expect(writer.current().contexts.find((context) => context.id === "chats")?.agent).toBe("pi")
+    expect(host.declaredFacts("chats")?.agent).toBe("pi")
+    const spawned: string[] = []
+    sessions.wireConversations({
+      spawnInto: async (_contextId: string, input: { program: { id: string } }) => {
+        spawned.push(input.program.id)
+        return { id: `conv-${spawned.length}` }
+      },
+    } as never)
+    expect(await host.invokeAction("chats", "chat", {})).toEqual({ id: "conv-1" })
+    expect(await host.invokeAction("chats", "chat", {}, undefined, { program: "codex" })).toEqual({ id: "conv-2" })
+    await expect(host.invokeAction("chats", "chat", {}, undefined, { program: "kimi" })).rejects.toThrow(
+      'The context "chats" does not offer a program "kimi".',
+    )
+    expect(spawned).toEqual(["pi", "codex"])
+  })
+
   test("old actions keep dispatching until reload, then the new action answers", async () => {
     const { contextsRoot, host } = await openWorld()
     const source = (answer: string) => `

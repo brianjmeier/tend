@@ -314,6 +314,15 @@ export const STATION_VIEW_MODULES: Readonly<
     "evenLayout",
     "RegionActions",
     "RegionIntake",
+    /* The program chooser's shared parts (AG-03): the picker a session
+       starts from, and what it is built of. */
+    "faceOfRow",
+    "ProgramMenu",
+    "ProgramPicker",
+    "ProgramTrigger",
+    "PROVIDER_REFRESH_MS",
+    "stateLineOf",
+    "useProgramAvailability",
     "selectAll",
     /* The desk key that names a session (DK-09). */
     "sessionKey",

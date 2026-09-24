@@ -256,6 +256,9 @@ export const TEND_TOOL_DEFINITIONS = [
           additionalProperties: false,
           required: [],
           properties: {
+            /* The program the conversation starts on, by catalog id; absent,
+               the context's declared agent (AG-03). */
+            program: { type: "string" },
             prompt: { type: "string" },
             cwd: { type: "string" },
             env: stringMapToolSchema,

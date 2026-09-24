@@ -158,11 +158,14 @@ export type SessionAwaitInput = {
 }
 
 /** What a conversation spawn asks for — the launch is derived from the
- *  context's declared agent program, so only the conversation's own facts
- *  ride here. `model` and `thinkingLevel` are worn before the first prompt,
- *  recorded, and re-worn at every revive: the one way a lane carries an
- *  explicit configuration. */
+ *  program the conversation starts on, so only the conversation's own facts
+ *  ride here. `program` names that program by its catalog id, one the
+ *  context's machine offers (AG-03); absent, the context's declared agent.
+ *  `model` and `thinkingLevel` are worn before the first prompt, recorded,
+ *  and re-worn at every revive: the one way a lane carries an explicit
+ *  configuration. */
 export type ConversationSpawnDetails = {
+  program?: string
   prompt?: string
   cwd?: string
   env?: Record<string, string>

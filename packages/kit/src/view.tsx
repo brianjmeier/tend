@@ -33,6 +33,7 @@ import { Switch as BaseSwitch } from "@base-ui/react/switch"
 import type { ContextSearchPreview } from "../../protocol/src/presentation"
 import type { ConversationPresentation } from "./conversation"
 import type { SettingField } from "../../tend/src/settings"
+import type { ConversationProgramsAnswer } from "../../tend/src/handle"
 import type { BoardAddress, TendBoardStation, TendBoardSession, TendMailboxPage } from "../../protocol/src/client"
 import {
   EMPTY_SELECTION,
@@ -48,7 +49,9 @@ import { Intake } from "./intake"
 import { Loader } from "./loader"
 import { cx } from "./cx"
 import { FOCUS_RING, Press } from "./primitives"
+import { ProgramPicker } from "./program-menu"
 import { useDismiss } from "./use-dismiss"
+import { useScreen } from "./screen"
 
 /* The wire's own shapes a view reads (the same names `tend/ui` served). */
 export type {
@@ -110,6 +113,19 @@ export type IntakePrefill = {
   readonly link?: { readonly session: string; readonly board: string; readonly shape: string }
 }
 export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePrefill }
+
+/** The program a session started from this region's intake wears (AG-03).
+ *  Present when the context declares an agent: the intake then draws the
+ *  same provider picker a conversation has, defaulting to that agent.
+ *  `programs` is the picker's read (`contexts.programs`); `bind` ties the
+ *  dispatches the intake's submit makes to the picked program — a
+ *  conversation the action spawns without naming one starts on it — and
+ *  `bind(null)` unties them. */
+export type RegionStart = {
+  readonly agent: string
+  readonly programs: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
+  readonly bind: (program: string | null) => void
+}
 
 /** A renderer-local command-center mode supplied by a view. Search is pure
  * and synchronous. Returning another mode keeps the center open; returning
@@ -374,6 +390,9 @@ export interface TendViewRuntime {
   readonly onTitleActions?: (element: HTMLElement | null) => void
   readonly intakeRequest?: IntakeRequest
   readonly consumeIntake?: () => void
+  /** The start picker's hands (AG-03); absent when the context declares no
+   *  agent, and the intake draws no picker. */
+  readonly start?: RegionStart
   /** Ask the shell to reload authored contexts through its existing receipt fence. */
   readonly reloadContexts?: (contextIds: readonly string[]) => Promise<void>
   /** Apply opaque configuration keys after their authored views are active. */
@@ -490,10 +509,15 @@ export function RegionIntake({
   readonly openRequest?: number
   readonly children: ReactNode
 }) {
-  const { titleActions, addsSessions, intakeRequest, consumeIntake, context } = useRuntime()
+  const { titleActions, addsSessions, intakeRequest, consumeIntake, context, start } = useRuntime()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [refusal, setRefusal] = useState<string | undefined>()
+  /* The picked program (AG-03): null wears the station's agent. It stands
+     while the card is open and is forgotten with the card, so every new
+     intake starts on the station's agent again. */
+  const [program, setProgram] = useState<string | null>(null)
+  const phone = useScreen().kind === "phone"
   const card = useRef<HTMLDivElement | null>(null)
   const press = useRef<HTMLButtonElement | null>(null)
   /* A standing request opens the intake and is consumed — present at
@@ -525,6 +549,7 @@ export function RegionIntake({
   const close = useCallback(() => {
     awaited.current = null
     setOpen(false)
+    setProgram(null)
   }, [])
   const roster = context.sessions.map((session) => session.id).join(" ")
   useEffect(() => {
@@ -546,12 +571,17 @@ export function RegionIntake({
     setPending(true)
     setRefusal(undefined)
     awaited.current = new Set(context.sessions.map((session) => session.id))
+    /* The pick rides the dispatches this submit makes (AG-03), and only
+       those: bound before the view's submit runs, untied when it settles. */
+    start?.bind(program)
     void onSubmit().then(
       () => {
+        start?.bind(null)
         setPending(false)
         close()
       },
       (failure: unknown) => {
+        start?.bind(null)
         setPending(false)
         awaited.current = null
         /* A refusal is always printed (h8), even where the card already
@@ -561,6 +591,16 @@ export function RegionIntake({
       },
     )
   }
+  /* The provider picker (AG-03), first among the fields: the same trigger
+     and rows as a conversation's, over the station's catalog. On the phone
+     it is one of the form's rows. */
+  const picker =
+    start === undefined ? null : (
+      <div className={cx("flex", phone ? "mx-4 h-11 items-center gap-[10px] border-b border-line text-[15px] text-ink" : "flex-col gap-[5px]")}>
+        <span className={phone ? "w-24 flex-none text-muted" : "text-meta font-medium text-muted"}>Program</span>
+        <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} />
+      </div>
+    )
   if (titleActions === undefined || titleActions === null || addsSessions === false) return null
   return createPortal(
     <>
@@ -579,6 +619,7 @@ export function RegionIntake({
             onSubmit={submit}
             onCancel={close}
           >
+            {picker}
             {children}
           </Intake>
         </div>

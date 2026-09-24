@@ -121,7 +121,7 @@ import {
   duplicateContextMessage,
   unpinnedActivationMessage,
 } from "../runtime/product-copy"
-import { toJsonPaint, type MutationLease, type SessionVerbs } from "../sessions/tend-handle"
+import { toJsonPaint, type MutationLease, type SessionVerbs, type SessionStart } from "../sessions/tend-handle"
 import {
   cloneRefs,
   type ContextActionFacts,
@@ -577,6 +577,9 @@ export type ContextHost = {
     actionName: string,
     input: unknown,
     agent?: string | { readonly sessionId: string; readonly contextId: string },
+    /** `contexts.start` (AG-03): the program the person picked; a
+     *  conversation the action spawns without naming one starts on it. */
+    start?: SessionStart,
   ): Promise<unknown>
   /** The user's region draw — the same handle implementation without an
    *  activation lease, because app identity survives context reloads. */
@@ -1136,6 +1139,7 @@ export const startContextHosting = (options: {
     actionName: string,
     input: unknown,
     agent?: string | { readonly sessionId: string; readonly contextId: string },
+    start?: SessionStart,
   ): Promise<unknown> => {
     /* The caller comes from wire authority, never action input: local agent
        credentials re-resolve here, while a remote daemon forwards the
@@ -1191,7 +1195,7 @@ export const startContextHosting = (options: {
     const decoded = validateActionInput(action.input, input ?? {})
     const props = contextProps(activation.config)()
     const result = await action.run(
-      activation.handleFor(actorOf(caller, props)),
+      activation.handleFor(actorOf(caller, props), start),
       decoded as never,
       { ...props, caller },
     )
@@ -1343,6 +1347,9 @@ export const startContextHosting = (options: {
     /** The definition's icon and titled actions (ledger 177). */
     icon?: string
     actions?: ContextActionFacts[]
+    /** The declared agent program's id (AG-03): what a new conversation
+     *  starts on unless the start names another. */
+    agent?: string
     conditions: Array<{ kind: FrameKind; detail: string }>
     real: boolean
     /** Whether the version that will run has a loop — a loop-failing
@@ -1683,6 +1690,7 @@ export const startContextHosting = (options: {
             title: running.title,
             ...(running.icon === undefined ? {} : { icon: running.icon }),
             actions: stationActionFacts(running),
+            ...(running.machine.agent === undefined ? {} : { agent: running.machine.agent.id }),
             conditions,
             real: true,
             hasLoop: running.loop !== undefined,
@@ -1728,6 +1736,7 @@ export const startContextHosting = (options: {
           title: willRun.title,
           ...(willRun.icon === undefined ? {} : { icon: willRun.icon }),
           actions: stationActionFacts(willRun),
+          ...(willRun.machine.agent === undefined ? {} : { agent: willRun.machine.agent.id }),
           conditions,
           real: true,
           hasLoop: willRun.loop !== undefined,
@@ -1879,11 +1888,13 @@ export const startContextHosting = (options: {
             )
             const icon = entry.real ? entry.icon : record?.icon
             const actions = entry.real ? entry.actions : record?.actions
+            const agent = entry.real ? entry.agent : record?.agent
             return {
               id: entry.id,
               title: entry.real ? entry.title : (record?.title ?? entry.title),
               ...(icon === undefined ? {} : { icon }),
               ...(actions === undefined ? {} : { actions }),
+              ...(agent === undefined ? {} : { agent }),
               updatedRevision: record?.updatedRevision ?? 0,
               /* The user's defaults are the record's, not the version's: a
                  reload or a standoff never resets what a context's sessions
