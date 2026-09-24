@@ -3,7 +3,7 @@
 The PR's original visual tour in this folder was captured on `54f51b6c`.
 It shows the provider picker and session starts, but does not show simultaneous
 intakes. This addendum records the behavior test at the local code head
-`a40c0b2090c2ec56fa555314eccc1ac258b4489f`, based on PR #332 head
+`5b1890ff2f2b0aa3413cfae8ba64d94ee8abc222`, based on PR #332 head
 `0bfd711913c714a3ee726ca028d5ecd3bdaf7cf0` through the earlier
 opener/arrival reset fix `b6a3d619632b25ca17f9386109bd73ecfd7e01ed`
 and the FIFO queue fix `2aca3e078e14fdafe43038439cc6a6ac6b74dde5`.
@@ -32,12 +32,18 @@ while the region stays, B's abort signal removes it from the queue, and A
 still finishes. While B is queued, Cancel and outside dismissal are disabled
 so accepted work remains visible until it starts or the view is removed.
 This is a liveness tradeoff: a user cannot cancel B from that waiting card.
+If A's arrival closed an intake and B was submitted through its reopened
+card, A's later success or failure cannot clear B's pending card. The
+completion handler checks which submission currently owns that card.
 
 Verification at the code head, using existing locked dependencies:
 
 ```text
 bun test packages/renderer/src/contexts/RegionView.test.tsx packages/kit/src/view.test.tsx
-72 pass, 0 fail, 401 assertions
+74 pass, 0 fail, 423 assertions
+
+bun run test:ui (with local Unix-socket access)
+2017 pass, 0 fail, 10125 assertions across 146 files
 
 bun run check-types
 pass: core, UI and examples TypeScript projects
@@ -45,10 +51,17 @@ pass: core, UI and examples TypeScript projects
 bun run check-deps
 pass: architecture boundaries and daemon runtime ownership
 
+bun run build && bun run build:mobile
+pass: desktop and mobile Vite builds
+
 git diff --check
 pass
 ```
 
 No new browser capture was made for the queued state. The source-matched
 interaction test checks its visible text, disabled press and retained provider
-through the real RegionView/RegionIntake runtime.
+through the real RegionView/RegionIntake runtime. The original visual tour's
+setup script uses Linux `setsid` and `timeout`, which are not available on
+this Mac; its older screenshots remain the visual reference for the picker.
+The restricted UI run had two `EPERM` failures at local Unix-socket listen;
+both passed when the same shard ran with local socket permission.
