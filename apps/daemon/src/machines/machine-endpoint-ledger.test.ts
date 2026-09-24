@@ -191,6 +191,21 @@ test("only the exact staged tuple can become enrolled and that receipt survives 
   }
 })
 
+test("a verified machine seal pin survives restart and refuses another route", async () => {
+  const stateDirectory = await temporaryState()
+  try {
+    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID, mintIdentity: () => ({ id: ROUTE_A, secret: SECRET_A }) })
+    const staged = await ledger.ensure(MACHINE_A)
+    const binding = { version: 1 as const, machineId: MACHINE_A, installationId: INSTALLATION_ID, machineRouteId: ROUTE_A, fingerprint: "a".repeat(32), daemonInstanceId: "d-1" }
+    await expect(ledger.confirmBinding(binding)).rejects.toThrow("machine endpoint ledger")
+    await ledger.confirmEnrollment(staged)
+    await expect(ledger.confirmBinding({ ...binding, machineRouteId: ROUTE_B })).rejects.toThrow("machine endpoint ledger")
+    expect(await ledger.confirmBinding(binding)).toEqual({ ...staged, enrolled: true, fingerprint: binding.fingerprint })
+    const reopened = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
+    expect(reopened.entries()).toEqual([{ ...staged, enrolled: true, fingerprint: binding.fingerprint }])
+  } finally { await rm(stateDirectory, { recursive: true, force: true }) }
+})
+
 test("an ambiguous completed write adopts only its exact standing generation", async () => {
   const stateDirectory = await temporaryState()
   let writes = 0

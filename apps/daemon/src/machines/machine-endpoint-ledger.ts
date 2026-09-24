@@ -13,6 +13,7 @@ import {
 } from "../phone/relay-identity"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodeMachineSealBinding, type MachineSealBinding } from "./machine-endpoint"
 
 const DIRECTORY_NAME = "machine-endpoints"
 const DOCUMENT_NAME = "ledger-v1.json"
@@ -29,6 +30,8 @@ export type MachineEndpointIntent = Readonly<{
   generation: 0
   secret: string
   enrolled: boolean
+  /** Last seal observed over the managed channel, retained for an offline phone route. */
+  fingerprint?: string
 }>
 
 type MachineEndpointDocument = Readonly<{
@@ -43,6 +46,7 @@ export type MachineEndpointLedger = {
   confirmEnrollment(
     intent: MachineEndpointIntent,
   ): Promise<MachineEndpointIntent>
+  confirmBinding(binding: MachineSealBinding): Promise<MachineEndpointIntent>
 }
 
 const refused = (): Error =>
@@ -60,14 +64,16 @@ const decodeIntent = (
 ): MachineEndpointIntent => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, [
+    !(hasExactKeys(value, [
       "machineId",
       "installationId",
       "machineRouteId",
       "generation",
       "secret",
       "enrolled",
-    ]) ||
+    ]) || hasExactKeys(value, [
+      "machineId", "installationId", "machineRouteId", "generation", "secret", "enrolled", "fingerprint",
+    ])) ||
     !isRemoteMachineId(value.machineId) ||
     value.installationId !== installationId ||
     typeof value.machineRouteId !== "string" ||
@@ -75,7 +81,8 @@ const decodeIntent = (
     value.generation !== 0 ||
     typeof value.secret !== "string" ||
     !RELAY_SECRET_PATTERN.test(value.secret) ||
-    typeof value.enrolled !== "boolean"
+    typeof value.enrolled !== "boolean" ||
+    (value.fingerprint !== undefined && (typeof value.fingerprint !== "string" || !/^[a-z2-7]{32}$/.test(value.fingerprint)))
   ) {
     throw refused()
   }
@@ -319,6 +326,18 @@ export const openMachineEndpointLedger = async (options: {
         ),
       })
       return cloneIntent(enrolled)
+    }),
+    confirmBinding: (binding) => serialize(async () => {
+      assertUsable()
+      const existing = document.machines.find(candidate => candidate.machineId === binding.machineId)
+      if (existing === undefined || !existing.enrolled || binding.installationId !== options.installationId ||
+          binding.machineRouteId !== existing.machineRouteId || decodeMachineSealBinding(binding, {
+            version: 1, machineId: existing.machineId, installationId: existing.installationId, machineRouteId: existing.machineRouteId,
+          }) === undefined) throw refused()
+      if (existing.fingerprint === binding.fingerprint) return cloneIntent(existing)
+      const updated: MachineEndpointIntent = { ...existing, fingerprint: binding.fingerprint }
+      await persist({ ...document, machines: document.machines.map(candidate => candidate.machineId === updated.machineId ? updated : candidate) })
+      return cloneIntent(updated)
     }),
   }
 }

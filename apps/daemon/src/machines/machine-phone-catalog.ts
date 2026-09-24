@@ -19,12 +19,14 @@ export const machinePhoneCatalog = async (input: {
   for (const intent of input.intents) {
     if (!intent.enrolled || intent.installationId !== input.installationId || catalog.length >= 32) continue
     let binding: MachineSealBinding | undefined
-    try { binding = await input.bindingFor(intent) } catch { continue }
-    if (binding?.version !== 1 || binding.machineId !== intent.machineId || binding.installationId !== input.installationId ||
-        binding.machineRouteId !== intent.machineRouteId || !/^[a-z2-7]{32}$/.test(binding.fingerprint)) continue
+    try { binding = await input.bindingFor(intent) } catch { /* A verified saved pin still names this route. */ }
+    if (binding !== undefined && (binding.version !== 1 || binding.machineId !== intent.machineId || binding.installationId !== input.installationId ||
+        binding.machineRouteId !== intent.machineRouteId || !/^[a-z2-7]{32}$/.test(binding.fingerprint))) continue
+    const fingerprint = binding?.fingerprint ?? intent.fingerprint
+    if (fingerprint === undefined || !/^[a-z2-7]{32}$/.test(fingerprint)) continue
     const line = new URL(relay)
     line.pathname = `/i/${intent.installationId}/m/${intent.machineRouteId}/pipe`
-    catalog.push({ machineId: intent.machineId, routeId: intent.machineRouteId, fingerprint: binding.fingerprint, line: line.toString() })
+    catalog.push({ machineId: intent.machineId, routeId: intent.machineRouteId, fingerprint, line: line.toString() })
   }
   return catalog
 }

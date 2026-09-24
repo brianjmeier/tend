@@ -32,3 +32,17 @@ test("a seal binding for another route is never advertised", async () => {
     bindingFor: async () => ({ version: 1, machineId: devbox.machineId, installationId, machineRouteId: "c".repeat(26), fingerprint: "e".repeat(32), daemonInstanceId: "d-1" }),
   })).toEqual([])
 })
+
+test("an enrolled machine keeps its previously verified pin while temporarily offline", async () => {
+  const devbox = { ...intent("brian@devbox", "b".repeat(26)), fingerprint: "e".repeat(32) }
+  const catalog = await machinePhoneCatalog({ installationId, relayUrl: "wss://relay.example/hosts", intents: [devbox], bindingFor: async () => undefined })
+  expect(catalog).toEqual([{ machineId: devbox.machineId, routeId: devbox.machineRouteId, fingerprint: devbox.fingerprint, line: `wss://relay.example/i/${installationId}/m/${devbox.machineRouteId}/pipe` }])
+})
+
+test("a conflicting live binding cannot fall back to a saved pin", async () => {
+  const devbox = { ...intent("brian@devbox", "b".repeat(26)), fingerprint: "e".repeat(32) }
+  expect(await machinePhoneCatalog({
+    installationId, relayUrl: "wss://relay.example/hosts", intents: [devbox],
+    bindingFor: async () => ({ version: 1, machineId: devbox.machineId, installationId, machineRouteId: "c".repeat(26), fingerprint: "f".repeat(32), daemonInstanceId: "d-2" }),
+  })).toEqual([])
+})

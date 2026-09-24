@@ -647,6 +647,7 @@ export const bootstrapRemoteOverSsh = async (options: {
           expectedGeneration: generation,
           sleep,
         })
+        await ledger.confirmBinding(binding)
         machineBinding = binding
       },
     })
