@@ -12,7 +12,7 @@
 import "./lib/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit"
 
@@ -108,7 +108,7 @@ const slotOf = () => {
 }
 afterEach(() => { for (const slot of document.querySelectorAll("[data-title-slot]")) slot.remove() })
 
-const mount = (drawn: DayDrawLike | null, refusal = "") => {
+const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = stage) => {
   const dispatched: { action: string; input: object }[] = []
   const slot = slotOf()
   const answer = async (action: string, input: object) => {
@@ -118,7 +118,7 @@ const mount = (drawn: DayDrawLike | null, refusal = "") => {
   }
   const view = render(
     <TendViewProvider runtime={runtimeOf(drawn, slot)}>
-      <DayView draw={drawn} sessions={[]} frame={null} dispatch={answer} stage={stage} />
+      <DayView draw={drawn} sessions={[]} frame={null} dispatch={answer} stage={staged} />
     </TendViewProvider>,
   )
   return { view, dispatched, slot }
@@ -143,9 +143,90 @@ describe("the header", () => {
     expect(dispatched).toEqual([{ action: "refresh", input: {} }])
   })
 
-  test("the shell reads the crumb as the subtitle and Refresh in the ⋯", () => {
+  test("the shell reads the crumb as the subtitle and nothing of Day's in its own ⋯", () => {
     expect(present).toBe(presentDay)
-    expect(present({ draw, sessions: [] }).subtitle).toBe("Mon 21 Sep · 10:12 · Tracker · ONE · 5 workers · 1 needs you")
+    expect(present({ draw, sessions: [] })).toEqual({ subtitle: "Mon 21 Sep · 10:12 · Tracker · ONE · 5 workers · 1 needs you" })
+  })
+
+  test("Day's ⋯ stands in the slot after ↻ and holds Settings, then the three that wait on their stories, each disabled naming what is missing — no menu of one", () => {
+    const { view, slot, dispatched } = mount(draw)
+    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
+    const items = view.getAllByRole("menuitem")
+    expect(items.map((item) => item.textContent)).toEqual(["Settings", "Re-cut the day", "Wrap up now", "Open last night's report"])
+    expect(items.slice(1).map((item) => [item.getAttribute("aria-disabled"), item.getAttribute("title")])).toEqual([
+      ["true", "Re-cutting the day is not built yet (B8)."],
+      ["true", "Wrap up is not built yet (A9)."],
+      ["true", "Reports are not built yet (B9)."],
+    ])
+    fireEvent.click(view.getByRole("menuitem", { name: "Wrap up now" }))
+    expect(dispatched).toEqual([])
+  })
+
+  test("without the station's settings on the stage, Settings is disabled and says so", () => {
+    const { view, slot } = mount(draw)
+    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
+    expect(view.getByRole("menuitem", { name: "Settings" }).getAttribute("title")).toBe("This Tend lists no settings for Day.")
+    expect(view.container.querySelector("[data-day-settings]")).toBeNull()
+  })
+
+  test("Settings opens Day's own settings sheet in place — the one every station draws — and Save hands the values to the stage; Cancel puts it away", async () => {
+    const configured: Record<string, unknown>[] = []
+    const settings: NonNullable<RegionStage["settings"]> = {
+      schema: { zone: { kind: "text", title: "Time zone" }, hours: { kind: "text", title: "Working hours", default: "09:00–17:00" } },
+      values: { zone: "America/Argentina/Buenos_Aires", hours: "09:00–17:00" },
+      file: "/Users/sample/.config/tend/contexts/day/settings.json",
+      machines: [],
+      configure: async (values) => { configured.push(values) },
+      fix: async () => {},
+    }
+    const { view, slot, dispatched } = mount(draw, "", { ...stage, settings })
+    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
+    fireEvent.click(view.getByRole("menuitem", { name: "Settings" }))
+    const sheet = view.container.querySelector("[data-day-settings]") as HTMLElement
+    expect(sheet.querySelector("[data-intake-screen]")).toBeNull()
+    expect(within(sheet).getByText("/Users/sample/.config/tend/contexts/day/settings.json")).toBeDefined()
+    fireEvent.input(within(sheet).getByLabelText("Working hours"), { target: { value: "08:00–16:00" } })
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }))
+    await Promise.resolve()
+    expect(configured).toEqual([{ zone: "America/Argentina/Buenos_Aires", hours: "08:00–16:00" }])
+    expect(dispatched).toEqual([])
+    await waitFor(() => expect(view.container.querySelector("[data-day-settings]")).toBeNull())
+    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
+    fireEvent.click(view.getByRole("menuitem", { name: "Settings" }))
+    fireEvent.click(within(view.container.querySelector("[data-day-settings]") as HTMLElement).getByRole("button", { name: "Cancel" }))
+    expect(view.container.querySelector("[data-day-settings]")).toBeNull()
+  })
+})
+
+describe("the rules every press and every ⋯ keep on the page", () => {
+  test("a lead press that waits on its story is drawn in its place, disabled: a press on it dispatches nothing", () => {
+    const start = { action: "start", label: "Start", icon: "bolt" as const, reason: "Starting a worker from a block is not built yet (A7)." }
+    const { view, dispatched } = mount({ ...draw, blocks: [draw.blocks[0]!, { ...draw.blocks[1]!, press: start }] })
+    const lead = q(view, '[data-block="b-loop"]').querySelector('[data-lead] button[aria-label="Start"]') as HTMLButtonElement
+    expect(lead.disabled).toBe(true)
+    fireEvent.click(lead)
+    expect(dispatched).toEqual([])
+  })
+
+  test("a ⋯ item that waits on its story is disabled with its reason, and a press on it dispatches nothing", () => {
+    const menu = [{ label: "Later", action: "later" }, { label: "Delegate to a worker", action: "delegate", reason: "Starting a worker from a block is not built yet (A7)." }, { label: "Drop", action: "drop", danger: true }]
+    const { view, dispatched } = mount({ ...draw, blocks: [{ ...draw.blocks[0]!, menu }] })
+    fireEvent.click(q(view, '[data-block="b-day"]').querySelector('button[aria-label="More"]') as HTMLElement)
+    const delegate = view.getByRole("menuitem", { name: "Delegate to a worker" })
+    expect([delegate.getAttribute("aria-disabled"), delegate.getAttribute("title")]).toEqual(["true", "Starting a worker from a block is not built yet (A7)."])
+    fireEvent.click(delegate)
+    expect(dispatched).toEqual([])
+  })
+
+  test("every row on the page carries one lead press or none, and never a word on it", () => {
+    const { view } = mount(draw)
+    const rows = qa(view, "[data-block], [data-later-row], [data-worker]")
+    expect(rows.length).toBeGreaterThan(3)
+    for (const row of rows) {
+      const leads = [...row.querySelectorAll("[data-lead]")]
+      expect(leads.length).toBeLessThanOrEqual(1)
+      for (const lead of leads) expect(lead.textContent).toBe("")
+    }
   })
 })
 

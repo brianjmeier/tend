@@ -1,6 +1,6 @@
-// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, each with Later and Drop behind its ⋯ — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). Workers and the rail's state arrive with later slices. Imports block, names, presentation, undo; types from later, lib/published-items, memory, north, settings, time.
+// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (waiting on A7, so disabled saying so), each with Later, Re-plan, Delegate to a worker, Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). Workers and the rail's state arrive with later slices. Imports block, names, presentation, undo; types from later, lib/published-items, memory, north, settings, time.
 
-import { blockWordsOf, chipsOf, isNameDone, projectChipOf, titleOf, type Block, type BlockName } from "./block"
+import { blockStateOf, blockWordsOf, type BlockStateWord, chipsOf, isNameDone, projectChipOf, titleOf, type Block, type BlockName } from "./block"
 import type { LaterRow } from "./later"
 import type { Item, Items } from "./lib/published-items"
 import type { State } from "./memory"
@@ -30,19 +30,29 @@ const overlaps = (block: Block, from: Instant, to: Instant): boolean => block.st
 
 const refusedOn = (last: Last, id: string): boolean => last.isRefused && last.ids.includes(id)
 
+const NO_WORKER_YET = "Starting a worker from a block is not built yet (A7)."
 const PARK: DrawnPress = { action: "park", label: "Park", icon: "square" }
+const START: DrawnPress = { action: "start", label: "Start", icon: "bolt", reason: NO_WORKER_YET }
 const PLAN: DrawnPress = { action: "plan", label: "Plan", icon: "clock" }
 const LATER_ITEM: DrawnMenuItem = { label: "Later", action: "later" }
+const REPLAN_ITEM: DrawnMenuItem = { label: "Re-plan", action: "replan", reason: "Re-planning by keyboard is not built: a drag on the block moves it, a drag on its edge resizes it." }
+const DELEGATE_ITEM: DrawnMenuItem = { label: "Delegate to a worker", action: "delegate", reason: NO_WORKER_YET }
+const CALENDAR_ITEM: DrawnMenuItem = { label: "Open in Calendar", action: "openCalendar", reason: "The calendar is not built yet (slice 3)." }
 const PARK_ITEM: DrawnMenuItem = { label: "Park", action: "park" }
 const FILE_ITEM: DrawnMenuItem = { label: "File as a ticket", action: "file" }
 const DROP_ITEM: DrawnMenuItem = { label: "Drop", action: "drop", danger: true }
-const BLOCK_MENU: readonly DrawnMenuItem[] = [LATER_ITEM, DROP_ITEM]
 
-/** The block Brian is in leads with Park; the rest wait for their own leads. */
-const blockPressOf = (isInProgress: boolean): DrawnPress | null => (isInProgress ? PARK : null)
+/** The lead is what the block is for now: Park while Brian is in it, Start before he is; nothing once it ended or is done. */
+const BLOCK_PRESS: Record<BlockStateWord, DrawnPress | null> = { "In progress": PARK, "Not started": START, Ended: null, Done: null }
+
+const openTicketOf = (link: string): DrawnMenuItem[] => (link === "" ? [] : [{ label: "Open the ticket", action: "openTicket", href: link }])
+
+/** The audit's order: the acts, then what reads the block, then Drop. */
+const blockMenuOf = (link: string): DrawnMenuItem[] => [LATER_ITEM, REPLAN_ITEM, DELEGATE_ITEM, ...openTicketOf(link), CALENDAR_ITEM, DROP_ITEM]
 
 const blockDrawn = (clock: PlanningClock, now: Instant, items: Items, last: Last) => (block: Block): DrawnBlock => {
-  const words = blockWordsOf({ ...block, name: latestName(block.name, items) }, now)
+  const named = { ...block, name: latestName(block.name, items) }
+  const words = blockWordsOf(named, now)
   const isRefused = refusedOn(last, block.id)
   return {
     ...words,
@@ -53,8 +63,8 @@ const blockDrawn = (clock: PlanningClock, now: Instant, items: Items, last: Last
     spanLabel: `${clock.timeOf(block.start)} – ${clock.timeOf(block.end)}`,
     word: "",
     age: "",
-    press: blockPressOf(words.state === "working"),
-    menu: BLOCK_MENU,
+    press: BLOCK_PRESS[blockStateOf(named, now).word],
+    menu: blockMenuOf(linkOf(named.name, items)),
   }
 }
 
@@ -72,7 +82,7 @@ const parkedWordOf = (clock: PlanningClock, row: LaterRow, now: Instant): string
 const laterMenuOf = (row: LaterRow, link: string): DrawnMenuItem[] => [
   PARK_ITEM,
   ...(row.name.kind === "text" && !row.isFiling ? [FILE_ITEM] : []),
-  ...(link === "" ? [] : [{ label: "Open the ticket", action: "openTicket", href: link }]),
+  ...openTicketOf(link),
   DROP_ITEM,
 ]
 

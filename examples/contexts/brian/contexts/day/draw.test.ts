@@ -41,10 +41,29 @@ describe("the day as the daemon draws it", () => {
     expect(drawn.blocks[0]).toMatchObject({ title: "Bring the Day station to life", span: { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z") } })
   })
 
-  test("the block in progress leads with Park, a bare glyph; every block's ⋯ holds Later, then Drop — destructive last", () => {
+  test("the block in progress leads with Park; the one not begun with Start, which waits for A7 and says so; one ended or done leads with nothing", () => {
     const [inProgress, notBegun] = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS).blocks
-    expect(inProgress).toMatchObject({ press: { action: "park", label: "Park", icon: "square" }, menu: [{ label: "Later", action: "later" }, { label: "Drop", action: "drop", danger: true }] })
-    expect(notBegun).toMatchObject({ press: null, menu: [{ label: "Later", action: "later" }, { label: "Drop", action: "drop", danger: true }] })
+    expect(inProgress!.press).toEqual({ action: "park", label: "Park", icon: "square" })
+    expect(notBegun!.press).toEqual({ action: "start", label: "Start", icon: "bolt", reason: "Starting a worker from a block is not built yet (A7)." })
+    const [ended] = dayDrawOf(state, clock, HOURS, utc("2026-09-21T19:00:00Z"), NO_ITEMS).blocks
+    expect(ended).toMatchObject({ headline: "Ended · 1 of 3 tickets done", press: null })
+    const done = { ...state.blocks[0]!, name: { ...state.blocks[0]!.name, tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }] } }
+    expect(dayDrawOf({ ...state, blocks: [done] }, clock, HOURS, NOW, NO_ITEMS).blocks[0]).toMatchObject({ headline: "Done · 1 of 1 tickets done", press: null })
+  })
+
+  test("every block's ⋯ holds the audit's six in its order — Later, then Re-plan, Delegate and Open in Calendar each disabled naming what is missing, Drop last; Open the ticket only where the source gave a link", () => {
+    const ticket = { id: "b-10", name: { kind: "ticket" as const, id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false }, start: utc("2026-09-21T18:00:00Z"), end: utc("2026-09-21T19:00:00Z"), reason: "" }
+    const items: Items = { source: "Tracker · ONE", publishedAt: NOW, items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "https://tracker.example/ONE-10" }] }
+    const [text, linked] = dayDrawOf({ ...state, blocks: [state.blocks[1]!, ticket] }, clock, HOURS, NOW, items).blocks
+    expect(text!.menu).toEqual([
+      { label: "Later", action: "later" },
+      { label: "Re-plan", action: "replan", reason: "Re-planning by keyboard is not built: a drag on the block moves it, a drag on its edge resizes it." },
+      { label: "Delegate to a worker", action: "delegate", reason: "Starting a worker from a block is not built yet (A7)." },
+      { label: "Open in Calendar", action: "openCalendar", reason: "The calendar is not built yet (slice 3)." },
+      { label: "Drop", action: "drop", danger: true },
+    ])
+    expect(linked!.menu.map((item) => item.label)).toEqual(["Later", "Re-plan", "Delegate to a worker", "Open the ticket", "Open in Calendar", "Drop"])
+    expect(linked!.menu[3]).toEqual({ label: "Open the ticket", action: "openTicket", href: "https://tracker.example/ONE-10" })
   })
 
   test("each block wears its name's words: a project its chip and its tickets counted, a line of text its reason after the dot", () => {
@@ -181,5 +200,37 @@ describe("the corner after an act", () => {
     expect(drawn.blocks.map((block) => [block.id, block.headline, block.headlineTone])).toEqual([["b-day", "In progress · 1 of 3 tickets done", "none"], ["b-loop", "Not started · stop at useful · Google refused the write.", "warn"]])
     expect(dayDrawOf(refused, clock, HOURS, NOW + 3_600_000, NO_ITEMS).blocks[1]!.headline).toContain("Google refused the write.")
     expect(dayDrawOf(last({ kind: "redo", isRefused: true, reason: "No." }), clock, HOURS, NOW, NO_ITEMS).corner).toMatchObject({ words: "moved Close the loop to 13:00 · not redone", press: { action: "redo" } })
+  })
+})
+
+describe("the rules every press and every ⋯ keep", () => {
+  const items: Items = { source: "Tracker · ONE", publishedAt: NOW, items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "https://tracker.example/ONE-10" }] }
+  const ticket = { id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false }
+  const rows = [
+    ...dayDrawOf({ ...state, blocks: [...state.blocks, { id: "b-10", name: { kind: "ticket" as const, ...ticket }, start: utc("2026-09-21T18:00:00Z"), end: utc("2026-09-21T19:00:00Z"), reason: "" }] }, clock, HOURS, NOW, items).blocks,
+    ...dayDrawOf(state, clock, HOURS, utc("2026-09-21T19:00:00Z"), NO_ITEMS).blocks,
+    ...dayDrawOf({ ...EMPTY_STATE, later: [
+      { id: "l-10", at: NOW, isParked: false, isFiling: false, reason: "", name: { kind: "ticket" as const, ...ticket } },
+      { id: "l-idea", at: NOW, isParked: true, isFiling: false, reason: "", name: { kind: "text" as const, line: "An idea", isResolving: false } },
+      { id: "l-filing", at: NOW, isParked: true, isFiling: true, reason: "", name: { kind: "text" as const, line: "Another", isResolving: false } },
+    ] }, clock, HOURS, NOW, items).later,
+  ]
+
+  test("no ⋯ holds one item alone, none holds Remove, and what leads a row never stands in its ⋯ too", () => {
+    expect(rows.length).toBeGreaterThan(5)
+    for (const row of rows) {
+      expect(row.menu.length).not.toBe(1)
+      expect(row.menu.map((item) => item.label)).not.toContain("Remove")
+      if (row.press !== null) expect(row.menu.map((item) => item.label)).not.toContain(row.press.label)
+    }
+  })
+
+  test("the destructive item stands last and wears its word; nothing disabled is nameless", () => {
+    for (const row of rows) {
+      const dangerous = row.menu.filter((item) => item.danger === true)
+      expect(dangerous.map((item) => item.label)).toEqual(["Drop"])
+      expect(row.menu.at(-1)!.danger).toBe(true)
+      for (const item of row.menu.filter((item) => item.reason !== undefined)) expect(item.reason!.length).toBeGreaterThan(10)
+    }
   })
 })

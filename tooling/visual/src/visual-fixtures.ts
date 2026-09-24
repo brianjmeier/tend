@@ -2116,6 +2116,8 @@ const backlogContexts: readonly TendBoardStation[] = [
    holds a block carried <px> down (negative: up), `ui=stretch:<block>:<px>`
    its end edge, and `ui=drop:<block>:<px>` lets it go there so what the
    daemon answers shows.
+   `ui=more:header` over any of them opens Day's own ⋯ in the header and
+   `ui=day-settings` the settings sheet behind its Settings (A6);
    `ui=north` over any of them opens the empty north line + adds (A2);
    `ui=cut&typed=day` opens the cut's name with the matches listed under it,
    `ui=north&typed=in` the north's project name with its matches. */
@@ -2124,7 +2126,17 @@ const DAY_ZONE = "America/Argentina/Buenos_Aires"
 const dayAt = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 const DAY_RAIL = { start: dayAt("09:00"), end: dayAt("17:00"), hours: 8 }
 const DAY_HOURS = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"]
-const BLOCK_MENU = [{ label: "Later", action: "later" }, { label: "Re-plan", action: "replan" }, { label: "Delegate to a worker", action: "delegate" }, { label: "Open the ticket", action: "openTicket" }, { label: "Drop", action: "drop", danger: true }]
+/* A6: the audit's six behind a block's ⋯, the ones a later story owns disabled naming what is missing; Start on a block not begun waits on A7 the same way. */
+const NO_WORKER_YET = "Starting a worker from a block is not built yet (A7)."
+const BLOCK_MENU = [
+  { label: "Later", action: "later" },
+  { label: "Re-plan", action: "replan", reason: "Re-planning by keyboard is not built: a drag on the block moves it, a drag on its edge resizes it." },
+  { label: "Delegate to a worker", action: "delegate", reason: NO_WORKER_YET },
+  { label: "Open the ticket", action: "openTicket", href: "https://linear.app/the/issue/THE-4402" },
+  { label: "Open in Calendar", action: "openCalendar", reason: "The calendar is not built yet (slice 3)." },
+  { label: "Drop", action: "drop", danger: true },
+]
+const START_PRESS = { action: "start", label: "Start", icon: "bolt", reason: NO_WORKER_YET } as const
 const WORKER_MENU = [{ label: "Back-burner", action: "backBurner" }, { label: "Open the session", action: "openSession" }, { label: "Open the ticket", action: "openTicket" }]
 const FOOT_MENU = [{ label: "Open the session", action: "openSession" }, { label: "Open the ticket", action: "openTicket" }]
 const dayTicket = (id: string, title: string, state: DayChild["state"]): DayChild => ({ id, title, state, word: "", age: "" })
@@ -2188,7 +2200,7 @@ const dayMorning = dayScene("10:12", [
     state: "working", headline: "In progress · 1 of 3 tickets done", chips: [DAY_PROJECT_CHIP], press: { action: "park", label: "Park", icon: "square" },
     children: [dayTicket("THE-4401", "Agree on the smallest useful scope", "settled"), dayTicket("THE-4402", "Prototype the focus-group view", "working"), dayTicket("THE-4403", "Walk through one complete day", "resting")],
   }),
-  dayBlock("b-loop", "Close the loop", "13:00", "15:00", { word: "flexible", headline: "Answer what came back · get the first flow working · stop at useful", press: { action: "start", label: "Start", icon: "bolt" } }),
+  dayBlock("b-loop", "Close the loop", "13:00", "15:00", { word: "flexible", headline: "Answer what came back · get the first flow working · stop at useful", press: START_PRESS }),
 ], [
   dayWorkerBlock("read-path", "Day station read path", "09:00", "12:00", { headline: "Building · 2 workers · 1 needs you", headlineTone: "warn", children: [asksYou("THE-4402", "Prototype the focus-group view", "3h"), dayWorker("THE-4405", "Decode the board stream", { age: "41m" })] }),
   dayWorkerBlock("intake", "Backlog intake", "11:00", "13:00", { headline: "Building · 1 worker · nothing asked", headlineTone: "ok", children: [dayWorker("THE-4398", "Untangle the intake flow", { age: "12m" })] }),
@@ -2199,7 +2211,7 @@ const dayCrowded = dayScene("11:40", [
     state: "working", headline: "In progress · 2 of 4 tickets done", chips: [DAY_PROJECT_CHIP], press: { action: "park", label: "Park", icon: "square" },
     children: [dayTicket("THE-4390", "Agree the read shape", "settled"), dayTicket("THE-4391", "Name the projection's fields", "settled"), dayTicket("THE-4393", "Draw the crowded lane", "working"), dayTicket("THE-4394", "Walk one complete day", "resting")],
   }),
-  dayBlock("b-rules", "Review the intake rules", "12:30", "14:00", { headline: "Two answers waiting · both from the intake block", press: { action: "start", label: "Start", icon: "bolt" } }),
+  dayBlock("b-rules", "Review the intake rules", "12:30", "14:00", { headline: "Two answers waiting · both from the intake block", press: START_PRESS }),
 ], [
   dayWorkerBlock("read-path", "Day station read path", "09:00", "12:00", { headline: "Building · 4 workers · 1 needs you", headlineTone: "warn", chips: [DAY_PROJECT_CHIP], children: [asksYou("THE-4402", "Prototype the focus-group view", ""), dayWorker("THE-4405", "Decode the board stream"), dayWorker("THE-4406", "Wire day.read into the station"), dayWorker("THE-4411", "Fixtures for the day view")] }),
   dayWorkerBlock("intake", "Backlog intake", "11:00", "13:00", { headline: "Building · 3 workers · 1 needs you", headlineTone: "warn", children: [asksYou("THE-4398", "Untangle intake", "12m"), dayWorker("THE-4399", "Rules for duplicates", { age: "41m" }), dayWorker("THE-4400", "Ticket shapes", { age: "8m" })] }),
@@ -3037,6 +3049,22 @@ const stationsClient: FakeTendClientOptions = (() => {
   }
 })()
 
+/* The station behind Brian's Day page, as the daemon lists it: the zone and the working hours, so the header's Settings opens the sheet every station draws. */
+const dayStation: TendStation = {
+  name: "day",
+  title: "Day",
+  origin: "written",
+  contextId: "day",
+  settings: {
+    schema: {
+      zone: { kind: "text", title: "Time zone — an IANA name like Europe/Madrid" },
+      hours: { kind: "text", title: "Working hours — HH:MM–HH:MM in that zone", default: "09:00–17:00" },
+    },
+    values: { zone: DAY_ZONE, hours: "09:00–17:00" },
+    file: "/Users/brian/.config/tend/contexts/day/settings.json",
+  },
+}
+const dayClientOptions: FakeTendClientOptions = { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}), listStations: () => Promise.resolve([dayStation]), configureStation: async () => {} }
 /* A Day fixture whose daemon answers every arrange with one refusal, so the row's reason shows. */
 const dayRefusing = (refusal: string): FakeTendClientOptions => ({
   fetchViewBundle: fetchFixtureView,
@@ -3128,8 +3156,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   /* The Backlog's client: the spec worker's chat, the views; a dispatch answers so a press settles. */
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
-  /* Day's client: the view; a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
+  /* Day's client: the view, the station behind it so Settings in the header ⋯ opens its sheet (A6); a dispatch answers so a press settles. */
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark"].map((name) => [name, dayClientOptions])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-late": dayRefusing(DAY_LATE_REFUSAL),
   /* Day across the clocks' shift: its daemon refuses the move into the hour that does not happen. */

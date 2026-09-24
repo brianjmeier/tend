@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { crumbOf, dayDrawOf, LEGEND, NO_CORNER, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
+import { crumbOf, dayDrawOf, HEADER_MENU, LEGEND, NO_CORNER, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
 import { laneCountsOf, myLaneOf, workersLaneOf } from "./page"
 
 const utc = (iso: string): number => Date.parse(iso)
@@ -96,9 +96,21 @@ describe("what the shell reads", () => {
     expect(dayDrawOf({ rows: [] })).toBeNull()
   })
 
-  test("the subtitle is the crumb; the header ⋯ holds Refresh", () => {
-    expect(presentDay({ draw, sessions: [] })).toMatchObject({ subtitle: "Mon 21 Sep · 10:12 · 5 workers · 1 needs you", menu: [{ id: "refresh", label: "Refresh", action: "refresh", input: {} }] })
+  test("the subtitle is the crumb; the shell's ⋯ gets nothing of Day's — ↻ stands in the slot, so Refresh is in one place", () => {
+    expect(presentDay({ draw, sessions: [] })).toEqual({ subtitle: "Mon 21 Sep · 10:12 · 5 workers · 1 needs you" })
     expect(presentDay({ draw: { rows: [] }, sessions: [] })).toEqual({})
+  })
+
+  test("Day's own header ⋯ holds the audit's four in its order: Settings, then Re-cut, Wrap up now and last night's report, each waiting on its story and saying so", () => {
+    expect(HEADER_MENU.map((item) => [item.label, item.action])).toEqual([
+      ["Settings", "settings"],
+      ["Re-cut the day", "recut"],
+      ["Wrap up now", "wrapUp"],
+      ["Open last night's report", "openReport"],
+    ])
+    expect(HEADER_MENU[0]!.reason).toBeUndefined()
+    expect(HEADER_MENU.slice(1).map((item) => item.reason)).toEqual(["Re-cutting the day is not built yet (B8).", "Wrap up is not built yet (A9).", "Reports are not built yet (B9)."])
+    expect(HEADER_MENU.some((item) => item.danger === true)).toBe(false)
   })
 
   test("the keyboard legend names every key the page answers to", () => {

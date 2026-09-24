@@ -1,6 +1,6 @@
-// presentation.ts — the one drawn shape the page reads (`DayDrawLike`), the words on it (the crumb, the lane headers, the legend), and what the shell reads of Day (the subtitle, the header ⋯). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
+// presentation.ts — the one drawn shape the page reads (`DayDrawLike`), the words on it (the crumb, the lane headers, the legend, Day's own header ⋯), and what the shell reads of Day (the subtitle). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
 
-import type { ContextMenuAction, ContextPresenter, IconName, LifeState, RailBounds } from "tend/kit"
+import type { ContextPresenter, IconName, LifeState, RailBounds } from "tend/kit"
 
 import { countWord } from "./lib/text"
 import type { Scope } from "./north"
@@ -9,10 +9,10 @@ import { laneCountsOf } from "./page"
 
 export type Tone = "bad" | "warn" | "ok" | "none"
 
-/** A row's lead press, drawn as a bare glyph: the action it dispatches with the row's id, the word in its tooltip. */
-export type DrawnPress = { readonly action: string; readonly label: string; readonly icon: IconName }
-/** One entry of a row's ⋯: an action dispatched with the row's id, or — with `href` — a link opened outside Tend. */
-export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string }
+/** A row's lead press, drawn as a bare glyph: the action it dispatches with the row's id, the word in its tooltip — or, with `reason`, drawn in its place but disabled, the reason naming what is missing. */
+export type DrawnPress = { readonly action: string; readonly label: string; readonly icon: IconName; readonly reason?: string }
+/** One entry of a row's ⋯: an action dispatched with the row's id, or — with `href` — a link opened outside Tend; with `reason`, drawn disabled, the reason naming what is missing. */
+export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly reason?: string }
 
 type DrawnRow = {
   readonly id: string
@@ -113,10 +113,16 @@ export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly l
   }
 }
 
-export const dayMenu = (): ContextMenuAction[] => [{ id: "refresh", label: "Refresh", action: "refresh", input: {} }]
+/** Day's own header ⋯, station-level acts and none per row: Settings first, then the three that wait on their stories, each saying what is missing. The shell's ⋯ gets nothing of Day's: ↻ stands in the slot, so Refresh is in one place. */
+export const HEADER_MENU: readonly DrawnMenuItem[] = [
+  { label: "Settings", action: "settings" },
+  { label: "Re-cut the day", action: "recut", reason: "Re-cutting the day is not built yet (B8)." },
+  { label: "Wrap up now", action: "wrapUp", reason: "Wrap up is not built yet (A9)." },
+  { label: "Open last night's report", action: "openReport", reason: "Reports are not built yet (B9)." },
+]
 
 export const presentDay: ContextPresenter = ({ draw }) => {
   const drawn = dayDrawOf(draw)
   if (drawn === null) return {}
-  return { subtitle: crumbOf(drawn).crumb, menu: dayMenu() }
+  return { subtitle: crumbOf(drawn).crumb }
 }

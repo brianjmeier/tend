@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, Suggestion, TimeBand, useControls, useRuntime } from "tend/kit";
+import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, StationSettings, Suggestion, TimeBand, useControls, useRuntime } from "tend/kit";
 
+import { messageOf } from "./lib/errors";
 import { openOutside } from "./lib/open-outside";
 import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPAN, onTheRail, resizedTo, type Span, underThePointer } from "./cutting";
 import { matchesOf, type Pick } from "./names";
 import { type BlockGroup, myLaneOf, workersLaneOf } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
+import { AFK_MODES, crumbOf, HEADER_MENU, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it (`page.ts`); one dragged out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. A click on a block or a row only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail, ↻ and Day's own ⋯ — Settings opens the station's settings sheet in place, the kit's, on the stage's hand; the rest wait on their stories, disabled saying what is missing (the shell's ⋯ takes only daemon actions, so Day's stands beside ↻); the legend closes the page. A lead press or a ⋯ item that waits on its story is drawn in its place, disabled with the reason as its tooltip. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it (`page.ts`); one dragged out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. A click on a block or a row only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
@@ -316,12 +317,44 @@ function AddNorth({ names, controls }: { readonly names: readonly DrawnName[]; r
 	);
 }
 
-/** The lead press: a bare glyph styled like ⋯, the word in its tooltip. */
+/** The lead press: a bare glyph styled like ⋯, the word in its tooltip; one that waits on its story is disabled, the reason in its place. */
 const leadOf = (id: string, press: DrawnPress | null, controls: Controls): ReactNode | undefined => {
 	if (press === null) return undefined;
 	const key = controlKey(press.action, id);
-	return <IconButton name={press.icon} label={press.label} size={13} box={24} busy={controls.state(key).busy === true} onClick={() => controls.run(key, press.action, { id })} />;
+	const waiting = press.reason === undefined ? {} : { disabled: true, reason: press.reason };
+	return <IconButton name={press.icon} label={press.label} size={13} box={24} busy={controls.state(key).busy === true} {...waiting} onClick={() => controls.run(key, press.action, { id })} />;
 };
+
+/** A ⋯ entry as the kit draws it: disabled with its reason while its story is not built. */
+const waitingOf = (item: DrawnMenuItem): { readonly disabled?: boolean; readonly title?: string } => (item.reason === undefined ? {} : { disabled: true, title: item.reason });
+
+const NO_SETTINGS = "This Tend lists no settings for Day.";
+
+/** Day's own settings, the sheet every station draws, in place under the header: Save hands the values to the stage and puts the sheet away; what the stage refused stands on it. */
+function DaySettings({ settings, onClose }: { readonly settings: NonNullable<RegionStage["settings"]>; readonly onClose: () => void }) {
+	const [isSaving, setIsSaving] = useState(false);
+	const [refusal, setRefusal] = useState("");
+	const save = (values: Readonly<Record<string, unknown>>) => {
+		setIsSaving(true);
+		settings.configure(values).then(onClose, (error: unknown) => {
+			setIsSaving(false);
+			setRefusal(messageOf(error));
+		});
+	};
+	return (
+		<div data-day-settings="" className="px-2 pb-2">
+			<StationSettings title="Day" schema={settings.schema} values={settings.values} file={settings.file} machines={settings.machines} saving={isSaving} {...(refusal === "" ? {} : { refusal })} onSave={save} onCancel={onClose} />
+		</div>
+	);
+}
+
+/** The header's ⋯ as the kit draws it: Settings live when the stage carries the station's settings, the rest disabled naming what is missing. */
+const headerMenuOf = (hasSettings: boolean, openSettings: () => void): MenuEntry[] =>
+	HEADER_MENU.map((item) => {
+		if (item.reason !== undefined) return { label: item.label, ...waitingOf(item) };
+		if (!hasSettings) return { label: item.label, disabled: true, title: NO_SETTINGS };
+		return { label: item.label, onSelect: openSettings };
+	});
 
 const spanCell = (label: string): ReactNode => (label === "" ? undefined : <span data-span="" className="font-mono text-fact text-muted">{label}</span>);
 
@@ -449,10 +482,13 @@ function Worker({ worker, controls, more, depth = 0 }: { readonly worker: DrawnW
 	);
 }
 
-export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
+export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLike>) {
 	const controls = useControls(dispatch);
 	const { openExternal } = useRuntime();
 	const [pressed, setPressed] = useState<Pressed | null>(null);
+	const [headerAt, setHeaderAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
+	const [isConfiguring, setIsConfiguring] = useState(false);
+	const settings = stage?.settings;
 	const [selected, setSelected] = useState("");
 	const more = (id: string, menu: readonly DrawnMenuItem[]): RowProps["onMore"] => (event) => setPressed({ id, menu, at: { x: event.clientX, y: event.clientY } });
 	const press = (id: string, action: string) => controls.run(controlKey(action, id), action, { id });
@@ -460,7 +496,7 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 		if (item.href === undefined) press(id, item.action);
 		else openOutside(openExternal, item.href);
 	};
-	const menuOf = (held: Pressed): MenuEntry[] => held.menu.map((item) => ({ label: item.label, danger: item.danger === true, onSelect: choose(held.id, item) }));
+	const menuOf = (held: Pressed): MenuEntry[] => held.menu.map((item) => ({ label: item.label, danger: item.danger === true, ...waitingOf(item), onSelect: choose(held.id, item) }));
 	const select: Select = (id) => (event) => {
 		if ((event.target as Element).closest("button, input, [role='menu']") === null) setSelected(id);
 	};
@@ -546,7 +582,18 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 					<Segmented label="AFK" value={draw.afk} options={AFK_MODES} onChange={() => {}} />
 				</span>
 				<IconButton name="refresh" label="Refresh" size={14} disabled={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
+				<IconButton
+					name="dots"
+					label="More on Day"
+					size={14}
+					active={headerAt !== null}
+					onClick={(event) => {
+						const box = event.currentTarget.getBoundingClientRect();
+						setHeaderAt({ x: box.right, y: box.bottom });
+					}}
+				/>
 			</RegionActions>
+			{isConfiguring && settings !== undefined ? <DaySettings settings={settings} onClose={() => setIsConfiguring(false)} /> : null}
 			<div ref={page} data-day-page="" className="px-2 pb-2 pt-[2px]">
 				<div data-norths="" className="mb-2">
 					{draw.norths.map((north) => <NorthLine key={northKeyOf(north)} north={north} controls={controls} />)}
@@ -610,6 +657,7 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 			</div>
 			<Corner corner={draw.corner} walk={walk} />
 			{pressed === null ? null : <ContextMenu items={menuOf(pressed)} at={pressed.at} label={`More on ${pressed.id}`} onClose={() => setPressed(null)} />}
+			<ContextMenu items={headerMenuOf(settings !== undefined, () => setIsConfiguring(true))} at={headerAt} label="More on Day" onClose={() => setHeaderAt(null)} />
 		</>
 	);
 }

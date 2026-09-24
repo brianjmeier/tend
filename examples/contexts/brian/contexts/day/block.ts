@@ -96,7 +96,10 @@ export const isNameDone = (name: BlockName): boolean => (name.kind === "ticket" 
 /** The block Brian is in: not done, and now within its span. */
 export const isInProgress = (block: Block, now: Instant): boolean => !isNameDone(block.name) && block.start <= now && now < block.end
 
-const stateOf = (block: Block, now: Instant): { word: string; life: LifeState } => {
+export type BlockStateWord = "Not started" | "In progress" | "Ended" | "Done"
+
+/** The block's state word and the life it wears: Done once every ticket is, In progress while now is within its span, Not started before it, Ended after. */
+export const blockStateOf = (block: Block, now: Instant): { word: BlockStateWord; life: LifeState } => {
   if (isNameDone(block.name)) return { word: "Done", life: "settled" }
   if (isInProgress(block, now)) return { word: "In progress", life: "working" }
   return { word: now < block.start ? "Not started" : "Ended", life: "resting" }
@@ -109,7 +112,7 @@ const childOf = (ticket: Ticket): BlockChild => ({ id: ticket.key, title: ticket
 
 export const blockWordsOf = (block: Block, now: Instant): BlockWords => {
   const tickets = ticketsOf(block.name)
-  const state = stateOf(block, now)
+  const state = blockStateOf(block, now)
   const reason = block.reason === "" ? [] : [block.reason]
   return {
     title: titleOf(block.name),
