@@ -1,0 +1,131 @@
+{
+  "profile": "ipad-land",
+  "ok": false,
+  "facts": {
+    "\"then\"'s end handles under the mouse (screen px)": {
+      "from": null,
+      "to": null
+    },
+    "the outlines as the mouse drew a new arrow over rank": [],
+    "the mouse's new arrow (board units)": {
+      "added": [
+        "s-pwtxdx"
+      ],
+      "ends": {
+        "from": {
+          "x": 200,
+          "y": 340
+        },
+        "to": {
+          "x": 300,
+          "y": 88
+        }
+      }
+    },
+    "pointers mouse re-point and draw": {
+      "events": 22,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "mouse",
+        "touch"
+      ],
+      "pressure": {
+        "min": 0.5,
+        "max": 1
+      },
+      "tilts": [
+        "0/0"
+      ],
+      "widestContact": 2
+    },
+    "\"then\"'s end handles under the finger (screen px)": {
+      "from": null,
+      "to": null
+    },
+    "the outlines as the finger drew a new arrow over rank": [],
+    "the finger's new arrow (board units)": {
+      "added": [
+        "s-1luxnv"
+      ],
+      "ends": {
+        "from": {
+          "x": 200,
+          "y": 340
+        },
+        "to": {
+          "x": 300,
+          "y": 88
+        }
+      }
+    },
+    "pointers finger re-point and draw": {
+      "events": 20,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "touch"
+      ],
+      "pressure": {
+        "min": 1,
+        "max": 1
+      },
+      "tilts": [
+        "0/0"
+      ],
+      "widestContact": 2
+    },
+    "\"then\"'s end handles under the pen (screen px)": {
+      "from": null,
+      "to": null
+    },
+    "the outlines as the pen drew a new arrow over rank": [],
+    "the pen's new arrow (board units)": {
+      "added": [
+        "s-nl5y2e"
+      ],
+      "ends": {
+        "from": {
+          "x": 200,
+          "y": 340
+        },
+        "to": {
+          "x": 300,
+          "y": 88
+        }
+      }
+    },
+    "pointers pen re-point and draw": {
+      "events": 20,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "pen",
+        "touch"
+      ],
+      "pressure": {
+        "min": 0.5,
+        "max": 1
+      },
+      "tilts": [
+        "0/0",
+        "30/10"
+      ],
+      "widestContact": 2
+    }
+  },
+  "failures": [
+    "\"then\" wears a handle at each end under the mouse",
+    "mouse: drawing onto rank: exactly one outline, on rank (none)",
+    "\"then\" wears a handle at each end under the finger",
+    "finger: drawing onto rank: exactly one outline, on rank (none)",
+    "\"then\" wears a handle at each end under the pen",
+    "pen: drawing onto rank: exactly one outline, on rank (none)"
+  ],
+  "video": "ipad-land.webm",
+  "shots": [
+    "ipad-land--01-mouse-then-picked.png",
+    "ipad-land--02-mouse-new-arrow-over-rank.png",
+    "ipad-land--03-finger-then-picked.png",
+    "ipad-land--04-finger-new-arrow-over-rank.png",
+    "ipad-land--05-pen-then-picked.png",
+    "ipad-land--06-pen-new-arrow-over-rank.png"
+  ]
+}
