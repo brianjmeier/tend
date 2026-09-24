@@ -1,0 +1,99 @@
+harness http://127.0.0.1:5173/ (vite dev)
+arrow-ends: an arrow's ends are re-pointed by their handles and the bind target is outlined, with a mouse, a finger and a pen: "then" re-pointed from rank to deliver (no outline over intake or the bare sheet, one 2 px outline outside deliver) and undone in one step, and a new arrow drawn from gate onto rank with rank outlined
+arrow-ends on desk (1440×1000, mouse)
+  ok   a mouse tap picked "then"
+  shot mouse-then-picked
+  "then"'s end handles under the mouse (screen px): {"from":{"x":430.1000061035156,"y":425.6142883300781,"width":8.371429443359375,"height":8.371429443359375},"to":{"x":521.528564453125,"y":425.6142883300781,"width":8.3714599609375,"height":8.371429443359375}}
+  ok   "then" wears a handle at each end under the mouse
+  ok   "then" starts on rank's left side
+  shot mouse-then-over-intake
+  shot mouse-then-over-deliver
+  the outlines as the mouse walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.1875,"box":{"x":555.625,"y":43.625,"w":188.75,"h":88.75}}]]
+  ok   mouse: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the mouse (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   mouse: over intake (refused) "then" is drawn as it stands, still ending on rank
+  ok   mouse: over the bare sheet nothing is outlined
+  ok   mouse: over deliver: exactly one outline, on deliver (deliver)
+  ok   mouse: over deliver: the outline is 2 screen px wide (2.00)
+  ok   mouse: over deliver: the outline stands outside deliver's outline
+  "then"'s ends after the mouse re-point (board units): {"from":{"x":200,"y":88},"to":{"x":560,"y":88}}
+  ok   mouse: "then" now ends on deliver's rim
+  "then"'s ends mid-drag over deliver, under the mouse (board units): {"from":{"x":200,"y":88},"to":{"x":560,"y":88}}
+  ok   mouse: mid-drag "then" already ends where the release leaves it
+  ok   mouse: the outline goes with the release
+  shot mouse-then-on-deliver
+  ok   mouse: one undo puts "then" back on rank
+  shot mouse-new-arrow-over-rank
+  the outlines as the mouse drew a new arrow over rank: [{"id":"rank","tag":"rect","strokeWidth":2.1875,"box":{"x":295.625,"y":55.625,"w":168.75,"h":64.75}}]
+  ok   mouse: drawing onto rank: exactly one outline, on rank (rank)
+  ok   mouse: drawing onto rank: the outline is 2 screen px wide (2.00)
+  ok   mouse: drawing onto rank: the outline stands outside rank's outline
+  the mouse's new arrow (board units): {"added":["s-n0joeq"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   mouse: the new arrow is bound to rank, ending on its outline
+  pointers mouse re-point and draw: {"events":63,"doubleClicks":0,"pointerTypes":["mouse"],"pressure":{"min":0.5,"max":0.5},"tilts":["0/0"],"widestContact":1}
+  ok   the mouse's gestures reached the page as mouse pointer events
+  ok   a finger tap picked "then"
+  shot finger-then-picked
+  "then"'s end handles under the finger (screen px): {"from":{"x":427.6000061035156,"y":423.1142883300781,"width":13.371429443359375,"height":13.371429443359375},"to":{"x":519.028564453125,"y":423.1142883300781,"width":13.3714599609375,"height":13.371429443359375}}
+  ok   "then" wears a handle at each end under the finger
+  ok   "then" starts on rank's left side
+  shot finger-then-over-intake
+  shot finger-then-over-deliver
+  the outlines as the finger walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.1875,"box":{"x":555.625,"y":43.625,"w":188.75,"h":88.75}}]]
+  ok   finger: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the finger (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   finger: over intake (refused) "then" is drawn as it stands, still ending on rank
+  ok   finger: over the bare sheet nothing is outlined
+  ok   finger: over deliver: exactly one outline, on deliver (deliver)
+  ok   finger: over deliver: the outline is 2 screen px wide (2.00)
+  ok   finger: over deliver: the outline stands outside deliver's outline
+  "then"'s ends after the finger re-point (board units): {"from":{"x":200,"y":88},"to":{"x":560,"y":88}}
+  ok   finger: "then" now ends on deliver's rim
+  "then"'s ends mid-drag over deliver, under the finger (board units): {"from":{"x":200,"y":88},"to":{"x":560,"y":88}}
+  ok   finger: mid-drag "then" already ends where the release leaves it
+  ok   finger: the outline goes with the release
+  shot finger-then-on-deliver
+  ok   finger: one undo puts "then" back on rank
+  shot finger-new-arrow-over-rank
+  the outlines as the finger drew a new arrow over rank: [{"id":"rank","tag":"rect","strokeWidth":2.1875,"box":{"x":295.625,"y":55.625,"w":168.75,"h":64.75}}]
+  ok   finger: drawing onto rank: exactly one outline, on rank (rank)
+  ok   finger: drawing onto rank: the outline is 2 screen px wide (2.00)
+  ok   finger: drawing onto rank: the outline stands outside rank's outline
+  the finger's new arrow (board units): {"added":["s-ohpdq0"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   finger: the new arrow is bound to rank, ending on its outline
+  pointers finger re-point and draw: {"events":60,"doubleClicks":0,"pointerTypes":["mouse","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the finger's gestures reached the page as touch pointer events
+  ok   a pen tap picked "then"
+  shot pen-then-picked
+  "then"'s end handles under the pen (screen px): {"from":{"x":427.6000061035156,"y":423.1142883300781,"width":13.371429443359375,"height":13.371429443359375},"to":{"x":519.028564453125,"y":423.1142883300781,"width":13.3714599609375,"height":13.371429443359375}}
+  ok   "then" wears a handle at each end under the pen
+  ok   "then" starts on rank's left side
+  shot pen-then-over-intake
+  shot pen-then-over-deliver
+  the outlines as the pen walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.1875,"box":{"x":555.625,"y":43.625,"w":188.75,"h":88.75}}]]
+  ok   pen: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the pen (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   pen: over intake (refused) "then" is drawn as it stands, still ending on rank
+  ok   pen: over the bare sheet nothing is outlined
+  ok   pen: over deliver: exactly one outline, on deliver (deliver)
+  ok   pen: over deliver: the outline is 2 screen px wide (2.00)
+  ok   pen: over deliver: the outline stands outside deliver's outline
+  "then"'s ends after the pen re-point (board units): {"from":{"x":200,"y":88},"to":{"x":560,"y":88}}
+  ok   pen: "then" now ends on deliver's rim
+  "then"'s ends mid-drag over deliver, under the pen (board units): {"from":{"x":200,"y":88},"to":{"x":560,"y":88}}
+  ok   pen: mid-drag "then" already ends where the release leaves it
+  ok   pen: the outline goes with the release
+  shot pen-then-on-deliver
+  ok   pen: one undo puts "then" back on rank
+  shot pen-new-arrow-over-rank
+  the outlines as the pen drew a new arrow over rank: [{"id":"rank","tag":"rect","strokeWidth":2.1875,"box":{"x":295.625,"y":55.625,"w":168.75,"h":64.75}}]
+  ok   pen: drawing onto rank: exactly one outline, on rank (rank)
+  ok   pen: drawing onto rank: the outline is 2 screen px wide (2.00)
+  ok   pen: drawing onto rank: the outline stands outside rank's outline
+  the pen's new arrow (board units): {"added":["s-oyg8vw"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   pen: the new arrow is bound to rank, ending on its outline
+  pointers pen re-point and draw: {"events":60,"doubleClicks":0,"pointerTypes":["mouse","pen"],"pressure":{"min":0.5,"max":0.5},"tilts":["0/0","30/10"],"widestContact":1}
+  ok   the pen's gestures reached the page as pen pointer events
+
+PASS arrow-ends on desk: /private/tmp/tend-board-linear-work/.cache/board-proof/arrow-ends/desk.webm, 15 screenshots
+output: /private/tmp/tend-board-linear-work/.cache/board-proof/arrow-ends
