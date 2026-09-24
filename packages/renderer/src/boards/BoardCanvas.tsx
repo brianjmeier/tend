@@ -1275,9 +1275,9 @@ const Shape = memo(({
 /** The same object for an id while its fields are the same: a memoised
  *  Shape is handed one glance until the session it glances at changes,
  *  rather than a fresh copy each render. */
-const useSameById = <T extends object>(): ((id: string, next: T | undefined) => T | undefined) => {
+const useSameById = <T extends object>() => {
   const held = useRef(new Map<string, T>())
-  return (id, next) => {
+  const same = (id: string, next: T | undefined): T | undefined => {
     if (next === undefined) {
       held.current.delete(id)
       return undefined
@@ -1287,6 +1287,7 @@ const useSameById = <T extends object>(): ((id: string, next: T | undefined) => 
     held.current.set(id, next)
     return next
   }
+  return { same, held }
 }
 
 const sameFields = (a: object, b: object): boolean => {
@@ -1369,11 +1370,14 @@ export function BoardCanvas({
   onOwnFace,
   presenceTimers,
   onShapePainted,
+  onRetainedShapeCaches,
 }: {
   readonly client: TendClientPort
   /** Test seam: told each shape the sheet paints, by id, each time its
    *  element is painted — a drag is shown to paint only what moved (BD-05). */
   readonly onShapePainted?: (id: string) => void
+  /** Test seam: resources retained for currently painted shape IDs. */
+  readonly onRetainedShapeCaches?: (sizes: { readonly glances: number; readonly htmlHooks: number }) => void
   /** Delegate… from a box (h4/h5): the intake with the box's words. */
   readonly onDelegate?: (shape: BoardShape, boardId: string) => void
   /** Sessions open in a pane right now: their cards wear the accent ring. */
@@ -2088,7 +2092,7 @@ export function BoardCanvas({
     return places
   }, [contexts])
   const ownedPlaceOf = (sessionId: string): string | undefined => ownedPlaces.get(sessionId)
-  const sameGlance = useSameById<Glance>()
+  const { same: sameGlance, held: glancesHeld } = useSameById<Glance>()
   const glanceFor = (shape: BoardShape): Glance | undefined => {
     if (shape.link === undefined) return sameGlance(shape.id, undefined)
     const linked = resolveSession?.(shape.link.session)
@@ -2748,6 +2752,18 @@ export function BoardCanvas({
   const htmlLatest = useRef({ startComment, forwardPointer, forwardWheel, byId: paintedById })
   htmlLatest.current = { startComment, forwardPointer, forwardWheel, byId: paintedById }
   const htmlHooksHeld = useRef(new Map<string, HtmlShapeHooks>())
+  const retainedReport = useRef(onRetainedShapeCaches)
+  retainedReport.current = onRetainedShapeCaches
+  /* A board revision may remove shapes that no longer call glanceFor or
+     htmlHooksOf. Retire their retained values once per painted board, never
+     on a pointermove whose board object did not change. */
+  useEffect(() => {
+    const present = new Set(shapes.map((shape) => shape.id))
+    for (const id of glancesHeld.current.keys()) if (!present.has(id)) glancesHeld.current.delete(id)
+    for (const id of htmlHooksHeld.current.keys()) if (!present.has(id)) htmlHooksHeld.current.delete(id)
+    for (const id of htmlFrames.current.keys()) if (!present.has(id)) htmlFrames.current.delete(id)
+    retainedReport.current?.({ glances: glancesHeld.current.size, htmlHooks: htmlHooksHeld.current.size })
+  }, [board])
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)

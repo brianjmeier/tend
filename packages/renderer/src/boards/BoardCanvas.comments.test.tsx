@@ -88,6 +88,38 @@ const open = (it: ReturnType<typeof world>, board = drawing(), extra: Partial<Pa
   return { view, svg: view.getByRole("img", { name: "review" }), session }
 }
 
+test("removed cards and HTML pages release their retained canvas resources on board changes, not pointermoves", () => {
+  const it = world()
+  const sizes: Array<{ glances: number; htmlHooks: number }> = []
+  const observe = (size: { glances: number; htmlHooks: number }) => sizes.push(size)
+  const revised = (revision: number, suffix: number, present: boolean): BoardRecord => ({
+    name: "cache churn",
+    revision,
+    shapes: present ? [
+      { id: `card-${suffix}`, kind: "rect", x: 0, y: 0, w: 100, h: 40, link: { session: "sess-plan" } },
+      { id: `page-${suffix}`, kind: "html", x: 200, y: 0, w: 200, h: 100, html: "<p>Page</p>" },
+    ] : [],
+  })
+  const canvas = (board: BoardRecord) => (
+    <BoardCanvas client={it.client} session={planner(board)} onRetainedShapeCaches={observe} />
+  )
+  const view = render(canvas(revised(1, 0, true)))
+  expect(sizes.at(-1)).toEqual({ glances: 1, htmlHooks: 1 })
+
+  const svg = view.getByRole("img", { name: "cache churn" })
+  const checks = sizes.length
+  fireEvent.pointerDown(svg, { clientX: 600, clientY: 400, button: 0, pointerId: 1 })
+  fireEvent.pointerMove(svg, { clientX: 620, clientY: 420, pointerId: 1 })
+  expect(sizes).toHaveLength(checks)
+
+  for (let index = 1; index <= 4; index++) {
+    view.rerender(canvas(revised(index * 2, index - 1, false)))
+    expect(sizes.at(-1)).toEqual({ glances: 0, htmlHooks: 0 })
+    view.rerender(canvas(revised(index * 2 + 1, index, true)))
+    expect(sizes.at(-1)).toEqual({ glances: 1, htmlHooks: 1 })
+  }
+})
+
 const pinsOf = (view: ReturnType<typeof render>) => [...view.container.querySelectorAll("[data-comment-pin]")] as HTMLElement[]
 const pressed = (view: ReturnType<typeof render>, name: string) => view.getByRole("button", { name }).getAttribute("aria-pressed")
 
