@@ -11,7 +11,7 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
-import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendStationChange } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendContextRequest, type TendStationChange } from "../../../protocol/src/client"
 import type { RegionStage } from "../../../kit/src/index"
 import { ContextPage } from "./ContextPage"
 
@@ -201,5 +201,158 @@ describe("the context ⋯'s History (WC-08)", () => {
     expect([...detail.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["+ lib/review-retry.ts", "~ context.ts", "~ lib/handoff.ts"])
     fireEvent.click(first)
     expect(document.querySelector("[data-context-change-detail]")).toBeNull()
+  })
+})
+
+describe("the requests a station holds (SDK-08)", () => {
+  const NOW = Date.parse("2026-09-23T12:00:00.000Z")
+  const requests = [
+    { id: "req-1", from: { kind: "context" as const, contextId: "backlog" }, to: "prs", kind: "babysit", input: { pr: 41, sessionId: "sess-9" }, openedAt: "2026-09-23T11:46:00.000Z", outcome: { state: "pending" as const } },
+    { id: "req-2", from: { kind: "user" as const }, to: "prs", kind: "x-unheard-of", input: ["raw", 1], openedAt: "2026-09-23T10:00:00.000Z", outcome: { state: "pending" as const } },
+  ]
+
+  test("the header shows a neutral count; opening it lists the rows through requests.list, kind and JSON verbatim", async () => {
+    const asked: string[] = []
+    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async (contextId) => { asked.push(contextId); return requests } })
+    const view = render(
+      <ContextPage
+        context={context({ requests: { waiting: 2, asked: 0 } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={() => {}}
+        now={() => NOW}
+        names={{ context: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    const count = view.getByRole("button", { name: "2 requests waiting" })
+    expect(asked).toEqual([])
+    fireEvent.click(count)
+    expect(asked).toEqual(["prs"])
+    await view.findByText("from Backlog")
+    const rows = [...document.querySelectorAll("[data-request-list] [data-request]")]
+    expect(rows.map((row) => row.querySelector("[data-request-kind]")!.textContent)).toEqual(["babysit", "x-unheard-of"])
+    expect([...document.querySelectorAll("[data-request-list] pre")].map((block) => block.textContent)).toEqual([
+      JSON.stringify({ pr: 41, sessionId: "sess-9" }, null, 2),
+      JSON.stringify(["raw", 1], null, 2),
+    ])
+    expect(rows[0]!.textContent).toContain("14m")
+    expect(rows[1]!.textContent).toContain("from you")
+    /* Nothing is decoded; the one verb on a row is the person's Refuse. */
+    expect([...document.querySelector("[data-request-list]")!.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Refuse", "Refuse"])
+    expect(document.body.textContent!.toLowerCase()).not.toContain("inbox")
+    fireEvent.click(count)
+    expect(document.querySelector("[data-request-list]")).toBeNull()
+  })
+
+  test("an open list is read again as the station's requests move, keeping its rows until the read lands", async () => {
+    let answer: typeof requests = requests
+    let reads = 0
+    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => { reads += 1; return answer } })
+    const refuse = () => {}
+    const page = (extra: Partial<TendBoardStation>) => (
+      <ContextPage
+        context={context(extra)}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={refuse}
+        now={() => NOW}
+        names={{ context: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
+        renderBody={() => <p>the body</p>}
+      />
+    )
+    const view = render(page({ requests: { waiting: 2, asked: 0 }, updatedRevision: 7 }))
+    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    await view.findByText("from you")
+    expect(reads).toBe(1)
+
+    /* One is answered: the count moves, and the rows follow it. */
+    answer = [requests[0]!]
+    view.rerender(page({ requests: { waiting: 1, asked: 0 }, updatedRevision: 8 }))
+    expect(document.querySelectorAll("[data-request-list] [data-request]")).toHaveLength(2)
+    await view.findByRole("button", { name: "1 request waiting" })
+    await Promise.resolve()
+    expect(reads).toBe(2)
+    expect(await view.findByText("from Backlog")).toBeTruthy()
+    expect(view.queryByText("from you")).toBeNull()
+
+    /* A snapshot that moves nothing here reads nothing. */
+    view.rerender(page({ requests: { waiting: 1, asked: 0 }, updatedRevision: 8, title: "Renamed" }))
+    expect(reads).toBe(2)
+  })
+
+  test("a station nothing waits for and that asked nothing shows no count", () => {
+    mount({})
+    expect(document.querySelector("[data-request-count]")).toBeNull()
+  })
+
+  test("Refuse by hand: a pending row's reason goes to requests.settle as the person, and the fresh rows show it refused by you", async () => {
+    const refusals: [string, string][] = []
+    let answer: readonly TendContextRequest[] = requests
+    const client = createFakeTendClient({ status: "connecting" }, {
+      listRequests: async () => answer,
+      refuseRequest: async (id, refusal) => {
+        refusals.push([id, refusal])
+        answer = answer.map((request) => (request.id === id
+          ? { ...request, outcome: { state: "refused" as const, refusal, at: "2026-09-23T11:59:00.000Z", by: { kind: "user" as const } } }
+          : request))
+      },
+    })
+    const view = render(
+      <ContextPage
+        context={context({ requests: { waiting: 2, asked: 0 } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={() => {}}
+        now={() => NOW}
+        names={{ context: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    await view.findByText("from Backlog")
+    fireEvent.click(view.getByRole("button", { name: "Refuse babysit from Backlog" }))
+    const field = view.getByRole("textbox", { name: "Why not, in one line" })
+    fireEvent.input(field, { target: { value: "PRs is not taking hand-offs today." } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(refusals).toEqual([["req-1", "PRs is not taking hand-offs today."]])
+    await view.findByText("refused by you")
+    const row = document.querySelector('[data-request="req-1"]')!
+    expect(row.getAttribute("data-request-state")).toBe("refused")
+    expect(row.textContent).toContain("PRs is not taking hand-offs today.")
+    expect(row.querySelectorAll("button")).toHaveLength(0)
+    /* The other pending row still offers its Refuse; the list stayed open. */
+    expect(view.getByRole("button", { name: "Refuse x-unheard-of from you" })).toBeDefined()
+  })
+
+  test("a refusal the daemon refuses stands under the row's field, and the row stays pending", async () => {
+    const client = createFakeTendClient({ status: "connecting" }, {
+      listRequests: async () => requests,
+      refuseRequest: async (id) => { throw new Error(`Request "${id}" is already settled; a request is answered once.`) },
+    })
+    const shellRefusals: unknown[] = []
+    const view = render(
+      <ContextPage
+        context={context({ requests: { waiting: 2, asked: 0 } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={(error) => shellRefusals.push(error)}
+        now={() => NOW}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    await view.findByText("from backlog")
+    fireEvent.click(view.getByRole("button", { name: "Refuse babysit from backlog" }))
+    fireEvent.input(view.getByRole("textbox"), { target: { value: "No." } })
+    fireEvent.click(view.getByRole("button", { name: /^Refuse$/ }))
+    const alert = await view.findByRole("alert")
+    expect(alert.textContent).toBe('Request "req-1" is already settled; a request is answered once.')
+    expect(document.querySelector('[data-request="req-1"]')!.getAttribute("data-request-state")).toBe("pending")
+    expect(shellRefusals).toEqual([])
   })
 })

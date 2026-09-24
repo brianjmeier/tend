@@ -224,6 +224,10 @@ export interface TendBoardStation {
    *  session-owned context nests under that session's row instead of
    *  standing in the rail. Absent for an ordinary declared context. */
   readonly ownerSessionId?: string
+  /** How many requests wait for this context and how many it asked —
+   *  counts only; the rows are read through `listRequests`. Absent when
+   *  both are zero. */
+  readonly requests?: { readonly waiting: number; readonly asked: number }
 }
 
 /** Where a board lives: on a conversation, or on a context — the two owners
@@ -358,6 +362,26 @@ export type TendMessageAuthor =
   | { readonly kind: "user" }
   | { readonly kind: "agent"; readonly sessionId: string }
   | { readonly kind: "context"; readonly contextId: string }
+
+/** Where a request stands, exactly as `requests.list` answers it. `by` is
+ *  who answered — absent only on the refusal Tend writes when the receiver
+ *  leaves the daemon. */
+export type TendRequestOutcome =
+  | { readonly state: "pending" }
+  | { readonly state: "settled"; readonly result: unknown; readonly at: string; readonly by?: TendMessageAuthor }
+  | { readonly state: "refused"; readonly refusal: string; readonly at: string; readonly by?: TendMessageAuthor }
+
+/** One request between contexts (SDK-08), whole: `kind` is the sender's
+ *  label and `input`/`result` its JSON — carried and shown, never read. */
+export interface TendContextRequest {
+  readonly id: string
+  readonly from: TendMessageAuthor
+  readonly to: string
+  readonly kind: string
+  readonly input: unknown
+  readonly openedAt: string
+  readonly outcome: TendRequestOutcome
+}
 
 /** One message out of a mailbox, exactly as `sessions.messages` answers it. */
 export interface TendSessionMessage {
@@ -691,6 +715,13 @@ export interface TendClientPort {
   readonly loadContext: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
   /** A context's change log, newest first — `contexts.history`. */
   readonly stationHistory: (contextId: string) => Promise<readonly TendStationChange[]>
+  /** The requests addressed to or opened by a context, whole, oldest first
+   *  — `requests.list`. */
+  readonly listRequests: (contextId: string) => Promise<readonly TendContextRequest[]>
+  /** Refuse a pending request by hand, as the person, saying why in one
+   *  line — `requests.settle` with a refusal (Brian, 2026-09-24). Rejects
+   *  with the daemon's speakable refusal. */
+  readonly refuseRequest: (id: string, refusal: string) => Promise<void>
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
   /** Files already copied into their destination machine's Tend store. */
@@ -740,6 +771,8 @@ export interface FakeTendClientOptions {
   readonly enterCredential?: (name: string, value: string) => Promise<void>
   readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
   readonly stationHistory?: (contextId: string) => Promise<readonly TendStationChange[]>
+  readonly listRequests?: (contextId: string) => Promise<readonly TendContextRequest[]>
+  readonly refuseRequest?: (id: string, refusal: string) => Promise<void>
   readonly configureContext?: (
     contextId: string,
     change: { readonly model: TendModelRef | null },
@@ -936,6 +969,8 @@ export const createFakeTendClient = (
     enterCredential: options.enterCredential ?? noDaemon,
     loadContext: options.loadContext ?? noDaemon,
     stationHistory: options.stationHistory ?? noDaemon,
+    listRequests: options.listRequests ?? noDaemon,
+    refuseRequest: options.refuseRequest ?? noDaemon,
     configureContext: options.configureContext ?? noDaemon,
     patchBoard: options.patchBoard ?? noDaemon,
     boardArchive: options.boardArchive ?? boardArchiveUnavailable,

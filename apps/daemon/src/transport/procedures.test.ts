@@ -649,6 +649,31 @@ describe("the request procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("Refuse by hand (Brian, 2026-09-24): the person, from the desk or a paired phone, refuses a pending request addressed to any station; a session on another station may not", async () => {
+    const { writer, procedures } = await openWorld()
+    await writer.write((document) => ({ ...document, contexts: [...document.contexts, bareContext("backlog"), bareContext("prs")] }))
+    const planner = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Planner", launch: { executable: "sh" } })) as { id: string }).id
+    await procedures["requests.open"]!({ to: "backlog", kind: "build", input: { ticket: 118 }, id: "to-backlog" }, agentIn(planner))
+    await procedures["requests.open"]!({ to: "prs", kind: "babysit", input: { pr: 41 }, id: "to-prs" }, agentIn(planner))
+
+    /* The app's Refuse is the settle verb with a one-line reason: a
+       session on another station is refused, the person is not — for a
+       request to any station, and a paired phone is the person. */
+    const refusal = "A request is settled by the context it is addressed to, by a session that context holds, or by the person."
+    await expect(procedures["requests.settle"]!({ id: "to-backlog", refusal: "Not today." }, agentIn(planner)))
+      .rejects.toThrow(`${refusal} Request "to-backlog" is addressed to backlog.`)
+    await procedures["requests.settle"]!({ id: "to-backlog", refusal: "The Backlog is closed this week." })
+    await procedures["requests.settle"]!({ id: "to-prs", refusal: "Keep the PR on the worker." }, { caller: { kind: "device", deviceId: "phone-1", name: "Phone" } } as never)
+    expect(writer.current().requests.map(({ id, outcome }) => [id, outcome])).toEqual([
+      ["to-backlog", { state: "refused", refusal: "The Backlog is closed this week.", at: expect.any(String), by: { kind: "user" } }],
+      ["to-prs", { state: "refused", refusal: "Keep the PR on the worker.", at: expect.any(String), by: { kind: "user" } }],
+    ])
+    /* Answered once: a second refusal by hand is refused too. */
+    await expect(procedures["requests.settle"]!({ id: "to-prs", refusal: "Again." }))
+      .rejects.toThrow('Request "to-prs" is already refused; a request is answered once.')
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a session's request is stamped as its session, and it reads only its own context's", async () => {
     const { writer, procedures } = await openWorld()
     await writer.write((document) => ({ ...document, contexts: [...document.contexts, bareContext("backlog")] }))

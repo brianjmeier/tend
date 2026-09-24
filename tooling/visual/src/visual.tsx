@@ -188,6 +188,10 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
   /* Page 5 G7/G8: the shell's terminal pane (state=shell-terminal / -lost). */
   setWorkspaceTree(s2Tile(["s:sh-zsh", "shells"]))
   setWorkspaceActiveContext("s:sh-zsh")
+} else if (layoutParam === "requests") {
+  /* SDK-08: the Workers page (state=requests), where two requests wait. */
+  setWorkspaceTree({ ...s2Tile(["workers"]), history: { entries: ["workers"], at: 0 } })
+  setWorkspaceActiveContext("workers")
 } else if (layoutParam === "m2home") {
   /* Page 3 M2: the phone's Home (the sidebar as a screen) — nothing open. */
   setWorkspaceTree(null)
@@ -474,6 +478,38 @@ if (logVerb === "log" || logVerb === "log-more" || logVerb === "log-filter") {
   }
   window.setTimeout(() => openLog(0), 200)
 }
+/* `ui=requests` presses the page header's request count, so its list opens
+   (SDK-08) — a person's press once the page has painted. */
+if (ui === "requests" || ui === "requests-refuse" || ui === "requests-refused") {
+  const press = (attempt: number) => {
+    const count = document.querySelector<HTMLButtonElement>("[data-request-count]")
+    /* Pressed once: a second run of this script must not close it again. */
+    if (count !== null) { if (count.getAttribute("aria-expanded") !== "true") count.click() }
+    else if (attempt < 60) window.setTimeout(() => press(attempt + 1), 50)
+  }
+  window.setTimeout(() => press(0), 150)
+}
+/* `ui=requests-refuse` then presses the first pending row's Refuse and
+   types `typed=` into the reason field it opens; `ui=requests-refused`
+   also sends it with Enter, so the frame shows the row refused by you. */
+if (ui === "requests-refuse" || ui === "requests-refused") {
+  const refuse = (attempt: number) => {
+    const row = document.querySelector<HTMLElement>('[data-request-list] [data-request-state="pending"]')
+    const button = row === null ? null : [...row.querySelectorAll("button")].find((candidate) => candidate.textContent === "Refuse") ?? null
+    if (button === null) {
+      if (attempt < 60) window.setTimeout(() => refuse(attempt + 1), 50)
+      return
+    }
+    button.click()
+    window.setTimeout(() => {
+      typeIntoFocus()
+      if (ui === "requests-refused") {
+        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+      }
+    }, 50)
+  }
+  window.setTimeout(() => refuse(0), 400)
+}
 /* `ui=plan-open:<node>` opens that node's brief in the desk's plan region
    ("Before it runs"): the file glyph on the box whose title matches,
    pressed once the desk has painted — a person's press, so the view still
@@ -530,7 +566,7 @@ if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
   )
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g2archive|g3settings|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|d1day)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|requests|m4session|m5sheet|g2archive|g3settings|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|d1day)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

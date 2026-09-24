@@ -611,6 +611,8 @@ export const createPageTendClient = (
     enterCredential: ports.enterCredential,
     loadContext: ports.loadContext,
     stationHistory: ports.stationHistory,
+    listRequests: ports.listRequests,
+    refuseRequest: ports.refuseRequest,
     configureContext: ports.configureContext,
     patchBoard: ports.patchBoard,
     boardArchive: ports.boardArchive,

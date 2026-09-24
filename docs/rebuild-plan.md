@@ -552,13 +552,27 @@ export type ManagedWork<T> = {
   kit (`tend/testing`) apply. Requests are visible to Tend the way the
   plan makes everything visible — through the SDK's own read: the daemon
   holds them, `requests.list` reads them, and `tend call` is the person's
-  hand on all four verbs. Tend draws no surface of its own for them — no
-  header count, no drawer, no badge (the Inbox retirement amendment,
-  2026-09-23): what a station wants the person to see of its requests, it
-  draws on its own board. The snapshot carries no request, not even a
-  count. A remote station's list is read from the machine that holds it.
-  Agents hold all four; an agent settles only what is addressed to the
-  context that holds its session. A session-owned context reads only its own requests.
+  hand on all four verbs. In the app they stand on the station's own
+  page, where the person already looks (the Inbox retirement amendment,
+  2026-09-23, keeps its rule: no page of their own, no unread mark, no
+  badge). The snapshot carries only each context's `requests: { waiting,
+  asked }` counts (absent when both are zero); bodies are fetched through
+  `requests.list`, the same rule as mail. The station header prints the
+  count as neutral words ("2 requests waiting"), and opening it lists the
+  rows — the other party, the `kind` verbatim, the age, where each stands,
+  and the input and answer as raw JSON — through the kit's `RequestList`:
+  nothing decoded, no per-kind path. The one hand on a row is the
+  person's (Brian, 2026-09-24): a pending row's **Refuse** asks for a
+  one-line reason and settles the request as the person, over
+  `requests.settle`, for a request addressed to any station the person can
+  see; a result needs a shape only the receiver knows, so the app offers
+  no settle-with-result. The open list is read again whenever the
+  station's counts or recency move and after a refusal by hand, and a
+  remote station's list is read from the machine that holds it. The
+  counts are part of the context's public projection, so they move its
+  recency. Agents hold all four; an agent settles only what is addressed
+  to the context that holds its session. A session-owned context reads
+  only its own requests.
 - **One implementation per verb, lifecycle hooks included.** The one
   `sessions.archive` / `sessions.kill` implementation resolves the
   session's recorded lifecycle owner (§6), stops terminal custody so the

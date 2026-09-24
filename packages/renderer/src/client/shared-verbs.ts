@@ -16,6 +16,8 @@ import type {
   TendArchiveListing,
   TendStationChange,
   TendContextLoadReceipt,
+  TendContextRequest,
+  TendRequestOutcome,
   TendArchivedSession,
   TendArchivedBoard,
   TendBoardPresencePort,
@@ -206,6 +208,44 @@ const decodeMessageAuthor = (value: unknown): TendMessageAuthor => {
   throw new Error("The daemon answered a malformed mailbox page.")
 }
 
+const malformedRequests = (): never => {
+  throw new Error("The daemon answered a malformed request list.")
+}
+
+const decodeRequestOutcome = (value: unknown): TendRequestOutcome => {
+  if (!isObject(value)) return malformedRequests()
+  if (value.state === "pending") return { state: "pending" }
+  if (typeof value.at !== "string") return malformedRequests()
+  let by: { by?: TendMessageAuthor } = {}
+  if (Object.hasOwn(value, "by")) {
+    try { by = { by: decodeMessageAuthor(value.by) } } catch { return malformedRequests() }
+  }
+  if (value.state === "settled" && Object.hasOwn(value, "result")) return { state: "settled", result: value.result, at: value.at, ...by }
+  if (value.state === "refused" && typeof value.refusal === "string") return { state: "refused", refusal: value.refusal, at: value.at, ...by }
+  return malformedRequests()
+}
+
+/** The rows `requests.list` answers — every field checked, `kind`, `input`
+ *  and `result` carried verbatim. */
+const decodeRequestList = (value: unknown): readonly TendContextRequest[] => {
+  if (!isObject(value) || !Array.isArray(value.requests)) return malformedRequests()
+  return value.requests.map((entry): TendContextRequest => {
+    if (
+      !isObject(entry) ||
+      typeof entry.id !== "string" ||
+      typeof entry.to !== "string" ||
+      typeof entry.kind !== "string" ||
+      typeof entry.openedAt !== "string" ||
+      !Object.hasOwn(entry, "input")
+    ) {
+      return malformedRequests()
+    }
+    let from: TendMessageAuthor
+    try { from = decodeMessageAuthor(entry.from) } catch { return malformedRequests() }
+    return { id: entry.id, from, to: entry.to, kind: entry.kind, input: entry.input, openedAt: entry.openedAt, outcome: decodeRequestOutcome(entry.outcome) }
+  })
+}
+
 const decodeMailboxPage = (value: unknown): TendMailboxPage => {
   if (
     !isObject(value) ||
@@ -343,6 +383,8 @@ export interface ProcedurePorts {
   readonly enterCredential: TendClientPort["enterCredential"]
   readonly loadContext: TendClientPort["loadContext"]
   readonly stationHistory: TendClientPort["stationHistory"]
+  readonly listRequests: TendClientPort["listRequests"]
+  readonly refuseRequest: TendClientPort["refuseRequest"]
   readonly configureContext: TendClientPort["configureContext"]
   readonly patchBoard: TendClientPort["patchBoard"]
   readonly boardArchive: TendClientPort["boardArchive"]
@@ -382,6 +424,12 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
        only the facts the page acts on come back decoded (CB-01). */
     loadContext: async (request) => decodeContextLoadReceipt(await call("stations.load", request)),
     stationHistory: async (contextId) => decodeContextHistory(await call("stations.history", { contextId })),
+    listRequests: async (contextId) => decodeRequestList(await call("requests.list", { contextId })),
+    /* The person's Refuse: the one settle the app offers, stamped by the
+       daemon as the person on either shell. */
+    refuseRequest: async (id, refusal) => {
+      await call("requests.settle", { id, refusal })
+    },
     configureContext: async (contextId, change) => {
       await call("contexts.configure", { contextId, model: change.model })
     },

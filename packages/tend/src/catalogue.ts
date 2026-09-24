@@ -715,7 +715,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "requests.settle",
     kind: "verb",
     description:
-      "Answer a pending request addressed to the context that holds you, once: `result` (JSON of at most 16 KiB) or `refusal` (one line saying why not) — exactly one of the two. The outcome records that you answered it.",
+      "Answer a pending request addressed to the context that holds you, once: `result` (JSON of at most 16 KiB) or `refusal` (one line saying why not) — exactly one of the two. The outcome records that you answered it. The person may refuse a request addressed to any context.",
     input: {
       type: "object",
       additionalProperties: false,

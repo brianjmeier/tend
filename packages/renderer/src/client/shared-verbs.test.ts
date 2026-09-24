@@ -357,3 +357,41 @@ describe("contexts.history from the page", () => {
     await expect(wireVerbs(async () => ({ contextId: "prs" })).stationHistory("prs")).rejects.toThrow(/malformed context history/)
   })
 })
+
+describe("the requests read (SDK-08)", () => {
+  const pending = { id: "req-1", from: { kind: "context", contextId: "backlog" }, to: "workers", kind: "delegate", input: { goal: "g" }, openedAt: "2026-09-23T10:00:00.000Z", outcome: { state: "pending" } }
+
+  test("asks the daemon for one context's requests and carries kind, input and result verbatim", async () => {
+    const calls: { name: string; body: unknown }[] = []
+    const settled = { ...pending, id: "req-2", input: [1, "two"], outcome: { state: "settled", result: { anything: null }, at: "2026-09-23T10:05:00.000Z", by: { kind: "agent", sessionId: "sess-1" } } }
+    const refused = { ...pending, id: "req-3", from: { kind: "user" }, outcome: { state: "refused", refusal: "No.", at: "2026-09-23T10:06:00.000Z" } }
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return { requests: [pending, settled, refused] }
+    })
+    expect(await ports.listRequests("workers")).toEqual([pending, settled, refused] as never)
+    expect(calls).toEqual([{ name: "requests.list", body: { contextId: "workers" } }])
+  })
+
+  test("refuses a malformed row rather than drawing it", async () => {
+    for (const bad of [{ ...pending, kind: 4 }, { ...pending, from: { kind: "robot" } }, { ...pending, outcome: { state: "settled", at: "x" } }, { ...pending, outcome: { state: "later" } }, { ...pending, outcome: { state: "refused", refusal: "No.", at: "x", by: { kind: "robot" } } }]) {
+      await expect(wireVerbs(async () => ({ requests: [bad] })).listRequests("workers")).rejects.toThrow("The daemon answered a malformed request list.")
+    }
+    const { input: _input, ...noInput } = pending
+    await expect(wireVerbs(async () => ({ requests: [noInput] })).listRequests("workers")).rejects.toThrow(/malformed request list/)
+    await expect(wireVerbs(async () => ({})).listRequests("workers")).rejects.toThrow(/malformed request list/)
+  })
+
+  test("Refuse by hand rides requests.settle with the person's one-line reason and nothing else", async () => {
+    const calls: { name: string; body: unknown }[] = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return {}
+    })
+    await ports.refuseRequest("req-1", "No machine is free this week.")
+    expect(calls).toEqual([{ name: "requests.settle", body: { id: "req-1", refusal: "No machine is free this week." } }])
+    /* The daemon's refusal is the rejection, word for word. */
+    await expect(wireVerbs(async () => { throw new Error('Request "req-1" is already refused; a request is answered once.') }).refuseRequest("req-1", "Later."))
+      .rejects.toThrow('Request "req-1" is already refused; a request is answered once.')
+  })
+})
