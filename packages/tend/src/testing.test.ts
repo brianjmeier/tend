@@ -210,4 +210,17 @@ describe("the request test kit", () => {
     await kit.person().forget({ id: "stuck" })
     expect(kit.standing.map((request) => request.id)).toEqual(["stray"])
   })
+
+  test("a settle that names the context it read the request among answers only a request addressed to or opened by it", async () => {
+    const kit = requestTestKit()
+    await kit.handle("day").open({ to: "backlog", kind: "file-ticket", input: {}, id: "file-l-1" })
+    await expect(kit.person().settle({ id: "file-l-1", contextId: "workers", refusal: "Later." })).rejects.toThrow('Request "file-l-1" is neither addressed to nor opened by workers.')
+    expect(kit.props("day").asked[0]!.outcome).toEqual({ state: "pending" })
+    /* Read among the sender's rows or the receiver's, it is the one answered. */
+    await kit.person().settle({ id: "file-l-1", contextId: "day", refusal: "Later." })
+    expect(kit.props("day").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Later.", by: { kind: "user" } })
+    await kit.handle("day").open({ to: "backlog", kind: "file-ticket", input: {}, id: "file-l-2" })
+    await kit.handle("backlog").settle({ id: "file-l-2", contextId: "backlog", result: { filed: true } })
+    expect(kit.props("day").asked[1]!.outcome).toMatchObject({ state: "settled", result: { filed: true } })
+  })
 })

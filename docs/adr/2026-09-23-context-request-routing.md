@@ -95,7 +95,10 @@ context could hand another.
    reads the requests of the context that holds it and those it opened; a
    session-owned context reads only its own. A remote station's list is read
    from the machine that holds it — the read crosses the link, the request
-   never does.
+   never does. So does the person's Refuse on one of its rows: the settle
+   names the station (`contextId`), goes to the machine that holds it, and
+   is refused there when the request neither is addressed to nor was opened
+   by that station.
 
 ## Consequences
 

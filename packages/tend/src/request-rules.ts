@@ -95,10 +95,13 @@ export const decodeRequestOpen = (input: unknown): RequestOpenCall => {
   }
 }
 
-export const decodeRequestSettle = (input: unknown): { id: string; answer: RequestAnswer } => {
+export type RequestSettleCall = { id: string; contextId?: string; answer: RequestAnswer }
+
+export const decodeRequestSettle = (input: unknown): RequestSettleCall => {
   const decoded = decodeTendToolInput("requests.settle", input)
   return {
     id: decoded.id as string,
+    ...(decoded.contextId === undefined ? {} : { contextId: decoded.contextId as string }),
     answer: Object.hasOwn(decoded, "refusal")
       ? { refusal: decoded.refusal as string }
       : { result: carried(decoded.result, "result") },
@@ -175,6 +178,14 @@ export const openRequest = <T extends ContextRequest>(
   return [...requests, request]
 }
 
+/** Whether context code `contextId` opened this request. */
+export const openedByContext = (request: Pick<ContextRequest, "from">, contextId: string): boolean =>
+  request.from.kind === "context" && request.from.contextId === contextId
+
+/** Whether a request is addressed to `contextId` or was opened by it. */
+const touches = (request: ContextRequest, contextId: string): boolean =>
+  request.to === contextId || openedByContext(request, contextId)
+
 /** Who may answer a request: its receiver's own code, a session its
  *  receiver holds, or the person. */
 const mayAnswer = (by: MessageAuthor, request: ContextRequest, world: RequestWorld): boolean =>
@@ -185,13 +196,18 @@ const mayAnswer = (by: MessageAuthor, request: ContextRequest, world: RequestWor
 /** Answer a pending request once. The outcome names who answered it. */
 export const settleRequest = <T extends ContextRequest>(
   requests: readonly T[],
-  call: { id: string; answer: RequestAnswer },
+  call: RequestSettleCall,
   by: MessageAuthor,
   world: RequestWorld,
   at: string,
 ): T[] => {
   const { id, answer } = call
   const standing = find(requests, id) ?? fail(`No request "${id}" stands on this daemon.`)
+  /* A caller that read the request among one context's names it: an id
+     another context chose the same key for is never the one answered. */
+  if (call.contextId !== undefined && !touches(standing, call.contextId)) {
+    fail(`Request "${id}" is neither addressed to nor opened by ${call.contextId}.`)
+  }
   if (!mayAnswer(by, standing, world)) {
     fail(`${REQUEST_SETTLED_BY_RECEIVER_MESSAGE} Request "${id}" is addressed to ${standing.to}.`)
   }
@@ -230,10 +246,6 @@ export const forgetRequest = <T extends ContextRequest>(
   return requests.filter((request) => request.id !== id)
 }
 
-/** Whether context code `contextId` opened this request. */
-export const openedByContext = (request: Pick<ContextRequest, "from">, contextId: string): boolean =>
-  request.from.kind === "context" && request.from.contextId === contextId
-
 /** `ctx.requests`: what still waits for this context, oldest first. */
 export const pendingFor = <T extends ContextRequest>(requests: readonly T[], contextId: string): T[] =>
   requests.filter((request) => request.to === contextId && request.outcome.state === "pending")
@@ -241,9 +253,6 @@ export const pendingFor = <T extends ContextRequest>(requests: readonly T[], con
 /** `ctx.asked`: what this context opened, in any state, oldest first. */
 export const askedBy = <T extends ContextRequest>(requests: readonly T[], contextId: string): T[] =>
   requests.filter((request) => openedByContext(request, contextId))
-
-const touches = (request: ContextRequest, contextId: string): boolean =>
-  request.to === contextId || openedByContext(request, contextId)
 
 /** The requests within the reader's reach, oldest first. The person reads
  *  every one; context code its own by default and any context by name; a

@@ -90,9 +90,15 @@ export type RequestOpenInput = {
 }
 
 /** Exactly one of the two: a result, or one line saying why not. */
-export type RequestSettleInput =
+export type RequestSettleInput = (
   | { id: string; result: unknown; refusal?: never }
   | { id: string; refusal: string; result?: never }
+) & {
+  /** The context the request was read among — addressed to it or opened by
+   *  it. The call goes to the machine that holds that context, and a
+   *  request that is neither is refused. */
+  contextId?: string
+}
 
 export type RequestForgetInput = { id: string }
 

@@ -427,8 +427,8 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     listRequests: async (contextId) => decodeRequestList(await call("requests.list", { contextId })),
     /* The person's Refuse: the one settle the app offers, stamped by the
        daemon as the person on either shell. */
-    refuseRequest: async (id, refusal) => {
-      await call("requests.settle", { id, refusal })
+    refuseRequest: async (contextId, id, refusal) => {
+      await call("requests.settle", { id, contextId, refusal })
     },
     configureContext: async (contextId, change) => {
       await call("contexts.configure", { contextId, model: change.model })

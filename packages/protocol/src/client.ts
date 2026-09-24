@@ -719,9 +719,11 @@ export interface TendClientPort {
    *  — `requests.list`. */
   readonly listRequests: (contextId: string) => Promise<readonly TendContextRequest[]>
   /** Refuse a pending request by hand, as the person, saying why in one
-   *  line — `requests.settle` with a refusal (Brian, 2026-09-24). Rejects
-   *  with the daemon's speakable refusal. */
-  readonly refuseRequest: (id: string, refusal: string) => Promise<void>
+   *  line — `requests.settle` with a refusal (Brian, 2026-09-24). The
+   *  request is one read among `contextId`'s: the settle goes to the
+   *  machine that holds that context. Rejects with the daemon's speakable
+   *  refusal. */
+  readonly refuseRequest: (contextId: string, id: string, refusal: string) => Promise<void>
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
   /** Files already copied into their destination machine's Tend store. */
@@ -772,7 +774,7 @@ export interface FakeTendClientOptions {
   readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
   readonly stationHistory?: (contextId: string) => Promise<readonly TendStationChange[]>
   readonly listRequests?: (contextId: string) => Promise<readonly TendContextRequest[]>
-  readonly refuseRequest?: (id: string, refusal: string) => Promise<void>
+  readonly refuseRequest?: (contextId: string, id: string, refusal: string) => Promise<void>
   readonly configureContext?: (
     contextId: string,
     change: { readonly model: TendModelRef | null },

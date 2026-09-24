@@ -3335,7 +3335,7 @@ const dayRefusing = (refusal: string): FakeTendClientOptions => ({
 const requestClientOptions: FakeTendClientOptions = {
   listRequests: async (contextId) =>
     requestRowsFixture.filter((request) => request.to === contextId || (request.from.kind === "context" && request.from.contextId === contextId)),
-  refuseRequest: async (id, refusal) => {
+  refuseRequest: async (_contextId, id, refusal) => {
     const at = requestRowsFixture.findIndex((request) => request.id === id)
     const standing = requestRowsFixture[at]
     if (standing === undefined) throw new Error(`No request "${id}" stands on this daemon.`)

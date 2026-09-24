@@ -382,16 +382,16 @@ describe("the requests read (SDK-08)", () => {
     await expect(wireVerbs(async () => ({})).listRequests("workers")).rejects.toThrow(/malformed request list/)
   })
 
-  test("Refuse by hand rides requests.settle with the person's one-line reason and nothing else", async () => {
+  test("Refuse by hand rides requests.settle with the person's one-line reason and the station it was read among, and nothing else", async () => {
     const calls: { name: string; body: unknown }[] = []
     const ports = wireVerbs(async (name, body) => {
       calls.push({ name, body })
       return {}
     })
-    await ports.refuseRequest("req-1", "No machine is free this week.")
-    expect(calls).toEqual([{ name: "requests.settle", body: { id: "req-1", refusal: "No machine is free this week." } }])
+    await ports.refuseRequest("workers", "req-1", "No machine is free this week.")
+    expect(calls).toEqual([{ name: "requests.settle", body: { id: "req-1", contextId: "workers", refusal: "No machine is free this week." } }])
     /* The daemon's refusal is the rejection, word for word. */
-    await expect(wireVerbs(async () => { throw new Error('Request "req-1" is already refused; a request is answered once.') }).refuseRequest("req-1", "Later."))
+    await expect(wireVerbs(async () => { throw new Error('Request "req-1" is already refused; a request is answered once.') }).refuseRequest("workers", "req-1", "Later."))
       .rejects.toThrow('Request "req-1" is already refused; a request is answered once.')
   })
 })

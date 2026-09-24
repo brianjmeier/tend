@@ -567,8 +567,12 @@ export type ManagedWork<T> = {
   `requests.settle`, for a request addressed to any station the person can
   see; a result needs a shape only the receiver knows, so the app offers
   no settle-with-result. The open list is read again whenever the
-  station's counts or recency move and after a refusal by hand, and a
-  remote station's list is read from the machine that holds it. The
+  station's counts or recency move and after a refusal by hand. A remote
+  station's list is read from the machine that holds it, and its Refuse is
+  answered there: the settle names the station the row was read among
+  (`contextId`), and a request that is neither addressed to nor opened by
+  that station is refused, so a key two machines share is never the
+  wrong one refused. The
   counts are part of the context's public projection, so they move its
   recency. Agents hold all four; an agent settles only what is addressed
   to the context that holds its session. A session-owned context reads

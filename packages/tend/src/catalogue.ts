@@ -715,13 +715,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "requests.settle",
     kind: "verb",
     description:
-      "Answer a pending request addressed to the context that holds you, once: `result` (JSON of at most 16 KiB) or `refusal` (one line saying why not) — exactly one of the two. The outcome records that you answered it. The person may refuse a request addressed to any context.",
+      "Answer a pending request addressed to the context that holds you, once: `result` (JSON of at most 16 KiB) or `refusal` (one line saying why not) — exactly one of the two. The outcome records that you answered it. The person may refuse a request addressed to any context. `contextId`, when given, names the context the request was read among — addressed to it or opened by it: the call goes to the machine that holds that context, and a request that is neither is refused.",
     input: {
       type: "object",
       additionalProperties: false,
       required: ["id"],
       properties: {
         id: requestIdToolSchema,
+        contextId: contextIdToolSchema,
         /* Exactly one of result/refusal — a union the schema subset cannot
            spell; the decoder below refuses the rest. */
         result: {},

@@ -289,12 +289,12 @@ describe("the requests a station holds (SDK-08)", () => {
   })
 
   test("Refuse by hand: a pending row's reason goes to requests.settle as the person, and the fresh rows show it refused by you", async () => {
-    const refusals: [string, string][] = []
+    const refusals: [string, string, string][] = []
     let answer: readonly TendContextRequest[] = requests
     const client = createFakeTendClient({ status: "connecting" }, {
       listRequests: async () => answer,
-      refuseRequest: async (id, refusal) => {
-        refusals.push([id, refusal])
+      refuseRequest: async (contextId, id, refusal) => {
+        refusals.push([contextId, id, refusal])
         answer = answer.map((request) => (request.id === id
           ? { ...request, outcome: { state: "refused" as const, refusal, at: "2026-09-23T11:59:00.000Z", by: { kind: "user" as const } } }
           : request))
@@ -318,7 +318,8 @@ describe("the requests a station holds (SDK-08)", () => {
     const field = view.getByRole("textbox", { name: "Why not, in one line" })
     fireEvent.input(field, { target: { value: "PRs is not taking hand-offs today." } })
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(refusals).toEqual([["req-1", "PRs is not taking hand-offs today."]])
+    /* The settle names the station whose rows these are: it goes where the station is held. */
+    expect(refusals).toEqual([["prs", "req-1", "PRs is not taking hand-offs today."]])
     await view.findByText("refused by you")
     const row = document.querySelector('[data-request="req-1"]')!
     expect(row.getAttribute("data-request-state")).toBe("refused")
@@ -331,7 +332,7 @@ describe("the requests a station holds (SDK-08)", () => {
   test("a refusal the daemon refuses stands under the row's field, and the row stays pending", async () => {
     const client = createFakeTendClient({ status: "connecting" }, {
       listRequests: async () => requests,
-      refuseRequest: async (id) => { throw new Error(`Request "${id}" is already settled; a request is answered once.`) },
+      refuseRequest: async (_contextId, id) => { throw new Error(`Request "${id}" is already settled; a request is answered once.`) },
     })
     const shellRefusals: unknown[] = []
     const view = render(

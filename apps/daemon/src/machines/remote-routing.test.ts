@@ -167,6 +167,7 @@ const world = (options?: {
       "host.reload",
       "contexts.configure",
       "requests.list",
+      "requests.settle",
       "board.patch",
       "board.read",
       "boards.archived",
@@ -588,6 +589,24 @@ test("a remote station's requests are read where the station is held; the rest s
   /* A session reads from its own daemon, whatever it names. */
   await routed.procedures["requests.list"]!({}, { caller: { kind: "agent" as const, sessionId: "s-1", contextId: "workers", token: "tok-s-1" } })
   expect(localCalls.map(({ input }) => input)).toEqual([{ contextId: "planner" }, { id: "req-1" }, {}])
+  expect(remoteCalls).toHaveLength(1)
+})
+
+test("the person's Refuse on a remote station's row is answered where the station is held; a settle naming no station, or a local one, stays local", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const execution = { caller: { kind: "user" as const } }
+  await routed.procedures["requests.settle"]!({ id: "file-l-1", contextId: "workers", refusal: "Later." }, execution)
+  expect(localCalls).toEqual([])
+  expect(remoteCalls.map(({ name, input }) => [name, input])).toEqual([["requests.settle", { id: "file-l-1", contextId: "workers", refusal: "Later." }]])
+  await routed.procedures["requests.settle"]!({ id: "file-l-2", contextId: "planner", refusal: "Later." }, execution)
+  await routed.procedures["requests.settle"]!({ id: "file-l-3", refusal: "Later." }, execution)
+  /* A session settles on its own daemon, whatever it names. */
+  await routed.procedures["requests.settle"]!({ id: "file-l-4", contextId: "workers", result: {} }, { caller: { kind: "agent" as const, sessionId: "s-1", contextId: "workers", token: "tok-s-1" } })
+  expect(localCalls.map(({ name, input }) => [name, input])).toEqual([
+    ["requests.settle", { id: "file-l-2", contextId: "planner", refusal: "Later." }],
+    ["requests.settle", { id: "file-l-3", refusal: "Later." }],
+    ["requests.settle", { id: "file-l-4", contextId: "workers", result: {} }],
+  ])
   expect(remoteCalls).toHaveLength(1)
 })
 

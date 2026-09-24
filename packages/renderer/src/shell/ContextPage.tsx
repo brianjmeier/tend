@@ -214,7 +214,7 @@ export function ContextPage({
      fails after a settle that landed reaches the shell's hand. */
   const refuseRequest = useCallback(
     async (id: string, refusal: string) => {
-      await client.refuseRequest(id, refusal)
+      await client.refuseRequest(context.id, id, refusal)
       try {
         setRequests(await client.listRequests(context.id))
       } catch (error) {

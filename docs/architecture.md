@@ -113,8 +113,9 @@ adapter can vary; they are not themselves a measure of depth.
   client port; remote-routing sends a remote station's read to its
   machine), re-reads them while open as the counts move, and prints them
   with the kit's `RequestList`. A pending row's Refuse (`refuseRequest` on
-  the client port, `requests.settle` with a one-line refusal) is the
-  person's hand; the rules in `request-rules.ts` let the person answer a
+  the client port, `requests.settle` with a one-line refusal and the
+  station's `contextId`, which remote-routing sends to the station's
+  machine) is the person's hand; the rules in `request-rules.ts` let the person answer a
   request to any station, and a session only one addressed to the context
   that holds it.
 - `apps/daemon/src/state/state-document-version.ts` — the file's version and

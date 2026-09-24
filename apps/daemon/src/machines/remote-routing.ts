@@ -530,11 +530,12 @@ export const createRemoteProcedureRouter = (options: {
     if (local !== undefined) procedures[name] = forwardMachine(name, local)
   }
   /* Context-addressed verbs go where the context is held: its draw, its
-     spawns, and the user's defaults on it. So does the read of a station's
-     requests (SDK-08): a remote station's counts ride that machine's
-     snapshot, and its rows are that machine's list — a request itself never
-     crosses the link. */
-  for (const name of ["draw", "sessions.spawn", "contexts.configure", "requests.list"] as const) {
+     spawns, and the user's defaults on it. So do the read of a station's
+     requests and the person's Refuse on one of its rows (SDK-08): a remote
+     station's counts ride that machine's snapshot, its rows are that
+     machine's list, and a settle naming the station is answered there — a
+     request itself never crosses the link. */
+  for (const name of ["draw", "sessions.spawn", "contexts.configure", "requests.list", "requests.settle"] as const) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardContext(name, local)
   }
