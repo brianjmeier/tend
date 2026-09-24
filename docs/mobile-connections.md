@@ -66,7 +66,8 @@ way. `session-proof-outdated` means the phone's Tend app predates the
 audience: update the app; the key and the pairing stand. Nothing a machine
 route serves stays in the webview's HTTP cache. The binding does not yet
 isolate a compromised machine, so D038 still forbids automatic setup from
-installing a machine phone door.
+installing a machine phone door until Brian rules on that residual (the
+amendment lists his options).
 
 Lookup has an eight-second deadline spanning response headers and body;
 page probing has a three-second deadline; native handoff preparation has an

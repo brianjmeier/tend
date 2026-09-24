@@ -1715,8 +1715,9 @@ reaches RPC plus board data. The same machine route returns `404` for pairing,
 an unpaired request returns `401`, and a restart reconnects the same fenced
 machine identity. A local-only install still serves its unchanged home route.
 
-**Amended 2026-09-24 (LD-10a): audience binding. The gate stays closed.** A
-phone keeps one device key. Its session proof is version 2 and signs
+**Amended 2026-09-24 (LD-10a): audience binding. The gate stays closed until
+Brian rules on the residual below.** A phone keeps one device key. Its session
+proof is version 2 and signs
 `tend-session/2.<nonce>.<deviceId>.<ts>.<route>.<fingerprint>`, where `route`
 is `home` or the machine route id and `fingerprint` is that route's seal
 fingerprint. The phone takes both from the native connection door that pinned
@@ -1744,21 +1745,29 @@ What this closes: a proof made by the app's own code for one route opens no
 other, including when a gateway hands the page another route's nonce, and no
 proof can be replayed on another route.
 
-What it does not close, so D038's precondition is **not met**: the key lives
-in the one browser origin every route's page shares, and each gateway serves
-that page's code — the app shell, its assets and its context views. A
-compromised machine can serve a script that asks the key to sign
-`home.<home fingerprint>`, or a peer machine's audience, over a nonce its own
-daemon took from the home on a sealed line of its own, which needs no
-credential; the home then opens a full session as the phone. Binding the
-audience cannot stop a signer that chooses the audience. D021's
-peer-compromise isolation remains unmet, and D037's automatic setup still must
-not install a machine phone door. The D037 devbox keeps its door under the
-risk this decision accepted for that one install.
+What it does not close: the key lives in the one browser origin every route's
+page shares, and each gateway serves that page's code — the app shell, its
+assets and its context views. A compromised machine can serve a script that
+asks the key to sign `home.<home fingerprint>`, or a peer machine's audience,
+over a nonce its own daemon took from the home on a sealed line of its own,
+which needs no credential; the home then opens a full session as the phone.
+Binding the audience cannot stop a signer that chooses the audience. That is
+the risk D038 names above, so D021's peer-compromise isolation remains unmet.
+The D037 devbox keeps its door under the risk this decision accepted for that
+one install.
 
-Lifting the gate is Brian's decision, and LD-10's first acceptance criterion
-stays open until he makes it. Per-route origins stay rejected (2026-09-24).
-The options:
+**Open for Brian: whether this binding lifts the gate.** Brian's 2026-09-24
+ruling named audience binding as D038's precondition, and this amendment builds
+it as he ruled: one key, a versioned proof naming the route and its seal, each
+gateway refusing another route's proof, and no per-route origins. His ruling
+did not weigh the residual above, and LD-10's outcome forbids it: no page one
+machine serves may use the phone's key to open another machine or the home.
+So this amendment neither declares the precondition met nor sets his ruling
+aside. It asks him again, with that fact. Until he rules, D037's automatic
+setup still must not install a machine phone door, and LD-10's first
+acceptance criterion stays open. The rest of LD-10 waits too, because its
+enrollment at normal setup turns a machine's door on. Per-route origins stay
+rejected. His options:
 
 1. Keep machine-served code out of the shared origin. The door carries only
    `/v1/` from a machine's line, the app shell and its assets come from the
@@ -1767,7 +1776,8 @@ The options:
 2. Take signing out of page script: a signer the native shell holds, which
    names its own door's audience. This needs a new key the page cannot use,
    so it departs from the ruling that existing phones keep theirs.
-3. Accept the residual explicitly for general multi-machine setup.
+3. Accept the residual for general multi-machine setup. The gate then lifts
+   with the binding as built, and this amendment records the acceptance.
 
 ## D039 — Migration preserves already-missing exited archive transcripts
 
