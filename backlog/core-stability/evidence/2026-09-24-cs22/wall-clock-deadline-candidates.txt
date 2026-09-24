@@ -1,0 +1,106 @@
+apps/relay/worker-door-state.test.ts:136:    const deadline = Date.now() + 60_000
+apps/relay/worker-door-state.test.ts:161:    const deadline = Date.now() + 60_000
+tooling/benchmarks/mobile-streaming-performance.test.ts:10:  const deadline = performance.now() + timeoutMs
+tooling/benchmarks/mobile-streaming-performance.test.ts:11:  while (!condition() && performance.now() < deadline) await Bun.sleep(5)
+examples/file-authoring/typescript-completion.test.ts:45:  const deadline = Date.now() + 2500
+examples/file-authoring/typescript-completion.test.ts:46:  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+apps/relay/relay.test.ts:785:    const deadline = Date.now() + 3_000
+apps/relay/relay.test.ts:786:    while (relay.connectedHomes().length > 0 && Date.now() < deadline) await Bun.sleep(25)
+apps/relay/relay.test.ts:1839:    const deadline = Date.now() + ms
+apps/relay/relay.test.ts:1840:    while (!condition() && Date.now() < deadline) await Bun.sleep(1)
+apps/relay/machine-enrollment.test.ts:43:  const deadline = Date.now() + ms
+apps/relay/machine-enrollment.test.ts:44:  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+tests/acceptance/delivery-coordinator.test.ts:161:    const deadline=Date.now()+15000
+tests/acceptance/delivery-coordinator.test.ts:163:      if(Date.now()>deadline)throw new Error('Held submission timed out')
+tests/acceptance/conversation.test.ts:270:          const deadline = Date.now() + 8_000
+tests/acceptance/conversation.test.ts:274:            if (Date.now() > deadline) {
+tests/acceptance/worker-context-continuation.test.ts:282:      const deadline = Date.now() + 15000
+tests/acceptance/worker-context-continuation.test.ts:284:        if (Date.now() > deadline) throw new Error('The authored operation timed out')
+tests/acceptance/worker-context-continuation.test.ts:476:    const deadline=Date.now()+15000
+tests/acceptance/worker-context-continuation.test.ts:478:      if (Date.now()>deadline) throw new Error('Setup fixture timed out')
+examples/contexts/delivery-workflow/state.test.ts:53:    const deadline = Date.now() + 5_000
+examples/contexts/delivery-workflow/state.test.ts:58:        if (Date.now() >= deadline) throw new Error("The child did not persist its intent.")
+tests/acceptance/file-authoring.test.ts:168:    const deadline = Date.now() + 4000
+tests/acceptance/file-authoring.test.ts:169:    while (Date.now() < deadline) {
+tests/acceptance/fixtures/lifecycle/daemon.test.ts:16:  const deadline = Date.now() + 20_000
+tests/acceptance/fixtures/lifecycle/daemon.test.ts:20:    if (Date.now() > deadline) throw new Error("Lifecycle fixture observation timed out.")
+apps/relay/worker-machine-enrollment-runtime.test.ts:29:  const deadline = Date.now() + ms
+apps/relay/worker-machine-enrollment-runtime.test.ts:30:  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+tooling/verification/packaged-daemon.behavior.test.ts:237:    const deadline = performance.now() + 5_000
+tooling/verification/packaged-daemon.behavior.test.ts:240:      catch (error) { if (performance.now() >= deadline) throw error; await Bun.sleep(10) }
+tooling/verification/fault-harness/cases.test.ts:49:  const deadline = Date.now() + ms
+tooling/verification/fault-harness/cases.test.ts:50:  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+apps/daemon/src/test-support/walking-skeleton.test.ts:381:  const deadline = Date.now() + 5_000
+apps/daemon/src/test-support/walking-skeleton.test.ts:383:    if (Date.now() > deadline) throw new Error("the board never arrived")
+apps/daemon/src/test-support/walking-skeleton.test.ts:1234:    const deadline = Date.now() + 2_000
+apps/daemon/src/test-support/walking-skeleton.test.ts:1239:      Date.now() < deadline
+apps/daemon/src/test-support/walking-skeleton.test.ts:1470:    const deadline = Date.now() + 2_000
+apps/daemon/src/test-support/walking-skeleton.test.ts:1473:      Date.now() < deadline
+tooling/verification/fault-harness/reconnect.test.ts:44:  const deadline = Date.now() + ms
+tooling/verification/fault-harness/reconnect.test.ts:45:  while (!condition() && Date.now() < deadline) await Bun.sleep(5)
+apps/daemon/src/test-support/human-request-settlement.test.ts:155:      const deadline = Date.now() + 5_000
+apps/daemon/src/test-support/human-request-settlement.test.ts:159:        if (Date.now() >= deadline) throw new Error(`The proof did not observe ${marker}.`)
+apps/daemon/src/test-support/credential-redaction.test.ts:107:    const deadline = Date.now() + 15_000
+apps/daemon/src/test-support/credential-redaction.test.ts:109:      if (Date.now() > deadline) throw new Error(`The proof daemon never got there: ${await Promise.race([stderr, Bun.sleep(100).then(() => "")])}`)
+apps/daemon/src/machines/remote-source-publication-relay.test.ts:132:  const deadline = Date.now() + 5_000
+apps/daemon/src/machines/remote-source-publication-relay.test.ts:134:    if (Date.now() > deadline) throw new Error("the relay stopped polling after a failure")
+apps/daemon/src/machines/remote-source-publication-relay.test.ts:149:    const deadline = Date.now() + 5_000
+apps/daemon/src/machines/remote-source-publication-relay.test.ts:151:      if (Date.now() > deadline) throw new Error(`the relay stopped after ${delays.length} of ${count} pauses`)
+apps/daemon/src/machines/machine-provisioner-adversarial.test.ts:2276:        const deadline = Date.now() + 10_000
+apps/daemon/src/machines/machine-provisioner-adversarial.test.ts:2283:          if (Date.now() >= deadline) {
+apps/daemon/src/machines/remote-machine-supervisor.test.ts:771:    const deadline = performance.now() + 1000
+apps/daemon/src/machines/remote-machine-supervisor.test.ts:772:    while (!condition() && performance.now() < deadline) await Bun.sleep(5)
+apps/daemon/src/phone/sealed-line.test.ts:376:    const deadline = Date.now() + 3_000
+apps/daemon/src/phone/sealed-line.test.ts:377:    while (link.status().state !== "connected" && Date.now() < deadline) await Bun.sleep(10)
+apps/daemon/src/phone/sealed-line.test.ts:408:    while (link.pipes !== 0 && Date.now() < gone) await Bun.sleep(10)
+apps/daemon/src/phone/sealed-line.test.ts:422:    const deadline = Date.now() + 3_000
+apps/daemon/src/phone/sealed-line.test.ts:423:    while (link.status().state !== "connected" && Date.now() < deadline) await Bun.sleep(10)
+apps/daemon/src/phone/sealed-line.test.ts:449:    const deadline = Date.now() + 3_000
+apps/daemon/src/phone/sealed-line.test.ts:450:    while (link.status().state !== "connected" && Date.now() < deadline) await Bun.sleep(10)
+apps/daemon/src/phone/sealed-line.test.ts:541:  const deadline = Date.now() + 3000
+apps/daemon/src/phone/sealed-line.test.ts:542:  while (link.status().state !== "connected" && Date.now() < deadline) await Bun.sleep(10)
+apps/daemon/src/machines/machine-link.test.ts:28:  const deadline = Date.now() + ms
+apps/daemon/src/machines/machine-link.test.ts:29:  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+apps/daemon/src/machines/remote-contexts.test.ts:5483:  const deadline = performance.now() + 1000
+apps/daemon/src/machines/remote-contexts.test.ts:5484:  while (!condition() && performance.now() < deadline) await Bun.sleep(1)
+apps/daemon/src/machines/machine-enrollment-client.test.ts:23:  const deadline = Date.now() + 3_000
+apps/daemon/src/machines/machine-enrollment-client.test.ts:24:  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+apps/daemon/src/phone/home-link.test.ts:63:  const deadline = Date.now() + ms
+apps/daemon/src/phone/home-link.test.ts:64:  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+apps/daemon/src/phone/phone-gateway-arm.test.ts:616:    const deadline = Date.now() + 2_000
+apps/daemon/src/phone/phone-gateway-arm.test.ts:617:    while (!text.includes("\n\n") && Date.now() < deadline) {
+apps/daemon/src/phone/phone-home-sidecar.test.ts:39:  const deadline = Date.now() + timeoutMs
+apps/daemon/src/phone/phone-home-sidecar.test.ts:41:  while (Date.now() < deadline) {
+apps/daemon/src/conversations/conversation-host.test.ts:171:  const deadline = Date.now() + timeoutMs
+apps/daemon/src/conversations/conversation-host.test.ts:175:    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
+apps/daemon/src/conversations/conversation-host.test.ts:1239:    const deadline = Date.now() + 5_000
+apps/daemon/src/conversations/conversation-host.test.ts:1240:    while (!await Bun.file(path).exists()) { if (Date.now() > deadline) throw new Error(`Missing fixture evidence: ${path}`); await Bun.sleep(5) }
+apps/daemon/src/conversations/conversation-proxy.test.ts:153:    const deadline = Date.now() + 8_000
+apps/daemon/src/conversations/conversation-proxy.test.ts:156:      Date.now() < deadline
+apps/daemon/src/conversations/pi-rpc-client.test.ts:324:    const deadline = Date.now() + 5_000
+apps/daemon/src/conversations/pi-rpc-client.test.ts:326:      if (Date.now() > deadline) throw new Error(`Fixture did not create ${path}`)
+apps/daemon/src/conversations/pi-rpc-client.test.ts:387:    const deadline = Date.now() + 5_000
+apps/daemon/src/conversations/pi-rpc-client.test.ts:389:      if (Date.now() > deadline) throw new Error("The late response was not delivered")
+apps/daemon/src/conversations/pi-rpc-client.test.ts:515:    const deadline = Date.now() + 5_000
+apps/daemon/src/conversations/pi-rpc-client.test.ts:517:      if (Date.now() > deadline) throw new Error("the drain bound never reported")
+apps/daemon/src/conversations/pi-rpc-client.test.ts:615:    const deadline = Date.now() + 5_000
+apps/daemon/src/conversations/pi-rpc-client.test.ts:617:      if (Date.now() > deadline) return false
+packages/tend/src/terminals.test.ts:919:      const deadline = Date.now() + 2_000
+packages/tend/src/terminals.test.ts:920:      while (!(await Bun.file(output).exists()) && Date.now() < deadline) {
+apps/daemon/src/agents/pi-extension.test.ts:893:    const deadline = Date.now() + 1_000
+apps/daemon/src/agents/pi-extension.test.ts:894:    while (listCalls < 3 && Date.now() < deadline) await Bun.sleep(10)
+apps/daemon/src/agents/pi-extension.test.ts:1285:      const deadline = Date.now() + 5_000
+apps/daemon/src/agents/pi-extension.test.ts:1287:      while (!boardChanged() && Date.now() < deadline) await Bun.sleep(20)
+apps/daemon/src/agents/pi-extension.test.ts:1289:      while (toolReads() < 2 && Date.now() < deadline) await Bun.sleep(20)
+packages/renderer/src/sessions/mobile-conversation-performance.test.tsx:17:      const deadline = performance.now() + 2000
+packages/renderer/src/sessions/mobile-conversation-performance.test.tsx:18:      while (!world.client.getState().snapshot && performance.now() < deadline) await Bun.sleep(5)
+apps/daemon/src/agents/source.test.ts:201:    const deadline = Date.now() + 2_000
+apps/daemon/src/agents/source.test.ts:202:    while (!(await Bun.file(pidFile).exists()) && Date.now() < deadline) {
+apps/daemon/src/contexts/context-source-build.test.ts:161:    const deadline = Date.now() + 10_000
+apps/daemon/src/contexts/context-source-build.test.ts:162:    while (!compilerDirectory && Date.now() < deadline) {
+apps/daemon/src/contexts/context-source-filesystem.test.ts:492:    const deadline = Date.now() + 5000;
+apps/daemon/src/contexts/context-source-filesystem.test.ts:493:    while (!existsSync(stop) && Date.now() < deadline) {
+apps/daemon/src/transport/daemon-server.test.ts:3021:    const deadline = Date.now() + 2000
+apps/daemon/src/transport/daemon-server.test.ts:3022:    while (server.diagnosticDrops().invalid !== expectedDrops && Date.now() < deadline) await Bun.sleep(1)
+apps/daemon/src/contexts/context-hosting.test.ts:761:  const deadline = Date.now() + 3_000
+apps/daemon/src/contexts/context-hosting.test.ts:767:      if (Date.now() > deadline) throw error
