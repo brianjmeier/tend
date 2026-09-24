@@ -48,6 +48,15 @@ Two more on the pane's Move to…, both from the review:
 - `bun test packages/renderer/src/shell/Shell.test.tsx` — the desktop test of the same
   flow, now asserting the first destination's focus; the existing tests are unchanged.
 - All four new tests fail with the hook's sheet rule removed and pass with it.
+- Review, `367fcee7`: `MenuButton` and the board strip lean on the hook's rule alone, and
+  their phone tests clicked rows without the pointerdown a finger lands first, so removing
+  the rule left them green. `packages/kit/src/overlays.test.tsx`'s phone `MenuButton` test
+  now taps (touch pointerdown, then click); `packages/kit/src/kit.test.tsx` gains a 390px
+  tap on the strip ⋯ sheet's Eraser row; `Shell.screens.test.tsx` gains the context page
+  in the whole app at 390px (⋯ → History, tapped, asks the change log and stands the
+  History in the sheet's place; on main the row never runs). With the rule removed, seven
+  tests fail; with it, `bun run test:ui` is 1923 pass, 0 fail, and `check-types` and
+  `check-deps` are clean.
 
 ### Local CI (2026-09-24, head `5de47a2e`, Bun 1.4.2, one job at a time)
 
