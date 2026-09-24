@@ -1,0 +1,307 @@
+{
+  "profile": "ipad-port",
+  "ok": true,
+  "facts": {
+    "\"then\"'s end handles under the mouse (screen px)": {
+      "from": {
+        "x": 172.0900115966797,
+        "y": 616.5814208984375,
+        "width": 8.277145385742188,
+        "height": 8.27716064453125
+      },
+      "to": {
+        "x": 257.23284912109375,
+        "y": 616.5814208984375,
+        "width": 8.277130126953125,
+        "height": 8.27716064453125
+      }
+    },
+    "the outlines as the mouse walked \"then\"'s end over intake, the bare sheet and deliver": [
+      [],
+      [],
+      [
+        {
+          "id": "deliver",
+          "tag": "ellipse",
+          "strokeWidth": 2.348993288590604,
+          "box": {
+            "x": 555.302001953125,
+            "y": 43.3020133972168,
+            "w": 189.39596557617188,
+            "h": 89.3959732055664
+          }
+        }
+      ]
+    ],
+    "\"then\"'s ends after the mouse re-point (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 560,
+        "y": 88
+      }
+    },
+    "\"then\"'s ends mid-drag over deliver, under the mouse (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 560,
+        "y": 88
+      }
+    },
+    "the outlines as the mouse drew a new arrow over rank": [
+      {
+        "id": "rank",
+        "tag": "rect",
+        "strokeWidth": 2.348993288590604,
+        "box": {
+          "x": 295.302001953125,
+          "y": 55.3020133972168,
+          "w": 169.39596557617188,
+          "h": 65.3959732055664
+        }
+      }
+    ],
+    "the mouse's new arrow (board units)": {
+      "added": [
+        "s-egs7jz"
+      ],
+      "ends": {
+        "from": {
+          "x": 200,
+          "y": 340
+        },
+        "to": {
+          "x": 300,
+          "y": 88
+        }
+      }
+    },
+    "pointers mouse re-point and draw": {
+      "events": 61,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "mouse",
+        "touch"
+      ],
+      "pressure": {
+        "min": 0.5,
+        "max": 1
+      },
+      "tilts": [
+        "0/0"
+      ],
+      "widestContact": 2
+    },
+    "\"then\"'s end handles under the finger (screen px)": {
+      "from": {
+        "x": 169.5900115966797,
+        "y": 614.0814208984375,
+        "width": 13.277145385742188,
+        "height": 13.27716064453125
+      },
+      "to": {
+        "x": 254.73287963867188,
+        "y": 614.0814208984375,
+        "width": 13.277130126953125,
+        "height": 13.27716064453125
+      }
+    },
+    "the outlines as the finger walked \"then\"'s end over intake, the bare sheet and deliver": [
+      [],
+      [],
+      [
+        {
+          "id": "deliver",
+          "tag": "ellipse",
+          "strokeWidth": 2.348993288590604,
+          "box": {
+            "x": 555.302001953125,
+            "y": 43.3020133972168,
+            "w": 189.39596557617188,
+            "h": 89.3959732055664
+          }
+        }
+      ]
+    ],
+    "\"then\"'s ends after the finger re-point (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 560,
+        "y": 88
+      }
+    },
+    "\"then\"'s ends mid-drag over deliver, under the finger (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 560,
+        "y": 88
+      }
+    },
+    "the outlines as the finger drew a new arrow over rank": [
+      {
+        "id": "rank",
+        "tag": "rect",
+        "strokeWidth": 2.348993288590604,
+        "box": {
+          "x": 295.302001953125,
+          "y": 55.3020133972168,
+          "w": 169.39596557617188,
+          "h": 65.3959732055664
+        }
+      }
+    ],
+    "the finger's new arrow (board units)": {
+      "added": [
+        "s-d5l9w7"
+      ],
+      "ends": {
+        "from": {
+          "x": 200,
+          "y": 340
+        },
+        "to": {
+          "x": 300,
+          "y": 88
+        }
+      }
+    },
+    "pointers finger re-point and draw": {
+      "events": 58,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "touch"
+      ],
+      "pressure": {
+        "min": 1,
+        "max": 1
+      },
+      "tilts": [
+        "0/0"
+      ],
+      "widestContact": 2
+    },
+    "\"then\"'s end handles under the pen (screen px)": {
+      "from": {
+        "x": 169.5900115966797,
+        "y": 614.0814208984375,
+        "width": 13.277145385742188,
+        "height": 13.27716064453125
+      },
+      "to": {
+        "x": 254.73287963867188,
+        "y": 614.0814208984375,
+        "width": 13.277130126953125,
+        "height": 13.27716064453125
+      }
+    },
+    "the outlines as the pen walked \"then\"'s end over intake, the bare sheet and deliver": [
+      [],
+      [],
+      [
+        {
+          "id": "deliver",
+          "tag": "ellipse",
+          "strokeWidth": 2.348993288590604,
+          "box": {
+            "x": 555.302001953125,
+            "y": 43.3020133972168,
+            "w": 189.39596557617188,
+            "h": 89.3959732055664
+          }
+        }
+      ]
+    ],
+    "\"then\"'s ends after the pen re-point (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 560,
+        "y": 88
+      }
+    },
+    "\"then\"'s ends mid-drag over deliver, under the pen (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 560,
+        "y": 88
+      }
+    },
+    "the outlines as the pen drew a new arrow over rank": [
+      {
+        "id": "rank",
+        "tag": "rect",
+        "strokeWidth": 2.348993288590604,
+        "box": {
+          "x": 295.302001953125,
+          "y": 55.3020133972168,
+          "w": 169.39596557617188,
+          "h": 65.3959732055664
+        }
+      }
+    ],
+    "the pen's new arrow (board units)": {
+      "added": [
+        "s-fc85yf"
+      ],
+      "ends": {
+        "from": {
+          "x": 200,
+          "y": 340
+        },
+        "to": {
+          "x": 300,
+          "y": 88
+        }
+      }
+    },
+    "pointers pen re-point and draw": {
+      "events": 58,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "pen",
+        "touch"
+      ],
+      "pressure": {
+        "min": 0.5,
+        "max": 1
+      },
+      "tilts": [
+        "0/0",
+        "30/10"
+      ],
+      "widestContact": 2
+    }
+  },
+  "failures": [],
+  "video": "ipad-port.webm",
+  "shots": [
+    "ipad-port--01-mouse-then-picked.png",
+    "ipad-port--02-mouse-then-over-deliver.png",
+    "ipad-port--03-mouse-then-on-deliver.png",
+    "ipad-port--04-mouse-new-arrow-over-rank.png",
+    "ipad-port--05-finger-then-picked.png",
+    "ipad-port--06-finger-then-over-deliver.png",
+    "ipad-port--07-finger-then-on-deliver.png",
+    "ipad-port--08-finger-new-arrow-over-rank.png",
+    "ipad-port--09-pen-then-picked.png",
+    "ipad-port--10-pen-then-over-deliver.png",
+    "ipad-port--11-pen-then-on-deliver.png",
+    "ipad-port--12-pen-new-arrow-over-rank.png"
+  ]
+}

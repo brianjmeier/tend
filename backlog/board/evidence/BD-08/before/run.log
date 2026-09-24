@@ -1,0 +1,127 @@
+harness http://127.0.0.1:5173/ (vite dev)
+arrow-ends: an arrow's ends are re-pointed by their handles and the bind target is outlined, with a mouse, a finger and a pen: "then" re-pointed from rank to deliver (no outline over intake or the bare sheet, one 2 px outline outside deliver) and undone in one step, and a new arrow drawn from gate onto rank with rank outlined
+arrow-ends on desk (1440×1000, mouse)
+  ok   a mouse tap picked "then"
+  shot mouse-then-picked
+  "then"'s end handles under the mouse (screen px): {"from":null,"to":null}
+  FAIL "then" wears a handle at each end under the mouse
+  shot mouse-new-arrow-over-rank
+  the outlines as the mouse drew a new arrow over rank: []
+  FAIL mouse: drawing onto rank: exactly one outline, on rank (none)
+  the mouse's new arrow (board units): {"added":["s-f3m2i7"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   mouse: the new arrow is bound to rank, ending on its outline
+  pointers mouse re-point and draw: {"events":24,"doubleClicks":0,"pointerTypes":["mouse"],"pressure":{"min":0.5,"max":0.5},"tilts":["0/0"],"widestContact":1}
+  ok   the mouse's gestures reached the page as mouse pointer events
+  ok   a finger tap picked "then"
+  shot finger-then-picked
+  "then"'s end handles under the finger (screen px): {"from":null,"to":null}
+  FAIL "then" wears a handle at each end under the finger
+  shot finger-new-arrow-over-rank
+  the outlines as the finger drew a new arrow over rank: []
+  FAIL finger: drawing onto rank: exactly one outline, on rank (none)
+  the finger's new arrow (board units): {"added":["s-w73nqm"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   finger: the new arrow is bound to rank, ending on its outline
+  pointers finger re-point and draw: {"events":22,"doubleClicks":0,"pointerTypes":["mouse","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the finger's gestures reached the page as touch pointer events
+  ok   a pen tap picked "then"
+  shot pen-then-picked
+  "then"'s end handles under the pen (screen px): {"from":null,"to":null}
+  FAIL "then" wears a handle at each end under the pen
+  shot pen-new-arrow-over-rank
+  the outlines as the pen drew a new arrow over rank: []
+  FAIL pen: drawing onto rank: exactly one outline, on rank (none)
+  the pen's new arrow (board units): {"added":["s-kcfblo"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   pen: the new arrow is bound to rank, ending on its outline
+  pointers pen re-point and draw: {"events":22,"doubleClicks":0,"pointerTypes":["mouse","pen"],"pressure":{"min":0.5,"max":0.5},"tilts":["0/0","30/10"],"widestContact":1}
+  ok   the pen's gestures reached the page as pen pointer events
+arrow-ends on ipad-land (1366×1024, touch and pen)
+  ok   a mouse tap picked "then"
+  shot mouse-then-picked
+  "then"'s end handles under the mouse (screen px): {"from":null,"to":null}
+  FAIL "then" wears a handle at each end under the mouse
+  shot mouse-new-arrow-over-rank
+  the outlines as the mouse drew a new arrow over rank: []
+  FAIL mouse: drawing onto rank: exactly one outline, on rank (none)
+  the mouse's new arrow (board units): {"added":["s-9ekl4i"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   mouse: the new arrow is bound to rank, ending on its outline
+  pointers mouse re-point and draw: {"events":22,"doubleClicks":0,"pointerTypes":["mouse","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the mouse's gestures reached the page as mouse pointer events
+  ok   a finger tap picked "then"
+  shot finger-then-picked
+  "then"'s end handles under the finger (screen px): {"from":null,"to":null}
+  FAIL "then" wears a handle at each end under the finger
+  shot finger-new-arrow-over-rank
+  the outlines as the finger drew a new arrow over rank: []
+  FAIL finger: drawing onto rank: exactly one outline, on rank (none)
+  the finger's new arrow (board units): {"added":["s-7kjrl1"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   finger: the new arrow is bound to rank, ending on its outline
+  pointers finger re-point and draw: {"events":20,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the finger's gestures reached the page as touch pointer events
+  ok   a pen tap picked "then"
+  shot pen-then-picked
+  "then"'s end handles under the pen (screen px): {"from":null,"to":null}
+  FAIL "then" wears a handle at each end under the pen
+  shot pen-new-arrow-over-rank
+  the outlines as the pen drew a new arrow over rank: []
+  FAIL pen: drawing onto rank: exactly one outline, on rank (none)
+  the pen's new arrow (board units): {"added":["s-zg4zmu"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   pen: the new arrow is bound to rank, ending on its outline
+  pointers pen re-point and draw: {"events":20,"doubleClicks":0,"pointerTypes":["pen","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0","30/10"],"widestContact":2}
+  ok   the pen's gestures reached the page as pen pointer events
+arrow-ends on ipad-port (1024×1366, touch and pen)
+  ok   a mouse tap picked "then"
+  shot mouse-then-picked
+  "then"'s end handles under the mouse (screen px): {"from":null,"to":null}
+  FAIL "then" wears a handle at each end under the mouse
+  shot mouse-new-arrow-over-rank
+  the outlines as the mouse drew a new arrow over rank: []
+  FAIL mouse: drawing onto rank: exactly one outline, on rank (none)
+  the mouse's new arrow (board units): {"added":["s-3vr2jf"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   mouse: the new arrow is bound to rank, ending on its outline
+  pointers mouse re-point and draw: {"events":22,"doubleClicks":0,"pointerTypes":["mouse","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the mouse's gestures reached the page as mouse pointer events
+  ok   a finger tap picked "then"
+  shot finger-then-picked
+  "then"'s end handles under the finger (screen px): {"from":null,"to":null}
+  FAIL "then" wears a handle at each end under the finger
+  shot finger-new-arrow-over-rank
+  the outlines as the finger drew a new arrow over rank: []
+  FAIL finger: drawing onto rank: exactly one outline, on rank (none)
+  the finger's new arrow (board units): {"added":["s-mdlk9k"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   finger: the new arrow is bound to rank, ending on its outline
+  pointers finger re-point and draw: {"events":20,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the finger's gestures reached the page as touch pointer events
+  ok   a pen tap picked "then"
+  shot pen-then-picked
+  "then"'s end handles under the pen (screen px): {"from":null,"to":null}
+  FAIL "then" wears a handle at each end under the pen
+  shot pen-new-arrow-over-rank
+  the outlines as the pen drew a new arrow over rank: []
+  FAIL pen: drawing onto rank: exactly one outline, on rank (none)
+  the pen's new arrow (board units): {"added":["s-xufsw4"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  ok   pen: the new arrow is bound to rank, ending on its outline
+  pointers pen re-point and draw: {"events":20,"doubleClicks":0,"pointerTypes":["pen","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0","30/10"],"widestContact":2}
+  ok   the pen's gestures reached the page as pen pointer events
+
+FAIL arrow-ends on desk: <base>/.cache/board-proof/arrow-ends/desk.webm, 6 screenshots
+  - "then" wears a handle at each end under the mouse
+  - mouse: drawing onto rank: exactly one outline, on rank (none)
+  - "then" wears a handle at each end under the finger
+  - finger: drawing onto rank: exactly one outline, on rank (none)
+  - "then" wears a handle at each end under the pen
+  - pen: drawing onto rank: exactly one outline, on rank (none)
+FAIL arrow-ends on ipad-land: <base>/.cache/board-proof/arrow-ends/ipad-land.webm, 6 screenshots
+  - "then" wears a handle at each end under the mouse
+  - mouse: drawing onto rank: exactly one outline, on rank (none)
+  - "then" wears a handle at each end under the finger
+  - finger: drawing onto rank: exactly one outline, on rank (none)
+  - "then" wears a handle at each end under the pen
+  - pen: drawing onto rank: exactly one outline, on rank (none)
+FAIL arrow-ends on ipad-port: <base>/.cache/board-proof/arrow-ends/ipad-port.webm, 6 screenshots
+  - "then" wears a handle at each end under the mouse
+  - mouse: drawing onto rank: exactly one outline, on rank (none)
+  - "then" wears a handle at each end under the finger
+  - finger: drawing onto rank: exactly one outline, on rank (none)
+  - "then" wears a handle at each end under the pen
+  - pen: drawing onto rank: exactly one outline, on rank (none)
+output: <base>/.cache/board-proof/arrow-ends
