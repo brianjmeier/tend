@@ -57,6 +57,17 @@ Two more on the pane's Move to…, both from the review:
   History in the sheet's place; on main the row never runs). With the rule removed, seven
   tests fail; with it, `bun run test:ui` is 1923 pass, 0 fail, and `check-types` and
   `check-deps` are clean.
+- Review, `37404df6`: the two other callers that hang kit Menus behind their own ref had no
+  phone test. `packages/renderer/src/sessions/SessionSurface.test.tsx` gains two at 390px
+  (a child card's ⋯ → Open beside, tapped, opens the child beside; the print line's ⋯
+  sheet holds disabled facts, so a tap leaves it standing and the scrim closes it), and
+  `packages/renderer/src/boards/BoardCanvas.test.tsx` gains two (the Board sheet's Rename,
+  tapped, opens the name field; the Zoom sheet's 200%, tapped, zooms).
+- Re-checked at `37404df6`: with the rule reverted (`const sheet = false`), `bun run
+  test:ui` is 1916 pass, 11 fail, and the 11 are exactly the UX-20 tests above (the hook,
+  the strip, `MenuButton`, the Board and Zoom sheets, the child card, the print line,
+  `ContextPage`'s History, the two Move to… and the context page in the whole app). With
+  the rule, all 11 pass, and `check-types` and `check-deps` are clean.
 
 ### Local CI (2026-09-24, head `5de47a2e`, Bun 1.4.2, one job at a time)
 
