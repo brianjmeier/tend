@@ -7,14 +7,14 @@ const utc = (iso: string): number => Date.parse(iso)
 
 const IDEA = { id: "l-1", name: { kind: "text" as const, line: "A richer station layout", isResolving: false }, isParked: true, isFiling: false, reason: "" }
 const STATE: State = {
-  blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "" }],
+  blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "", repository: "" }],
   later: [{ ...IDEA, at: utc("2026-09-23T13:18:00Z") }],
   log: [{ at: utc("2026-09-23T12:05:00Z"), what: "north agreed" }],
   ran: { "wrap-up": "2026-09-22" },
   norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: utc("2026-09-23T12:05:00Z"), revision: 1, history: [{ line: "One working station flow, end to end.", at: utc("2026-09-23T12:05:00Z") }] }],
   approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: utc("2026-09-23T12:05:00Z") }],
   undo: {
-    entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "" }], later: { before: [], after: [{ ...IDEA, at: utc("2026-09-23T13:18:00Z") }] } }],
+    entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "", repository: "" }], later: { before: [], after: [{ ...IDEA, at: utc("2026-09-23T13:18:00Z") }] } }],
     position: 1,
     last: { kind: "act", isRefused: false, what: "cut Close the loop 14:00 – 15:30", reason: "", ids: ["b1"], at: utc("2026-09-23T12:10:00Z") },
   },
@@ -24,14 +24,14 @@ describe("nothing in the store is a wall-clock string", () => {
   test("blocks, rows of Later and log lines are written as UTC instants and read back as the same instants", () => {
     const written = encodeState(STATE)
     expect(written).toEqual({
-      blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "" }],
+      blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "", repository: "" }],
       later: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }],
       log: [{ at: "2026-09-23T12:05:00.000Z", what: "north agreed" }],
       ran: { "wrap-up": "2026-09-22" },
       norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: "2026-09-23T12:05:00.000Z", revision: 1, history: [{ line: "One working station flow, end to end.", at: "2026-09-23T12:05:00.000Z" }] }],
       approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: "2026-09-23T12:05:00.000Z" }],
       undo: {
-        entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "" }], later: { before: [], after: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }] } }],
+        entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "", repository: "" }], later: { before: [], after: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }] } }],
         position: 1,
         last: { kind: "act", isRefused: false, what: "cut Close the loop 14:00 – 15:30", reason: "", ids: ["b1"], at: "2026-09-23T12:10:00.000Z" },
       },
@@ -40,7 +40,7 @@ describe("nothing in the store is a wall-clock string", () => {
   })
 
   test("a block edge written as a wall-clock time is refused", () => {
-    const file = { ...encodeState(STATE), blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "14:00", end: "2026-09-23T18:30:00.000Z", reason: "" }] }
+    const file = { ...encodeState(STATE), blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "14:00", end: "2026-09-23T18:30:00.000Z", reason: "", repository: "" }] }
     expect(() => decodeState(file)).toThrow("A block in day.json is not one: its edges must be UTC instants and its end after its start.")
   })
 
@@ -50,7 +50,19 @@ describe("nothing in the store is a wall-clock string", () => {
   })
 
   test("a block that ends before it starts is refused", () => {
-    const file = { ...encodeState(STATE), blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T18:30:00.000Z", end: "2026-09-23T17:00:00.000Z", reason: "" }] }
+    const file = { ...encodeState(STATE), blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T18:30:00.000Z", end: "2026-09-23T17:00:00.000Z", reason: "", repository: "" }] }
+    expect(() => decodeState(file)).toThrow("A block in day.json is not one")
+  })
+
+  test("a block keeps the repository attached to it; one written before blocks had repositories holds none", () => {
+    const attached = { ...encodeState(STATE), blocks: [{ ...encodeState(STATE).blocks[0]!, repository: "tend" }] }
+    expect(decodeState(attached).blocks[0]!.repository).toBe("tend")
+    const { repository: _, ...older } = encodeState(STATE).blocks[0]!
+    expect(decodeState({ ...encodeState(STATE), blocks: [older] }).blocks[0]!.repository).toBe("")
+  })
+
+  test("a block's repository that is not one short line is refused", () => {
+    const file = { ...encodeState(STATE), blocks: [{ ...encodeState(STATE).blocks[0]!, repository: "two\nlines" }] }
     expect(() => decodeState(file)).toThrow("A block in day.json is not one")
   })
 

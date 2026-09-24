@@ -1,4 +1,4 @@
-// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop and filing an idea as a ticket, and ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, later, lib/caller, lib/errors, lib/published-items, lib/requests, names, north, resolving, settings, store, time, undo.
+// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket and attaching a repository to a block that resolves none, and ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, later, lib/caller, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, names, north, repository, resolving, settings, store, time, undo.
 
 import { randomUUID } from "node:crypto"
 
@@ -9,6 +9,7 @@ import { dropBlock, dropRow, filedState, fileRow, parkBlock, parkRow, planRow, t
 import { dayDrawOf, railOf } from "./draw"
 import { callerOf } from "./lib/caller"
 import { messageOf, quietly } from "./lib/errors"
+import { managedRepositoryOf } from "./lib/managed-repositories"
 import { itemsPath, readItems, type Item, type Items } from "./lib/published-items"
 import { requests, type Inbox } from "./lib/requests"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -16,6 +17,7 @@ import { pickedName, textNameOf } from "./names"
 import { agreeNorth, SCOPE_KINDS } from "./north"
 import type { DayDrawLike } from "./presentation"
 import type { State } from "./memory"
+import { attachRepository, type DayRepositories } from "./repository"
 import { resolvedState } from "./resolving"
 import { DAY_SETTINGS, type DaySettings } from "./settings"
 import { createDayStore } from "./store"
@@ -69,6 +71,11 @@ const rowInput = {
   id: { type: "string", description: "The block in the day, or the row in Later, pressed on." },
 } as const
 
+const attachInput = {
+  id: { type: "string", description: "The block that resolves no repository." },
+  repository: { type: "string", description: "The repository its worker starts in, by the name Workers manages it under." },
+} as const
+
 const arrangeInput = {
   id: { type: "string", description: "The block carried." },
   start: { type: "number", description: "Where it now starts: an instant, milliseconds since the epoch." },
@@ -94,6 +101,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const backlogId = profile.state.contextId("backlog")
   const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)), inbox: requests(backlogId) }
   const calendar = seams.calendar ?? NO_CALENDAR
+  const catalog = profile.repositories.catalog
+  const repositories: DayRepositories = { catalog, fallback: settings.repository === "" ? "" : managedRepositoryOf(settings.repository, "Day's repository setting", catalog) }
   let turn: Promise<unknown> = Promise.resolve()
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
     const next = turn.then(run, run)
@@ -101,7 +110,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     return next
   }
   const drawn = async (tend: Tend<DayDraw>): Promise<void> => {
-    await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read()))
+    await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read(), repositories))
   }
   /** One tick's reading of the publisher's answers: the state they made saved, each answered request forgotten. */
   const answered = (read: (state: State) => { state: State; answered: string[] }): Promise<void> => inTurn(async () => {
@@ -188,7 +197,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
           const items = await names.read()
           const name = input.item === undefined ? textNameOf(words, items.items) : pickedName(items, input.item)
           const state = await store.load()
-          const block: Block = { id: newId(), name, start: input.start, end: input.end, reason: "" }
+          const block: Block = { id: newId(), name, start: input.start, end: input.end, reason: "", repository: "" }
           await store.save(cutBlock(state, block, clock, now()))
           await calendar.blockCut(block)
           await drawn(tend)
@@ -233,6 +242,11 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         description: "File an idea in Later as a ticket: a request to the station that publishes Day's items, which files it with its own source.",
         input: rowInput, title: "File as a ticket", access: "user",
         run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, (state, at) => withinDay(fileRow(state, input.id, names.inbox, dayId, at))),
+      },
+      attach: {
+        description: "Attach a repository to a block that resolves none, so Start has one to ask Workers for; opens nothing.",
+        input: attachInput, title: "Attach a repository", access: "user",
+        run: (tend, input: InferActionInput<typeof attachInput>) => acting(tend, (state, at) => withinDay(attachRepository(state, input.id, input.repository, catalog, at))),
       },
       undo: {
         description: "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it.",

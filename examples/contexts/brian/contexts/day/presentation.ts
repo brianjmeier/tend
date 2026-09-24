@@ -11,8 +11,10 @@ export type Tone = "bad" | "warn" | "ok" | "none"
 
 /** A row's lead press, drawn as a bare glyph: the action it dispatches with the row's id, the word in its tooltip — or, with `reason`, drawn in its place but disabled, the reason naming what is missing. */
 export type DrawnPress = { readonly action: string; readonly label: string; readonly icon: IconName; readonly reason?: string }
-/** One entry of a row's ⋯: an action dispatched with the row's id, or — with `href` — a link opened outside Tend; with `reason`, drawn disabled, the reason naming what is missing. */
-export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly reason?: string }
+/** A choice a ⋯ entry makes in place: the input field the value chosen goes under, and the values with the word each wears. */
+export type DrawnChoice = { readonly field: string; readonly options: readonly { readonly value: string; readonly label: string }[] }
+/** One entry of a row's ⋯: an action dispatched with the row's id, or — with `href` — a link opened outside Tend, or — with `choice` — a choice made in place, dispatched with the row's id and the value chosen; with `reason`, drawn disabled, the reason naming what is missing. */
+export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly choice?: DrawnChoice; readonly reason?: string }
 
 type DrawnRow = {
   readonly id: string

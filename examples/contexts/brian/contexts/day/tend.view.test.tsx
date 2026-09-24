@@ -218,6 +218,20 @@ describe("the rules every press and every ⋯ keep on the page", () => {
     expect(dispatched).toEqual([])
   })
 
+  test("a ⋯ item that is a choice is made in place: the menu gives way to its options where it stood, and the one chosen goes to the daemon with the row under the field it names", async () => {
+    const menu = [{ label: "Later", action: "later" }, { label: "Attach a repository", action: "attach", choice: { field: "repository", options: [{ value: "tend", label: "tend" }, { value: "monorepo", label: "monorepo" }] } }, { label: "Drop", action: "drop", danger: true }]
+    const { view, dispatched } = mount({ ...draw, blocks: [{ ...draw.blocks[0]!, menu }] })
+    fireEvent.click(q(view, '[data-block="b-day"]').querySelector('button[aria-label="More"]') as HTMLElement)
+    fireEvent.click(view.getByRole("menuitem", { name: "Attach a repository" }))
+    const options = await waitFor(() => view.getByRole("menu", { name: "Attach a repository" }))
+    expect(within(options).getAllByRole("menuitem").map((option) => option.textContent)).toEqual(["tend", "monorepo"])
+    expect(view.queryByRole("menu", { name: "More on b-day" })).toBeNull()
+    expect(dispatched).toEqual([])
+    fireEvent.click(within(options).getByRole("menuitem", { name: "tend" }))
+    await waitFor(() => expect(dispatched).toEqual([{ action: "attach", input: { id: "b-day", repository: "tend" } }]))
+    await waitFor(() => expect(view.queryByRole("menu", { name: "Attach a repository" })).toBeNull())
+  })
+
   test("every row on the page carries one lead press or none, and never a word on it", () => {
     const { view } = mount(draw)
     const rows = qa(view, "[data-block], [data-later-row], [data-worker]")

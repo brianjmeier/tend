@@ -25,8 +25,8 @@ const PROJECT: BlockName = {
   kind: "project", id: "p-day", name: "Bring the Day station to life", source: "Tracker · ONE",
   tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: false }],
 }
-const DAY: Block = { id: "b-day", name: PROJECT, start: at("09:00"), end: at("11:30"), reason: "" }
-const LOOP: Block = { id: "b-loop", name: textName("Close the loop", false), start: at("13:00"), end: at("15:00"), reason: "" }
+const DAY: Block = { id: "b-day", name: PROJECT, start: at("09:00"), end: at("11:30"), reason: "", repository: "" }
+const LOOP: Block = { id: "b-loop", name: textName("Close the loop", false), start: at("13:00"), end: at("15:00"), reason: "", repository: "" }
 const IDEA: LaterRow = { id: "l-idea", name: textName("A richer station layout", false), at: at("09:40"), isParked: true, isFiling: false, reason: "" }
 const TICKET: LaterRow = { id: "l-4266", name: { kind: "ticket", id: "t-4266", key: "ONE-4266", title: "Retire Planner", isDone: false }, at: at("08:00"), isParked: false, isFiling: false, reason: "" }
 
@@ -80,7 +80,7 @@ describe("Park sets aside the block Brian is in", () => {
 describe("Plan puts a row into today", () => {
   test("a block with an end at the first empty time from now — an hour on the quarter, stopping at the next block — named as the row was; the row leaves Later", () => {
     const planned = planRow({ ...day, later: [TICKET, IDEA] }, "l-idea", RAIL, clock, at("10:12"))
-    const block: Block = { id: "l-idea", name: IDEA.name, start: at("11:30"), end: at("12:30"), reason: "" }
+    const block: Block = { id: "l-idea", name: IDEA.name, start: at("11:30"), end: at("12:30"), reason: "", repository: "" }
     expect(planned.cut).toEqual([block])
     expect(planned.state.blocks).toEqual([DAY, LOOP, block])
     expect(planned.state.later).toEqual([TICKET])
@@ -151,7 +151,7 @@ describe("filing a parked idea as a ticket", () => {
   test("the publisher's answer, read on a later tick, makes the idea the ticket it filed; a refusal leaves the idea with the reason", () => {
     const standing: State = { ...day, later: [{ ...IDEA, isFiling: true }, { ...IDEA, id: "l-two", isFiling: true }] }
     const inbox = inboxOf()
-    inbox.answers.set("file-l-idea", { state: "settled", result: { item: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false, url: "" }, source: "Tracker · ONE" }, at: "" })
+    inbox.answers.set("file-l-idea", { state: "settled", result: { item: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false, url: "", repository: "" }, source: "Tracker · ONE" }, at: "" })
     inbox.answers.set("file-l-two", { state: "refused", refusal: "The source is down.", at: "" })
     const filed = filedState(standing, inbox, at("10:20"))
     expect(filed.answered).toEqual(["file-l-idea", "file-l-two"])

@@ -4,27 +4,30 @@ import { dayDrawOf } from "./draw"
 import { NO_ITEMS, type Items } from "./lib/published-items"
 import type { LaterRow } from "./later"
 import { EMPTY_STATE, type State } from "./memory"
+import { repositoriesOf } from "./lib/managed-repositories"
+import type { DayRepositories } from "./repository"
 import { planningClockOf } from "./time"
 
 const utc = (iso: string): number => Date.parse(iso)
 
 const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
 const HOURS = { from: "09:00", to: "17:00" }
+const REPOS: DayRepositories = { catalog: repositoriesOf(["brianjmeier/tend", "example-org/monorepo"]), fallback: "" }
 /** Monday 21 September 2026, 10:12 in Buenos Aires. */
 const NOW = utc("2026-09-21T13:12:00Z")
 
 const state: State = {
   ...EMPTY_STATE,
   blocks: [
-    { id: "b-day", name: { kind: "project", id: "p-day", name: "Bring the Day station to life", source: "Tracker · ONE", tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: false }, { id: "t-3", key: "ONE-3", title: "Walk through one complete day", isDone: false }] }, start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z"), reason: "" },
-    { id: "b-loop", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "stop at useful" },
-    { id: "b-yesterday", name: { kind: "text", line: "Yesterday's block", isResolving: false }, start: utc("2026-09-20T13:00:00Z"), end: utc("2026-09-20T14:00:00Z"), reason: "" },
+    { id: "b-day", name: { kind: "project", id: "p-day", name: "Bring the Day station to life", source: "Tracker · ONE", tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: false }, { id: "t-3", key: "ONE-3", title: "Walk through one complete day", isDone: false }] }, start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z"), reason: "", repository: "" },
+    { id: "b-loop", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "stop at useful", repository: "tend" },
+    { id: "b-yesterday", name: { kind: "text", line: "Yesterday's block", isResolving: false }, start: utc("2026-09-20T13:00:00Z"), end: utc("2026-09-20T14:00:00Z"), reason: "", repository: "" },
   ],
 }
 
 describe("the day as the daemon draws it", () => {
   test("the rail runs the working hours of now's planning day, labelled in Day's zone, the now-line stamped", () => {
-    const drawn = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS)
+    const drawn = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS)
     expect(drawn.day).toEqual({
       label: "Mon 21 Sep",
       now: NOW,
@@ -36,25 +39,25 @@ describe("the day as the daemon draws it", () => {
   })
 
   test("today's blocks stand in the You lane with their span in words; another day's do not", () => {
-    const drawn = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS)
+    const drawn = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS)
     expect(drawn.blocks.map((block) => [block.id, block.spanLabel])).toEqual([["b-day", "09:00 – 11:30"], ["b-loop", "13:00 – 15:00"]])
     expect(drawn.blocks[0]).toMatchObject({ title: "Bring the Day station to life", span: { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z") } })
   })
 
   test("the block in progress leads with Park; the one not begun with Start, which waits for A7 and says so; one ended or done leads with nothing", () => {
-    const [inProgress, notBegun] = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS).blocks
+    const [inProgress, notBegun] = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS).blocks
     expect(inProgress!.press).toEqual({ action: "park", label: "Park", icon: "square" })
     expect(notBegun!.press).toEqual({ action: "start", label: "Start", icon: "bolt", reason: "Starting a worker from a block is not built yet (A7)." })
-    const [ended] = dayDrawOf(state, clock, HOURS, utc("2026-09-21T19:00:00Z"), NO_ITEMS).blocks
+    const [ended] = dayDrawOf(state, clock, HOURS, utc("2026-09-21T19:00:00Z"), NO_ITEMS, REPOS).blocks
     expect(ended).toMatchObject({ headline: "Ended · 1 of 3 tickets done", press: null })
     const done = { ...state.blocks[0]!, name: { ...state.blocks[0]!.name, tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }] } }
-    expect(dayDrawOf({ ...state, blocks: [done] }, clock, HOURS, NOW, NO_ITEMS).blocks[0]).toMatchObject({ headline: "Done · 1 of 1 tickets done", press: null })
+    expect(dayDrawOf({ ...state, blocks: [done] }, clock, HOURS, NOW, NO_ITEMS, REPOS).blocks[0]).toMatchObject({ headline: "Done · 1 of 1 tickets done", press: null })
   })
 
   test("every block's ⋯ holds the audit's six in its order — Later, then Re-plan, Delegate and Open in Calendar each disabled naming what is missing, Drop last; Open the ticket only where the source gave a link", () => {
-    const ticket = { id: "b-10", name: { kind: "ticket" as const, id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false }, start: utc("2026-09-21T18:00:00Z"), end: utc("2026-09-21T19:00:00Z"), reason: "" }
-    const items: Items = { source: "Tracker · ONE", publishedAt: NOW, items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "https://tracker.example/ONE-10" }] }
-    const [text, linked] = dayDrawOf({ ...state, blocks: [state.blocks[1]!, ticket] }, clock, HOURS, NOW, items).blocks
+    const ticket = { id: "b-10", name: { kind: "ticket" as const, id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false }, start: utc("2026-09-21T18:00:00Z"), end: utc("2026-09-21T19:00:00Z"), reason: "", repository: "" }
+    const items: Items = { source: "Tracker · ONE", publishedAt: NOW, items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "https://tracker.example/ONE-10", repository: "tend" }] }
+    const [text, linked] = dayDrawOf({ ...state, blocks: [state.blocks[1]!, ticket] }, clock, HOURS, NOW, items, REPOS).blocks
     expect(text!.menu).toEqual([
       { label: "Later", action: "later" },
       { label: "Re-plan", action: "replan", reason: "Re-planning by keyboard is not built: a drag on the block moves it, a drag on its edge resizes it." },
@@ -67,14 +70,14 @@ describe("the day as the daemon draws it", () => {
   })
 
   test("each block wears its name's words: a project its chip and its tickets counted, a line of text its reason after the dot", () => {
-    const [project, text] = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS).blocks
+    const [project, text] = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS).blocks
     expect(project).toMatchObject({ chips: ["Project · Tracker · ONE"], state: "working", headline: "In progress · 1 of 3 tickets done" })
     expect(project!.children.map((child) => [child.id, child.state])).toEqual([["ONE-1", "settled"], ["ONE-2", "resting"], ["ONE-3", "resting"]])
     expect(text).toMatchObject({ title: "Close the loop", chips: [], state: "resting", headline: "Not started · stop at useful", children: [] })
   })
 
   test("before the projection there are no workers, no sources, nothing to name a block by, and the rail is off", () => {
-    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, NO_ITEMS)).toMatchObject({ workers: [], sources: [], names: [], afk: "off", blocks: [] })
+    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, NO_ITEMS, REPOS)).toMatchObject({ workers: [], sources: [], names: [], afk: "off", blocks: [] })
   })
 
 
@@ -85,19 +88,60 @@ describe("the day as the daemon draws it", () => {
       { scope: repo, line: "Mirror Day once Brian says.", agreedAt: utc("2026-09-20T21:30:00Z"), revision: 1, history: [{ line: "Mirror Day once Brian says.", at: utc("2026-09-20T21:30:00Z") }] },
       { scope: tend, line: "One working station flow, end to end.", agreedAt: utc("2026-09-21T12:05:00Z"), revision: 2, history: [{ line: "The first flow.", at: utc("2026-09-18T12:00:00Z") }, { line: "One working station flow, end to end.", at: utc("2026-09-21T12:05:00Z") }] },
     ]
-    expect(dayDrawOf({ ...state, norths }, clock, HOURS, NOW, NO_ITEMS).norths).toEqual([
+    expect(dayDrawOf({ ...state, norths }, clock, HOURS, NOW, NO_ITEMS, REPOS).norths).toEqual([
       { scope: tend, line: "One working station flow, end to end.", agreedLabel: "agreed 09:05", revision: 2 },
       { scope: repo, line: "Mirror Day once Brian says.", agreedLabel: "agreed Sun 20 Sep", revision: 1 },
     ])
   })
 
   test("a day with no north agreed draws none", () => {
-    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, NO_ITEMS).norths).toEqual([])
+    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, NO_ITEMS, REPOS).norths).toEqual([])
   })
 
   test("working hours the clocks skip on a shift day are refused with the reason, never moved", () => {
     const madrid = planningClockOf({ zone: "Europe/Madrid" })
-    expect(() => dayDrawOf(EMPTY_STATE, madrid, { from: "02:30", to: "05:30" }, utc("2026-03-29T08:00:00Z"), NO_ITEMS)).toThrow("02:30 does not happen on 2026-03-29 in Europe/Madrid: the clocks go forward 60 minutes.")
+    expect(() => dayDrawOf(EMPTY_STATE, madrid, { from: "02:30", to: "05:30" }, utc("2026-03-29T08:00:00Z"), NO_ITEMS, REPOS)).toThrow("02:30 does not happen on 2026-03-29 in Europe/Madrid: the clocks go forward 60 minutes.")
+  })
+
+  describe("Start needs a repository (A7a)", () => {
+    const text = { id: "b-free", name: { kind: "text" as const, line: "Tidy the notes", isResolving: false }, start: utc("2026-09-21T18:00:00Z"), end: utc("2026-09-21T19:00:00Z"), reason: "", repository: "" }
+    const drawnOf = (blocks: State["blocks"], repositories = REPOS) => dayDrawOf({ ...state, blocks }, clock, HOURS, NOW, NO_ITEMS, repositories).blocks
+
+    test("a block not begun that resolves no repository says so on its second line, amber, and its Start waits on the same words", () => {
+      const [free] = drawnOf([text])
+      expect(free).toMatchObject({ headline: "Not started · Start needs a repository", headlineTone: "warn" })
+      expect(free!.press).toEqual({ action: "start", label: "Start", icon: "bolt", reason: "Start needs a repository." })
+    })
+
+    test("its ⋯ offers to attach one of the repositories Workers manages, in place, after Delegate", () => {
+      const [free] = drawnOf([text])
+      expect(free!.menu.map((item) => item.label)).toEqual(["Later", "Re-plan", "Delegate to a worker", "Attach a repository", "Open in Calendar", "Drop"])
+      expect(free!.menu[3]).toEqual({ label: "Attach a repository", action: "attach", choice: { field: "repository", options: [{ value: "tend", label: "tend" }, { value: "monorepo", label: "monorepo" }] } })
+    })
+
+    test("a block that resolves one — attached, or through Day's setting for a named item — says nothing of it and offers no attaching", () => {
+      const ticket = { ...text, id: "b-10", name: { kind: "ticket" as const, id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false } }
+      const [attached, named] = drawnOf([{ ...text, repository: "tend" }, ticket], { ...REPOS, fallback: "monorepo" })
+      for (const block of [attached!, named!]) {
+        expect(block).toMatchObject({ headline: "Not started", headlineTone: "none" })
+        expect(block.press?.reason).toBe("Starting a worker from a block is not built yet (A7).")
+        expect(block.menu.map((item) => item.label)).not.toContain("Attach a repository")
+      }
+    })
+
+    test("a block already begun keeps its line; its ⋯ still offers attaching, for Delegate; a done one does not", () => {
+      const now = { ...text, start: utc("2026-09-21T13:00:00Z"), end: utc("2026-09-21T14:00:00Z") }
+      const [inProgress] = drawnOf([now])
+      expect(inProgress).toMatchObject({ headline: "In progress", headlineTone: "none" })
+      expect(inProgress!.menu.map((item) => item.label)).toContain("Attach a repository")
+      const done = { ...text, name: { kind: "ticket" as const, id: "t-9", key: "ONE-9", title: "Shipped", isDone: true } }
+      expect(drawnOf([done])[0]!.menu.map((item) => item.label)).not.toContain("Attach a repository")
+    })
+
+    test("with no repository managed there is nothing to attach: the item says so", () => {
+      const [free] = drawnOf([text], { catalog: {}, fallback: "" })
+      expect(free!.menu[3]).toEqual({ label: "Attach a repository", action: "attach", reason: "Workers manages no repository to attach." })
+    })
   })
 
   describe("with the items another station published", () => {
@@ -105,26 +149,26 @@ describe("the day as the daemon draws it", () => {
       source: "Tracker · ONE",
       publishedAt: NOW - minutesAgo * 60_000,
       items: [
-        { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false, url: "", tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: true }] },
-        { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "https://tracker.example/ONE-10" },
+        { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false, url: "", repository: "", tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: true }] },
+        { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "https://tracker.example/ONE-10", repository: "" },
       ],
     })
 
     test("the crumb names the source by the label it published; past half an hour the label says how old it is", () => {
-      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(2)).sources).toEqual(["Tracker · ONE"])
-      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(42)).sources).toEqual(["Tracker · ONE 42m old"])
-      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(3 * 60 + 5)).sources).toEqual(["Tracker · ONE 3h old"])
+      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(2), REPOS).sources).toEqual(["Tracker · ONE"])
+      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(42), REPOS).sources).toEqual(["Tracker · ONE 42m old"])
+      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(3 * 60 + 5), REPOS).sources).toEqual(["Tracker · ONE 3h old"])
     })
 
     test("every published item stands ready for the name field: its kind and id, the key and title it matches on, and what leads it in the list — its key, or Project · the source", () => {
-      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(2)).names).toEqual([
+      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(2), REPOS).names).toEqual([
         { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", lead: "Project · Tracker · ONE" },
         { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", lead: "ONE-10" },
       ])
     })
 
     test("a block named by an item wears the item as it now stands; a stale projection is still the latest word", () => {
-      const [project] = dayDrawOf(state, clock, HOURS, NOW, published(42)).blocks
+      const [project] = dayDrawOf(state, clock, HOURS, NOW, published(42), REPOS).blocks
       expect(project).toMatchObject({ state: "settled", headline: "Done · 2 of 2 tickets done", children: [{ id: "ONE-1" }, { id: "ONE-2" }] })
     })
   })
@@ -140,9 +184,9 @@ describe("Later, under the timeline", () => {
   const items: Items = {
     source: "Tracker · ONE",
     publishedAt: NOW,
-    items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut, end to end", isDone: false, url: "https://tracker.example/ONE-10" }],
+    items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut, end to end", isDone: false, url: "https://tracker.example/ONE-10", repository: "" }],
   }
-  const later = (rows: LaterRow[], at = NOW + 10 * 60_000) => dayDrawOf({ ...EMPTY_STATE, later: rows }, clock, HOURS, at, items).later
+  const later = (rows: LaterRow[], at = NOW + 10 * 60_000) => dayDrawOf({ ...EMPTY_STATE, later: rows }, clock, HOURS, at, items, REPOS).later
 
   test("every row in the order it came, whatever day: a project counts its tickets done, a ticket wears its key and its latest title, a parked idea the time it was parked", () => {
     expect(later([project, ticket, idea]).map((row) => [row.id, row.title, row.chips, row.word])).toEqual([
@@ -173,7 +217,7 @@ describe("Later, under the timeline", () => {
 
   test("a row whose item the publisher now says is done rests settled; any other rests", () => {
     expect(later([ticket])[0]!.state).toBe("resting")
-    expect(dayDrawOf({ ...EMPTY_STATE, later: [ticket] }, clock, HOURS, NOW, { ...items, items: [{ ...items.items[0]!, isDone: true }] }).later[0]!.state).toBe("settled")
+    expect(dayDrawOf({ ...EMPTY_STATE, later: [ticket] }, clock, HOURS, NOW, { ...items, items: [{ ...items.items[0]!, isDone: true }] }, REPOS).later[0]!.state).toBe("settled")
   })
 })
 
@@ -182,38 +226,38 @@ describe("the corner after an act", () => {
   const last = (over: Partial<State["undo"]["last"]>): State => ({ ...state, undo: { ...EMPTY_STATE.undo, last: { kind: "act", isRefused: false, what: "moved Close the loop to 13:00", reason: "", ids: [LOOP.id], at: NOW, ...over } } })
 
   test("names the act just done with undo; a step with the press that walks back from it", () => {
-    expect(dayDrawOf(last({}), clock, HOURS, NOW, NO_ITEMS).corner).toEqual({ key: `act:${NOW}`, words: "moved Close the loop to 13:00", reason: "", press: { action: "undo", label: "Undo", icon: "chevron_l" } })
-    expect(dayDrawOf(last({ kind: "undo" }), clock, HOURS, NOW, NO_ITEMS).corner).toMatchObject({ words: "undone · moved Close the loop to 13:00", press: { action: "redo", label: "Redo", icon: "chevron_r" } })
-    expect(dayDrawOf(last({ kind: "redo" }), clock, HOURS, NOW, NO_ITEMS).corner).toMatchObject({ words: "redone · moved Close the loop to 13:00", press: { action: "undo", label: "Undo" } })
+    expect(dayDrawOf(last({}), clock, HOURS, NOW, NO_ITEMS, REPOS).corner).toEqual({ key: `act:${NOW}`, words: "moved Close the loop to 13:00", reason: "", press: { action: "undo", label: "Undo", icon: "chevron_l" } })
+    expect(dayDrawOf(last({ kind: "undo" }), clock, HOURS, NOW, NO_ITEMS, REPOS).corner).toMatchObject({ words: "undone · moved Close the loop to 13:00", press: { action: "redo", label: "Redo", icon: "chevron_r" } })
+    expect(dayDrawOf(last({ kind: "redo" }), clock, HOURS, NOW, NO_ITEMS, REPOS).corner).toMatchObject({ words: "redone · moved Close the loop to 13:00", press: { action: "undo", label: "Undo" } })
   })
 
   test("stands for half a minute after the act, then the draw carries none", () => {
-    expect(dayDrawOf(last({}), clock, HOURS, NOW + 29_000, NO_ITEMS).corner.key).toBe(`act:${NOW}`)
-    expect(dayDrawOf(last({}), clock, HOURS, NOW + 30_000, NO_ITEMS).corner.key).toBe("")
-    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, NO_ITEMS).corner.key).toBe("")
+    expect(dayDrawOf(last({}), clock, HOURS, NOW + 29_000, NO_ITEMS, REPOS).corner.key).toBe(`act:${NOW}`)
+    expect(dayDrawOf(last({}), clock, HOURS, NOW + 30_000, NO_ITEMS, REPOS).corner.key).toBe("")
+    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, NO_ITEMS, REPOS).corner.key).toBe("")
   })
 
   test("a refused step offers the same press again, and its reason stands on the rows it touched until the next act", () => {
     const refused = last({ kind: "undo", isRefused: true, reason: "Google refused the write." })
-    const drawn = dayDrawOf(refused, clock, HOURS, NOW, NO_ITEMS)
+    const drawn = dayDrawOf(refused, clock, HOURS, NOW, NO_ITEMS, REPOS)
     expect(drawn.corner).toMatchObject({ key: `undo:${NOW}`, words: "moved Close the loop to 13:00 · not undone", reason: "Google refused the write.", press: { action: "undo", label: "Undo" } })
     expect(drawn.blocks.map((block) => [block.id, block.headline, block.headlineTone])).toEqual([["b-day", "In progress · 1 of 3 tickets done", "none"], ["b-loop", "Not started · stop at useful · Google refused the write.", "warn"]])
-    expect(dayDrawOf(refused, clock, HOURS, NOW + 3_600_000, NO_ITEMS).blocks[1]!.headline).toContain("Google refused the write.")
-    expect(dayDrawOf(last({ kind: "redo", isRefused: true, reason: "No." }), clock, HOURS, NOW, NO_ITEMS).corner).toMatchObject({ words: "moved Close the loop to 13:00 · not redone", press: { action: "redo" } })
+    expect(dayDrawOf(refused, clock, HOURS, NOW + 3_600_000, NO_ITEMS, REPOS).blocks[1]!.headline).toContain("Google refused the write.")
+    expect(dayDrawOf(last({ kind: "redo", isRefused: true, reason: "No." }), clock, HOURS, NOW, NO_ITEMS, REPOS).corner).toMatchObject({ words: "moved Close the loop to 13:00 · not redone", press: { action: "redo" } })
   })
 })
 
 describe("the rules every press and every ⋯ keep", () => {
-  const items: Items = { source: "Tracker · ONE", publishedAt: NOW, items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "https://tracker.example/ONE-10" }] }
+  const items: Items = { source: "Tracker · ONE", publishedAt: NOW, items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "https://tracker.example/ONE-10", repository: "" }] }
   const ticket = { id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false }
   const rows = [
-    ...dayDrawOf({ ...state, blocks: [...state.blocks, { id: "b-10", name: { kind: "ticket" as const, ...ticket }, start: utc("2026-09-21T18:00:00Z"), end: utc("2026-09-21T19:00:00Z"), reason: "" }] }, clock, HOURS, NOW, items).blocks,
-    ...dayDrawOf(state, clock, HOURS, utc("2026-09-21T19:00:00Z"), NO_ITEMS).blocks,
+    ...dayDrawOf({ ...state, blocks: [...state.blocks, { id: "b-10", name: { kind: "ticket" as const, ...ticket }, start: utc("2026-09-21T18:00:00Z"), end: utc("2026-09-21T19:00:00Z"), reason: "", repository: "" }] }, clock, HOURS, NOW, items, REPOS).blocks,
+    ...dayDrawOf(state, clock, HOURS, utc("2026-09-21T19:00:00Z"), NO_ITEMS, REPOS).blocks,
     ...dayDrawOf({ ...EMPTY_STATE, later: [
       { id: "l-10", at: NOW, isParked: false, isFiling: false, reason: "", name: { kind: "ticket" as const, ...ticket } },
       { id: "l-idea", at: NOW, isParked: true, isFiling: false, reason: "", name: { kind: "text" as const, line: "An idea", isResolving: false } },
       { id: "l-filing", at: NOW, isParked: true, isFiling: true, reason: "", name: { kind: "text" as const, line: "Another", isResolving: false } },
-    ] }, clock, HOURS, NOW, items).later,
+    ] }, clock, HOURS, NOW, items, REPOS).later,
   ]
 
   test("no ⋯ holds one item alone, none holds Remove, and what leads a row never stands in its ⋯ too", () => {

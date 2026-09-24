@@ -43,14 +43,19 @@ export const encodeState = (state: State) => ({
   undo: encodeUndo(state.undo),
 })
 
+const REPOSITORY_AT_MOST = 200
+
+/** None, a repository attached by hand, or — written before blocks had one — absent. */
+const isRepositoryOrAbsent = (value: unknown): boolean => value === undefined || value === "" || boundedLine(value, REPOSITORY_AT_MOST)
+
 const isBlock = (value: unknown): value is Written<Block> =>
-  isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isString(value.reason) && isTimestamp(value.start) && isTimestamp(value.end) && Date.parse(value.end) > Date.parse(value.start)
+  isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isString(value.reason) && isRepositoryOrAbsent(value.repository) && isTimestamp(value.start) && isTimestamp(value.end) && Date.parse(value.end) > Date.parse(value.start)
 
 const isLogLine = (value: unknown): value is Written<LogLine> => isRecord(value) && isTimestamp(value.at) && isString(value.what)
 
 const blockOf = (value: unknown): Block => {
   if (!isBlock(value)) throw new Error(`A block in ${STATE.name} is not one: its edges must be UTC instants and its end after its start.`)
-  return { id: value.id, name: decodeName(value.name), start: Date.parse(value.start), end: Date.parse(value.end), reason: value.reason }
+  return { id: value.id, name: decodeName(value.name), start: Date.parse(value.start), end: Date.parse(value.end), reason: value.reason, repository: value.repository ?? "" }
 }
 
 const logLineOf = (value: unknown): LogLine => {

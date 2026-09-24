@@ -1,4 +1,4 @@
-// block.ts — a block in my lane: a start, an end and a name — a ticket or a project as its source published it (the key it prints, its tickets inside it, done or not), or a line of text — and nothing else; no budget. The cut that adds one, the move or resize that carries one by hand, each one entry in the edit history, and the words a block wears: its title, its chips, its tickets, and `State · fact · fact` with the decider's reason after the dot. Imports cutting, lib/decode, undo; types from memory, time and tend/kit. No Tend value; nothing here reaches node.
+// block.ts — a block in my lane: a start, an end and a name — a ticket or a project as its source published it (the key it prints, its tickets inside it, done or not), or a line of text — and the repository attached to it by hand, and nothing else; no budget. The cut that adds one, the move or resize that carries one by hand, each one entry in the edit history, and the words a block wears: its title, its chips, its tickets, and `State · fact · fact` with the decider's reason after the dot. Imports cutting, lib/decode, undo; types from memory, time and tend/kit. No Tend value; nothing here reaches node.
 
 import type { LifeState } from "tend/kit"
 
@@ -14,7 +14,8 @@ export type BlockName =
   | { kind: "text"; line: string; isResolving: boolean }
   | ({ kind: "ticket" } & Ticket)
   | { kind: "project"; id: string; name: string; source: string; tickets: Ticket[] }
-export type Block = { id: string; name: BlockName; start: Instant; end: Instant; reason: string }
+/** `repository` is the one attached by hand, by the name Workers manages it under; empty when none was. */
+export type Block = { id: string; name: BlockName; start: Instant; end: Instant; reason: string; repository: string }
 
 export type BlockChild = { id: string; title: string; state: LifeState; word: string; age: string }
 export type BlockWords = { title: string; chips: string[]; state: LifeState; headline: string; children: BlockChild[] }
@@ -110,7 +111,8 @@ const ticketFacts = (tickets: readonly Ticket[]): string[] =>
 
 const childOf = (ticket: Ticket): BlockChild => ({ id: ticket.key, title: ticket.title, state: ticket.isDone ? "settled" : "resting", word: "", age: "" })
 
-export const blockWordsOf = (block: Block, now: Instant): BlockWords => {
+/** `facts` are the draw's own, said after the tickets and before the decider's reason. */
+export const blockWordsOf = (block: Block, now: Instant, facts: readonly string[] = []): BlockWords => {
   const tickets = ticketsOf(block.name)
   const state = blockStateOf(block, now)
   const reason = block.reason === "" ? [] : [block.reason]
@@ -118,7 +120,7 @@ export const blockWordsOf = (block: Block, now: Instant): BlockWords => {
     title: titleOf(block.name),
     chips: chipsOf(block.name),
     state: state.life,
-    headline: [state.word, ...ticketFacts(tickets), ...reason].join(" · "),
+    headline: [state.word, ...ticketFacts(tickets), ...facts, ...reason].join(" · "),
     children: tickets.map(childOf),
   }
 }

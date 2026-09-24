@@ -1,4 +1,4 @@
-// settings.ts — what Day is told: the zone it keeps time in (its own setting until the daemon holds one for every station), the working hours the rail draws, and where its store lives. Imports lib/private-state, memory and time.
+// settings.ts — what Day is told: the zone it keeps time in (its own setting until the daemon holds one for every station), the working hours the rail draws, the repository a named block's worker starts in when what was published places it nowhere, and where its store lives. Imports lib/private-state, memory and time.
 
 import { join } from "node:path"
 
@@ -11,6 +11,7 @@ import { planningClockOf, type LocalTime } from "./time"
 export const DAY_SETTINGS = {
   zone: setting.text({ title: "Time zone — an IANA name like Europe/Madrid" }),
   hours: setting.text({ title: "Working hours — HH:MM–HH:MM in that zone", default: "09:00–17:00" }),
+  repository: setting.text({ title: "Default repository — one Workers manages", default: "" }),
 }
 
 /** The rail's edges, two local times on the planning day. */
@@ -31,5 +32,5 @@ export const workingHoursOf = (text: string): WorkingHours => {
 export const daySettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>> = process.env): DaySettings => {
   const declared = settingsOf(DAY_SETTINGS, values, "day")
   planningClockOf(declared)
-  return { zone: declared.zone, hours: workingHoursOf(declared.hours), statePath: join(stateRoot(environment, "day"), STATE.name) }
+  return { zone: declared.zone, hours: workingHoursOf(declared.hours), repository: declared.repository, statePath: join(stateRoot(environment, "day"), STATE.name) }
 }

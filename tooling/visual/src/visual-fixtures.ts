@@ -2078,7 +2078,7 @@ const backlogContexts: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing); layout=d1day
+/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
    examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
    draw is the one the context will publish once the projection lands: the
@@ -2303,6 +2303,21 @@ const dayFiling: DayDrawLike = {
     { ...DAY_LATER[2]!, word: "parked 09:48 · filing", menu: LATER_MENU },
     dayLater("l-retry", "Split the retry ladder", { word: "parked Sun 20 Sep", headline: "Linear is not answering.", headlineTone: "warn", menu: DAY_LATER[2]!.menu }),
   ],
+}
+/* A7a: the morning with a block named by words, which resolves no repository: its second line says Start needs a repository in amber, its Start waits on the same words, and its ⋯ offers the repositories Workers manages beside Delegate; day-repo-attached is the same morning just after Attach chose tend. */
+const NEEDS_REPOSITORY = "Start needs a repository"
+const ATTACH_ITEM = { label: "Attach a repository", action: "attach", choice: { field: "repository", options: ["monorepo", "ai-sharing", "michiadas", "tend"].map((name) => ({ value: name, label: name })) } }
+const UNLINKED_MENU = BLOCK_MENU.filter((item) => item.action !== "openTicket")
+const UNPLACED_MENU = [...UNLINKED_MENU.slice(0, 3), ATTACH_ITEM, ...UNLINKED_MENU.slice(3)]
+const dayNotes = (over: Partial<DayBlock>): DayBlock => dayBlock("b-notes", "Tidy the intake notes", "11:30", "12:30", over)
+const dayRepo: DayDrawLike = {
+  ...dayMorning,
+  blocks: [dayMorning.blocks[0]!, dayNotes({ headline: `Not started · ${NEEDS_REPOSITORY}`, headlineTone: "warn", press: { ...START_PRESS, reason: `${NEEDS_REPOSITORY}.` }, menu: UNPLACED_MENU }), dayMorning.blocks[1]!],
+}
+const dayRepoAttached: DayDrawLike = {
+  ...dayRepo,
+  blocks: [dayMorning.blocks[0]!, dayNotes({ headline: "Not started", press: START_PRESS, menu: UNLINKED_MENU }), dayMorning.blocks[1]!],
+  corner: { key: `act:${DAY_UNDO_AT}`, words: "attached tend to Tidy the intake notes", reason: "", press: DAY_UNDO_PRESS },
 }
 const dayNorths: DayDrawLike = { ...dayMorning, norths: [TEND_NORTH, SHARING_NORTH] }
 const dayStale: DayDrawLike = { ...dayMorning, sources: ["Google Calendar", `${DAY_SOURCE} 42m old`] }
@@ -2839,6 +2854,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-planned": ready(dayContextsOf(dayPlanned), "light", s2Pins),
   "day-filing": ready(dayContextsOf(dayFiling), "light", s2Pins),
   "day-filing-dark": ready(dayContextsOf(dayFiling), "dark", s2Pins),
+  "day-repo": ready(dayContextsOf(dayRepo), "light", s2Pins),
+  "day-repo-dark": ready(dayContextsOf(dayRepo), "dark", s2Pins),
+  "day-repo-attached": ready(dayContextsOf(dayRepoAttached), "light", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
   "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
   "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
@@ -3157,7 +3175,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view, the station behind it so Settings in the header ⋯ opens its sheet (A6); a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark"].map((name) => [name, dayClientOptions])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached"].map((name) => [name, dayClientOptions])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-late": dayRefusing(DAY_LATE_REFUSAL),
   /* Day across the clocks' shift: its daemon refuses the move into the hour that does not happen. */

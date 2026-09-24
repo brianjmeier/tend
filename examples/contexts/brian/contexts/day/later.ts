@@ -75,7 +75,7 @@ export const planRow = (state: State, id: string, rail: Span, clock: PlanningClo
   const title = titleOf(row.name)
   const span = cutByPlus(state.blocks, rail, at)
   if (!hasLength(span)) throw new Error(`There is no empty time left today to plan ${title} into.`)
-  const block: Block = { id: row.id, name: row.name, start: span.start, end: span.end, reason: "" }
+  const block: Block = { id: row.id, name: row.name, start: span.start, end: span.end, reason: "", repository: "" }
   const label = `${clock.timeOf(span.start)} – ${clock.timeOf(span.end)}`
   const planned = { ...state, blocks: [...state.blocks, block], later: state.later.filter((each) => each.id !== id), log: logged(state, at, `planned · ${title} · ${label}`) }
   return { state: acted(state, planned, { what: `planned ${title} ${label}`, before: [], after: [block], later: { before: [row], after: [] } }, at), cut: [block] }

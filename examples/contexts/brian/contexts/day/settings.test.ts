@@ -5,7 +5,7 @@ import { daySettingsOf } from "./settings"
 
 test("Day keeps its own zone, an IANA name, and its store under the state root", () => {
   const settings = daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/state" })
-  expect(settings).toEqual({ zone: "America/Argentina/Buenos_Aires", hours: { from: "09:00", to: "17:00" }, statePath: join("/state", "tend", "day", "day.json") })
+  expect(settings).toEqual({ zone: "America/Argentina/Buenos_Aires", hours: { from: "09:00", to: "17:00" }, repository: "", statePath: join("/state", "tend", "day", "day.json") })
 })
 
 test("Day without a zone does not stand: the zone is never guessed from the device", () => {
@@ -25,4 +25,9 @@ test("the working hours default to 09:00–17:00 and read as two local times", (
 test("working hours that are not two times, or that end before they start, are refused at load", () => {
   expect(() => daySettingsOf({ zone: "Europe/Madrid", hours: "nine to five" }, {})).toThrow("Day's working hours are HH:MM–HH:MM — got \"nine to five\".")
   expect(() => daySettingsOf({ zone: "Europe/Madrid", hours: "17:00–09:00" }, {})).toThrow("Day's working hours must end after they start — got \"17:00–09:00\".")
+})
+
+test("the repository a named block's worker starts in when what was published places it nowhere is Day's own setting, none by default", () => {
+  expect(daySettingsOf({ zone: "Europe/Madrid" }, {}).repository).toBe("")
+  expect(daySettingsOf({ zone: "Europe/Madrid", repository: "tend" }, {}).repository).toBe("tend")
 })

@@ -7,15 +7,17 @@ import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPA
 import { matchesOf, type Pick } from "./names";
 import { type BlockGroup, myLaneOf, workersLaneOf } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, HEADER_MENU, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
+import { AFK_MODES, crumbOf, HEADER_MENU, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail, ↻ and Day's own ⋯ — Settings opens the station's settings sheet in place, the kit's, on the stage's hand; the rest wait on their stories, disabled saying what is missing (the shell's ⋯ takes only daemon actions, so Day's stands beside ↻); the legend closes the page. A lead press or a ⋯ item that waits on its story is drawn in its place, disabled with the reason as its tooltip. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it (`page.ts`); one dragged out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. A click on a block or a row only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail, ↻ and Day's own ⋯ — Settings opens the station's settings sheet in place, the kit's, on the stage's hand; the rest wait on their stories, disabled saying what is missing (the shell's ⋯ takes only daemon actions, so Day's stands beside ↻); the legend closes the page. A lead press or a ⋯ item that waits on its story is drawn in its place, disabled with the reason as its tooltip. A ⋯ item that is a choice (Attach a repository) gives way, where its menu stood, to its options; the one chosen goes to the daemon with the row. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it (`page.ts`); one dragged out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. A click on a block or a row only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
 
 type Pressed = { readonly id: string; readonly menu: readonly DrawnMenuItem[]; readonly at: { readonly x: number; readonly y: number } };
+/** A ⋯ entry that is a choice, its options standing where its menu stood. */
+type Choosing = { readonly id: string; readonly label: string; readonly action: string; readonly choice: DrawnChoice; readonly at: { readonly x: number; readonly y: number } };
 /** A pointer held down on empty time: the instant it went down on, the empty time around it, where it went down on the screen, and whether it has moved far enough to be a drag. */
 type Drag = { readonly from: number; readonly empty: Span; readonly y: number; readonly isDragging: boolean };
 
@@ -496,7 +498,16 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		if (item.href === undefined) press(id, item.action);
 		else openOutside(openExternal, item.href);
 	};
-	const menuOf = (held: Pressed): MenuEntry[] => held.menu.map((item) => ({ label: item.label, danger: item.danger === true, ...waitingOf(item), onSelect: choose(held.id, item) }));
+	const [choosing, setChoosing] = useState<Choosing | null>(null);
+	const entryOf = (held: Pressed, item: DrawnMenuItem): MenuEntry => {
+		const entry = { label: item.label, danger: item.danger === true, ...waitingOf(item) };
+		const { choice } = item;
+		if (choice === undefined) return { ...entry, onSelect: choose(held.id, item) };
+		return { ...entry, onSelect: () => setChoosing({ id: held.id, label: item.label, action: item.action, choice, at: held.at }) };
+	};
+	const menuOf = (held: Pressed): MenuEntry[] => held.menu.map((item) => entryOf(held, item));
+	const optionsOf = (held: Choosing): MenuEntry[] =>
+		held.choice.options.map((option) => ({ label: option.label, onSelect: () => controls.run(controlKey(held.action, held.id), held.action, { id: held.id, [held.choice.field]: option.value }) }));
 	const select: Select = (id) => (event) => {
 		if ((event.target as Element).closest("button, input, [role='menu']") === null) setSelected(id);
 	};
@@ -657,6 +668,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 			</div>
 			<Corner corner={draw.corner} walk={walk} />
 			{pressed === null ? null : <ContextMenu items={menuOf(pressed)} at={pressed.at} label={`More on ${pressed.id}`} onClose={() => setPressed(null)} />}
+			{choosing === null ? null : <ContextMenu items={optionsOf(choosing)} at={choosing.at} label={choosing.label} onClose={() => setChoosing(null)} />}
 			<ContextMenu items={headerMenuOf(settings !== undefined, () => setIsConfiguring(true))} at={headerAt} label="More on Day" onClose={() => setHeaderAt(null)} />
 		</>
 	);

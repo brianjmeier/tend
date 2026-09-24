@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test"
 import type { Item, Items } from "./lib/published-items"
 import { latestName, linkOf, MATCHES_AT_MOST, matchesOf, nameOfItem, pickedName, textNameOf } from "./names"
 
-const ticket = (id: string, key: string, title: string, isDone = false): Item => ({ kind: "ticket", id, key, title, isDone, url: `https://tracker.example/${key}` })
+const ticket = (id: string, key: string, title: string, isDone = false): Item => ({ kind: "ticket", id, key, title, isDone, url: `https://tracker.example/${key}`, repository: "" })
 const PROJECT: Item = {
-  kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false, url: "",
+  kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false, url: "", repository: "",
   tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: false }],
 }
 const ITEMS: Items = {

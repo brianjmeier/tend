@@ -419,6 +419,20 @@ describe("the Day scenes", () => {
     expect(draw.later.map((row) => [row.title, row.headline, row.headlineTone])).toContainEqual(["Split the retry ladder", "Linear is not answering.", "warn"])
   })
 
+  test("day-repo is the morning with a block named by words: it resolves no repository, so its second line says so in amber, its Start waits on the same words, and its ⋯ offers the managed repositories in place; day-repo-attached is just after Attach", () => {
+    type Scene = { blocks: { id: string; headline: string; headlineTone: string; press: { action: string; reason?: string } | null; menu: { label: string; action: string; choice?: { field: string; options: { value: string }[] } }[] }[]; corner: { words: string } }
+    const notes = (name: string) => (dayOf(name) as unknown as Scene).blocks.find((block) => block.id === "b-notes")!
+    expect(notes("day-repo")).toMatchObject({ headline: "Not started · Start needs a repository", headlineTone: "warn", press: { action: "start", reason: "Start needs a repository." } })
+    const attach = notes("day-repo").menu.find((item) => item.action === "attach")!
+    expect(attach.label).toBe("Attach a repository")
+    expect(attach.choice).toMatchObject({ field: "repository" })
+    expect(attach.choice!.options.map((option) => option.value)).toEqual(["monorepo", "ai-sharing", "michiadas", "tend"])
+    expect(notes("day-repo-attached")).toMatchObject({ headline: "Not started", headlineTone: "none" })
+    expect(notes("day-repo-attached").menu.map((item) => item.label)).not.toContain("Attach a repository")
+    expect((dayOf("day-repo-attached") as unknown as Scene).corner.words).toBe("attached tend to Tidy the intake notes")
+    expect(getVisualState("day-repo-dark").settings?.appearance).toBe("dark")
+  })
+
   test("day-empty is the first run: no north, no block, no worker", () => {
     const draw = dayOf("day-empty")
     expect(draw.norths).toEqual([])

@@ -6,8 +6,8 @@ import { acted, LATER_UNTOUCHED, NO_STEP, outboundOf, refusedStep, stepOf, stepp
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 
-const LOOP: Block = { id: "b-loop", name: textName("Close the loop", false), start: at("13:00"), end: at("15:00"), reason: "" }
-const WIRE: Block = { id: "b-wire", name: textName("Wire the cut", false), start: at("11:30"), end: at("12:00"), reason: "" }
+const LOOP: Block = { id: "b-loop", name: textName("Close the loop", false), start: at("13:00"), end: at("15:00"), reason: "", repository: "" }
+const WIRE: Block = { id: "b-wire", name: textName("Wire the cut", false), start: at("11:30"), end: at("12:00"), reason: "", repository: "" }
 const moved = (block: Block, start: string, end: string): Block => ({ ...block, start: at(start), end: at(end) })
 
 const cut = (state: State, block: Block, when = "10:12"): State =>

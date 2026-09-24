@@ -38,25 +38,25 @@ describe("the one thing a cut asks for: a name", () => {
 
 describe("a cut", () => {
   test("adds the block where it was dropped and writes the day's log", () => {
-    const cut = cutBlock(EMPTY_STATE, { id: "b-1", name: TEXT, start: at("13:00"), end: at("15:00"), reason: "" }, clock, at("10:12"))
-    expect(cut.blocks).toEqual([{ id: "b-1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: at("13:00"), end: at("15:00"), reason: "" }])
+    const cut = cutBlock(EMPTY_STATE, { id: "b-1", name: TEXT, start: at("13:00"), end: at("15:00"), reason: "", repository: "" }, clock, at("10:12"))
+    expect(cut.blocks).toEqual([{ id: "b-1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: at("13:00"), end: at("15:00"), reason: "", repository: "" }])
     expect(cut.log).toEqual([{ at: at("10:12"), what: "block cut · Close the loop · 13:00 – 15:00" }])
   })
 
   test("is one entry in the edit history, named the way the corner says it", () => {
-    const block: Block = { id: "b-1", name: TEXT, start: at("13:00"), end: at("15:00"), reason: "" }
+    const block: Block = { id: "b-1", name: TEXT, start: at("13:00"), end: at("15:00"), reason: "", repository: "" }
     const cut = cutBlock(EMPTY_STATE, block, clock, at("10:12"))
     expect(cut.undo.entries).toEqual([{ what: "cut Close the loop 13:00 – 15:00", before: [], after: [block], later: LATER_UNTOUCHED }])
     expect(cut.undo.last).toMatchObject({ kind: "act", what: "cut Close the loop 13:00 – 15:00", at: at("10:12") })
   })
 
   test("a block ends after it starts, or it is refused and nothing is cut", () => {
-    expect(() => cutBlock(EMPTY_STATE, { id: "b-1", name: TEXT, start: at("15:00"), end: at("15:00"), reason: "" }, clock, at("10:12"))).toThrow("A block ends after it starts.")
+    expect(() => cutBlock(EMPTY_STATE, { id: "b-1", name: TEXT, start: at("15:00"), end: at("15:00"), reason: "", repository: "" }, clock, at("10:12"))).toThrow("A block ends after it starts.")
   })
 })
 
 describe("a block's words", () => {
-  const block = (name: BlockName, over: Partial<Block> = {}): Block => ({ id: "b-1", name, start: at("11:00"), end: at("12:00"), reason: "", ...over })
+  const block = (name: BlockName, over: Partial<Block> = {}): Block => ({ id: "b-1", name, start: at("11:00"), end: at("12:00"), reason: "", repository: "", ...over })
 
   test("a line of text is the block's title and nothing more", () => {
     expect(blockWordsOf(block(TEXT), at("10:12"))).toEqual({ title: "Close the loop", chips: [], state: "resting", headline: "Not started", children: [] })
@@ -104,8 +104,8 @@ describe("a block's words", () => {
 
 describe("a block carried by hand", () => {
   const RAIL = { start: at("09:00"), end: at("17:00") }
-  const LOOP: Block = { id: "b-loop", name: TEXT, start: at("13:00"), end: at("15:00"), reason: "stop at useful" }
-  const WIRE: Block = { id: "b-wire", name: TICKET, start: at("11:30"), end: at("12:00"), reason: "" }
+  const LOOP: Block = { id: "b-loop", name: TEXT, start: at("13:00"), end: at("15:00"), reason: "stop at useful", repository: "" }
+  const WIRE: Block = { id: "b-wire", name: TICKET, start: at("11:30"), end: at("12:00"), reason: "", repository: "" }
   const DAY = { ...EMPTY_STATE, blocks: [WIRE, LOOP] }
 
   test("a move writes its two new instants and nothing else of the block, and logs it", () => {
