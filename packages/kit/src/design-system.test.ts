@@ -174,7 +174,10 @@ test("every board colour reads on the board's paper in both appearances, and the
 /* BD-53: a Mermaid diagram wears the sheet's tokens. Ink must read on every
    fill it is painted over, and each scale's label on its slice, in both
    appearances — from the stylesheet's own values, and from the reference
-   the theme falls back to when a screen cannot read them. */
+   the theme falls back to when a screen cannot read them. This covers the
+   variables Mermaid honours; a sankey paints from d3's own scale and reads
+   none of them (see `board-diagram-theme.ts`), so nothing here speaks for
+   its colours. */
 test("the diagram theme keeps AA contrast on every fill and every scale in both appearances", () => {
   const blockOf = (selector: string): string => {
     const start = stylesheet.indexOf(`${selector} {`)

@@ -12,6 +12,13 @@
  * Mermaid's variables are opaque colours — it derives borders and washes
  * from them with its own arithmetic — so a token with alpha or a
  * `color-mix` is composited over the board's paper first.
+ *
+ * The contract holds for what Mermaid paints from these variables, which
+ * is every type in the table but one: a sankey colours its nodes and
+ * links from d3's own Tableau scale and reads no theme variable for them,
+ * so it wears Mermaid's hues in both appearances and the AA rule in
+ * `design-system.test.ts` is not proved for it. Tend does not restyle it:
+ * a rule aimed at one diagram type would be Tend reading the drawing.
  */
 
 import { S2_DARK, S2_LIGHT } from "./tokens"
