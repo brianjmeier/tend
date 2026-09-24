@@ -1,6 +1,7 @@
 //! The local door: an HTTP/1.1 server on 127.0.0.1 that answers the webview
-//! from the sealed line. The page the daemon serves — and every fetch it
-//! makes — arrives here in the clear on the loopback and leaves sealed;
+//! from the sealed line. The trusted home can serve the page. A machine can
+//! supply only API data, never the shell, assets, or executable context views;
+//! every allowed fetch leaves sealed and returns on loopback;
 //! `http://127.0.0.1:<port>/` is a secure context to the webview, so the
 //! phone's P-256 device key works exactly as it does behind https.
 //!
@@ -13,8 +14,7 @@
 //! of the origin's storage. Every route's page shares this one origin, so
 //! nothing one route serves may answer for the next: no page may register a
 //! service worker, and only the home's answers may stay in the HTTP cache —
-//! a machine's are all `no-store`, so its script can never stand in for one
-//! of the home's cached assets.
+//! a machine's are all `no-store` and sandboxed if navigated as documents.
 //! Bodies are bounded before collection, with a larger upload allowance;
 //! answers stream chunk by chunk as the home sends them.
 
@@ -40,6 +40,23 @@ const CACHE_HEADERS: &[&str] = &["cache-control", "expires"];
 pub const AUDIENCE_HEADER: &str = "tend-line-audience";
 /// The one answer that names the audience: the challenge a proof signs.
 const NONCE_PATH: &str = "/v1/session/nonce";
+/// A machine supplies only data through this origin. In particular, its
+/// authored view bundle is executable JavaScript and cannot be imported here.
+fn machine_api_path(path: &str) -> bool {
+    let path = path.split('?').next().unwrap_or(path);
+    path.starts_with("/v1/") && path != "/v1/views" && !path.starts_with("/v1/views/")
+}
+fn machine_route_guard(serves_home: bool, path: &str) -> Option<Response<Body>> {
+    (!serves_home && !machine_api_path(path)).then(|| plain(StatusCode::FORBIDDEN,
+        "A machine line serves only Tend API data; its page and views cannot run beside the phone key."))
+}
+fn harden_machine_response(response: hyper::http::response::Builder) -> hyper::http::response::Builder {
+    /* A machine API answer navigated as a document has an opaque sandbox;
+       the response cannot become active content in the key origin. */
+    response.header("content-security-policy", "sandbox; default-src 'none'; script-src 'none'")
+        .header("content-disposition", "attachment")
+        .header("x-content-type-options", "nosniff")
+}
 
 enum DoorCommand {
     Replace { keeper: Arc<LineKeeper>, done: tokio::sync::oneshot::Sender<Result<(), String>> },
@@ -224,6 +241,7 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
         .path_and_query()
         .map(|pq| pq.as_str().to_string())
         .unwrap_or_else(|| "/".to_string());
+    if let Some(refused) = machine_route_guard(keeper.serves_home(), &path) { return Ok(refused); }
     let mut headers: Vec<(String, String)> = request
         .headers()
         .iter()
@@ -279,11 +297,15 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
         if HOP_HEADERS.contains(&name.as_str()) {
             continue;
         }
-        if uncached && CACHE_HEADERS.iter().any(|header| name.eq_ignore_ascii_case(header)) { continue; }
+        if uncached && (CACHE_HEADERS.iter().any(|header| name.eq_ignore_ascii_case(header)) ||
+            ["content-security-policy", "content-disposition", "x-content-type-options"].iter().any(|header| name.eq_ignore_ascii_case(header))) { continue; }
         response = response.header(name, value);
     }
     if uncached {
         response = response.header("cache-control", "no-store");
+    }
+    if !keeper.serves_home() {
+        response = harden_machine_response(response);
     }
     if let Some(audience) = keeper.audience().filter(|_| nonce) {
         response = response.header(AUDIENCE_HEADER, audience);
@@ -308,6 +330,30 @@ fn body_of(mut body: LineBody) -> impl futures_util::Stream<Item = Result<Frame<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn malicious_machine_script_is_refused_before_it_can_reach_the_key_origin() {
+        for path in ["/", "/assets/attacker.js", "/v1/views/workers/attacker"] {
+            assert_eq!(machine_route_guard(false, path).map(|answer| answer.status()), Some(StatusCode::FORBIDDEN), "{path}");
+        }
+        assert!(machine_route_guard(false, "/v1/health").is_none());
+        assert!(machine_route_guard(true, "/assets/app.js").is_none());
+        let hardened = harden_machine_response(Response::builder());
+        let headers = hardened.headers_ref().expect("hardened headers");
+        assert_eq!(headers.get("content-security-policy").and_then(|value| value.to_str().ok()), Some("sandbox; default-src 'none'; script-src 'none'"));
+        assert_eq!(headers.get("content-disposition").and_then(|value| value.to_str().ok()), Some("attachment"));
+        assert_eq!(headers.get("x-content-type-options").and_then(|value| value.to_str().ok()), Some("nosniff"));
+    }
+
+    #[test]
+    fn machine_script_paths_cannot_enter_the_phone_key_origin() {
+        for path in ["/", "/index.html", "/assets/app.js", "/v1/views/workers/fingerprint", "/v1/views/workers/fingerprint?x=1", "/v1", "/v1evil/health"] {
+            assert!(!machine_api_path(path), "machine served {path}");
+        }
+        for path in ["/v1/health", "/v1/session/nonce", "/v1/board/stream", "/v1/rpc/tools"] {
+            assert!(machine_api_path(path), "machine API {path}");
+        }
+    }
 
     #[test]
     fn session_cookie_is_bounded_expiring_and_never_a_browser_supplied_token() {
