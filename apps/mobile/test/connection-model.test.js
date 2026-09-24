@@ -7,6 +7,10 @@ const relay = "https://relay.example";
 const home = "s4bxaw6gfqo3joeiuby64khe4b";
 const machine = "o6v7jaozchxo4ft6w3hvjg4g43";
 const direct = `${relay}/i/${home}/m/${machine}/`;
+const homeLine = { kind: "sealed", lines: [`wss://relay.example/h/${home}/pipe`], fingerprint: "a".repeat(32) };
+const machineLine = { kind: "sealed", lines: [`wss://relay.example/i/${home}/m/${machine}/pipe`], fingerprint: "b".repeat(32) };
+const peerId = "c".repeat(26);
+const peerLine = { kind: "sealed", lines: [`wss://relay.example/i/${home}/m/${peerId}/pipe`], fingerprint: "d".repeat(32) };
 
 describe("connection destination and pairing authority", () => {
   test("a machine destination identifies its installation without becoming the pairing authority", () => {
@@ -32,6 +36,52 @@ describe("connection destination and pairing authority", () => {
 });
 
 describe("remembered destination", () => {
+  test("a home and its machines stand side by side, with the last used machine first for failover", async () => {
+    const window = new Window();
+    try {
+      const store = createDestinationStore(window.localStorage, relay);
+      store.remember(homeLine);
+      store.rememberMachines([machineLine, peerLine]);
+      expect(store.read()).toEqual(homeLine);
+      expect(store.fallbackFromHome()).toEqual(machineLine);
+      store.remember(peerLine);
+      expect(store.read()).toEqual(peerLine);
+      expect(store.home()).toEqual(homeLine);
+      expect(store.fallbackFromHome()).toEqual(peerLine);
+      store.remember(homeLine);
+      expect(store.read()).toEqual(homeLine);
+      expect(store.machines()).toEqual([machineLine, peerLine]);
+      expect(store.fallbackFromHome()).toEqual(peerLine);
+    } finally { await window.happyDOM.close(); }
+  });
+
+  test("home catalog refresh replaces a rekeyed machine pin and drops departed machines", async () => {
+    const window = new Window();
+    try {
+      const store = createDestinationStore(window.localStorage, relay);
+      store.remember(homeLine);
+      store.rememberMachines([machineLine, peerLine]);
+      store.rememberMachines([{ ...machineLine, fingerprint: "e".repeat(32) }]);
+      expect(store.machines()).toEqual([{ ...machineLine, fingerprint: "e".repeat(32) }]);
+      expect(store.fallbackFromHome()).toEqual({ ...machineLine, fingerprint: "e".repeat(32) });
+      expect(() => store.rememberMachines([{ ...machineLine, fingerprint: "not-a-pin" }])).toThrow();
+      expect(() => store.rememberMachines([machineLine, machineLine])).toThrow();
+      expect(() => store.rememberMachines([{ ...machineLine, lines: [`wss://relay.example/i/${"d".repeat(26)}/m/${machine}/pipe`] }])).toThrow();
+      expect(store.machines()).toEqual([{ ...machineLine, fingerprint: "e".repeat(32) }]);
+    } finally { await window.happyDOM.close(); }
+  });
+
+  test("the existing sealed home selection becomes the home without another pairing", async () => {
+    const window = new Window();
+    try {
+      window.localStorage.setItem("tend.line", JSON.stringify({ lines: homeLine.lines, fingerprint: homeLine.fingerprint }));
+      const store = createDestinationStore(window.localStorage, relay);
+      expect(store.home()).toEqual(homeLine);
+      store.rememberMachines([machineLine]);
+      expect(store.fallbackFromHome()).toEqual(machineLine);
+      expect(store.read()).toEqual(homeLine);
+    } finally { await window.happyDOM.close(); }
+  });
   test("opening a legacy machine address preserves that exact destination across launches", async () => {
     const window = new Window();
     try {
