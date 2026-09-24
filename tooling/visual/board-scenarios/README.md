@@ -142,3 +142,12 @@ scenario to one finding, and name what it measures in `about`.
   on its edges; then the agent-drawings fixture 03 is laid on the sheet as
   the agent's `board.patch` (`window.tendVisual.agentHand.patch`) and
   "Revise" is dragged with both its routed arrows ending on its edge.
+- `arrow-ends` — BD-08's audit finding: a selected arrow wears no handle at
+  either end, and nothing marks the shape a drawn end would bind to. With a
+  mouse, a finger and a pen on every profile (the pen under Select), "then"
+  is picked and wears a round handle at each end; its `to` handle, held
+  down, is walked over intake (the other end's shape: no outline), the bare
+  sheet (none) and "deliver" (exactly one outline, 2 screen px, outside its
+  rim); released, "then" ends on deliver's rim, and one ⌘Z puts it back on
+  rank. Then a new arrow drawn from "gate" onto "rank" outlines rank
+  mid-stroke and binds to it.
