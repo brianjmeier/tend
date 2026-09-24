@@ -16,6 +16,7 @@ import { openSealedDoor, SEAL_BROKEN_CODE, SEAL_REFUSED_CODE } from "./sealed-do
 const running: Array<{ stop(): Promise<void> | void }> = []
 afterEach(async () => {
   for (const item of running.splice(0)) await item.stop()
+  onCancel = undefined
 })
 
 const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
@@ -107,6 +108,7 @@ const answerLikeTheArm = async (request: Request): Promise<Response> => {
       },
       cancel() {
         cancelled += 1
+        onCancel?.()
       },
     })
     return new Response(stream, { headers: { "content-type": "application/x-ndjson" } })
@@ -115,6 +117,7 @@ const answerLikeTheArm = async (request: Request): Promise<Response> => {
   return new Response("not here", { status: 404 })
 }
 let cancelled = 0
+let onCancel: (() => void) | undefined
 
 const homeDoor = (pair: ReturnType<typeof socketPair>, key: Awaited<ReturnType<typeof mintSealKey>>) => {
   const door = openSealedDoor({ scope: fixtureScope(),
@@ -178,11 +181,14 @@ describe("a sealed line over a pair of sockets", () => {
     homeDoor(pair, key)
     const line = await openSealedLine({ socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
     const before = cancelled
+    const bodyCancelled = Promise.withResolvers<void>()
+    onCancel = () => bodyCancelled.resolve()
     const forever = await line.fetch("/v1/forever")
     const reader = forever.body!.getReader()
     expect(new TextDecoder().decode((await reader.read()).value)).toBe("first\n")
     await reader.cancel()
-    while (cancelled === before) await Bun.sleep(10)
+    await bodyCancelled.promise
+    onCancel = undefined
     expect(cancelled).toBe(before + 1)
     expect((await line.fetch("/v1/health")).status).toBe(200)
   })
