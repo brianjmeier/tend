@@ -427,20 +427,9 @@ if (carryVerb in CARRIED_BY_UI) {
    `ui=more:header` presses Day's own ⋯ in the header (A6), and
    `ui=day-settings` presses Settings behind it, so the sheet stands open. */
 const DAY_HEADER_MORE = 'button[aria-label="More on Day"]'
-if (ui === "day-settings") {
-  const open = (attempt: number) => {
-    const more = document.querySelector<HTMLButtonElement>(DAY_HEADER_MORE)
-    if (more === null) {
-      if (attempt < 60) window.setTimeout(() => open(attempt + 1), 50)
-      return
-    }
-    more.click()
-    window.setTimeout(() => document.querySelector<HTMLElement>('[role="menuitem"]')?.click(), 100)
-  }
-  window.setTimeout(() => open(0), 200)
-}
-if (ui.startsWith("more:")) {
-  const row = ui.slice("more:".length)
+const isDaySettings = ui === "day-settings"
+if (ui.startsWith("more:") || isDaySettings) {
+  const row = isDaySettings ? "header" : ui.slice("more:".length)
   const open = (attempt: number) => {
     const more = document.querySelector<HTMLButtonElement>(row === "header" ? DAY_HEADER_MORE : `[data-later-row="${row}"] button[aria-label="More"], [data-block="${row}"] button[aria-label="More"]`)
     if (more === null) {
@@ -449,6 +438,7 @@ if (ui.startsWith("more:")) {
     }
     const box = more.getBoundingClientRect()
     more.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + box.width / 2, clientY: box.bottom }))
+    if (isDaySettings) window.setTimeout(() => document.querySelector<HTMLElement>('[role="menuitem"]')?.click(), 100)
   }
   window.setTimeout(() => open(0), 200)
 }
