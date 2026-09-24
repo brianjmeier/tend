@@ -1,0 +1,91 @@
+#!/bin/bash
+# SDK-08 evidence driver: a real daemon process (sidecar-entry) from this branch
+# on an isolated TEND_RUN (never ~/.config/tend), two stations, the tend CLI.
+set -u
+SP=<scratch>
+export TEND_RUN=$SP/q8 TEND_REPO=/home/user/wt-sdk08
+BUN=/root/.bun142/bin/bun
+SOCK=$TEND_RUN/state/tend.sock
+ANSWER=$TEND_RUN/answer
+[ -f $TEND_RUN/daemon.pid ] && kill $(cat $TEND_RUN/daemon.pid) 2>/dev/null; sleep 1
+rm -rf "$TEND_RUN"; mkdir -p "$TEND_RUN/home/.config/tend/contexts" "$TEND_RUN/bundle/native"
+cp -r $SP/q8kit/contexts/* "$TEND_RUN/home/.config/tend/contexts/"
+sed -i "s|__ANSWER_FILE__|$ANSWER|" "$TEND_RUN/home/.config/tend/contexts/answerer/tend.context.ts"
+say() { echo; echo "# $*"; }
+LAST=$SP/q8kit/last.out
+tend() {
+  echo "\$ tend $*" | sed "s|$TEND_RUN|<run>|g"
+  (cd $TEND_REPO && env -i PATH=/usr/bin:/bin HOME=/nonexistent $BUN apps/cli/src/cli-entry.ts "$@" --socket "$SOCK" > $LAST 2>&1); local rc=$?
+  sed "s|$TEND_RUN|<run>|g" $LAST
+  echo "  [exit $rc]"
+}
+tendq() { (cd $TEND_REPO && env -i PATH=/usr/bin:/bin HOME=/nonexistent $BUN apps/cli/src/cli-entry.ts "$@" --socket "$SOCK" 2>/dev/null); }
+draws() { tendq board | jq -c '.contexts[] | select(.id=="asker" or .id=="answerer") | {station: .id, (.draw.sections[0].label // "draw"): [.draw.sections[0].items[]? | {title, chips}]}'; }
+SHOTS=$SP/q8kit/shots; mkdir -p $SHOTS
+shot() { (cd $TEND_REPO && /opt/node22/bin/node $SP/q8kit/shot.mjs "$1" "$SHOTS/$2" "${3:-}" >/dev/null 2>>$SP/q8kit/shot.err) && echo "# [screenshot of the app: $2]"; }
+harness() { [ -f $TEND_RUN/harness.pid ] && kill $(cat $TEND_RUN/harness.pid) 2>/dev/null; (cd $TEND_REPO && TEND_REPO=$TEND_REPO TEND_LIVE_SOCKET=$SOCK setsid /opt/node22/bin/node $SP/tend-run-kit/live-harness.mjs 5174 > $TEND_RUN/harness.log 2>&1 & echo $! > $TEND_RUN/harness.pid); for i in $(seq 1 120); do curl -s -o /dev/null http://127.0.0.1:5174/live.html && return 0; sleep 0.5; done; echo "harness did not start"; }
+wait_for() { for i in $(seq 1 240); do eval "$1" >/dev/null 2>&1 && return 0; sleep 0.5; done; echo "timed out waiting for: $1"; return 1; }
+start() { $SP/tend-run-kit/start-daemon.sh | sed "s|$TEND_RUN|<run>|g"; }
+stop() { local pid=$(cat $TEND_RUN/daemon.pid); kill -TERM $pid; for i in $(seq 1 60); do kill -0 $pid 2>/dev/null || break; sleep 0.5; done; kill -0 $pid 2>/dev/null && echo "daemon pid $pid still alive" || echo "daemon pid $pid exited"; }
+ondisk() { jq -c '.requests[] | {id, from, to, kind, input, outcome}' $TEND_RUN/state/state-document.json; }
+
+echo "# SDK-08: a durable request from one station to another"
+echo "# branch claude/sdk08-durable-requests @ $(git -C $TEND_REPO rev-parse --short HEAD); isolated TEND_RUN=<run>, a scratch directory (never ~/.config/tend)"
+echo "# stations: <run>/home/.config/tend/contexts/{asker,answerer}/tend.context.ts"
+
+say "1. Start the real daemon: apps/daemon/src/bootstrap/sidecar-entry.ts with the flags the desktop shell passes"
+start
+wait_for "draws | grep -q Waiting"
+echo "\$ tend board | jq '<the two stations and what they drew>'"; draws
+harness
+
+say "2. One station opens a request to another: the asker's action runs tend.requests.open({ to: \"answerer\", kind: \"errand\", input: { goal } })"
+tend call actions.asker.ask "goal=water the plants"
+ID=$(jq -r .id $LAST)
+tend call requests.list contextId=answerer
+wait_for "draws | grep -q 'water the plants'"
+echo "# the answerer's ordinary loop sees it in ctx.requests, the sender stamped by the daemon:"
+echo "\$ tend board | jq '<the two stations and what they drew>'"; draws
+shot Answerer 02-app-answerer-request-waiting.png "water the plants"
+shot Asker 03-app-asker-request-pending.png "water the plants"
+
+say "3. Forged senders are refused"
+echo "# 3a. a caller cannot name its own sender: the verb has no 'from' field"
+tend call requests.open to=answerer kind=errand 'input={"goal":"empty the bins"}' 'from={"kind":"context","contextId":"asker"}'
+echo "# 3b. a caller cannot speak as a session it does not hold: a made-up session token"
+tend call requests.open to=answerer kind=errand 'input={"goal":"empty the bins"}' --token forged-session-token
+echo "# 3c. the person may open a request, but claiming 'asker' inside the input does not make it the asker's: the daemon stamps {kind:user}"
+tend call requests.open to=answerer kind=errand 'input={"goal":"empty the bins","from":"asker"}'
+FORGED=$(jq -r .id $LAST)
+echo "# 3d. the sender cannot settle its own request: only the receiver (or a session it holds, or the person) settles"
+tend call actions.asker.settle-it-myself id=$ID
+
+say "4. Restart the daemon with both requests pending"
+echo "\$ jq -c '.requests[]' <run>/state/state-document.json   # durable at the writer's commit"; ondisk
+echo "\$ kill -TERM \$(cat <run>/daemon.pid)"; stop
+start
+wait_for "draws | grep -q 'empty the bins'"
+tend call requests.list contextId=answerer
+echo "\$ tend board | jq '<the two stations and what they drew>'"; draws
+shot Answerer 04-app-answerer-after-restart.png "empty the bins"
+
+say "5. The receiver's loop reads and settles them: the person drops <run>/answer, the answerer's next loop pass settles"
+echo "\$ touch <run>/answer"; touch $ANSWER
+wait_for "tendq call requests.list id=$FORGED | grep -q refused"
+wait_for "tendq call requests.list id=$ID | grep -q settled"
+tend call requests.list id=$ID
+tend call requests.list id=$FORGED
+wait_for "draws | grep -q 'settled'"
+echo "# the asker's own loop reads the outcome from ctx.asked, with no polling of its own:"
+echo "\$ tend board | jq '<the two stations and what they drew>'"; draws
+shot Asker 05-app-asker-request-settled.png "result"
+shot Answerer 06-app-answerer-nothing-waiting.png
+
+say "6. A request reaches only a station this daemon holds"
+tend call requests.open to=elsewhere kind=errand 'input={}'
+
+say "7. The sender forgets what it no longer needs (the person may forget any request)"
+tend call requests.forget id=$FORGED
+tend call requests.list contextId=answerer
+stop
+kill $(cat $TEND_RUN/harness.pid) 2>/dev/null

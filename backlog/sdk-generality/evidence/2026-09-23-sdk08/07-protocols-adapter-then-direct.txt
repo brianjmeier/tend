@@ -1,0 +1,152 @@
+# Brian's three request protocols, first through the adapter, then speaking the verb directly
+#   1. delegate  (lib/delegate-requests.ts): the Backlog asks Workers for a builder
+#   2. babysit   (lib/babysit.ts): a Worker hands its PR session to PRs
+#   3. node lines (contexts/workers/workflows/workflow-node.ts + workflow-inbox.ts): a workflow node asks Workers
+# The tests run on tend/testing's requestTestKit, which applies the daemon's own request rules (packages/tend/src/request-rules.ts).
+
+## Step 3/5, commit a2767684: lib/requests.ts is an adapter over tend.requests
+$ git diff --stat 69fffbd6 a2767684 -- examples/contexts/brian/lib/delegate-requests.ts examples/contexts/brian/lib/babysit.ts   # main's merge-base -> the adapter commit
+(no output: both protocols run byte-for-byte unchanged on the adapter)
+
+$ git show a2767684:examples/contexts/brian/lib/requests.ts | grep -n 'tend.requests\|ctx.requests\|ctx.asked' | head -8   # the adapter: the old API, over the verb and the props
+3:// (tend.requests.*, SDK-08). The protocols that stand on it
+7:// Reads come synchronously from the pass's props — `ctx.requests` (what still
+8:// waits for this context) and `ctx.asked` (what it opened). Writes answer at
+14:// holds under `$XDG_STATE_HOME/tend/requests/<to>/` is re-opened through the
+113:/** `$XDG_STATE_HOME/tend/requests` — where the old queue kept every context's requests. */
+196:			const asked = held.ctx.asked.find((request) => request.id === file.id);
+197:			const waiting = held.ctx.requests.find((request) => request.id === file.id);
+200:				pass.queue.push(() => held.tend.requests.open({ to, kind: file.kind, input: file.input, id: file.id }));
+
+$ bun test examples/contexts/brian/lib/requests.test.ts examples/contexts/brian/lib/delegate-requests.test.ts examples/contexts/brian/lib/babysit.test.ts examples/contexts/brian/contexts/backlog/builders.test.ts examples/contexts/brian/contexts/workers/workflows/workflow-node.test.ts examples/contexts/brian/contexts/workers/workflows/workflow-actions.test.ts
+examples/contexts/brian/lib/babysit.test.ts:
+(pass) a Worker hands its session to PRs > the ask is accepted and stands for PRs as a babysit request from Workers
+(pass) a Worker hands its session to PRs > Workers' tick compacts and moves the idle session; PRs' tick binds the watch once it has arrived, and the request is settled
+(pass) a Worker hands its session to PRs > a worker born in PRs is compacted and watched in place, without a move
+(pass) a Worker hands its session to PRs > a busy session waits for its turn to end; a dead one is revived first
+(pass) a Worker hands its session to PRs > a watch that fails is reported and tried again next tick; the request stays pending until it binds
+(pass) a Worker hands its session to PRs > a compaction pi refuses does not hold the handoff: the session moves and is watched uncompacted, and the refusal is reported
+(pass) a Worker hands its session to PRs > a PR keeps one babysitter and a session keeps one PR; asking again answers what stands
+(pass) a Worker hands its session to PRs > the ask is refused before anything is prepared: a bad PR number, or a preparation that names another session
+(pass) a Worker hands its session to PRs > a request opened by one pass is worked by the next, from what the daemon holds: the handoff survives a restart
+examples/contexts/brian/lib/requests.test.ts:
+(pass) a request from one context to another, through the adapter > Backlog opens delegate requests to Workers; Workers' next pass sees them pending, oldest first
+(pass) a request from one context to another, through the adapter > Workers settles it; Backlog reads the answer back and forgets it, and the daemon holds nothing more
+(pass) a request from one context to another, through the adapter > a refusal reads back with its reason, made one line for the verb
+(pass) a request from one context to another, through the adapter > opening the same id again answers the request that stands — a retried pass opens nothing twice
+(pass) a request from one context to another, through the adapter > an id is one request: reused for another kind it is refused, an answer is given once, and a missing one is named
+(pass) a request from one context to another, through the adapter > names are contexts' ids and ids are well-formed; anything else is refused before any verb
+(pass) a request from one context to another, through the adapter > opened lists a kind whatever its state, so a reservation reads off a settled request
+(pass) a request from one context to another, through the adapter > a receiver's forget drops an answer from its own view; only the sender's reaches the daemon
+(pass) a request from one context to another, through the adapter > inside withRequests the pass is bound for every inbox, and its writes are committed when it ends — a failed pass's too
+(pass) the old on-disk queue carries over once > the sender re-opens its pending files through the verb under the same id and removes them
+(pass) the old on-disk queue carries over once > an answered file is re-opened by its sender and answered by its receiver, so the outcome survives the move and nothing is acted on twice
+(pass) the old on-disk queue carries over once > a file that does not read as a request is refused by name, never skipped in silence
+examples/contexts/brian/lib/delegate-requests.test.ts:
+(pass) a builder asked of Workers > the Backlog opens the request; Workers' pass launches it as its own and answers with the slot; the Backlog finds the session through Workers' roster
+(pass) a builder asked of Workers > a launch Workers could not accept answers with the reason, and the next pass launches nothing twice
+(pass) a builder asked of Workers > a request that does not read as a delegation is refused by Workers, never launched; another context's requests are not the Backlog's to read
+examples/contexts/brian/contexts/backlog/builders.test.ts:
+(pass) a builder asked of Workers > the ask stands in Workers' inbox with the brief, the ticket ref pointing at the Backlog's desk, and a clone of the default branch — the ticket branch is the builder's to create; the session stands by the request's handle until Workers names it
+(pass) a builder asked of Workers > once Workers says the builder is done it rests and wears its pull request; once Workers dismisses it, it is gone and the request forgotten
+(pass) a builder asked of Workers > a refusal is listed resting once, files as the builder's failed report, and the request is forgotten with it
+(pass) a builder asked of Workers > a launch that failed on Workers' side is the same: one failed report, then forgotten — the failed entry stays Workers' to dismiss
+(pass) a builder asked of Workers > two asks for one ticket are two requests: a builder asked for again after unclear never answers to the old one
+examples/contexts/brian/contexts/workers/workflows/workflow-node.test.ts:
+(pass) a node tree passes the draft fence, declares the Worker's machine and agent id, and its kit is the tree's own
+(pass) the kit's tree builds as a context; next wears the sibling's model and moves, leave restores the entry model and goes home, both append lines to Workers' inbox; report mails the owner; a promoted tree keeps none of them
+(pass) next on an edge that declares a handoff: refused without one or with an undeclared name, by the sentence; given, the artefact is stored under the owner's handoffs BEFORE the move, the traversed line carries its id, the answer's prompt carries the fenced section, and a refused move takes the store back
+(pass) inject mail: next answers the bare prompt and the target's arrival sends the prompt, then the section, once — delivered as mail on the store; a move with no handoff arrives with the prompt alone
+(pass) hand names its delivery every time — none or an unknown one is refused with both choices and nothing is stored or sent; queue mails the section under [handoff <name> · <from> → <to>] to every occupant of the target and the handed line is written after, the store marked delivered once the sends landed; steer is refused before anything is stored, with the reason that a prompt does not cross node contexts and queue is the choice; a refused send leaves the store unmarked and no line; refused when nobody stands there, when the edge declares no such handoff, and for a non-sibling; report keeps its [workflow <node>] header; leave stores a declared artefact without traversing and refuses an unknown name
+(pass) files: one file wants exactly one absolute path that exists, at most 32 and 1 MiB; the copy lands under files/, and the ninth on an edge drops the oldest
+examples/contexts/brian/contexts/workers/workflows/workflow-actions.test.ts:
+(pass) define writes one tree per box that passes the draft fence, titles from the boxes' labels, edges from the arrows, colours the nodes muted; re-define rewrites changed trees, releases a replaced shape, releases and removes a dropped node that was hosted, and refuses removing an occupied node
+(pass) lock activates through contexts.host with the owner and the declared id, once per tree: the same lock again activates nothing, a rewritten tree is activated again, and enter before lock says so
+(pass) enter records what the session wore and its revision, wears the node's model, moves, links the box accent, and answers the prompt, model and catalogue; a sub-worker enters only when rostered under the caller
+(pass) the inbox's traversed and left lines: passed closes and opens with the restore the kit carried, a board arrow taken turns green, a pair nobody drew gets one amber arrow — ever — and a node left with an outcome turns green, a failed one brick
+(pass) promote copies the tree with contextId ← name and owned: false behind a confirm ask about the node's context; landPromotion refuses an open ask, a refusal and a changed tree, then loads a create with the exact input, moves the sessions, drops the node and turns its box green
+(pass) Brian's press on the node panel promotes too: the input names the Worker, which must stand in Workers; the ask is from that Worker, as when it calls itself
+(pass) delegate into a node refuses frontline, needs a running node, and from inside a node draws the spawned arrow once; a landed Worker is entered on the tick its session is here; a session standing in a node comes home and is recorded as dismissed, its archive left to Workers
+(pass) delegate { node } through the controller: the landing hook enters the launched session the moment it lands, before delegate answers and before any tick sees it; the tick's land then has nothing to do; a launch that landed with no hook wired is entered by a restarted instance's land
+(pass) define's plan checks, by name and in order: no arrow (draw it first), reversed against the arrow, two arrows on a pair, a handoff the source does not produce, one the target does not consume, a consumed name nothing hands over — the entry node exempt —, workspace on a text, workspace without a path, the frame named as a node; a produced artefact nothing carries is a warning; the record carries via and handoff, an unlisted arrow is a bare move, the name is the sheet's
+(pass) the frame and the owner card: drawn once at define, re-fitted when Brian moves a box, never re-added once he removed them; the record says removed
+(pass) delegate { node, handoff } from inside a node: refused when the edge declares one and none is given, or an undeclared one; refused into a shared workspace when it lands there; given, stored and linked into the ledger, the brief carries the fenced section for prompt and workspace (naming the path), not for mail; from home, { name } alone takes the latest one a leave stored, or is refused
+(pass) landing: the artefact reaches the launched session before it enters — files copied into its isolated checkout at the edge's path; a shared checkout is never written, the stored path is mailed instead; mail inject sends the section; the ledger records deliveredTo with how
+(pass) the ledger from the inbox: a traversed line's handoff is linked as the kit stored it; a handed line records one delivery per recipient, late for one who had left; a left line marks mail that landed after the exit late and an edge whose declared handoff the stay never produced as not handed over; deliveries the kit wrote on disk are synced
+ 48 pass
+ 0 fail
+ 459 expect() calls
+Ran 48 tests across 6 files.
+
+## HEAD 41f4ee95: the protocols call tend.requests and read ctx.requests / ctx.asked themselves; lib/requests.ts is gone
+$ git ls-files examples/contexts/brian/lib/requests.ts examples/contexts/brian/lib/requests.test.ts
+(no output: the adapter and its test are gone)
+
+$ bun test examples/contexts/brian/lib/delegate-requests.test.ts examples/contexts/brian/lib/babysit.test.ts examples/contexts/brian/lib/request-pass.test.ts examples/contexts/brian/lib/legacy-requests.test.ts examples/contexts/brian/contexts/backlog/builders.test.ts examples/contexts/brian/contexts/workers/workflows/workflow-node.test.ts examples/contexts/brian/contexts/workers/workflows/workflow-actions.test.ts
+examples/contexts/brian/lib/babysit.test.ts:
+(pass) a Worker hands its session to PRs > the ask is accepted and stands for PRs as a babysit request from Workers
+(pass) a Worker hands its session to PRs > Workers' tick compacts and moves the idle session; PRs' tick binds the watch once it has arrived, and the request is settled
+(pass) a Worker hands its session to PRs > a worker born in PRs is compacted and watched in place, without a move
+(pass) a Worker hands its session to PRs > a busy session waits for its turn to end; a dead one is revived first
+(pass) a Worker hands its session to PRs > a watch that fails is reported and tried again next tick; the request stays pending until it binds
+(pass) a Worker hands its session to PRs > a compaction pi refuses does not hold the handoff: the session moves and is watched uncompacted, and the refusal is reported
+(pass) a Worker hands its session to PRs > a PR keeps one babysitter and a session keeps one PR; asking again answers what stands
+(pass) a Worker hands its session to PRs > an ask that lands while another prepares wins, and the other is told who holds the PR — never that it was accepted
+(pass) a Worker hands its session to PRs > two asks whose checks both pass before either opens: the daemon keeps the first, and the second is told who holds the PR
+(pass) a Worker hands its session to PRs > nothing piles up: more PRs than a sender may hold are handed over, watched and let go, and no request is left standing
+(pass) a Worker hands its session to PRs > the old on-disk queue is carried over once: a handoff still waiting goes on, a settled one whose session PRs holds is a standing watch, the rest were spent
+(pass) a Worker hands its session to PRs > a handoff the person refuses is reported once and forgotten
+(pass) a Worker hands its session to PRs > the ask is refused before anything is prepared: a bad PR number, or a preparation that names another session
+(pass) a Worker hands its session to PRs > a session archived before it moves lets go of its PR: the owner withdraws the handoff, PRs refuses it, Workers says so once, and the PR is free again
+(pass) a Worker hands its session to PRs > a session archived after it moved and before PRs took it lets go of its PR too
+(pass) a Worker hands its session to PRs > a PRs-born session that leaves PRs' board before it is watched lets go of its PR, hook or no hook
+(pass) a Worker hands its session to PRs > the stamp decides, never the input: a handoff or a watch another sender opens adopts nothing, holds no PR, and is refused
+(pass) a Worker hands its session to PRs > no key a stranger takes first blocks a PR: squatted ids that will not decode are refused, and the handoff and its watch go through
+(pass) a Worker hands its session to PRs > a request opened by one pass is worked by the next, from what the daemon holds: the handoff survives a restart
+examples/contexts/brian/lib/legacy-requests.test.ts:
+(pass) carrying the old queue into the daemon > a request still waiting is re-opened by its sender under its id, and its file goes
+(pass) carrying the old queue into the daemon > an answered request is re-opened by its sender and answered by its receiver as the file says; the receiver launches nothing again
+(pass) carrying the old queue into the daemon > a file the daemon refuses holds back none after it: the rest are carried, it stays on disk, and the refusal names it
+(pass) carrying the old queue into the daemon > a sender carries only its own, of the kinds it names; a file that does not read as a request is left alone
+(pass) carrying the old queue into the daemon > a sender that no longer cares for old answers carries only what still waits
+examples/contexts/brian/lib/request-pass.test.ts:
+(pass) what a context does not read > is refused in one line, and what it reads is left to its protocols
+(pass) what a context does not read > an error's several lines become the one line the verb takes
+examples/contexts/brian/lib/delegate-requests.test.ts:
+(pass) a builder asked of Workers > the Backlog opens the request; Workers' pass launches it as its own and answers with the slot; the Backlog finds the session through Workers' roster
+(pass) a builder asked of Workers > a request opened on this activation stands at once, before the next pass's props carry it
+(pass) a builder asked of Workers > a launch Workers could not accept answers with the reason, and the next pass launches nothing twice
+(pass) a builder asked of Workers > a request that does not read as a delegation is refused by Workers, never launched; another context's requests are not the Backlog's to read
+examples/contexts/brian/contexts/backlog/builders.test.ts:
+(pass) a builder asked of Workers > the ask stands in Workers' inbox with the brief, the ticket ref pointing at the Backlog's desk, and a clone of the default branch — the ticket branch is the builder's to create; the session stands by the request's handle until Workers names it
+(pass) a builder asked of Workers > once Workers says the builder is done it rests and wears its pull request; once Workers dismisses it, it is gone and the request forgotten
+(pass) a builder asked of Workers > a refusal is listed resting once, files as the builder's failed report, and the request is forgotten with it
+(pass) a builder asked of Workers > a launch that failed on Workers' side is the same: one failed report, then forgotten — the failed entry stays Workers' to dismiss
+(pass) a builder asked of Workers > two asks for one ticket are two requests: a builder asked for again after unclear never answers to the old one
+examples/contexts/brian/contexts/workers/workflows/workflow-node.test.ts:
+(pass) a node tree passes the draft fence, declares the Worker's machine and agent id, and its kit is the tree's own
+(pass) the kit's tree builds as a context; next wears the sibling's model and moves, leave restores the entry model and goes home, both append lines to Workers' inbox; report mails the owner; a promoted tree keeps none of them
+(pass) next on an edge that declares a handoff: refused without one or with an undeclared name, by the sentence; given, the artefact is stored under the owner's handoffs BEFORE the move, the traversed line carries its id, the answer's prompt carries the fenced section, and a refused move takes the store back
+(pass) inject mail: next answers the bare prompt and the target's arrival sends the prompt, then the section, once — delivered as mail on the store; a move with no handoff arrives with the prompt alone
+(pass) hand names its delivery every time — none or an unknown one is refused with both choices and nothing is stored or sent; queue mails the section under [handoff <name> · <from> → <to>] to every occupant of the target and the handed line is written after, the store marked delivered once the sends landed; steer is refused before anything is stored, with the reason that a prompt does not cross node contexts and queue is the choice; a refused send leaves the store unmarked and no line; refused when nobody stands there, when the edge declares no such handoff, and for a non-sibling; report keeps its [workflow <node>] header; leave stores a declared artefact without traversing and refuses an unknown name
+(pass) files: one file wants exactly one absolute path that exists, at most 32 and 1 MiB; the copy lands under files/, and the ninth on an edge drops the oldest
+examples/contexts/brian/contexts/workers/workflows/workflow-actions.test.ts:
+(pass) define writes one tree per box that passes the draft fence, titles from the boxes' labels, edges from the arrows, colours the nodes muted; re-define rewrites changed trees, releases a replaced shape, releases and removes a dropped node that was hosted, and refuses removing an occupied node
+(pass) lock activates through contexts.host with the owner and the declared id, once per tree: the same lock again activates nothing, a rewritten tree is activated again, and enter before lock says so
+(pass) enter records what the session wore and its revision, wears the node's model, moves, links the box accent, and answers the prompt, model and catalogue; a sub-worker enters only when rostered under the caller
+(pass) the inbox's traversed and left lines: passed closes and opens with the restore the kit carried, a board arrow taken turns green, a pair nobody drew gets one amber arrow — ever — and a node left with an outcome turns green, a failed one brick
+(pass) a node tree still running the old kit files its lines on disk: Workers records them as it records the daemon's, and each file goes; an answered one only goes
+(pass) promote copies the tree with contextId ← name and owned: false behind a confirm ask about the node's context; landPromotion refuses an open ask, a refusal and a changed tree, then loads a create with the exact input, moves the sessions, drops the node and turns its box green
+(pass) Brian's press on the node panel promotes too: the input names the Worker, which must stand in Workers; the ask is from that Worker, as when it calls itself
+(pass) delegate into a node refuses frontline, needs a running node, and from inside a node draws the spawned arrow once; a landed Worker is entered on the tick its session is here; a session standing in a node comes home and is recorded as dismissed, its archive left to Workers
+(pass) delegate { node } through the controller: the landing hook enters the launched session the moment it lands, before delegate answers and before any tick sees it; the tick's land then has nothing to do; a launch that landed with no hook wired is entered by a restarted instance's land
+(pass) define's plan checks, by name and in order: no arrow (draw it first), reversed against the arrow, two arrows on a pair, a handoff the source does not produce, one the target does not consume, a consumed name nothing hands over — the entry node exempt —, workspace on a text, workspace without a path, the frame named as a node; a produced artefact nothing carries is a warning; the record carries via and handoff, an unlisted arrow is a bare move, the name is the sheet's
+(pass) the frame and the owner card: drawn once at define, re-fitted when Brian moves a box, never re-added once he removed them; the record says removed
+(pass) delegate { node, handoff } from inside a node: refused when the edge declares one and none is given, or an undeclared one; refused into a shared workspace when it lands there; given, stored and linked into the ledger, the brief carries the fenced section for prompt and workspace (naming the path), not for mail; from home, { name } alone takes the latest one a leave stored, or is refused
+(pass) landing: the artefact reaches the launched session before it enters — files copied into its isolated checkout at the edge's path; a shared checkout is never written, the stored path is mailed instead; mail inject sends the section; the ledger records deliveredTo with how
+(pass) the ledger from the inbox: a traversed line's handoff is linked as the kit stored it; a handed line records one delivery per recipient, late for one who had left; a left line marks mail that landed after the exit late and an edge whose declared handoff the stay never produced as not handed over; deliveries the kit wrote on disk are synced
+ 55 pass
+ 0 fail
+ 502 expect() calls
+Ran 55 tests across 7 files.
+

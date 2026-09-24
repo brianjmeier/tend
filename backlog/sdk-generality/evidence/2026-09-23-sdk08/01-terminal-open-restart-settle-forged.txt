@@ -1,0 +1,85 @@
+# SDK-08: a durable request from one station to another
+# branch claude/sdk08-durable-requests @ 41f4ee95; isolated TEND_RUN=<run>, a scratch directory (never ~/.config/tend)
+# stations: <run>/home/.config/tend/contexts/{asker,answerer}/tend.context.ts
+
+# 1. Start the real daemon: apps/daemon/src/bootstrap/sidecar-entry.ts with the flags the desktop shell passes
+daemon up: pid 4510 socket <run>/state/tend.sock
+$ tend board | jq '<the two stations and what they drew>'
+{"station":"answerer","Waiting (ctx.requests)":[]}
+{"station":"asker","Asked (ctx.asked)":[]}
+
+# 2. One station opens a request to another: the asker's action runs tend.requests.open({ to: "answerer", kind: "errand", input: { goal } })
+$ tend call actions.asker.ask goal=water the plants
+{"id":"req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939"}
+  [exit 0]
+$ tend call requests.list contextId=answerer
+{"requests":[{"id":"req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"water the plants"},"openedAt":"2026-09-24T00:54:23.145Z","outcome":{"state":"pending"}}]}
+  [exit 0]
+# the answerer's ordinary loop sees it in ctx.requests, the sender stamped by the daemon:
+$ tend board | jq '<the two stations and what they drew>'
+{"station":"answerer","Waiting (ctx.requests)":[{"title":"errand: {\"goal\":\"water the plants\"}","chips":["from {\"kind\":\"context\",\"contextId\":\"asker\"}","req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939"]}]}
+{"station":"asker","Asked (ctx.asked)":[{"title":"errand to answerer: {\"goal\":\"water the plants\"}","chips":["pending","req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939"]}]}
+# [screenshot of the app: 02-app-answerer-request-waiting.png]
+# [screenshot of the app: 03-app-asker-request-pending.png]
+
+# 3. Forged senders are refused
+# 3a. a caller cannot name its own sender: the verb has no 'from' field
+$ tend call requests.open to=answerer kind=errand input={"goal":"empty the bins"} from={"kind":"context","contextId":"asker"}
+tend: requests.open does not know the key "from".
+  [exit 1]
+# 3b. a caller cannot speak as a session it does not hold: a made-up session token
+$ tend call requests.open to=answerer kind=errand input={"goal":"empty the bins"} --token forged-session-token
+tend: The session token is not a Tend credential.
+  [exit 64]
+# 3c. the person may open a request, but claiming 'asker' inside the input does not make it the asker's: the daemon stamps {kind:user}
+$ tend call requests.open to=answerer kind=errand input={"goal":"empty the bins","from":"asker"}
+{"id":"req_459c245a-ba10-4c33-a945-59d1830a4dc7"}
+  [exit 0]
+# 3d. the sender cannot settle its own request: only the receiver (or a session it holds, or the person) settles
+$ tend call actions.asker.settle-it-myself id=req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939
+tend: A request is settled by the context it is addressed to, by a session that context holds, or by the person. Request "req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939" is addressed to answerer.
+  [exit 1]
+
+# 4. Restart the daemon with both requests pending
+$ jq -c '.requests[]' <run>/state/state-document.json   # durable at the writer's commit
+{"id":"req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"water the plants"},"outcome":{"state":"pending"}}
+{"id":"req_459c245a-ba10-4c33-a945-59d1830a4dc7","from":{"kind":"user"},"to":"answerer","kind":"errand","input":{"goal":"empty the bins","from":"asker"},"outcome":{"state":"pending"}}
+$ kill -TERM $(cat <run>/daemon.pid)
+daemon pid 4510 exited
+daemon up: pid 5575 socket <run>/state/tend.sock
+$ tend call requests.list contextId=answerer
+{"requests":[{"id":"req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"water the plants"},"openedAt":"2026-09-24T00:54:23.145Z","outcome":{"state":"pending"}},{"id":"req_459c245a-ba10-4c33-a945-59d1830a4dc7","from":{"kind":"user"},"to":"answerer","kind":"errand","input":{"goal":"empty the bins","from":"asker"},"openedAt":"2026-09-24T00:54:36.210Z","outcome":{"state":"pending"}}]}
+  [exit 0]
+$ tend board | jq '<the two stations and what they drew>'
+{"station":"answerer","Waiting (ctx.requests)":[{"title":"errand: {\"goal\":\"water the plants\"}","chips":["from {\"kind\":\"context\",\"contextId\":\"asker\"}","req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939"]},{"title":"errand: {\"goal\":\"empty the bins\",\"from\":\"asker\"}","chips":["from {\"kind\":\"user\"}","req_459c245a-ba10-4c33-a945-59d1830a4dc7"]}]}
+{"station":"asker","Asked (ctx.asked)":[{"title":"errand to answerer: {\"goal\":\"water the plants\"}","chips":["pending","req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939"]}]}
+# [screenshot of the app: 04-app-answerer-after-restart.png]
+
+# 5. The receiver's loop reads and settles them: the person drops <run>/answer, the answerer's next loop pass settles
+$ touch <run>/answer
+$ tend call requests.list id=req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939
+{"requests":[{"id":"req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"water the plants"},"openedAt":"2026-09-24T00:54:23.145Z","outcome":{"state":"settled","result":{"done":"water the plants","for":"asker"},"at":"2026-09-24T00:54:46.217Z","by":{"kind":"context","contextId":"answerer"}}}]}
+  [exit 0]
+$ tend call requests.list id=req_459c245a-ba10-4c33-a945-59d1830a4dc7
+{"requests":[{"id":"req_459c245a-ba10-4c33-a945-59d1830a4dc7","from":{"kind":"user"},"to":"answerer","kind":"errand","input":{"goal":"empty the bins","from":"asker"},"openedAt":"2026-09-24T00:54:36.210Z","outcome":{"state":"refused","refusal":"I run errands for the asker only; the daemon stamped this one from {\"kind\":\"user\"}.","at":"2026-09-24T00:54:46.230Z","by":{"kind":"context","contextId":"answerer"}}}]}
+  [exit 0]
+# the asker's own loop reads the outcome from ctx.asked, with no polling of its own:
+$ tend board | jq '<the two stations and what they drew>'
+{"station":"answerer","Waiting (ctx.requests)":[]}
+{"station":"asker","Asked (ctx.asked)":[{"title":"errand to answerer: {\"goal\":\"water the plants\"}","chips":["settled","result {\"done\":\"water the plants\",\"for\":\"asker\"}","req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939"]}]}
+# [screenshot of the app: 05-app-asker-request-settled.png]
+# [screenshot of the app: 06-app-answerer-nothing-waiting.png]
+
+# 6. A request reaches only a station this daemon holds
+$ tend call requests.open to=elsewhere kind=errand input={}
+tend: No context elsewhere on this daemon; a request reaches only contexts this daemon holds.
+  [exit 1]
+
+# 7. The sender forgets what it no longer needs (the person may forget any request)
+$ tend call requests.forget id=req_459c245a-ba10-4c33-a945-59d1830a4dc7
+{}
+  [exit 0]
+$ tend call requests.list contextId=answerer
+{"requests":[{"id":"req_2c91c8d3-8f1f-4975-b244-ebbd59cb0939","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"water the plants"},"openedAt":"2026-09-24T00:54:23.145Z","outcome":{"state":"settled","result":{"done":"water the plants","for":"asker"},"at":"2026-09-24T00:54:46.217Z","by":{"kind":"context","contextId":"answerer"}}}]}
+  [exit 0]
+daemon pid 5575 exited
