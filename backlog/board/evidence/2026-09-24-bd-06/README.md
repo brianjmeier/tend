@@ -9,8 +9,12 @@ landscape (1366×1024) and portrait (1024×1366) profiles. Each profile uses
     bun tooling/visual/board-proof.mjs --scenario move-drag     # after, on this branch
     bun tooling/visual/board-proof.mjs --scenario move-drag     # before, from a detached worktree at 594dbaad
 
-- **After** (this folder): branch head `56724f68`, on its own dev server.
-  **246 checks pass and 0 fail**, 82 on each profile. Exit 0.
+- **After** (this folder): commit `3cda209a`, the review fixes on top of
+  `56724f68`, on its own dev server. **246 checks pass and 0 fail**, 82 on
+  each profile. Exit 0. From `3cda209a`, a routed arrow is re-routed only in
+  the frame's own paint, once a frame; the scenario reads the board after the
+  moves have painted, so Revise's two routed arrows end on its live edge.
+  `56724f68` gave the same 246 passes.
 - **Before** (`before/`): the same scenario, run from a detached worktree at
   `594dbaad`. That commit adds only the scenario and the harness's agent
   `patch` to the base branch `claude/board-dm-hit-areas` (`11c5f986`); the
@@ -45,7 +49,8 @@ dashed copies stand, and each arrow's two drawn ends.
 
 BD-05's frame bars are measured by `drag-cost`: no long task and a p95 of
 16.7 ms or less for a 40-move drag among 96 shapes, and a p95 of 33 ms or less
-among 384. The branch and the base were run in turn, three times each,
+among 384. The branch at `56724f68` and the base were first run in turn,
+three times each,
 because the sandbox was never idle: its 1-minute load stood at 15 to 20 on
 4 cores. `drag-cost/<side>-<n>/` holds each run's `desk.facts.json`,
 `run.log` and the load before and after it.
@@ -62,9 +67,32 @@ because the sandbox was never idle: its 1-minute load stood at 15 to 20 on
 At this load neither side meets either bar, and the two sides spread over
 the same range. On the whiteboard, no arrow in the 96-shape drag is
 auto-routed, so the drag adds one repainted arrow per move: `then`.
-`BoardCanvas.test.tsx` counts that repaint. BD-05's own criterion is also
-still open for want of an idle machine. So this criterion stays open until
-the same pair runs on an idle machine.
+`BoardCanvas.test.tsx` counts that repaint.
+
+After the review fixes (`3cda209a`), the pair was run four more times,
+interleaved with the base at `594dbaad`. The load stood at 16 to 21 on 4
+cores throughout.
+
+| Run | Load | 96 shapes: p50 / p95 / max, long tasks | 384 shapes: p50 / p95 / max, long tasks |
+| --- | --- | --- | --- |
+| before-4 | 18.0 → 18.6 | 14.9 / 32.5 / 42.2 ms, 0 | 18.1 / 44.0 / 67.0 ms, 1 |
+| after-4 | 18.6 → 18.9 | 21.6 / 124.8 / 180.6 ms, 3 | 23.3 / 96.8 / 171.8 ms, 3 |
+| before-5 | 18.9 → 16.3 | 17.9 / 31.8 / 95.5 ms, 0 | 19.1 / 29.1 / 46.3 ms, 0 |
+| after-5 | 16.3 → 20.6 | 14.2 / 49.9 / 282.8 ms, 0 | 23.8 / 103.5 / 205.9 ms, 2 |
+| after-6 | 19.0 → 20.0 | 14.3 / 31.7 / 64.4 ms, 0 | 22.7 / 55.0 / 86.9 ms, 2 |
+| before-6 | 20.0 → 17.9 | 21.1 / 47.2 / 113.2 ms, 0 | 24.3 / 94.9 / 112.2 ms, 0 |
+| after-7 | 17.9 → 17.2 | 32.9 / 73.7 / 95.4 ms, 2 | 38.8 / 138.0 / 240.2 ms, 5 |
+| before-7 | 17.2 → 19.4 | 13.8 / 23.2 / 41.1 ms, 0 | 17.3 / 47.9 / 113.9 ms, 2 |
+
+No run on either side meets the 16.7 ms p95 bar at 96 shapes. In this batch
+the base's 96-shape p95 ran lower than the branch's in three pairs of four,
+which the first batch did not show. At this load the numbers cannot say
+whether the branch costs the drag anything.
+
+**Criterion 6 is not proven, and BD-06 is not done.** It needs this pair run
+on an idle machine, and the branch then needs to meet 16.7 ms p95 with no
+long task at 96 shapes and 33 ms at 384. BD-05's own frame criterion is open
+for the same reason.
 
 ## Files
 

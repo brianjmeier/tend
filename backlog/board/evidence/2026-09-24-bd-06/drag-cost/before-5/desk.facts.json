@@ -1,0 +1,59 @@
+{
+  "profile": "desk",
+  "ok": false,
+  "facts": {
+    "shapes painted": 384,
+    "timing 96-shape press": "inputs 1 · to paint p50 17 ms p95 17 ms max 17 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "timing 96-shape drag, 40 moves": "inputs 40 · to paint p50 17.9 ms p95 31.8 ms max 95.5 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "timing 96-shape release": "inputs 1 · to paint p50 85.6 ms p95 85.6 ms max 85.6 ms · long tasks 1 (75 ms, worst 75 ms)",
+    "96-shape press and release, ms to paint": {
+      "press": 17,
+      "release": 85.6,
+      "releaseLongTasks": 1
+    },
+    "intake before the 96-shape drag": {
+      "x": 40,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "intake after the 96-shape drag": {
+      "x": 258.75,
+      "y": 235,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "timing 384-shape press": "inputs 1 · to paint p50 19.5 ms p95 19.5 ms max 19.5 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "timing 384-shape drag, 40 moves": "inputs 40 · to paint p50 19.1 ms p95 29.1 ms max 46.3 ms · long tasks 0 (0 ms, worst 0 ms)",
+    "timing 384-shape release": "inputs 1 · to paint p50 444.7 ms p95 444.7 ms max 444.7 ms · long tasks 1 (429 ms, worst 429 ms)",
+    "384-shape press and release, ms to paint": {
+      "press": 19.5,
+      "release": 444.7,
+      "releaseLongTasks": 1
+    },
+    "intake before the 384-shape drag": {
+      "x": 258.75,
+      "y": 235,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    },
+    "intake after the 384-shape drag": {
+      "x": 477.5,
+      "y": 410,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    }
+  },
+  "failures": [
+    "event-to-paint p95 over the 96-shape drag's moves is 16.7 ms or less (it was 31.8 ms)"
+  ],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-96-shape-after-drag.png",
+    "desk--02-384-shape-after-drag.png"
+  ]
+}
