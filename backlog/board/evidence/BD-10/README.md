@@ -1,50 +1,67 @@
 # BD-10 — evidence, 2026-09-24
 
 Hit reach and handles measured in screen pixels. `bun tooling/visual/board-proof.mjs
---scenario hit-areas` on the three profiles (desk 1440×1000 with a mouse; iPad
-landscape 1366×1024 and portrait 1024×1366 with a finger and a CDP pen), with
-Playwright's Chromium under `/opt/pw-browsers`.
+--scenario hit-areas` on the three profiles (desk 1440×1000; iPad landscape
+1366×1024 and portrait 1024×1366), with Playwright's Chromium under
+`/opt/pw-browsers`. Every profile plays the same run with **a mouse, a finger
+and a pen** (CDP touch and CDP pen), all of it at **44 %**, where a default box
+is 70×25 px on screen and its handles' zones meet.
 
 - This folder is the **after** run: this branch's own dev server. `run.log` is
   its whole console output. Every check passes on all three profiles.
-- `before/` is the **before** run: the same scenario file played against a dev
-  server of the base branch (`claude/board-pencil-probe` at `d36c80e0`) through
-  `--base`. Its `facts.json` files hold the facts and the failed checks.
+- `before/` is the **before** run on the base branch (`claude/board-pencil-probe`
+  at `d36c80e0`), through `--base`. Its `run.log` and `facts.json` files hold
+  the failed checks.
+- `review-before/` is the same scenario against this branch's first BD-10
+  commit (`86885259`), before the review fixes. It fails exactly the four
+  checks the review's findings describe, on all three profiles.
 
-The iPad profiles answer `(pointer: coarse)` true, as an iPad does, so their
-first paint already draws touch handles.
+The iPad profiles answer `(pointer: coarse)` true, as an iPad does; the desk
+answers false. The desk profile has no touch screen, but CDP touch still
+reaches the page as `touch` pointer events (see `pointers finger tap on a1`
+in `run.log`).
 
 ## What the runs show
 
-| Step | Before (base) | After (this branch) |
-| --- | --- | --- |
-| Desk, zoomed out to 44 %, click 9 px off `a2` | nothing | nothing |
-| Desk, 44 %, click 5 px off `a2` | nothing (reach was 6 board units, 2.6 px) | `a2` picked |
-| Desk, `intake`'s SE handle | 7.7 px square, no zone | 7.7 px square (7 px and its stroke) in a 24 px zone |
-| Desk, mouse 6 px outside the SE square, +40,+20 | selection dropped, no resize | `intake` 160×56 → 250.9×101.5 (+40/0.44, +20/0.44) |
-| iPad, finger tap 10 px off `a2` | nothing | `a2` picked |
-| iPad, `intake`'s SE handle after a finger tap | 8.3 px square, no zone | 13.3 px square (12 px and its stroke) in a 44 px zone |
-| iPad, finger lands 10 px outside the SE square, +60,+30 | selection dropped, no resize | `intake` 160×56 → 230.6×91.3 (+60/0.85, +30/0.85) |
-| iPad, pen 10 px outside `rank`'s NE square, +40,−20 | selection dropped, no resize | `rank` 160×56 → 207.1×79.5 |
+| Step (at 44 %) | Before (base) | Review-before (`86885259`) | After |
+| --- | --- | --- | --- |
+| Mouse click 9 px off `a2` | nothing | nothing | nothing |
+| Mouse click 5 px off `a2` | nothing | `a2` picked | `a2` picked |
+| Finger tap 10 px off `a2` | nothing | `a2` picked | `a2` picked |
+| Pen tap 10 px off `a2` | nothing | `a2` picked | `a2` picked |
+| `intake`'s SE handle after a finger, then a mouse, then a finger | 7.7 px square each time, no zone | 12.7 / 7.7 / 12.7 px squares in 44 / 24 / 44 px zones | the same squares; each zone reaches 22 / 12 / 22 px out and stops at the box's middle |
+| Finger tap on `a1`, 10 px right of `intake`'s edge, `intake` picked | `a1` picked | `intake` kept (its zone took the tap) | `a1` picked |
+| Finger on the lower part of `intake`'s NW square, −10,−10 | the NW corner jumped to the finger (y −16 instead of −22.7) | the **SW** corner moved (h 56 → 44) | the NW corner moved by the drag, SE stayed |
+| Finger 9,8 px inside `intake` near its NW corner, +20,0 | `intake` moved | resized (w shrank) | `intake` moved, same size |
+| Still finger tap 10 px outside the SE square, then one undo | the tap dropped the selection | the undo did nothing: the tap had left an empty step | the undo took back the move: the tap left no step |
+| Mouse 6 px outside the SE square, +40,+20 | selection dropped, no resize | resized by the drag | resized by the drag |
+| Pen 10 px outside `rank`'s NE square, +40,−20 | selection dropped, no resize | resized by the drag | resized by the drag |
+| Pen on the lower part of `rank`'s NW square, −10,−10 | (not reached: `rank` was no longer selected) | NW corner moved | NW corner moved |
 
-A handle grabbed through its zone keeps the press's offset from the handle,
-so the corner follows the pointer's travel and does not jump to the pointer.
-Under a finger or a pen, the selection island stands 22 px above the
-selection (16 px under a mouse, as before), so it never covers the top
-handles' zones.
+A handle's zone is 24 px (mouse) or 44 px (finger, pen), reaching half that
+past the handle; toward the box it stops at the box's middle, so no corner's
+zone lies over another's. The zones are drawn beneath the shapes and the
+visible squares above everything, so what is painted over a zone — a
+neighbour, a linked card's door, the box itself — takes its own press. Where
+a press does land on a zone off its square, the zone gives way to any shape
+the pointer reaches there, except a selected line, whose waypoints sit on it.
+A handle pressed and let go without travel sends nothing.
 
 ## Files
 
-- `desk--01-zoomed-out-5px-off-a2.png`, `desk--02-zoomed-out-a2-picked.png`:
-  the board at 44 %, then `a2` selected by the click 5 px below its line.
-- `desk--03-zoomed-out-intake-handles.png`, `desk--04-zoomed-out-intake-resized.png`:
-  `intake`'s mouse handles at 44 %, and the resize from 6 px outside the square.
-- `ipad-*--01-finger-10px-off-a2-picked.png`: `a2` picked by the finger tap.
-- `ipad-*--02-finger-intake-handles.png`: the 12 px touch handles.
-- `ipad-*--03-finger-resizing-mid.png`, `ipad-*--04-finger-intake-resized.png`:
-  the finger's resize from 10 px outside the SE square, mid-drag and done.
-- `ipad-*--05-pen-rank-resized.png`: the pen's resize of `rank` from 10 px
-  outside its NE square.
-- `<profile>.webm`: each run's video, with the pointer marker (blue mouse,
-  orange finger, purple pen).
-- `before/`: the same files from the base branch.
+Each `<profile>--NN-<label>.png` is one step, in this order:
+
+1. `zoomed-out`: the board at 44 %.
+2. `mouse-5px-off-a2-picked`, 3. `finger-10px-off-a2-picked`: reach.
+4. `finger-intake-handles`, 5. `mouse-intake-handles`: the handles follow the pointer.
+6. `finger-a1-picked-through-intake-zone`: the zone gives way to `a1`.
+7. `finger-intake-nw-corner-dragged`: the NW square grabs the NW corner.
+8. `finger-intake-moved-by-its-body`: the body moves the box.
+9. `undo-took-back-the-move`: the still tap left no step.
+10. `mouse-intake-resized`: a mouse through its zone.
+11. `pen-10px-off-a2-picked`, 12. `pen-rank-resized`, 13. `pen-rank-nw-corner-dragged`: the pen.
+
+`<profile>.webm` is each run's video, with the pointer marker (blue mouse,
+orange finger, purple pen). `before/` and `review-before/` hold the same
+files from their runs; `before/<profile>--failed.png` is the page where the
+base run stopped waiting for a handle it never drew.

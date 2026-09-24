@@ -1,0 +1,226 @@
+harness http://127.0.0.1:5792/ (given)
+hit-areas: reach and handles in screen pixels, at 44 % with a mouse, a finger and a pen: presses reach a2 5 px (mouse) or 10 px (finger, pen) off; handles follow the last pointer; zones give way to a1 and to intake's body; each corner is its own; a still tap leaves no undo step
+hit-areas on desk (1440×1000, mouse)
+  (pointer: coarse): false
+  zoom: 0.914 → 0.440
+  ok   the board is at 44 %
+  shot zoomed-out
+  selected after a click 9 screen px off a2: []
+  ok   a click 9 px off a2 picks nothing
+  selected after a mouse press 5 screen px off a2: ["a2"]
+  ok   a mouse press 5 px off a2's line picks a2
+  shot mouse-5px-off-a2-picked
+  selected after a finger press 10 screen px off a2: ["a2"]
+  ok   a finger press 10 px off a2's line picks a2
+  shot finger-10px-off-a2-picked
+  ok   the board holds intake
+  ok   a finger tap picked intake
+  intake (finger)'s SE handle, square and zone (screen px): {"square":"12.7×12.7","zone":"44.0×44.0"}
+  ok   intake (finger)'s SE square is 12 px
+  ok   intake (finger)'s SE handle is grabbed by a zone reaching 22 px out
+  shot finger-intake-handles
+  intake (mouse)'s SE handle, square and zone (screen px): {"square":"7.7×7.7","zone":"24.0×24.0"}
+  ok   intake (mouse)'s SE square is 7 px
+  ok   intake (mouse)'s SE handle is grabbed by a zone reaching 12 px out
+  shot mouse-intake-handles
+  intake (finger again)'s SE handle, square and zone (screen px): {"square":"12.7×12.7","zone":"44.0×44.0"}
+  ok   intake (finger again)'s SE square is 12 px
+  ok   intake (finger again)'s SE handle is grabbed by a zone reaching 22 px out
+  pointers finger tap on a1: {"events":2,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the tap on a1 reached the page as touch pointer events
+  selected after a finger tap on a1 10 px right of intake's edge, with intake picked: ["intake"]
+  FAIL intake's corner zones give way to a1 under them
+  shot finger-a1-picked-through-intake-zone
+  ok   intake wears a NW square under the finger
+  intake after a finger drag from the lower part of its NW square, −10,−10 screen px (board units): {"before":{"x":40,"y":60,"w":160,"h":56,"selected":"true"},"after":{"x":17.272727966308594,"y":60,"w":182.72727966308594,"h":44,"selected":"true"}}
+  FAIL the finger on intake's NW square drags the NW corner, and only it
+  shot finger-intake-nw-corner-dragged
+  ok   intake wears a NW square
+  intake after a finger drag from 9,8 px inside its NW corner, +20,0 screen px (board units): {"before":{"x":17.272727966308594,"y":60,"w":182.72727966308594,"h":44,"selected":"true"},"after":{"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"}}
+  FAIL a finger inside intake near its corner, off the square, moves intake
+  shot finger-intake-moved-by-its-body
+  ok   intake wears a SE square
+  intake after a still finger tap 10 px outside its SE square (board units): {"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"}
+  ok   a still tap in the zone changes nothing
+  ok   intake stays picked
+  intake after one undo (board units): {"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"}
+  FAIL the undo after the tap takes back the move: the tap left no step
+  shot undo-took-back-the-move
+  intake (mouse, again)'s SE handle, square and zone (screen px): {"square":"7.7×7.7","zone":"24.0×24.0"}
+  ok   intake (mouse, again)'s SE square is 7 px
+  ok   intake (mouse, again)'s SE handle is grabbed by a zone reaching 12 px out
+  intake after a mouse drag from 6 px outside its SE square, +40,+20 screen px (board units): {"before":{"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"},"after":{"x":62.727272033691406,"y":60,"w":228.18182373046875,"h":89.45447540283203,"selected":"true"}}
+  ok   a mouse 6 px outside the SE square resized intake by the drag
+  ok   intake stays selected
+  shot mouse-intake-resized
+  selected after a pen press 10 screen px off a2: ["a2"]
+  ok   a pen press 10 px off a2's line picks a2
+  shot pen-10px-off-a2-picked
+  ok   the board holds rank
+  ok   a pen tap in Select picked rank
+  rank's NE handle after the pen, square and zone (screen px): {"square":"12.7×12.7","zone":"44.0×44.0"}
+  ok   rank's NE square is 12 px under a pen
+  pointers pen resize: {"events":14,"doubleClicks":0,"pointerTypes":["pen"],"pressure":{"min":0.5,"max":0.5},"tilts":["30/10"],"widestContact":1}
+  ok   the resize reached the page as pen pointer events
+  rank after a pen drag from 10 px outside its NE square, +40,−20 screen px (board units): {"before":{"x":300,"y":60,"w":160,"h":56,"selected":"true"},"after":{"x":300,"y":14.545454978942871,"w":250.90908813476562,"h":101.45454406738281,"selected":"true"}}
+  ok   a pen 10 px outside the NE square resized rank by the drag
+  shot pen-rank-resized
+  ok   rank wears a NW square under the pen
+  rank after a pen drag from the lower part of its NW square, −10,−10 screen px (board units): {"before":{"x":300,"y":14.545454978942871,"w":250.90908813476562,"h":101.45454406738281,"selected":"true"},"after":{"x":277.2727355957031,"y":-8.181818008422852,"w":273.6363525390625,"h":124.18181610107422,"selected":"true"}}
+  ok   the pen on rank's NW square drags the NW corner, and only it
+  shot pen-rank-nw-corner-dragged
+hit-areas on ipad-land (1366×1024, touch and pen)
+  (pointer: coarse): true
+  zoom: 0.850 → 0.440
+  ok   the board is at 44 %
+  shot zoomed-out
+  selected after a click 9 screen px off a2: []
+  ok   a click 9 px off a2 picks nothing
+  selected after a mouse press 5 screen px off a2: ["a2"]
+  ok   a mouse press 5 px off a2's line picks a2
+  shot mouse-5px-off-a2-picked
+  selected after a finger press 10 screen px off a2: ["a2"]
+  ok   a finger press 10 px off a2's line picks a2
+  shot finger-10px-off-a2-picked
+  ok   the board holds intake
+  ok   a finger tap picked intake
+  intake (finger)'s SE handle, square and zone (screen px): {"square":"12.7×12.7","zone":"44.0×44.0"}
+  ok   intake (finger)'s SE square is 12 px
+  ok   intake (finger)'s SE handle is grabbed by a zone reaching 22 px out
+  shot finger-intake-handles
+  intake (mouse)'s SE handle, square and zone (screen px): {"square":"7.7×7.7","zone":"24.0×24.0"}
+  ok   intake (mouse)'s SE square is 7 px
+  ok   intake (mouse)'s SE handle is grabbed by a zone reaching 12 px out
+  shot mouse-intake-handles
+  intake (finger again)'s SE handle, square and zone (screen px): {"square":"12.7×12.7","zone":"44.0×44.0"}
+  ok   intake (finger again)'s SE square is 12 px
+  ok   intake (finger again)'s SE handle is grabbed by a zone reaching 22 px out
+  pointers finger tap on a1: {"events":2,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the tap on a1 reached the page as touch pointer events
+  selected after a finger tap on a1 10 px right of intake's edge, with intake picked: ["intake"]
+  FAIL intake's corner zones give way to a1 under them
+  shot finger-a1-picked-through-intake-zone
+  ok   intake wears a NW square under the finger
+  intake after a finger drag from the lower part of its NW square, −10,−10 screen px (board units): {"before":{"x":40,"y":60,"w":160,"h":56,"selected":"true"},"after":{"x":17.27272605895996,"y":60,"w":182.72727966308594,"h":44,"selected":"true"}}
+  FAIL the finger on intake's NW square drags the NW corner, and only it
+  shot finger-intake-nw-corner-dragged
+  ok   intake wears a NW square
+  intake after a finger drag from 9,8 px inside its NW corner, +20,0 screen px (board units): {"before":{"x":17.27272605895996,"y":60,"w":182.72727966308594,"h":44,"selected":"true"},"after":{"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"}}
+  FAIL a finger inside intake near its corner, off the square, moves intake
+  shot finger-intake-moved-by-its-body
+  ok   intake wears a SE square
+  intake after a still finger tap 10 px outside its SE square (board units): {"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"}
+  ok   a still tap in the zone changes nothing
+  ok   intake stays picked
+  intake after one undo (board units): {"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"}
+  FAIL the undo after the tap takes back the move: the tap left no step
+  shot undo-took-back-the-move
+  intake (mouse, again)'s SE handle, square and zone (screen px): {"square":"7.7×7.7","zone":"24.0×24.0"}
+  ok   intake (mouse, again)'s SE square is 7 px
+  ok   intake (mouse, again)'s SE handle is grabbed by a zone reaching 12 px out
+  intake after a mouse drag from 6 px outside its SE square, +40,+20 screen px (board units): {"before":{"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"},"after":{"x":62.727272033691406,"y":60,"w":228.18182373046875,"h":89.45454406738281,"selected":"true"}}
+  ok   a mouse 6 px outside the SE square resized intake by the drag
+  ok   intake stays selected
+  shot mouse-intake-resized
+  selected after a pen press 10 screen px off a2: ["a2"]
+  ok   a pen press 10 px off a2's line picks a2
+  shot pen-10px-off-a2-picked
+  ok   the board holds rank
+  ok   a pen tap in Select picked rank
+  rank's NE handle after the pen, square and zone (screen px): {"square":"12.7×12.7","zone":"44.0×44.0"}
+  ok   rank's NE square is 12 px under a pen
+  pointers pen resize: {"events":14,"doubleClicks":0,"pointerTypes":["pen"],"pressure":{"min":0.5,"max":0.5},"tilts":["30/10"],"widestContact":1}
+  ok   the resize reached the page as pen pointer events
+  rank after a pen drag from 10 px outside its NE square, +40,−20 screen px (board units): {"before":{"x":300,"y":60,"w":160,"h":56,"selected":"true"},"after":{"x":300,"y":14.545454025268555,"w":250.90908813476562,"h":101.45454406738281,"selected":"true"}}
+  ok   a pen 10 px outside the NE square resized rank by the drag
+  shot pen-rank-resized
+  ok   rank wears a NW square under the pen
+  rank after a pen drag from the lower part of its NW square, −10,−10 screen px (board units): {"before":{"x":300,"y":14.545454025268555,"w":250.90908813476562,"h":101.45454406738281,"selected":"true"},"after":{"x":277.2727355957031,"y":-8.181818962097168,"w":273.6363525390625,"h":124.18181610107422,"selected":"true"}}
+  ok   the pen on rank's NW square drags the NW corner, and only it
+  shot pen-rank-nw-corner-dragged
+hit-areas on ipad-port (1024×1366, touch and pen)
+  (pointer: coarse): true
+  zoom: 0.851 → 0.440
+  ok   the board is at 44 %
+  shot zoomed-out
+  selected after a click 9 screen px off a2: []
+  ok   a click 9 px off a2 picks nothing
+  selected after a mouse press 5 screen px off a2: ["a2"]
+  ok   a mouse press 5 px off a2's line picks a2
+  shot mouse-5px-off-a2-picked
+  selected after a finger press 10 screen px off a2: ["a2"]
+  ok   a finger press 10 px off a2's line picks a2
+  shot finger-10px-off-a2-picked
+  ok   the board holds intake
+  ok   a finger tap picked intake
+  intake (finger)'s SE handle, square and zone (screen px): {"square":"12.7×12.7","zone":"44.0×44.0"}
+  ok   intake (finger)'s SE square is 12 px
+  ok   intake (finger)'s SE handle is grabbed by a zone reaching 22 px out
+  shot finger-intake-handles
+  intake (mouse)'s SE handle, square and zone (screen px): {"square":"7.7×7.7","zone":"24.0×24.0"}
+  ok   intake (mouse)'s SE square is 7 px
+  ok   intake (mouse)'s SE handle is grabbed by a zone reaching 12 px out
+  shot mouse-intake-handles
+  intake (finger again)'s SE handle, square and zone (screen px): {"square":"12.7×12.7","zone":"44.0×44.0"}
+  ok   intake (finger again)'s SE square is 12 px
+  ok   intake (finger again)'s SE handle is grabbed by a zone reaching 22 px out
+  pointers finger tap on a1: {"events":2,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the tap on a1 reached the page as touch pointer events
+  selected after a finger tap on a1 10 px right of intake's edge, with intake picked: ["intake"]
+  FAIL intake's corner zones give way to a1 under them
+  shot finger-a1-picked-through-intake-zone
+  ok   intake wears a NW square under the finger
+  intake after a finger drag from the lower part of its NW square, −10,−10 screen px (board units): {"before":{"x":40,"y":60,"w":160,"h":56,"selected":"true"},"after":{"x":17.27272605895996,"y":60,"w":182.72727966308594,"h":44,"selected":"true"}}
+  FAIL the finger on intake's NW square drags the NW corner, and only it
+  shot finger-intake-nw-corner-dragged
+  ok   intake wears a NW square
+  intake after a finger drag from 9,8 px inside its NW corner, +20,0 screen px (board units): {"before":{"x":17.27272605895996,"y":60,"w":182.72727966308594,"h":44,"selected":"true"},"after":{"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"}}
+  FAIL a finger inside intake near its corner, off the square, moves intake
+  shot finger-intake-moved-by-its-body
+  ok   intake wears a SE square
+  intake after a still finger tap 10 px outside its SE square (board units): {"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"}
+  ok   a still tap in the zone changes nothing
+  ok   intake stays picked
+  intake after one undo (board units): {"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"}
+  FAIL the undo after the tap takes back the move: the tap left no step
+  shot undo-took-back-the-move
+  intake (mouse, again)'s SE handle, square and zone (screen px): {"square":"7.7×7.7","zone":"24.0×24.0"}
+  ok   intake (mouse, again)'s SE square is 7 px
+  ok   intake (mouse, again)'s SE handle is grabbed by a zone reaching 12 px out
+  intake after a mouse drag from 6 px outside its SE square, +40,+20 screen px (board units): {"before":{"x":62.727272033691406,"y":60,"w":137.27272033691406,"h":44,"selected":"true"},"after":{"x":62.727272033691406,"y":60,"w":228.18182373046875,"h":89.45454406738281,"selected":"true"}}
+  ok   a mouse 6 px outside the SE square resized intake by the drag
+  ok   intake stays selected
+  shot mouse-intake-resized
+  selected after a pen press 10 screen px off a2: ["a2"]
+  ok   a pen press 10 px off a2's line picks a2
+  shot pen-10px-off-a2-picked
+  ok   the board holds rank
+  ok   a pen tap in Select picked rank
+  rank's NE handle after the pen, square and zone (screen px): {"square":"12.7×12.7","zone":"44.0×44.0"}
+  ok   rank's NE square is 12 px under a pen
+  pointers pen resize: {"events":14,"doubleClicks":0,"pointerTypes":["pen"],"pressure":{"min":0.5,"max":0.5},"tilts":["30/10"],"widestContact":1}
+  ok   the resize reached the page as pen pointer events
+  rank after a pen drag from 10 px outside its NE square, +40,−20 screen px (board units): {"before":{"x":300,"y":60,"w":160,"h":56,"selected":"true"},"after":{"x":300,"y":14.545453071594238,"w":250.90908813476562,"h":101.45454406738281,"selected":"true"}}
+  ok   a pen 10 px outside the NE square resized rank by the drag
+  shot pen-rank-resized
+  ok   rank wears a NW square under the pen
+  rank after a pen drag from the lower part of its NW square, −10,−10 screen px (board units): {"before":{"x":300,"y":14.545453071594238,"w":250.90908813476562,"h":101.45454406738281,"selected":"true"},"after":{"x":277.2727355957031,"y":-8.181819915771484,"w":273.6363525390625,"h":124.18181610107422,"selected":"true"}}
+  ok   the pen on rank's NW square drags the NW corner, and only it
+  shot pen-rank-nw-corner-dragged
+
+FAIL hit-areas on desk: /home/user/wt-bd-10/.cache/board-proof/hit-areas/desk.webm, 13 screenshots
+  - intake's corner zones give way to a1 under them
+  - the finger on intake's NW square drags the NW corner, and only it
+  - a finger inside intake near its corner, off the square, moves intake
+  - the undo after the tap takes back the move: the tap left no step
+FAIL hit-areas on ipad-land: /home/user/wt-bd-10/.cache/board-proof/hit-areas/ipad-land.webm, 13 screenshots
+  - intake's corner zones give way to a1 under them
+  - the finger on intake's NW square drags the NW corner, and only it
+  - a finger inside intake near its corner, off the square, moves intake
+  - the undo after the tap takes back the move: the tap left no step
+FAIL hit-areas on ipad-port: /home/user/wt-bd-10/.cache/board-proof/hit-areas/ipad-port.webm, 13 screenshots
+  - intake's corner zones give way to a1 under them
+  - the finger on intake's NW square drags the NW corner, and only it
+  - a finger inside intake near its corner, off the square, moves intake
+  - the undo after the tap takes back the move: the tap left no step
+output: /home/user/wt-bd-10/.cache/board-proof/hit-areas
