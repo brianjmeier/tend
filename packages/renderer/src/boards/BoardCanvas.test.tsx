@@ -2048,16 +2048,14 @@ describe("hit areas in screen pixels", () => {
     expect(handlesOf(svg).squares.map((square) => Math.round(sideOf(square, camera.scale)))).toEqual([7, 7, 7, 7])
   })
 
-  test("every resize handle carries a transparent hit zone of its own name: 24 px for a mouse, 44 after a touch, cut at the box's middle", () => {
+  test("every resize handle carries a full transparent hit zone of its own name: 24 px for a mouse, 44 after a touch", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: picked })} />)
     const svg = view.getByRole("img", { name: "rollout" })
-    /* Intake is 0..100 × 0..40: its middle is (50, 20). */
-    const middle = { x: 50, y: 20 }
     const check = (side: number) => {
       const { squares, hits } = handlesOf(svg)
       expect(hits.map((hit) => hit.getAttribute("data-handle"))).toEqual(squares.map((square) => square.getAttribute("data-handle")))
-      const half = side / 2 / camera.scale
+      const reach = side / camera.scale
       hits.forEach((hit, index) => {
         expect(hit.getAttribute("class")).toContain("fill-transparent")
         const corner = hit.getAttribute("data-handle")!
@@ -2066,14 +2064,16 @@ describe("hit areas in screen pixels", () => {
         const y0 = Number(hit.getAttribute("y"))
         const x1 = x0 + Number(hit.getAttribute("width"))
         const y1 = y0 + Number(hit.getAttribute("height"))
-        /* Out from the box, the zone reaches half its side past the
-           handle; in toward the box, as far but never past the middle. */
+        /* The whole square lies outward of the corner. Opposite zones
+           cannot overlap or cover the selected box's body. */
         const west = corner.endsWith("w")
         const north = corner.startsWith("n")
-        expect(west ? x0 : x1).toBeCloseTo(west ? at.x - half : at.x + half, 6)
-        expect(north ? y0 : y1).toBeCloseTo(north ? at.y - half : at.y + half, 6)
-        expect(west ? x1 : x0).toBeCloseTo(west ? Math.min(at.x + half, middle.x) : Math.max(at.x - half, middle.x), 6)
-        expect(north ? y1 : y0).toBeCloseTo(north ? Math.min(at.y + half, middle.y) : Math.max(at.y - half, middle.y), 6)
+        expect(west ? x0 : x1).toBeCloseTo(west ? at.x - reach : at.x + reach, 6)
+        expect(north ? y0 : y1).toBeCloseTo(north ? at.y - reach : at.y + reach, 6)
+        expect(west ? x1 : x0).toBeCloseTo(at.x, 6)
+        expect(north ? y1 : y0).toBeCloseTo(at.y, 6)
+        expect(sideOf(hit, camera.scale)).toBeCloseTo(side, 6)
+        expect(Number(hit.getAttribute("height")) * camera.scale).toBeCloseTo(side, 6)
       })
     }
     check(24)
@@ -2209,6 +2209,61 @@ describe("hit areas in screen pixels", () => {
     ],
     selection: ["s"],
   })
+
+  for (const pointerType of ["mouse", "pen", "touch"] as const) {
+    test(`at 44 %, a ${pointerType} has full, separate corner zones even on a 20×12 box and grabs the intended opposite corner`, () => {
+      if (pointerType !== "mouse") setCoarsePointer(true)
+      const plan = zoomedOut({ w: 20, h: 12 })
+      const cam = fitCamera(plan.shapes, { width: 800, height: 600 })
+      expect(cam.scale).toBeCloseTo(0.44, 2)
+      const side = pointerType === "mouse" ? 24 : 44
+      const mount = () => {
+        const it = world()
+        const view = render(<BoardCanvas client={it.client} session={session({ plan })} />)
+        const svg = view.getByRole("img", { name: "far" })
+        const zones = [...svg.querySelectorAll('[data-hit][data-handle]')]
+        expect(zones.map((zone) => zone.getAttribute("data-handle"))).toEqual(["nw", "ne", "sw", "se"])
+        for (const zone of zones) {
+          expect(Number(zone.getAttribute("width")) * cam.scale).toBeCloseTo(side, 6)
+          expect(Number(zone.getAttribute("height")) * cam.scale).toBeCloseTo(side, 6)
+        }
+        const boxOfZone = (zone: Element) => ({
+          x0: Number(zone.getAttribute("x")), y0: Number(zone.getAttribute("y")),
+          x1: Number(zone.getAttribute("x")) + Number(zone.getAttribute("width")),
+          y1: Number(zone.getAttribute("y")) + Number(zone.getAttribute("height")),
+        })
+        for (let left = 0; left < zones.length; left += 1) for (let right = left + 1; right < zones.length; right += 1) {
+          const a = boxOfZone(zones[left]!), b = boxOfZone(zones[right]!)
+          expect(Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.min(a.y1, b.y1) > Math.max(a.y0, b.y0)).toBe(false)
+        }
+        return { it, view, svg, zones }
+      }
+      for (const corner of ["nw", "se"] as const) {
+        const { it, view, svg, zones } = mount()
+        const on = { x: cam.x + (corner === "se" ? 20 * cam.scale : 0), y: cam.y + (corner === "se" ? 12 * cam.scale : 0) }
+        const outward = corner === "nw" ? -10 : 10
+        const from = { x: on.x + outward, y: on.y + outward }
+        const target = zones.find((zone) => zone.getAttribute("data-handle") === corner)!
+        dragFrom(svg, cam, pointerType, from, { x: outward, y: outward }, target)
+        const grown = 10 / cam.scale
+        expect(it.patches[0]?.ops).toMatchObject([{ op: "set", id: "s", fields: corner === "nw"
+          ? { x: expect.closeTo(-grown, 6), y: expect.closeTo(-grown, 6), w: expect.closeTo(20 + grown, 6), h: expect.closeTo(12 + grown, 6) }
+          : { x: 0, y: 0, w: expect.closeTo(20 + grown, 6), h: expect.closeTo(12 + grown, 6) } }])
+        view.unmount()
+      }
+      if (pointerType === "touch") {
+        const { it, view, svg } = mount()
+        /* All four visible 12 px squares overlap on this 8.8×5.3 px box.
+           Even if the browser hands us SE's topmost square, a press nearest
+           NW must grab NW. */
+        const covered = svg.querySelector('[data-handle="se"]:not([data-hit])')!
+        dragFrom(svg, cam, pointerType, { x: cam.x + 1, y: cam.y + 1 }, { x: -10, y: -10 }, covered)
+        const grown = 10 / cam.scale
+        expect(it.patches[0]?.ops).toMatchObject([{ op: "set", id: "s", fields: { x: expect.closeTo(-grown, 6), y: expect.closeTo(-grown, 6), w: expect.closeTo(20 + grown, 6), h: expect.closeTo(12 + grown, 6) } }])
+        view.unmount()
+      }
+    })
+  }
 
   for (const [pointerType, box, onSquare] of [
     ["touch", { w: 160, h: 56 }, 5],

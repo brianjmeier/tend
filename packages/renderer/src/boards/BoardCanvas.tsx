@@ -1367,19 +1367,18 @@ const shortName = (name: string): string => name.split(/[\s—·]+/)[0] ?? name
 /** A corner's resize cursor. */
 const cornerCursor = (corner: Corner): string => (corner === "ne" || corner === "sw" ? "cursor-nesw-resize" : "cursor-nwse-resize")
 
-/** A handle's zone: the square `half` either side of the handle — for a
- *  corner of `box`, cut at the box's middle, so no corner's zone reaches
- *  over another's however small the box is on screen. */
-const zoneOf = (at: BoardPoint, half: number, corner?: Corner, box?: Box): Box => {
-  let [x0, x1, y0, y1] = [at.x - half, at.x + half, at.y - half, at.y + half]
-  if (corner !== undefined && box !== undefined) {
-    const middle = { x: box.x + box.w / 2, y: box.y + box.h / 2 }
-    if (corner === "nw" || corner === "sw") x1 = Math.min(x1, middle.x)
-    else x0 = Math.max(x0, middle.x)
-    if (corner === "nw" || corner === "ne") y1 = Math.min(y1, middle.y)
-    else y0 = Math.max(y0, middle.y)
+/** A corner's entire 24/44 px target stands outward from its box. The four
+ * quadrants cannot overlap, however small the box is, and none covers its
+ * body. Waypoints have no box corner and keep a centred target. */
+const zoneOf = (at: BoardPoint, half: number, corner?: Corner): Box => {
+  const side = half * 2
+  if (corner === undefined) return { x: at.x - half, y: at.y - half, w: side, h: side }
+  return {
+    x: corner.endsWith("w") ? at.x - side : at.x,
+    y: corner.startsWith("n") ? at.y - side : at.y,
+    w: side,
+    h: side,
   }
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }
 
 /** A handle's invisible zone (BD-10): a transparent rect around the
@@ -2303,12 +2302,11 @@ export function BoardCanvas({
   const handlesPressed = (event: React.PointerEvent<SVGSVGElement>): Pick<Press, "handle" | "group" | "waypoint"> => {
     const target = event.target as Element | null
     /* Duck-typed on purpose: the test DOM bridges HTMLElement, not Element. */
-    if ((target?.closest?.("[data-hit]") ?? null) !== null) return zonePressed(toBoard(event), worldFor(event.pointerType))
-    const handleTarget = target?.closest?.("[data-handle]") ?? null
-    const corner = (handleTarget?.getAttribute("data-handle") ?? null) as Corner | null
-    const waypointTarget = target?.closest?.("[data-waypoint]") ?? null
-    const waypointIndex = Number(waypointTarget?.getAttribute("data-waypoint") ?? Number.NaN)
-    return handleNamed(corner, Number.isInteger(waypointIndex) ? waypointIndex : undefined)
+    /* On a tiny box even the visible squares overlap. Use the nearest
+       corner for both square and zone presses, not SVG paint order. */
+    return (target?.closest?.("[data-hit], [data-handle], [data-waypoint]") ?? null) === null
+      ? {}
+      : zonePressed(toBoard(event), worldFor(event.pointerType))
   }
   const handleNamed = (corner: Corner | null, waypointIndex: number | undefined): Pick<Press, "handle" | "group" | "waypoint"> => ({
     ...(corner === null || handled === undefined ? {} : { handle: { id: handled.id, corner } }),
@@ -2317,8 +2315,8 @@ export function BoardCanvas({
   })
   /** A press in a handle's zone (BD-10). The zone is the handle's only
    *  where it adds reach: its own square always grabs it, and the nearest
-   *  handle to the press is the one grabbed, however the zones of a small
-   *  or zoomed-out selection overlap. Off the square, the zone gives way
+   *  handle to the press is the one grabbed, even when visible squares on a
+   *  small selection overlap. Off the square, the zone gives way
    *  to what the pointer reaches beneath it: another shape, or the body
    *  of a selected one — a small shape stays draggable by its body — and
    *  keeps only a selected line's own reach, which its waypoints sit on. */
@@ -2988,7 +2986,7 @@ export function BoardCanvas({
                   : Object.entries(cornersOf(cornerBox)).map(([corner, point]) => (
                       <HandleZone
                         key={corner}
-                        box={zoneOf(point, handleReach, corner as Corner, cornerBox)}
+                        box={zoneOf(point, handleReach, corner as Corner)}
                         className={cornerCursor(corner as Corner)}
                         attributes={{ "data-handle": corner }}
                       />

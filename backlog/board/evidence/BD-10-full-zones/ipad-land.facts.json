@@ -1,0 +1,182 @@
+{
+  "profile": "ipad-land",
+  "ok": true,
+  "facts": {
+    "(pointer: coarse)": true,
+    "zoom": "0.850 → 0.440",
+    "selected after a click 9 screen px off a2": [],
+    "selected after a mouse press 5 screen px off a2": [
+      "a2"
+    ],
+    "selected after a finger press 10 screen px off a2": [
+      "a2"
+    ],
+    "intake (finger)'s SE handle, square and zone (screen px)": {
+      "square": "12.7×12.7",
+      "zone": "44.0×44.0"
+    },
+    "intake (mouse)'s SE handle, square and zone (screen px)": {
+      "square": "7.7×7.7",
+      "zone": "24.0×24.0"
+    },
+    "intake (finger again)'s SE handle, square and zone (screen px)": {
+      "square": "12.7×12.7",
+      "zone": "44.0×44.0"
+    },
+    "pointers finger tap on a1": {
+      "events": 2,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "touch"
+      ],
+      "pressure": {
+        "min": 1,
+        "max": 1
+      },
+      "tilts": [
+        "0/0"
+      ],
+      "widestContact": 2
+    },
+    "selected after a finger tap on a1 10 px right of intake's edge, with intake picked": [
+      "a1"
+    ],
+    "intake after a finger drag from the lower part of its NW square, −10,−10 screen px (board units)": {
+      "before": {
+        "x": 40,
+        "y": 60,
+        "w": 160,
+        "h": 56,
+        "selected": "true"
+      },
+      "after": {
+        "x": 17.27272605895996,
+        "y": 37.272727966308594,
+        "w": 182.72727966308594,
+        "h": 78.7272720336914,
+        "selected": "true"
+      }
+    },
+    "intake after a finger drag from 9,8 px inside its NW corner, +20,0 screen px (board units)": {
+      "before": {
+        "x": 17.27272605895996,
+        "y": 37.272727966308594,
+        "w": 182.72727966308594,
+        "h": 78.7272720336914,
+        "selected": "true"
+      },
+      "after": {
+        "x": 62.727272033691406,
+        "y": 37.272727966308594,
+        "w": 182.72727966308594,
+        "h": 78.7272720336914,
+        "selected": "true"
+      }
+    },
+    "intake after a still finger tap 10 px outside its SE square (board units)": {
+      "x": 62.727272033691406,
+      "y": 37.272727966308594,
+      "w": 182.72727966308594,
+      "h": 78.7272720336914,
+      "selected": "true"
+    },
+    "intake after one undo (board units)": {
+      "x": 17.27272605895996,
+      "y": 37.272727966308594,
+      "w": 182.72727966308594,
+      "h": 78.7272720336914,
+      "selected": "true"
+    },
+    "intake (mouse, again)'s SE handle, square and zone (screen px)": {
+      "square": "7.7×7.7",
+      "zone": "24.0×24.0"
+    },
+    "intake after a mouse drag from 6 px outside its SE square, +40,+20 screen px (board units)": {
+      "before": {
+        "x": 17.27272605895996,
+        "y": 37.272727966308594,
+        "w": 182.72727966308594,
+        "h": 78.7272720336914,
+        "selected": "true"
+      },
+      "after": {
+        "x": 17.27272605895996,
+        "y": 37.272727966308594,
+        "w": 273.6363525390625,
+        "h": 124.18181610107422,
+        "selected": "true"
+      }
+    },
+    "selected after a pen press 10 screen px off a2": [
+      "a2"
+    ],
+    "rank's NE handle after the pen, square and zone (screen px)": {
+      "square": "12.7×12.7",
+      "zone": "44.0×44.0"
+    },
+    "pointers pen resize": {
+      "events": 14,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "pen"
+      ],
+      "pressure": {
+        "min": 0.5,
+        "max": 0.5
+      },
+      "tilts": [
+        "30/10"
+      ],
+      "widestContact": 1
+    },
+    "rank after a pen drag from 10 px outside its NE square, +40,−20 screen px (board units)": {
+      "before": {
+        "x": 300,
+        "y": 60,
+        "w": 160,
+        "h": 56,
+        "selected": "true"
+      },
+      "after": {
+        "x": 300,
+        "y": 14.545454025268555,
+        "w": 250.90908813476562,
+        "h": 101.45454406738281,
+        "selected": "true"
+      }
+    },
+    "rank after a pen drag from the lower part of its NW square, −10,−10 screen px (board units)": {
+      "before": {
+        "x": 300,
+        "y": 14.545454025268555,
+        "w": 250.90908813476562,
+        "h": 101.45454406738281,
+        "selected": "true"
+      },
+      "after": {
+        "x": 277.2727355957031,
+        "y": -8.181818962097168,
+        "w": 273.6363525390625,
+        "h": 124.18181610107422,
+        "selected": "true"
+      }
+    }
+  },
+  "failures": [],
+  "video": "ipad-land.webm",
+  "shots": [
+    "ipad-land--01-zoomed-out.png",
+    "ipad-land--02-mouse-5px-off-a2-picked.png",
+    "ipad-land--03-finger-10px-off-a2-picked.png",
+    "ipad-land--04-finger-intake-handles.png",
+    "ipad-land--05-mouse-intake-handles.png",
+    "ipad-land--06-finger-a1-picked-through-intake-zone.png",
+    "ipad-land--07-finger-intake-nw-corner-dragged.png",
+    "ipad-land--08-finger-intake-moved-by-its-body.png",
+    "ipad-land--09-undo-took-back-the-move.png",
+    "ipad-land--10-mouse-intake-resized.png",
+    "ipad-land--11-pen-10px-off-a2-picked.png",
+    "ipad-land--12-pen-rank-resized.png",
+    "ipad-land--13-pen-rank-nw-corner-dragged.png"
+  ]
+}

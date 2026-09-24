@@ -5,16 +5,15 @@
  *  one dropped the selection instead of resizing.
  *
  *  Every profile plays the same run with a mouse, a finger and a pen, at
- *  44 % — where the handles' zones of a default box meet, and where a
- *  wrong zone on top would take a press meant for another corner or for
- *  the box itself:
+ *  44 % — where a small visible square needs a full outward target while
+ *  the box itself keeps the press on its painted body:
  *
  *  - reach: a mouse click 9 px off "a2" picks nothing and one 5 px off
  *    picks it; a finger tap and a pen tap 10 px off pick it;
  *  - the handles follow what pressed last: 12 px squares in 44 px zones
  *    after a finger, 7 px in 24 px after a mouse, on a coarse screen too;
- *  - a zone gives way: a finger tap on "a1" 10 px right of intake's edge,
- *    inside intake's corner zones, picks a1;
+ *  - a finger tap on "a1" 10 px right of intake's edge picks a1, clear of
+ *    the outward corner zones;
  *  - intake's corners stay their own: a finger on the lower part of the
  *    NW square drags the NW corner, and a finger inside intake near that
  *    corner, off the square, moves intake;
@@ -56,9 +55,7 @@ const nwMovedBy = (before: Geometry | null, after: Geometry | null, dx: number, 
   near(after.y + after.h, before.y + before.h, 1.5)
 
 /** The handles a selection wears, as facts and checks: the square drawn
- *  and the zone it is grabbed by, in screen pixels. A corner's zone
- *  reaches half its side out past the handle; toward the box it stops at
- *  the box's middle, so the corners' zones never overlap. */
+ *  and the full outward zone it is grabbed by, in screen pixels. */
 const handlesAre = async ({ board, fact, check }: Proof, who: string, square: number, zone: number): Promise<Box | null> => {
   const drawn = await board.handleBox("se")
   const grabbed = await board.handleZone("se")
@@ -66,8 +63,8 @@ const handlesAre = async ({ board, fact, check }: Proof, who: string, square: nu
   check(drawn !== null && near(drawn.width, square, 1.5) && near(drawn.height, square, 1.5), `${who}'s SE square is ${square} px`)
   const at = drawn === null ? null : centreOf(drawn)
   check(
-    at !== null && grabbed !== null && near(grabbed.x + grabbed.width, at.x + zone / 2, 1) && near(grabbed.y + grabbed.height, at.y + zone / 2, 1),
-    `${who}'s SE handle is grabbed by a zone reaching ${zone / 2} px out`,
+    at !== null && grabbed !== null && near(grabbed.x, at.x, 1) && near(grabbed.y, at.y, 1) && near(grabbed.width, zone, 1) && near(grabbed.height, zone, 1),
+    `${who}'s SE handle is grabbed by a full ${zone} × ${zone} px outward zone`,
   )
   return drawn
 }
@@ -155,8 +152,8 @@ const run = async (proof: Proof): Promise<void> => {
   await settle(250)
   await handlesAre(proof, "intake (finger again)", 12, 44)
 
-  /* A finger tap on a1, 10 px right of intake's edge — inside intake's
-     corner zones, off its squares — picks a1. */
+  /* A finger tap on a1, 10 px right of intake's edge, clear of its outward
+     corner zones, picks a1. */
   const onA1 = await board.toScreen({ x: 200, y: 88 })
   await pointers.reset()
   await finger.tap(moved(onA1, { x: 10, y: 0 }))
@@ -165,7 +162,7 @@ const run = async (proof: Proof): Promise<void> => {
   check(seenTap.pointerTypes.join() === "touch", "the tap on a1 reached the page as touch pointer events")
   const yielded = await board.selectedIds()
   fact("selected after a finger tap on a1 10 px right of intake's edge, with intake picked", yielded)
-  check(yielded.join() === "a1", "intake's corner zones give way to a1 under them")
+  check(yielded.join() === "a1", "a1 remains pickable beside intake's corner zones")
   await shot("finger-a1-picked-through-intake-zone")
 
   /* Back on intake, at 44 % (70×25 px on screen). */
