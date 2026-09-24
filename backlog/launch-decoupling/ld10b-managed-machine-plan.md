@@ -9,7 +9,8 @@ start after a host reboot.
 
 ## Fresh persistent transaction
 
-The ordinary managed SSH connection should complete this transaction before
+`managed-persistent-setup.ts` now owns the safety order, but its SSH adapter is
+not wired into ordinary provisioning yet. The ordinary managed SSH connection should complete this transaction before
 returning its daemon client to any context. Resolve calls for the same machine
 share one admission promise. Existing persistent installations keep the
 current adoption path; non-fresh legacy installations use a separately
@@ -35,6 +36,14 @@ reviewed migration path and are never silently reclassified as fresh.
    contexts. If a post-stop step fails, restore the exact transient service
    before returning failure. A failed restore is a combined failure, never a
    successful setup.
+
+`managed-phone-activation.ts` separately owns the later-enable order: prove
+home access is enabled, enroll, stage public grants, fence the managed client,
+stop the service, publish projection and relay, publish the endpoint credential
+last, restart, prove the sealed route, then save its pin. Its SSH adapter is
+also pending. An activation failure after stop must restore the prior service
+and grant/credential state. Neither coordinator publishes a phone door by
+itself.
 
 The transaction needs tests for a first install, concurrent resolve, restart
 adoption, interruption at every publication boundary, conflicting legacy

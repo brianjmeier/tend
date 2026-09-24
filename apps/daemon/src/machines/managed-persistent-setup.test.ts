@@ -1,0 +1,65 @@
+import { expect, test } from "bun:test"
+
+import { runManagedPersistentSetup } from "./managed-persistent-setup"
+
+const harness = () => {
+  const calls: string[] = []
+  const fail = new Set<string>()
+  const step = (name: string) => async () => {
+    calls.push(name)
+    if (fail.has(name)) throw new Error(`${name} refused`)
+  }
+  return {
+    calls, fail,
+    port: {
+      convergeTransient: step("converge transient"),
+      provePersistentPrerequisites: step("prove linger and manager"),
+      prepareCandidate: step("prepare inert service"),
+      fenceUnpublishedClient: step("fence unpublished client"),
+      releaseTransientConvergence: step("release transient convergence"),
+      stopTransient: step("stop exact transient"),
+      migrate: step("migrate private state"),
+      startPersistent: step("start persistent"),
+      provePersistent: step("prove persistent"),
+      restoreTransient: step("restore exact transient"),
+    },
+  }
+}
+
+test("normal setup makes the local service persistent before exposing a client, with no phone door step", async () => {
+  const { calls, port } = harness()
+  await runManagedPersistentSetup(port)
+  expect(calls).toEqual([
+    "converge transient", "prove linger and manager", "prepare inert service",
+    "fence unpublished client", "release transient convergence", "stop exact transient",
+    "migrate private state", "start persistent", "prove persistent",
+  ])
+})
+
+test("a missing host prerequisite leaves the transient service standing and releases its convergence", async () => {
+  const { calls, fail, port } = harness()
+  fail.add("prove linger and manager")
+  await expect(runManagedPersistentSetup(port)).rejects.toThrow("prove linger and manager refused")
+  expect(calls).toEqual(["converge transient", "prove linger and manager", "release transient convergence"])
+})
+
+test("a post-stop failure restores the exact transient service before reporting failure", async () => {
+  const { calls, fail, port } = harness()
+  fail.add("start persistent")
+  await expect(runManagedPersistentSetup(port)).rejects.toThrow("start persistent refused")
+  expect(calls.slice(-3)).toEqual(["migrate private state", "start persistent", "restore exact transient"])
+})
+
+test("a failed restore is reported alongside the failed persistent activation", async () => {
+  const { fail, port } = harness()
+  fail.add("prove persistent")
+  fail.add("restore exact transient")
+  await expect(runManagedPersistentSetup(port)).rejects.toBeInstanceOf(AggregateError)
+})
+
+test("an ambiguous stop answer also restores the transient service", async () => {
+  const { calls, fail, port } = harness()
+  fail.add("stop exact transient")
+  await expect(runManagedPersistentSetup(port)).rejects.toThrow("stop exact transient refused")
+  expect(calls.slice(-2)).toEqual(["stop exact transient", "restore exact transient"])
+})
