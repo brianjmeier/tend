@@ -1,0 +1,42 @@
+{
+  "profile": "desk",
+  "ok": false,
+  "facts": {
+    "zoom": "0.914 → 0.440",
+    "selected after a click 9 screen px off a2 at 44 %": [],
+    "selected after a click 5 screen px off a2 at 44 %": [],
+    "intake (mouse)'s SE handle, square and zone (screen px)": {
+      "square": "7.7×7.7",
+      "zone": "none"
+    },
+    "intake after a mouse drag from 6 px outside its SE square, +40,+20 screen px (board units)": {
+      "before": {
+        "x": 40,
+        "y": 60,
+        "w": 160,
+        "h": 56,
+        "selected": "true"
+      },
+      "after": {
+        "x": 40,
+        "y": 60,
+        "w": 160,
+        "h": 56,
+        "selected": null
+      }
+    }
+  },
+  "failures": [
+    "a click 5 px off a2's line at 44 % picks a2",
+    "intake (mouse)'s SE handle is grabbed by a 24 px zone",
+    "a mouse 6 px outside the SE square resized intake by the drag",
+    "intake stays selected"
+  ],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-zoomed-out-5px-off-a2.png",
+    "desk--02-zoomed-out-a2-picked.png",
+    "desk--03-zoomed-out-intake-handles.png",
+    "desk--04-zoomed-out-intake-resized.png"
+  ]
+}
