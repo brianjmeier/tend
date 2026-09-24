@@ -1,7 +1,10 @@
 /**
  * A menu or popover closes on a press outside it or on Esc (h3: Esc
  * follows focus — with a menu open it closes that first). The element is
- * whatever the caller renders; a press inside it is the caller's.
+ * whatever the caller renders; a press inside it is the caller's. A layer
+ * inside it that holds its own Escape — a field being filled, marked
+ * `data-holds-escape` — hears an Escape pressed within it first; the
+ * overlay closes on the next.
  *
  * The same file holds the overlays' focus contract (ledger 15, UX-07):
  * an overlay remembers what opened it, takes focus as it opens, keeps Tab
@@ -28,6 +31,8 @@ export const useDismiss = (
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return
+      const holder = event.target instanceof Element ? event.target.closest("[data-holds-escape]") : null
+      if (holder !== null && inside(holder)) return
       event.preventDefault()
       event.stopPropagation()
       onDismiss()

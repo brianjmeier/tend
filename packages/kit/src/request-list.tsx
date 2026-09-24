@@ -11,13 +11,19 @@
  * list again; a refusal the hand throws stands under the field, the reason
  * kept, so the person can say it another way. Without a hand no row offers
  * anything.
+ *
+ * Esc follows focus (h3): the reason field holds its own Escape
+ * (`data-holds-escape`, which `useDismiss` leaves to it), so a list hung in
+ * a popover puts the field away first and closes on the next Escape. When
+ * the field goes, focus goes back to the row's Refuse, or to the row itself
+ * once it is answered and offers nothing.
  */
 
-import { useState, type KeyboardEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import { cx } from "./cx"
 import { IntakeInput } from "./intake"
-import { Press } from "./primitives"
+import { FOCUS_RING, Press } from "./primitives"
 import { useScreen } from "./screen"
 import { Refusal, refusalOf } from "./view"
 
@@ -69,9 +75,10 @@ function Json({ label, value }: { readonly label: string; readonly value: unknow
 }
 
 /** The reason field under a row whose Refuse was pressed: one line, sent
- *  by Enter or the Refuse press, put away by Escape or Keep. While the hand
- *  runs the press is busy and the field is held; a refusal from the hand
- *  stands under the field and the reason stays. */
+ *  by Enter in the field (never mid-composition) or the Refuse press, put
+ *  away by Escape or Keep. While the hand runs the press is busy and the
+ *  field is held; a refusal from the hand stands under the field and the
+ *  reason stays. */
 function RefuseIntake({
   id,
   onRefuse,
@@ -98,16 +105,19 @@ function RefuseIntake({
     })
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Enter") {
+    /* Enter sends from the field alone: on Keep or Refuse it is that
+       press's own, and a candidate being composed is the IME's. */
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) {
       event.preventDefault()
       send()
     } else if (event.key === "Escape") {
       event.preventDefault()
+      event.stopPropagation()
       onKeep()
     }
   }
   return (
-    <div data-request-refuse className="mt-2 flex min-w-0 flex-col gap-1" onKeyDown={onKeyDown}>
+    <div data-request-refuse data-holds-escape className="mt-2 flex min-w-0 flex-col gap-1" onKeyDown={onKeyDown}>
       <label className="flex min-w-0 flex-col gap-1">
         <span className="text-eyebrow uppercase text-faint">{REFUSE_REASON_LABEL}</span>
         <IntakeInput value={reason} autoFocus disabled={busy} placeholder="No machine is free this week." onInput={setReason} />
@@ -141,12 +151,35 @@ export function RequestList({
 }) {
   /* The one row asking for a reason right now. */
   const [asking, setAsking] = useState<string | null>(null)
+  /* Where focus goes once the field has left: the row's Refuse, else the row. */
+  const [returning, setReturning] = useState<string | null>(null)
+  const presses = useRef(new Map<string, HTMLButtonElement>())
+  const sections = useRef(new Map<string, HTMLElement>())
+  useEffect(() => {
+    if (returning === null) return
+    ;(presses.current.get(returning) ?? sections.current.get(returning))?.focus()
+    setReturning(null)
+  }, [returning])
+  const putAway = (id: string) => {
+    setAsking(null)
+    setReturning(id)
+  }
   const touch = useScreen().touch
   return (
     <div data-request-list className={cx("flex min-w-0 flex-col gap-1", className)}>
       {rows.length === 0 ? <p className="m-0 px-[10px] py-2 text-ui text-muted">{emptyReason}</p> : null}
       {rows.map((row) => (
-        <section key={row.id} data-request={row.id} data-request-state={row.state} className="min-w-0 rounded-row px-[10px] py-2">
+        <section
+          key={row.id}
+          ref={(element) => {
+            if (element === null) sections.current.delete(row.id)
+            else sections.current.set(row.id, element)
+          }}
+          data-request={row.id}
+          data-request-state={row.state}
+          tabIndex={-1}
+          className={cx("min-w-0 rounded-row px-[10px] py-2", FOCUS_RING)}
+        >
           <div className="flex min-w-0 items-baseline gap-2">
             <span className="min-w-0 truncate text-ui text-ink">{row.party}</span>
             <span data-request-kind className="flex-none type-mono-fact text-muted">{row.kind}</span>
@@ -164,10 +197,19 @@ export function RequestList({
             <Json label="Result" value={row.answer.result} />
           )}
           {onRefuse === undefined || row.state !== "pending" ? null : asking === row.id ? (
-            <RefuseIntake id={row.id} onRefuse={onRefuse} onDone={() => setAsking(null)} onKeep={() => setAsking(null)} />
+            <RefuseIntake id={row.id} onRefuse={onRefuse} onDone={() => putAway(row.id)} onKeep={() => putAway(row.id)} />
           ) : (
             <div className="mt-2 flex">
-              <Press kind="quiet" size={touch ? "touch" : "sm"} label={`Refuse ${row.kind} ${row.party}`} onClick={() => setAsking(row.id)}>
+              <Press
+                ref={(element) => {
+                  if (element === null) presses.current.delete(row.id)
+                  else presses.current.set(row.id, element)
+                }}
+                kind="quiet"
+                size={touch ? "touch" : "sm"}
+                label={`Refuse ${row.kind} ${row.party}`}
+                onClick={() => setAsking(row.id)}
+              >
                 Refuse
               </Press>
             </div>

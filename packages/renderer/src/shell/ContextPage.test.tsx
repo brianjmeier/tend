@@ -356,4 +356,31 @@ describe("the requests a station holds (SDK-08)", () => {
     expect(document.querySelector('[data-request="req-1"]')!.getAttribute("data-request-state")).toBe("pending")
     expect(shellRefusals).toEqual([])
   })
+
+  test("Escape in the reason field puts the field away and leaves the list open, focus back on the row's Refuse; the next Escape closes the list", async () => {
+    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => requests })
+    const view = render(
+      <ContextPage
+        context={context({ requests: { waiting: 2, asked: 0 } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={() => {}}
+        now={() => NOW}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    await view.findByText("from backlog")
+    fireEvent.click(view.getByRole("button", { name: "Refuse babysit from backlog" }))
+    const field = view.getByRole("textbox", { name: "Why not, in one line" })
+    fireEvent.input(field, { target: { value: "Later." } })
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(document.querySelector("[data-request-list]")).not.toBeNull()
+    expect(view.queryByRole("textbox")).toBeNull()
+    const refuse = view.getByRole("button", { name: "Refuse babysit from backlog" })
+    expect(document.activeElement).toBe(refuse)
+    fireEvent.keyDown(refuse, { key: "Escape" })
+    expect(document.querySelector("[data-request-list]")).toBeNull()
+  })
 })

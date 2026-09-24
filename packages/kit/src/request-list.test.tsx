@@ -1,9 +1,11 @@
 import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { useCallback, useRef, useState } from "react"
 
-import { RequestList, type RequestListRow } from "./request-list"
+import { RequestList, type RequestListRow, type RequestRefuseHand } from "./request-list"
+import { useDismiss } from "./use-dismiss"
 
 afterEach(cleanup)
 
@@ -123,5 +125,77 @@ describe("Refuse by hand (Brian, 2026-09-24)", () => {
     expect((view.getByRole("textbox") as HTMLInputElement).value).toBe("Later.")
     /* Nothing in the words is an inbox. */
     expect(view.container.textContent!.toLowerCase()).not.toContain("inbox")
+  })
+
+  test("Enter on Keep keeps the request: only the field's Enter sends", async () => {
+    const sent: string[] = []
+    const view = render(<RequestList rows={pending} onRefuse={async (id) => { sent.push(id) }} />)
+    fireEvent.click(view.getByRole("button", { name: "Refuse note from you" }))
+    fireEvent.input(view.getByRole("textbox"), { target: { value: "Later." } })
+    const keep = view.getByRole("button", { name: "Keep" })
+    keep.focus()
+    fireEvent.keyDown(keep, { key: "Enter" })
+    expect(sent).toEqual([])
+    /* The key is Keep's own: its activation is not cancelled. */
+    fireEvent.click(keep)
+    expect(view.queryByRole("textbox")).toBeNull()
+    expect(sent).toEqual([])
+  })
+
+  test("Enter while a candidate is being composed is the IME's, not a send", () => {
+    const sent: string[] = []
+    const view = render(<RequestList rows={pending} onRefuse={async (id) => { sent.push(id) }} />)
+    fireEvent.click(view.getByRole("button", { name: "Refuse note from you" }))
+    const field = view.getByRole("textbox")
+    fireEvent.input(field, { target: { value: "来週" } })
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true })
+    expect(sent).toEqual([])
+    expect(view.getByRole("textbox")).toBe(field)
+  })
+
+  test("the field put away by Keep or Escape hands focus back to the row's Refuse; a refusal that lands hands it to the row, which offers nothing now", async () => {
+    let rows = pending
+    const hand: RequestRefuseHand = async (id, refusal) => {
+      rows = rows.map((row) => (row.id === id ? { ...row, state: "refused", answer: { refusal } } : row))
+      view.rerender(<RequestList rows={rows} onRefuse={hand} />)
+    }
+    const view = render(<RequestList rows={rows} onRefuse={hand} />)
+    const refuse = () => view.getByRole("button", { name: "Refuse note from you" })
+    fireEvent.click(refuse())
+    fireEvent.click(view.getByRole("button", { name: "Keep" }))
+    expect(document.activeElement).toBe(refuse())
+    fireEvent.click(refuse())
+    fireEvent.keyDown(view.getByRole("textbox"), { key: "Escape" })
+    expect(document.activeElement).toBe(refuse())
+    fireEvent.click(refuse())
+    fireEvent.input(view.getByRole("textbox"), { target: { value: "Later." } })
+    fireEvent.keyDown(view.getByRole("textbox"), { key: "Enter" })
+    const row = view.container.querySelector('[data-request="req-4"]')!
+    /* Focus lands once the hand has answered, on the row that offers nothing now. */
+    await waitFor(() => expect(document.activeElement).toBe(row))
+    expect(row.getAttribute("data-request-state")).toBe("refused")
+    expect(row.querySelectorAll("button")).toHaveLength(0)
+  })
+
+  test("hung in a popover that closes on Escape, the list puts the field away first and closes on the next Escape", () => {
+    function Popover() {
+      const [open, setOpen] = useState(true)
+      const root = useRef<HTMLDivElement | null>(null)
+      const inside = useCallback((target: EventTarget | null) => target instanceof Node && (root.current?.contains(target) ?? false), [])
+      const close = useCallback(() => setOpen(false), [])
+      useDismiss(open, inside, close)
+      return open ? <div ref={root} data-popover><RequestList rows={pending} onRefuse={async () => {}} /></div> : null
+    }
+    const view = render(<Popover />)
+    fireEvent.click(view.getByRole("button", { name: "Refuse note from you" }))
+    const field = view.getByRole("textbox")
+    fireEvent.input(field, { target: { value: "Later." } })
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(view.container.querySelector("[data-popover]")).not.toBeNull()
+    expect(view.queryByRole("textbox")).toBeNull()
+    const refuse = view.getByRole("button", { name: "Refuse note from you" })
+    expect(document.activeElement).toBe(refuse)
+    fireEvent.keyDown(refuse, { key: "Escape" })
+    expect(view.container.querySelector("[data-popover]")).toBeNull()
   })
 })

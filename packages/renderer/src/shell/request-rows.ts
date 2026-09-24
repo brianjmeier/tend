@@ -2,7 +2,8 @@
  * A station's requests as its page lists them (SDK-08): the renderer names
  * the party on the other end and dates the row; the kind, the input and the
  * answer pass through untouched. Nothing here reads a kind — there is no
- * per-kind path, and the rows offer no verb.
+ * per-kind path. The one verb on a row, the person's Refuse on a pending
+ * one, is the kit's `RequestList` and the page's hand, never this module's.
  */
 
 import { ageOf, type RequestListRow } from "../../../kit/src/index"
