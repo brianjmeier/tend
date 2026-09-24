@@ -662,6 +662,98 @@ describe("RegionView", () => {
     await first
   })
 
+  test("retiring the region rejects queued starts without cancelling the active authored continuation", async () => {
+    const dispatched: Array<{ action: string; start: { program: string } | undefined }> = []
+    const validation = Promise.withResolvers<void>()
+    let start: ReturnType<typeof useRegionStart>["start"]
+    let dispatch: ReturnType<typeof useRegionStart>["dispatch"]
+    const context = aContext("retired-starts", "fp1", { agent: "pi", agentLabel: "Pi" })
+    const client: Parameters<typeof RegionView>[0]["client"] = {
+      fetchViewBundle: async () => "",
+      dispatchAction: async (_contextId, action, _input, picked) => { dispatched.push({ action, start: picked }); return {} },
+      contextPrograms: async () => ({ currentProgram: "pi", programs: [] }),
+    }
+    function Host() {
+      const current = useRegionStart(context, client)
+      start = current.start
+      dispatch = current.dispatch
+      return null
+    }
+    const view = render(<Host />)
+    const first = start!.run("codex", async () => {
+      await validation.promise
+      return dispatch("spawnA", {})
+    })
+    const second = start!.run("claude-code", () => dispatch("spawnB", {}))
+    const secondOutcome = Promise.resolve(second).then(
+      () => ({ kind: "resolved" as const }),
+      (error: unknown) => ({ kind: "rejected" as const, error }),
+    )
+    view.unmount()
+    const outcome = await secondOutcome
+    expect(outcome.kind).toBe("rejected")
+    if (outcome.kind === "rejected") expect(outcome.error).toBeInstanceOf(Error)
+    validation.resolve()
+    await first
+    expect(dispatched).toEqual([{ action: "spawnA", start: { program: "codex" } }])
+  })
+
+  test("removing only a queued intake prevents its authored action from running after A settles", async () => {
+    const validation = Promise.withResolvers<void>()
+    const dispatched: Array<{ action: string; start: { program: string } | undefined }> = []
+    let hideB: (() => void) | undefined
+    const client: Parameters<typeof RegionView>[0]["client"] = {
+      fetchViewBundle: () => Promise.resolve(globalsReactSource(
+        `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]
+         export default (props) => runtime.createElement("div", null,
+           runtime.createElement(ui.RegionIntake,
+             { label: "New A", submitLabel: "Start A", onSubmit: async () => {
+               await props.dispatch("validateA", {}); return props.dispatch("spawnA", {})
+             } }, runtime.createElement("p", null, "A fields")),
+           props.draw.showB ? runtime.createElement(ui.RegionIntake,
+             { label: "New B", submitLabel: "Start B", onSubmit: () => props.dispatch("spawnB", {}) },
+             runtime.createElement("p", null, "B fields")) : null)`,
+      )),
+      dispatchAction: async (_contextId, action, _input, picked) => {
+        dispatched.push({ action, start: picked })
+        if (action === "validateA") await validation.promise
+        return {}
+      },
+      contextPrograms: async () => ({ currentProgram: "pi", programs: [
+        { id: "pi", label: "Pi", state: "ready", available: true },
+        { id: "claude-code", label: "Claude Code", state: "installed", available: true },
+      ] }),
+    }
+    const context = aContext("removed-intake", "fp1", { agent: "pi", agentLabel: "Pi" })
+    function Host() {
+      const [slot, setSlot] = useState<HTMLElement | null>(null)
+      const [showB, setShowB] = useState(true)
+      hideB = () => setShowB(false)
+      const current = { ...context, draw: { showB } }
+      return (
+        <TendViewProvider runtime={{ context: current, titleId: "region-title-0" }}>
+          <span data-title-actions-for="removed-intake" ref={setSlot} />
+          <RegionView context={current} client={client} revision={1} titleActions={slot} addsSessions />
+        </TendViewProvider>
+      )
+    }
+    const view = render(<Host />)
+    await waitFor(() => expect(view.getByRole("button", { name: "New A" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "New A" }))
+    fireEvent.click(view.getByRole("button", { name: "Start A" }))
+    fireEvent.click(view.getByRole("button", { name: "New B" }))
+    const b = view.getByRole("dialog", { name: "New B" })
+    fireEvent.click(within(b).getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(await within(b).findByRole("menuitemradio", { name: "Claude Code" }))
+    fireEvent.click(within(b).getByRole("button", { name: "Start B" }))
+    expect(dispatched.map(({ action }) => action)).toEqual(["validateA"])
+    await act(async () => hideB?.())
+    expect(view.queryByRole("dialog", { name: "New B" })).toBeNull()
+    validation.resolve()
+    await waitFor(() => expect(dispatched.map(({ action }) => action)).toEqual(["validateA", "spawnA"]))
+    expect(dispatched[1]?.start).toBeUndefined()
+  })
+
   test("the pick is the submit's from its call to its answer: a row's action pressed while the start is pending wears it, a dispatch after the answer settles or after a submit that threw carries no start (AG-03)", async () => {
     const dispatched: Array<{ action: string; start: { program: string } | undefined }> = []
     let settle: (() => void) | undefined

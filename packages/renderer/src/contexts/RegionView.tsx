@@ -171,6 +171,7 @@ export const noStage: RegionStage = {
 /** A submit standing on the pick it was handed (AG-03): what the region's
  *  dispatches wear while it runs. */
 type StandingRun = { readonly program: string | null }
+type QueuedRun = { readonly begin: () => void; readonly cancel: () => void }
 
 /** Whether a submit's answer is still to come. */
 const isThenable = (value: unknown): value is PromiseLike<unknown> =>
@@ -204,7 +205,17 @@ export const useRegionStart = (
      their callbacks do not run until the preceding answer settles, so an
      awaited continuation never borrows a later submit's program. */
   const standing = useRef<StandingRun | null>(null)
-  const waiting = useRef<Array<() => void>>([])
+  const waiting = useRef<QueuedRun[]>([])
+  const retired = useRef(false)
+  useEffect(() => {
+    retired.current = false
+    return () => {
+      retired.current = true
+      /* The active authored submit keeps running. Work whose submit has not
+         begun belongs to this view and must never start after it leaves. */
+      for (const queued of [...waiting.current]) queued.cancel()
+    }
+  }, [])
   const contextId = context.id
   const { agent, agentLabel, agentIcon } = context
   const dispatch = useCallback<RegionProps["dispatch"]>(
@@ -225,12 +236,13 @@ export const useRegionStart = (
               ...(agentIcon === undefined ? {} : { icon: agentIcon }),
             },
             programs: (signal) => client.contextPrograms(contextId, signal),
-            run: (program, submit, onPhase) => {
+            run: (program, submit, onPhase, signal) => {
+              if (retired.current) return Promise.reject(new Error("The region is no longer active."))
               const run: StandingRun = { program }
               const leave = () => {
                 if (standing.current !== run) return
                 standing.current = null
-                waiting.current.shift()?.()
+                if (!retired.current) waiting.current.shift()?.begin()
               }
               const begin = () => {
                 standing.current = run
@@ -254,13 +266,35 @@ export const useRegionStart = (
               if (standing.current === null) return begin()
               onPhase?.("queued")
               return new Promise<Awaited<ReturnType<typeof submit>>>((resolve, reject) => {
-                waiting.current.push(() => {
-                  try {
-                    void Promise.resolve(begin()).then(resolve, reject)
-                  } catch (failure) {
-                    reject(failure)
-                  }
-                })
+                let queued = true
+                const cancel = () => {
+                  if (!queued) return
+                  queued = false
+                  signal?.removeEventListener("abort", cancel)
+                  waiting.current = waiting.current.filter((held) => held !== entry)
+                  reject(new Error("The queued intake is no longer open."))
+                }
+                const entry: QueuedRun = {
+                  cancel,
+                  begin: () => {
+                    if (!queued) return
+                    queued = false
+                    signal?.removeEventListener("abort", cancel)
+                    if (retired.current || signal?.aborted) {
+                      reject(new Error("The queued intake is no longer open."))
+                      if (!retired.current) waiting.current.shift()?.begin()
+                      return
+                    }
+                    try {
+                      void Promise.resolve(begin()).then(resolve, reject)
+                    } catch (failure) {
+                      reject(failure)
+                    }
+                  },
+                }
+                waiting.current.push(entry)
+                signal?.addEventListener("abort", cancel, { once: true })
+                if (signal?.aborted) cancel()
               })
             },
           },

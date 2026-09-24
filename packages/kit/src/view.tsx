@@ -128,13 +128,15 @@ export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePref
  *  leaves untied as it does. Another intake submitted meanwhile waits its
  *  turn, keeping the program picked for that submit; it runs only after the
  *  first answer settles. The optional phase callback lets the intake show
- *  that wait and take its arrival baseline when its own action begins.
+ *  that wait and take its arrival baseline when its own action begins. An
+ *  intake's signal retires its still-queued submit when that intake leaves;
+ *  an already-running authored action keeps its own answer.
  *  While a submit stands, a dispatch the region makes beside it (a row's
  *  action pressed while the start is pending) wears the same pick. */
 export type RegionStart = {
   readonly agent: ProgramIdentity
   readonly programs: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
-  readonly run: <T>(program: string | null, submit: () => T, onPhase?: (phase: "queued" | "running") => void) => T | Promise<Awaited<T>>
+  readonly run: <T>(program: string | null, submit: () => T, onPhase?: (phase: "queued" | "running") => void, signal?: AbortSignal) => T | Promise<Awaited<T>>
 }
 
 /** A renderer-local command-center mode supplied by a view. Search is pure
@@ -531,6 +533,15 @@ export function RegionIntake({
   const phone = useScreen().kind === "phone"
   const card = useRef<HTMLDivElement | null>(null)
   const press = useRef<HTMLButtonElement | null>(null)
+  const submitted = useRef<AbortController | null>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      submitted.current?.abort()
+    }
+  }, [])
   /* A standing request opens the intake and is consumed — present at
      mount or arriving later alike (ledger 142). */
   const onRequestRef = useRef(onRequest)
@@ -593,6 +604,8 @@ export function RegionIntake({
     setRefusal(undefined)
     queuedSubmit.current = false
     awaited.current = new Set(context.sessions.map((session) => session.id))
+    const controller = new AbortController()
+    submitted.current = controller
     /* The pick rides the dispatches this submit makes (AG-03): the view's
        submit runs inside the start's own run, which holds the pick until
        the answer settles — across the submit's awaits. A submit that
@@ -603,15 +616,19 @@ export function RegionIntake({
         if (waiting) queuedSubmit.current = true
         setQueued(waiting)
         awaited.current = queuedSubmit.current ? null : new Set(sessions.current.map((session) => session.id))
-      }))
+      }, controller.signal))
     })
     void answer.then(
       () => {
+        if (submitted.current === controller) submitted.current = null
+        if (!mounted.current) return
         setPending(false)
         setQueued(false)
         close()
       },
       (failure: unknown) => {
+        if (submitted.current === controller) submitted.current = null
+        if (!mounted.current) return
         setPending(false)
         setQueued(false)
         awaited.current = null
