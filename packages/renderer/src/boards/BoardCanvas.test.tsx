@@ -2089,32 +2089,53 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
     expect(r2Before!.split(" ").length).toBeGreaterThan(2)
     fireEvent.pointerDown(svg, { clientX: 50, clientY: 20, button: 0, buttons: 1, pointerId: 1 })
     expect(routed).toEqual([])
-    /* Two moves inside one frame: one routing, of r1, at the first. */
+    /* Two moves inside one frame: no routing in either move. The frame
+       routes the latest geometry once, before it is drawn, and paints it. */
     fireEvent.pointerMove(svg, { clientX: 50, clientY: 60, buttons: 1, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 50, clientY: 100, buttons: 1, pointerId: 1 })
-    expect(routed).toEqual(["r1"])
-    /* The frame routes the latest geometry, and paints it. */
-    expect(polylineOf(svg, "r1")).not.toBe(r1Before)
+    expect(routed).toEqual([])
     play()
-    expect(routed).toEqual(["r1", "r1"])
-    expect(polylineOf(svg, "r1")).toBe(drawnRoute(r1, shapesWith(record, { intake: { y: 80 } })))
+    expect(routed).toEqual(["r1"])
+    const atEighty = drawnRoute(r1, shapesWith(record, { intake: { y: 80 } }))
+    expect(polylineOf(svg, "r1")).toBe(atEighty)
     /* A frame with nothing new routes nothing. */
     play()
-    expect(routed).toEqual(["r1", "r1"])
-    /* One move in the next frame: one routing, drawn in that move. */
+    expect(routed).toEqual(["r1"])
+    /* After that idle frame, a move and a second one coalesced into the
+       next frame: still one routing in that frame, of the second. Until the
+       frame, the arrow keeps the last frame's route, its end on the box
+       where it stands now. */
+    fireEvent.pointerMove(svg, { clientX: 50, clientY: 70, buttons: 1, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 50, clientY: 80, buttons: 1, pointerId: 1 })
-    expect(routed).toEqual(["r1", "r1", "r1"])
+    expect(routed).toEqual(["r1"])
+    expect(polylineOf(svg, "r1")!.split(" ").slice(6)).toEqual(atEighty!.split(" ").slice(6))
+    expect(onEdge(drawnEnds(svg, "r1").from, { x: 0, y: 60, w: 100, h: 40 })).toBe(true)
+    play()
+    expect(routed).toEqual(["r1", "r1"])
     expect(polylineOf(svg, "r1")).toBe(drawnRoute(r1, shapesWith(record, { intake: { y: 60 } })))
     /* Many moves within a frame are still one. */
     for (let step = 1; step <= 10; step += 1) fireEvent.pointerMove(svg, { clientX: 50 + step, clientY: 80, buttons: 1, pointerId: 1 })
-    expect(routed).toEqual(["r1", "r1", "r1"])
+    expect(routed).toEqual(["r1", "r1"])
     play()
-    expect(routed).toEqual(["r1", "r1", "r1", "r1"])
+    expect(routed).toEqual(["r1", "r1", "r1"])
     /* The arrow nothing moved is never routed and never repainted. */
     expect(routed).not.toContain("r2")
     expect(polylineOf(svg, "r2")).toBe(r2Before)
     expect(polylineOf(svg, "r1")).toBe(drawnRoute(r1, shapesWith(record, { intake: { x: 10, y: 60 } })))
-    fireEvent.pointerUp(svg, { clientX: 60, clientY: 80, pointerId: 1 })
+    /* Released with a frame still waiting: the frame is dropped, and the
+       next drag routes in a frame of its own — its first move is not left
+       on the stored route with nothing coming to route it. */
+    fireEvent.pointerMove(svg, { clientX: 70, clientY: 80, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(svg, { clientX: 70, clientY: 80, pointerId: 1 })
+    play()
+    expect(routed).toEqual(["r1", "r1", "r1"])
+    fireEvent.pointerDown(svg, { clientX: 80, clientY: 80, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 80, clientY: 120, buttons: 1, pointerId: 1 })
+    expect(routed).toEqual(["r1", "r1", "r1"])
+    play()
+    expect(routed).toEqual(["r1", "r1", "r1", "r1"])
+    expect(polylineOf(svg, "r1")).toBe(drawnRoute(r1, shapesWith(record, { intake: { x: 20, y: 100 } })))
+    fireEvent.pointerUp(svg, { clientX: 80, clientY: 120, pointerId: 1 })
   })
 
   test("creation previews — a box, a line, an arrow — the rubber band and a carried card's footprint stay dashed", () => {

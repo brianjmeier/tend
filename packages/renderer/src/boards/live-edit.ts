@@ -73,29 +73,49 @@ export const liveBoardOf = (
 /**
  * Routes a live gesture's attached arrows at most once per animation frame.
  *
- * The first geometry of a frame is routed at once, so a frame with one
- * pointermove paints its routes in that move. A later geometry in the same
- * frame is answered with the routes the frame already has, and the frame's
- * callback asks for a paint (`onStale`) that routes the latest one before
- * the frame is drawn. The same geometry asked again is never routed again.
+ * A render mid-gesture never routes: it answers the routes the last frame
+ * made and, when the held shapes stand anywhere else, asks for a frame. The
+ * frame's callback asks for a paint (`onStale`), and that paint — before the
+ * frame is drawn — routes the latest geometry, once. Moves between two
+ * frames are one routing, of the last of them; a frame with nothing new
+ * routes nothing, and the same geometry is never routed twice.
  */
 export type FrameRouter = {
   /** The routes for the board with the held shapes where they stand now. */
   readonly routes: (shapes: readonly BoardShape[], held: readonly BoardShape[]) => ReadonlyMap<string, BoardPoint[] | undefined>
-  /** The gesture is over: forget its routes. */
+  /** The gesture is over: forget its routes and the frame it waited on. */
   readonly reset: () => void
   readonly dispose: () => void
 }
 
 const NO_ROUTES: ReadonlyMap<string, BoardPoint[] | undefined> = new Map()
 
+/* Two values the same, one level into arrays and plain objects: a point
+   list, an anchor. A string is compared as a value, so an html page's
+   document costs nothing while it is the one the gesture started with. */
+const sameValue = (a: unknown, b: unknown, depth: number): boolean => {
+  if (a === b) return true
+  if (depth === 0 || typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false
+    return a.every((value, at) => sameValue(value, b[at], depth - 1))
+  }
+  if (Array.isArray(b)) return false
+  const keys = Object.keys(a)
+  if (keys.length !== Object.keys(b).length) return false
+  return keys.every((key) => sameValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], depth - 1))
+}
+
+/** Whether two renders' held shapes stand the same: no serialising. */
+const sameHeld = (a: readonly BoardShape[], b: readonly BoardShape[]): boolean =>
+  a.length === b.length && a.every((shape, at) => sameValue(shape, b[at], 3))
+
 export const frameRouter = ({ route, frame, onStale }: { readonly route: ArrowRouter; readonly frame: FrameRequest; readonly onStale: () => void }): FrameRouter => {
-  let held: { key: string; base: readonly BoardShape[]; routes: ReadonlyMap<string, BoardPoint[] | undefined> } | undefined
+  let held: { moving: readonly BoardShape[]; base: readonly BoardShape[]; routes: ReadonlyMap<string, BoardPoint[] | undefined> } | undefined
   let cancel: (() => void) | undefined
-  let stale = false
-  const routeAll = (shapes: readonly BoardShape[], moving: readonly BoardShape[]): Map<string, BoardPoint[] | undefined> => {
-    const arrows = attachedRoutes(shapes, new Set(moving.map((shape) => shape.id)))
-    if (arrows.length === 0) return new Map()
+  /* True only inside the paint a frame asked for, until it has routed. */
+  let due = false
+  const routeAll = (arrows: readonly Arrow[], shapes: readonly BoardShape[], moving: readonly BoardShape[]): Map<string, BoardPoint[] | undefined> => {
     /* In stack order, each routed among the shapes as routed so far, the
        way the daemon routes a board. */
     const standing = [...liveBoardOf(shapes, moving, NO_ROUTES).shapes]
@@ -110,29 +130,34 @@ export const frameRouter = ({ route, frame, onStale }: { readonly route: ArrowRo
     }
     return routes
   }
+  const tick = () => {
+    cancel = undefined
+    due = true
+    try {
+      onStale()
+    } finally {
+      due = false
+    }
+  }
   return {
     routes: (shapes, moving) => {
       if (moving.length === 0) return NO_ROUTES
-      const key = JSON.stringify(moving)
-      if (held !== undefined && held.key === key && held.base === shapes) return held.routes
-      if (cancel !== undefined) {
-        stale = true
+      if (held !== undefined && held.base === shapes && sameHeld(held.moving, moving)) return held.routes
+      const arrows = attachedRoutes(shapes, new Set(moving.map((shape) => shape.id)))
+      if (arrows.length === 0) return NO_ROUTES
+      if (!due) {
+        cancel ??= frame(tick)
         return held?.routes ?? NO_ROUTES
       }
-      const routes = routeAll(shapes, moving)
-      held = { key, base: shapes, routes }
-      if (routes.size === 0) return routes
-      cancel = frame(() => {
-        cancel = undefined
-        if (!stale) return
-        stale = false
-        onStale()
-      })
+      due = false
+      const routes = routeAll(arrows, shapes, moving)
+      held = { moving, base: shapes, routes }
       return routes
     },
     reset: () => {
       held = undefined
-      stale = false
+      cancel?.()
+      cancel = undefined
     },
     dispose: () => {
       cancel?.()

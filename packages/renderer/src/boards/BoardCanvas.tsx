@@ -2769,7 +2769,8 @@ export function BoardCanvas({
      an element inside a page, the element's box (kept inside the page's),
      so the composer stands beside the heading, not beside the whole page. */
   const composerAvoid = (target: BoardCommentTarget): { left: number; right: number; top: number; bottom: number } | undefined => {
-    const box = extentOf({ ...world, shapes: paintedShapes, ends: (line) => arrowEnds(line, paintedById) }, new Set([target.shape]))
+    /* Mid-gesture, the shape as it stands under the hand (BD-06). */
+    const box = extentOf({ ...world, shapes: livePainted.shapes, ends: (line) => arrowEnds(line, livePainted.byId) }, new Set([target.shape]))
     if (box === undefined) return undefined
     const found = target.element === undefined ? undefined : htmlFrames.current.get(target.shape)?.locate(target.element.selector)
     const inside = (value: number, size: number) => Math.min(Math.max(value, 0), size)
@@ -2799,7 +2800,8 @@ export function BoardCanvas({
      element the page still shows (the tick re-reads it after a scroll). */
   void htmlTick
   const pinPlace = (target: BoardCommentTarget) => {
-    const now = paintedById.get(target.shape)
+    /* Mid-gesture, the pin rides the shape where it is drawn (BD-06). */
+    const now = livePainted.byId.get(target.shape)
     const frame = htmlFrames.current.get(target.shape)
     const anchor = pinAnchor(target, now, frame === undefined ? undefined : frame.locate)
     const screen = toScreen(anchor.at)

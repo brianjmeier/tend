@@ -205,6 +205,22 @@ describe("the Comment tool and the pins", () => {
     expect(pinsOf(view)[0]?.style.left).toBe("600px")
     expect(pinsOf(view)[0]?.style.top).toBe(`${625 - PIN_PX}px`)
   })
+
+  test("mid-drag, a pin rides the shape where it is drawn, not where it was stored (BD-06)", () => {
+    const it = world()
+    const { view, svg } = open(it, drawing([draft]))
+    /* Pressed on the note at (150, 250) under Select and dragged +100,+80,
+       with no lift: the pin is a quarter along, half down, of the box as it
+       stands under the hand. */
+    fireEvent.pointerDown(svg, { clientX: 150, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 200, clientY: 290, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 250, clientY: 330, buttons: 1, pointerId: 1 })
+    expect(it.calls.patches).toEqual([])
+    expect(pinsOf(view)[0]?.style.left).toBe("250px")
+    expect(pinsOf(view)[0]?.style.top).toBe(`${330 - PIN_PX}px`)
+    fireEvent.pointerUp(svg, { clientX: 250, clientY: 330, pointerId: 1 })
+    expect(pinsOf(view)[0]?.style.left).toBe("250px")
+  })
 })
 
 describe("writing a comment", () => {
