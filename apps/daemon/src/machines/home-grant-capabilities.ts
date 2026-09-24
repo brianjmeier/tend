@@ -11,6 +11,7 @@ import { createDurableDocument } from "../state/durable-document"
 import { writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { isRemoteMachineId } from "./machine-id"
+import { compareOrdinalIds } from "./ordinal-id"
 import { RELAY_ROUTING_ID_PATTERN } from "../phone/relay-identity"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 
@@ -29,7 +30,7 @@ const decode = (value: unknown, installationId: string): Document => {
   let previous = ""
   const machines = value.machines.map((entry: unknown): Entry => {
     if (!isRecord(entry) || !hasExactKeys(entry, ["machineId", "token"]) || !isRemoteMachineId(entry.machineId) ||
-        entry.machineId <= previous || typeof entry.token !== "string" || !TOKEN.test(entry.token)) throw refused("machine entry")
+        compareOrdinalIds(entry.machineId, previous) <= 0 || typeof entry.token !== "string" || !TOKEN.test(entry.token)) throw refused("machine entry")
     previous = entry.machineId
     return { machineId: entry.machineId, token: entry.token }
   })
@@ -66,7 +67,7 @@ export const createHomeGrantCapabilities = async (options: {
       if (current.machines.some(entry => entry.machineId === machineId)) return undefined
       if (current.machines.length >= MAX_MACHINES) throw refused("machine bound")
       const token = randomBytes(32).toString("hex")
-      const machines = [...current.machines, { machineId, token }].sort((left, right) => left.machineId.localeCompare(right.machineId))
+      const machines = [...current.machines, { machineId, token }].sort((left, right) => compareOrdinalIds(left.machineId, right.machineId))
       return { ...current, machines }
     })
     return committed.machines.find(entry => entry.machineId === machineId)!.token

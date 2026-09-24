@@ -12,6 +12,7 @@ import { createDurableDocument } from "../state/durable-document"
 import { writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { isRemoteMachineId } from "./machine-id"
+import { compareOrdinalIds } from "./ordinal-id"
 import { RELAY_ROUTING_ID_PATTERN } from "../phone/relay-identity"
 import { hasExactKeys, isIsoStamp, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 
@@ -51,7 +52,7 @@ export const decodeMachineGrantProjection = (value: unknown, expected: { machine
       !Array.isArray(value.grants) || value.grants.length > MACHINE_GRANT_MAX_DEVICES) throw refused("invalid or over-bound projection")
   let previous = ""
   const grants = value.grants.map((item: unknown): MachineGrant => {
-    if (!isRecord(item) || !hasExactKeys(item, ["id", "name", "pairedAt", "jwk"]) || typeof item.id !== "string" || !ID.test(item.id) || item.id <= previous ||
+    if (!isRecord(item) || !hasExactKeys(item, ["id", "name", "pairedAt", "jwk"]) || typeof item.id !== "string" || !ID.test(item.id) || compareOrdinalIds(item.id, previous) <= 0 ||
         typeof item.name !== "string" || item.name.length === 0 || item.name.length > 80 || /[\r\n\0]/.test(item.name) || !isIsoStamp(item.pairedAt) ||
         !isRecord(item.jwk) || !hasExactKeys(item.jwk, ["kty", "crv", "x", "y"]) || item.jwk.kty !== "EC" || item.jwk.crv !== "P-256" ||
         typeof item.jwk.x !== "string" || !COORDINATE.test(item.jwk.x) || typeof item.jwk.y !== "string" || !COORDINATE.test(item.jwk.y)) {
@@ -72,7 +73,7 @@ export const machineGrantProjectionOf = (
   if (home.grantRevision !== undefined && (!Number.isSafeInteger(home.grantRevision) || home.grantRevision < 0)) throw refused("the home grant revision is invalid")
   const grants = home.devices.flatMap(device => device.credential.kind === "publicKey"
     ? [{ id: device.id, name: device.name, pairedAt: device.pairedAt, jwk: device.credential.jwk }]
-    : []).sort((left, right) => left.id.localeCompare(right.id))
+    : []).sort((left, right) => compareOrdinalIds(left.id, right.id))
   if (grants.length > MACHINE_GRANT_MAX_DEVICES) throw refused("device bound exceeded")
   return decodeMachineGrantProjection({ version: 1, machineId, installationId, revision: home.grantRevision ?? 0, grants }, { machineId, installationId })
 }

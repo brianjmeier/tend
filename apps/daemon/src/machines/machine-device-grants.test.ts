@@ -105,3 +105,10 @@ test("the home projection strips LAN credentials and refuses an over-bound or un
   expect(() => machineGrantProjectionOf({ ...home, grantRevision: -1 }, machineId, installationId)).toThrow(/revision/)
   expect(() => machineGrantProjectionOf({ grantRevision: 1, devices: Array.from({ length: 257 }, (_, n) => ({ id: `d-${n}`, name: `d-${n}`, pairedAt: "2026-09-24T00:00:00.000Z", credential: { kind: "publicKey" as const, jwk } })) }, machineId, installationId)).toThrow(/bound/)
 })
+
+test("mixed-case home device IDs project in the decoder's ordinal order", () => {
+  const home = { grantRevision: 1, devices: ["a", "Z"].map(id => ({
+    id, name: id, pairedAt: "2026-09-24T00:00:00.000Z", credential: { kind: "publicKey" as const, jwk },
+  })) }
+  expect(machineGrantProjectionOf(home, machineId, installationId).grants.map(device => device.id)).toEqual(["Z", "a"])
+})
