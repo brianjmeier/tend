@@ -8,7 +8,7 @@ import { Loader } from "./loader"
 import { isMenuSeparator, MenuSheet, MenuSwitch, type MenuEntry, type MenuTitle } from "./overlays"
 import { iconButtonClass, Kbd, pressClass, type PressKind } from "./primitives"
 import { useScreen } from "./screen"
-import { useDismiss } from "./use-dismiss"
+import { nothingBesidesTheSheet, useDismiss } from "./use-dismiss"
 
 const ITEM =
   "flex h-7 w-full items-center justify-between gap-4 rounded-row px-[10px] text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"
@@ -149,11 +149,9 @@ export function MenuButton({
     style: asPress ? undefined : { width: box, height: box },
     children: press === undefined ? glyph : <>{glyph}{press.word}</>,
   }
-  useDismiss(
-    open && phone,
-    (target) => target instanceof Element && target.closest("[data-menu-sheet]") !== null,
-    () => tell(false),
-  )
+  /* The sheet closes on its scrim and on Esc (use-dismiss); a press on
+     the sheet is the sheet's own. */
+  useDismiss(open && phone, nothingBesidesTheSheet, () => tell(false))
   if (phone) {
     const close = () => tell(false)
     const sheetItems = items.map((item): MenuEntry => {

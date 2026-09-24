@@ -807,6 +807,8 @@ describe("the sidebar and the panes", () => {
     expect(within(view.getByRole("menu")).queryByRole("menuitem", { name: "Move to…" })).toBeNull()
     expect(within(view.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Pull requests", "Planner"])
     const planner = within(view.getByRole("menu")).getByRole("menuitem", { name: "Planner" })
+    /* The first destination takes focus as the rows swap (the overlay contract). */
+    expect(document.activeElement).toBe(within(view.getByRole("menu")).getByRole("menuitem", { name: "Pull requests" }))
     fireEvent.pointerDown(planner)
     fireEvent.click(planner)
     await waitFor(() => expect(moved).toEqual([["w1", "planner"]]))

@@ -11,7 +11,7 @@ import { cx } from "./cx"
 import { Icon, ToolGlyph, type ToolName } from "./icons"
 import { Menu, type MenuItem } from "./overlays"
 import { FOCUS_RING, IconButton, StateDot } from "./primitives"
-import { useDismiss } from "./use-dismiss"
+import { nothingBesidesTheSheet, useDismiss } from "./use-dismiss"
 
 /* ——— the selection island and its parts ——— */
 
@@ -239,10 +239,9 @@ export function ToolStrip({
   const hold = useRef<number | null>(null)
   const fired = useRef(false)
   /* The ⋯ sheet closes on its scrim and on Esc (ledger 285 #25); a press
-     inside the sheet is the sheet's own. */
-  const insideMore = useCallback((target: EventTarget | null) => target instanceof Element && target.closest("[data-menu-sheet]") !== null, [])
+     inside the sheet is the sheet's own (use-dismiss). */
   const closeMore = useCallback(() => setMore(false), [])
-  useDismiss(more, insideMore, closeMore)
+  useDismiss(more, nothingBesidesTheSheet, closeMore)
   const pressTool = (tool: ToolName) => {
     onPick?.(tool)
     setAlt(null)

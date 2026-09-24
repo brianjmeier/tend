@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Segmented } from "./primitives"
 import { LOADER_SIZES } from "./loader"
 /**
@@ -1326,6 +1326,30 @@ describe("menus in the window and the phone's sheets (ledger 285 #25 #27–#29)"
     fireEvent.pointerDown(more())
     fireEvent.click(more())
     expect(document.querySelector("[data-menu-sheet]")).not.toBeNull()
+  })
+
+  /** A shell's hanging of a Menu, as SessionPane and ContextPage hang it:
+   *  inside its own ref, with the dismiss over that ref. */
+  function HungInRef({ onDismiss }: { readonly onDismiss: () => void }) {
+    const ref = useRef<HTMLDivElement | null>(null)
+    useDismiss(true, (target) => target instanceof Node && (ref.current?.contains(target) ?? false), onDismiss)
+    return (
+      <div ref={ref}>
+        <Menu items={[{ label: "Rename", onSelect: () => {} }, { label: "Move to…", onSelect: () => {} }]} />
+      </div>
+    )
+  }
+
+  test("a finger on a row of the phone's sheet is not a press outside the menu that hung it, though the sheet is portaled past its ref (UX-20); the scrim still is", () => {
+    setScreenWidth(390)
+    let dismissed = 0
+    const view = render(<HungInRef onDismiss={() => dismissed++} />)
+    const sheet = document.querySelector("[data-menu-sheet]") as HTMLElement
+    expect(view.container.contains(sheet)).toBe(false)
+    fireEvent.pointerDown(within(sheet).getByRole("menuitem", { name: "Move to…" }), { pointerType: "touch", isPrimary: true })
+    expect(dismissed).toBe(0)
+    fireEvent.pointerDown(document.querySelector("[data-scrim]") as HTMLElement, { pointerType: "touch", isPrimary: true })
+    expect(dismissed).toBe(1)
   })
 
   test("a submenu past the window's bottom slides up with 8px of air (#27)", () => {

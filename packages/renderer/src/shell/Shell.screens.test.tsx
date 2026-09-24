@@ -308,12 +308,16 @@ describe("the phone (390px)", () => {
     tap(more)
     expect(sheet()).not.toBeNull()
     expect(within(sheet()!).getByRole("menuitem", { name: "Move to…" })).toBeDefined()
+    expect(within(sheet()!).queryByText("· Move to…")).toBeNull()
 
     tap(within(sheet()!).getByRole("menuitem", { name: "Move to…" }))
     /* The sheet stays, now listing the destinations: Planner, never Workers
-       (the session's own context). */
+       (the session's own context). Its header says what the rows are, and
+       the first destination has focus (the overlay contract). */
     expect(sheet()).not.toBeNull()
+    expect(within(sheet()!).getByText("· Move to…")).toBeDefined()
     expect(within(sheet()!).getByRole("menuitem", { name: "Planner" })).toBeDefined()
+    expect(document.activeElement).toBe(within(sheet()!).getByRole("menuitem", { name: "Planner" }))
     expect(within(sheet()!).queryByRole("menuitem", { name: "Workers" })).toBeNull()
     expect(within(sheet()!).queryByRole("menuitem", { name: "Move to…" })).toBeNull()
 

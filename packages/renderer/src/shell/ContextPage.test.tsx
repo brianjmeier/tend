@@ -7,9 +7,10 @@
  */
 
 import "../../test-support/test-dom"
+import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendContextRequest, type TendStationChange } from "../../../protocol/src/client"
 import type { RegionStage } from "../../../kit/src/index"
@@ -201,6 +202,31 @@ describe("the context ⋯'s History (WC-08)", () => {
     expect([...detail.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["+ lib/review-retry.ts", "~ context.ts", "~ lib/handoff.ts"])
     fireEvent.click(first)
     expect(document.querySelector("[data-context-change-detail]")).toBeNull()
+  })
+
+  /* UX-20's general case: on the phone the ⋯ is a sheet portaled to the
+     body, past the page's menuRef — a finger on one of its rows must not
+     read as a press outside the menu (use-dismiss), so the row runs. */
+  test("on the phone, a tap on the ⋯ sheet's History row opens the history instead of dismissing the sheet", async () => {
+    setScreenWidth(390)
+    try {
+      const asked: string[] = []
+      const client = createFakeTendClient({ status: "connecting" }, { stationHistory: async (contextId) => { asked.push(contextId); return [] } })
+      const view = render(
+        <ContextPage context={context({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} phone />,
+      )
+      fireEvent.click(view.getByRole("button", { name: "Context menu" }))
+      const sheet = document.querySelector("[data-menu-sheet]") as HTMLElement
+      expect(view.container.contains(sheet)).toBe(false)
+      const history = within(sheet).getByRole("menuitem", { name: "History" })
+      fireEvent.pointerDown(history, { pointerType: "touch", isPrimary: true })
+      fireEvent.click(history)
+      expect(asked).toEqual(["prs"])
+      expect(view.getByRole("menu", { name: "History" })).toBeDefined()
+      await view.findByText("No in-place change yet")
+    } finally {
+      setScreenWidth(1440)
+    }
   })
 })
 

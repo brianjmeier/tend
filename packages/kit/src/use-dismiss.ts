@@ -16,6 +16,13 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react"
 
+/**
+ * The inside predicate of a menu that is only ever drawn as the phone's
+ * sheet (a MenuButton, the strip's ⋯): the sheet is the hook's own rule
+ * below, and the caller has nothing else a press could land on.
+ */
+export const nothingBesidesTheSheet = (): boolean => false
+
 export const useDismiss = (
   open: boolean,
   inside: (target: EventTarget | null) => boolean,
@@ -24,10 +31,17 @@ export const useDismiss = (
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: PointerEvent) => {
-      /* A sheet's scrim (the phone's menus) is outside whatever it wraps. */
-      const scrim = event.target instanceof HTMLElement && event.target.closest("[data-scrim]") !== null
-      const ownTrigger = event.target instanceof Element && event.target.closest("[data-menu-trigger]") !== null
-      if (scrim || (!ownTrigger && !inside(event.target))) onDismiss()
+      const target = event.target
+      /* A sheet's scrim (the phone's menus) is outside whatever it wraps;
+         the sheet itself is inside it, wherever the kit drew it. On the
+         phone a Menu portals its sheet to the body (ledger 283), so a
+         finger on a row lands outside the caller's own ref in the DOM —
+         read as an outside press, the sheet left before the row's click
+         could run (UX-20). The sheet is the menu wherever it is drawn. */
+      const scrim = target instanceof Element && target.closest("[data-scrim]") !== null
+      const sheet = target instanceof Element && target.closest("[data-menu-sheet]") !== null
+      const ownTrigger = target instanceof Element && target.closest("[data-menu-trigger]") !== null
+      if (scrim || (!ownTrigger && !sheet && !inside(target))) onDismiss()
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return

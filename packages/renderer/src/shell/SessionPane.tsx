@@ -94,16 +94,10 @@ export function SessionPane({
   useEffect(() => {
     if (renameRequest > 0) setEditing(true)
   }, [renameRequest])
-  /* On the desktop the menu hangs inside menuRef; on the phone the kit
-     portals it to the body as a bottom sheet (ledger 283), so a finger on
-     one of its rows lands OUTSIDE menuRef — read as a dismiss, the sheet
-     was gone before the row's click could open Move to…'s list (UX-20).
-     The sheet is the menu wherever it is drawn. */
+  /* The desktop's menu hangs inside menuRef; the phone's sheet is the
+     kit's own rule (use-dismiss, UX-20). */
   const inside = useCallback(
-    (target: EventTarget | null) =>
-      target instanceof Node &&
-      ((menuRef.current?.contains(target) ?? false) ||
-        (target instanceof Element && target.closest("[data-menu-sheet]") !== null)),
+    (target: EventTarget | null) => target instanceof Node && (menuRef.current?.contains(target) ?? false),
     [],
   )
   const close = useCallback(() => setMenu("closed"), [])
@@ -173,8 +167,13 @@ export function SessionPane({
         menuOpen={menu !== "closed"}
         menu={
           <div ref={menuRef}>
+            {/* Move to… swaps the rows in place, so the menu remounts on the
+                swap (key): the overlay contract takes focus on mount, and
+                the first destination gets it — on the desktop and in the
+                phone's sheet, whose header then says what the rows are. */}
             <Menu
-              title={{ label: name }}
+              key={menu}
+              title={menu === "move" ? { label: name, fact: "Move to…" } : { label: name }}
               items={
                 menu === "move" && items.length === 0
                   ? [{ label: "No other context", disabled: true }]
