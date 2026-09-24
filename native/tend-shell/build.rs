@@ -21,9 +21,10 @@ fn embed_mobile_app() {
     use std::path::{Path, PathBuf};
     let output = PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo supplies OUT_DIR"));
     let target = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    println!("cargo:rerun-if-env-changed=TEND_EMBED_MOBILE_APP_FOR_TESTS");
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/mobile/web/dist");
     let mut files = Vec::new();
-    if matches!(target.as_str(), "android" | "ios") {
+    if matches!(target.as_str(), "android" | "ios") || std::env::var("TEND_EMBED_MOBILE_APP_FOR_TESTS").as_deref() == Ok("1") {
         println!("cargo:rerun-if-changed={}", root.display());
         assert!(std::fs::symlink_metadata(&root).is_ok_and(|entry| entry.is_dir() && !entry.file_type().is_symlink()), "build:mobile must produce a real dist directory before native packaging");
         fn collect(root: &Path, at: &Path, files: &mut Vec<(String, PathBuf)>) {

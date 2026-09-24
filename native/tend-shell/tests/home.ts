@@ -47,6 +47,9 @@ const answer = async (request: Request): Promise<Response> => {
       },
     })
   }
+  if (url.pathname === "/v1/views/Workers/ABC123") {
+    return new Response("export default function Region(){ return null }", { headers: { "content-type": "text/javascript" } })
+  }
   if (url.pathname === "/v1/rpc/machines.upload") {
     return Response.json({ bytes: (await request.arrayBuffer()).byteLength })
   }
@@ -194,12 +197,23 @@ async function browserAcceptance(): Promise<void> {
   const { sha256Hex } = await import("../../../packages/protocol/src/frames")
   const root = await mkdtemp("/tmp/tend-browser-origin-")
   const repository = resolve(import.meta.dir, "../../..")
-  const binaries = [...new Bun.Glob("interop-*").scanSync(join(repository, ".cache/cargo/debug/deps"))].filter(name => /^interop-[a-f0-9]+$/.test(name))
-  assert.equal(binaries.length, 1, "build the current native interop test first")
-  const binary = join(repository, ".cache/cargo/debug/deps", binaries[0]!)
+  const binary = process.env.TEND_NATIVE_INTEROP_BINARY ?? (() => {
+    const binaries = [...new Bun.Glob("interop-*").scanSync(join(repository, ".cache/cargo/debug/deps"))].filter(name => /^interop-[a-f0-9]+$/.test(name))
+    assert.equal(binaries.length, 1, "build the current native interop test first")
+    return join(repository, ".cache/cargo/debug/deps", binaries[0]!)
+  })()
   const build = await Bun.build({ entrypoints: [join(repository, "packages/renderer/src/shell/device-credential.ts")], target: "browser" })
   assert.equal(build.success, true)
   const library = await build.outputs[0]!.text()
+  const bridgeBuild = await Bun.build({ entrypoints: [join(repository, "packages/renderer/src/contexts/isolated-view-bridge.ts")], target: "browser" })
+  assert.equal(bridgeBuild.success, true)
+  const bridgeSource = await bridgeBuild.outputs[0]!.text()
+  const machineViewSource = `let vault="opened", parentVault="read";
+    try { indexedDB.open("tend-phone-vault"); } catch (error) { vault=error.name; }
+    try { void parent.indexedDB; } catch (error) { parentVault=error.name; }
+    parent.postMessage({kind:"machine-view-attack", origin:self.origin, vault, parentVault}, "*");
+    const React=globalThis[Symbol.for("tend.view.react")];
+    export default function Region(){ return React.createElement("p",null,"Machine region isolated"); }`
   const html = `<!doctype html><title>Tend credential continuity fixture</title><script type="module">
 import { createDeviceCredentialPort, createIndexedDbKeyVault, createStorageDeviceStore } from '/device-credential.js';
 const vault=createIndexedDbKeyVault(indexedDB);
@@ -228,6 +242,7 @@ window.fixture={
       phoneApp: { file: async path => path === "/" || path === "/index.html" ? { body: html, contentType: "text/html", cacheControl: "no-store" } : path === "/device-credential.js" ? { body: library, contentType: "text/javascript", cacheControl: "no-store" } : undefined },
     })
     await gateway.open({ health: () => Response.json({ status: "ready" }), wire: async (request, path, phone) => {
+      if (path === "/v1/views/Workers/ABC123") return new Response(machineViewSource, { headers: { "content-type": "text/javascript" } })
       if (path !== "/v1/protected") return new Response(null, { status: 404 })
       const cookies = seenCookies.get(name) ?? []; cookies.push(request.headers.get("cookie") ?? ""); seenCookies.set(name, cookies)
       return Response.json({ endpoint: name, deviceId: phone.deviceId })
@@ -265,12 +280,74 @@ window.fixture={
     await mount(first.url)
     const deviceId = await page.evaluate(code => (window as any).fixture.pair(code), home.gateway.mintCode().code!.code)
     const paired = await page.evaluate(() => (window as any).fixture.session()); assert.equal(paired.status,200); assert.equal(paired.extractable,false)
+    /* The machine reload uses the native bundle, not the gateway's fixture
+       HTML. This trusted test harness reopens the same IndexedDB credential
+       through the bundled helper on that page, without serving any machine JS. */
+    const installNativeFixture = (selectedPage: typeof page) => selectedPage.addInitScript((source) => {
+      if (location.hostname !== "127.0.0.1") return
+      const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }))
+      void import(url).then(({ createDeviceCredentialPort, createIndexedDbKeyVault, createStorageDeviceStore }) => {
+        URL.revokeObjectURL(url)
+        const vault = createIndexedDbKeyVault(indexedDB)
+        const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault, store: createStorageDeviceStore(localStorage) })
+        ;(window as any).fixture = {
+          remembered: () => credential.remembered(),
+          session: async () => {
+            const device = credential.remembered()
+            if (!device) return { unpaired: true }
+            const challenge = await fetch("/v1/session/nonce")
+            const [route, fingerprint] = (challenge.headers.get("tend-line-audience") ?? "").split(".")
+            const { nonce } = await challenge.json()
+            const proof = await credential.prove(device, { nonce, audience: { route, fingerprint } })
+            const response = await fetch("/v1/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ deviceId: device.deviceId, proof }) })
+            if (!response.ok) throw Error(await response.text())
+            const protectedResponse = await fetch("/v1/protected")
+            const pair = await vault.load(device.deviceId)
+            return { status: protectedResponse.status, body: await protectedResponse.json(), deviceId: device.deviceId, extractable: pair.privateKey.extractable }
+          },
+        }
+      })
+    }, library)
+    await installNativeFixture(page)
     const machine = await startGateway("machine", undefined, { enabled: true, port: 7420, devices: documents.get("home").devices })
     await page.goto("about:blank")
     const selected = await select(machine); assert.equal(selected.url,first.url)
     await home.stop()
     await mount(selected.url)
     const moved = await page.evaluate(() => (window as any).fixture.session()); assert.equal(moved.status,200); assert.equal(moved.deviceId,deviceId); assert.equal(moved.extractable,false); assert.equal(moved.body.endpoint,"machine")
+    assert.equal(await page.locator('meta[name="tend-isolated-machine-views"]').count(),1,"native machine page is the trusted bundle")
+    const viewData = await page.evaluate(async () => { const response=await fetch("/v1/views/Workers/ABC123"); return { status:response.status, type:response.headers.get("content-type"), source:await response.text() } })
+    assert.equal(viewData.status,200); assert.equal(viewData.type,"text/plain; charset=utf-8"); assert.equal(viewData.source,machineViewSource)
+    assert.equal(await page.evaluate(async () => { try { const href="/v1/views/Workers/ABC123"; await import(href); return false } catch { return true } }),true,"parent cannot import machine JavaScript")
+    const isolated = await page.evaluate(async ({ bridgeSource, viewSource }) => {
+      const trustedUrl = URL.createObjectURL(new Blob([bridgeSource], { type: "text/javascript" }))
+      const bridge = await import(trustedUrl) as typeof import("../../../packages/renderer/src/contexts/isolated-view-bridge")
+      URL.revokeObjectURL(trustedUrl)
+      const frame = document.createElement("iframe")
+      frame.sandbox.value = "allow-scripts"
+      frame.src = "/isolated-view.html"
+      let attack!: (value: unknown) => void
+      const attacked = new Promise<unknown>(resolve => { attack = resolve })
+      window.addEventListener("message", event => { if (event.data?.kind === "machine-view-attack") attack(event.data) }, { once: true })
+      const painted = new Promise<void>((resolve, reject) => {
+        frame.onload = () => {
+          const channel = bridge.openIsolatedViewChannel(frame, "Workers", async () => ({}), status => {
+            if (status.kind === "error") reject(new Error(status.message))
+            else resolve()
+          })
+          channel.port.postMessage({ kind: "load", href: "/v1/views/Workers/ABC123", source: viewSource,
+            context: { id: "Workers", title: "Workers", draw: null, sessions: [], frame: null, view: null },
+            region: { draw: null, sessions: [], frame: null },
+          })
+        }
+      })
+      document.body.append(frame)
+      await painted
+      const result = await attacked
+      frame.remove()
+      return result
+    }, { bridgeSource, viewSource: viewData.source })
+    assert.deepEqual(isolated, { kind: "machine-view-attack", origin: "null", vault: "SecurityError", parentVault: "SecurityError" })
     assert.notEqual(seenCookies.get("home")!.at(-1),seenCookies.get("machine")!.at(-1))
     const forged = await fetch(`${selected.url}v1/protected`, { headers: { origin: new URL(selected.url).origin, "sec-fetch-site":"same-origin" } }); assert.equal(forged.status,401)
     const browserCookies = await browser.cookies(); assert(browserCookies.every(cookie => cookie.name !== "tend_session")); assert(browserCookies.some(cookie => cookie.name.startsWith("tend_proxy_session_")))
@@ -279,7 +356,7 @@ window.fixture={
     await browser.close(); browser=undefined; await native.stop(); native=undefined
     native=startNative();await native.ready
     const reopened=await select(machine);assert.equal(reopened.url,first.url)
-    browser=await openBrowser();page=await browser.newPage();await mount(reopened.url)
+    browser=await openBrowser();page=await browser.newPage();await installNativeFixture(page);await mount(reopened.url)
     const cold=await page.evaluate(() => (window as any).fixture.session());assert.equal(cold.deviceId,deviceId);assert.equal(cold.status,200);assert.equal(cold.extractable,false)
     await machine.stop(); const restarted=await startGateway("machine",undefined,documents.get("machine"));assert.equal(restarted.pin,machine.pin)
     await page.reload();await page.waitForFunction(() => !!(window as any).fixture)

@@ -197,11 +197,18 @@ async fn the_door_names_the_audience_on_the_nonce_alone_and_caches_nothing_a_mac
     assert_eq!(audiences(&head), vec![format!("{machine}.{}", home.fingerprint)]);
     assert_eq!(header_values(&head, "cache-control"), vec!["no-store".to_string()]);
     let (status, head, body) = get(asset);
-    assert_eq!(status, 200);
-    assert_eq!(body, "export {}");
+    assert!(status == 404 || status == 503);
+    assert_ne!(body, "export {}", "machine-served code cannot replace a trusted asset");
     assert_eq!(header_values(&head, "cache-control"), vec!["no-store".to_string()]);
     assert!(header_values(&head, "expires").is_empty(), "{head}");
     assert!(audiences(&head).is_empty(), "{head}");
+    let (status, _, body) = get("/");
+    assert!(status == 200 || status == 503);
+    if status == 200 { assert!(body.contains("tend-isolated-machine-views"), "the native shell marks isolated views"); }
+    let (status, head, body) = get("/v1/views/Workers/ABC123");
+    assert_eq!(status, 200);
+    assert_eq!(header_values(&head, "content-type"), vec!["text/plain; charset=utf-8".to_string()]);
+    assert!(body.contains("export default"));
     let (_, head, _) = get("/v1/audience-spoof");
     assert!(audiences(&head).is_empty(), "{head}");
     door.close_joined().await.unwrap();

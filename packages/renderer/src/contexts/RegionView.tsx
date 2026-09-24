@@ -641,11 +641,15 @@ type RegionViewProps = Parameters<typeof OrdinaryRegionView>[0]
 /** Machine-authored code is imported only in the opaque frame. The key origin
  * fetches its bytes as text, projects JSON props, and lends one scoped action
  * port. Desk, present and conversation exports remain on generic fallback. */
-function IsolatedRegionView({ context, client, onPresentationSettled }: RegionViewProps) {
+function IsolatedRegionView({ context, client, revision, onPresentationSettled }: RegionViewProps) {
   const isolated = client.isolatedViews!
   const frame = useRef<HTMLIFrameElement | null>(null)
   const channel = useRef<ReturnType<typeof openIsolatedViewChannel> | null>(null)
   const sentHref = useRef<string | null>(null)
+  const settled = useRef(onPresentationSettled)
+  settled.current = onPresentationSettled
+  const failedRevision = useRef<number | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [ready, setReady] = useState(false)
   const [loaded, setLoaded] = useState<{ href: string; source: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -653,10 +657,21 @@ function IsolatedRegionView({ context, client, onPresentationSettled }: RegionVi
   const retire = (message: string) => {
     channel.current?.close()
     channel.current = null
+    failedRevision.current = revision
     setReady(false)
     setError(message)
-    if (context.view !== null) onPresentationSettled?.(context.view.fingerprint)
+    if (context.view !== null) settled.current?.(context.view.fingerprint)
   }
+
+  useEffect(() => {
+    if (error === null || failedRevision.current === null || revision <= failedRevision.current) return
+    failedRevision.current = null
+    sentHref.current = null
+    setLoaded(null)
+    setReady(false)
+    setError(null)
+    setAttempt(previous => previous + 1)
+  }, [revision, error])
 
   useEffect(() => {
     if (href === null) return
@@ -666,7 +681,7 @@ function IsolatedRegionView({ context, client, onPresentationSettled }: RegionVi
       failure => { if (live) retire(speakable(failure)) },
     )
     return () => { live = false }
-  }, [href, isolated])
+  }, [href, isolated, attempt])
 
   useEffect(() => {
     if (!ready || loaded?.href !== href || frame.current === null || channel.current === null) return
@@ -704,7 +719,7 @@ function IsolatedRegionView({ context, client, onPresentationSettled }: RegionVi
           if (frame.current === null) return
           channel.current = openIsolatedViewChannel(frame.current, context.id, client.dispatchAction, status => {
             if (status.kind === "error") retire(status.message)
-            else { setError(null); if (context.view !== null) onPresentationSettled?.(context.view.fingerprint) }
+            else { setError(null); if (context.view !== null) settled.current?.(context.view.fingerprint) }
           })
           setReady(true)
         }}

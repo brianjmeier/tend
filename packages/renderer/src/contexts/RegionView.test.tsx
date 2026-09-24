@@ -248,6 +248,54 @@ test("new snapshots update an isolated frame without resending its source", asyn
   expect(view.container.querySelector("iframe")).toBe(frame)
 })
 
+test("a later same-href reload receives the isolated frame's rendered acknowledgment", async () => {
+  const context = aContext("workers", "late-reload")
+  const client = {
+    fetchViewBundle: async () => { throw new Error("parent import attempted") },
+    dispatchAction: async () => ({}),
+    isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => "export default function Region() { return null }" },
+  }
+  const view = renderRegion(context, client)
+  const frame = view.container.querySelector("iframe")!
+  const posting = spyOn(frame.contentWindow!, "postMessage")
+  fireEvent.load(frame)
+  const visitor = ((posting.mock.calls as unknown as unknown[][])[0]?.[2] as MessagePort[] | undefined)?.[0]
+  expect(visitor).toBeDefined()
+  const messages: unknown[] = []
+  visitor!.onmessage = event => messages.push(event.data)
+  await waitFor(() => expect(messages).toHaveLength(1))
+  const settled: string[] = []
+  const updated = { ...context, draw: { new: true }, updatedRevision: 2 }
+  view.rerender(<TendViewProvider runtime={{ context: updated, titleId: "region-title-0" }}>
+    <RegionView context={updated} client={client} revision={2} onPresentationSettled={fingerprint => settled.push(fingerprint)} />
+  </TendViewProvider>)
+  await waitFor(() => expect(messages).toHaveLength(2))
+  visitor!.postMessage({ kind: "rendered" })
+  await waitFor(() => expect(settled).toEqual(["late-reload"]))
+})
+
+test("a newer snapshot retries an isolated bundle fetch refused at the same href", async () => {
+  const context = aContext("workers", "same-href-retry")
+  let attempts = 0
+  const client = {
+    fetchViewBundle: async () => { throw new Error("parent import attempted") },
+    dispatchAction: async () => ({}),
+    isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => {
+      attempts++
+      if (attempts === 1) throw new Error("temporarily unavailable")
+      return "export default function Region() { return null }"
+    } },
+  }
+  const view = renderRegion(context, client, 1)
+  await waitFor(() => expect(view.container.querySelector("iframe")).toBeNull())
+  const updated = { ...context, updatedRevision: 2 }
+  view.rerender(<TendViewProvider runtime={{ context: updated, titleId: "region-title-0" }}>
+    <RegionView context={updated} client={client} revision={2} />
+  </TendViewProvider>)
+  await waitFor(() => expect(attempts).toBe(2))
+  expect(view.container.querySelector("iframe")).not.toBeNull()
+})
+
 test("replacing an isolated view retires the previous frame's action port", async () => {
   const context = aContext("workers", "first-module")
   const dispatched: string[] = []

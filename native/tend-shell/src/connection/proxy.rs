@@ -55,7 +55,8 @@ fn plain_v1_path(path: &str) -> bool {
 }
 fn machine_api_path(path: &str) -> bool {
     let path = path.split('?').next().unwrap_or(path);
-    plain_v1_path(path) && !path.bytes().any(|byte| byte.is_ascii_uppercase()) && path != "/v1/views" && !path.starts_with("/v1/views/")
+    let folded = path.to_ascii_lowercase();
+    plain_v1_path(path) && folded != "/v1/views" && !folded.starts_with("/v1/views/")
 }
 fn machine_view_data_path(path: &str) -> bool {
     let path = path.split('?').next().unwrap_or(path);
@@ -415,7 +416,8 @@ mod tests {
         assert_eq!(machine_route("GET", "/v1/views/workers/bundle"), MachineRoute::ViewData);
         assert_eq!(machine_route("GET", "/v1/views/Workers/ABC123"), MachineRoute::ViewData);
         assert_eq!(machine_route("GET", "/v1/%76iews/workers/bundle"), MachineRoute::Refuse);
-        assert_eq!(machine_route("GET", "/v1/Health"), MachineRoute::Refuse);
+        assert_eq!(machine_route("POST", "/v1/rpc/actions.Workers.fix"), MachineRoute::Api);
+        assert_eq!(machine_route("GET", "/v1/Views/Workers/ABC123"), MachineRoute::Refuse);
         assert_eq!(machine_route("POST", "/assets/app-123.js"), MachineRoute::Refuse);
         let local = "http://127.0.0.1:41873";
         assert!(origin_admitted(Some("null"), Some("cross-site"), local, true));
