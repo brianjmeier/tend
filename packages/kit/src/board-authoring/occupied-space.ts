@@ -65,4 +65,3 @@ export function blocking(rect: Rect, occupied: readonly Obstacle[], clearance = 
     : grown.x < other.x + other.w - TOUCH && other.x < grown.x + grown.w - TOUCH &&
       grown.y < other.y + other.h - TOUCH && other.y < grown.y + grown.h - TOUCH)
 }
-

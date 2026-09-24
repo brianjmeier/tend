@@ -4,7 +4,7 @@ REFUSE  flowchart TB — Flowchart: start with flowchart TD or flowchart LR.
 REFUSE  flowchart RL — Flowchart: start with flowchart TD or flowchart LR.
 REFUSE  chain — Flowchart: write one directed edge per statement; chains are unsupported.
 REFUSE  & fan — Flowchart: labels must contain 1–120 plain characters, without markup or syntax delimiters, in "B[b] & C[c]".
-REFUSE  -- text --> — Flowchart: unsupported node syntax: A[a] -- yes 
+REFUSE  -- text --> — Flowchart: unsupported node syntax: A[a] -- yes
 REFUSE  -.-> — Flowchart: labels must contain 1–120 plain characters, without markup or syntax delimiters, in "A[a] -.-> B[b]".
 REFUSE  ==> — Flowchart: labels must contain 1–120 plain characters, without markup or syntax delimiters, in "A[a] ==> B[b]".
 REFUSE  circle — Flowchart: labels must contain 1–120 plain characters, without markup or syntax delimiters, in "A((start))".
@@ -16,13 +16,13 @@ REFUSE  comment — Flowchart: unsupported node syntax: %% note
 REFUSE  subgraph — Flowchart: unsupported node syntax: subgraph X
 REFUSE  classDef — Flowchart: unsupported node syntax: classDef x fill:#f00
 REFUSE  undeclared target — Flowchart: every edge endpoint needs a labeled declaration.
-REFUSE  id with dash — Flowchart: unsupported node syntax: a-1[a] 
+REFUSE  id with dash — Flowchart: unsupported node syntax: a-1[a]
 REFUSE  undirected --- — Flowchart: labels must contain 1–120 plain characters, without markup or syntax delimiters, in "A[a] --- B[b]".
 OK      colon label
 OK      question
 OK      code label
 OK      slash
-REFUSE  long id — Flowchart: unsupported node syntax: aVeryLongNodeIdentifierThatIsLong[a] 
+REFUSE  long id — Flowchart: unsupported node syntax: aVeryLongNodeIdentifierThatIsLong[a]
 4 of 24 draw
 
 ## after (this branch)
