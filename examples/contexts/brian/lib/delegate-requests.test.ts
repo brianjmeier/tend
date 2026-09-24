@@ -87,6 +87,25 @@ describe("a builder asked of Workers", () => {
 		expect(kit.props("prs").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Invalid delegate request." });
 		expect(delegations("workers").standing(pass(kit, "backlog"), [])).toEqual([]);
 	});
+	test("a request the person refuses while its Worker launches keeps the person's refusal; the pass goes on to the next, and one refused before its turn is never launched", async () => {
+		const kit = requestTestKit({ contexts: ["backlog", "workers"] });
+		const backlog = delegations("workers");
+		await backlog.open(pass(kit, "backlog"), "start-the-1-a", delegation("THE-1"));
+		await backlog.open(pass(kit, "backlog"), "start-the-2-a", delegation("THE-2"));
+		await backlog.open(pass(kit, "backlog"), "start-the-3-a", delegation("THE-3"));
+		const launched: string[] = [];
+		await launchRequested(pass(kit, "workers"), async (request) => {
+			launched.push(request.id);
+			if (request.id === "start-the-1-a") {
+				await kit.person().settle({ id: "start-the-1-a", refusal: "Not this week." });
+				await kit.person().settle({ id: "start-the-2-a", refusal: "Nor this." });
+			}
+			return { slot: `slot-${request.id}` };
+		});
+		expect(launched).toEqual(["start-the-1-a", "start-the-3-a"]);
+		expect(backlog.standing(pass(kit, "backlog"), []).map((standing) => [standing.id, standing.state])).toEqual([["start-the-1-a", "refused"], ["start-the-2-a", "refused"], ["start-the-3-a", "launched"]]);
+	});
+
 	test("two passes that both read a request pending answer it once: the later answer is a no-op, not a refusal, and the rest of the pass goes on (WC-13)", async () => {
 		const kit = requestTestKit({ contexts: ["day", "workers"] });
 		const day = delegations("workers");

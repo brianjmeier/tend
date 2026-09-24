@@ -5,8 +5,11 @@
 
 import type { ContextRequest, StationProps, Tend } from "tend";
 
+/** A context's hand on the request verbs. */
+type Verbs = Pick<Tend["requests"], "open" | "settle" | "forget" | "list">;
+
 export type RequestPass = {
-	tend: { requests: Pick<Tend["requests"], "open" | "settle" | "forget" | "list"> };
+	tend: { requests: Verbs };
 	ctx: Pick<StationProps, "id" | "requests" | "asked">;
 };
 
@@ -30,6 +33,28 @@ export const answerFor = <R>(answer: Answer<R>): { result: R } | { refusal: stri
 	return { refusal: line.length <= REFUSAL_MAX ? line : `${line.slice(0, REFUSAL_MAX - 1)}…` };
 };
 
+/** Whether a request still waits for an answer as the daemon holds it now —
+ *  not as this pass's props read it: the person may have refused it by hand
+ *  meanwhile, or another pass answered it. */
+export const isStillPending = async (verbs: Verbs, id: string): Promise<boolean> => {
+	const { requests } = await verbs.list({ id });
+	return requests.some((request) => request.id === id && request.outcome.state === "pending");
+};
+
+/** Answer a request unless it was answered meanwhile — by the person's
+ *  Refuse, or another pass: that answer stands, this one is dropped, and the
+ *  pass goes on. Answers whether this answer is the one that stands; any
+ *  other failure, with the request still waiting, is thrown. */
+export const settleOnce = async <R>(verbs: Verbs, id: string, answer: Answer<R>): Promise<boolean> => {
+	try {
+		await verbs.settle({ id, ...answerFor(answer) });
+		return true;
+	} catch (error) {
+		if (await isStillPending(verbs, id)) throw error;
+		return false;
+	}
+};
+
 /** What this context sees of the requests of one kind addressed to `to`:
  *  those still waiting for it when it is `to`, and those it asked either way. */
 export const requestsOf = (pass: RequestPass, to: string, kind: string): ContextRequest[] => {
@@ -46,6 +71,6 @@ export const requestsOf = (pass: RequestPass, to: string, kind: string): Context
 export const refuseUnread = async (pass: RequestPass, reads: readonly string[], name: string): Promise<void> => {
 	for (const request of pass.ctx.requests) {
 		if (reads.includes(request.kind)) continue;
-		await pass.tend.requests.settle({ id: request.id, refusal: `${name} reads no ${request.kind} requests.` });
+		await settleOnce(pass.tend.requests, request.id, { refusal: `${name} reads no ${request.kind} requests.` });
 	}
 };

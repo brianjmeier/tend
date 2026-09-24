@@ -39,7 +39,7 @@ import type { ContextRequest } from "tend";
 
 import { isRecord } from "./decode";
 import { asRequest, carryAsked, type LegacyQueue } from "./legacy-requests";
-import { requestsOf, type Held, type RequestPass } from "./request-pass";
+import { requestsOf, settleOnce, type Held, type RequestPass } from "./request-pass";
 import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./worker-roster";
 import type { Settings } from "./prs-settings";
 
@@ -141,13 +141,13 @@ export const createPrBabysitting = (to: string) => {
 	const leaveBe: Act = async () => {};
 	const revive: Act = (item, { input }) => input.revive(item.input.sessionId);
 	const move: Act = (item, { input }) => input.move(item.input.sessionId);
-	const refuseLeft: Act = (item, { input }) => input.pass.tend.requests.settle({ id: item.id, refusal: LEFT });
+	const refuseLeft: Act = async (item, { input }) => { await settleOnce(input.pass.tend.requests, item.id, { refusal: LEFT }); };
 	/* The watch is bound, then recorded as standing, then the handoff is answered: a pass that stops between any two finds the next step still to do. */
 	const adopt: Act = async (item, { input, holding }) => {
 		await input.watch(item.input);
 		const standing = holding.some((request) => request.kind === BABYSITTING && request.input.pr === item.input.pr && request.input.sessionId === item.input.sessionId);
 		if (!standing) await input.pass.tend.requests.open({ to, kind: BABYSITTING, input: item.input });
-		await input.pass.tend.requests.settle({ id: item.id, result: { sessionId: item.input.sessionId } });
+		await settleOnce(input.pass.tend.requests, item.id, { result: { sessionId: item.input.sessionId } });
 	};
 	const compactThen = (next: Act): Act => async (item, step) => {
 		try { await step.input.compact(item.input.sessionId); } catch (error) { step.report(`The session goes on uncompacted: ${messageOf(error)}`); }
@@ -243,7 +243,7 @@ export const createPrBabysitting = (to: string) => {
 			const forSession = (requests: readonly ContextRequest[]) => claimsOf(requests, to)
 				.filter((request) => request.kind === BABYSIT && request.to === to && request.outcome.state === "pending" && request.input.sessionId === sessionId);
 			if (pass.ctx.id === to) {
-				for (const handoff of forSession(pass.ctx.requests)) await pass.tend.requests.settle({ id: handoff.id, refusal: LEFT });
+				for (const handoff of forSession(pass.ctx.requests)) await settleOnce(pass.tend.requests, handoff.id, { refusal: LEFT });
 				return;
 			}
 			for (const handoff of forSession(pass.ctx.asked)) await pass.tend.requests.open({ to, kind: BABYSIT_WITHDRAWN, input: { handoff: handoff.id } });

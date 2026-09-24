@@ -25,7 +25,7 @@ import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carryAsked, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { createManagedCommandRunner } from "./lib/managed-command"
 import { FILE_TICKET, ITEMS_FILE, publishItems, RESOLVE_NAME } from "./lib/published-items"
-import { answerFor, refuseUnread, type Answer, type RequestPass } from "./lib/request-pass"
+import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
@@ -121,7 +121,8 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   /** The requests of `kind` waiting for Backlog on this pass, at most a tick's worth, less the ones the old queue's carry-over answered. */
   const waiting = (pass: RequestPass, kind: string, carried: ReadonlySet<string>) =>
     pass.ctx.requests.filter((request) => request.kind === kind && !carried.has(request.id)).slice(0, RESOLVES_PER_TICK)
-  const settle = (pass: RequestPass, id: string, answer: Answer<unknown>) => pass.tend.requests.settle({ id, ...answerFor(answer) })
+  /* A request the person refused by hand, or another pass answered, while Backlog worked on it keeps that answer: this one is dropped and the pass goes on. */
+  const settle = (pass: RequestPass, id: string, answer: Answer<unknown>) => settleOnce(pass.tend.requests, id, answer)
 
   /** Whether some words name one of Backlog's items, asked by another station and answered from Backlog's own source. */
   const settleResolves = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
@@ -135,13 +136,17 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   /** A ticket another station asked Backlog to file on Brian's press there, filed with Backlog's own source. */
   const settleFiles = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
     for (const request of waiting(pass, FILE_TICKET, carried)) {
+      /* Refused by hand since this pass's props were read: nothing is filed. */
+      if (!(await isStillPending(pass.tend.requests, request.id))) continue
       let answer: Answer<unknown>
       try {
         answer = { result: await fileTicket(titleOf(request.input), { create: standing.actions.create, label: standing.io.tickets.name, repository: settings.workspaceRepo }) }
       } catch (error) {
         answer = { refusal: messageOf(error) }
       }
-      await settle(pass, request.id, answer)
+      const stands = await settle(pass, request.id, answer)
+      /* Refused while the ticket was being filed: the ticket stands in the source, and the log says where. */
+      if (!stands && "result" in answer) console.error(`[${contextId}] ${request.id} was answered while its ticket was filed; the ticket stands in ${standing.io.tickets.name}: ${JSON.stringify(answer.result)}`)
     }
   }
 

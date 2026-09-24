@@ -29,7 +29,7 @@ import { isRecord, isTimestamp } from "./decode";
 import { messageOf } from "./errors";
 import { loadDurableFileSync } from "./durable-file";
 import { isMissing, stateRoot } from "./private-state";
-import { answerFor, type Outcome, type RequestPass } from "./request-pass";
+import { settleOnce, type Outcome, type RequestPass } from "./request-pass";
 
 /** One file of the old queue, as the old lib/requests wrote it: the sender is a context id. */
 export type LegacyRequest = {
@@ -140,7 +140,8 @@ export const answerCarried = async (pass: RequestPass, queue: LegacyQueue, kinds
 		if (!kinds.includes(file.kind) || file.outcome.state === "pending") continue;
 		if (!pass.ctx.requests.some((request) => request.id === file.id && request.kind === file.kind)) continue;
 		const outcome = file.outcome;
-		await pass.tend.requests.settle({ id: file.id, ...answerFor(outcome.state === "refused" ? { refusal: outcome.refusal } : { result: outcome.result }) });
+		/* Refused by hand meanwhile, the person's answer stands; the file goes either way. */
+		await settleOnce(pass.tend.requests, file.id, outcome.state === "refused" ? { refusal: outcome.refusal } : { result: outcome.result });
 		queue.remove(file.id);
 		answered.add(file.id);
 	}

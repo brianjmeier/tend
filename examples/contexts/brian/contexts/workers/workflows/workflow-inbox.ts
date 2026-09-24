@@ -9,6 +9,7 @@
 import type { ContextRequest, StationProps, Tend } from "tend";
 
 import { asRequest } from "../lib/legacy-requests";
+import { settleOnce } from "../lib/request-pass";
 import { HOW_OF_DELIVERY, isDelivery } from "../messaging/message-delivery";
 import { ledgerEntry, type Delivered } from "./workflow-handoff";
 import type { WorkflowIo } from "./workflow-io";
@@ -121,7 +122,8 @@ export const workflowInbox = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		const lines = linesOf(ctx.requests);
 		for (const line of lines) {
 			await record(tend, line);
-			await tend.requests.settle({ id: line.request.id, result: {} });
+			/* A line the person refused by hand meanwhile keeps that answer; the rest go on. */
+			await settleOnce(tend.requests, line.request.id, { result: {} });
 		}
 		for (const record of await records.all()) {
 			const synced = syncDeliveries(record);

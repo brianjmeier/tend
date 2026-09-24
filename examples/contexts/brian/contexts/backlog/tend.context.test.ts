@@ -47,7 +47,7 @@ const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
   ...given,
 })
 
-const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }]) => {
+const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }], source: { create?: () => Promise<string> } = {}) => {
   const state = temp("tend-backlog-state-")
   process.env.XDG_STATE_HOME = state
   let clock = NOW
@@ -71,7 +71,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${body}`, comments: [...(candidate.comments ?? []), comment] } : candidate))
         return comment.id
       },
-      create: async () => "THE-100",
+      create: source.create ?? (async () => "THE-100"),
       update: async (id, patch) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
     }),
   })
@@ -345,6 +345,29 @@ test("a file-ticket request Brian pressed for in another station is settled on B
   const outcomeOf = (id: string) => f.requests.props("day").asked.find((request) => request.id === id)?.outcome
   expect(outcomeOf("file-l-1")).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A richer station layout", isDone: false, url: "", repository: "monorepo" }, source: "Linear · THE" } })
   expect(outcomeOf("file-l-2")).toMatchObject({ state: "refused", refusal: "A ticket's title needs some words." })
+})
+
+test("a file-ticket the person refuses by hand while Backlog files it keeps the person's refusal, one refused before its turn is never filed, and the pass goes on to draw", async () => {
+  let requests: ReturnType<typeof requestTestKit> | null = null
+  let created = 0
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }], {
+    create: async () => {
+      created += 1
+      await requests!.person().settle({ id: "file-l-1", refusal: "Not a ticket after all." })
+      await requests!.person().settle({ id: "file-l-2", refusal: "Nor this one." })
+      return "THE-100"
+    },
+  })
+  requests = f.requests
+  const day = f.requests.handle("day")
+  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-1" })
+  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A calmer header" }, id: "file-l-2" })
+  const drawn = f.draws.length
+  await f.loop()
+  expect(created).toBe(1)
+  const asked = f.requests.props("day").asked
+  expect(asked.map((request) => [request.id, request.outcome.state === "refused" ? request.outcome.refusal : request.outcome.state])).toEqual([["file-l-1", "Not a ticket after all."], ["file-l-2", "Nor this one."]])
+  expect(f.draws.length).toBe(drawn + 1)
 })
 
 test("a file-ticket the old on-disk queue already answered is answered through the verb as its file says once Day re-opens it — no second ticket is filed — and a request of a kind Backlog reads not is refused, saying so", async () => {

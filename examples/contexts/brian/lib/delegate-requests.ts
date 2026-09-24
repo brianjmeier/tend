@@ -9,7 +9,7 @@ import type { ContextRequest } from "tend";
 
 import { isRecord } from "./decode";
 import { messageOf } from "./errors";
-import { answerFor, type Answer, type Held, type RequestPass } from "./request-pass";
+import { isStillPending, settleOnce, type Answer, type Held, type RequestPass } from "./request-pass";
 import type { RosterEntry, WorkerLaunchRef } from "./worker-roster";
 
 export const DELEGATE = "delegate";
@@ -87,17 +87,10 @@ const answerOf = async (pending: ContextRequest, launch: (request: Held<Delegati
 	catch (error) { return { refusal: messageOf(error) }; }
 };
 
-/** Whether the request still waits for an answer, as the daemon holds it now — not as this pass's props read it. */
-const isStillPending = async (pass: RequestPass, id: string): Promise<boolean> => {
-	const { requests } = await pass.tend.requests.list({ id });
-	return requests.some((request) => request.id === id && request.outcome.state === "pending");
-};
-
 /** One request answered, unless another pass — or the person's Refuse — answered it first: that answer stands, and this one is a no-op. */
 const answered = async (pass: RequestPass, pending: ContextRequest, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<void> => {
-	if (!(await isStillPending(pass, pending.id))) return;
-	const answer = await answerOf(pending, launch);
-	if (await isStillPending(pass, pending.id)) await pass.tend.requests.settle({ id: pending.id, ...answerFor(answer) });
+	if (!(await isStillPending(pass.tend.requests, pending.id))) return;
+	await settleOnce(pass.tend.requests, pending.id, await answerOf(pending, launch));
 };
 
 /** Workers' side: every delegate request waiting for this context is launched on this pass and settled with its slot, or refused with the reason — one at a time, oldest first. The launch is idempotent on the request's id (WC-13), so a request replayed after a crash, or read pending by two passes at once, answers with the one Worker it started. */
