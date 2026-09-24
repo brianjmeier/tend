@@ -338,7 +338,8 @@ const drawnAs = (plan: ReturnType<typeof mermaidFlowchart>) => {
   const shapes = plan.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : [])
   const local = (id: unknown) => String(id).split(":node:")[1]
   return {
-    boxes: shapes.flatMap(shape => "w" in shape && shape.kind !== "file" ? [`${local(shape.id)}:${shape.kind}:${shape.text}`] : []),
+    boxes: shapes.flatMap(shape => shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond"
+      ? [`${local(shape.id)}:${shape.kind}:${shape.text}`] : []),
     edges: shapes.flatMap(shape => shape.kind === "arrow" || shape.kind === "line"
       ? [`${local(shape.from)}${shape.kind === "line" ? "---" : "-->"}${local(shape.to)}${shape.text === undefined ? "" : `|${shape.text}`}`] : []),
   }
