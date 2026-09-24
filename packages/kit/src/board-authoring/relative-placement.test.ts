@@ -195,6 +195,18 @@ test("sliding along the anchor's side stops while it still shares the anchor's s
     .toEqual({ x: 120, y: 50, w: 80, h: 60, side: "rightOf", basedOnRevision: 1 })
 })
 
+test("the nearest clear place may require moving both out and along the anchor", () => {
+  const source: FullBoard = { revision: 1, shapes: [
+    { id: "plan", kind: "rect", x: 0, y: 0, w: 100, h: 100 },
+    { id: "shelf", kind: "rect", x: 110, y: 0, w: 100, h: 20 },
+    { id: "column", kind: "rect", x: 110, y: 0, w: 20, h: 200 },
+  ] }
+  /* Walking only right jumps past the shelf to x=220. Moving right and
+     down together clears both obstacles while still facing the plan. */
+  expect(placeBeside(source, { anchor: "plan", relation: "rightOf", gap: 10, alignment: "start", size: { w: 80, h: 80 } }))
+    .toEqual({ x: 140, y: 30, w: 80, h: 80, side: "rightOf", basedOnRevision: 1 })
+})
+
 test("a walk past ink lands on whole units, so the half-stroke does not carry into the next placement", () => {
   const board: FullBoard = { revision: 1, shapes: [
     { id: "plan", kind: "rect", x: 0, y: 0, w: 100, h: 100 },

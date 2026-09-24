@@ -94,15 +94,36 @@ export function placeBeside(board: BoardReadBoard, input: RelativePlacementInput
   for (const side of [input.relation, ...SIDES.filter(other => other !== input.relation)]) {
     const [out, along] = side === "rightOf" || side === "leftOf" ? ["x", "y"] as const : ["y", "x"] as const
     const away = side === "rightOf" || side === "below" ? 1 : -1
-    for (const [axis, sign] of [[out, away], [along, 1], [along, -1]] as const) {
-      const rect = walk(beside[side], axis, sign, occupied, input.gap)
-      if (rect === undefined || (axis === along && !sharesSpan(rect, bounds, along))) continue
+    const consider = (rect: Rect | undefined) => {
+      if (rect === undefined || !sharesSpan(rect, bounds, along)) return
       const distance = Math.hypot(rect.x - asked.x, rect.y - asked.y)
       const longer = longerSide(rect)
       const isNearer = best === undefined || distance < best.distance - TIE_PX ||
         (distance <= best.distance + TIE_PX && longer < best.longer)
       if (isNearer) best = { rect, side, distance, longer }
-      if (distance === 0) break
+    }
+    for (const [axis, sign] of [[out, away], [along, 1], [along, -1]] as const) {
+      consider(walk(beside[side], axis, sign, occupied, input.gap))
+      if (best?.distance === 0) break
+    }
+    /* The nearest clear rectangle may bend around two overlapping obstacles:
+       pass one that blocks the asked place, then walk the other axis past
+       anything still in the way. Each first move is to an obstacle edge,
+       where a nearest clear placement can stand. */
+    const tried = new Set<string>()
+    if (best?.distance !== 0) for (const hit of blocking(beside[side], occupied, input.gap)) {
+      for (const [first, sign] of [[out, away], [along, 1], [along, -1]] as const) {
+        const start = { ...beside[side] }
+        start[first] = past(hit, first, sign, start, input.gap)
+        if (Math.abs(start[first] - asked[first]) > (best?.distance ?? Infinity) + TIE_PX) continue
+        const key = `${first}:${sign}:${start[first]}`
+        if (tried.has(key)) continue
+        tried.add(key)
+        const second = first === out ? along : out
+        for (const nextSign of (second === out ? [away] : [1, -1]) as readonly (1 | -1)[]) {
+          consider(walk(start, second, nextSign, occupied, input.gap))
+        }
+      }
     }
     if (best?.distance === 0) break
   }
@@ -117,6 +138,11 @@ function sharesSpan(rect: Rect, anchor: Rect, axis: "x" | "y"): boolean {
   return rect[axis] < anchor[axis] + anchor[size] && anchor[axis] < rect[axis] + rect[size]
 }
 
+const past = (other: Rect, axis: "x" | "y", sign: 1 | -1, rect: Rect, gap: number): number =>
+  sign > 0
+    ? Math.ceil(other[axis] + (axis === "x" ? other.w : other.h) + gap)
+    : Math.floor(other[axis] - gap - (axis === "x" ? rect.w : rect.h))
+
 /** Move `start` along one axis, forward (`sign` 1) or back, past each
  *  obstacle it comes within `gap` of, until it keeps `gap` from all of them;
  *  each move rounds away from what it passes, onto a whole board unit.
@@ -124,14 +150,13 @@ function sharesSpan(rect: Rect, anchor: Rect, axis: "x" | "y"): boolean {
  *  that leaves finite coordinates finds nothing that way. */
 function walk(start: Rect, axis: "x" | "y", sign: 1 | -1, occupied: readonly Obstacle[], gap: number): Rect | undefined {
   const rect = { ...start }
-  const size = axis === "x" ? rect.w : rect.h
   for (let step = 0; step <= occupied.length; step++) {
     if (![rect.x, rect.y, rect.x + rect.w, rect.y + rect.h].every(Number.isFinite)) return undefined
     const hits = blocking(rect, occupied, gap)
     if (hits.length === 0) return rect
     rect[axis] = sign > 0
-      ? Math.ceil(Math.max(...hits.map(other => other[axis] + (axis === "x" ? other.w : other.h))) + gap)
-      : Math.floor(Math.min(...hits.map(other => other[axis])) - gap - size)
+      ? Math.max(...hits.map(other => past(other, axis, sign, rect, gap)))
+      : Math.min(...hits.map(other => past(other, axis, sign, rect, gap)))
   }
   return undefined
 }
