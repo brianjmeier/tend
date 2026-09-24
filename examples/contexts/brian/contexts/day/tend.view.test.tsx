@@ -17,7 +17,7 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit"
 
 import DayView, { present } from "./tend.view"
-import { NO_CORNER, presentDay, type DayDrawLike, type DrawnBlock, type DrawnLater, type DrawnWorker } from "./presentation"
+import { NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnLater, type DrawnWorker } from "./presentation"
 
 afterEach(cleanup)
 
@@ -59,6 +59,7 @@ const draw: DayDrawLike = {
     { kind: "project", id: "p-intake", key: "", title: "Backlog intake", lead: "Project · Tracker · ONE" },
   ],
   afk: "off",
+  doubled: NOT_DOUBLED,
   blocks: [
     block("b-day", "Bring the Day station to life", "2026-09-21T12:00:00Z", "2026-09-21T14:30:00Z", "09:00 – 11:30", {
       state: "working", headline: "In progress · 1 of 3 tickets done", chips: ["Project · Tracker · ONE"],
@@ -1270,5 +1271,74 @@ describe("the Wrap up band (A9)", () => {
     fireEvent.click(within(bandOf(view)).getByRole("button", { name: "Wrap up" }))
     expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("The day is already wrapped up: it ran at 17:00."))
+  })
+})
+
+describe("the AFK rail and its band (A13)", () => {
+  const railOf = (slot: HTMLElement): HTMLElement => slot.querySelector("[data-afk-rail]") as HTMLElement
+  const doubled = {
+    fromLabel: "12:00",
+    headline: "Doubled from 12:00 · questions go to each worker's double · only Back ends it",
+    press: { action: "back", label: "Back", icon: "home" as const },
+    menu: [
+      { label: "Show every handover", action: "showHandovers", reason: "Handovers are not built yet (slice 4)." },
+      { label: "Show the record", action: "showRecord", reason: "The record of what doubles did is not built yet (slice 4)." },
+      { label: "Open the meeting", action: "openMeeting", reason: "No meeting started this: the rail did." },
+    ],
+  }
+  const on: DayDrawLike = { ...draw, afk: "on", doubled }
+
+  test("the rail is live: flipping it on asks the daemon to turn AFK on", async () => {
+    const { slot, dispatched } = mount(draw)
+    expect(railOf(slot).getAttribute("aria-disabled")).toBeNull()
+    fireEvent.click(within(railOf(slot)).getByRole("radio", { name: "on" }))
+    await waitFor(() => expect(dispatched).toEqual([{ action: "afk", input: {} }]))
+  })
+
+  test("while on, the rail's off stop is Back", async () => {
+    const { slot, dispatched } = mount(on)
+    expect(railOf(slot).querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("on")
+    fireEvent.click(within(railOf(slot)).getByRole("radio", { name: "off" }))
+    await waitFor(() => expect(dispatched).toEqual([{ action: "back", input: {} }]))
+  })
+
+  test("off, there is no band", () => {
+    const { view } = mount(draw)
+    expect(q(view, "[data-doubled]")).toBeNull()
+  })
+
+  test("while on, a band above the lanes reads since when and what it means, with no left-border accent", () => {
+    const { view } = mount(on)
+    const band = q(view, "[data-doubled]")
+    expect(band.querySelector("[data-hand]")?.textContent).toBe("Doubled from 12:00 · questions go to each worker's double · only Back ends it")
+    expect(band.querySelector("[data-span]")?.textContent).toBe("12:00")
+    expect(q(view, "[data-hour-rail]").contains(band)).toBe(false)
+    expect(band.compareDocumentPosition(q(view, '[data-lane="you"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(band.className).not.toMatch(/\bborder-l-/)
+  })
+
+  test("its lead is Back as a worded pill with its glyph, and it asks the daemon to come back", async () => {
+    const { view, dispatched } = mount(on)
+    const pill = within(q(view, "[data-doubled]")).getByRole("button", { name: "Back" })
+    expect(pill.textContent).toBe("Back")
+    expect(pill.querySelector("svg")).not.toBeNull()
+    fireEvent.click(pill)
+    await waitFor(() => expect(dispatched).toEqual([{ action: "back", input: {} }]))
+  })
+
+  test("its ⋯ holds the handovers, the record and the meeting, each waiting with its reason", () => {
+    const { view, dispatched } = mount(on)
+    fireEvent.click(q(view, "[data-doubled]").querySelector('button[aria-label="More"]') as HTMLElement)
+    const items = view.getAllByRole("menuitem")
+    expect(items.map((item) => item.textContent)).toEqual(["Show every handover", "Show the record", "Open the meeting"])
+    expect(items.map((item) => item.getAttribute("aria-disabled"))).toEqual(["true", "true", "true"])
+    fireEvent.click(items[0]!)
+    expect(dispatched).toEqual([])
+  })
+
+  test("what the daemon refused of the rail is said in place", async () => {
+    const { slot, view } = mount(draw, "AFK is already on: doubled from 12:00. Only Back ends it.")
+    fireEvent.click(within(railOf(slot)).getByRole("radio", { name: "on" }))
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("AFK is already on: doubled from 12:00. Only Back ends it."))
   })
 })

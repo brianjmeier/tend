@@ -1,9 +1,10 @@
-// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed and what Workers answered for each block's worker, lists each block on the back burner past a day for closure, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket, attaching a repository to a block that resolves none, Start (and Delegate to a worker, and Plan with a worker) asking Workers for a block's worker, Back-burner and Bring back, Wrap up (the press, and a timer at the Wrap up time held through tend.manage, caught up on the tick after a Day that was down) and Skip tonight, ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has — and the day of the log the page shows, held here and not in the store: today until an earlier one is asked for. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, focus, later, lib/caller, lib/delegate-requests, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, log, names, north, repository, resolving, settings, start, store, time, undo, wrap-up.
+// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed and what Workers answered for each block's worker, lists each block on the back burner past a day for closure, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket, attaching a repository to a block that resolves none, Start (and Delegate to a worker, and Plan with a worker) asking Workers for a block's worker, Back-burner and Bring back, Wrap up (the press, and a timer at the Wrap up time held through tend.manage, caught up on the tick after a Day that was down) and Skip tonight, the AFK rail flipped on and Back — neither in the edit history, neither routing or telling anyone anything — ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has — and the day of the log the page shows, held here and not in the store: today until an earlier one is asked for. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports afk, block, draw, focus, later, lib/caller, lib/delegate-requests, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, log, names, north, repository, resolving, settings, start, store, time, undo, wrap-up.
 
 import { randomUUID } from "node:crypto"
 
 import { defineStation, type InferActionInput, type ManagedWork, type Tend } from "tend"
 
+import { back, turnAfkOn } from "./afk"
 import { arrangeBlock, cutBlock, readName, type Block } from "./block"
 import { dropBlock, dropRow, filedState, fileRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
 import { dayDrawOf, railOf } from "./draw"
@@ -366,6 +367,16 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         description: "Skip tonight's Wrap up run; the press still wraps up.",
         input: {}, title: "Skip tonight", access: "user",
         run: (tend) => acting(tend, (state, at) => withinDay(skipTonight(state, clock, at))),
+      },
+      afk: {
+        description: "Flip the AFK rail on: a window opens from now, started by the press, and the log says doubled. Only Back ends it. Routes nothing and tells no worker.",
+        input: {}, title: "AFK on", access: "user",
+        run: (tend) => acting(tend, (state, at) => withinDay(turnAfkOn(state, clock, at))),
+      },
+      back: {
+        description: "Back: the one way AFK turns off — the open window ends now and the log says back.",
+        input: {}, title: "Back", access: "user",
+        run: (tend) => acting(tend, (state, at) => withinDay(back(state, at))),
       },
       undo: {
         description: "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it.",

@@ -69,6 +69,13 @@ export type DrawnWrapUp = {
   readonly menu: readonly DrawnMenuItem[]
 }
 
+/** The band while AFK is on: when it started in Day's zone, its headline, Back as its worded pill, and its ⋯. Off, there is none. */
+export type DrawnDoubled = { readonly fromLabel: string; readonly headline: string; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[] }
+
+export const BACK_PRESS: DrawnPress = { action: "back", label: "Back", icon: "home" }
+
+export const NOT_DOUBLED: DrawnDoubled = { fromLabel: "", headline: "", press: BACK_PRESS, menu: [] }
+
 export const LOG_FILTERS = ["all", "answered", "held", "declined", "nothing needed"] as const
 export type LogFilter = (typeof LOG_FILTERS)[number]
 /** How a double's call settled, the filters a line stands under besides all; empty for the day's own events. */
@@ -112,6 +119,7 @@ export type DayDrawLike = {
   /** What a block, or a project's north, can be named by: every item published, in the published order. */
   readonly names: readonly DrawnName[]
   readonly afk: "off" | "on"
+  readonly doubled: DrawnDoubled
   readonly blocks: readonly DrawnBlock[]
   /** Later, in the order each row came. */
   readonly later: readonly DrawnLater[]

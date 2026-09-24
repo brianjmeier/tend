@@ -24,6 +24,7 @@ const STATE: State = {
   ],
   focus: [],
   closure: [],
+  afk: [],
 }
 
 describe("nothing in the store is a wall-clock string", () => {
@@ -47,6 +48,7 @@ describe("nothing in the store is a wall-clock string", () => {
       ],
       focus: [],
       closure: [],
+      afk: [],
     })
     expect(decodeState(JSON.parse(JSON.stringify(written)))).toEqual(STATE)
   })

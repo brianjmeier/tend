@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -960,5 +960,65 @@ describe("Log, the record (A10)", () => {
     const before = await createDayStore(path).load()
     await expect(station.actions!.showLogDay!.run(tendOf([]), { day: "Friday" } as never, user)).rejects.toThrow("A day of the log is a planning day, YYYY-MM-DD — got \"Friday\".")
     expect(await createDayStore(path).load()).toEqual(before)
+  })
+})
+
+describe("the AFK rail (A13)", () => {
+  const user = { ...props, caller: { kind: "user" as const } }
+  const stationAt = async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const mail = await mkdtemp(join(tmpdir(), "day-workers-"))
+    const clock = { at: utc("2026-09-21T15:00:00Z") }
+    const calls: string[] = []
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+      now: () => clock.at,
+      names: await namesOf(),
+      workers: requests("workers", { root: mail }),
+      calendar: { blockCut: async () => { calls.push("cut") }, blockMoved: async () => { calls.push("moved") }, blockDropped: async () => { calls.push("dropped") } },
+    })
+    const draws: DayDraw[] = []
+    const run = async (verb: string) => {
+      await station.actions![verb]!.run(tendOf(draws), {} as never, user)
+      return draws.at(-1)!
+    }
+    return { station, path, mail, clock, calls, draws, run }
+  }
+
+  test("flipping it on and Back are Brian's presses alone", async () => {
+    const { station } = await stationAt()
+    expect(station.actions?.afk).toMatchObject({ access: "user", title: "AFK on" })
+    expect(station.actions?.back).toMatchObject({ access: "user", title: "Back" })
+  })
+
+  test("on stamps a window started by the press and logs doubled; Back ends it and logs back; the day is drawn after each", async () => {
+    const { path, clock, run } = await stationAt()
+    const on = await run("afk")
+    expect(on.afk).toBe("on")
+    expect(on.doubled.headline).toBe("Doubled from 12:00 · questions go to each worker's double · only Back ends it")
+    expect((await createDayStore(path).load()).afk).toEqual([{ from: utc("2026-09-21T15:00:00Z"), startedBy: "press" }])
+    clock.at = utc("2026-09-21T16:34:00Z")
+    const off = await run("back")
+    expect(off.afk).toBe("off")
+    const stored = await createDayStore(path).load()
+    expect(stored.afk).toEqual([{ from: utc("2026-09-21T15:00:00Z"), to: utc("2026-09-21T16:34:00Z"), startedBy: "press" }])
+    expect(stored.log.map((line) => line.what)).toEqual(["doubled", "back"])
+  })
+
+  test("it routes nothing and mails nobody: no request to Workers, nothing to the calendar, and ⌘Z does not walk it back", async () => {
+    const { path, mail, calls, run } = await stationAt()
+    await run("afk")
+    await run("back")
+    expect(await readdir(mail)).toEqual([])
+    expect(calls).toEqual([])
+    expect((await createDayStore(path).load()).undo).toEqual(EMPTY_STATE.undo)
+  })
+
+  test("Back with AFK off, and on while it is on, are refused with the reason and write nothing", async () => {
+    const { path, run } = await stationAt()
+    await expect(run("back")).rejects.toThrow("AFK is off: there is nothing to come back from.")
+    await run("afk")
+    const standing = await createDayStore(path).load()
+    await expect(run("afk")).rejects.toThrow("AFK is already on: doubled from 12:00. Only Back ends it.")
+    expect(await createDayStore(path).load()).toEqual(standing)
   })
 })

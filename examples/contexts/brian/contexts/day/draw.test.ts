@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
+import { back, turnAfkOn } from "./afk"
 import { dayDrawOf } from "./draw"
-import { crumbOf } from "./presentation"
+import { crumbOf, NOT_DOUBLED } from "./presentation"
 import { NO_ITEMS, type Items } from "./lib/published-items"
 import type { LaterRow } from "./later"
 import { lineOf, refersTo, refersToNorth } from "./log"
@@ -494,5 +495,32 @@ describe("Log, the record (A10)", () => {
     const sunday = logOf("2026-09-20")
     expect(sunday).toMatchObject({ day: "2026-09-20", dayLabel: "Sun 20 Sep", count: 5, earlier: { day: "", label: "Earlier day", reason: "Nothing is logged before Sun 20 Sep." }, later: { day: "2026-09-21", label: "Later day · Mon 21 Sep" } })
     expect(sunday.lines.map((line) => line.what)).toEqual(["block cut · Yesterday's block · 10:00 – 11:00"])
+  })
+})
+
+describe("the AFK rail and its band (A13)", () => {
+  const on = turnAfkOn(state, clock, utc("2026-09-21T15:00:00Z"))
+
+  test("the rail reads off until it is flipped, and on while a window is open", () => {
+    expect(dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS).afk).toBe("off")
+    expect(dayDrawOf(on, clock, HOURS, utc("2026-09-21T15:30:00Z"), NO_ITEMS, REPOS).afk).toBe("on")
+    expect(dayDrawOf(back(on, utc("2026-09-21T16:34:00Z")), clock, HOURS, utc("2026-09-21T16:40:00Z"), NO_ITEMS, REPOS).afk).toBe("off")
+  })
+
+  test("while on, the band reads when it started in Day's zone, leads with Back, and its ⋯ waits on the stories that fill it", () => {
+    expect(dayDrawOf(on, clock, HOURS, utc("2026-09-21T15:30:00Z"), NO_ITEMS, REPOS).doubled).toEqual({
+      fromLabel: "12:00",
+      headline: "Doubled from 12:00 · questions go to each worker's double · only Back ends it",
+      press: { action: "back", label: "Back", icon: "home" },
+      menu: [
+        { label: "Show every handover", action: "showHandovers", reason: "Handovers are not built yet (slice 4)." },
+        { label: "Show the record", action: "showRecord", reason: "The record of what doubles did is not built yet (slice 4)." },
+        { label: "Open the meeting", action: "openMeeting", reason: "No meeting started this: the rail did." },
+      ],
+    })
+  })
+
+  test("off, there is no band", () => {
+    expect(dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS).doubled).toEqual(NOT_DOUBLED)
   })
 })

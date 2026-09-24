@@ -1,5 +1,6 @@
-// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (one whose block resolves no repository says `Start needs a repository` on its second line instead, its Start disabled saying so), a block whose worker Workers is asked for, or accepted into a slot, reading `Starting…` with no Start, one Workers refused saying why — each with Later, Re-plan, Delegate to a worker (live while its workspace resolves and no worker is starting), Attach a repository (while it resolves none), Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, Plan with a worker (waiting on a repository where the row places none), File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, the Wrap up band at the Wrap up time — on the rail when its hour fits there, under the rail otherwise, its headline naming the closure list and what the press writes (or, once it ran, what it did), its worded pill with the moon, Skip tonight, Change the time and the report B9 owns behind its ⋯ — and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). The workers' lane holds the blocks set on the back burner — never on the clock, each with its live dot, `back-burner`, how long since it left focus, Bring back to lead and Open the session and Open the ticket behind its ⋯ — and a block in progress whose worker runs keeps Park and Later waiting, since Later holds only work that is not running; the rest of that lane and the rail's state arrive with later slices. Log draws one planning day of the record — today unless an earlier one was asked for, so a long history ships one day —: its lines `time · what` oldest first, today's count, the filters across the top, the days either side one press away, and each line's ⋯ opening what it refers to where it still stands on today's page, waiting with the reason where it does not. Imports block, focus, log, names, presentation, repository, start, undo, wrap-up; types from later, lib/published-items, memory, north, settings, time.
+// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (one whose block resolves no repository says `Start needs a repository` on its second line instead, its Start disabled saying so), a block whose worker Workers is asked for, or accepted into a slot, reading `Starting…` with no Start, one Workers refused saying why — each with Later, Re-plan, Delegate to a worker (live while its workspace resolves and no worker is starting), Attach a repository (while it resolves none), Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, Plan with a worker (waiting on a repository where the row places none), File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, the Wrap up band at the Wrap up time — on the rail when its hour fits there, under the rail otherwise, its headline naming the closure list and what the press writes (or, once it ran, what it did), its worded pill with the moon, Skip tonight, Change the time and the report B9 owns behind its ⋯ — and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). The workers' lane holds the blocks set on the back burner — never on the clock, each with its live dot, `back-burner`, how long since it left focus, Bring back to lead and Open the session and Open the ticket behind its ⋯ — and a block in progress whose worker runs keeps Park and Later waiting, since Later holds only work that is not running; the rest of that lane arrives with later slices. The AFK rail reads on while a window is open, and then the band says since when, leads with Back and waits behind its ⋯ on the stories that fill it. Log draws one planning day of the record — today unless an earlier one was asked for, so a long history ships one day —: its lines `time · what` oldest first, today's count, the filters across the top, the days either side one press away, and each line's ⋯ opening what it refers to where it still stands on today's page, waiting with the reason where it does not. Imports afk, block, focus, log, names, presentation, repository, start, undo, wrap-up; types from later, lib/published-items, memory, north, settings, time.
 
+import { doubledFrom, isAfkOn } from "./afk"
 import { blockStateOf, blockWordsOf, type BlockStateWord, chipsOf, isNameDone, overlaps, projectChipOf, titleOf, type Block, type BlockName } from "./block"
 import { focusOf, isBackBurner, type FocusStamp } from "./focus"
 import type { LaterRow } from "./later"
@@ -10,7 +11,7 @@ import { latestName, linkOf } from "./names"
 import type { North } from "./north"
 import { isResolved, workspaceOf, type DayRepositories } from "./repository"
 import { isStarting, startOf, type WorkerStart } from "./start"
-import { LOG_FILTERS, NO_CORNER, OPEN_REPORT, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation"
+import { BACK_PRESS, LOG_FILTERS, NO_CORNER, NOT_DOUBLED, OPEN_REPORT, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnDoubled, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation"
 import type { WorkingHours } from "./settings"
 import type { Instant, LocalTime, PlanningClock, PlanningDay } from "./time"
 import { PAST, type Direction, type Last } from "./undo"
@@ -341,6 +342,18 @@ const logDrawn = (state: State, clock: PlanningClock, now: Instant, asked: Plann
   }
 }
 
+const DOUBLED_MENU: readonly DrawnMenuItem[] = [
+  { label: "Show every handover", action: "showHandovers", reason: "Handovers are not built yet (slice 4)." },
+  { label: "Show the record", action: "showRecord", reason: "The record of what doubles did is not built yet (slice 4)." },
+  { label: "Open the meeting", action: "openMeeting", reason: "No meeting started this: the rail did." },
+]
+
+const doubledDrawn = (state: State, clock: PlanningClock): DrawnDoubled => {
+  if (!isAfkOn(state.afk)) return NOT_DOUBLED
+  const fromLabel = clock.timeOf(doubledFrom(state.afk))
+  return { fromLabel, headline: `Doubled from ${fromLabel} · questions go to each worker's double · only Back ends it`, press: BACK_PRESS, menu: DOUBLED_MENU }
+}
+
 export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }, logDay: PlanningDay | "" = ""): DayDrawLike => {
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
@@ -365,7 +378,8 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     norths: [...state.norths].sort((a, b) => firstAgreed(a) - firstAgreed(b)).map(northDrawn(clock, now)),
     sources: sourcesOf(items, now),
     names: items.items.map(nameDrawn(items.source)),
-    afk: "off",
+    afk: isAfkOn(state.afk) ? "on" : "off",
+    doubled: doubledDrawn(state, clock),
     blocks: today.map(blockDrawn(clock, now, items, state, repositories)),
     later: state.later.map(laterDrawn(clock, now, items, repositories)),
     workers: burning.flatMap(backBurnerDrawn(now, items, state)),

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { crumbOf, dayDrawOf, headerMenuOf, LEGEND, NO_CORNER, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
+import { crumbOf, dayDrawOf, headerMenuOf, LEGEND, NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
 import { laneCountsOf, myLaneOf, workersLaneOf } from "./page"
 
 const utc = (iso: string): number => Date.parse(iso)
@@ -34,6 +34,7 @@ const draw: DayDrawLike = {
   names: [],
   later: [],
   afk: "off",
+  doubled: NOT_DOUBLED,
   blocks: [],
   workers: [intake, decoder, review, readPath],
   wrapUp: { span: { start: utc("2026-09-21T19:00:00Z"), end: utc("2026-09-21T20:00:00Z") }, isOnRail: true, timeLabel: "16:00", state: "resting", headline: "writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "moon" }, menu: [] },
