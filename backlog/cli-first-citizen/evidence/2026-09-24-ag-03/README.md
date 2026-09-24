@@ -43,7 +43,9 @@ noted below). Nothing touched `~/.config/tend`.
 - **`capture-output.txt`** holds each run's printed facts: the picker's
   `aria-label`, `title` and mark, the rows' text, which rows are blocked and
   checked, the started conversation's control line, and the delegated
-  conversation's link chip. The desktop-dark Delegate… part failed twice and
+  conversation's link chip. The fakes' model names are redacted from the
+  printed facts as `[model]` (no model names in evidence); the frames show
+  the composer line as the fakes report it. The desktop-dark Delegate… part failed twice and
   was rerun (`AG03_FROM=07`): a press meant for the box landed on a sidebar row
   that carried the same words, and the box was already drawn. The driver was
   fixed (the press is scoped to the sheet, the box's words are per frame, an
@@ -53,13 +55,13 @@ noted below). Nothing touched `~/.config/tend`.
 
 | # | Surface | Files (each in 4 frames unless noted) |
 |---|---|---|
-| 01 | **The station's + opens its intake with the picker**, wearing the station's agent (π) by its mark before any read. `Provider: pi` is the trigger's accessible name and `pi` its tooltip; the trigger's text is empty. | `*-01-intake-picker-default.png` |
+| 01 | **The station's + opens its intake with the picker**, wearing the station's agent (π) by its mark before any read; the trigger's text is empty. (Shot before the review fix below: the printed facts read `Provider: pi` and `pi`, the id; the trigger now reads `Provider: Pi` and `Pi` from the first paint.) | `*-01-intake-picker-default.png` |
 | 02 | **The picker's rows:** the same rows the Provider menu shows, one per program, the current one checked, the shipped programs *Installed*, Acme agent ready, House agent *not signed in* with its sign-in sentence, Kimi CLI *not installed* with its install sentence. Blocked rows are dimmed and still reachable; pressing Kimi CLI changes nothing (`capture-output.txt`: `02 blocked ["House agent","Kimi CLI"]`, `02 checked ["Pi"]`). | `*-02-picker-rows.png` |
 | 03 | **Codex picked:** the trigger wears Codex's mark (`Provider: Codex`). | `*-03-picked-codex.png` |
-| 04 | **Start:** the conversation lands on Codex — its composer control reads `[Codex mark] gpt-5.3-codex medium`. | `*-04-started-on-codex.png`, `*-04-started-on-codex-zoom.png`; videos `desktop-light-ag03-start-on-codex.webm`, `phone-light-ag03-start-on-codex.webm` |
+| 04 | **Start:** the conversation lands on Codex — its composer control reads `[Codex mark] [model] medium`, the fake's model and effort. | `*-04-started-on-codex.png`, `*-04-started-on-codex-zoom.png`; videos `desktop-light-ag03-start-on-codex.webm`, `phone-light-ag03-start-on-codex.webm` |
 | 05 | The fake Codex answers `You said: hello from the start picker`. | `*-05-codex-answered.png` |
 | 06 | **⌘K's row for the station** (*New conversation*) opens the same intake, with the same picker, wearing π. | `desktop-*-06-palette-row.png`, `desktop-*-06-palette-intake-picker.png` |
-| 07 | **Delegate… from a box** on the Codex conversation's board: the box's island offers Delegate…; the Chats page opens beside the sheet with its intake, the box's words as the name and the picker wearing π; the rows are the same; Claude Code picked, **Start** lands the delegated conversation on Claude Code (`[Claude Code mark] Sonnet high`), linked to the box (the header chip `proof › rank the open PRs by pr…`, the box now its card). | `desktop-*-07-conversation-board-box.png`, `desktop-*-07-box-island-delegate.png`, `desktop-*-07-delegate-intake-picker.png`, `desktop-*-07-delegate-picker-rows.png`, `desktop-*-07-delegated-on-claude-code.png` |
+| 07 | **Delegate… from a box** on the Codex conversation's board: the box's island offers Delegate…; the Chats page opens beside the sheet with its intake, the box's words as the name and the picker wearing π; the rows are the same; Claude Code picked, **Start** lands the delegated conversation on Claude Code (`[Claude Code mark] [model] high`), linked to the box (the header chip `proof › rank the open PRs by pr…`, the box now its card). | `desktop-*-07-conversation-board-box.png`, `desktop-*-07-box-island-delegate.png`, `desktop-*-07-delegate-intake-picker.png`, `desktop-*-07-delegate-picker-rows.png`, `desktop-*-07-delegated-on-claude-code.png` |
 | 07w | **Workers' + (New worker)**: the intake carries the picker wearing Claude Code's mark — the station's `program` setting — and its rows are the machine's catalog. | `*-07-new-worker-picker-claude-code.png`, `*-07-new-worker-picker-rows.png` |
 | 08 | **pi picked, Start worker:** the Worker lands on pi — π on the Workers page's row and on its composer (`Fake Pi high`), where Claude Code would have been. | `*-08-new-worker-picked-pi.png`, `*-08-worker-landed-on-pi.png`, `*-08-worker-conversation-on-pi.png`, `*-08-worker-conversation-on-pi-zoom.png`; videos `desktop-light-ag03-worker-on-pi.webm`, `phone-light-ag03-worker-on-pi.webm` |
 
@@ -84,6 +86,15 @@ the intake screen (01–05, 07w–08), where the picker is the form's first row.
    of the desk, and that board offers *Link…*, not *Delegate…* (Delegate… is
    offered only where an intake can answer it, on a conversation's sheet).
    The Delegate… proof is on the Chats conversation's sheet (07).
-4. **Not covered by this feature:** a station with no view of its own whose
-   bare primary action spawns a conversation runs it bare, on the station's
-   agent; there is no intake to hold a picker there.
+4. **Fixed after review, not reshot** (the frames above predate these; the
+   tests named in the ticket's 2026-09-24 review comment cover each):
+   - the trigger's tooltip and accessible name read the catalog id before
+     the first read (`07 workers picker default … "title":"claude-code"`,
+     `01 picker default … "title":"pi"`); the snapshot now carries the
+     agent's name and mark, so they read the full name from the first paint;
+   - the field's word was *Program* beside a control named *Provider*; it is
+     *Provider* now, and on the phone the whole 44px row is the press (the
+     frames show the earlier chip beside the word);
+   - a station with no view of its own now starts through the same picker
+     (its + opens the default interior's intake holding the picker alone),
+     so the Chats station needed no view of its own for that.

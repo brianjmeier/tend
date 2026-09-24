@@ -4,7 +4,7 @@ import { readSnapshot } from "./snapshot.mjs"
    01 the station's + opens its intake with the provider picker wearing the station's agent (π);
    02 the picker's rows, one per program, the unavailable ones blocked with their reason;
    03 Codex picked: the trigger wears its mark; 04 Start: the conversation lands on Codex — its composer control
-   reads [Codex mark] gpt-5.3-codex medium — and 05 the fake Codex answers. 06 (desktop) ⌘K's row for the station
+   reads [Codex mark] then the fake's model and effort — and 05 the fake Codex answers. 06 (desktop) ⌘K's row for the station
    opens the same intake, with the same picker. 07 (desktop) Delegate… from a box on that conversation's board
    opens the same intake with the box's words, and the delegated conversation starts on the program picked. */
 export default async ({ page, shot, log, phone, rpc, until, scheme, frame }) => {

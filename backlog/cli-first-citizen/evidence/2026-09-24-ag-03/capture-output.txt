@@ -1,4 +1,4 @@
-# AG-03 capture output: the driver's printed facts per frame. Desktop frames from the first world; phone frames from the third (after the phone menu fix and a rebuilt phone page). Failed attempts' logs are kept.
+# AG-03 capture output: the driver's printed facts per frame. Model names are redacted as [model]. Desktop frames from the first world; phone frames from the third (after the phone menu fix and a rebuilt phone page). Failed attempts' logs are kept.
 
 ## desktop-light drv-desktop-light-1790209788641.log
 07 workers picker default {"label":"Provider: claude-code","title":"claude-code","mark":"claude-code"}
@@ -19,16 +19,16 @@ ERROR locator.waitFor: Timeout 20000ms exceeded.
 02 checked ["Pi"]
 02 after pressing Kimi {"label":"Provider: Pi","title":"Pi","mark":"pi","text":""} menu open: 1
 03 picked {"label":"Provider: Codex","title":"Codex","mark":"codex","text":""}
-04 conversation {"label":"Provider: Codex","title":"Codex","line":"gpt-5.3-codex medium","notes":[]}
+04 conversation {"label":"Provider: Codex","title":"Codex","line":"[model] medium","notes":[]}
 06 palette intake picker {"label":"Provider: pi","title":"pi","mark":"pi","text":""}
 07 board.patch {"status":200,"body":{}}
 07 delegate intake picker {"label":"Provider: pi","title":"pi","mark":"pi","text":""} name: rank the open PRs by project
-07 delegated conversation {"label":"Provider: Claude Code","title":"Claude Code","line":"Sonnet high","linked":"proof › rank the open PRs by pr…"}
+07 delegated conversation {"label":"Provider: Claude Code","title":"Claude Code","line":"[model] high","linked":"proof › rank the open PRs by pr…"}
 
 ## desktop-dark drv-desktop-dark-1790210051757.log
 07 board.patch {"status":200,"body":{}}
 07 delegate intake picker {"label":"Provider: pi","title":"pi","mark":"pi","text":""} name: rank the open PRs by project (desktop dark)
-07 delegated conversation {"label":"Provider: Claude Code","title":"Claude Code","line":"Sonnet high","linked":"proof › rank the open PRs by pr…"}
+07 delegated conversation {"label":"Provider: Claude Code","title":"Claude Code","line":"[model] high","linked":"proof › rank the open PRs by pr…"}
 
 ## desktop-dark drv-desktop-dark-1790210016208.log
 07 board.patch {"status":400,"body":{"error":{"message":"ops[0] (add): the board already holds a shape \"ag03-box\"."}}}
@@ -55,7 +55,7 @@ ERROR locator.waitFor: Timeout 20000ms exceeded.
 02 checked ["Pi"]
 02 after pressing Kimi {"label":"Provider: Pi","title":"Pi","mark":"pi","text":""} menu open: 1
 03 picked {"label":"Provider: Codex","title":"Codex","mark":"codex","text":""}
-04 conversation {"label":"Provider: Codex","title":"Codex","line":"gpt-5.3-codex medium","notes":[]}
+04 conversation {"label":"Provider: Codex","title":"Codex","line":"[model] medium","notes":[]}
 06 palette intake picker {"label":"Provider: pi","title":"pi","mark":"pi","text":""}
 07 board.patch {"status":200,"body":{}}
 ERROR locator.waitFor: Timeout 20000ms exceeded.
@@ -70,7 +70,7 @@ paired in /tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scr
 02 checked ["Pi"]
 02 after pressing Kimi {"label":"Provider: Pi","title":"Pi","mark":"pi","text":""} menu open: 1
 03 picked {"label":"Provider: Codex","title":"Codex","mark":"codex","text":""}
-04 conversation {"label":"Provider: Codex","title":"Codex","line":"gpt-5.3-codex medium","notes":[]}
+04 conversation {"label":"Provider: Codex","title":"Codex","line":"[model] medium","notes":[]}
 
 ## phone-light drv-phone-light-1790211051420.log
 07 workers picker default {"label":"Provider: claude-code","title":"claude-code","mark":"claude-code"}
@@ -86,7 +86,7 @@ paired in /tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scr
 02 checked ["Pi"]
 02 after pressing Kimi {"label":"Provider: Pi","title":"Pi","mark":"pi","text":""} menu open: 1
 03 picked {"label":"Provider: Codex","title":"Codex","mark":"codex","text":""}
-04 conversation {"label":"Provider: Codex","title":"Codex","line":"gpt-5.3-codex medium","notes":[]}
+04 conversation {"label":"Provider: Codex","title":"Codex","line":"[model] medium","notes":[]}
 
 ## phone-dark drv-phone-dark-1790211076560.log
 07 workers picker default {"label":"Provider: claude-code","title":"claude-code","mark":"claude-code"}
