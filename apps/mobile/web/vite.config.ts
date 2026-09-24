@@ -12,7 +12,10 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     rollupOptions: {
-      input: new URL("./index.html", import.meta.url).pathname,
+      input: {
+        app: new URL("./index.html", import.meta.url).pathname,
+        isolatedView: new URL("./isolated-view.html", import.meta.url).pathname,
+      },
     },
   },
   server: {

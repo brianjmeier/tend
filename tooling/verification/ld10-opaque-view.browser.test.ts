@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test"
 import { chromium } from "playwright"
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 
 const browserProof = process.env.TEND_LD10_BROWSER_PROOF === "1" ? test : test.skip
 
@@ -72,3 +74,82 @@ browserProof("a machine view in an opaque frame cannot use the phone key for hom
     await browser.close()
   }
 }, 15_000)
+
+browserProof("the built view runtime imports machine source only inside its opaque frame", async () => {
+  const built = await Bun.build({
+    entrypoints: [new URL("../../packages/renderer/src/contexts/isolated-view-bridge.ts", import.meta.url).pathname],
+    target: "browser",
+  })
+  expect(built.success).toBe(true)
+  const bridgeSource = await built.outputs[0]!.text()
+  const dist = new URL("../../apps/mobile/web/dist/", import.meta.url).pathname
+  const machineSource = `let vault = "opened", parentVault = "read";
+    try { indexedDB.open("tend-phone-vault"); } catch (error) { vault = error.name; }
+    try { void parent.indexedDB; } catch (error) { parentVault = error.name; }
+    parent.postMessage({kind:"attack-result", origin:self.origin, vault, parentVault}, "*");
+    const React = globalThis[Symbol.for("tend.view.react")];
+    export default function Region() { return React.createElement("p", null, "Isolated region"); }`
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage()
+    const frameAssetHeaders: Array<Record<string, string>> = []
+    await page.route("https://phone.test/**", async (route) => {
+      const pathname = new URL(route.request().url()).pathname
+      if (pathname === "/") {
+        await route.fulfill({ contentType: "text/html", body: "<!doctype html><body>Trusted parent</body>" }); return
+      }
+      if (pathname === "/bridge.js") {
+        await route.fulfill({ contentType: "text/javascript", body: bridgeSource }); return
+      }
+      if (pathname === "/v1/views/workers/bundle") {
+        await route.fulfill({ contentType: "text/plain", headers: { "x-content-type-options": "nosniff" }, body: machineSource }); return
+      }
+      if (pathname.startsWith("/assets/")) frameAssetHeaders.push(route.request().headers())
+      const type = pathname.endsWith(".html") ? "text/html" : pathname.endsWith(".css") ? "text/css" : "text/javascript"
+      await route.fulfill({ contentType: type, headers: { "access-control-allow-origin": "*" }, body: await readFile(join(dist, pathname.slice(1))) })
+    })
+    await page.goto("https://phone.test/")
+    const parentImportRejected = await page.evaluate(async () => {
+      try { const url = "/v1/views/workers/bundle"; await import(url); return false }
+      catch { return true }
+    })
+    expect(parentImportRejected).toBe(true)
+    const observed = await page.evaluate(async () => {
+      const browserModule = "/bridge.js"
+      const bridge = await import(browserModule) as typeof import("../../packages/renderer/src/contexts/isolated-view-bridge")
+      const key = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])
+      await new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open("tend-phone-vault", 1)
+        opening.onupgradeneeded = () => opening.result.createObjectStore("keys")
+        opening.onerror = () => reject(opening.error)
+        opening.onsuccess = () => {
+          const transaction = opening.result.transaction("keys", "readwrite")
+          transaction.objectStore("keys").put(key.privateKey, "phone")
+          transaction.oncomplete = () => { opening.result.close(); resolve() }
+        }
+      })
+      return new Promise((resolve, reject) => {
+        const frame = document.createElement("iframe")
+        frame.setAttribute("sandbox", "allow-scripts")
+        frame.src = "/isolated-view.html"
+        const timer = setTimeout(() => reject(new Error("The isolated view did not render.")), 8_000)
+        const attack = new Promise<unknown>((answer) => window.addEventListener("message", (event) => {
+          if (event.data?.kind === "attack-result") answer(event.data)
+        }))
+        frame.onload = () => {
+          const channel = bridge.openIsolatedViewChannel(frame, "workers", async () => ({ accepted: true }), status => {
+            if (status.kind === "error") { clearTimeout(timer); reject(new Error(status.message)) }
+            else { clearTimeout(timer); void attack.then(value => resolve({ attack: value })) }
+          })
+          void fetch("/v1/views/workers/bundle").then(response => response.text()).then(source => channel.port.postMessage({ kind: "render", source,
+            context: { id: "workers", title: "Workers", sessions: [], draw: null, frame: null, view: null },
+            region: { draw: null, sessions: [], frame: null },
+          }))
+        }
+        document.body.append(frame)
+      })
+    })
+    expect(observed).toMatchObject({ attack: { origin: "null", vault: "SecurityError", parentVault: "SecurityError" } })
+    expect(frameAssetHeaders.some(headers => headers.origin === "null")).toBe(true)
+  } finally { await browser.close() }
+}, 20_000)

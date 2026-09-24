@@ -740,6 +740,9 @@ export interface TendClientPort {
    *  `view.href`, immutable per fingerprint — the source the loader
    *  blob-imports. */
   readonly fetchViewBundle: (href: string) => Promise<string>
+  /** Native machine selection: source is fetched as inert data and imported
+   * only by an opaque-origin frame. Parent view imports are refused. */
+  readonly isolatedViews?: { readonly frameUrl: string; readonly fetchBundle: (href: string) => Promise<string> }
   /** A view's hand on its own context's actions (§8): rides
    *  `actions.<contextId>.<action>` and rejects with the daemon's
    *  speakable sentence. */

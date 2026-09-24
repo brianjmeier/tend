@@ -42,7 +42,7 @@ fn embed_mobile_app() {
         collect(&root, &root, &mut files);
         assert!(files.iter().any(|(path, _)| path == "/index.html"), "build:mobile must produce index.html before native packaging");
         let index = std::fs::read_to_string(root.join("index.html")).expect("read built mobile index");
-        assert!(index.contains("type=\"module\"") && index.contains("assets/"), "build:mobile must complete its executable app bundle before native packaging");
+        assert!(index.contains("type=\"module\"") && index.contains("assets/") && index.contains("</head>"), "build:mobile must complete its executable app bundle before native packaging");
     }
     files.sort_by(|left, right| left.0.cmp(&right.0));
     let mut generated = String::from("pub static TRUSTED_MOBILE_ASSETS: &[(&str, &[u8])] = &[\n");

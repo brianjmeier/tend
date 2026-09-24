@@ -26,7 +26,17 @@ import {
 import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { PairedRoot } from "./PairedRoot"
+import { PairedRoot, pagePorts } from "./PairedRoot"
+
+test("only the native machine shell marker selects isolated view loading", () => {
+  expect(pagePorts(window).isolateMachineViews).toBe(false)
+  const meta = document.createElement("meta")
+  meta.name = "tend-isolated-machine-views"
+  meta.content = "required"
+  document.head.append(meta)
+  try { expect(pagePorts(window).isolateMachineViews).toBe(true) }
+  finally { meta.remove() }
+})
 
 afterEach(() => {
   cleanup()

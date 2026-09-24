@@ -29,27 +29,28 @@ On a native phone selecting a sealed machine line, the local door now serves
 the mobile shell and its static assets from the native build. The mobile
 release builds those assets before packaging Android and iOS; a native build
 without them refuses the page. Only plain `/v1/` API paths go to the selected
-machine. Its executable `/v1/views` bundles stay blocked, so a machine's
-authored region uses the generic fallback until those views can run in an
-isolated frame with a bounded message bridge. Direct browser access to the
-maintenance machine remains the D037 exception described above. This native
+machine. An exact `/v1/views/<context>/<fingerprint>` response is retyped as
+inert text at the native door and imported only in a sandboxed, opaque-origin
+frame. The trusted frame carries its own React and kit runtime and receives
+bounded draw/session data; its only parent message is a bounded action on that
+same context. Direct browser access to the maintenance machine remains the
+D037 exception described above. This native
 shell step does not lift D038's automatic multi-machine gate.
 
-The first bridge boundary is in `packages/renderer/src/contexts/isolated-view-bridge.ts`:
+The bridge boundary is in `packages/renderer/src/contexts/isolated-view-bridge.ts`:
 an iframe with exactly `sandbox="allow-scripts"` gets a private `MessagePort`
 whose parent accepts only bounded actions for the current context. A browser
 proof (`TEND_LD10_BROWSER_PROOF=1 bun test
 tooling/verification/ld10-opaque-view.browser.test.ts`) shows that such a
 frame has an opaque origin and cannot open the phone's IndexedDB key or reach
-the parent's vault. The protocol test proves that a request to sign for the
-home or a peer is not a message the parent accepts. The frame renderer and its
-connection to `RegionView` are not installed
-yet; `/v1/views` stays blocked. The remaining bridge must load the trusted
-React/kit runtime inside that frame, deliver opaque draw/session props under
-a size bound, and return only context-scoped action outcomes. Authored `Desk`,
-`present`, and conversation exports need their own bounded projection or stay
-on the generic fallback; no compiled view source may be imported in the key
-origin.
+the parent's vault. The browser proof also imports a malicious authored module
+through the built frame runtime and observes the same isolation. The protocol
+test proves that a request to sign for the home or a peer is not a message the
+parent accepts. `RegionView` uses this frame for native machine selection;
+its parent loader refuses a bundle import. Authored `Desk`, `present`, and
+conversation exports remain on the generic fallback: those surfaces need
+separate bounded projections before their code may run. No compiled view source
+is imported in the key origin.
 
 ## Code ownership
 
@@ -90,10 +91,13 @@ amended by LD-10a). A gateway refuses a proof naming another route or seal
 with `session-refused`, and a machine route refuses a device secret the same
 way. `session-proof-outdated` means the phone's Tend app predates the
 audience: update the app; the key and the pairing stand. Nothing a machine
-route serves stays in the webview's HTTP cache. The binding does not yet
-isolate a compromised machine, so D038 still forbids automatic setup from
-installing a machine phone door until Brian rules on that residual (the
-amendment lists his options).
+route serves stays in the webview's HTTP cache. Audience binding alone did
+not isolate a compromised machine; the native trusted shell and opaque region
+frame now close its executable page and region paths for native selection.
+The direct-browser maintenance route and unbridged authored Desk, present and
+conversation exports remain outside that proof. D038 still forbids automatic
+setup from installing a machine phone door until the Mac-off native-door path
+and those remaining surfaces pass end-to-end security review.
 
 Lookup has an eight-second deadline spanning response headers and body;
 page probing has a three-second deadline; native handoff preparation has an

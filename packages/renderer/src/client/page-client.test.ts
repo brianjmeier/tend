@@ -223,6 +223,15 @@ const rungs = (clock: { pending: () => number[] }): number[] =>
   clock.pending().filter((ms) => ms <= REOPEN_HEAL_MS)
 
 describe("the session", () => {
+  test("machine view source is data for the isolated frame and never the parent loader", async () => {
+    const { fetch, calls } = fakeFetch(answerEverything)
+    const client = createPageTendClient({ fetch, isolateMachineViews: true })
+    await expect(client.fetchViewBundle("/v1/views/workers/abc")).rejects.toThrow("isolated frame")
+    expect(calls).toEqual([])
+    expect(await client.isolatedViews?.fetchBundle("/v1/views/workers/abc")).toBe("export {}")
+    expect(calls.map(call => call.path)).toEqual(["/v1/views/workers/abc"])
+  })
+
   test("is proven before the first request and its cookie rides every route", async () => {
     const { fetch, calls } = fakeFetch(answerEverything)
     const session = sessionPort()

@@ -24,6 +24,8 @@ import { MobilePairingScreen } from "./MobilePairingScreen"
 import type { TendClientPort } from "../../../../packages/protocol/src/client"
 
 export interface PairedRootPorts {
+  /** Set only by the native door's trusted machine shell. */
+  readonly isolateMachineViews?: boolean
   /** The device's credential: a keypair on https, a secret on plain http. */
   readonly credential: DeviceCredentialPort
   /** The page's transport — every route (pairing, session, stream, heartbeat) rides it. */
@@ -42,6 +44,7 @@ export interface PairedRootPorts {
 
 /** The page's own ports — what `main.tsx` composes with. */
 export const pagePorts = (page: Window): Omit<PairedRootPorts, "credential"> => ({
+  isolateMachineViews: page.document.querySelector('meta[name="tend-isolated-machine-views"][content="required"]') !== null,
   fetch: (input, init) => page.fetch(input, init),
   reload: () => page.location.reload(),
   skewStore: page.sessionStorage,
@@ -59,6 +62,7 @@ export function PairedRoot(ports: PairedRootPorts) {
     openClient: (device) =>
       createPageTendClient({
         fetch: ports.fetch,
+        ...(ports.isolateMachineViews ? { isolateMachineViews: true } : {}),
         ...(ports.timers === undefined ? {} : { timers: ports.timers }),
         session: createSessionPort({ fetch: ports.fetch, credential: ports.credential, device }),
       }),

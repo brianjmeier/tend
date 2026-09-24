@@ -48,6 +48,8 @@ import { REOPEN_LADDER_MS } from "../../../protocol/src/backoff"
 const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 
 export interface PageTendClientOptions {
+  /** Native machine shell: keep authored source out of this key origin. */
+  readonly isolateMachineViews?: boolean
   /** The session the network arm demands, renewed through here; absent on
    *  the socket proxy. */
   readonly session?: SessionPort
@@ -587,7 +589,7 @@ export const createPageTendClient = (
     return retrying
   }
 
-  const fetchViewBundle = async (href: string, renewed = false): Promise<string> => {
+  const fetchViewBundleRaw = async (href: string, renewed = false): Promise<string> => {
     /* A snapshot names the bundle; only the daemon's own route may ride
        the session cookie — an href pointing anywhere else is refused. */
     if (!VIEW_ROUTE.test(href)) {
@@ -601,7 +603,7 @@ export const createPageTendClient = (
         throw new DeviceUnpairedError()
       }
       if (!renewed && isSessionExpired(response.status, text)) {
-        if (await renew()) return fetchViewBundle(href, true)
+        if (await renew()) return fetchViewBundleRaw(href, true)
         if (state.status === "unavailable" && state.issue.code === DEVICE_UNPAIRED_CODE) {
           throw new DeviceUnpairedError()
         }
@@ -653,7 +655,10 @@ export const createPageTendClient = (
     machineFiles: ports.machineFiles,
     attachment,
     chat: chatPort,
-    fetchViewBundle,
+    fetchViewBundle: (href) => options.isolateMachineViews
+      ? Promise.reject(new Error("Machine views run only in an isolated frame."))
+      : fetchViewBundleRaw(href),
+    ...(options.isolateMachineViews ? { isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: (href: string) => fetchViewBundleRaw(href) } } : {}),
     dispatchAction: ports.dispatchAction,
     gateway: ports.gateway,
     composer: ports.composer,

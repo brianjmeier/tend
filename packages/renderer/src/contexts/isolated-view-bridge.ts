@@ -37,12 +37,19 @@ export const openIsolatedViewChannel = (
   frame: HTMLIFrameElement,
   contextId: string,
   dispatch: (contextId: string, action: string, input: object) => Promise<object>,
+  onStatus?: (status: { readonly kind: "rendered" } | { readonly kind: "error"; readonly message: string }) => void,
 ): { readonly port: MessagePort; readonly close: () => void } => {
   if (frame.sandbox.value !== "allow-scripts") throw new Error("The authored view frame must have an opaque origin.")
   const channel = new MessageChannel()
   const pending = new Set<number>()
   const seen = new Set<number>()
   channel.port1.onmessage = (event: MessageEvent<unknown>) => {
+    if (record(event.data) && Object.keys(event.data).join(",") === "kind" && event.data.kind === "rendered") {
+      onStatus?.({ kind: "rendered" }); return
+    }
+    if (record(event.data) && event.data.kind === "error" && typeof event.data.message === "string") {
+      onStatus?.({ kind: "error", message: event.data.message.slice(0, 1000) }); return
+    }
     const action = decodeViewAction(event.data)
     if (action === null || pending.size >= MAX_PENDING_ACTIONS || seen.size >= MAX_ACTIONS_PER_FRAME || seen.has(action.id)) return
     seen.add(action.id)

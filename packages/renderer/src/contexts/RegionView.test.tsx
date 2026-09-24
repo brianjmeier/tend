@@ -162,6 +162,26 @@ const renderRegion = (
     </TendViewProvider>,
   )
 
+test("a machine region never imports its authored bundle in the phone key origin", async () => {
+  const context = aContext("workers", "isolated1")
+  let fetchedAsData = 0
+  let parentImports = 0
+  const client = {
+    fetchViewBundle: async () => { parentImports++; throw new Error("parent import attempted") },
+    dispatchAction: async () => ({}),
+    isolatedViews: {
+      frameUrl: "/isolated-view.html",
+      fetchBundle: async () => { fetchedAsData++; return "export default function Region() { return null }" },
+    },
+  }
+  const view = renderRegion(context, client)
+  await waitFor(() => expect(fetchedAsData).toBe(1))
+  expect(parentImports).toBe(0)
+  const frame = view.container.querySelector("iframe")
+  expect(frame?.getAttribute("sandbox")).toBe("allow-scripts")
+  expect(frame?.getAttribute("src")).toBe("/isolated-view.html")
+})
+
 /** What the header's state slot says about a failed view: which failure,
  *  its word, the sentence behind the word, and the verbs offered. */
 const failureOf = (root: ParentNode) => {

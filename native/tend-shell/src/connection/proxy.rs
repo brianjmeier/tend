@@ -1,6 +1,7 @@
 //! The local door: an HTTP/1.1 server on 127.0.0.1 that answers the webview
 //! from the sealed line. The trusted home can serve the page. A machine can
-//! supply only API data, never the shell, assets, or executable context views;
+//! supply only API data, never the shell or assets. An authored view bundle
+//! crosses as inert text to an opaque frame, never as script in this origin;
 //! every allowed fetch leaves sealed and returns on loopback;
 //! `http://127.0.0.1:<port>/` is a secure context to the webview, so the
 //! phone's P-256 device key works exactly as it does behind https.
@@ -43,23 +44,41 @@ pub const AUDIENCE_HEADER: &str = "tend-line-audience";
 const NONCE_PATH: &str = "/v1/session/nonce";
 /// A machine supplies only data through this origin. In particular, its
 /// authored view bundle is executable JavaScript and cannot be imported here.
-fn machine_api_path(path: &str) -> bool {
+fn plain_v1_path(path: &str) -> bool {
     let path = path.split('?').next().unwrap_or(path);
-    if !path.starts_with("/v1/") || path == "/v1/views" || path.starts_with("/v1/views/") { return false; }
+    if !path.starts_with("/v1/") { return false; }
     /* The daemon and browser may decode or normalize in different orders.
        Admit one plain spelling only; an encoded slash, dot or letter could
        turn an apparently safe API path into executable /v1/views. */
     if path.bytes().any(|byte| byte == b'%' || byte == b'\\' || !byte.is_ascii() || byte.is_ascii_uppercase() || byte.is_ascii_control()) || path.contains("//") { return false; }
     !path.split('/').any(|segment| segment == "." || segment == "..")
 }
+fn machine_api_path(path: &str) -> bool {
+    let path = path.split('?').next().unwrap_or(path);
+    plain_v1_path(path) && path != "/v1/views" && !path.starts_with("/v1/views/")
+}
+fn machine_view_data_path(path: &str) -> bool {
+    let path = path.split('?').next().unwrap_or(path);
+    if !plain_v1_path(path) { return false; }
+    let parts: Vec<_> = path.split('/').collect();
+    parts.len() == 5 && parts[1] == "v1" && parts[2] == "views" &&
+        !parts[3].is_empty() && parts[3].len() <= 80 && parts[3].bytes().enumerate().all(|(index, byte)| byte.is_ascii_alphanumeric() || (index > 0 && matches!(byte, b'_' | b'-'))) &&
+        !parts[4].is_empty() && parts[4].bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
 #[derive(Debug, PartialEq, Eq)]
-enum MachineRoute { Api, TrustedAsset, Refuse }
+enum MachineRoute { Api, ViewData, TrustedAsset, Refuse }
 
 fn machine_route(method: &str, path: &str) -> MachineRoute {
-    if machine_api_path(path) { MachineRoute::Api }
+    if method == "GET" && machine_view_data_path(path) { MachineRoute::ViewData }
+    else if machine_api_path(path) { MachineRoute::Api }
     else if path.starts_with("/v1") { MachineRoute::Refuse }
     else if method == "GET" { MachineRoute::TrustedAsset }
     else { MachineRoute::Refuse }
+}
+
+fn origin_admitted(origin: Option<&str>, site: Option<&str>, expected: &str, trusted_asset: bool) -> bool {
+    if trusted_asset && origin == Some("null") { return true; }
+    origin.is_none_or(|origin| origin == expected) && site.is_none_or(|site| matches!(site, "same-origin" | "none"))
 }
 
 fn trusted_asset_response_from(path: &str, files: &[(&str, &'static [u8])]) -> Response<Body> {
@@ -67,11 +86,16 @@ fn trusted_asset_response_from(path: &str, files: &[(&str, &'static [u8])]) -> R
         return plain(StatusCode::SERVICE_UNAVAILABLE, "This native build has no trusted mobile app.");
     }
     let Some(bytes) = trusted_app::asset_in(path, files) else { return plain(StatusCode::NOT_FOUND, "No bundled mobile asset at this path."); };
+    let body = if matches!(path, "/" | "/index.html") {
+        let html = String::from_utf8_lossy(bytes).replace("</head>", "<meta name=\"tend-isolated-machine-views\" content=\"required\"></head>");
+        Bytes::from(html)
+    } else { Bytes::from_static(bytes) };
     Response::builder().status(StatusCode::OK)
         .header("content-type", trusted_app::content_type(path))
         .header("cache-control", "no-store")
         .header("x-content-type-options", "nosniff")
-        .body(Full::new(Bytes::from_static(bytes)).map_err(|never| match never {}).boxed())
+        .header("access-control-allow-origin", "*")
+        .body(Full::new(body).map_err(|never| match never {}).boxed())
         .unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR, "The trusted mobile asset could not be served."))
 }
 fn harden_machine_response(response: hyper::http::response::Builder) -> hyper::http::response::Builder {
@@ -265,24 +289,23 @@ fn session_cookie(value: &str) -> Option<Option<SessionCookie>> {
 async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie>>>, cookie_name: Arc<String>, address: SocketAddr, request: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
     let host = address.to_string();
     let origin = format!("http://{host}");
+    let method = request.method().as_str().to_string();
+    let path = request.uri().path_and_query().map(|pq| pq.as_str().to_string()).unwrap_or_else(|| "/".to_string());
+    let machine_route = if keeper.serves_home() { None } else { Some(machine_route(&method, &path)) };
+    let trusted_asset = machine_route == Some(MachineRoute::TrustedAsset);
     if request.headers().get("host").and_then(|value| value.to_str().ok()) != Some(host.as_str()) ||
-        request.headers().get("origin").is_some_and(|value| value.to_str().ok() != Some(origin.as_str())) ||
-        request.headers().get("sec-fetch-site").is_some_and(|value| value != "same-origin" && value != "none") {
+        !origin_admitted(request.headers().get("origin").and_then(|value| value.to_str().ok()),
+            request.headers().get("sec-fetch-site").and_then(|value| value.to_str().ok()), &origin, trusted_asset) {
         return Ok(plain(StatusCode::FORBIDDEN, "The request does not belong to this local connection origin."));
     }
     if request.headers().contains_key("service-worker") {
         return Ok(plain(StatusCode::FORBIDDEN, "A service worker would outlive this connection; the local door serves none."));
     }
-    let method = request.method().as_str().to_string();
     let nonce = method == "GET" && request.uri().path() == NONCE_PATH;
-    let path = request
-        .uri()
-        .path_and_query()
-        .map(|pq| pq.as_str().to_string())
-        .unwrap_or_else(|| "/".to_string());
-    if !keeper.serves_home() {
-        match machine_route(&method, &path) {
+    if let Some(route) = &machine_route {
+        match route {
             MachineRoute::Api => {}
+            MachineRoute::ViewData => {}
             MachineRoute::TrustedAsset => return Ok(trusted_asset_response_from(request.uri().path(), trusted_app::TRUSTED_MOBILE_ASSETS)),
             MachineRoute::Refuse => return Ok(plain(StatusCode::FORBIDDEN, "A machine line serves only Tend API data; its views cannot run beside the phone key.")),
         }
@@ -322,7 +345,11 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
         Ok(answered) => answered,
         Err(error) => return Ok(not_on_the_line(error)),
     };
-    if !keeper.serves_home() && machine_active_content(&answered.headers) {
+    let view_data = machine_route == Some(MachineRoute::ViewData);
+    if view_data && (answered.status != 200 || !answered.headers.iter().any(|(name, value)| name.eq_ignore_ascii_case("content-type") && value.to_ascii_lowercase().starts_with("text/javascript"))) {
+        return Ok(plain(StatusCode::BAD_GATEWAY, "The machine view bundle is not JavaScript data."));
+    }
+    if !keeper.serves_home() && !view_data && machine_active_content(&answered.headers) {
         return Ok(plain(StatusCode::BAD_GATEWAY, "A machine API answer cannot serve executable content."));
     }
     let mut response = Response::builder().status(answered.status);
@@ -341,7 +368,7 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
     let uncached = nonce || !keeper.serves_home();
     for (name, value) in &answered.headers {
         /* The home never names the audience: this door does, below. */
-        if name.eq_ignore_ascii_case("set-cookie") || name.eq_ignore_ascii_case(AUDIENCE_HEADER) { continue; }
+        if name.eq_ignore_ascii_case("set-cookie") || name.eq_ignore_ascii_case(AUDIENCE_HEADER) || (view_data && name.eq_ignore_ascii_case("content-type")) { continue; }
         if HOP_HEADERS.contains(&name.as_str()) {
             continue;
         }
@@ -353,6 +380,7 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
         response = response.header("cache-control", "no-store");
     }
     if !keeper.serves_home() {
+        if view_data { response = response.header("content-type", "text/plain; charset=utf-8"); }
         response = harden_machine_response(response);
     }
     if let Some(audience) = keeper.audience().filter(|_| nonce) {
@@ -384,22 +412,28 @@ mod tests {
         assert_eq!(machine_route("GET", "/"), MachineRoute::TrustedAsset);
         assert_eq!(machine_route("GET", "/assets/app-123.js"), MachineRoute::TrustedAsset);
         assert_eq!(machine_route("GET", "/v1/health"), MachineRoute::Api);
-        assert_eq!(machine_route("GET", "/v1/views/workers/bundle"), MachineRoute::Refuse);
+        assert_eq!(machine_route("GET", "/v1/views/workers/bundle"), MachineRoute::ViewData);
         assert_eq!(machine_route("GET", "/v1/%76iews/workers/bundle"), MachineRoute::Refuse);
         assert_eq!(machine_route("POST", "/assets/app-123.js"), MachineRoute::Refuse);
+        let local = "http://127.0.0.1:41873";
+        assert!(origin_admitted(Some("null"), Some("cross-site"), local, true));
+        assert!(!origin_admitted(Some("null"), Some("cross-site"), local, false));
+        assert!(!origin_admitted(Some("https://evil.test"), Some("cross-site"), local, true));
     }
 
     #[tokio::test]
     async fn direct_reload_reads_trusted_bytes_and_machine_view_js_stays_blocked() {
-        let files: &[(&str, &'static [u8])] = &[("/index.html", b"trusted-native-shell"), ("/assets/app.js", b"trusted-native-script")];
+        let files: &[(&str, &'static [u8])] = &[("/index.html", b"<head></head><body>trusted-native-shell"), ("/assets/app.js", b"trusted-native-script")];
         let page = trusted_asset_response_from("/", files);
         assert_eq!(page.status(), StatusCode::OK);
         assert_eq!(page.headers().get("content-type").and_then(|value| value.to_str().ok()), Some("text/html; charset=utf-8"));
-        assert_eq!(page.into_body().collect().await.expect("trusted body").to_bytes(), Bytes::from_static(b"trusted-native-shell"));
+        let html = page.into_body().collect().await.expect("trusted body").to_bytes();
+        assert!(String::from_utf8_lossy(&html).contains("<meta name=\"tend-isolated-machine-views\" content=\"required\">"));
+        assert!(String::from_utf8_lossy(&html).contains("trusted-native-shell"));
         let script = trusted_asset_response_from("/assets/app.js", files);
         assert_eq!(script.into_body().collect().await.expect("trusted script").to_bytes(), Bytes::from_static(b"trusted-native-script"));
         assert_eq!(trusted_asset_response_from("/assets/attacker.js", files).status(), StatusCode::NOT_FOUND);
-        assert_eq!(machine_route("GET", "/v1/views/workers/attacker"), MachineRoute::Refuse);
+        assert_eq!(machine_route("GET", "/v1/views/workers/attacker"), MachineRoute::ViewData);
         let hardened = harden_machine_response(Response::builder());
         let headers = hardened.headers_ref().expect("hardened headers");
         assert_eq!(headers.get("content-security-policy").and_then(|value| value.to_str().ok()), Some("sandbox; default-src 'none'; script-src 'none'"));

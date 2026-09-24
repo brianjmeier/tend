@@ -39,6 +39,7 @@ import { useNow } from "../shell/clock"
 import { HeaderState, TendViewProvider, type DeskProps, type HeaderStateAction, type RegionProps, type RegionStage, type SessionAffordances } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
 import { publishContextViewRuntime } from "./tend-view-runtime"
+import { openIsolatedViewChannel, viewPayloadFits } from "./isolated-view-bridge"
 import { useReportViewFailure, VIEW_FAILURE_WORD, type ViewFailureKind } from "./view-failures"
 
 type ViewComponent = ComponentType<RegionProps>
@@ -314,7 +315,7 @@ type Recovery = {
 
 const IDLE_RECOVERY: Recovery = { href: "", pending: null, refusal: null }
 
-export function RegionView({
+function OrdinaryRegionView({
   context,
   client,
   revision,
@@ -329,7 +330,7 @@ export function RegionView({
   applyContextConfiguration,
 }: {
   readonly context: TendBoardStation
-  readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchAction">
+  readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchAction" | "isolatedViews">
   /** The snapshot's monotonic revision — a loader retry/reset signal, never
    *  part of the context-authored RegionProps. */
   readonly revision: number
@@ -632,4 +633,77 @@ export function RegionView({
       )}
     </TendViewProvider>
   )
+}
+
+type RegionViewProps = Parameters<typeof OrdinaryRegionView>[0]
+
+/** Machine-authored code is imported only in the opaque frame. The key origin
+ * fetches its bytes as text, projects JSON props, and lends one scoped action
+ * port. Desk, present and conversation exports remain on generic fallback. */
+function IsolatedRegionView({ context, client, onPresentationSettled }: RegionViewProps) {
+  const isolated = client.isolatedViews!
+  const frame = useRef<HTMLIFrameElement | null>(null)
+  const channel = useRef<ReturnType<typeof openIsolatedViewChannel> | null>(null)
+  const [ready, setReady] = useState(false)
+  const [loaded, setLoaded] = useState<{ href: string; source: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const href = context.view?.href ?? null
+
+  useEffect(() => {
+    if (href === null) return
+    let live = true
+    void isolated.fetchBundle(href).then(
+      source => { if (live) setLoaded({ href, source }) },
+      failure => { if (live) { setError(speakable(failure)); onPresentationSettled?.(context.view!.fingerprint) } },
+    )
+    return () => { live = false }
+  }, [href, isolated, context.view, onPresentationSettled])
+
+  useEffect(() => {
+    if (!ready || loaded?.href !== href || frame.current === null || channel.current === null) return
+    const props = regionPropsOf(context, () => Promise.reject(new Error("The isolated view action port is not ready.")), noStage)
+    const region = { draw: props.draw, sessions: props.sessions, frame: props.frame }
+    if (!viewPayloadFits(loaded.source, { context, region })) {
+      setError("The isolated view exceeds its message bound.")
+      onPresentationSettled?.(context.view!.fingerprint)
+      return
+    }
+    channel.current.port.postMessage({ kind: "render", source: loaded.source, context, region })
+  }, [ready, loaded, href, context, onPresentationSettled])
+
+  useEffect(() => () => channel.current?.close(), [])
+
+  return (
+    <>
+      {error === null ? null : <div role="alert">{error}<DefaultContextView /></div>}
+      <iframe
+        ref={frame}
+        title={`${context.title} isolated view`}
+        src={isolated.frameUrl}
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+        className="min-h-[480px] w-full border-0"
+        style={{ display: error === null ? undefined : "none" }}
+        onLoad={() => {
+          if (channel.current !== null) {
+            channel.current.close()
+            setError("The isolated view navigated away from its trusted frame.")
+            return
+          }
+          if (frame.current === null) return
+          channel.current = openIsolatedViewChannel(frame.current, context.id, client.dispatchAction, status => {
+            if (status.kind === "error") setError(status.message)
+            else { setError(null); if (context.view !== null) onPresentationSettled?.(context.view.fingerprint) }
+          })
+          setReady(true)
+        }}
+      />
+    </>
+  )
+}
+
+export function RegionView(props: RegionViewProps) {
+  return props.client.isolatedViews === undefined
+    ? <OrdinaryRegionView {...props} />
+    : <IsolatedRegionView {...props} />
 }
