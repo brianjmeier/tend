@@ -160,7 +160,7 @@ import {
   newShapeId,
   normalizeBox,
   nudgeOps,
-  hitShape,
+  hitIn,
   penDown,
   penMove,
   penUp,
@@ -2199,6 +2199,9 @@ export function BoardCanvas({
   const handled = selection.size === 1 ? paintedShapes.find((shape) => selection.has(shape.id) && isResizable(shape)) : undefined
   const handleBox = handled === undefined || !isResizable(handled) ? undefined : { x: handled.x, y: handled.y, w: handled.w, h: handled.h }
   const groupBox = selection.size > 1 ? extentOf(world, selection) : undefined
+  /* The box whose corners wear handles: the one resizable shape's, or the
+     multi-selection's. */
+  const cornerBox = handleBox ?? groupBox
   /* One selected arrow with a route of its own wears a handle per
      waypoint: grabbing one hands the route to the person. */
   const waypointArrow = waypointArrowOf(shapes, selection)
@@ -2320,7 +2323,7 @@ export function BoardCanvas({
    *  of a selected one — a small shape stays draggable by its body — and
    *  keeps only a selected line's own reach, which its waypoints sit on. */
   const zonePressed = (at: BoardPoint, reached: PenWorld): Pick<Press, "handle" | "group" | "waypoint"> => {
-    const box = handleBox ?? groupBox
+    const box = cornerBox
     const handles: { readonly corner: Corner | null; readonly index?: number; readonly point: BoardPoint }[] = [
       ...(box === undefined ? [] : Object.entries(cornersOf(box)).map(([corner, point]) => ({ corner: corner as Corner, point }))),
       ...(waypointArrow?.points ?? []).map((point, index) => ({ corner: null, index, point })),
@@ -2332,7 +2335,7 @@ export function BoardCanvas({
     )
     if (nearest === undefined) return {}
     if (apart(nearest.point) > handleSize) {
-      const under = hitShape(reached.shapes, at, reached.ends, reached.reach)
+      const under = hitIn(reached, at)
       if (under !== undefined && !(selection.has(under.id) && (isLine(under) || under.kind === "path"))) return {}
     }
     return handleNamed(nearest.corner, nearest.index)
@@ -2350,7 +2353,7 @@ export function BoardCanvas({
       const fingerWorld = worldFor(event.pointerType)
       const handles = handlesPressed(event)
       const onHandle = handles.handle !== undefined || handles.group !== undefined || handles.waypoint !== undefined
-      const under = hitShape(fingerWorld.shapes, at, fingerWorld.ends, fingerWorld.reach)
+      const under = hitIn(fingerWorld, at)
       if (under === undefined && !onHandle) {
         fingerTool.current = "hand"
         startPan(event)
@@ -2422,7 +2425,7 @@ export function BoardCanvas({
        pans, so the drawing can still be moved under the hand. */
     if (tool === "comment") {
       const at = toBoard(event)
-      const under = hitShape(world.shapes, at, world.ends, worldFor(event.pointerType).reach)
+      const under = hitIn(worldFor(event.pointerType), at)
       if (under === undefined) {
         startPan(event)
         return
@@ -2564,8 +2567,7 @@ export function BoardCanvas({
        the svg itself in a real browser, so the shape is found by the
        point, never by the event's target. */
     const targeted = (event.target as Element | null)?.closest?.("[data-shape]")?.getAttribute("data-shape")
-    const reached = worldFor(lastPressType.current)
-    const shape = targeted === null || targeted === undefined ? hitShape(reached.shapes, toBoard(event), reached.ends, reached.reach) : byId.get(targeted)
+    const shape = targeted === null || targeted === undefined ? hitIn(worldFor(lastPressType.current), toBoard(event)) : byId.get(targeted)
     if (shape !== undefined) openEditorOn(shape)
   }
 
@@ -2981,12 +2983,12 @@ export function BoardCanvas({
                 are the handles themselves. */}
             {handlesShown ? (
               <g data-handle-zones="">
-                {(handleBox ?? groupBox) === undefined
+                {cornerBox === undefined
                   ? null
-                  : Object.entries(cornersOf((handleBox ?? groupBox)!)).map(([corner, point]) => (
+                  : Object.entries(cornersOf(cornerBox)).map(([corner, point]) => (
                       <HandleZone
                         key={corner}
-                        box={zoneOf(point, handleReach, corner as Corner, (handleBox ?? groupBox)!)}
+                        box={zoneOf(point, handleReach, corner as Corner, cornerBox)}
                         className={cornerCursor(corner as Corner)}
                         attributes={{ "data-handle": corner }}
                       />
@@ -3054,9 +3056,9 @@ export function BoardCanvas({
                 height={groupBox.h}
               />
             )}
-            {(handleBox ?? groupBox) === undefined || !handlesShown
+            {cornerBox === undefined || !handlesShown
               ? null
-              : Object.entries(cornersOf((handleBox ?? groupBox)!)).map(([corner, point]) => (
+              : Object.entries(cornersOf(cornerBox)).map(([corner, point]) => (
                   <rect
                     key={corner}
                     data-handle={corner}

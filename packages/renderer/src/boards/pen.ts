@@ -781,7 +781,7 @@ export type PenWorld = {
 }
 
 /** The shape under a point, as far as the world's pointer reaches. */
-const hitIn = (world: PenWorld, at: BoardPoint): BoardShape | undefined => hitShape(world.shapes, at, world.ends, world.reach)
+export const hitIn = (world: PenWorld, at: BoardPoint): BoardShape | undefined => hitShape(world.shapes, at, world.ends, world.reach)
 
 export type Press = {
   readonly at: BoardPoint
@@ -821,6 +821,10 @@ const grabbed = (gesture: { readonly grab: BoardPoint }, at: BoardPoint): BoardP
 const offset = (handle: BoardPoint, at: BoardPoint): BoardPoint => ({ x: handle.x - at.x, y: handle.y - at.y })
 
 type HandleGesture = Extract<Gesture, { kind: "resize" | "waypoint" | "group" }>
+/** The box a dragged corner makes with that corner at `to`, keeping the
+ *  aspect under shift. */
+const cornerDragged = (gesture: Extract<Gesture, { kind: "resize" | "group" }>, to: BoardPoint): Box =>
+  gesture.shift ? keepAspect(gesture.box, gesture.corner, to) : resizeBox(gesture.box, gesture.corner, to)
 /** Whether a handle's press, with the pointer at `at`, has stayed within the
  *  slop on SCREEN (BD-10): a tap sends nothing, but any drag the eye can see
  *  counts, however far the camera is zoomed in. */
@@ -1076,8 +1080,7 @@ export const penUp = (
        a hand that meant no resize). */
     case "resize": {
       if (handleStill(gesture, world, at)) return { kind: "none" }
-      const to = grabbed(gesture, at)
-      const fields = gesture.shift ? keepAspect(gesture.box, gesture.corner, to) : resizeBox(gesture.box, gesture.corner, to)
+      const fields = cornerDragged(gesture, grabbed(gesture, at))
       return { kind: "patch", ops: [{ op: "set", id: gesture.id, fields }] }
     }
     case "waypoint": {
@@ -1097,8 +1100,7 @@ export const penUp = (
     }
     case "group": {
       if (handleStill(gesture, world, at)) return { kind: "none" }
-      const corner = grabbed(gesture, at)
-      const to = gesture.shift ? keepAspect(gesture.box, gesture.corner, corner) : resizeBox(gesture.box, gesture.corner, corner)
+      const to = cornerDragged(gesture, grabbed(gesture, at))
       const ops = scaleOps(world, new Set(gesture.ids), gesture.box, to)
       return ops.length === 0 ? { kind: "none" } : { kind: "patch", ops }
     }
@@ -1143,13 +1145,11 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
     case "resize": {
       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
       if (shape === undefined || !isResizable(shape)) return []
-      const at = previewHandle(gesture, world)
-      const box = gesture.shift ? keepAspect(gesture.box, gesture.corner, at) : resizeBox(gesture.box, gesture.corner, at)
+      const box = cornerDragged(gesture, previewHandle(gesture, world))
       return [{ ...shape, ...box, id: "preview" }]
     }
     case "group": {
-      const at = previewHandle(gesture, world)
-      const to = gesture.shift ? keepAspect(gesture.box, gesture.corner, at) : resizeBox(gesture.box, gesture.corner, at)
+      const to = cornerDragged(gesture, previewHandle(gesture, world))
       const ops = scaleOps(world, new Set(gesture.ids), gesture.box, to)
       return ops.flatMap((op) => {
         const shape = world.shapes.find((candidate) => op.op === "set" && candidate.id === op.id)
