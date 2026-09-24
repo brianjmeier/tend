@@ -1,5 +1,17 @@
 # BD-06 — visual proof, 2026-09-24
 
+**Status: BD-06 is not done.** Its sixth criterion, BD-05's frame limits for
+a drag on the 96-shape fixture, is not proven on this branch. The other six
+rest on `BoardCanvas.test.tsx` and the `move-drag` runs below. No
+`drag-cost` run on either side reaches 16.7 ms p95 at 96 shapes. In the
+second batch the branch's 96-shape p95 was worse than the base's in three
+of four pairs (see "Timing" below). The sandbox's 1-minute load never fell
+below 15 on 4 cores. Do not close BD-06 or mark it done on this evidence.
+First run the pair on an idle machine, with the base at `594dbaad` and the
+branch at its head:
+
+    bun tooling/visual/board-proof.mjs --scenario drag-cost --prod
+
 A move and a resize draw the real shape, and its arrows follow every frame.
 The branch's `move-drag` scenario runs on the desk (1440×1000) and on the iPad
 landscape (1366×1024) and portrait (1024×1366) profiles. Each profile uses
