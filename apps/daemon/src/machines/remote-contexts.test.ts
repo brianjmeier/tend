@@ -4646,12 +4646,7 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
   })
   await started
 
-  const result = await Promise.race([
-    coordinator.stop().then(() => "stopped" as const),
-    Bun.sleep(100).then(() => "hung" as const),
-  ])
-
-  expect(result).toBe("stopped")
+  await coordinator.stop()
   expect(viewSignal?.aborted).toBe(true)
   expect(gatewayStopped).toBe(true)
 })

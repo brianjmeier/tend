@@ -1,3 +1,13 @@
+import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { rmSync as removeTemporaryDirectory } from "node:fs"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtempSync = (prefix: string): string => {
+  const directory = createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+
 /**
  * The S10 stream relay: a conversation hosted by one daemon, read through
  * another. The reading daemon resolves the owner and pipes bytes whole —
@@ -5,7 +15,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync } from "node:fs"
+import { mkdtempSync as createTemporaryDirectory } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -198,4 +208,8 @@ describe("the conversation stream relay (S10)", () => {
       expect(lines.at(-1)).toMatchObject({ type: "end" })
     } finally { await nextReader.cancel() }
   }, 30_000)
+})
+
+removeTemporaryDirectoriesAfterAll(() => {
+  for (const directory of createdTemporaryDirectories.splice(0)) removeTemporaryDirectory(directory, { recursive: true, force: true })
 })

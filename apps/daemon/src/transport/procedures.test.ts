@@ -1,10 +1,20 @@
+import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { rm as removeTemporaryDirectory } from "node:fs/promises"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtemp = async (prefix: string): Promise<string> => {
+  const directory = await createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { describe, expect, test } from "bun:test"
-import { mkdtemp } from "node:fs/promises"
+import { mkdtemp as createTemporaryDirectory } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -1347,4 +1357,8 @@ describe("connections.rearm", () => {
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
   })
+})
+
+removeTemporaryDirectoriesAfterAll(async () => {
+  await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })

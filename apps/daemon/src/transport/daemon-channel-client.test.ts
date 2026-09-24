@@ -1,7 +1,17 @@
-import { expect, test } from "bun:test"
-import { mkdtemp, rmdir, unlink } from "node:fs/promises"
+import { afterAll, expect, test } from "bun:test"
+import { mkdtemp as createTemporaryDirectory, rm, rmdir, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtemp = async (prefix: string): Promise<string> => {
+  const directory = await createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+afterAll(async () => {
+  await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
+})
 
 import {
   createDaemonChannelClient,

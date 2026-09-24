@@ -1,7 +1,17 @@
+import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { rm as removeTemporaryDirectory } from "node:fs/promises"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtemp = async (prefix: string): Promise<string> => {
+  const directory = await createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+
 import { beforeEach, afterEach as afterRuntimeTest } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { describe, expect, test } from "bun:test"
-import { mkdtemp } from "node:fs/promises"
+import { mkdtemp as createTemporaryDirectory } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -428,4 +438,8 @@ test("a stale presence timer cannot publish or rearm after root retirement", asy
   expect(writer.current().revision).toBe(revision)
   expect(viewersOf("sess-plan")?.plan).toHaveLength(1)
   expect(pending).toHaveLength(0)
+})
+
+removeTemporaryDirectoriesAfterAll(async () => {
+  await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })

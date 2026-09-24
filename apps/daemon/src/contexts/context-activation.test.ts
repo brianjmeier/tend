@@ -1,5 +1,15 @@
+import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { rm as removeTemporaryDirectory } from "node:fs/promises"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtemp = async (prefix: string): Promise<string> => {
+  const directory = await createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+
 import { expect, test } from "bun:test"
-import { mkdtemp } from "node:fs/promises"
+import { mkdtemp as createTemporaryDirectory } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -101,4 +111,8 @@ test("repeated completed activations detach from their hosting parent", async ()
   expect(parent.activeChildren).toBe(0)
   await runtime.dispose()
   await writer.close()
+})
+
+removeTemporaryDirectoriesAfterAll(async () => {
+  await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })

@@ -1,3 +1,13 @@
+import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { rm as removeTemporaryDirectory } from "node:fs/promises"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtemp = async (prefix: string): Promise<string> => {
+  const directory = await createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+
 /**
  * What a worker's last word decodes to, and what is refused by name: a
  * pushed without its head or its why, a ready without its why, a reviewed
@@ -7,7 +17,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp as createTemporaryDirectory } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -74,3 +84,7 @@ describe("the reports workers filed", () => {
 		expect(await reloaded.take("sess-1")).toBeNull();
 	});
 });
+
+removeTemporaryDirectoriesAfterAll(async () => {
+  await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
+})

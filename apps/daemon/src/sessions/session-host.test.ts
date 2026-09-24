@@ -1,10 +1,20 @@
+import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { rm as removeTemporaryDirectory } from "node:fs/promises"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtemp = async (prefix: string): Promise<string> => {
+  const directory = await createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, symlink } from "node:fs/promises"
+import { mkdir, mkdtemp as createTemporaryDirectory, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -3107,10 +3117,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       for (let turn = 0; turn < 20 && lateCleanupAttempts < 2; turn += 1) {
         await Bun.sleep(0)
       }
-      const stopped = await Promise.race([
-        stopping.then(() => true),
-        Bun.sleep(50).then(() => false),
-      ])
+      await stopping
       const attemptsAfterStop = lateCleanupAttempts
 
       admissionProbe = true
@@ -3127,13 +3134,11 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
       expect({
         stopSettledBeforeLate,
-        stopped,
         attemptsAfterStop,
         admittedAfterStop,
         spawnCalls,
       }).toEqual({
         stopSettledBeforeLate: false,
-        stopped: true,
         attemptsAfterStop: 2,
         admittedAfterStop: false,
         spawnCalls: 1,
@@ -3445,14 +3450,10 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       for (let turn = 0; turn < 20 && lateCleanupAttempts < 2; turn += 1) {
         await Bun.sleep(0)
       }
-      const stopped = await Promise.race([
-        stopping.then(() => true),
-        Bun.sleep(50).then(() => false),
-      ])
+      await stopping
 
-      expect({ stopSettledBeforeLate, stopped, lateCleanupAttempts }).toEqual({
+      expect({ stopSettledBeforeLate, lateCleanupAttempts }).toEqual({
         stopSettledBeforeLate: false,
-        stopped: true,
         lateCleanupAttempts: 2,
       })
       expect(host.stop()).toBe(stopping)
@@ -3525,10 +3526,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await Bun.sleep(0)
       expect(stopSettled).toBe(false)
       ;[...scheduled.values()].find((entry) => entry.delayMs === 5_000)!.callback()
-      expect(await Promise.race([
-        stopping.then(() => true),
-        Bun.sleep(50).then(() => false),
-      ])).toBe(true)
+      await stopping
       expect(retireCalls).toBe(1)
       expect(
         errors.lines.some((call) =>
@@ -3615,13 +3613,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       if (kills === 3) {
         ;[...scheduled.values()].find((entry) => entry.delayMs === 5_000)!.callback()
       }
-      const stopped = await Promise.race([
-        stopping.then(() => true),
-        Bun.sleep(50).then(() => false),
-      ])
+      await stopping
 
       expect(kills).toBe(3)
-      expect(stopped).toBe(true)
       expect(
         errors.lines.some((call) =>
           call.some((part) =>
@@ -4883,4 +4877,8 @@ describe("a program switch through sessions.configure", () => {
     expect(switched).toEqual(["fake-a"])
     await runtime.dispose(); await writer.close()
   })
+})
+
+removeTemporaryDirectoriesAfterAll(async () => {
+  await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })

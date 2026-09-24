@@ -1,3 +1,13 @@
+import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { rm as removeTemporaryDirectory } from "node:fs/promises"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtemp = async (prefix: string): Promise<string> => {
+  const directory = await createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+
 /**
  * The named cases of the fault harness (CS-07) that are not a socket drop:
  * the state document a daemon boots from (corrupt, and written by a newer
@@ -10,7 +20,7 @@
  * each proves.
  */
 import { afterEach, expect, test } from "bun:test"
-import { chmod, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp as createTemporaryDirectory, readdir, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -406,4 +416,8 @@ test("the Bun relay's hosts door closes a silent socket 4401 through the core's 
   })
   await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
   expect(await closed).toEqual({ code: 4401, reason: "auth first" })
+})
+
+removeTemporaryDirectoriesAfterAll(async () => {
+  await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })

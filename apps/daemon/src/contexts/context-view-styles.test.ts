@@ -1,5 +1,15 @@
+import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { rmSync as removeTemporaryDirectory } from "node:fs"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtempSync = (prefix: string): string => {
+  const directory = createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+
 import { describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync as createTemporaryDirectory, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { compile } from "tailwindcss"
@@ -664,4 +674,8 @@ describe("no context source carries a class escaped twice (ledger 287)", () => {
       "from `[&_.group-hover\\\\:flex]:flex` in demo/tend.view.tsx",
     )
   })
+})
+
+removeTemporaryDirectoriesAfterAll(() => {
+  for (const directory of createdTemporaryDirectories.splice(0)) removeTemporaryDirectory(directory, { recursive: true, force: true })
 })

@@ -1,5 +1,15 @@
+import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { rmSync as removeTemporaryDirectory } from "node:fs"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtempSync = (prefix: string): string => {
+  const directory = createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+
 import { describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync as createTemporaryDirectory, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import * as LucideReact from "lucide-react"
@@ -296,4 +306,8 @@ describe("the shared component layer", () => {
     const second = await collectContextTransferSnapshotInProcess(contextDirectory)
     expect(second.fingerprint.whole).not.toBe(first.fingerprint.whole)
   })
+})
+
+removeTemporaryDirectoriesAfterAll(() => {
+  for (const directory of createdTemporaryDirectories.splice(0)) removeTemporaryDirectory(directory, { recursive: true, force: true })
 })

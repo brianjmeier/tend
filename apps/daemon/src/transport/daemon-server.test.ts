@@ -1,3 +1,13 @@
+import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { rm as removeTemporaryDirectory } from "node:fs/promises"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtemp = async (prefix: string): Promise<string> => {
+  const directory = await createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+
 import { objectProcedure } from "./daemon-server"
 import { bootTestHosting, testProcedures } from "../test-support/test-daemon"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
@@ -8,7 +18,7 @@ afterRuntime(() => runtime.dispose())
 import { afterEach, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { MachineUnavailable } from "../machines/machine-failures"
-import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp as createTemporaryDirectory, realpath, writeFile } from "node:fs/promises"
 import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -3437,4 +3447,8 @@ describe("board comments over the wire", () => {
     const names = tools.tools.map(({ name }) => name).filter((name) => name.startsWith("board.comments."))
     expect(names).toEqual(["board.comments.list", "board.comments.reply", "board.comments.resolve"])
   })
+})
+
+removeTemporaryDirectoriesAfterAll(async () => {
+  await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })

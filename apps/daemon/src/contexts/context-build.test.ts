@@ -2,9 +2,15 @@ import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
-afterRuntime(() => runtime.dispose())
+afterRuntime(async () => {
+  try {
+    await runtime.dispose()
+  } finally {
+    await Promise.all(temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+  }
+})
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
@@ -13,7 +19,12 @@ import {
   loadContextBundle,
 } from "./context-build"
 
-const temporaryDirectory = () => mkdtemp(join(tmpdir(), "tend-build-"))
+const temporaryRoots: string[] = []
+const temporaryDirectory = async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-build-"))
+  temporaryRoots.push(root)
+  return root
+}
 
 const writeContext = async (source: string) => {
   const root = await temporaryDirectory()

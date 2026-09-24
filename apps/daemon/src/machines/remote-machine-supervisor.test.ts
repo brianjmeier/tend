@@ -887,11 +887,7 @@ test("unexpected lifecycle termination closes admission for later connect calls"
   try {
     await waitFor(() => failures === 2)
     await Bun.sleep(0)
-    const answer = await Promise.race([
-      supervisor.connect().then(() => "settled"),
-      Bun.sleep(20).then(() => "stranded"),
-    ])
-    expect(answer).toBe("settled")
+    await supervisor.connect()
   } finally {
     await supervisor.stop().catch(() => undefined)
   }

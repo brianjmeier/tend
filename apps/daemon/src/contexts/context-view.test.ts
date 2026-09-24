@@ -1,13 +1,19 @@
-import { describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { buildContextViewModule } from "./context-view"
 import { DAEMON_SDK_SPECIFIERS } from "../../../../packages/protocol/src/context-view-surface"
 
+const temporaryRoots: string[] = []
+afterEach(() => {
+  for (const root of temporaryRoots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
 const viewFixture = () => {
   const root = mkdtempSync(join(tmpdir(), "tend-context-view-"))
+  temporaryRoots.push(root)
   const directory = join(root, "contexts", "demo")
   mkdirSync(directory, { recursive: true })
   return {

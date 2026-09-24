@@ -1,6 +1,6 @@
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp } from "node:fs/promises"
+import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -11,8 +11,15 @@ import { makeTendHandle } from "../sessions/tend-handle"
 import type { StationProps, Tend } from "../../../../packages/tend/src/index"
 
 let runtime: DaemonRuntime
+const temporaryDirectories: string[] = []
 beforeEach(() => { runtime = createDaemonRuntime() })
-afterEach(() => runtime.dispose())
+afterEach(async () => {
+  try {
+    await runtime.dispose()
+  } finally {
+    await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
+  }
+})
 
 const bareContext = (id: string): ContextRecord => ({
   id,
@@ -46,6 +53,7 @@ const fakeTimers = () => {
 
 const openLoopWorld = async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-loop-"))
+  temporaryDirectories.push(directory)
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,

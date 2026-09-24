@@ -1,9 +1,19 @@
-import { expect, test } from "bun:test"
-import { lstat, mkdtemp, readFile, readdir, rename, writeFile } from "node:fs/promises"
+import { afterEach, expect, test } from "bun:test"
+import { lstat, mkdtemp as createTemporaryDirectory, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { OwnerFileCommitUncertainError, syncOwnerDirectory, writeOwnerFile } from "./owner-file"
+
+const temporaryDirectories: string[] = []
+const mkdtemp = async (prefix: string): Promise<string> => {
+  const directory = await createTemporaryDirectory(prefix)
+  temporaryDirectories.push(directory)
+  return directory
+}
+afterEach(async () => {
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
+})
 
 test("a private replacement is not acknowledged until its directory barrier completes", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-owner-file-"))

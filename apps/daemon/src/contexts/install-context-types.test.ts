@@ -1,3 +1,13 @@
+import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { rmSync as removeTemporaryDirectory } from "node:fs"
+
+const createdTemporaryDirectories: string[] = []
+const mkdtempSync = (prefix: string): string => {
+  const directory = createTemporaryDirectory(prefix)
+  createdTemporaryDirectories.push(directory)
+  return directory
+}
+
 /**
  * §12 carried as a test: the installed contract is exercised the way an
  * editor exercises it — a real TypeScript program over the written
@@ -9,7 +19,7 @@ import { beforeAll, describe, expect, test } from "bun:test"
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
+  mkdtempSync as createTemporaryDirectory,
   readFileSync,
   writeFileSync,
 } from "node:fs"
@@ -270,4 +280,8 @@ describe("install-context-types", () => {
       "Context types were not installed:",
     )
   })
+})
+
+removeTemporaryDirectoriesAfterAll(() => {
+  for (const directory of createdTemporaryDirectories.splice(0)) removeTemporaryDirectory(directory, { recursive: true, force: true })
 })

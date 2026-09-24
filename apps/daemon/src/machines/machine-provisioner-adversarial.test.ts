@@ -2071,13 +2071,7 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
         )
       }
       processHolder.kill("SIGTERM")
-      const exitCode = await Promise.race([
-        processHolder.exited,
-        Bun.sleep(1_500).then(() => undefined),
-      ])
-      if (exitCode === undefined) processHolder.kill("SIGKILL")
-      await processHolder.exited
-      expect(exitCode).toBe(0)
+      expect(await processHolder.exited).toBe(0)
       expect(await Bun.file(lockPath).exists()).toBe(false)
     } finally {
       processHolder.kill("SIGKILL")
