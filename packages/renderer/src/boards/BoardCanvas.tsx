@@ -98,6 +98,7 @@ import type { SessionOpening } from "../../../kit/src/index"
 
 import {
   BOARD_PATH_WIDTH_DEFAULT,
+  BOARD_MAX_MERMAID_CHARS,
   BOARD_PATH_WIDTH_MAX,
   isLineKind,
   renderedArrowRoute,
@@ -147,8 +148,8 @@ import { LinkPicker } from "./LinkPicker"
 import { DiagramCache } from "./diagram-cache"
 import { useDiagramTheme } from "./diagram-appearance"
 import { isDoubleTap, type Tap } from "./double-tap"
-import { mermaidRenderer, type DiagramRenderer } from "./mermaid-render"
-import { DIAGRAM_SHEET_SHARE, diagramPanelPlace, MermaidEditor, type DiagramEditorPlace } from "./MermaidEditor"
+import { mermaidRenderer, SOURCE_TOO_LONG, type DiagramRenderer } from "./mermaid-render"
+import { DIAGRAM_EMPTY_REFUSAL, DIAGRAM_SHEET_SHARE, diagramPanelPlace, MermaidEditor, type DiagramEditorPlace } from "./MermaidEditor"
 import { diagramErrorLine, MermaidFace, useDiagram, type DiagramSurface } from "./MermaidShape"
 import { REQUEST_BODY_BOUND } from "../../../protocol/src/request-limits"
 import {
@@ -2594,6 +2595,16 @@ export function BoardCanvas({
       const shape = byId.get(standing.id)
       if (shape === undefined || shape.kind !== "mermaid" || shape.source === standing.value) {
         cancelDiagram()
+        return
+      }
+      /* What the daemon's decoder would refuse is refused here first, so
+         the draft is never dropped for a refusal the editor can name. */
+      if (standing.value.length === 0) {
+        setEditor({ ...standing, refusal: DIAGRAM_EMPTY_REFUSAL })
+        return
+      }
+      if (standing.value.length > BOARD_MAX_MERMAID_CHARS) {
+        setEditor({ ...standing, refusal: `${SOURCE_TOO_LONG}, the most a diagram keeps. Shorten it to apply.` })
         return
       }
       const ops: BoardOp[] = [{ op: "set", id: standing.id, fields: { source: standing.value } }]

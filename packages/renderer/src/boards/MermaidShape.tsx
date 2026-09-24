@@ -62,51 +62,67 @@ export const diagramErrorLine = (error: { readonly line?: number; readonly messa
 
 /**
  * The entry for a source under the surface's theme. It is asked of the
- * cache once per digest and appearance; while the hand is mid-gesture the
- * entry last shown stands, and the fresh one is taken up when the hand
- * settles. `retry` forgets a failed load and asks again.
+ * cache once per digest and appearance, and the face then holds the
+ * answer itself: the cache is bounded and may let a drawing go while its
+ * shape is still on the sheet, and a face that kept its own entry neither
+ * goes blank nor asks again — it asks only when it holds nothing for its
+ * key. While the hand is mid-gesture the entry last shown stands, and the
+ * fresh one is taken up when the hand settles. `retry` forgets a failed
+ * load and asks again.
  */
 export const useDiagram = (surface: DiagramSurface, source: string): { entry: DiagramEntry; digest: string; retry: () => void; measured: (box: DrawingBox) => void } => {
   const digest = useMemo(() => mermaidDigest(source), [source])
   const { cache, theme, settled } = surface
   const key = `${digest}|${theme.appearance}`
   const [, bump] = useReducer((n: number) => n + 1, 0)
-  const [attempt, retry] = useReducer((n: number) => n + 1, 0)
+  const [, retried] = useReducer((n: number) => n + 1, 0)
   const settledRef = useRef(settled)
   settledRef.current = settled
   const held = useRef(false)
+  /* The entry this face holds for its key: the cache's when it has one
+     (a measured box lands there), else the answer to this face's own ask. */
+  const owned = useRef<{ key: string; entry: DiagramEntry } | undefined>(undefined)
+  const asked = useRef<{ key: string; answer: Promise<DiagramEntry> } | undefined>(undefined)
   const shown = useRef<{ key: string; entry: DiagramEntry } | undefined>(undefined)
+  const standing = cache.peek(digest, theme)
+  if (standing !== undefined && standing.state !== "drawing") owned.current = { key, entry: standing }
+  else if (owned.current?.key !== key) owned.current = undefined
   useEffect(() => {
-    if (attempt > 0) cache.forget(digest, theme)
-    const standing = cache.peek(digest, theme)
-    if (standing !== undefined && standing.state !== "drawing" && attempt === 0) return
+    if (owned.current?.key === key) return
+    if (asked.current?.key !== key) asked.current = { key, answer: cache.draw(source, theme, digest) }
     let live = true
-    void cache.draw(source, theme, digest).then(() => {
+    void asked.current.answer.then((entry) => {
       if (!live) return
+      owned.current = { key, entry }
       if (settledRef.current) bump()
       else held.current = true
     })
     return () => {
       live = false
     }
-    // The source's digest and the appearance name the entry; the source
-    // itself only rides along to be drawn.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, attempt, cache])
+  })
   useEffect(() => {
     if (settled && held.current) {
       held.current = false
       bump()
     }
   }, [settled])
-  const current = cache.peek(digest, theme) ?? DRAWING
+  const current = owned.current?.entry ?? DRAWING
   if (settled || shown.current === undefined || shown.current.key !== key) shown.current = { key, entry: current }
   return {
     entry: shown.current.entry,
     digest,
-    retry: () => retry(),
+    retry: () => {
+      cache.forget(digest, theme)
+      owned.current = undefined
+      asked.current = undefined
+      shown.current = undefined
+      retried()
+    },
     measured: (box) => {
       cache.measured(digest, theme, box)
+      const entry = owned.current?.entry
+      if (owned.current?.key === key && entry?.state === "drawn" && entry.box === undefined) owned.current = { key, entry: { ...entry, box } }
       bump()
     },
   }
@@ -213,12 +229,14 @@ export function MermaidFace({
       )}
       {entry.state !== "unavailable" ? null : (
         /* The one thing here the pointer reaches: the press is its own,
-           never the sheet's, so no gesture starts under it. */
+           never the sheet's, so no gesture starts under it. It is in the
+           tab order too, and Enter or Space presses it. */
         <g
           role="button"
           aria-label={DIAGRAM_RETRY_LABEL}
           data-diagram-retry=""
-          className="cursor-pointer"
+          tabIndex={0}
+          className="cursor-pointer outline-none focus-visible:[&>rect]:stroke-accent focus-visible:[&>rect]:stroke-2"
           pointerEvents="all"
           onPointerDown={(event) => event.stopPropagation()}
           onPointerUp={(event) => event.stopPropagation()}
@@ -226,8 +244,14 @@ export function MermaidFace({
             event.stopPropagation()
             retry()
           }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return
+            event.preventDefault()
+            event.stopPropagation()
+            retry()
+          }}
         >
-          <rect className="fill-ink stroke-none" x={cx - 30} y={cy + 4} width={60} height={24} rx={12} />
+          <rect className="fill-ink stroke-none" x={cx - 30} y={cy + 4} width={60} height={24} rx={12} data-diagram-retry-pill="" />
           <text x={cx} y={cy + 16} textAnchor="middle" dominantBaseline="middle" className="fill-paper font-sans stroke-none pointer-events-none" style={{ fontSize: FACE_PX }}>
             {DIAGRAM_RETRY_LABEL}
           </text>

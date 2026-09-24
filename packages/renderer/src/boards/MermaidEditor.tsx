@@ -15,6 +15,10 @@ import type { KeyboardEvent } from "react"
 import { Press } from "../../../kit/src/primitives"
 
 export const DIAGRAM_EDITOR_LABEL = "Diagram source"
+/** Why an emptied draft is not applied: a diagram keeps at least one character. */
+export const DIAGRAM_EMPTY_REFUSAL = "The source is empty; a diagram keeps at least one character. Type one, or press Esc to keep the diagram that stands."
+/** The id of the line under the textarea, which describes it. */
+const DIAGRAM_EDITOR_NOTE_ID = "tend-diagram-editor-note"
 /** The panel's width beside the shape, in CSS px. */
 export const DIAGRAM_EDITOR_WIDTH = 360
 /** The panel's height beside the shape. */
@@ -95,29 +99,34 @@ export function MermaidEditor({
         <span className="text-meta text-muted">Mermaid source</span>
         {touch ? null : <span className="text-meta text-faint">⌘↩ apply · esc cancel</span>}
       </div>
+      {/* A long line wraps — the panel fits some forty characters, and
+          most statements run longer — so the start of every line stays in
+          view; the value itself is never wrapped. The line under the
+          textarea describes it, and says so when it changes. */}
       <textarea
         aria-label={DIAGRAM_EDITOR_LABEL}
+        aria-describedby={DIAGRAM_EDITOR_NOTE_ID}
         autoFocus
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
         className="min-h-0 w-full flex-1 resize-none rounded-press border border-line bg-paper p-2 font-mono text-[12px] leading-[1.45] text-ink outline-none focus:border-accent"
-        style={{ tabSize: 2, whiteSpace: "pre", overflowWrap: "normal" }}
+        style={{ tabSize: 2, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
         value={value}
         onInput={(event) => onInput(event.currentTarget.value)}
         onKeyDown={onKeyDown}
         onBlur={touch ? undefined : onCommit}
       />
       {refusal !== undefined ? (
-        <p role="alert" data-diagram-refusal="" className="m-0 text-meta text-red">
+        <p id={DIAGRAM_EDITOR_NOTE_ID} role="alert" data-diagram-refusal="" className="m-0 text-meta text-red">
           {refusal}
         </p>
       ) : error !== undefined ? (
-        <p data-diagram-error="" className="m-0 text-meta text-red">
+        <p id={DIAGRAM_EDITOR_NOTE_ID} role="status" data-diagram-error="" className="m-0 text-meta text-red">
           {error}
         </p>
       ) : (
-        <p data-diagram-ok="" className="m-0 text-meta text-faint">
+        <p id={DIAGRAM_EDITOR_NOTE_ID} role="status" data-diagram-ok="" className="m-0 text-meta text-faint">
           Draws as you type.
         </p>
       )}

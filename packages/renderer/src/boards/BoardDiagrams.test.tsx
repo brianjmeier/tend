@@ -20,11 +20,13 @@ import { mermaidDigest } from "../../../boards/src/board-mermaid"
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
 import { REQUEST_BODY_BOUND } from "../../../protocol/src/request-limits"
+import { BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry"
+import { diagramThemeOf } from "../../../kit/src/board-diagram-theme"
 import { BoardCanvas, DIAGRAM_DRAFT_MS, type DiagramTimers } from "./BoardCanvas"
-import { renderTokenOf } from "./diagram-cache"
-import { DIAGRAM_EDITOR_LABEL } from "./MermaidEditor"
-import { DIAGRAM_BROKEN_TITLE, DIAGRAM_RETRY_LABEL } from "./MermaidShape"
-import { MERMAID_LOAD_FAILURE, mermaidRenderer, ZENUML_REFUSAL, type DiagramRenderer, type DiagramResult } from "./mermaid-render"
+import { DiagramCache, renderTokenOf } from "./diagram-cache"
+import { DIAGRAM_EDITOR_LABEL, DIAGRAM_EMPTY_REFUSAL } from "./MermaidEditor"
+import { DIAGRAM_BROKEN_TITLE, DIAGRAM_RETRY_LABEL, MermaidFace } from "./MermaidShape"
+import { MERMAID_LOAD_FAILURE, mermaidRenderer, SOURCE_TOO_LONG, ZENUML_REFUSAL, type DiagramRenderer, type DiagramResult } from "./mermaid-render"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -277,6 +279,69 @@ describe("a Mermaid diagram on the Board", () => {
     expect(drawing(view)).not.toBeNull()
     expect(view.queryByRole("button", { name: DIAGRAM_RETRY_LABEL })).toBeNull()
   })
+
+  test("the Retry pill is in the tab order, and Enter or Space presses it", async () => {
+    const it = world()
+    let loads = 0
+    const draws = recording(() => ((loads += 1) < 3 ? { failed: true } : undefined))
+    const view = open(it, draws.renderer)
+    await settle()
+    const retry = view.getByRole("button", { name: DIAGRAM_RETRY_LABEL })
+    expect(retry.getAttribute("tabindex")).toBe("0")
+    fireEvent.keyDown(retry, { key: "Enter" })
+    await settle()
+    expect(draws.calls).toHaveLength(2)
+    /* The load failed again: the pill stands. A letter is not a press;
+       Space is, and asks once more (this ask is left unanswered, drawing). */
+    fireEvent.keyDown(view.getByRole("button", { name: DIAGRAM_RETRY_LABEL }), { key: "a" })
+    await settle()
+    expect(draws.calls).toHaveLength(2)
+    fireEvent.keyDown(view.getByRole("button", { name: DIAGRAM_RETRY_LABEL }), { key: " " })
+    await settle()
+    expect(draws.calls).toHaveLength(3)
+    expect(view.queryByRole("button", { name: DIAGRAM_RETRY_LABEL })).toBeNull()
+    /* No key reached the sheet: nothing was picked, deleted or sent. */
+    expect(it.patches).toEqual([])
+  })
+
+  test("a drawing the cache let go stays on the sheet and is not drawn again; only a new mount of that source asks", async () => {
+    const draws = recording()
+    /* A cache of one: the second diagram's ask lets the first's go, mid-flight. */
+    const cache = new DiagramCache(draws.renderer, 1)
+    const surface = { cache, theme: diagramThemeOf({}, "light"), settled: true }
+    const a: Extract<BoardShape, { kind: "mermaid" }> = { ...diagram, id: "a", source: "pie\n  \"A\" : 1\n" }
+    const b: Extract<BoardShape, { kind: "mermaid" }> = { ...diagram, id: "b", x: 500, source: "pie\n  \"B\" : 1\n" }
+    const sheet = (shapes: readonly Extract<BoardShape, { kind: "mermaid" }>[]) => (
+      <svg>
+        {shapes.map((shape) => (
+          <g key={shape.id} data-shape={shape.id}>
+            <MermaidFace shape={shape} surface={surface} />
+          </g>
+        ))}
+      </svg>
+    )
+    const view = render(sheet([a, b]))
+    await settle()
+    expect(draws.calls.map((call) => call.source)).toEqual([a.source, b.source])
+    expect(cache.size).toBe(1)
+    expect(drawing(view, "a")).not.toBeNull()
+    expect(drawing(view, "b")).not.toBeNull()
+    expect(view.container.querySelectorAll('[data-diagram="drawing"]')).toHaveLength(0)
+    /* The sheet renders again (a pan): neither asks, both stand. */
+    view.rerender(sheet([a, b]))
+    await settle()
+    expect(draws.calls).toHaveLength(2)
+    expect(drawing(view, "a")).not.toBeNull()
+    expect(drawing(view, "b")).not.toBeNull()
+    /* A third shape with the first's source is a new mount: the cache
+       forgot that drawing, so it is asked for once more. */
+    view.rerender(sheet([a, b, { ...a, id: "c", y: 400 }]))
+    await settle()
+    expect(draws.calls).toHaveLength(3)
+    expect(draws.calls[2]!.source).toBe(a.source)
+    expect(drawing(view, "c")).not.toBeNull()
+    expect(view.container.querySelectorAll('[data-diagram="drawing"]')).toHaveLength(0)
+  })
 })
 
 describe("the source editor", () => {
@@ -290,6 +355,13 @@ describe("the source editor", () => {
     const editor = source(view)!
     expect(editor.value).toBe(SOURCE)
     expect(editor.getAttribute("class")).toContain("font-mono")
+    /* A long line wraps in the panel, so its start never scrolls out of view. */
+    expect(editor.style.whiteSpace).toBe("pre-wrap")
+    expect(editor.style.overflowWrap).toBe("anywhere")
+    /* The line under the textarea describes it, and announces its changes. */
+    const note = () => view.container.querySelector(`#${editor.getAttribute("aria-describedby")!}`)
+    expect(note()?.getAttribute("role")).toBe("status")
+    expect(note()?.textContent).toBe("Draws as you type.")
     expect(view.container.querySelector("[data-diagram-editor]")?.getAttribute("data-diagram-editor")).toBe("panel")
     /* Typing draws nothing until the draft rests. */
     fireEvent.input(editor, { target: { value: `${SOURCE}  broken\n` } })
@@ -369,6 +441,37 @@ describe("the source editor", () => {
     await settle()
     expect(it.patches).toEqual([{ session: "sess-plan", board: "plan", ops: [{ op: "set", id: "flow", fields: { source: "pie\n  \"A\" : 1\n" } }] }])
     expect(clock.pending()).toBe(0)
+  })
+
+  test("an emptied draft, and one over the source bound that still fits the wire, are refused in words and kept — never sent for the daemon to refuse", async () => {
+    const it = world()
+    const draws = recording()
+    const view = open(it, draws.renderer, undefined, { diagramTimers: timers().held })
+    await settle()
+    fireEvent.dblClick(view.container.querySelector('[data-shape="flow"] rect')!)
+    const editor = source(view)!
+    fireEvent.input(editor, { target: { value: "" } })
+    fireEvent.blur(editor)
+    await settle()
+    expect(it.patches).toEqual([])
+    expect(view.getByRole("alert").textContent).toBe(DIAGRAM_EMPTY_REFUSAL)
+    expect(source(view)!.value).toBe("")
+    /* 50,001 ASCII characters: under the 64 KiB wire, over what a diagram keeps. */
+    const long = `pie\n${"%".repeat(BOARD_MAX_MERMAID_CHARS - 3)}`
+    expect(long.length).toBe(BOARD_MAX_MERMAID_CHARS + 1)
+    fireEvent.input(editor, { target: { value: long } })
+    expect(view.queryByRole("alert")).toBeNull()
+    fireEvent.keyDown(editor, { key: "Enter", metaKey: true })
+    await settle()
+    expect(it.patches).toEqual([])
+    expect(view.getByRole("alert").textContent).toContain(SOURCE_TOO_LONG)
+    expect(source(view)!.value).toBe(long)
+    /* One character fewer is the bound itself, and it goes. */
+    fireEvent.input(editor, { target: { value: long.slice(0, -1) } })
+    fireEvent.keyDown(editor, { key: "Enter", metaKey: true })
+    await settle()
+    expect(it.patches).toHaveLength(1)
+    expect(source(view)).toBeNull()
   })
 
   test("on a phone the editor is a sheet at the foot with Apply and Cancel, and the camera brings the shape into the upper half", async () => {
