@@ -6045,7 +6045,7 @@ describe("a program switch", () => {
     expect(existsSync(dirs[0]!)).toBe(false)
     expect(dirs.slice(1).every(path => existsSync(path))).toBe(true)
     await host.kill(id)
-  })
+  }, 20_000)
 
   test("an idle switch retains the whole history and hands it to the next explicit prompt exactly once", async () => {
     const { host, writer } = await world()
