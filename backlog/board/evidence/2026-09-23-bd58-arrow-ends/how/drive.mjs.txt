@@ -1,0 +1,112 @@
+/* BD-58 live: the Ends control sets, swaps and undoes on a real daemon's board.
+   node drive.mjs <outDir>   (SCHEME=light|dark) */
+import { execFileSync } from "node:child_process"
+import { mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs"
+import { join, resolve } from "node:path"
+const outDir = resolve(process.argv[2])
+const { chromium } = await import("/home/user/wt-bd58/node_modules/playwright/index.mjs")
+const scheme = process.env.SCHEME ?? "light"
+const PORT = 5259
+mkdirSync(outDir, { recursive: true })
+const viewport = { width: Number(process.env.W ?? 1440), height: Number(process.env.H ?? 900) }
+const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium", args: ["--no-sandbox"] })
+const context = await browser.newContext({ viewport, colorScheme: scheme, deviceScaleFactor: 1, recordVideo: { dir: join(outDir, "video"), size: viewport } })
+const page = await context.newPage()
+const lines = []
+const log = (...a) => { const s = a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" "); lines.push(s); console.log(s) }
+page.on("pageerror", (e) => log(`pageerror: ${e.message}`))
+page.on("console", (m) => { if (m.type() === "error") log(`console.error: ${m.text().slice(0, 300)}`) })
+let n = 0
+const shot = async (name) => { await page.waitForTimeout(900); const f = join(outDir, `${String(++n).padStart(2, "0")}-${name}.png`); await page.screenshot({ path: f }); log(`shot ${f}`) }
+const rpc = async (name, input = {}) => { const r = await fetch(`http://127.0.0.1:${PORT}/v1/rpc/${name}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); return { status: r.status, body: await r.json().catch(() => null) } }
+const until = async (what, read, ms = 60_000) => { const end = Date.now() + ms; for (;;) { const v = await read().catch(() => undefined); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await page.waitForTimeout(400) } }
+let sid, board
+const stored = async (label) => {
+  const shapes = (await rpc("board.read", { session: sid })).body.boards[board].shapes
+  const pick = (s) => Object.fromEntries(Object.entries(s).filter(([k]) => ["id", "kind", "fromHead", "toHead", "dash"].includes(k)))
+  log(`stored ${label}:`, shapes.filter((s) => s.kind === "arrow" || s.kind === "line").map(pick))
+}
+const ends = async () => page.evaluate(() => { const g = document.querySelector('[role=group][aria-label=Ends]'); if (!g) return null; return [...g.querySelectorAll("select")].map((s) => `${s.getAttribute("aria-label")}=${s.value || "Mixed"}`).concat(`Dash=${g.querySelector("[aria-label=Dash]").getAttribute("aria-pressed")}`) })
+const clickShape = async (id, shift = false) => {
+  const shaft = page.locator(`[data-shape="${id}"] > line, [data-shape="${id}"] > polyline:not([data-arrowhead]):not([data-arrowtail])`).first()
+  const box = await shaft.boundingBox()
+  const x = box.x + box.width * 0.3, y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  if (shift) await page.keyboard.down("Shift")
+  await page.mouse.click(x, y)
+  if (shift) await page.keyboard.up("Shift")
+  await page.waitForTimeout(700)
+}
+const clickBox = async (id, shift = false) => {
+  const box = await page.locator(`[data-shape="${id}"]`).first().boundingBox()
+  if (shift) await page.keyboard.down("Shift")
+  await page.mouse.click(box.x + 20, box.y + 12)
+  if (shift) await page.keyboard.up("Shift")
+  await page.waitForTimeout(700)
+}
+const undo = async (label) => { await page.getByRole("button", { name: /^Undo/ }).first().click(); await page.waitForTimeout(1400); log(`${label}:`, await ends()); await stored(`after ${label}`) }
+const pick = async (end, head) => { await page.getByLabel(end).selectOption(head); await page.waitForTimeout(1300) }
+let ok = true
+try {
+  await page.goto(`http://127.0.0.1:${PORT}/live.html`, { waitUntil: "load" })
+  await page.waitForTimeout(4000)
+  if (scheme === "dark") await page.evaluate(() => { document.documentElement.dataset.appearance = "dark" })
+  const sidebar = (t) => page.locator("aside[aria-label=Sidebar]").getByText(t, { exact: true }).first()
+  await sidebar("Board live").click(); await page.waitForTimeout(1500)
+  const spawned = (await rpc("actions.board-live.new-conversation", {})).body
+  log("spawn:", spawned)
+  sid = spawned.id
+  await until("session row", async () => (await page.locator("aside[aria-label=Sidebar]").getByText("Agent", { exact: true }).count()) > 0 || undefined)
+  await sidebar("Agent").click(); await page.waitForTimeout(3000)
+  await page.getByRole("button", { name: /Open the board|Board · B/ }).first().click(); await page.waitForTimeout(2500)
+  board = await until("board", async () => Object.keys((await rpc("board.read", { session: sid })).body?.boards ?? {})[0])
+  log("session", sid, "board", board)
+  const seeded = await rpc("board.patch", { session: sid, board, ops: [
+    { op: "add", shape: { id: "board", kind: "rect", x: 160, y: 120, w: 180, h: 64, text: "Board" } },
+    { op: "add", shape: { id: "shape", kind: "rect", x: 640, y: 120, w: 180, h: 64, text: "Shape" } },
+    { op: "add", shape: { id: "holds", kind: "arrow", from: "board", to: "shape", text: "holds" } },
+    { op: "add", shape: { id: "flow", kind: "arrow", from: { x: 160, y: 340 }, to: { x: 820, y: 340 } } },
+    { op: "add", shape: { id: "note", kind: "line", from: { x: 160, y: 480 }, to: { x: 820, y: 480 } } },
+  ] })
+  log("seed:", seeded.status, seeded.body)
+  await page.waitForTimeout(2500)
+  await stored("seeded")
+  await shot("seeded")
+  await page.getByRole("button", { name: "Select", exact: true }).first().click(); await page.waitForTimeout(400)
+  /* one free arrow: set, set, dash, swap, then undo each */
+  await clickShape("flow")
+  await until("ends control", ends, 10_000)
+  log("selected flow:", await ends()); await shot("arrow-selected-ends-control")
+  await pick("From end", "filled-diamond"); log("from=filled-diamond:", await ends()); await stored("after from=filled-diamond"); await shot("from-filled-diamond")
+  await pick("To end", "triangle"); log("to=triangle:", await ends()); await stored("after to=triangle"); await shot("to-triangle")
+  await page.getByRole("button", { name: "Dash" }).click(); await page.waitForTimeout(1300)
+  log("dash:", await ends()); await stored("after dash"); await shot("dashed")
+  await page.getByRole("button", { name: "Swap ends" }).click(); await page.waitForTimeout(1300)
+  log("swap:", await ends()); await stored("after swap"); await shot("swapped")
+  await undo("undo swap"); await shot("undo-swap")
+  await undo("undo dash"); await shot("undo-dash")
+  await undo("undo to"); await shot("undo-to")
+  await undo("undo from"); await shot("undo-from-back-to-start")
+  /* a mixed selection: the arrow and the line together */
+  await clickShape("flow"); await clickShape("note", true)
+  log("mixed selection:", await ends()); await shot("mixed-selection")
+  await pick("To end", "diamond"); log("both to=diamond:", await ends()); await stored("after both to=diamond"); await shot("both-set-together")
+  await undo("undo both"); await shot("undo-both-one-step")
+  /* the bound arrow: alone it shows no island (pre-existing), with its boxes it does */
+  await page.keyboard.press("Escape"); await page.waitForTimeout(400)
+  await clickShape("holds")
+  log("bound arrow alone: selected", await page.evaluate(() => document.querySelector('[data-shape="holds"]')?.getAttribute("data-selected")), "island", await page.evaluate(() => !!document.querySelector("[data-island]")))
+  await shot("bound-arrow-alone-no-island")
+  await clickBox("board", true); await clickBox("shape", true)
+  log("bound arrow with its boxes:", await ends()); await shot("bound-arrow-with-boxes")
+  await pick("From end", "diamond"); log("holds from=diamond:", await ends()); await stored("after holds from=diamond"); await shot("bound-arrow-diamond")
+  await undo("undo holds"); await shot("bound-arrow-undo")
+  await page.keyboard.press("Escape"); await page.waitForTimeout(600)
+  const image = await rpc("board.read", { session: sid, board, as: "image" })
+  if (image.body?.data) writeFileSync(join(outDir, "agent-image-end.png"), Buffer.from(image.body.data, "base64"))
+  writeFileSync(join(outDir, "board-end.json"), JSON.stringify((await rpc("board.read", { session: sid })).body, null, 2) + "\n")
+} catch (e) { ok = false; log(`FAILED: ${e.stack ?? e}`); await page.screenshot({ path: join(outDir, "failure.png") }).catch(() => {}) }
+await context.close(); await browser.close()
+for (const f of readdirSync(join(outDir, "video"))) renameSync(join(outDir, "video", f), join(outDir, `ends-control-${scheme}-${viewport.width}.webm`))
+writeFileSync(join(outDir, "run.txt"), lines.join("\n") + "\n")
+process.exit(ok ? 0 : 1)

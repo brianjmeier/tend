@@ -1,0 +1,484 @@
+{
+  "revision": 2,
+  "shapes": [
+    {
+      "id": "title",
+      "kind": "text",
+      "x": 40,
+      "y": 60,
+      "text": "A head at each end, and a dash",
+      "size": "l",
+      "bold": true,
+      "wrapWidth": 900
+    },
+    {
+      "id": "col-0",
+      "kind": "text",
+      "x": 230,
+      "y": 114,
+      "text": "to end only",
+      "bold": true
+    },
+    {
+      "id": "col-1",
+      "kind": "text",
+      "x": 480,
+      "y": 114,
+      "text": "from end only",
+      "bold": true
+    },
+    {
+      "id": "col-2",
+      "kind": "text",
+      "x": 730,
+      "y": 114,
+      "text": "both ends",
+      "bold": true
+    },
+    {
+      "id": "col-3",
+      "kind": "text",
+      "x": 980,
+      "y": 114,
+      "text": "both ends, dashed",
+      "bold": true
+    },
+    {
+      "id": "row-none",
+      "kind": "text",
+      "x": 40,
+      "y": 160,
+      "text": "none"
+    },
+    {
+      "id": "m-none-to",
+      "kind": "line",
+      "from": {
+        "x": 230,
+        "y": 170
+      },
+      "to": {
+        "x": 430,
+        "y": 170
+      },
+      "toHead": "none"
+    },
+    {
+      "id": "m-none-from",
+      "kind": "line",
+      "from": {
+        "x": 480,
+        "y": 170
+      },
+      "to": {
+        "x": 680,
+        "y": 170
+      },
+      "fromHead": "none"
+    },
+    {
+      "id": "m-none-both",
+      "kind": "line",
+      "from": {
+        "x": 730,
+        "y": 170
+      },
+      "to": {
+        "x": 930,
+        "y": 170
+      },
+      "fromHead": "none",
+      "toHead": "none"
+    },
+    {
+      "id": "m-none-dash",
+      "kind": "line",
+      "from": {
+        "x": 980,
+        "y": 170
+      },
+      "to": {
+        "x": 1180,
+        "y": 170
+      },
+      "fromHead": "none",
+      "toHead": "none",
+      "dash": true
+    },
+    {
+      "id": "row-arrow",
+      "kind": "text",
+      "x": 40,
+      "y": 224,
+      "text": "arrow"
+    },
+    {
+      "id": "m-arrow-to",
+      "kind": "line",
+      "from": {
+        "x": 230,
+        "y": 234
+      },
+      "to": {
+        "x": 430,
+        "y": 234
+      },
+      "toHead": "arrow"
+    },
+    {
+      "id": "m-arrow-from",
+      "kind": "line",
+      "from": {
+        "x": 480,
+        "y": 234
+      },
+      "to": {
+        "x": 680,
+        "y": 234
+      },
+      "fromHead": "arrow"
+    },
+    {
+      "id": "m-arrow-both",
+      "kind": "line",
+      "from": {
+        "x": 730,
+        "y": 234
+      },
+      "to": {
+        "x": 930,
+        "y": 234
+      },
+      "fromHead": "arrow",
+      "toHead": "arrow"
+    },
+    {
+      "id": "m-arrow-dash",
+      "kind": "line",
+      "from": {
+        "x": 980,
+        "y": 234
+      },
+      "to": {
+        "x": 1180,
+        "y": 234
+      },
+      "fromHead": "arrow",
+      "toHead": "arrow",
+      "dash": true
+    },
+    {
+      "id": "row-triangle",
+      "kind": "text",
+      "x": 40,
+      "y": 288,
+      "text": "triangle"
+    },
+    {
+      "id": "m-triangle-to",
+      "kind": "line",
+      "from": {
+        "x": 230,
+        "y": 298
+      },
+      "to": {
+        "x": 430,
+        "y": 298
+      },
+      "toHead": "triangle"
+    },
+    {
+      "id": "m-triangle-from",
+      "kind": "line",
+      "from": {
+        "x": 480,
+        "y": 298
+      },
+      "to": {
+        "x": 680,
+        "y": 298
+      },
+      "fromHead": "triangle"
+    },
+    {
+      "id": "m-triangle-both",
+      "kind": "line",
+      "from": {
+        "x": 730,
+        "y": 298
+      },
+      "to": {
+        "x": 930,
+        "y": 298
+      },
+      "fromHead": "triangle",
+      "toHead": "triangle"
+    },
+    {
+      "id": "m-triangle-dash",
+      "kind": "line",
+      "from": {
+        "x": 980,
+        "y": 298
+      },
+      "to": {
+        "x": 1180,
+        "y": 298
+      },
+      "fromHead": "triangle",
+      "toHead": "triangle",
+      "dash": true
+    },
+    {
+      "id": "row-diamond",
+      "kind": "text",
+      "x": 40,
+      "y": 352,
+      "text": "diamond"
+    },
+    {
+      "id": "m-diamond-to",
+      "kind": "line",
+      "from": {
+        "x": 230,
+        "y": 362
+      },
+      "to": {
+        "x": 430,
+        "y": 362
+      },
+      "toHead": "diamond"
+    },
+    {
+      "id": "m-diamond-from",
+      "kind": "line",
+      "from": {
+        "x": 480,
+        "y": 362
+      },
+      "to": {
+        "x": 680,
+        "y": 362
+      },
+      "fromHead": "diamond"
+    },
+    {
+      "id": "m-diamond-both",
+      "kind": "line",
+      "from": {
+        "x": 730,
+        "y": 362
+      },
+      "to": {
+        "x": 930,
+        "y": 362
+      },
+      "fromHead": "diamond",
+      "toHead": "diamond"
+    },
+    {
+      "id": "m-diamond-dash",
+      "kind": "line",
+      "from": {
+        "x": 980,
+        "y": 362
+      },
+      "to": {
+        "x": 1180,
+        "y": 362
+      },
+      "fromHead": "diamond",
+      "toHead": "diamond",
+      "dash": true
+    },
+    {
+      "id": "row-filled-diamond",
+      "kind": "text",
+      "x": 40,
+      "y": 416,
+      "text": "filled-diamond"
+    },
+    {
+      "id": "m-filled-diamond-to",
+      "kind": "line",
+      "from": {
+        "x": 230,
+        "y": 426
+      },
+      "to": {
+        "x": 430,
+        "y": 426
+      },
+      "toHead": "filled-diamond"
+    },
+    {
+      "id": "m-filled-diamond-from",
+      "kind": "line",
+      "from": {
+        "x": 480,
+        "y": 426
+      },
+      "to": {
+        "x": 680,
+        "y": 426
+      },
+      "fromHead": "filled-diamond"
+    },
+    {
+      "id": "m-filled-diamond-both",
+      "kind": "line",
+      "from": {
+        "x": 730,
+        "y": 426
+      },
+      "to": {
+        "x": 930,
+        "y": 426
+      },
+      "fromHead": "filled-diamond",
+      "toHead": "filled-diamond"
+    },
+    {
+      "id": "m-filled-diamond-dash",
+      "kind": "line",
+      "from": {
+        "x": 980,
+        "y": 426
+      },
+      "to": {
+        "x": 1180,
+        "y": 426
+      },
+      "fromHead": "filled-diamond",
+      "toHead": "filled-diamond",
+      "dash": true
+    },
+    {
+      "id": "rel-title",
+      "kind": "text",
+      "x": 40,
+      "y": 510,
+      "text": "In use: the relations of a class sketch",
+      "bold": true
+    },
+    {
+      "id": "board",
+      "kind": "rect",
+      "x": 200,
+      "y": 560,
+      "w": 150,
+      "h": 50,
+      "text": "Board"
+    },
+    {
+      "id": "shape",
+      "kind": "rect",
+      "x": 560,
+      "y": 560,
+      "w": 150,
+      "h": 50,
+      "text": "Shape"
+    },
+    {
+      "id": "renderer",
+      "kind": "rect",
+      "x": 960,
+      "y": 560,
+      "w": 150,
+      "h": 50,
+      "text": "Renderer"
+    },
+    {
+      "id": "session",
+      "kind": "rect",
+      "x": 200,
+      "y": 750,
+      "w": 150,
+      "h": 50,
+      "text": "Session"
+    },
+    {
+      "id": "arrowk",
+      "kind": "rect",
+      "x": 460,
+      "y": 750,
+      "w": 130,
+      "h": 50,
+      "text": "Arrow"
+    },
+    {
+      "id": "linek",
+      "kind": "rect",
+      "x": 680,
+      "y": 750,
+      "w": 130,
+      "h": 50,
+      "text": "Line"
+    },
+    {
+      "id": "image",
+      "kind": "rect",
+      "x": 960,
+      "y": 750,
+      "w": 150,
+      "h": 50,
+      "text": "Agent image"
+    },
+    {
+      "id": "r-holds",
+      "kind": "arrow",
+      "from": "board",
+      "to": "shape",
+      "route": "auto",
+      "fromHead": "filled-diamond",
+      "toHead": "none",
+      "text": "holds"
+    },
+    {
+      "id": "r-has",
+      "kind": "arrow",
+      "from": "session",
+      "to": "board",
+      "route": "auto",
+      "fromHead": "diamond",
+      "toHead": "none",
+      "text": "has"
+    },
+    {
+      "id": "r-arrow",
+      "kind": "arrow",
+      "from": "arrowk",
+      "to": "shape",
+      "route": "auto",
+      "toHead": "triangle"
+    },
+    {
+      "id": "r-line",
+      "kind": "arrow",
+      "from": "linek",
+      "to": "shape",
+      "route": "auto",
+      "toHead": "triangle"
+    },
+    {
+      "id": "r-draws",
+      "kind": "arrow",
+      "from": "renderer",
+      "to": "shape",
+      "route": "auto",
+      "dash": true,
+      "text": "draws"
+    },
+    {
+      "id": "r-image",
+      "color": "accent",
+      "kind": "arrow",
+      "from": "image",
+      "to": "shape",
+      "route": "auto",
+      "dash": true,
+      "text": "draws"
+    }
+  ],
+  "name": "ends"
+}

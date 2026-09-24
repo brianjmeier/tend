@@ -1,0 +1,13 @@
+heads-desktop-light: {"heads":{"arrow":8,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":7,"ends":null}
+heads-zoom-desktop-light: {"heads":{"arrow":8,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":7,"ends":null}
+ends-control-desktop-light: {"heads":{"arrow":8,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":7,"ends":["From end=diamond","To end=diamond","true"]}
+heads-desktop-dark: {"heads":{"arrow":8,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":7,"ends":null}
+heads-zoom-desktop-dark: {"heads":{"arrow":8,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":7,"ends":null}
+ends-control-desktop-dark: {"heads":{"arrow":8,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":7,"ends":["From end=diamond","To end=diamond","true"]}
+heads-phone-light: {"heads":{"arrow":7,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":6,"ends":null}
+in-use-phone-light: {"heads":{"arrow":7,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":6,"ends":null}
+ends-control-phone-light: {"heads":{"arrow":7,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":6,"ends":["From end=diamond","To end=diamond","true"]}
+heads-phone-dark: {"heads":{"arrow":7,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":6,"ends":null}
+in-use-phone-dark: {"heads":{"arrow":7,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":6,"ends":null}
+ends-control-phone-dark: {"heads":{"arrow":7,"triangle":8,"diamond":7,"filled-diamond":7},"dashed":6,"ends":["From end=diamond","To end=diamond","true"]}
+errors: none

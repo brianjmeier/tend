@@ -1,0 +1,25 @@
+import { defineStation, local } from "tend"
+import { zellij } from "tend/terminals"
+import { pi } from "tend/agents"
+import { boardActions } from "tend/kit"
+
+/* Live check (isolated world only): a conversation whose program is Tend's
+   pi() — so it gets exactly the guidance pi gets, through pi's --skill flags —
+   in a station that spreads the kit's board actions and has no board guidance
+   of its own. On this daemon's PATH, "pi" is the acceptance suite's fake pi. */
+export default defineStation({
+  id: "board-live",
+  title: "Board live",
+  machine: local({ terminal: zellij(), agent: pi() }),
+  actions: {
+    ...boardActions,
+    "new-conversation": {
+      title: "New conversation",
+      primary: true,
+      description: "Start a new conversation.",
+      input: {},
+      access: "user",
+      run: (tend) => tend.sessions.spawn({ displayName: "Agent", conversation: { cwd: "$SCRATCH/bd58w/work" } }),
+    },
+  },
+})

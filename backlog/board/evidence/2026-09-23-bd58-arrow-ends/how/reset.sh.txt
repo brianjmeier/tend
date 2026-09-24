@@ -1,0 +1,14 @@
+#!/bin/bash
+# Fresh isolated world from the branch: stop, wipe, lay out, start the daemon and the live harness.
+SP=$SCRATCH
+export TEND_RUN=$SP/bd58w TEND_REPO=/home/user/wt-bd58
+[ -f $TEND_RUN/harness.pid ] && kill $(cat $TEND_RUN/harness.pid) 2>/dev/null
+[ -f $TEND_RUN/daemon.pid ] && kill -TERM $(cat $TEND_RUN/daemon.pid) 2>/dev/null
+sleep 3
+rm -rf $TEND_RUN
+cd /home/user/wt-bd58 && /root/.bun142/bin/bun $SP/tend-run-kit/setup-world.ts >/dev/null
+mkdir -p $TEND_RUN/home/.config/tend/contexts/board-live $TEND_RUN/work
+cp $SP/bd58ev/live/board-live.context.ts $TEND_RUN/home/.config/tend/contexts/board-live/tend.context.ts
+$SP/tend-run-kit/start-daemon.sh
+(TEND_LIVE_SOCKET=$TEND_RUN/state/tend.sock setsid /opt/node22/bin/node $SP/tend-run-kit/live-harness.mjs 5259 > $TEND_RUN/harness.log 2>&1 & echo $! > $TEND_RUN/harness.pid)
+sleep 8

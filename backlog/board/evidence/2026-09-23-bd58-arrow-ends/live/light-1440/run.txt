@@ -1,0 +1,49 @@
+spawn: {"id":"sess-dc5175d0-f567"}
+session sess-dc5175d0-f567 board b-hbm7v7
+seed: 200 {}
+stored seeded: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow"},{"id":"note","kind":"line"}]
+shot 01-seeded.png
+selected flow: ["From end=none","To end=arrow","Dash=false"]
+shot 02-arrow-selected-ends-control.png
+from=filled-diamond: ["From end=filled-diamond","To end=arrow","Dash=false"]
+stored after from=filled-diamond: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond"},{"id":"note","kind":"line"}]
+shot 03-from-filled-diamond.png
+to=triangle: ["From end=filled-diamond","To end=triangle","Dash=false"]
+stored after to=triangle: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond","toHead":"triangle"},{"id":"note","kind":"line"}]
+shot 04-to-triangle.png
+dash: ["From end=filled-diamond","To end=triangle","Dash=true"]
+stored after dash: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond","toHead":"triangle","dash":true},{"id":"note","kind":"line"}]
+shot 05-dashed.png
+swap: ["From end=triangle","To end=filled-diamond","Dash=true"]
+stored after swap: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"triangle","toHead":"filled-diamond","dash":true},{"id":"note","kind":"line"}]
+shot 06-swapped.png
+undo swap: ["From end=filled-diamond","To end=triangle","Dash=true"]
+stored after undo swap: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond","toHead":"triangle","dash":true},{"id":"note","kind":"line"}]
+shot 07-undo-swap.png
+undo dash: ["From end=filled-diamond","To end=triangle","Dash=false"]
+stored after undo dash: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond","toHead":"triangle"},{"id":"note","kind":"line"}]
+shot 08-undo-dash.png
+undo to: ["From end=filled-diamond","To end=arrow","Dash=false"]
+stored after undo to: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond"},{"id":"note","kind":"line"}]
+shot 09-undo-to.png
+undo from: ["From end=none","To end=arrow","Dash=false"]
+stored after undo from: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow"},{"id":"note","kind":"line"}]
+shot 10-undo-from-back-to-start.png
+mixed selection: ["From end=none","To end=Mixed","Dash=false"]
+shot 11-mixed-selection.png
+both to=diamond: ["From end=none","To end=diamond","Dash=false"]
+stored after both to=diamond: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","toHead":"diamond"},{"id":"note","kind":"line","toHead":"diamond"}]
+shot 12-both-set-together.png
+undo both: ["From end=none","To end=Mixed","Dash=false"]
+stored after undo both: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow"},{"id":"note","kind":"line"}]
+shot 13-undo-both-one-step.png
+bound arrow alone: selected true island false
+shot 14-bound-arrow-alone-no-island.png
+bound arrow with its boxes: ["From end=none","To end=arrow","Dash=false"]
+shot 15-bound-arrow-with-boxes.png
+holds from=diamond: ["From end=diamond","To end=arrow","Dash=false"]
+stored after holds from=diamond: [{"id":"holds","kind":"arrow","fromHead":"diamond"},{"id":"flow","kind":"arrow"},{"id":"note","kind":"line"}]
+shot 16-bound-arrow-diamond.png
+undo holds: ["From end=none","To end=arrow","Dash=false"]
+stored after undo holds: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow"},{"id":"note","kind":"line"}]
+shot 17-bound-arrow-undo.png

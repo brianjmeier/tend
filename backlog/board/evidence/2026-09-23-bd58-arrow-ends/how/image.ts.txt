@@ -1,0 +1,23 @@
+/* The agent's image of the same ends board: the daemon's boardToImage. */
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { boardToImage } from "../../apps/daemon/src/boards/board-image"
+import { boardToSvg } from "../../packages/boards/src/board-svg"
+import { decodeBoard } from "../../packages/boards/src/board-geometry"
+import { routeBoard } from "../../packages/boards/src/board-route"
+import { layoutBoardText } from "../../packages/boards/src/board-layout"
+import { endsBoard } from "./ends-board"
+const out = process.argv[2]!
+mkdirSync(out, { recursive: true })
+const refuse = (d: string): never => { throw new Error(d) }
+for (const layout of ["desktop", "phone"] as const) {
+  const board = routeBoard(layoutBoardText(decodeBoard(endsBoard(layout), "board", refuse)))
+  const image = await boardToImage(board)
+  const name = layout === "desktop" ? "agent-image-ends" : "agent-image-ends-phone-layout"
+  writeFileSync(join(out, `${name}.png`), Buffer.from(image.data, "base64"))
+  const svg = boardToSvg(board).svg
+  writeFileSync(join(out, `${name}.svg`), svg)
+  if (layout === "desktop") writeFileSync(join(out, "agent-image-board.json"), JSON.stringify(board, null, 2) + "\n")
+  const count = (re: RegExp) => (svg.match(re) ?? []).length
+  console.log(layout, image.width, image.height, JSON.stringify({ arrow: count(/data-head="arrow"/g), triangle: count(/data-head="triangle"/g), diamond: count(/data-head="diamond"/g), "filled-diamond": count(/data-head="filled-diamond"/g), dashed: count(/stroke-dasharray/g) }))
+}
