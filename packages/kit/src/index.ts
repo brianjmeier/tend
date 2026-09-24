@@ -83,7 +83,7 @@ export { HourRail, RAIL_HOUR_PX, TimeBand, railHeightOf, railOffsetOf, railSpanO
 export { RequestList, prettyJson, type RequestListRow } from "./request-list"
 export { HeaderState, NavArrows, PageHeader, PaneTab, PaneTabs, SessionHeader, type HeaderStateAction, type HeaderStateProps, type PaneNav, type RefChip, type TabKind } from "./panes"
 export { INTAKE_WIDTH, Intake, IntakeChoice, IntakeField, IntakeGrid, IntakeInput, IntakeText } from "./intake"
-export { nothingBesidesTheSheet, trapTabKey, useDismiss, useOverlayFocus, useRestoreFocus } from "./use-dismiss"
+export { trapTabKey, useDismiss, useOverlayFocus, useRestoreFocus } from "./use-dismiss"
 export { sessionKey, sessionOfKey } from "./session-key"
 export { FileEditor, type FileEditorCue, type FileEditorFind, type FileEditorReveal, type FileEditorStatus } from "./file-editor"
 export { MarkdownPreview, isMarkdownPath } from "./markdown-preview"
