@@ -420,6 +420,13 @@ const usePointerHeld = (isHeld: boolean, move: (event: PointerEvent) => void, up
 	});
 };
 
+const EDGE_SIDE = { start: "top-0", end: "bottom-0" } as const;
+
+/** A carryable edge, drawn only where the rail shows it. */
+function Edge({ edge, span, rail }: { readonly edge: "start" | "end"; readonly span: Span; readonly rail: DayDrawLike["day"]["rail"] }) {
+	return isOnRail(span[edge], rail) ? <div data-edge={edge} className={cx(EDGE, EDGE_SIDE[edge])} /> : null;
+}
+
 const isOneLineOf = (span: Span, rail: DayDrawLike["day"]["rail"]): boolean => railSpanOf(span, rail).height < TWO_LINES_PX;
 
 /** A block alone on the rail, an edge to carry wherever the rail shows one; one too short for two lines stands on one, at its true height. */
@@ -427,11 +434,11 @@ function BlockBand({ block, rail, isCarried, isSelected, controls, more, pickUp,
 	const isOneLine = isOneLineOf(block.span, rail);
 	return (
 		<TimeBand span={block.span} data-block={block.id} className={cx(isOneLine ? "flex items-center" : "min-h-fit", isCarried && "opacity-50")} onPointerDown={pickUp(block)} onClick={select(block.id)}>
-			{isOnRail(block.span.start, rail) ? <div data-edge="start" className={cx(EDGE, "top-0")} /> : null}
+			<Edge edge="start" span={block.span} rail={rail} />
 			<div className="min-w-0 flex-1">
 				<Block block={block} controls={controls} more={more} isOneLine={isOneLine} isSelected={isSelected} />
 			</div>
-			{isOnRail(block.span.end, rail) ? <div data-edge="end" className={cx(EDGE, "bottom-0")} /> : null}
+			<Edge edge="end" span={block.span} rail={rail} />
 		</TimeBand>
 	);
 }
@@ -443,9 +450,9 @@ function GroupBand({ group, label, rail, carried, selected, controls, more, pick
 			<Row name={group.title} state={group.state} word="" age="" trailing={spanCell(label)} />
 			{group.blocks.map((block) => (
 				<div key={block.id} data-member={block.id} className={cx("relative", carried === block.id && "opacity-50")} onPointerDown={pickUp(block)} onClick={select(block.id)}>
-					{isOnRail(block.span.start, rail) ? <div data-edge="start" className={cx(EDGE, "top-0")} /> : null}
+					<Edge edge="start" span={block.span} rail={rail} />
 					<Block block={block} controls={controls} more={more} depth={1} isSelected={selected === block.id} />
-					{isOnRail(block.span.end, rail) ? <div data-edge="end" className={cx(EDGE, "bottom-0")} /> : null}
+					<Edge edge="end" span={block.span} rail={rail} />
 				</div>
 			))}
 		</TimeBand>
