@@ -192,7 +192,7 @@ export const useRegionStart = (
   context: Pick<TendBoardStation, "id" | "agent" | "agentLabel" | "agentIcon">,
   client: Pick<TendClientPort, "dispatchAction" | "contextPrograms">,
 ): { readonly dispatch: RegionProps["dispatch"]; readonly start: RegionStart | undefined } => {
-  /* The one submit standing on a pick. A run leaves as its answer settles —
+  /* The one submit running on a pick. It leaves as its answer settles —
      at once for a submit that answers or throws synchronously, else when
      the promise it returned does — so nothing dispatched after that (a
      later dispatch after a submit that threw, the next intake) wears it.
@@ -200,9 +200,11 @@ export const useRegionStart = (
      a row's action included: the region cannot tell a submit's own
      continuation from a press beside it, and a pick dropped on the first
      await would be worse than one worn by a row's action for the seconds
-     a start takes. A second intake is refused before its action runs: its
-     asynchronous continuation could otherwise wear the first one's pick. */
+     a start takes. Later submits wait in order, each carrying its own pick;
+     their callbacks do not run until the preceding answer settles, so an
+     awaited continuation never borrows a later submit's program. */
   const standing = useRef<StandingRun | null>(null)
+  const waiting = useRef<Array<() => void>>([])
   const contextId = context.id
   const { agent, agentLabel, agentIcon } = context
   const dispatch = useCallback<RegionProps["dispatch"]>(
@@ -223,28 +225,43 @@ export const useRegionStart = (
               ...(agentIcon === undefined ? {} : { icon: agentIcon }),
             },
             programs: (signal) => client.contextPrograms(contextId, signal),
-            run: (program, submit) => {
-              if (standing.current !== null) throw new Error("A session start is already pending in this station.")
+            run: (program, submit, onPhase) => {
               const run: StandingRun = { program }
-              standing.current = run
               const leave = () => {
-                if (standing.current === run) standing.current = null
+                if (standing.current !== run) return
+                standing.current = null
+                waiting.current.shift()?.()
               }
-              let answer: ReturnType<typeof submit>
-              try {
-                answer = submit()
-              } catch (failure) {
-                leave()
-                throw failure
+              const begin = () => {
+                standing.current = run
+                let answer: ReturnType<typeof submit>
+                try {
+                  onPhase?.("running")
+                  answer = submit()
+                } catch (failure) {
+                  leave()
+                  throw failure
+                }
+                if (isThenable(answer)) {
+                  /* The intake keeps the original answer. The queue only
+                     observes settlement to release the next start. */
+                  void Promise.resolve(answer).then(leave, leave)
+                } else {
+                  leave()
+                }
+                return answer
               }
-              if (isThenable(answer)) {
-                /* The answer itself is what the intake awaits; this branch
-                   only learns when it settled, and swallows nothing. */
-                void Promise.resolve(answer).then(leave, leave)
-              } else {
-                leave()
-              }
-              return answer
+              if (standing.current === null) return begin()
+              onPhase?.("queued")
+              return new Promise<Awaited<ReturnType<typeof submit>>>((resolve, reject) => {
+                waiting.current.push(() => {
+                  try {
+                    void Promise.resolve(begin()).then(resolve, reject)
+                  } catch (failure) {
+                    reject(failure)
+                  }
+                })
+              })
             },
           },
     [agent, agentLabel, agentIcon, client, contextId],

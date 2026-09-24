@@ -125,14 +125,16 @@ export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePref
  *  so a submit written with `await` keeps its pick across its awaits (a
  *  view's submit is plain async code and needs no hand of its own). It
  *  ends with the answer: a submit that throws, or whose answer rejects,
- *  leaves untied as it does, the next intake starts untied, and a submit
- *  attempted beside another is refused before the second action runs.
+ *  leaves untied as it does. Another intake submitted meanwhile waits its
+ *  turn, keeping the program picked for that submit; it runs only after the
+ *  first answer settles. The optional phase callback lets the intake show
+ *  that wait and take its arrival baseline when its own action begins.
  *  While a submit stands, a dispatch the region makes beside it (a row's
  *  action pressed while the start is pending) wears the same pick. */
 export type RegionStart = {
   readonly agent: ProgramIdentity
   readonly programs: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
-  readonly run: <T>(program: string | null, submit: () => T) => T
+  readonly run: <T>(program: string | null, submit: () => T, onPhase?: (phase: "queued" | "running") => void) => T | Promise<Awaited<T>>
 }
 
 /** A renderer-local command-center mode supplied by a view. Search is pure
@@ -520,6 +522,7 @@ export function RegionIntake({
   const { titleActions, addsSessions, intakeRequest, consumeIntake, context, start } = useRuntime()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
+  const [queued, setQueued] = useState(false)
   const [refusal, setRefusal] = useState<string | undefined>()
   /* The picked program (AG-03): null wears the station's agent. It stands
      while the card is open and is forgotten with the card, so every new
@@ -554,10 +557,13 @@ export function RegionIntake({
      and not on the answer. The ids standing at the submit; null while
      nothing is in flight. */
   const awaited = useRef<ReadonlySet<string> | null>(null)
+  const sessions = useRef(context.sessions)
+  sessions.current = context.sessions
   const close = useCallback(() => {
     awaited.current = null
     setOpen(false)
     setProgram(null)
+    setQueued(false)
   }, [])
   const roster = context.sessions.map((session) => session.id).join(" ")
   useEffect(() => {
@@ -572,10 +578,13 @@ export function RegionIntake({
       target instanceof Node && (card.current?.contains(target) === true || press.current?.contains(target) === true),
     [],
   )
-  useDismiss(open, insideIntake, close)
+  /* A queued submit still belongs to this visible intake; an outside press
+     cannot hide work that has not begun. */
+  useDismiss(open && !queued, insideIntake, close)
   const submit = () => {
     if (pending || !canSubmit) return
     setPending(true)
+    setQueued(false)
     setRefusal(undefined)
     awaited.current = new Set(context.sessions.map((session) => session.id))
     /* The pick rides the dispatches this submit makes (AG-03): the view's
@@ -583,15 +592,21 @@ export function RegionIntake({
        the answer settles — across the submit's awaits. A submit that
        throws instead of answering is a refusal like any other. */
     const answer = new Promise<unknown>((resolve) => {
-      resolve(start === undefined ? onSubmit() : start.run(program, onSubmit))
+      resolve(start === undefined ? onSubmit() : start.run(program, onSubmit, (phase) => {
+        const waiting = phase === "queued"
+        setQueued(waiting)
+        awaited.current = waiting ? null : new Set(sessions.current.map((session) => session.id))
+      }))
     })
     void answer.then(
       () => {
         setPending(false)
+        setQueued(false)
         close()
       },
       (failure: unknown) => {
         setPending(false)
+        setQueued(false)
         awaited.current = null
         /* A refusal is always printed (h8), even where the card already
            closed on an arrival: it opens again to say why. */
@@ -619,20 +634,20 @@ export function RegionIntake({
   if (titleActions === undefined || titleActions === null || addsSessions === false) return null
   return createPortal(
     <>
-      <Press ref={press} kind="primary" size="sm" icon="plus" onClick={() => { if (open) close(); else setOpen(true) }}>
+      <Press ref={press} kind="primary" size="sm" icon="plus" onClick={() => { if (open) { if (!queued) close() } else setOpen(true) }}>
         {label}
       </Press>
       {open ? (
         <div ref={card} className="absolute right-3 top-[56px] z-20" data-intake={label}>
           <Intake
             title={title}
-            submitLabel={submitLabel}
+            submitLabel={queued ? "Waiting to start" : submitLabel}
             {...(submitIcon === undefined ? {} : { submitIcon })}
             canSubmit={canSubmit}
             busy={pending}
             {...(refusal === undefined ? {} : { refusal })}
             onSubmit={submit}
-            onCancel={close}
+            {...(queued ? {} : { onCancel: close })}
           >
             {picker}
             {children}

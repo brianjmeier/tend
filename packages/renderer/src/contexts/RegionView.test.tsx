@@ -18,7 +18,7 @@ import { StrictMode, useState } from "react"
 import { buildContextViewModule } from "../../../../apps/daemon/src/contexts/context-view"
 import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
 import { installExternalLinkPort } from "../platform/external-links"
-import { loadView, RegionView, useConversationPresentation } from "./RegionView"
+import { loadView, RegionView, useConversationPresentation, useRegionStart } from "./RegionView"
 import { readViewFailures, resetViewFailures } from "./view-failures"
 import { TendViewProvider } from "../../../kit/src/index"
 
@@ -489,9 +489,11 @@ describe("RegionView", () => {
     expect(dispatched[2]).toEqual({ action: "stop", start: undefined })
   })
 
-  test("an overlapping intake is refused before its action runs, leaving an awaited start on its own program", async () => {
+  for (const outcome of ["success", "rejection"] as const) test(`a second intake waits through A's validation ${outcome} and then starts on its own program`, async () => {
     const dispatched: Array<{ action: string; start: { program: string } | undefined }> = []
-    let finishValidation: (() => void) | undefined
+    let finishValidation: ((failure?: Error) => void) | undefined
+    let finishSpawn: (() => void) | undefined
+    let land: (() => void) | undefined
     const client: Parameters<typeof RegionView>[0]["client"] = {
       fetchViewBundle: () => Promise.resolve(globalsReactSource(
         `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]
@@ -502,11 +504,13 @@ describe("RegionView", () => {
              } }, runtime.createElement("p", null, "A fields")),
            runtime.createElement(ui.RegionIntake,
              { label: "New B", submitLabel: "Start B", onSubmit: () => props.dispatch("spawnB", {}) },
-             runtime.createElement("p", null, "B fields")))`,
+             runtime.createElement("p", null, "B fields")),
+           runtime.createElement("button", { type: "button", onClick: () => props.dispatch("stop", {}) }, "Stop"))`,
       )),
       dispatchAction: (_contextId, action, _input, start) => {
         dispatched.push({ action, start })
-        return action === "validateA" ? new Promise((resolve) => { finishValidation = () => resolve({}) }) : Promise.resolve({})
+        return action === "validateA" ? new Promise((resolve, reject) => { finishValidation = (failure) => failure === undefined ? resolve({}) : reject(failure) })
+          : action === "spawnA" ? new Promise((resolve) => { finishSpawn = () => resolve({}) }) : Promise.resolve({})
       },
       contextPrograms: async () => ({
         currentProgram: "pi",
@@ -520,10 +524,13 @@ describe("RegionView", () => {
     const context = aContext("overlapping-starts", "fp1", { agent: "pi", agentLabel: "Pi" })
     function Host() {
       const [slot, setSlot] = useState<HTMLElement | null>(null)
+      const [sessions, setSessions] = useState<TendBoardStation["sessions"]>([])
+      land = () => setSessions([aSession("arrived-A", "A")])
+      const current = { ...context, sessions }
       return (
-        <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+        <TendViewProvider runtime={{ context: current, titleId: "region-title-0" }}>
           <span data-title-actions-for="overlapping-starts" ref={setSlot} />
-          <RegionView context={context} client={client} revision={1} titleActions={slot} addsSessions />
+          <RegionView context={current} client={client} revision={1} titleActions={slot} addsSessions />
         </TendViewProvider>
       )
     }
@@ -540,11 +547,47 @@ describe("RegionView", () => {
     fireEvent.click(within(b).getByRole("button", { name: "Provider: Pi" }))
     fireEvent.click(await within(b).findByRole("menuitemradio", { name: "Claude Code" }))
     fireEvent.click(within(b).getByRole("button", { name: "Start B" }))
-    await waitFor(() => expect(within(b).getByText("A session start is already pending in this station.")).toBeDefined())
+    expect(within(b).getByRole("button", { name: "Waiting to start…" }).hasAttribute("disabled")).toBe(true)
     expect(dispatched).toEqual([{ action: "validateA", start: { program: "codex" } }])
-    finishValidation?.()
-    await waitFor(() => expect(dispatched).toHaveLength(2))
-    expect(dispatched[1]).toEqual({ action: "spawnA", start: { program: "codex" } })
+    fireEvent.click(view.getByRole("button", { name: "Stop" }))
+    expect(dispatched[1]).toEqual({ action: "stop", start: { program: "codex" } })
+    finishValidation?.(outcome === "rejection" ? new Error("Validation failed.") : undefined)
+    if (outcome === "success") {
+      await waitFor(() => expect(dispatched).toHaveLength(3))
+      await act(async () => land?.())
+      expect(within(b).getByRole("button", { name: "Waiting to start…" })).toBeDefined()
+      expect(within(b).getByRole("button", { name: "Provider: Claude Code" })).toBeDefined()
+      finishSpawn?.()
+    }
+    await waitFor(() => expect(dispatched).toHaveLength(outcome === "success" ? 4 : 3))
+    expect(dispatched.slice(2)).toEqual(outcome === "success"
+      ? [{ action: "spawnA", start: { program: "codex" } }, { action: "spawnB", start: { program: "claude-code" } }]
+      : [{ action: "spawnB", start: { program: "claude-code" } }])
+    if (outcome === "rejection") await waitFor(() => expect(within(a).getByText("Validation failed.")).toBeDefined())
+  })
+
+  test("a queued submit that throws synchronously releases the next queued start", async () => {
+    let start: ReturnType<typeof useRegionStart>["start"]
+    const calls: string[] = []
+    const context = aContext("queued-throw", "fp1", { agent: "pi", agentLabel: "Pi" })
+    function Host() {
+      start = useRegionStart(context, {
+        dispatchAction: async () => ({}),
+        contextPrograms: async () => ({ currentProgram: "pi", programs: [] }),
+      }).start
+      return null
+    }
+    render(<Host />)
+    let finishFirst: (() => void) | undefined
+    const first = start!.run("pi", () => new Promise<void>((resolve) => { finishFirst = resolve }))
+    const throwing = start!.run("codex", () => { calls.push("throwing"); throw new Error("Bad input.") })
+    const following = start!.run("claude-code", () => { calls.push("following"); return "done" })
+    expect(calls).toEqual([])
+    finishFirst?.()
+    await expect(Promise.resolve(throwing)).rejects.toThrow("Bad input.")
+    expect(await Promise.resolve(following)).toBe("done")
+    expect(calls).toEqual(["throwing", "following"])
+    await first
   })
 
   test("the pick is the submit's from its call to its answer: a row's action pressed while the start is pending wears it, a dispatch after the answer settles or after a submit that threw carries no start (AG-03)", async () => {
