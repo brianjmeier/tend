@@ -493,7 +493,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const settings = stage?.settings;
 	const [selected, setSelected] = useState("");
 	const more = (id: string, menu: readonly DrawnMenuItem[]): RowProps["onMore"] => (event) => setPressed({ id, menu, at: { x: event.clientX, y: event.clientY } });
-	const press = (id: string, action: string) => controls.run(controlKey(action, id), action, { id });
+	const press = (id: string, action: string, input: Readonly<Record<string, string>> = {}) => controls.run(controlKey(action, id), action, { id, ...input });
 	const choose = (id: string, item: DrawnMenuItem) => () => {
 		if (item.href === undefined) press(id, item.action);
 		else openOutside(openExternal, item.href);
@@ -507,7 +507,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	};
 	const menuOf = (held: Pressed): MenuEntry[] => held.menu.map((item) => entryOf(held, item));
 	const optionsOf = (held: Choosing): MenuEntry[] =>
-		held.choice.options.map((option) => ({ label: option.label, onSelect: () => controls.run(controlKey(held.action, held.id), held.action, { id: held.id, [held.choice.field]: option.value }) }));
+		held.choice.options.map((option) => ({ label: option.label, onSelect: () => press(held.id, held.action, { [held.choice.field]: option.value }) }));
 	const select: Select = (id) => (event) => {
 		if ((event.target as Element).closest("button, input, [role='menu']") === null) setSelected(id);
 	};

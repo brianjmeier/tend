@@ -50,11 +50,13 @@ const BLOCK_PRESS: Record<BlockStateWord, DrawnPress | null> = { "In progress": 
 
 const openTicketOf = (link: string): DrawnMenuItem[] => (link === "" ? [] : [{ label: "Open the ticket", action: "openTicket", href: link }])
 
+const ATTACH = { label: "Attach a repository", action: "attach" }
+
 /** Attaching a repository by hand, chosen in place from the ones Workers manages; with none managed, disabled saying so. */
 const attachItemOf = (repositories: DayRepositories): DrawnMenuItem => {
   const names = Object.keys(repositories.catalog)
-  if (names.length === 0) return { label: "Attach a repository", action: "attach", reason: "Workers manages no repository to attach." }
-  return { label: "Attach a repository", action: "attach", choice: { field: "repository", options: names.map((name) => ({ value: name, label: name })) } }
+  if (names.length === 0) return { ...ATTACH, reason: "Workers manages no repository to attach." }
+  return { ...ATTACH, choice: { field: "repository", options: names.map((name) => ({ value: name, label: name })) } }
 }
 
 /** The audit's order: the acts — attaching a repository beside Delegate while the block resolves none — then what reads the block, then Drop. */
