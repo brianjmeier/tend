@@ -13,6 +13,7 @@ import { readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 
 import { rulesOf, selectorsOf, specificityOf } from "../../../apps/daemon/src/contexts/css-specificity"
+import { AA_CONTRAST, contrastRatio as themeContrastRatio, DIAGRAM_TOKENS, diagramThemeOf, type DiagramTokens } from "./board-diagram-theme"
 import { stylesheet } from "./stylesheet-reading"
 
 const root = new URL("./", import.meta.url).pathname
@@ -168,4 +169,44 @@ test("every board colour reads on the board's paper in both appearances, and the
   }
   /* The one paper token the board names is the surface. */
   expect(stylesheet).toContain("--color-board-paper: var(--color-surface);")
+})
+
+/* BD-53: a Mermaid diagram wears the sheet's tokens. Ink must read on every
+   fill it is painted over, and each scale's label on its slice, in both
+   appearances — from the stylesheet's own values, and from the reference
+   the theme falls back to when a screen cannot read them. */
+test("the diagram theme keeps AA contrast on every fill and every scale in both appearances", () => {
+  const blockOf = (selector: string): string => {
+    const start = stylesheet.indexOf(`${selector} {`)
+    return stylesheet.slice(start, stylesheet.indexOf("\n}", start))
+  }
+  const tokensOf = (block: string): DiagramTokens => {
+    const tokens: Record<string, string> = {}
+    for (const name of DIAGRAM_TOKENS) {
+      const value = block.match(new RegExp(`--color-${name}: ([^;\\n]+);`))?.[1]
+      if (value !== undefined && !value.includes("var(")) tokens[name] = value
+    }
+    return tokens
+  }
+  for (const [appearance, selector] of [["light", "@theme"], ["dark", ':root[data-appearance="dark"]']] as const) {
+    const fromSheet = diagramThemeOf(tokensOf(blockOf(selector)), appearance)
+    const fromReference = diagramThemeOf({}, appearance)
+    /* The reference the theme falls back to is the stylesheet's, so a token
+       edit that leaves the fallback behind fails here. */
+    expect(fromReference.themeVariables.cScale3, `${appearance} brick`).toBe(fromSheet.themeVariables.cScale3)
+    for (const theme of [fromSheet, fromReference]) {
+      const { themeVariables: v } = theme
+      const ink = v.primaryTextColor!
+      for (const fill of ["primaryColor", "secondaryColor", "tertiaryColor", "mainBkg", "clusterBkg", "noteBkgColor", "activationBkgColor", "edgeLabelBackground", "actorBkg"]) {
+        expect(themeContrastRatio(ink, v[fill]!), `${appearance}: ink on ${fill}`).toBeGreaterThanOrEqual(AA_CONTRAST)
+      }
+      for (let index = 0; index < 12; index += 1) {
+        expect(themeContrastRatio(v[`cScaleLabel${index}`]!, v[`cScale${index}`]!), `${appearance}: label on cScale${index}`).toBeGreaterThanOrEqual(AA_CONTRAST)
+      }
+      for (let index = 0; index < 8; index += 1) {
+        expect(themeContrastRatio(v[`gitBranchLabel${index}`]!, v[`git${index}`]!), `${appearance}: label on git${index}`).toBeGreaterThanOrEqual(AA_CONTRAST)
+      }
+      expect(v.background).toBe("transparent")
+    }
+  }
 })
