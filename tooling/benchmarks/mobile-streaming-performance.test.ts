@@ -6,9 +6,8 @@ import type { ConversationTranscriptAnswer } from "../../packages/tend/src/index
 
 const local: MobileLink = { latencyMs: 0, bytesPerSecond: 100_000_000, fragmentBytes: 4096 }
 const cellular: MobileLink = { latencyMs: 120, bytesPerSecond: 128 * 1024, fragmentBytes: 1024 }
-const eventually = async (condition: () => boolean, timeoutMs = 2000) => {
-  const deadline = performance.now() + timeoutMs
-  while (!condition() && performance.now() < deadline) await Bun.sleep(5)
+const eventually = async (condition: () => boolean) => {
+  while (!condition()) await Bun.sleep(5)
   expect(condition()).toBe(true)
 }
 
@@ -63,7 +62,7 @@ test("a large board on a slow link does not block a conversation read or replace
     expect(answer.items.length).toBeGreaterThan(1)
     expect(performance.now() - start).toBeLessThan(1500)
     expect(world.client.getState().snapshot).toEqual(initial)
-    await eventually(() => world.client.getState().snapshot?.revision !== initial?.revision, 30000)
+    await eventually(() => world.client.getState().snapshot?.revision !== initial?.revision)
     expect(world.client.getState().snapshot?.contexts[0]?.draw).toEqual({ text })
     expect(world.client.getState().status).toBe("ready")
   } finally { await world.close() }

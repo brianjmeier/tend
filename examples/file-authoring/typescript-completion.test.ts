@@ -42,8 +42,7 @@ test('the TypeScript owner refuses platforms whose process-group retirement is u
 })
 const alive = (pid: number) => { try { process.kill(-pid, 0); return true } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; if ((error as NodeJS.ErrnoException).code === 'EPERM') return true; throw error } }
 const until = async (condition: () => boolean) => {
-  const deadline = Date.now() + 2500
-  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+  while (!condition()) await Bun.sleep(10)
   expect(condition()).toBe(true)
 }
 for (const mode of ['stall', 'malformed', 'oversized']) processGroupTest(`configured executable ${mode} replies remain bounded and retire`, async () => {

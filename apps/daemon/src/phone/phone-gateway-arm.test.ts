@@ -278,11 +278,7 @@ describe("the gateway arm", () => {
       ...document,
       contexts: [...document.contexts],
     }))
-    const ended = await Promise.race([
-      reader.read().then(({ done }) => (done ? "ended" : "chunk"), () => "ended"),
-      new Promise<string>((resolve) => setTimeout(() => resolve("still open"), 3_000)),
-    ])
-    expect(ended).toBe("ended")
+    expect((await reader.read()).done).toBe(true)
   })
 
   test("pairing without a JSON body is refused before the desk hears the code", async () => {
@@ -643,8 +639,7 @@ describe("the gateway arm", () => {
     const reader = stream.body!.getReader()
     const decoder = new TextDecoder()
     let text = ""
-    const deadline = Date.now() + 2_000
-    while (!text.includes("\n\n") && Date.now() < deadline) {
+    while (!text.includes("\n\n")) {
       const { value, done } = await reader.read()
       if (done) break
       text += decoder.decode(value, { stream: true })

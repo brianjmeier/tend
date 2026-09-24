@@ -14,8 +14,7 @@ for (const width of [390, 820]) {
     let unmount = () => {}
     try {
       await world.client.start()
-      const deadline = performance.now() + 2000
-      while (!world.client.getState().snapshot && performance.now() < deadline) await Bun.sleep(5)
+      while (!world.client.getState().snapshot) await Bun.sleep(5)
       const context = world.client.getState().snapshot!.contexts[0]!
       const session = context.sessions[0]!
       const start = performance.now()

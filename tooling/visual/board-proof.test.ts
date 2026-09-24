@@ -113,13 +113,11 @@ describe("the sampler in the page", () => {
   /** The samples the frame after `send` leaves, once it has been answered. */
   const sampled = async (send: () => void) => {
     send()
-    const until = Date.now() + 2000
-    while (Date.now() < until) {
+    for (;;) {
       const taken = takeTimingFromPage()
       if (taken.samples.length > 0) return taken.samples
       await new Promise<void>((resolve) => setTimeout(resolve, 5))
     }
-    throw new Error("no sample within 2 s")
   }
 
   test("each input is answered by the frame after it, and a take starts afresh", async () => {

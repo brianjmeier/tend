@@ -916,14 +916,8 @@ describe.if(tmuxPresent)("tmux against the real binary", () => {
       expect(metadata.stdout).not.toContain("TEND_PI_PARENT_PATH")
       expect(metadata.stdout).not.toContain(launchPath)
       expect(metadata.stdout).not.toContain(parentPath)
-      const deadline = Date.now() + 2_000
-      while (!(await Bun.file(output).exists()) && Date.now() < deadline) {
+      while (!(await Bun.file(output).exists())) {
         await Bun.sleep(10)
-      }
-      if (!(await Bun.file(output).exists())) {
-        throw new Error(
-          "The tmux environment probe did not finish within 2 seconds.",
-        )
       }
       const environment = (await readFile(output, "utf8")).split("\n")
       expect(environment).toContain(`PATH=${launchPath}`)

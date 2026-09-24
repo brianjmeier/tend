@@ -35,20 +35,15 @@ type Sidecar = {
 
 const eventually = async (
   assertion: () => void | Promise<void>,
-  timeoutMs = 5_000,
 ): Promise<void> => {
-  const deadline = Date.now() + timeoutMs
-  let failure: unknown
-  while (Date.now() < deadline) {
+  for (;;) {
     try {
       await assertion()
       return
-    } catch (error) {
-      failure = error
+    } catch {
       await Bun.sleep(10)
     }
   }
-  throw failure
 }
 
 const waitForSidecar = async (sidecar: Sidecar): Promise<void> => {

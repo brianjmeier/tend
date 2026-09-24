@@ -20,14 +20,6 @@ test("a real attachment owns its foreground terminal and receives SIGWINCH with 
   const decoder = new TextDecoder()
   let text = ""
   let buffered = ""
-  const bounded = async <T>(promise: Promise<T>, label: string, milliseconds = 3_000): Promise<T> => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    try {
-      return await Promise.race([promise, new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label} did not settle: ${text}`)), milliseconds)
-      })])
-    } finally { clearTimeout(timer) }
-  }
   const attachment = spawnAttachmentPty({
     command: { argv: [process.execPath, "-e", `
       import { dlopen, FFIType } from "bun:ffi";
@@ -83,25 +75,25 @@ test("a real attachment owns its foreground terminal and receives SIGWINCH with 
     },
   })
   try {
-    const ready = await bounded(events.ready.promise, "PTY readiness")
+    const ready = await events.ready.promise
     expect([ready.rows, ready.cols]).toEqual([24, 80])
     attachment.resize(30, 100)
-    const resized = await bounded(events.winch.promise, "SIGWINCH after resize")
+    const resized = await events.winch.promise
     expect([resized.rows, resized.cols]).toEqual([30, 100])
     expect(ready.pid).toBeGreaterThan(0)
     expect([ready.group, ready.session, ready.foreground]).toEqual([ready.pid, ready.pid, ready.pid])
     expect([resized.pid, resized.group, resized.session, resized.foreground]).toEqual([ready.pid, ready.pid, ready.pid, ready.pid])
     const nonce = crypto.randomUUID()
     attachment.write(new TextEncoder().encode(`${nonce}\n`))
-    const echoed = await bounded(events.echo.promise, "input after resize")
+    const echoed = await events.echo.promise
     expect(echoed.value).toBe(nonce)
     expect([echoed.rows, echoed.cols]).toEqual([30, 100])
     attachment.write(new TextEncoder().encode("exit\n"))
-    await bounded(events.bye.promise, "child exit acknowledgement")
-    await bounded(ended.promise, "terminal end")
-    await bounded(attachment.stop(), "child join", 6_500)
+    await events.bye.promise
+    await ended.promise
+    await attachment.stop()
     expect(() => process.kill(ready.pid, 0)).toThrow()
-  } finally { await bounded(attachment.stop(), "cleanup join", 6_500) }
+  } finally { await attachment.stop() }
 }, 20_000)
 
 test("the shipped runtime carries real PTY input, output and resize; older Bun refuses explicitly", async () => {
@@ -170,13 +162,8 @@ test("a real child ignoring TERM is killed after five seconds and reaped before 
     },
     end() {},
   })
-  let timeout: ReturnType<typeof setTimeout> | undefined
   try {
-    const pid = await Promise.race([
-      ready.promise,
-      new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error("PTY child did not become ready")), 3_000) }),
-    ])
-    clearTimeout(timeout)
+    const pid = await ready.promise
     let stopped = false
     const stopping = process.stop()
     expect(process.stop()).toBe(stopping)
@@ -193,7 +180,6 @@ test("a real child ignoring TERM is killed after five seconds and reaped before 
     expect(await readFile(marker, "utf8")).toBe("TERM")
     expect(() => globalThis.process.kill(pid, 0)).toThrow()
   } finally {
-    clearTimeout(timeout)
     const cleanup = process.stop()
     await clock.advance(5_000)
     await cleanup
