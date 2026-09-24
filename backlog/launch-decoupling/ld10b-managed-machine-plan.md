@@ -44,8 +44,10 @@ native phone package, including reload and return-home behavior.
 
 ## Device grant convergence
 
-The home gateway document is the grant authority. Pair/revoke must publish a
-bounded, versioned public-key projection through the managed machine channel,
+The home gateway document is the grant authority. Its durable
+`grantRevision` advances on pair, revoke, and rekey, but a revision alone is
+not a remote acknowledgment. Pair/revoke must publish a bounded, versioned
+public-key projection through the managed machine channel,
 durably update the machine's gateway document, and replace its live in-memory
 grant set. The machine must acknowledge the exact revision before home reports
 it as converged. Offline machines need a pending state and catch-up on

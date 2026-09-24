@@ -162,6 +162,8 @@ describe("the document", () => {
     expect(decoded.enabled).toBe(true)
     expect(decoded.port).toBe(DEFAULT_GATEWAY_PORT)
     expect(decoded.devices.map((device) => device.id)).toEqual(["a"])
+    expect(decodeGatewayDocument({ enabled: true, port: 7420, devices: [], grantRevision: 7 }).grantRevision).toBe(7)
+    expect(decodeGatewayDocument({ enabled: true, port: 7420, devices: [], grantRevision: -1 }).grantRevision).toBeUndefined()
   })
 
   test("the store writes 0600, whole, and reads back what it wrote", async () => {
@@ -488,6 +490,7 @@ describe("the host", () => {
     const onDisk = await readFile(join(directory, "gateway.json"), "utf8")
     /* The device holds only its digest on disk — never the raw token. */
     const stored = JSON.parse(onDisk) as { devices: Array<{ credential: { kind: string; digest?: string } }> }
+    expect(JSON.parse(onDisk).grantRevision).toBe(1)
     expect(stored.devices[0]?.credential).toEqual({ kind: "secret", digest: expect.stringMatching(/^[0-9a-f]{64}$/) })
     expect(stored.devices[0]?.credential.digest).not.toBe(paired.token)
     expect(onDisk).toContain(digestSecret(paired.token!))
@@ -506,6 +509,7 @@ describe("the host", () => {
     clock = 5_000 + LAST_SEEN_WRITE_INTERVAL_MS
     await gateway.touch(paired.deviceId)
     expect(gateway.status().devices[0]!.lastSeenAt).toBe(new Date(clock).toISOString())
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).grantRevision).toBe(1)
 
     /* Opening a session does not claim the phone is present. Its first
        authenticated heartbeat does, without touching the daemon wire. */
@@ -535,6 +539,7 @@ describe("the host", () => {
     expect(gateway.authorizeDevice(paired.token!)).toBeUndefined()
     await gateway.stop()
     expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).devices).toEqual([])
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).grantRevision).toBe(2)
   })
 })
 
@@ -855,6 +860,7 @@ describe("the home link on the host", () => {
     expect(calls.slice(-3)).toEqual(["close 1001", "dial wss://relay.test/hosts", "auth"])
     const saved = JSON.parse(await readFile(join(directory, "gateway.json"), "utf8"))
     expect(saved.devices).toEqual([])
+    expect(saved.grantRevision).toBe(2)
     expect(saved.seal.publicJwk).not.toEqual(JSON.parse(JSON.stringify(TEST_SEAL.publicJwk)))
     /* The old token is a stranger now. */
     if (paired.kind === "paired") expect(gateway.authorizeDevice(paired.token!)).toBeUndefined()

@@ -52,7 +52,7 @@ test("maintenance keeps the target's exact private seal while replacing only its
   const root = await mkdtemp("/tmp/tend-gateway-preserve-")
   await chmod(root, 0o700)
   const targetSeal = await mintSealKey(crypto.subtle)
-  const projection = { enabled: true, port: 7420, devices: [] }
+  const projection = { enabled: true, port: 7420, devices: [], grantRevision: 0 }
   try {
     expect((await publish(root, projection)).code).toBe(0)
     await writeFile(join(root, "gateway.json"), JSON.stringify({ ...projection, seal: targetSeal }), { mode: 0o600 })
@@ -71,20 +71,23 @@ test("a stopped machine's durable grant projection can remove a key without repl
   const seal = await mintSealKey(crypto.subtle)
   const device = { id: "phone-key", name: "Phone", credential: { kind: "publicKey", jwk: { kty: "EC", crv: "P-256", x: "x", y: "y" } }, pairedAt: "2026-09-24T00:00:00.000Z" }
   try {
-    await writeFile(join(root, "gateway.json"), JSON.stringify({ enabled: true, port: 7420, devices: [device], seal }), { mode: 0o600 })
-    const result = await publish(root, { enabled: true, port: 7420, devices: [] })
+    await writeFile(join(root, "gateway.json"), JSON.stringify({ enabled: true, port: 7420, devices: [device], grantRevision: 1, seal }), { mode: 0o600 })
+    const result = await publish(root, { enabled: true, port: 7420, devices: [], grantRevision: 2 })
     expect(result.code, result.stderr).toBe(0)
     const standing = JSON.parse(await readFile(join(root, "gateway.json"), "utf8"))
-    expect(standing).toEqual({ enabled: true, port: 7420, devices: [], seal })
+    expect(standing).toEqual({ enabled: true, port: 7420, devices: [], grantRevision: 2, seal })
     expect(JSON.stringify(standing)).not.toContain(device.id)
-    expect((await publish(root, { enabled: true, port: 7420, devices: [] })).code).toBe(0)
+    expect((await publish(root, { enabled: true, port: 7420, devices: [], grantRevision: 2 })).code).toBe(0)
+    expect((await publish(root, { enabled: true, port: 7420, devices: [device], grantRevision: 1 })).code).not.toBe(0)
+    expect((await publish(root, { enabled: true, port: 7420, devices: [device], grantRevision: 2 })).code).not.toBe(0)
+    expect(JSON.parse(await readFile(join(root, "gateway.json"), "utf8"))).toEqual(standing)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
 test("maintenance refuses malformed seal and linked gateway evidence without replacing it", async () => {
   const root = await mkdtemp("/tmp/tend-gateway-refuse-")
   await chmod(root, 0o700)
-  const path = join(root, "gateway.json"), projection = { enabled: true, port: 7420, devices: [] }
+  const path = join(root, "gateway.json"), projection = { enabled: true, port: 7420, devices: [], grantRevision: 0 }
   try {
     const raw = JSON.stringify({ ...projection, seal: { corrupt: true } })
     await writeFile(path, raw, { mode: 0o600 })
@@ -103,6 +106,7 @@ test("a machine is given only the Mac's phones that hold a key: a LAN phone's se
   const pairedAt = "2026-09-24T00:00:00.000Z"
   const keyed = { id: "phone-key", name: "Phone", credential: { kind: "publicKey" as const, jwk: { kty: "EC", crv: "P-256", x: "x", y: "y" } }, pairedAt }
   const lan = { id: "phone-lan", name: "LAN phone", credential: { kind: "secret" as const, digest: "a".repeat(64) }, pairedAt }
-  expect(machinePhoneProjection({ port: 7420, devices: [lan, keyed] })).toEqual({ enabled: true, port: 7420, devices: [keyed] })
-  expect(machinePhoneProjection({ port: 7420, devices: [lan] })).toEqual({ enabled: true, port: 7420, devices: [] })
+  expect(machinePhoneProjection({ port: 7420, devices: [lan, keyed], grantRevision: 4 })).toEqual({ enabled: true, port: 7420, devices: [keyed], grantRevision: 4 })
+  expect(machinePhoneProjection({ port: 7420, devices: [lan] })).toEqual({ enabled: true, port: 7420, devices: [], grantRevision: 0 })
+  expect(() => machinePhoneProjection({ port: 7420, devices: [keyed], grantRevision: -1 })).toThrow("revision")
 })

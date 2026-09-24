@@ -272,10 +272,11 @@ export const probePhoneEndpoint = async (input: {
  * that hold a device key. An empty projection lets a machine enroll before a
  * phone pairs. A LAN secret never leaves the Mac (D038, amended by LD-10a). */
 export const machinePhoneProjection = (
-  gateway: Pick<GatewayDocument, "port" | "devices">,
-): Readonly<{ enabled: true; port: number; devices: GatewayDocument["devices"] }> => {
+  gateway: Pick<GatewayDocument, "port" | "devices" | "grantRevision">,
+): Readonly<{ enabled: true; port: number; devices: GatewayDocument["devices"]; grantRevision: number }> => {
+  if (gateway.grantRevision !== undefined && (!Number.isSafeInteger(gateway.grantRevision) || gateway.grantRevision < 0)) throw new Error("The home phone grant revision is invalid.")
   const devices = gateway.devices.filter((device) => device.credential.kind === "publicKey")
-  return { enabled: true, port: gateway.port, devices }
+  return { enabled: true, port: gateway.port, devices, grantRevision: gateway.grantRevision ?? 0 }
 }
 
 /** Runs on the stopped target. Only the public projection crosses SSH; the
@@ -296,7 +297,7 @@ if (!directory.isDirectory() || directory.isSymbolicLink() || directory.uid !== 
 const reader = Bun.stdin.stream().getReader(); let size=0; const chunks=[];
 for (;;) { const {value,done}=await reader.read(); if(done) break; size+=value.length; if(size>1048576) refuse(); chunks.push(value); }
 const projection = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-if (!exact(projection,["enabled","port","devices"]) || projection.enabled !== true || !Number.isInteger(projection.port) || !Array.isArray(projection.devices)) refuse();
+if (!exact(projection,["enabled","port","devices","grantRevision"]) || projection.enabled !== true || !Number.isInteger(projection.port) || !Array.isArray(projection.devices) || !Number.isSafeInteger(projection.grantRevision) || projection.grantRevision < 0) refuse();
 let before; try { before = await lstat(path) } catch(e) { if(e.code !== "ENOENT") throw e }
 let seal;
 if (before !== undefined) {
@@ -310,7 +311,11 @@ if (before !== undefined) {
     if (!same(before,await handle.stat())) refuse();
   } finally { await handle.close() }
   const current=JSON.parse(raw.toString("utf8"));
-  if (!current || typeof current!=="object" || Array.isArray(current) || typeof current.enabled !== "boolean" || !Number.isInteger(current.port) || !Array.isArray(current.devices) || Object.keys(current).some(k => !["enabled","port","devices","seal"].includes(k))) refuse();
+  if (!current || typeof current!=="object" || Array.isArray(current) || typeof current.enabled !== "boolean" || !Number.isInteger(current.port) || !Array.isArray(current.devices) || Object.keys(current).some(k => !["enabled","port","devices","seal","grantRevision"].includes(k))) refuse();
+  const oldRevision=current.grantRevision??0;
+  if (!Number.isSafeInteger(oldRevision) || oldRevision<0 || oldRevision>projection.grantRevision) refuse();
+  const grants=devices=>JSON.stringify(devices.map(device=>({id:device.id,credential:device.credential})));
+  if (oldRevision===projection.grantRevision && grants(current.devices)!==grants(projection.devices)) refuse();
   seal=current.seal;
   if (seal !== undefined) {
     if (!exact(seal,["privateJwk","publicJwk"]) || "d" in seal.publicJwk || seal.privateJwk.x !== seal.publicJwk.x || seal.privateJwk.y !== seal.publicJwk.y) refuse();

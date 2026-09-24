@@ -124,6 +124,8 @@ export type GatewayDocument = {
   readonly enabled: boolean
   readonly port: number
   readonly devices: readonly GatewayDevice[]
+  /** Monotonic durable generation of the device grant set, for machine sync. */
+  readonly grantRevision?: number
   readonly home?: HomeIdentity
   /** The seal key (seal.ts): what a phone pins this Mac by, minted at
    *  first run beside the home identity — kept until `rekey` replaces it. */
@@ -320,10 +322,12 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
       : undefined
   const seal = decodeSealKey(value.seal)
   const relayUrl = decodeRelayUrl(value.relayUrl)
+  const grantRevision = typeof value.grantRevision === "number" && Number.isSafeInteger(value.grantRevision) && value.grantRevision >= 0 ? value.grantRevision : undefined
   return {
     enabled: value.enabled === true,
     port,
     devices,
+    ...(grantRevision === undefined ? {} : { grantRevision }),
     ...(home === undefined ? {} : { home }),
     ...(seal === undefined ? {} : { seal }),
     ...(relayUrl === undefined ? {} : { relayUrl }),
@@ -759,6 +763,11 @@ export const createPhoneGateway = async (options: {
   const persist = (revise: (current: GatewayDocument) => GatewayDocument): Promise<void> => {
     return durable.update(revise, (next) => { document = next }).then(() => {})
   }
+  const nextGrantRevision = (current: GatewayDocument): number => {
+    const revision = current.grantRevision ?? 0
+    if (revision >= Number.MAX_SAFE_INTEGER) throw new Error("The phone grant revision is exhausted.")
+    return revision + 1
+  }
   /* Enable/disable run one at a time: a switch flipped twice never leaves
      the document saying off under a live listener. */
   const serialized = <T>(work: () => Promise<T>): Promise<T> => {
@@ -971,7 +980,7 @@ export const createPhoneGateway = async (options: {
           : { kind: "publicKey", jwk: publicKey },
       pairedAt: new Date(now()).toISOString(),
     }
-    await persist((current) => ({ ...current, devices: [...current.devices, device] }))
+    await persist((current) => ({ ...current, devices: [...current.devices, device], grantRevision: nextGrantRevision(current) }))
     return { kind: "paired", deviceId: device.id, ...(token === undefined ? {} : { token }) }
   }
 
@@ -1469,7 +1478,7 @@ export const createPhoneGateway = async (options: {
       const retiring = [...deviceAnswers.values()].filter(answer => answer.deviceId === deviceId).map(answer => answer.close())
       const outcomes = await Promise.allSettled([
         ...retiring,
-        persist((current) => ({ ...current, devices: current.devices.filter((device) => device.id !== deviceId) })),
+        persist((current) => ({ ...current, devices: current.devices.filter((device) => device.id !== deviceId), grantRevision: nextGrantRevision(current) })),
       ])
       const errors = outcomes.flatMap(outcome => outcome.status === "rejected" ? [outcome.reason] : [])
       if (errors.length > 0) throw new AggregateError(errors, "Phone revocation did not finish cleanly.")
@@ -1510,7 +1519,7 @@ export const createPhoneGateway = async (options: {
           sessions.endAllOf(device.id)
           lastSeenWritten.delete(device.id)
         }
-        await persist((current) => ({ ...current, seal: fresh, devices: [] }))
+        await persist((current) => ({ ...current, seal: fresh, devices: [], grantRevision: nextGrantRevision(current) }))
         sealKey = fresh
         fingerprint = await sealFingerprint(crypto.subtle, fresh.publicJwk)
         await closeCarriedDoors()
