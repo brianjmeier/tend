@@ -648,10 +648,17 @@ impl LineKeeper {
         Self { lines, fingerprint, audience, policy, deadlines, state: Mutex::new(KeeperState::default()) }
     }
 
-    /// The audience the door names on every answer this keeper carries:
-    /// the route its lines serve and the seal they pinned (LD-10a).
+    /// The audience the door names on the session nonce this keeper
+    /// carries: the route its lines serve and the seal they pinned (LD-10a).
     pub fn audience(&self) -> Option<&str> {
         self.audience.as_deref()
+    }
+
+    /// Whether these lines serve the installation's home. A machine's line,
+    /// or lines naming no single route, share the door's origin with the
+    /// home, so nothing they answer may stay in its HTTP cache.
+    pub fn serves_home(&self) -> bool {
+        self.audience.as_deref().and_then(|audience| audience.split_once('.')).is_some_and(|(route, _)| route == super::HOME_ROUTE)
     }
 
     fn retired() -> LineError {

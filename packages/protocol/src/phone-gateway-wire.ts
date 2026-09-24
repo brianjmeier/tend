@@ -124,8 +124,8 @@ const SEAL_FINGERPRINT = /^[a-z2-7]{32}$/
  *  never from the gateway answering on that line. */
 export type LineAudience = { readonly route: string; readonly fingerprint: string }
 
-/** The header the door stamps on every answer: `<route>.<fingerprint>`.
- *  The door drops whatever a gateway put there. */
+/** The header the door stamps on the session nonce's answer, and no other:
+ *  `<route>.<fingerprint>`. The door drops whatever a gateway put there. */
 export const LINE_AUDIENCE_HEADER = "tend-line-audience"
 
 export const isProofRoute = (value: unknown): value is string =>

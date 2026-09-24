@@ -7,10 +7,13 @@
  * - On a SECURE context (the native door's loopback, or https) the page
  *   owns a P-256 keypair whose private half is non-extractable and lives in
  *   IndexedDB — no script on this origin, an authored context view
- *   included, can read it. A session opens with a signature over a nonce
- *   the daemon just issued and the audience the door named for it: the
- *   route and its seal fingerprint (D038, amended by LD-10a). One key
- *   serves every route; a proof made for one opens no other.
+ *   included, can read it, though any of them can ask it to sign. A session
+ *   opens with a signature over a nonce the daemon just issued and the
+ *   audience the door named for it: the route and its seal fingerprint
+ *   (D038, amended by LD-10a). One key serves every route; a proof made for
+ *   one opens no other. A script a machine serves can still sign for any
+ *   route, which is why D038 keeps machine phone doors out of automatic
+ *   setup.
  * - On plain http (the LAN) `crypto.subtle` does not exist, so the page
  *   holds the 48-hex secret the daemon minted at pairing, in localStorage —
  *   readable by any script on the origin, the posture a bearer always had.

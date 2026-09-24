@@ -569,8 +569,9 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
 
 /** The door a request came in by, as the gateway labels it out of band:
  *  the route a signed proof must name there (none: no signed session opens),
- *  and whether it is the arm's own plain listener. */
-type DoorLabel = { readonly route: string | undefined; readonly direct: boolean }
+ *  whether it is the arm's own plain listener, and whether a device secret
+ *  opens anything there at all. */
+type DoorLabel = { readonly route: string | undefined; readonly direct: boolean; readonly secrets: boolean }
 
 export type PhoneGateway = {
   /** The gateway keeps the key and owns sealed answers; a carrier supplies bytes only. */
@@ -675,9 +676,13 @@ export const createPhoneGateway = async (options: {
      arm's own origin, so the arm is that page's door and names its
      audience itself. Every sealed line has a native door in front of it
      that names the audience; the gateway never does there. */
-  const homeDoor: DoorLabel = { route: HOME_ROUTE, direct: false }
-  const directArm: DoorLabel = { route: HOME_ROUTE, direct: true }
-  const machineDoor: DoorLabel = { route: options.machineRoute, direct: false }
+  const homeDoor: DoorLabel = { route: HOME_ROUTE, direct: false, secrets: true }
+  const directArm: DoorLabel = { route: HOME_ROUTE, direct: true, secrets: true }
+  /* A secret names no audience: it is a LAN page's bearer, and a machine is
+     reached only through a native door, which always holds a key. So a
+     secret opens nothing on a machine's route — a LAN phone's secret, copied
+     with the Mac's devices, never becomes a key to every machine. */
+  const machineDoor: DoorLabel = { route: options.machineRoute, direct: false, secrets: false }
   let document = await bootAwait(options.document.load())
   if (document.home === undefined) {
     if (placement === "relay-only" && options.relay !== undefined) {
@@ -1013,6 +1018,9 @@ export const createPhoneGateway = async (options: {
     }
     const device = deviceById(body.deviceId)
     if (device === undefined) return unpairedResponse()
+    if (proof.kind === "secret" && !via.secrets) {
+      return errorResponse("That proof did not open a session.", { status: 403, code: SESSION_REFUSED_CODE })
+    }
     if (proof.kind === "outdated") {
       /* 426, never 401 or 403: a page from before the audience reads those
          as a device to forget, and this one keeps its key and its pairing. */
@@ -1129,7 +1137,7 @@ export const createPhoneGateway = async (options: {
     const sessionId = sessionCookieOf(request.headers.get("cookie"))
     const bearer = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")
     const digest =
-      bearer !== null && DEVICE_TOKEN_PATTERN.test(bearer[1]!) ? digestSecret(bearer[1]!) : undefined
+      via.secrets && bearer !== null && DEVICE_TOKEN_PATTERN.test(bearer[1]!) ? digestSecret(bearer[1]!) : undefined
     const stillPaired = (): GatewayDevice | undefined =>
       sessionId !== undefined
         ? authorizeSession(sessionId)

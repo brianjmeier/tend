@@ -163,18 +163,22 @@ impl OriginIndex {
 
 fn routing_id(value: &str) -> bool { value.len() == 26 && value.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) }
 
+/// The route a proof names for the installation's home.
+pub const HOME_ROUTE: &str = "home";
+
 /// Who a phone's session proof is for on these lines (D038, amended by
 /// LD-10a): `home` for the installation's home — its relay route or a direct
 /// `/pipe` — or the machine's route id, then the seal the lines pinned. The
-/// door stamps it on every answer; none when the lines name no single route.
+/// door stamps it on the session nonce's answer; none when the lines name no
+/// single route.
 pub fn line_audience(lines: &[String], fingerprint: &str) -> Option<String> {
     if fingerprint.len() != 32 || !fingerprint.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) { return None; }
     let mut route: Option<String> = None;
     for line in lines {
         let url = tauri::Url::parse(line).ok()?;
         let named = match url.path().split('/').collect::<Vec<_>>().as_slice() {
-            ["", "h", id, "pipe"] if routing_id(id) => "home".to_string(),
-            ["", "pipe"] => "home".to_string(),
+            ["", "h", id, "pipe"] if routing_id(id) => HOME_ROUTE.to_string(),
+            ["", "pipe"] => HOME_ROUTE.to_string(),
             ["", "i", id, "m", machine, "pipe"] if routing_id(id) && routing_id(machine) => (*machine).to_string(),
             _ => return None,
         };
@@ -355,11 +359,15 @@ mod tests {
         assert_eq!(line_audience(&[machine.clone()], PIN), Some(format!("{MACHINE}.{PIN}")));
         assert_eq!(line_audience(&[other], PIN), Some(format!("{INSTALLATION}.{PIN}")));
         /* A route is one route: no audience for a mix, a stranger or a bad pin. */
-        assert_eq!(line_audience(&[home, machine.clone()], PIN), None);
+        assert_eq!(line_audience(&[home.clone(), machine.clone()], PIN), None);
         assert_eq!(line_audience(&[], PIN), None);
         assert_eq!(line_audience(&["wss://relay.test/elsewhere/pipe".into()], PIN), None);
         assert_eq!(line_audience(&[machine.clone()], "NOTAPIN"), None);
-        assert_eq!(LineKeeper::new(vec![machine], PIN.into()).audience(), Some(format!("{MACHINE}.{PIN}").as_str()));
+        assert_eq!(LineKeeper::new(vec![machine.clone()], PIN.into()).audience(), Some(format!("{MACHINE}.{PIN}").as_str()));
+        /* Only the home's answers may stay in the shared origin's cache. */
+        assert!(LineKeeper::new(vec![home.clone()], PIN.into()).serves_home());
+        assert!(!LineKeeper::new(vec![machine.clone()], PIN.into()).serves_home());
+        assert!(!LineKeeper::new(vec![home, machine], PIN.into()).serves_home());
     }
 
     #[test]

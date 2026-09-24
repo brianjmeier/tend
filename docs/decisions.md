@@ -1715,14 +1715,15 @@ reaches RPC plus board data. The same machine route returns `404` for pairing,
 an unpaired request returns `401`, and a restart reconnects the same fenced
 machine identity. A local-only install still serves its unchanged home route.
 
-**Amended 2026-09-24 (LD-10a): audience binding.** A phone keeps one device
-key. Its session proof is version 2 and signs
+**Amended 2026-09-24 (LD-10a): audience binding. The gate stays closed.** A
+phone keeps one device key. Its session proof is version 2 and signs
 `tend-session/2.<nonce>.<deviceId>.<ts>.<route>.<fingerprint>`, where `route`
 is `home` or the machine route id and `fingerprint` is that route's seal
 fingerprint. The phone takes both from the native connection door that pinned
-the line (`tend-line-audience`, stamped on every answer; whatever a gateway put
-there is dropped), never from the gateway answering it. The one exception is a
-page a home's arm serves on its own plain listener: that origin is the arm's
+the line, never from the gateway answering it. The door stamps
+`tend-line-audience` on the session nonce's answer alone, drops whatever a
+gateway put there, and never lets that answer be cached. The one exception is
+a page a home's arm serves on its own plain listener: that origin is the arm's
 alone, so the arm names its own audience on the nonce there. The home and
 every machine gateway accept only a proof naming the route its door serves and
 its current seal fingerprint; each gateway learns that route from the door a
@@ -1730,13 +1731,43 @@ request came in by — the machine's from its own credential — never from the
 request. They refuse version 1 with `session-proof-outdated` (status 426, so a
 page from before the audience never mistakes it for an unpaired device), and
 the phone asks the person to update Tend; it never asks for a pairing code.
-A proof made for one route opens no other, including a nonce one gateway
-relays from another. Pairing stays refused on every machine route, and the
-Mac's device ledger stays the only authority. With this, D037's automatic
-setup may install a machine phone door. Not closed: the key lives in the one
-browser origin every route's page shares, so a script served by a compromised
-machine can still sign a proof naming another route. D021's peer-compromise
-isolation is therefore not yet met, until LD-10 Q1's signer origin lands.
+A device secret names no audience: it opens only the home's own doors, a
+machine's route refuses it as a proof and as a bearer, and the maintenance
+bootstrap copies only key-holding phones to a machine. Because every route's
+page shares one origin, the door lets no page register a service worker and
+marks every answer a machine serves `no-store`, so a machine's code never
+stands in for one of the home's cached assets after the phone moves back.
+Pairing stays refused on every machine route, and the Mac's device ledger
+stays the only authority.
+
+What this closes: a proof made by the app's own code for one route opens no
+other, including when a gateway hands the page another route's nonce, and no
+proof can be replayed on another route.
+
+What it does not close, so D038's precondition is **not met**: the key lives
+in the one browser origin every route's page shares, and each gateway serves
+that page's code — the app shell, its assets and its context views. A
+compromised machine can serve a script that asks the key to sign
+`home.<home fingerprint>`, or a peer machine's audience, over a nonce its own
+daemon took from the home on a sealed line of its own, which needs no
+credential; the home then opens a full session as the phone. Binding the
+audience cannot stop a signer that chooses the audience. D021's
+peer-compromise isolation remains unmet, and D037's automatic setup still must
+not install a machine phone door. The D037 devbox keeps its door under the
+risk this decision accepted for that one install.
+
+Lifting the gate is Brian's decision, and LD-10's first acceptance criterion
+stays open until he makes it. Per-route origins stay rejected (2026-09-24).
+The options:
+
+1. Keep machine-served code out of the shared origin. The door carries only
+   `/v1/` from a machine's line, the app shell and its assets come from the
+   home or the native bundle, and a machine's context views run isolated
+   from the origin that holds the key.
+2. Take signing out of page script: a signer the native shell holds, which
+   names its own door's audience. This needs a new key the page cannot use,
+   so it departs from the ruling that existing phones keep theirs.
+3. Accept the residual explicitly for general multi-machine setup.
 
 ## D039 — Migration preserves already-missing exited archive transcripts
 

@@ -6,11 +6,15 @@
 //!
 //! This door enforces the browser origin and removes Origin on the sealed hop.
 //! Endpoint session cookies require a browser-held possession gate.
-//! Every answer carries the audience of the line that carried it — the
-//! route and the seal this door pinned — whatever the home said, so the
-//! phone signs a session proof for this line and no other (LD-10a). Every
-//! route's page shares this one origin, so no page may register a service
-//! worker to answer for the next one.
+//! The session nonce's answer, and no other, carries the audience of the
+//! line that carried it — the route and the seal this door pinned —
+//! whatever the home said, so the phone signs a session proof for this line
+//! and no other (LD-10a); that answer is never cached, so the pin stays out
+//! of the origin's storage. Every route's page shares this one origin, so
+//! nothing one route serves may answer for the next: no page may register a
+//! service worker, and only the home's answers may stay in the HTTP cache —
+//! a machine's are all `no-store`, so its script can never stand in for one
+//! of the home's cached assets.
 //! Bodies are bounded before collection, with a larger upload allowance;
 //! answers stream chunk by chunk as the home sends them.
 
@@ -30,8 +34,12 @@ use tokio::net::TcpListener;
 use crate::connection::line::{LineBody, LineError, LineKeeper};
 
 const HOP_HEADERS: &[&str] = &["connection", "keep-alive", "transfer-encoding", "upgrade", "content-length", "proxy-connection"];
+/// What would let an answer outlive its line in the browser's HTTP cache.
+const CACHE_HEADERS: &[&str] = &["cache-control", "expires"];
 /// The door's word on who a proof over this line is for: `<route>.<fingerprint>`.
 pub const AUDIENCE_HEADER: &str = "tend-line-audience";
+/// The one answer that names the audience: the challenge a proof signs.
+const NONCE_PATH: &str = "/v1/session/nonce";
 
 enum DoorCommand {
     Replace { keeper: Arc<LineKeeper>, done: tokio::sync::oneshot::Sender<Result<(), String>> },
@@ -210,6 +218,7 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
         return Ok(plain(StatusCode::FORBIDDEN, "A service worker would outlive this connection; the local door serves none."));
     }
     let method = request.method().as_str().to_string();
+    let nonce = method == "GET" && request.uri().path() == NONCE_PATH;
     let path = request
         .uri()
         .path_and_query()
@@ -261,15 +270,22 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
             }
         }
     }
+    /* The shared origin's cache keeps only what the home serves, and never
+       the nonce that names the pin. */
+    let uncached = nonce || !keeper.serves_home();
     for (name, value) in &answered.headers {
         /* The home never names the audience: this door does, below. */
         if name.eq_ignore_ascii_case("set-cookie") || name.eq_ignore_ascii_case(AUDIENCE_HEADER) { continue; }
         if HOP_HEADERS.contains(&name.as_str()) {
             continue;
         }
+        if uncached && CACHE_HEADERS.iter().any(|header| name.eq_ignore_ascii_case(header)) { continue; }
         response = response.header(name, value);
     }
-    if let Some(audience) = keeper.audience() {
+    if uncached {
+        response = response.header("cache-control", "no-store");
+    }
+    if let Some(audience) = keeper.audience().filter(|_| nonce) {
         response = response.header(AUDIENCE_HEADER, audience);
     }
     let body = StreamBody::new(body_of(answered.body)).boxed();

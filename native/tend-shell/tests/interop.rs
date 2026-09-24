@@ -135,50 +135,75 @@ async fn the_shell_reaches_the_daemons_door_through_the_seal() {
     door.close();
 }
 
-/// The audience headers a head carries, whatever their case.
-fn audiences(head: &str) -> Vec<String> {
+/// The values a head carries under one header name, whatever its case.
+fn header_values(head: &str, header: &str) -> Vec<String> {
     head.lines()
         .filter_map(|line| line.split_once(':'))
-        .filter(|(name, _)| name.trim().eq_ignore_ascii_case("tend-line-audience"))
+        .filter(|(name, _)| name.trim().eq_ignore_ascii_case(header))
         .map(|(_, value)| value.trim().to_string())
         .collect()
 }
 
+fn audiences(head: &str) -> Vec<String> {
+    header_values(head, "tend-line-audience")
+}
+
 /// D038 as amended by LD-10a: the phone signs for the audience the door
-/// names — the route its pinned line serves and that line's seal — and
-/// never for one a home put in its own answer. Every route's page shares
-/// the door's one origin, so no page may leave a service worker behind to
-/// answer for the next route's.
+/// names on the session nonce — the route its pinned line serves and that
+/// line's seal — and never for one a home put in its own answer. No other
+/// answer names it, and the nonce is never cached, so the pin never rests
+/// in the origin's storage. Every route's page shares the door's one
+/// origin, so nothing a route serves may answer for the next route's page:
+/// no service worker, and nothing a machine serves stays in the HTTP cache.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_door_names_the_audience_of_its_pinned_line_and_serves_no_service_worker() {
+async fn the_door_names_the_audience_on_the_nonce_alone_and_caches_nothing_a_machine_serves() {
     let home = Home::start();
     let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
-    let home_audience = format!("home.{}", home.fingerprint);
+    let get = |path: &str| http(&address, &format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    let asset = "/assets/app-0123abcd.js";
 
-    let (status, head, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    /* The home asks for its nonce to be cached and names two audiences of
+       its own, in two cases: the door drops all of it and names its line. */
+    let (status, head, body) = get("/v1/session/nonce");
     assert_eq!(status, 200);
-    assert_eq!(audiences(&head), vec![home_audience.clone()]);
-    /* The home answers naming another route, twice, in two cases: the
-       door drops both and names its own line. */
-    let (status, head, _) = http(&address, &format!("GET /v1/audience-spoof HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
-    assert_eq!(status, 200);
-    assert_eq!(audiences(&head), vec![home_audience]);
+    assert_eq!(body, "{\"nonce\":\"fixture\"}");
+    assert_eq!(audiences(&head), vec![format!("home.{}", home.fingerprint)]);
+    assert_eq!(header_values(&head, "cache-control"), vec!["no-store".to_string()]);
+    /* Anywhere else the door names no audience, and drops the home's. */
+    for path in ["/v1/health", "/v1/audience-spoof", asset] {
+        let (status, head, _) = get(path);
+        assert_eq!(status, 200, "{path}");
+        assert!(audiences(&head).is_empty(), "{path}: {head}");
+    }
+    /* The home's own hashed asset keeps its year in the cache. */
+    let (_, head, _) = get(asset);
+    assert_eq!(header_values(&head, "cache-control"), vec!["public, max-age=31536000, immutable".to_string()]);
     let (status, _, _) = http(&address, &format!("GET / HTTP/1.1\r\nHost: {address}\r\nService-Worker: script\r\nConnection: close\r\n\r\n"));
     assert_eq!(status, 403);
 
     /* A switch to a machine's route, on the same door and origin: from the
-       next request on, the door names the machine. */
+       next request on, the nonce names the machine, and the machine's answer
+       for the very asset the home cached for a year is never stored. */
     let machine = "cdefghijklmnopqrstuvwxyzab";
     let machine_line = format!("ws://127.0.0.1:{}/i/{}/m/{machine}/pipe", home.port, "a".repeat(26));
     let replacement = Arc::new(LineKeeper::new(vec![machine_line], home.fingerprint.clone()));
     replacement.line().await.unwrap();
     door.replace_keeper(replacement).await.unwrap();
     assert_eq!(door.address.to_string(), address);
-    let (status, head, _) = http(&address, &format!("GET /v1/audience-spoof HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    let (status, head, _) = get("/v1/session/nonce");
     assert_eq!(status, 200);
     assert_eq!(audiences(&head), vec![format!("{machine}.{}", home.fingerprint)]);
+    assert_eq!(header_values(&head, "cache-control"), vec!["no-store".to_string()]);
+    let (status, head, body) = get(asset);
+    assert_eq!(status, 200);
+    assert_eq!(body, "export {}");
+    assert_eq!(header_values(&head, "cache-control"), vec!["no-store".to_string()]);
+    assert!(header_values(&head, "expires").is_empty(), "{head}");
+    assert!(audiences(&head).is_empty(), "{head}");
+    let (_, head, _) = get("/v1/audience-spoof");
+    assert!(audiences(&head).is_empty(), "{head}");
     door.close_joined().await.unwrap();
 }
 

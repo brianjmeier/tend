@@ -14,6 +14,8 @@
  * - `secret` — a 48-hex secret minted by the daemon, kept as its digest.
  *   The only credential a plain-http page can hold (no WebCrypto there),
  *   so on the LAN the proof IS the secret: the same posture as a bearer.
+ *   It names no audience, so the gateway accepts it only at the home's own
+ *   doors, never on a machine's route.
  *
  * Either proof opens a SESSION — an opaque id the phone carries as a
  * cookie for an hour and renews quietly — so nothing long-lived ever rides

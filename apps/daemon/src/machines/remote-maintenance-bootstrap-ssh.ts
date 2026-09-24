@@ -14,6 +14,7 @@ import {
 import {
   encodeGatewayDocument,
   gatewayDocumentAt,
+  type GatewayDocument,
 } from "../phone/phone-gateway"
 import {
   enrollMachineEndpoint,
@@ -267,6 +268,20 @@ export const probePhoneEndpoint = async (input: {
   throw new Error("The remote machine sealed phone endpoint did not become ready.")
 }
 
+/** The Mac's phones as a machine's gateway document holds them: only those
+ * that hold a device key. A secret is a LAN page's bearer and names no
+ * route; a machine's route never accepts one (D038, amended by LD-10a), so
+ * it never leaves the Mac. */
+export const machinePhoneProjection = (
+  gateway: Pick<GatewayDocument, "port" | "devices">,
+): Readonly<{ enabled: true; port: number; devices: GatewayDocument["devices"] }> => {
+  const devices = gateway.devices.filter((device) => device.credential.kind === "publicKey")
+  if (devices.length === 0) {
+    throw new Error("No phone paired with this Mac holds a device key, and a machine's route accepts nothing else.")
+  }
+  return { enabled: true, port: gateway.port, devices }
+}
+
 /** Runs on the stopped target. Only the public projection crosses SSH; the
  * existing remote seal remains inside its private gateway document. */
 export const publishMachineGatewayCommand = (input: {
@@ -411,11 +426,7 @@ export const bootstrapRemoteOverSsh = async (options: {
     ) {
       throw new Error("This Mac has no paired Tend phone identity.")
     }
-    const machineGateway = {
-      enabled: true,
-      port: gateway.port,
-      devices: gateway.devices,
-    } as const
+    const machineGateway = machinePhoneProjection(gateway)
     const relayUrl = secureRelayUrl(
       options.relayUrl ??
         (await relayUrlForStateDirectory(options.macStateDirectory)),

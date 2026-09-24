@@ -1,12 +1,20 @@
 /**
- * D038's precondition, as amended by LD-10a: a phone keeps ONE device key,
- * and every session proof it signs names its audience — the route (the home,
- * or a machine's route id) and that route's seal fingerprint, both taken
- * from the door that pinned the line. Each gateway opens a session only for
- * a proof naming its own route and its own seal, so a proof made for one
- * route opens no other, not even through a nonce one gateway relays from
- * another. A proof from before the audience existed (version 1) is refused
- * as outdated everywhere, and the phone keeps its key.
+ * D038 as amended by LD-10a: a phone keeps ONE device key, and every session
+ * proof it signs names its audience — the route (the home, or a machine's
+ * route id) and that route's seal fingerprint, both taken from the door that
+ * pinned the line. Each gateway opens a session only for a proof naming its
+ * own route and its own seal, so a proof made for one route opens no other,
+ * not even through a nonce one gateway relays from another. A proof from
+ * before the audience existed (version 1) is refused as outdated everywhere,
+ * and the phone keeps its key. A device secret names no audience, so it
+ * opens the home's doors and no machine's.
+ *
+ * What this suite does NOT prove, and why D038's gate stays closed: every
+ * route's page shares one browser origin and the one key in it, and each
+ * gateway serves that page's scripts. The page here is the honest app. A
+ * machine that serves its own script instead can sign for any route, and
+ * the proof it makes is a genuine proof for that route (see D038's
+ * amendment in docs/decisions.md).
  *
  * Everything is real except the one edge the native shell owns: a relay,
  * three gateways (the home and machines A and B, each with its own seal
@@ -25,6 +33,7 @@ import { sha256Hex } from "../../../packages/protocol/src/frames"
 import { createDaemonRuntime, type DaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
 import { createPhoneGateway, type GatewayDocument, type PhoneGateway } from "../../../apps/daemon/src/phone/phone-gateway"
 import { createMachineLink } from "../../../apps/daemon/src/phone/relay-link"
+import { digestSecret } from "../../../apps/daemon/src/phone/device-sessions"
 import { openSealedLine, type SealedLine, type SealSocket } from "../../../apps/daemon/src/phone/seal-client"
 import {
   createDeviceCredentialPort,
@@ -44,6 +53,9 @@ const INSTALLATION = "abcdefghijklmnopqrstuvwxyz"
 const ROUTE_A = "cdefghijklmnopqrstuvwxyzab"
 const ROUTE_B = "defghijklmnopqrstuvwxyzabc"
 const PHONE = "phone-1"
+/* A LAN browser's phone: plain http has no WebCrypto, so it holds a secret. */
+const LAN_PHONE = "lan-phone"
+const LAN_SECRET = "5".repeat(48)
 
 type Route = {
   readonly name: "home" | "A" | "B"
@@ -122,6 +134,12 @@ beforeAll(async () => {
     credential: { kind: "publicKey" as const, jwk: enrolment.publicKey! },
     pairedAt: "2026-09-24T00:00:00.000Z",
   }
+  const lanGrant = {
+    id: LAN_PHONE,
+    name: "The LAN phone",
+    credential: { kind: "secret" as const, digest: digestSecret(LAN_SECRET) },
+    pairedAt: "2026-09-24T00:00:00.000Z",
+  }
   const fences = createMemoryMachineFenceRegistry()
   const secrets: Record<string, string> = { [ROUTE_A]: "2".repeat(64), [ROUTE_B]: "3".repeat(64) }
   for (const [route, secret] of Object.entries(secrets)) {
@@ -135,7 +153,7 @@ beforeAll(async () => {
     let document: GatewayDocument = {
       enabled: true,
       port: 7420,
-      devices: [grant],
+      devices: [grant, lanGrant],
       ...(route === undefined ? { home: { id: INSTALLATION, secret: "e".repeat(64) } } : {}),
     }
     const gateway = await createPhoneGateway({
@@ -227,10 +245,12 @@ test("the page's own session port opens each route through the door that pinned 
   }
 })
 
-test("a home nonce relayed by machine B yields a proof the home refuses", async () => {
-  /* B's page, B's door: B answers the nonce with one it fetched from the
-     home over its own line, then carries the proof home. The door still
-     names B, so the proof names B, and the home will not open it. */
+test("the honest app on B's line signs for B, so a home nonce B's gateway relays opens nothing at home", async () => {
+  /* The page is the app's own code; only B's answers are hostile: B hands
+     the page a nonce it fetched from the home over its own line, then
+     carries the proof home. The door names B, so the proof names B, and the
+     home will not open it. This holds only while the code that signs is
+     not B's own — a script B serves signs whatever audience it likes. */
   const relayedByB: FetchLike = async (path, init) => {
     const toHome = doorOver(home.line, machineB.stamp)
     return toHome(path, init)
@@ -277,4 +297,23 @@ test("a version 1 proof is refused as outdated on every route, and the phone kee
     expect({ route: route.name, kind: again.kind }).toEqual({ route: route.name, kind: "opened" })
   }
   expect(credential.remembered()).toEqual(device)
+})
+
+test("a device secret opens the home's route and no machine's, as a proof or as a bearer", async () => {
+  for (const route of [home, machineA, machineB]) {
+    const session = await route.line.fetch("/v1/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ deviceId: LAN_PHONE, proof: { kind: "secret", secret: LAN_SECRET } }),
+    })
+    const bearer = await route.line.fetch("/v1/rpc/anything", { headers: { authorization: `Bearer ${LAN_SECRET}` } })
+    if (route === home) {
+      expect({ route: route.name, session: session.status, bearer: bearer.status }).toEqual({ route: "home", session: 200, bearer: 200 })
+      expect(await bearer.json()).toMatchObject({ route: "home", deviceId: LAN_PHONE })
+    } else {
+      expect({ route: route.name, session: session.status, bearer: bearer.status }).toEqual({ route: route.name, session: 403, bearer: 401 })
+      expect(await codeOf(session)).toBe("session-refused")
+      expect(await codeOf(bearer)).toBe("device-unpaired")
+    }
+  }
 })

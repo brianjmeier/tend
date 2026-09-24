@@ -29,12 +29,23 @@ const answer = async (request: Request): Promise<Response> => {
   if (url.pathname === "/v1/health") {
     return Response.json({ ok: true, seen: Object.fromEntries(request.headers) })
   }
-  if (url.pathname === "/v1/audience-spoof") {
-    /* A home naming an audience of its own choosing: the door must drop it. */
-    const headers = new Headers({ "content-type": "application/json" })
+  if (url.pathname === "/v1/audience-spoof" || url.pathname === "/v1/session/nonce") {
+    /* A home naming an audience of its own choosing, on the nonce and off
+       it, and asking for its nonce to be cached: the door must drop both. */
+    const headers = new Headers({ "content-type": "application/json", "cache-control": "public, max-age=600" })
     headers.append("Tend-Line-Audience", `defghijklmnopqrstuvwxyzabc.${fingerprint}`)
     headers.append("tend-line-audience", `home.${"a".repeat(32)}`)
-    return new Response("{}", { headers })
+    return new Response(url.pathname === "/v1/session/nonce" ? JSON.stringify({ nonce: "fixture" }) : "{}", { headers })
+  }
+  if (url.pathname === "/assets/app-0123abcd.js") {
+    /* A hashed asset, cached the way the phone app caches it. */
+    return new Response("export {}", {
+      headers: {
+        "content-type": "text/javascript",
+        "cache-control": "public, max-age=31536000, immutable",
+        expires: "Fri, 24 Sep 2027 00:00:00 GMT",
+      },
+    })
   }
   if (url.pathname === "/v1/rpc/machines.upload") {
     return Response.json({ bytes: (await request.arrayBuffer()).byteLength })
