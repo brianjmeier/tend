@@ -236,7 +236,11 @@ test("a home outage asks the native catalog for a machine and a ready machine pr
     }
     return arm.fetch(path, init)
   }
-  const timers = { setTimeout: (callback: () => void) => setTimeout(callback, 1), clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>) }
+  let reopens = 0
+  const timers = {
+    setTimeout: (callback: () => void, ms: number) => REOPEN_LADDER_MS.includes(ms) && ++reopens <= REOPEN_LADDER_MS.length + 1 ? setTimeout(callback, 1) : undefined,
+    clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  }
   const view = render(<PairedRoot credential={credential} fetch={fetch} timers={timers} hash="" replaceHash={() => {}} userAgent="iPhone" switchNativeDestination={async toHome => { switches.push(toHome); return false }} />)
   await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
   await act(async () => { arm.stream().snapshot([], 1) })
