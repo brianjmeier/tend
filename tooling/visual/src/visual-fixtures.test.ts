@@ -338,6 +338,20 @@ describe("the Day scenes", () => {
     expect((dayOf("day-stale") as unknown as { sources: string[] }).sources).toEqual(["Google Calendar", "Linear · THE 42m old"])
   })
 
+  test("day-group is the morning after a block was dragged over another: Close the loop and Wire the cut share 14:30 – 15:00, light and dark", () => {
+    const draw = dayOf("day-group") as unknown as { blocks: { id: string; spanLabel: string }[] }
+    expect(draw.blocks.map((block) => [block.id, block.spanLabel])).toEqual([["b-day", "09:00 – 11:30"], ["b-loop", "13:00 – 15:00"], ["b-4410", "14:30 – 15:30"]])
+    expect(getVisualState("day-group-dark").settings?.appearance).toBe("dark")
+  })
+
+  test("day-late holds a block that runs past the rail, and its daemon refuses a move that would carry the hidden edge further off it", async () => {
+    const draw = dayOf("day-late") as unknown as { blocks: { id: string; spanLabel: string }[] }
+    expect(draw.blocks.map((block) => [block.id, block.spanLabel])).toContainEqual(["b-late", "16:00 – 18:00"])
+    const dispatch = getVisualClientOptions("day-late")!.dispatchAction!
+    await expect(dispatch("day", "arrange", { id: "b-late", start: 0, end: 1 })).rejects.toThrow("Review the intake rules would end at 18:30, off the rail: a drag moves an edge only where the rail shows it (09:00 – 17:00).")
+    expect(await dispatch("day", "refresh", {})).toEqual({})
+  })
+
   test("day-empty is the first run: no north, no block, no worker", () => {
     const draw = dayOf("day-empty")
     expect(draw.norths).toEqual([])

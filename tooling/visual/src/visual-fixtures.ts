@@ -2078,7 +2078,7 @@ const backlogContexts: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty); layout=d1day
+/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
    examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
    draw is the one the context will publish once the projection lands: the
@@ -2095,6 +2095,13 @@ const backlogContexts: readonly TendBoardStation[] = [
    Every scene carries the items Backlog publishes (A3b) — the source's
    label is data, so it may say Linear here and nowhere in Day's code;
    day-stale is the morning with that projection 42 minutes old.
+   day-group is day-cut after Wire the cut was dragged over Close the loop
+   (A4): the two stand as one band over both; day-late holds a block that
+   runs past the rail's end, and its daemon refuses a move that would carry
+   the hidden edge further off it. `ui=carry:<block>:<px>` over any of them
+   holds a block carried <px> down (negative: up), `ui=stretch:<block>:<px>`
+   its end edge, and `ui=drop:<block>:<px>` lets it go there so what the
+   daemon answers shows.
    `ui=north` over any of them opens the empty north line + adds (A2);
    `ui=cut&typed=day` opens the cut's name with the matches listed under it,
    `ui=north&typed=in` the north's project name with its matches. */
@@ -2193,6 +2200,16 @@ const dayCut = dayScene("10:12", [
   dayBlock("b-loop", "Close the loop", "13:00", "15:00", { headline: "Not started", menu: [] }),
 ], dayMorning.workers)
 const dayEmpty = dayScene("10:12", [], [], [])
+const dayGroup = dayScene("10:12", [
+  dayCut.blocks[0]!,
+  dayCut.blocks[2]!,
+  dayBlock("b-4410", "Wire the cut into the day", "14:30", "15:30", { chips: ["THE-4410"], headline: "Not started", menu: [] }),
+], dayMorning.workers)
+const DAY_LATE_REFUSAL = "Review the intake rules would end at 18:30, off the rail: a drag moves an edge only where the rail shows it (09:00 – 17:00)."
+const dayLate = dayScene("10:12", [
+  dayMorning.blocks[0]!,
+  dayBlock("b-late", "Review the intake rules", "16:00", "18:00", { headline: "Not started", menu: [] }),
+], dayMorning.workers)
 const dayNorths: DayDrawLike = { ...dayMorning, norths: [TEND_NORTH, SHARING_NORTH] }
 const dayStale: DayDrawLike = { ...dayMorning, sources: ["Google Calendar", `${DAY_SOURCE} 42m old`] }
 const dayContextsOf = (draw: DayDrawLike): readonly TendBoardStation[] => [
@@ -2710,6 +2727,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-back-dark": ready(dayContextsOf(dayBack), "dark", s2Pins),
   "day-empty-dark": ready(dayContextsOf(dayEmpty), "dark", s2Pins),
   "day-stale": ready(dayContextsOf(dayStale), "light", s2Pins),
+  "day-group": ready(dayContextsOf(dayGroup), "light", s2Pins),
+  "day-group-dark": ready(dayContextsOf(dayGroup), "dark", s2Pins),
+  "day-late": ready(dayContextsOf(dayLate), "light", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
   "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
   "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
@@ -3003,7 +3023,15 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view; a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
+  /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
+  "day-late": {
+    fetchViewBundle: fetchFixtureView,
+    dispatchAction: async (_context: string, action: string) => {
+      if (action === "arrange") throw new Error(DAY_LATE_REFUSAL)
+      return {}
+    },
+  },
 }
 
 /* The harness's client, wired once it exists, for the fixtures that

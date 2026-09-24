@@ -394,6 +394,34 @@ if (ui in PRESSED_BY_UI || ui.startsWith("press:")) {
   }
   window.setTimeout(() => press(0), 100)
 }
+/* `ui=carry:<block>:<px>` picks the Day page's block up by its middle and
+   carries it <px> down (negative: up), held there so it stands where it
+   would land (A4); `ui=stretch:<block>:<px>` carries its end edge instead;
+   `ui=drop:<block>:<px>` carries it and lets it go, so what the daemon
+   answers shows. A block in a group is picked up by its own row. */
+const CARRIED_BY_UI: Readonly<Record<string, { readonly handle: string; readonly isDropped: boolean }>> = {
+  carry: { handle: "", isDropped: false },
+  stretch: { handle: " [data-edge='end']", isDropped: false },
+  drop: { handle: "", isDropped: true },
+}
+const [carryVerb = "", carriedBlock = "", carriedPx = "0"] = ui.split(":")
+if (carryVerb in CARRIED_BY_UI) {
+  const { handle, isDropped } = CARRIED_BY_UI[carryVerb]!
+  const pointer = (type: string, clientY: number) => new PointerEvent(type, { bubbles: true, button: 0, clientY, pointerId: 1 })
+  const pick = (attempt: number) => {
+    const target = document.querySelector<HTMLElement>(`[data-block="${carriedBlock}"]${handle}, [data-member="${carriedBlock}"] [data-hand]`)
+    if (target === null) {
+      if (attempt < 60) window.setTimeout(() => pick(attempt + 1), 50)
+      return
+    }
+    const box = target.getBoundingClientRect()
+    const from = box.top + box.height / 2
+    target.dispatchEvent(pointer("pointerdown", from))
+    window.setTimeout(() => window.dispatchEvent(pointer("pointermove", from + Number(carriedPx))), 50)
+    if (isDropped) window.setTimeout(() => window.dispatchEvent(pointer("pointerup", from + Number(carriedPx))), 150)
+  }
+  window.setTimeout(() => pick(0), 200)
+}
 /* `ui=plan-open:<node>` opens that node's brief in the desk's plan region
    ("Before it runs"): the file glyph on the box whose title matches,
    pressed once the desk has painted — a person's press, so the view still
