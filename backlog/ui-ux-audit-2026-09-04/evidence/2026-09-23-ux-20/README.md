@@ -68,6 +68,17 @@ Two more on the pane's Move to…, both from the review:
   the strip, `MenuButton`, the Board and Zoom sheets, the child card, the print line,
   `ContextPage`'s History, the two Move to… and the context page in the whole app). With
   the rule, all 11 pass, and `check-types` and `check-deps` are clean.
+- The review's seven tests, captured at `0ca8a183` (terminal output rendered to PNG):
+  - `tests-01-without-the-sheet-rule.png`: `use-dismiss.ts` with `const sheet = false`,
+    each file run with `-t` on its new test; all seven fail (the strip's Eraser, the
+    `MenuButton` switch row, the context page's History, the child card's Open beside, the
+    print line's sheet, the Board sheet's Rename, the Zoom sheet's 200%).
+  - `tests-02-with-the-sheet-rule.png`: the same commands with `use-dismiss.ts` as
+    committed; all seven pass.
+- Checks at `0ca8a183` (2026-09-24, Bun 1.4.2): `bun run test:ui` is 1925 pass, 2 fail;
+  `check-types` and `check-deps` are clean. The 2 are `tend-view-runtime.test.ts`'s
+  "the complete view runtime surface" cases (5–7 s each under the sandbox's load), and
+  they fail the same way on plain main `2db4aa56` (1927 pass, 2 fail).
 
 ### Local CI (2026-09-24, head `5de47a2e`, Bun 1.4.2, one job at a time)
 
