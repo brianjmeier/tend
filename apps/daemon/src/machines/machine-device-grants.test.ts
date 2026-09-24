@@ -61,6 +61,15 @@ test("stale, conflicting equal-revision, non-home and secret-bearing updates lea
   expect((await owner.apply(projection(4), token)).revision).toBe(4)
 })
 
+test("a peer installation cannot spend its token or projection on this machine", async () => {
+  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
+  const peerToken = "c".repeat(64)
+  await expect(owner.apply(projection(1), peerToken)).rejects.toThrow(/home capability/)
+  await expect(owner.apply({ ...projection(1), installationId: "d".repeat(26) }, token)).rejects.toThrow(/invalid or over-bound projection/)
+  await expect(owner.apply({ ...projection(1), machineId: "peer@dev.internal" }, token)).rejects.toThrow(/invalid or over-bound projection/)
+  expect(() => owner.status(token)).toThrow(/not committed/)
+})
+
 test("a first revision zero from a legacy home commits its existing public keys before acknowledgment", async () => {
   const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
   expect(() => owner.status(token)).toThrow(/not committed/)
